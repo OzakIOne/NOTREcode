@@ -20,8 +20,11 @@ const recordedIds = [
  */
 const sortActivities = (text: string) =>
   text.replace(/("activities": \[\n)([\s\S]*?)(\n(\s*)\])/u, (_whole, head: string, body: string, tail: string) => {
-    const entries = body.split(/,(?=\n\s*\{)/u)
-    return `${head}${[...entries].sort((left, right) => left.trim().localeCompare(right.trim())).join(',')}${tail}`
+    // Only the entries after the first carry the newline that separated them, so re-adding one per entry keeps the
+    // array's shape whatever order the journal committed in: joining as recorded drops a line break when the first
+    // entry is not the one that sorts first.
+    const entries = body.split(/,(?=\n\s*\{)/u).map(entry => entry.replace(/^\n/u, ''))
+    return `${head}${[...entries].sort((left, right) => left.trim().localeCompare(right.trim())).join(',\n')}${tail}`
   })
 
 /**
