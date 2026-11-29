@@ -39,6 +39,13 @@ const sceneThread = 't1'
 
 /** The islands the viewer draws, by plugin: a plugin it does not draw yet has no entry, and its scenes say so. */
 const drawn = {
+  accounts: {
+    draw: ({ element, client }: SceneDraw) =>
+      Effect.gen(function* () {
+        const module = yield* loading(() => import('../src/web/views/accounts-component.ts'))
+        yield* mountIsland({ component: module.Accounts, events: module.AccountsEvents, props: {}, element, layer: kernelLayer(client), onEvent: () => {} })
+      }),
+  },
   health: {
     draw: ({ element, client }: SceneDraw) =>
       Effect.gen(function* () {

@@ -38,6 +38,30 @@
           "kind": "screenshot",
           "desktop": "apps/web/artifacts/first-view-desktop-light-03-inline-accounts.png",
           "phone": "apps/web/artifacts/first-view-phone-light-03-inline-accounts.png"
+        },
+        {
+          "kind": "scene",
+          "file": "apps/web/test/accounts-scenes.system.test.ts",
+          "test": "draws the empty scene: one sentence and one action, never a blank frame"
+        },
+        {
+          "kind": "scene",
+          "file": "apps/web/test/accounts-scenes.system.test.ts",
+          "test": "draws the populated scene: the real account by name, signed in, and the login it offers to adopt"
+        },
+        {
+          "kind": "scene",
+          "file": "apps/web/test/accounts-scenes.system.test.ts",
+          "test": "draws the phone scene at 390 px: no horizontal overflow, and its controls on screen"
+        },
+        {
+          "kind": "screenshot",
+          "desktop": "apps/web/artifacts/scene-accounts-populated-1280-dark.png",
+          "phone": "apps/web/artifacts/scene-accounts-phone-390-dark.png"
+        },
+        {
+          "kind": "screenshot",
+          "desktop": "apps/web/artifacts/scene-accounts-empty-1280-dark.png"
         }
       ]
     },
