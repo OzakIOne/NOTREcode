@@ -1,3 +1,3 @@
 $ mao devices confirm dev_waiting --code ZZZZ-ZZZZ
 
-[exit 1] the code does not match for pixel-waiting (dev_waiting)
+[exit 1] the code does not match for pixel-waiting (dev_waiting).
