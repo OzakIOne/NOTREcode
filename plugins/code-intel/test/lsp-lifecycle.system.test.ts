@@ -181,6 +181,22 @@ const recorderSettings =
     ],
   })
 
+const nativeServer = await Effect.runPromise(
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const candidate = path.join(globalThis.process.cwd(), 'node_modules', '.bin', 'tsrs')
+    const exists = yield* fs.exists(candidate).pipe(Effect.orElseSucceed(() => false))
+    return exists ? candidate : undefined
+  }).pipe(Effect.provide(NodeServices.layer)),
+)
+
+const nativeSettings = (server: string): CodeIntelSettings => ({
+  formatting: { enabled: false },
+  diagnostics: { timeoutMs: 20_000, startTimeoutMs: 25_000 },
+  servers: [{ language: 'typescript', extensions: ['.ts'], command: [server, '--lsp', '--stdio'] }],
+})
+
 describe('language client lifecycle', () => {
   it.live('tells the server which documents it closed when its scope ends', () =>
     Effect.gen(function* () {
@@ -251,4 +267,25 @@ describe('language client lifecycle', () => {
       }).pipe(Effect.provide(NodeServices.layer)),
     10_000,
   )
+
+  describe.skipIf(nativeServer === undefined)('real TypeScript native server', () => {
+    it.live(
+      'reports tsrs own refusal for a caret that names no symbol',
+      () =>
+        Effect.gen(function* () {
+          const workspace = yield* testWorkspace({
+            files: {
+              'tsconfig.json': JSON.stringify({ compilerOptions: { strict: true, noEmit: true } }),
+              'a.ts': 'export const greet = (n: string) => n\n   \n',
+            },
+            codeIntel: nativeSettings(nativeServer ?? ''),
+          })
+          const preview = yield* workspace.kernel.invoke(codeRenamePreview, { path: 'a.ts', line: 2, col: 2, newName: 'hello', timeoutMs: 20_000 })
+          assert.match(preview.note ?? '', /You cannot rename this element\./u)
+          assert.isNull(preview.preview.editHash)
+          assert.deepStrictEqual(preview.preview.files, [])
+        }).pipe(Effect.provide(NodeServices.layer)),
+      60_000,
+    )
+  })
 })
