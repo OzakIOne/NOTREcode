@@ -1,4 +1,4 @@
-import { GenerationRejected, PlainError, type PlainErrorCode } from '@maocode/kernel'
+import { GenerationRejected, PlainError, ResolutionError, type PlainErrorCode } from '@maocode/kernel'
 import { kebab } from '@maocode/mcp/kebab'
 import { Schema } from 'effect'
 import { commandTable } from './command-table.ts'
@@ -45,6 +45,19 @@ const renderRejected = (error: GenerationRejected): CliFailure =>
 const isCliFailure = Schema.is(CliFailure)
 
 /**
+ * A command this generation never registered is usually a plugin that is disabled or whose file did not load, so the hint
+ * names that plugin and the two commands that bring it back: the operation's own group is the plugin id in every
+ * first-party and documented plugin (`hello.greet` → `hello`).
+ */
+const pluginRecovery = (operationId: string): string => {
+  const at = operationId.indexOf('.')
+  const plugin = at > 0 ? operationId.slice(0, at) : undefined
+  return plugin === undefined
+    ? 'Run `mao ops` to list the operations this installation provides.'
+    : `Enable the plugin that serves it with \`mao plugins enable ${plugin}\`; if it is on already, \`mao plugins history\` says what its file did and \`mao plugins update ${plugin}\` reinstalls it.`
+}
+
+/**
  * Renders any call failure through the kernel's one plain-words view: a sentence, exactly one next step naming a command
  * this CLI generates, and the cause kept in `detail` for `--verbose`, `--json` and logs. The CLI never prints a bare
  * stack for an expected failure.
@@ -53,7 +66,8 @@ const renderError = (error: unknown): CliFailure => {
   if (isCliFailure(error)) return error
   if (Schema.is(GenerationRejected)(error)) return renderRejected(error)
   const view = PlainError.view(error, { commandFor: commandForOperation })
-  return failure(view.message, view.next, errorCodeOf[view.code], view.detail)
+  const missing = Schema.is(ResolutionError)(error) && error.kind === 'UnknownOperation' ? pluginRecovery(error.operationId) : undefined
+  return failure(view.message, missing ?? view.next, errorCodeOf[view.code], view.detail)
 }
 
 const exitCodeOf = (error: CliFailure): number => errorCodes[error.code]

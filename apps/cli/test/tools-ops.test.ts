@@ -16,8 +16,8 @@ describe('unknown operation ids guide the caller', () => {
         const result = yield* runMainIn({ home: dirs.home, project: dirs.project, args: ['ops', 'run', 'threads.lst'] })
         assert.strictEqual(result.exitCode, 4)
         assert.strictEqual(result.stdout, '')
-        assert.include(result.stderr, 'error: threads.lst: UnknownOperation')
-        assert.match(result.stderr, /^hint: Did you mean threads\.list,/mu)
+        assert.include(result.stderr, 'error: That command is not available in this installation.')
+        assert.match(result.stderr, /^hint: Did you mean `threads\.list`,/mu)
       }),
     // One in-process CLI boot (~0.7 s idle, up to 20 s when the machine is loaded).
     30_000,
@@ -31,8 +31,8 @@ describe('unknown operation ids guide the caller', () => {
         const result = yield* runMainIn({ home: dirs.home, project: dirs.project, args: ['tool', 'threads.lst'] })
         assert.strictEqual(result.exitCode, 4)
         assert.strictEqual(result.stdout, '')
-        assert.include(result.stderr, 'error: threads.lst is not an exposed tool')
-        assert.match(result.stderr, /^hint: Did you mean threads\.list,/mu)
+        assert.include(result.stderr, 'error: That tool is not available in this installation.')
+        assert.match(result.stderr, /^hint: Did you mean `threads\.list`,/mu)
       }),
     // One in-process CLI boot (~0.7 s idle, up to 20 s when the machine is loaded).
     30_000,

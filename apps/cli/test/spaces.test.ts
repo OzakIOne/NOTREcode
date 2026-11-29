@@ -65,8 +65,8 @@ describe('spaces in the CLI', () => {
         // A page nobody wrote keeps the page's own not-found and a next step (obvious-or-guided), never a bare error.
         const missing = yield* run(['spaces', 'page', 'read', 'launch-plan/missing'])
         assert.isFalse(missing.success)
-        assert.include(missing.failure?.message ?? '', 'PageNotFound')
-        assert.include(missing.failure?.hint ?? '', 'list the tree')
+        assert.include(missing.failure?.message ?? '', 'There is no such page.')
+        assert.include(missing.failure?.hint ?? '', 'list the tree', 'the page offers the pages it does have, then how to make one')
 
         const text = session.join('\n')
         yield* recordOutput({

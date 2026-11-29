@@ -1,4 +1,5 @@
 import * as NodeTerminal from '@effect/platform-node/NodeTerminal'
+import { PlainError } from '@maocode/kernel'
 import { localInvocation } from '@maocode/runtime'
 import { detectColorDepth, kernelConnection, openTuiReplay, processInput, runTui, startTuiRecording, tuiReplayProjectors } from '@maocode/tui'
 import type { ColorDepth } from '@maocode/tui'
@@ -148,6 +149,24 @@ export const play = (options: ReplayPlayOptions) =>
     yield* out.status(`${path.basename(file)}: space play/pause, ← → step, home/end first/last, q quit`)
     const player = { archive, name: path.basename(file), color }
     const viewer = yield* openTuiReplay(options.frameMillis === undefined ? player : { ...player, frameMillis: options.frameMillis }).pipe(
+      // The player names the byte that refused the file: a person cannot act on "it failed", only on "line 0 is not JSON".
+      Effect.mapError(error => {
+        if (error._tag === 'ReplayMalformed')
+          return cliErrors.failure(
+            `That file is not a recording: line ${error.line} — ${error.reason}`,
+            error.hint,
+            'operation_failed',
+            PlainError.detail(error),
+          )
+        return error._tag === 'ReplayUnsupported'
+          ? cliErrors.failure(
+              `That recording uses ${error.field} ${error.value}, which this version of the player does not read.`,
+              error.hint,
+              'operation_failed',
+              PlainError.detail(error),
+            )
+          : error
+      }),
       Effect.provide(terminalLayer),
     )
     yield* out.line(`${path.basename(file)}: ${viewer.frames.length} frame${viewer.frames.length === 1 ? '' : 's'} replayed offline`)

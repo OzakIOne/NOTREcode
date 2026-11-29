@@ -58,8 +58,8 @@ const call = (options: { readonly tool: string; readonly args: ReadonlyArray<str
           all.tools.map(tool => tool.operation),
         )
         return yield* cliErrors.failure(
-          `${options.tool} is not an exposed tool`,
-          `${close.length === 0 ? '' : `Did you mean ${close.join(', ')}? `}\`mao tools\` lists the exposed tools; \`mao ops run <id>\` calls any operation.`,
+          'That tool is not available in this installation.',
+          `${close.length === 0 ? '' : `Did you mean ${close.map(id => `\`${id}\``).join(', ')}? `}\`mao tools\` lists the exposed tools; \`mao ops run <id>\` calls any operation.`,
           'not_found',
         )
       }

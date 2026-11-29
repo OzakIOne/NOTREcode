@@ -76,12 +76,14 @@ const decodeNames = (output: Schema.Json) =>
 /**
  * The two answers that mean "the participants plugin is not installed here": an in-process kernel has no operation by
  * that id (`ResolutionError` kind `UnknownOperation`), and a server refuses an id it does not serve as unexposed (it
- * reports an unknown operation exactly like an unexposed one, so a caller cannot probe the registry). A `Caller` keeps
- * only the rendered failure, so the rendered wording is the trace it leaves. Any other failure is reported.
+ * reports an unknown operation exactly like an unexposed one, so a caller cannot probe the registry). The plain sentence
+ * names neither, so the cause it keeps on `detail` is what a caller can read. Any other failure is reported.
  */
-const pluginOff = (failure: CliFailure): boolean =>
-  (failure.code === 'not_found' && failure.message.startsWith('participants.resolve: UnknownOperation')) ||
-  (failure.message.startsWith('participants.resolve was refused by transport') && failure.message.includes('is not exposed by this server'))
+const pluginOff = (failure: CliFailure): boolean => {
+  const detail = failure.detail ?? ''
+  if (!detail.includes('participants.resolve')) return false
+  return failure.code === 'not_found' ? detail.includes('UnknownOperation') : detail.includes('is not exposed by this server')
+}
 
 const uniqueIdsOf = (messages: ReadonlyArray<Message>): ReadonlyArray<string> => [...new Set(messages.map(message => message.author.id))]
 

@@ -84,7 +84,9 @@ const findOperation = (id: string) =>
     )
     return yield* cliErrors.failure(
       `no operation named ${id}`,
-      close.length === 0 ? 'Run `mao ops list` to see every operation.' : `Did you mean ${close.join(', ')}? \`mao ops list\` shows every operation.`,
+      close.length === 0
+        ? 'Run `mao ops list` to see every operation.'
+        : `Did you mean ${close.map(id => `\`${id}\``).join(', ')}? \`mao ops list\` shows every operation.`,
       'not_found',
     )
   })
@@ -152,13 +154,16 @@ const parseInput = (options: OpsCallOptions) =>
   })
 
 /** The kernel says `UnknownOperation` when the id names nothing; a typo deserves the ids it probably meant. */
-const unknownOperation = (error: CliFailure) => error.code === 'not_found' && error.message.includes('UnknownOperation')
+// The plain sentence no longer carries the tag, so the cause is read from `detail`, where the renderer keeps it.
+const unknownOperation = (error: CliFailure) => error.code === 'not_found' && (error.detail ?? '').includes('UnknownOperation')
 
 const suggestOperation = (wanted: string, error: CliFailure) =>
   Effect.gen(function* () {
     const close = closestIds(wanted, yield* operationIds)
     if (close.length === 0) return yield* Effect.fail(error)
-    return yield* Effect.fail(cliErrors.failure(error.message, `Did you mean ${close.join(', ')}? ${error.hint}`, error.code))
+    return yield* Effect.fail(
+      cliErrors.failure(error.message, `Did you mean ${close.map(id => `\`${id}\``).join(', ')}? ${error.hint}`, error.code, error.detail),
+    )
   })
 
 /**

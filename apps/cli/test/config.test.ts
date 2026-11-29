@@ -98,7 +98,8 @@ describe('mao config', () => {
         assert.include(edited.stdout, 'set    server.port = 9090  [installation]  was 8080')
         const broken = yield* mao(target, ['config', 'edit'], { EDITOR: 'perl -pi -e \'s/9090/"nine"/\'' })
         assert.isFalse(broken.success)
-        assert.include(broken.failure?.message, '["server"]["port"]')
+        assert.include(broken.failure?.message, 'Expected number')
+        assert.notInclude(broken.failure?.message ?? '', '["server"]["port"]', 'the Schema path stays out of the sentence')
         const after = yield* runCliIn({ home: target.home, project: target.project, args: ['config', 'get', 'server.port', '--json'] })
         assert.include(after.stdout, '"value": 9090')
 

@@ -21,7 +21,7 @@ export const errorHint = (error: unknown): string => {
   if (hasHint(error)) return error.hint
   if (error instanceof OperationDenied)
     return error.by === 'transport'
-      ? `The server does not expose ${error.operationId} to this token: add it with \`mao config set server.expose '["@default","${error.operationId}"]'\`, or call it in-process with connectLocal.`
+      ? `The server does not expose that operation to this token: add it with \`mao config set server.expose '["@default","${error.operationId}"]'\`, or call it in-process with connectLocal.`
       : `${error.by} refused ${error.operationId}: ${error.reason}. Run operations.explain on ${error.operationId} to see the guard, and change its config or ask a human.`
   if (error instanceof ApprovalRequired)
     return `${error.operationId} needs a human approval (${error.reason}): approve the parked run with runs.approve, or relax approvals.mode.`

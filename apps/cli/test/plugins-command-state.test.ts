@@ -99,7 +99,8 @@ describe('a plugin command whose plugin is not serving', () => {
 
         const refused = yield* mao(dirs, ['greeter', 'greet', 'Ada'])
         assert.isFalse(refused.success, refused.output)
-        assert.include(refused.failure?.message ?? '', 'greeter.greet: UnknownOperation')
+        assert.strictEqual(refused.failure?.message, 'That command is not available in this installation.')
+        assert.notInclude(refused.failure?.message ?? '', 'greeter.greet', 'the sentence never names the operation id')
         assert.include(refused.failure?.hint ?? '', 'mao plugins history')
         assert.include(refused.failure?.hint ?? '', 'mao plugins update greeter')
       }),

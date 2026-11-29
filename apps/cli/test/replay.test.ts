@@ -58,7 +58,7 @@ describe('mao replay: the CLI player', () => {
         const malformed = yield* mao(['replay', 'play', garbage])
         assert.isFalse(malformed.success)
         assert.strictEqual(malformed.exitCode, 1)
-        assert.match(malformed.failure?.message ?? '', /ReplayMalformed \(line 0, reason the line is not JSON\)/u)
+        assert.match(malformed.failure?.message ?? '', /^That file is not a recording: line 0 — the line is not JSON/u)
         assert.match(malformed.failure?.hint ?? '', /^Line 1 of the recording is not a \.maoreplay v1 line/u)
 
         // A recording from another major version is refused by version, with the re-record path.
@@ -67,7 +67,7 @@ describe('mao replay: the CLI player', () => {
         const unsupported = yield* mao(['replay', 'play', newer])
         assert.isFalse(unsupported.success)
         assert.strictEqual(unsupported.exitCode, 1)
-        assert.match(unsupported.failure?.message ?? '', /ReplayUnsupported \(field formatVersion, value "9\.0"\)/u)
+        assert.match(unsupported.failure?.message ?? '', /^That recording uses formatVersion "9\.0", which this version of the player does not read\./u)
         assert.match(unsupported.failure?.hint ?? '', /written by another major version/u)
 
         // Golden rule 9: the CLI surface keeps a transcript a person can read, regenerated with MAOCODE_SCREENSHOTS=1.

@@ -217,6 +217,9 @@ const environment = (options: CliRunOptions) =>
           // to a shared daemon and boot a second runtime. The thin path is a spawned-process system test
           // (`thin-repl.system.test.ts`), and a test that wants it passes `MAOCODE_SHARED_SERVER: 'auto'` itself.
           MAOCODE_SHARED_SERVER: 'off',
+          // The recorders' own switches are read through this provider, so the shell's value reaches them.
+          MAOCODE_SCREENSHOTS: process.env.MAOCODE_SCREENSHOTS ?? '0',
+          MAOCODE_RENDER_BASELINE: process.env.MAOCODE_RENDER_BASELINE ?? '0',
           ...options.env,
         },
       }),

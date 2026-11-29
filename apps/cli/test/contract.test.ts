@@ -42,7 +42,8 @@ const treePaths = (): ReadonlyArray<{ readonly path: string; readonly leaf: bool
 const Envelope = Schema.Struct({
   schemaVersion: Schema.Literal(1),
   ok: Schema.Literal(false),
-  error: Schema.Struct({ code: Schema.String, message: Schema.String, hint: Schema.String }),
+  // `detail` is the cause as it arrived: the machine-readable failure keeps what the plain text leaves out.
+  error: Schema.Struct({ code: Schema.String, message: Schema.String, hint: Schema.String, detail: Schema.optionalKey(Schema.String) }),
 })
 
 const decodeEnvelope = (text: string) => {
@@ -168,7 +169,11 @@ describe.concurrent('json contract and exit codes', () => {
         assert.strictEqual(unknownOperation.exitCode, 4)
         const human = yield* runMainIn({ home: dirs.home, project: dirs.project, args: ['threads', 'show', 'nope'] })
         assert.strictEqual(human.exitCode, 4)
-        assert.match(human.stderr, /^error: ThreadNotFound \(thread nope\)$/m)
+        // One sentence a person can repeat back, one next step, and no tag in either line.
+        assert.match(human.stderr, /^error: There is no such thread\.$/m)
+        assert.match(human.stderr, /^hint: .*`mao threads list --all`/m, 'the next step names a command')
+        assert.notInclude(human.stderr, 'ThreadNotFound', 'the tag stays out of the plain text')
+        assert.include(decodeEnvelope(missingThread.stderr).error.detail ?? '', 'ThreadNotFound', 'the envelope keeps the cause')
       }),
     // Four `main` runs; measured alone at load 37: 3.7 s, so the flat 10 s still timed out in a full run.
     15_000,

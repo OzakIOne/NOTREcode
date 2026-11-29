@@ -108,10 +108,10 @@ describe.concurrent('op run', () => {
         const dirs = yield* scratch
         const result = yield* runCliIn({ home: dirs.home, project: dirs.project, args: ['op', 'run', 'threads.create', '{"nope":1}'] })
         assert.isFalse(result.success)
-        assert.include(result.failure?.message ?? '', 'invalid input for threads.create')
-        // The hint names the command a person types, then the schema for the JSON form (QA 2026-11-26, A17).
+        assert.strictEqual(result.failure?.message, 'That value does not match what this command accepts.')
+        // The hint names the command a person types, never the operation id (QA 2026-11-26, A17).
         assert.include(result.failure?.hint ?? '', 'mao threads new --help')
-        assert.include(result.failure?.hint ?? '', 'mao ops describe threads.create')
+        assert.notInclude(result.failure?.hint ?? '', 'threads.create')
       }),
     20_000,
   )
@@ -260,7 +260,8 @@ describe.concurrent('fleet and federation commands', () => {
 
         const fleet = yield* runCliIn({ home: dirs.home, project: dirs.project, args: ['fleet', 'enroll'] })
         assert.isFalse(fleet.success)
-        assert.include(fleet.failure?.hint ?? '', 'fleet')
+        // How to bring the fleet up, in commands: a token, then a served bind.
+        assert.include(fleet.failure?.hint ?? '', 'server.tokens')
         assert.include(fleet.failure?.hint ?? '', 'mao serve')
 
         const tests = yield* runCliIn({
@@ -269,7 +270,7 @@ describe.concurrent('fleet and federation commands', () => {
           args: ['tests', 'run', 'a.test.mjs', '--remote', '--url', 'http://127.0.0.1:1'],
         })
         assert.isFalse(tests.success)
-        assert.include(tests.failure?.hint ?? '', 'fleet')
+        assert.notInclude(tests.failure?.hint ?? '', 'fleet.', 'the hint never names the operation id')
 
         const federation = yield* runCliIn({ home: dirs.home, project: dirs.project, args: ['federation', 'id'] })
         assert.isFalse(federation.success)

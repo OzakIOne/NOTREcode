@@ -82,28 +82,82 @@ const plainSentence = (message: string): string => {
 const internalName =
   /\b[a-z][a-zA-Z0-9]*(?:\.[a-zA-Z0-9]+)+\b|\b[A-Z][A-Za-z0-9]*(?:Error|NotFound|Conflict|Drift|Rejected|Denied|Required|Failed|Invalid)\b|node_modules|\bat\s+\[|\bat\s+(?:file|\/)/u
 
-/** The reason an error carries, with any operation id it names replaced by what the reader understands. */
-const plainReason = (reason: string): string => plainSentence(reason.replace(/\b[a-z][a-zA-Z0-9]*(?:\.[a-zA-Z0-9]+)+\b/gu, 'that step'))
+/**
+ * A reason an operation wrote, split at the ` — ` it splices onto the end: the sentence a reader reads, and the recovery
+ * the operation itself wrote. That recovery is a candidate next step, never something to rewrite as prose.
+ */
+const splitReason = (reason: string) => {
+  const [sentence = '', ...rest] = reason.split(' — ')
+  return { sentence, hint: rest.join(' — ').trim() }
+}
+
+/** An operation id in prose, replaced by what the reader understands; a command in backticks keeps its own words. */
+const maskOperationIds = (text: string): string =>
+  text
+    .split(/(`[^`]+`)/u)
+    .map((part, index) => (index % 2 === 1 ? part : part.replace(/\b[a-z][a-zA-Z0-9]*(?:\.[a-zA-Z0-9]+)+\b/gu, 'that step')))
+    .join('')
+
+/** The reason as prose, with any operation id it names replaced by what the reader understands. */
+const plainReason = (reason: string): string => plainSentence(maskOperationIds(reason))
 
 /**
  * A hint earns its place when it names a command or a setting in backticks, or reads as an instruction the reader can
  * follow. The kernel's own placeholders ("Fix the input or the environment the operation needs, then retry.") say
  * nothing a reader can do, so they lose to the fallback that names a real command.
  */
-const instruction =
-  /^(?:Run|Retry|Pass|Add|Check|Install|Reinstall|Approve|Decide|Continue|Set|Change|Use|Open|Pick|Enable|Disable|Remove|Rename|Move|Choose|Connect|Read|Resume|Revert|Upgrade)\b/u
+/** The kernel's own placeholder: it names nothing a reader can do, so it loses to this module's fallback. */
+const kernelPlaceholder = /^(?:Fix the input or the environment the operation needs|Fix each resolution error above|Retry it; if it fails again)/u
+/**
+ * A hint earns its place unless it is the kernel's own placeholder: an operation or a transport wrote it for this
+ * failure, so its words are kept as written. This layer decides whether a next step exists, not how a plugin phrases the
+ * one it wrote.
+ */
+/** `Fix the input, then retry.` names no command and no setting: the operation wrote nothing a reader can follow. */
+const namesNoCommand = (hint: string) => /^Fix\b/u.test(hint) && !hint.includes('`')
+
 const isActionable = (hint: string | undefined): hint is string =>
-  hint !== undefined && hint.trim().length > 0 && !internalName.test(hint) && (/`[^`]+`/u.test(hint) || instruction.test(hint.trim()))
+  hint !== undefined && hint.trim().length > 0 && !kernelPlaceholder.test(hint.trim()) && !namesNoCommand(hint.trim())
 
-/** The tags that name a target a reader looked for: `ThreadNotFound` → `thread`, `NoteMissing` → `note`. */
-const missingSuffixes = ['NotFound', 'Missing'] as const
+/**
+ * A command a reader pastes is addressed by what it takes: an operation id or a setting key inside backticks is the
+ * address, not a name leaked into prose. A hint this module renders itself must pass this; only text outside a command
+ * may not name an internal thing.
+ */
+const outsideCommand = (hint: string): string => hint.replace(/`[^`]+`/gu, '')
 
-/** `ThreadNotFound` → `thread`, `NotFound` → no entity. A sentence a reader can repeat back. */
-const entityOf = (tag: string): string | undefined => {
-  const suffix = missingSuffixes.find(candidate => tag.endsWith(candidate))
-  if (suffix === undefined || tag === suffix) return undefined
-  const entity = tag.slice(0, -suffix.length)
-  return entity.length === 0 ? undefined : entity.charAt(0).toLowerCase() + entity.slice(1)
+const isPlainActionable = (hint: string | undefined): hint is string => isActionable(hint) && !internalName.test(outsideCommand(hint))
+
+/**
+ * The tags whose own name says what a person looked for or tried. The words after the suffix name the thing, so a reader
+ * gets a sentence they can repeat back instead of a tag and its fields.
+ */
+interface TagSentence {
+  readonly suffix: string
+  readonly code: PlainErrorCode
+  readonly say: (entity: string) => string
+}
+
+const tagSentences: ReadonlyArray<TagSentence> = [
+  { suffix: 'NotFound', code: 'not_found', say: entity => `There is no such ${entity}.` },
+  { suffix: 'Missing', code: 'not_found', say: entity => `There is no such ${entity}.` },
+  { suffix: 'Exists', code: 'failed', say: entity => `That ${entity} already exists.` },
+  { suffix: 'Closed', code: 'failed', say: entity => `That ${entity} is already closed.` },
+  { suffix: 'Unavailable', code: 'failed', say: entity => `That ${entity} is not available.` },
+]
+
+/** The entity a tag names, in words: `AgentModelMissing` reads as "agent model", not "agentModel". */
+const entityWords = (name: string): string | undefined => {
+  if (name.length === 0) return undefined
+  return `${name.charAt(0).toLowerCase()}${name.slice(1)}`.replace(/([a-z0-9])([A-Z])/gu, '$1 $2').toLowerCase()
+}
+
+/** The sentence a tag names, when its own words say what happened. */
+const sentenceOf = (tag: string): { readonly code: PlainErrorCode; readonly message: string } | undefined => {
+  const rule = tagSentences.find(candidate => tag.endsWith(candidate.suffix))
+  if (rule === undefined) return undefined
+  const entity = entityWords(tag.slice(0, -rule.suffix.length))
+  return entity === undefined ? undefined : { code: rule.code, message: rule.say(entity) }
 }
 
 const missingProgram = (cause: unknown): string | undefined => {
@@ -121,7 +175,8 @@ const placeholder = /^\s*(?:failed|error|failure|null|undefined|unknown|boom|n\/
 
 const codeOfFailedTag = (tag: string | undefined): PlainErrorCode => {
   if (tag === undefined) return 'failed'
-  if (missingSuffixes.some(suffix => tag.endsWith(suffix))) return 'not_found'
+  const named = sentenceOf(tag)
+  if (named !== undefined) return named.code
   if (tag === 'InvalidConfig' || tag === 'PluginConfigInvalid') return 'config_invalid'
   if (tag === 'GenerationRejected') return 'not_applied'
   return 'failed'
@@ -129,13 +184,13 @@ const codeOfFailedTag = (tag: string | undefined): PlainErrorCode => {
 
 /** The sentence and one next step for a failure that names itself, when the cause carries no message of its own. */
 const fromTag = (tag: string, options: PlainErrorOptions, operationId: string | undefined, hint: string | undefined): ErrorView | undefined => {
-  const entity = entityOf(tag)
-  if (entity === undefined) return undefined
-  const named =
+  const named = sentenceOf(tag)
+  if (named === undefined) return undefined
+  const next =
     operationId === undefined
       ? 'Run `mao --help` to see the commands, and `mao doctor` to check the installation.'
       : `Run \`${commandOf(operationId, options)} --help\` to see how to name it.`
-  return { code: 'not_found', message: `There is no such ${entity}.`, next: isActionable(hint) ? hint : named, detail: '' }
+  return { code: named.code, message: named.message, next: isActionable(hint) ? hint : next, detail: '' }
 }
 
 const failedView = (error: OperationFailed, options: PlainErrorOptions): ErrorView => {
@@ -174,32 +229,46 @@ const failedView = (error: OperationFailed, options: PlainErrorOptions): ErrorVi
 
 const denyView = (error: WireError, options: PlainErrorOptions): ErrorView | undefined => {
   switch (error._tag) {
-    case 'OperationDenied':
+    case 'OperationDenied': {
+      const reason = splitReason(error.reason)
       return {
         code: 'refused',
-        message: `That action was refused: ${plainReason(error.reason)}`,
-        next: 'Ask a person to allow it, or change the approval mode with `mao approvals set-mode auto-edit`.',
+        message: `That action was refused: ${plainReason(reason.sentence)}`,
+        next: isPlainActionable(error.hint)
+          ? error.hint
+          : isPlainActionable(reason.hint)
+            ? reason.hint
+            : 'Ask a person to allow it, or change the approval mode with `mao approvals set-mode auto-edit`.',
         detail: errorDetail(error),
       }
-    case 'ApprovalRequired':
+    }
+    case 'ApprovalRequired': {
+      const reason = splitReason(error.reason)
       return {
         code: 'needs_approval',
-        message: `That step needs a person's approval: ${plainReason(error.reason)}`,
-        next: 'Approve the parked run with `mao runs approve <id>` (`mao runs list` shows it), or change the approval mode with `mao approvals set-mode auto-edit`.',
+        message: `That step needs a person's approval: ${plainReason(reason.sentence)}`,
+        next: isPlainActionable(error.hint)
+          ? error.hint
+          : isPlainActionable(reason.hint)
+            ? reason.hint
+            : 'Approve the parked run with `mao runs approve <id>` (`mao runs list` shows it), or change the approval mode with `mao approvals set-mode auto-edit`.',
         detail: errorDetail(error),
       }
+    }
     case 'ResolutionError':
       return error.kind === 'UnknownOperation'
         ? {
             code: 'not_found',
             message: 'That command is not available in this installation.',
-            next: 'Run `mao plugins list` to see which plugins are on, then `mao plugins enable <name>`.',
+            // The kernel's resolution hints spell operation ids and contribution names for a maintainer, so a reader gets
+            // the surface's own next step instead (the CLI names the plugin and the two commands that bring it back).
+            next: isPlainActionable(error.hint) ? error.hint : 'Run `mao plugins list` to see which plugins are on, then `mao plugins enable <name>`.',
             detail: errorDetail(error),
           }
         : {
             code: 'failed',
             message: 'The plugin that provides that step could not be set up.',
-            next: isActionable(error.hint)
+            next: isPlainActionable(error.hint)
               ? error.hint
               : 'Run `mao plugins list` to see which plugins are on, or `mao plugins history` to see what a plugin file did.',
             detail: errorDetail(error),
@@ -208,14 +277,14 @@ const denyView = (error: WireError, options: PlainErrorOptions): ErrorView | und
       return {
         code: 'invalid_input',
         message: 'That value does not match what this command accepts.',
-        next: isActionable(error.hint) ? error.hint : `Run \`${commandOf(error.operationId, options)} --help\` for the flags and values it takes.`,
+        next: isPlainActionable(error.hint) ? error.hint : `Run \`${commandOf(error.operationId, options)} --help\` for the flags and values it takes.`,
         detail: errorDetail(error),
       }
     case 'PlanDrift':
       return {
         code: 'not_applied',
         message: 'The plugins changed since this run started, so it cannot continue as pinned.',
-        next: isActionable(error.hint) ? error.hint : 'Retry it on the current plugins with `mao runs resume <id> --re-pin`.',
+        next: isPlainActionable(error.hint) ? error.hint : 'Retry it on the current plugins with `mao runs resume <id> --re-pin`.',
         detail: errorDetail(error),
       }
     case 'OperationFailed':
@@ -238,12 +307,9 @@ const errorView = (error: unknown, options: PlainErrorOptions = {}): ErrorView =
   const cause = fieldsOf(error)
   const tag = typeof cause._tag === 'string' ? cause._tag : undefined
   const bareHint = typeof cause.hint === 'string' ? cause.hint : undefined
-  if (tag !== undefined) {
-    const named = fromTag(tag, options, typeof cause.operationId === 'string' ? cause.operationId : undefined, bareHint)
-    if (named !== undefined) return { ...named, detail: errorDetail(error) }
-  }
-  // Only a tagged error's message is trusted: an unexpected `Error` carries whatever a library wrote, which belongs on
-  // `detail` rather than in a reader's sentence.
+  // The operation's own sentence wins over the one its tag spells: `${project} is not a directory` says more than
+  // "that project is not available". Only a tagged error's message is trusted: an unexpected `Error` carries whatever a
+  // library wrote, which belongs on `detail` rather than in a reader's sentence.
   const rawMessage = typeof cause.message === 'string' ? cause.message : ''
   const bareMessage = tag !== undefined && !placeholder.test(rawMessage) ? plainSentence(rawMessage) : ''
   if (bareMessage.length > 0)
@@ -253,6 +319,10 @@ const errorView = (error: unknown, options: PlainErrorOptions = {}): ErrorView =
       next: isActionable(bareHint) ? bareHint : 'Retry it; if it fails again, `mao doctor` checks the installation.',
       detail: errorDetail(error),
     }
+  if (tag !== undefined) {
+    const named = fromTag(tag, options, typeof cause.operationId === 'string' ? cause.operationId : undefined, bareHint)
+    if (named !== undefined) return { ...named, detail: errorDetail(error) }
+  }
   return {
     code: codeOfFailedTag(tag),
     message: 'Something failed while running that step.',

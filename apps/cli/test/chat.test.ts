@@ -50,7 +50,7 @@ describe.concurrent('chat', () => {
           env: scriptFile,
         })
         assert.isFalse(result.success)
-        assert.include(result.failure?.message ?? '', 'nobody')
+        assert.strictEqual(result.failure?.message, 'There is no such agent.')
         assert.include(result.failure?.hint ?? '', 'agents.list')
       }),
     // One CLI command; a boot after the shared one was measured at 0.3 s, and 30 s covers a loaded runner.

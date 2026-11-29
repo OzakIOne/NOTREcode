@@ -88,17 +88,20 @@ describe('MCP errors guide the agent', () => {
         assert.include(names, 'tools.call')
         const failed = yield* client.call('obvious.fail', { note: 'nope' })
         assert.isTrue(failed.isError)
-        assert.include(failed.text, 'obvious.fail failed: NoteMissing (note nope)')
-        assert.include(failed.text, 'Add the note first: `mao tool obvious.add note=<text>`.')
-        assert.match(failed.text, /\nnext: Add the note first/u)
+        // One plain sentence and the next step the operation itself wrote: never the tag, the operation id or a dump.
+        assert.include(failed.text, 'There is no such note.')
+        assert.match(failed.text, /\nnext: Add the note first: `mao tool obvious\.add note=<text>`\./u)
+        assert.notInclude(failed.text, 'NoteMissing')
         assert.notInclude(failed.text, '"_tag"')
         const invalid = yield* client.call('obvious.fail', {})
         assert.isTrue(invalid.isError)
-        assert.include(invalid.text, 'invalid input for obvious.fail: ')
-        assert.match(invalid.text, /\nnext: Pass input matching the obvious\.fail input Schema/u)
+        assert.include(invalid.text, 'That value does not match what this command accepts.')
+        assert.match(invalid.text, /\nnext: Run `mao obvious fail --help` for the flags and values it takes\./u)
+        assert.notInclude(invalid.text, 'invalid input for')
         const denied = yield* client.call('obvious.deny', {})
         assert.isTrue(denied.isError)
-        assert.match(denied.text, /\nnext: obvious\/mcp-denied refused this call/u)
+        assert.include(denied.text, 'That action was refused')
+        assert.match(denied.text, /\nnext: /u)
       }).pipe(Effect.provide(services()), Effect.orDie),
     // The child boots a real kernel and the MCP stdio server (2–5 s idle, more while the suite runs).
     60_000,

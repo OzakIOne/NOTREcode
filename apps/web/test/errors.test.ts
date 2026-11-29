@@ -63,10 +63,7 @@ describe('describeError', () => {
 
   it('gives a first turn with no model a remedy this page can act on', () => {
     const text = describeError(wire({ _tag: 'AgentModelMissing', message: 'failed', hint: 'Run `mao setup` to connect a model.' }))
-    assert.strictEqual(
-      text,
-      'Something failed while running that step. no model is connected yet — connect one in Settings › Accounts, or run `mao setup` on the host',
-    )
+    assert.strictEqual(text, 'There is no such agent model. no model is connected yet — connect one in Settings › Accounts, or run `mao setup` on the host')
   })
 
   it('keeps the cause on detail, and falls back to one sentence for a value that is not a wire error', () => {

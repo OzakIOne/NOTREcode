@@ -243,9 +243,9 @@ describe('a generated command takes the id it acts on as an argument', () => {
       const dirs = yield* scratch
       const positional = yield* run(dirs, ['accounts', 'quota', 'codex-default'])
       assert.notInclude(positional.text, 'Unexpected positional argument', positional.text)
-      assert.include(positional.text, 'AccountNotFound', `mao accounts quota codex-default: ${positional.text}`)
+      assert.include(positional.text, 'There is no such account.', `mao accounts quota codex-default: ${positional.text}`)
       const flagged = yield* run(dirs, ['accounts', 'quota', '--account', 'codex-default'])
-      assert.include(flagged.text, 'AccountNotFound', `mao accounts quota --account codex-default: ${flagged.text}`)
+      assert.include(flagged.text, 'There is no such account.', `mao accounts quota --account codex-default: ${flagged.text}`)
     }),
   )
 })

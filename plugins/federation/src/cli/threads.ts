@@ -35,11 +35,14 @@ const federationOff = (directory: string) =>
 /**
  * The two answers that mean "the federation plugin is not loaded here": an in-process kernel has no operation by that id
  * (`ResolutionError` kind `UnknownOperation`), and a server refuses an id it does not serve as unexposed (it reports an
- * unknown operation exactly like an unexposed one, so a caller cannot probe the registry). Any other failure is real.
+ * unknown operation exactly like an unexposed one, so a caller cannot probe the registry). The plain sentence names
+ * neither, so the cause it keeps on `detail` is what a caller can read. Any other failure is real.
  */
-const federationUnavailable = (error: CliFailure) =>
-  (error.code === 'not_found' && error.message.startsWith('capabilities.list: UnknownOperation')) ||
-  (error.message.startsWith('capabilities.list was refused by transport') && error.message.includes('is not exposed by this server'))
+const federationUnavailable = (error: CliFailure) => {
+  const detail = error.detail ?? ''
+  if (!detail.includes('capabilities.list')) return false
+  return error.code === 'not_found' ? detail.includes('UnknownOperation') : detail.includes('is not exposed by this server')
+}
 
 /** Capabilities other installations granted a participant whose key lives here, with the current host. */
 const remoteList = () =>

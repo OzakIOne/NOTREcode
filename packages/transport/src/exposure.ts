@@ -17,7 +17,8 @@ const notExposed = (operationId: string) =>
     operationId,
     by: 'transport',
     reason: `${operationId} is not exposed by this server`,
-    hint: `Add ${operationId} to server.expose with \`mao config set server.expose '["@default","${operationId}"]'\`, or call it in-process.`,
+    // The operation id and the setting key live inside the command a person pastes, never in the sentence around it.
+    hint: `Add it to the exposed list with \`mao config set server.expose '["@default","${operationId}"]'\`, or call it in-process.`,
   })
 
 /** Whether a credential's ceiling allows this operation. A credential without one is restricted only by the exposure. */
