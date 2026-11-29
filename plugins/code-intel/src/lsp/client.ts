@@ -46,6 +46,8 @@ export interface LspClient {
   /** The server's diagnostics for a document as raw JSON: quickfixes need `data` and `code`, which the decorated form drops. */
   readonly rawDiagnostics: (uri: string) => ReadonlyArray<JsonType>
   readonly features: { readonly rename: boolean; readonly codeActions: boolean; readonly resolveCodeActions: boolean }
+  /** The server accepts `textDocument/prepareRename`, so a rename can be asked about before it is requested. */
+  readonly preparesRename: boolean
   readonly filesChanged: (changes: ReadonlyArray<{ readonly uri: string; readonly type: 1 | 2 | 3 }>) => Effect.Effect<void, CodeIntelFailure>
 }
 
@@ -95,6 +97,7 @@ const decodeInitialized = Schema.decodeUnknownOption(
 const decodeRawPublish = Schema.decodeUnknownOption(Schema.Struct({ uri: Schema.String, diagnostics: Schema.Array(Schema.Json) }))
 const decodeRawPull = Schema.decodeUnknownOption(Schema.Struct({ items: Schema.Array(Schema.Json) }))
 const decodeResolveProvider = Schema.decodeUnknownOption(Schema.Struct({ resolveProvider: Schema.optionalKey(Schema.Boolean) }))
+const decodePrepareProvider = Schema.decodeUnknownOption(Schema.Struct({ prepareProvider: Schema.optionalKey(Schema.Boolean) }))
 
 const toPublishedDiagnostic = (diagnostic: LspDiagnostic): PublishedDiagnostic => ({
   line: diagnostic.range.start.line + 1,
@@ -156,6 +159,7 @@ export const makeLspClient = (options: LspClientOptions): Effect.Effect<LspClien
     let dead = false
     let pullDiagnostics = false
     const features = { rename: false, codeActions: false, resolveCodeActions: false }
+    let preparesRename = false
     const decoder = new TextDecoder()
 
     const failAll = (message: string) =>
@@ -474,7 +478,13 @@ export const makeLspClient = (options: LspClientOptions): Effect.Effect<LspClien
           if (Option.isNone(decoded)) return
           const capabilities = decoded.value.capabilities
           pullDiagnostics = capabilities.diagnosticProvider !== undefined
+          const nameProvider = decodePrepareProvider(capabilities.renameProvider ?? null)
           features.rename = capabilities.renameProvider !== undefined && capabilities.renameProvider !== false
+          preparesRename =
+            capabilities.renameProvider !== undefined &&
+            capabilities.renameProvider !== false &&
+            Option.isSome(nameProvider) &&
+            nameProvider.value.prepareProvider === true
           features.codeActions = capabilities.codeActionProvider !== undefined && capabilities.codeActionProvider !== false
           const provider = decodeResolveProvider(capabilities.codeActionProvider ?? null)
           features.resolveCodeActions = Option.isSome(provider) && provider.value.resolveProvider === true
@@ -483,5 +493,5 @@ export const makeLspClient = (options: LspClientOptions): Effect.Effect<LspClien
     )
     yield* notify({ method: 'initialized', params: {} })
 
-    return { language: options.language, request, notify, diagnostics, symbols, sync, versionOf, rawDiagnostics, features, filesChanged }
+    return { language: options.language, request, notify, diagnostics, symbols, sync, versionOf, rawDiagnostics, features, preparesRename, filesChanged }
   }).pipe(Effect.withSpan('language-server start', { attributes: { language: options.language } }))

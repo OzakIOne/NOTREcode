@@ -260,6 +260,26 @@ export class Refactor {
     return { ...planned, refused, preview: { ...planned.preview, refused, editHash: null } }
   }
 
+  /**
+   * Asks the server whether it can rename at the caret before asking it to rename. A server that advertises
+   * `prepareProvider` answers with the range it would rename, `null`, or an error naming the reason, so a caret on
+   * whitespace reports the server's own refusal instead of this client guessing one from an empty rename answer.
+   */
+  private static prepare(target: Target, input: TargetInput, timeoutMs: number): Effect.Effect<string | undefined> {
+    if (!target.client.preparesRename) return Effect.succeed(undefined)
+    const refused = (reason: string) => `the ${target.client.language} language server refuses to rename there: ${reason}`
+    return target.client
+      .request({
+        method: 'textDocument/prepareRename',
+        params: { textDocument: { uri: target.uri }, position: { line: input.line - 1, character: input.col - 1 } },
+        timeoutMs,
+      })
+      .pipe(
+        Effect.map(result => (result === null || result === undefined ? refused('it named none of the symbols there') : undefined)),
+        Effect.catch(error => Effect.succeed(refused(error.message))),
+      )
+  }
+
   private static renamePlan(deps: RefactorDeps, input: TargetInput & { readonly newName: string }) {
     return Effect.gen(function* () {
       const target = yield* Refactor.target(deps, input)
@@ -267,6 +287,8 @@ export class Refactor {
       yield* Effect.annotateCurrentSpan({ language: target.client.language })
       if (!target.client.features.rename) return { _tag: 'Note' as const, note: `the ${target.client.language} language server does not support rename` }
       const timeoutMs = Refactor.timeoutOf(deps, input.timeoutMs)
+      const prepared = yield* Refactor.prepare(target, input, timeoutMs)
+      if (prepared !== undefined) return { _tag: 'Note' as const, note: prepared }
       const ask: Effect.Effect<WorkspaceEdit | undefined, CodeEditFailed> = target.client
         .request({
           method: 'textDocument/rename',

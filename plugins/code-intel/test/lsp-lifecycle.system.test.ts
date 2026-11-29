@@ -1,8 +1,11 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { Effect, FileSystem, Path } from 'effect'
+import type { CodeIntelSettings } from '../src/contracts.ts'
+import { codeRenamePreview } from '../src/index.ts'
 import { makeLspClient, type LspClient } from '../src/lsp/client.ts'
 import { WorkspacePaths } from '../src/workspace.ts'
+import { testWorkspace } from './harness.ts'
 
 /**
  * The two halves of a language client's lifecycle that [plans/17](../../../plans/17-verification-debt.md) row L3 left
@@ -163,6 +166,21 @@ const withRecorder =
       }),
     ).pipe(Effect.orDie)
 
+const recorderSettings =
+  (prepare: string) =>
+  (scripts: { readonly execPath: string; readonly root: string }): CodeIntelSettings => ({
+    formatting: { enabled: false },
+    diagnostics: { timeoutMs: 2_000, startTimeoutMs: 6_000 },
+    servers: [
+      {
+        language: 'typescript',
+        extensions: ['.ts'],
+        command: [scripts.execPath, `${scripts.root}/recorder-lsp.mjs`],
+        environment: { RECORD_LSP_LOG: `${scripts.root}/record.log`, RECORD_LSP_PREPARE: prepare },
+      },
+    ],
+  })
+
 describe('language client lifecycle', () => {
   it.live('tells the server which documents it closed when its scope ends', () =>
     Effect.gen(function* () {
@@ -215,5 +233,22 @@ describe('language client lifecycle', () => {
         `didClose ${rootUrl}/c.ts`,
       ])
     }).pipe(Effect.provide(NodeServices.layer)),
+  )
+
+  it.live(
+    'asks prepareRename and reports the server refusal instead of guessing one',
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const workspace = yield* testWorkspace({ files: { 'src/a.ts': 'const a = greet\n   \n' }, codeIntel: recorderSettings('error') })
+        yield* writeRecorder(workspace.root)
+        const preview = yield* workspace.kernel.invoke(codeRenamePreview, { path: 'src/a.ts', line: 2, col: 2, newName: 'hello' })
+        const lines = yield* received(fs, `${workspace.root}/record.log`)
+        assert.include(lines, `prepareRename file://${workspace.root}/src/a.ts`, `got ${JSON.stringify(lines)}`)
+        assert.notInclude(lines, `rename file://${workspace.root}/src/a.ts`, 'a refused rename is never requested')
+        assert.match(preview.note ?? '', /You cannot rename this element\./u)
+        assert.isNull(preview.preview.editHash)
+      }).pipe(Effect.provide(NodeServices.layer)),
+    10_000,
   )
 })
