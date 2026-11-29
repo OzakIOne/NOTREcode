@@ -281,6 +281,18 @@ Kernel scope changes (plan 18: unforgeable grants, registered scope model, bound
 
 Observer failure hook (`onObserverFailure`, each observer wrapped in `catchCause` inside the detached fiber), Apple Silicon laptop under heavy load (several agents running tests), `node packages/kernel/bench/invoke.ts 500000`, ns/call over 3 runs each: before 777 / 1,808 / 1,130 direct plan, 2,418 / 5,347 / 4,576 one observer; after 957 / 1,383 / 875 direct plan, 2,596 / 4,184 / 4,368 one observer. The direct plan never reaches `notify` (path unchanged); the observer row adds one `catchCause` per observer, inside run-to-run noise on this loaded machine. The bench gained the `one detached observer` row for this measurement.
 
+Second architecture and second runtime (ledger P4), same bench and same 50,000 iterations: measured on 2026-11-29 on `cachyos-x86_64-alex`, AMD Ryzen 5 2600 (6 cores / 12 threads, 3.4 GHz max), Linux 6.18.65, `effect@4.1.5`, five runs per runtime — Node 24.21.0, and bun 1.4.4, which is not on that box's `PATH` and was run from its nix store path. The box is shared with other executors: load average stayed between 7.2 and 7.5 on 12 threads for the whole series.
+
+| Workload                                                 | Node ns/call, median (min–max) | bun ns/call, median (min–max) |
+| -------------------------------------------------------- | ------------------------------ | ----------------------------- |
+| Direct Effect call (no kernel)                           | 282 (277–304)                  | 182 (153–208)                 |
+| `kernel.invoke`, no contributions (direct plan)          | 2,576 (2,423–2,647)            | 2,186 (2,022–2,323)           |
+| `kernel.invoke`, `admit` + `around` + `finalize`         | 10,695 (10,194–14,675)         | 7,152 (6,216–7,417)           |
+| `kernel.invoke`, one detached observer                   | 9,904 (7,982–10,170)           | 9,224 (8,378–10,137)          |
+| `kernel.invoke`, project-scoped impl (keyed plan lookup) | 5,103 (3,704–5,188)            | 3,754 (3,366–4,088)           |
+
+Reading it: every Node row is 2.5–4× and every bun row 1.7–3× its Apple M4 figure above, on a 2018 desktop CPU shared with other agents — a different machine is a different measurement, not a slower kernel, and neither column is a speedup over the other. Dispersion follows the load: the decorated and observer rows swing 30–40% between runs (one Node run measured 14,675 on `admit` + `around` + `finalize`), while the bare Effect call and the direct plan stay inside 10%, so read rows three and four as approximate. Bun lowers the decorated rows here and leaves the observer row where Node has it, which is one machine's worth of evidence, not a ranking.
+
 ## Tests
 
 ```sh
