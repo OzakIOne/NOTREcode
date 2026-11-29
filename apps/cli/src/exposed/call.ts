@@ -263,7 +263,7 @@ export const callGenerated = (options: {
               )
             : yield* locally({
                 command,
-                use: kernel => kernel.invokeEncoded(operationId, input).pipe(Effect.mapError(cliErrors.renderCommandError)),
+                use: kernel => kernel.invokeEncoded(operationId, input).pipe(Effect.mapError(cliErrors.renderError)),
               })
           : undefined
       if (preview !== undefined) yield* Effect.flatMap(formats.prettyJson(preview), text => Effect.flatMap(Output, out => out.line(text)))
@@ -314,7 +314,7 @@ export const callGenerated = (options: {
         : yield* locally({
             command,
             use: kernel =>
-              Effect.flatMap(kernel.invokeEncoded(operationId, sent).pipe(Effect.mapError(cliErrors.renderCommandError)), output =>
+              Effect.flatMap(kernel.invokeEncoded(operationId, sent).pipe(Effect.mapError(cliErrors.renderError)), output =>
                 renderWith(output, (formatter, formatterInput) =>
                   kernel
                     .invokeEncoded(formatter, formatterInput)

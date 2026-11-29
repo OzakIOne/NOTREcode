@@ -31,7 +31,7 @@ export {
 export { BootTrace } from './boot-trace.ts'
 export { errorHints } from './hints.ts'
 export { Codecs } from './codecs.ts'
-export { errorDetail, errorView, plainErrorCodes, plainErrorText, type ErrorView, type PlainErrorCode, type PlainErrorOptions } from './plain-error.ts'
+export { PlainError, plainErrorCodes, type ErrorView, type PlainErrorCode, type PlainErrorOptions } from './plain-error.ts'
 export { minIdPrefix, resolveIdPrefix, type IdPrefixResolution } from './id-prefix.ts'
 export { CurrentPin } from './pin.ts'
 export { DecisionLog, makeDecisionRing, type Decision, type DecisionLogShape, type PlanExplanation, type PlanStep } from './explain.ts'

@@ -303,7 +303,13 @@ export const makeConfigService = (options: ConfigServiceOptions) =>
       yield* writeValidated(target, after).pipe(
         Effect.mapError(error =>
           error._tag === 'ConfigValueInvalid'
-            ? new ConfigValueInvalid({ key: definition.info.key, message: `${definition.info.key}: ${error.message}`, hint: error.hint })
+            ? // A Schema decode error carries its path on the following lines (`at ["server"]["port"]`): the setting's own
+              // name is already in the message, and a reader never needs the path.
+              new ConfigValueInvalid({
+                key: definition.info.key,
+                message: `${definition.info.key}: ${error.message.split('\n')[0] ?? error.message}`,
+                hint: error.hint,
+              })
             : error,
         ),
       )

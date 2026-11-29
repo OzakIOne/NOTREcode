@@ -22,7 +22,8 @@ const diagnosticOf = (event: TurnEvent): string | undefined => {
       return `[compacted: pruned ${event.pruned} tool results]`
     case 'run':
       if (event.state === 'completed' && event.reason === null) return undefined
-      return `[run ${event.state}${event.reason === null ? '' : `: ${event.reason}`}]`
+      // The state alone: the failure's own sentence is rendered once, by the command that exits on it.
+      return `[run ${event.state}]`
     case 'run_activity':
       return `[run activity ${event.name} ${event.status}]`
     case 'run_compensation':

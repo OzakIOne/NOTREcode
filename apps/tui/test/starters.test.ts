@@ -129,7 +129,11 @@ describe('starter tasks on the empty thread', () => {
 
     const broken = loadStarters(fakeConnection(() => Effect.fail(new Error('boom'))))
     assert.strictEqual(broken[0]?._tag, 'Failed', 'an unexpected failure keeps the banner convention')
-    assert.include(broken[0]?._tag === 'Failed' ? broken[0].message : '', 'boom')
+    assert.include(
+      broken[0]?._tag === 'Failed' ? broken[0].message : '',
+      'Something failed while running that step. → Retry it; if it fails again, `mao doctor` checks the installation.',
+      'an unexpected failure still reads as one sentence plus one next step',
+    )
     const shown = draft(80, 24, { starters: [], error: broken[0]?._tag === 'Failed' ? broken[0].message : '' })
     assert.include(screen(shown).join('\n'), '! ', 'the banner is drawn in the timeline')
     assert.notInclude(screen(shown).join('\n'), 'starter tasks')

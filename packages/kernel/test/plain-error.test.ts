@@ -1,6 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Schema } from 'effect'
-import { errorView, plainErrorText } from '../src/plain-error.ts'
+import { PlainError } from '../src/plain-error.ts'
 import { InvalidInput, OperationDenied, OperationFailed, PlanDrift, resolutionError } from '../src/errors.ts'
 
 /**
@@ -9,13 +9,20 @@ import { InvalidInput, OperationDenied, OperationFailed, PlanDrift, resolutionEr
  * next step, and none may carry the internal names a maintainer uses (error tag, operation id, Schema path, stack
  * frame, plugin id).
  */
-const internalNames = [/[A-Z][A-Za-z]+Error\b/u, /[a-z]+[A-Z][A-Za-z]+\b/u, /\b[a-z][a-zA-Z0-9]*(\.[a-zA-Z0-9]+)+\b/u, /\bat\s+\[/u, /\bat\s+file:/u, /\bnode_modules\b/u]
+const internalNames = [
+  /[A-Z][A-Za-z]+Error\b/u,
+  /[a-z]+[A-Z][A-Za-z]+\b/u,
+  /\b[a-z][a-zA-Z0-9]*(\.[a-zA-Z0-9]+)+\b/u,
+  /\bat\s+\[/u,
+  /\bat\s+file:/u,
+  /\bnode_modules\b/u,
+]
 
 const assertPlain = (text: string) => {
   for (const pattern of internalNames) assert.notMatch(text, pattern, `internal name in: ${text}`)
 }
 
-const view = (error: unknown, commandFor?: (operationId: string) => string) => errorView(error, commandFor === undefined ? {} : { commandFor })
+const view = (error: unknown, commandFor?: (operationId: string) => string) => PlainError.view(error, commandFor === undefined ? {} : { commandFor })
 
 describe('one plain-words error view', () => {
   it('renders a domain error as one sentence and one next step, with no tag', () => {
@@ -42,7 +49,13 @@ describe('one plain-words error view', () => {
     const rendered = view(
       new OperationFailed({
         operationId: 'workspaces.list',
-        error: { _tag: 'JjCommandFailed', command: 'jj log', exitCode: -1, stderr: 'spawn jj ENOENT', hint: 'Check that `jj` is installed (`jj --version`) and that the working directory exists.' },
+        error: {
+          _tag: 'JjCommandFailed',
+          command: 'jj log',
+          exitCode: -1,
+          stderr: 'spawn jj ENOENT',
+          hint: 'Check that `jj` is installed (`jj --version`) and that the working directory exists.',
+        },
       }),
     )
     assert.strictEqual(rendered.code, 'failed')
@@ -52,11 +65,9 @@ describe('one plain-words error view', () => {
   })
 
   it('renders a refused permission as one sentence and the command that changes it', () => {
-    const rendered = view(
-      new OperationDenied({ operationId: 'fs.write', by: 'fixture-deny/no-secrets', reason: 'path is a secret' }),
-    )
+    const rendered = view(new OperationDenied({ operationId: 'fs.write', by: 'fixture-deny/no-secrets', reason: 'path is a secret' }))
     assert.strictEqual(rendered.code, 'refused')
-    assert.strictEqual(rendered.message, 'That action was refused before it ran.')
+    assert.strictEqual(rendered.message, 'That action was refused: path is a secret.')
     assert.strictEqual(rendered.next, 'Ask a person to allow it, or change the approval mode with `mao approvals set-mode auto-edit`.')
     assertPlain(`${rendered.message} ${rendered.next}`)
   })
@@ -74,8 +85,8 @@ describe('one plain-words error view', () => {
     assert.strictEqual(rendered.code, 'not_applied')
     assert.strictEqual(rendered.message, 'The plugins changed since this run started, so it cannot continue as pinned.')
     assert.strictEqual(rendered.next, 'Retry it on the current plugins with `mao runs resume <id> --re-pin`.')
-    assert.strictEqual(plainErrorText(rendered), `error: ${rendered.message}\nhint: ${rendered.next}`)
-    assert.strictEqual(plainErrorText(rendered, { verbose: true }), `error: ${rendered.message}\nhint: ${rendered.next}\ncause: ${rendered.detail}`)
+    assert.strictEqual(PlainError.text(rendered), `error: ${rendered.message}\nhint: ${rendered.next}`)
+    assert.strictEqual(PlainError.text(rendered, { verbose: true }), `error: ${rendered.message}\nhint: ${rendered.next}\ncause: ${rendered.detail}`)
     assert.include(rendered.detail, 'pinned-a')
   })
 

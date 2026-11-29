@@ -16,6 +16,7 @@
   "dependencies": {
     "@effect/ui": "catalog:",
     "@maocode/design": "workspace:*",
+    "@maocode/kernel": "workspace:*",
     "@maocode/transport": "workspace:*",
     "effect": "catalog:"
   }

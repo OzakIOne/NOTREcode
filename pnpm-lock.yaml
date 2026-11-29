@@ -1835,6 +1835,9 @@ importers:
       '@maocode/design':
         specifier: workspace:*
         version: link:../design
+      '@maocode/kernel':
+        specifier: workspace:*
+        version: link:../kernel
       '@maocode/transport':
         specifier: workspace:*
         version: link:../transport

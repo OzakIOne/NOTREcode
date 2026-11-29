@@ -60,7 +60,7 @@ describe('MCP server', () => {
         const client = yield* connect(kernel)
         const refused = yield* client.callTool({ name: 'notes.add', arguments: { text: 'from mcp' } })
         assert.isTrue(refused.isError)
-        assert.match(textOf(refused), /needs a human's approval \(MCP callers need approval to add notes\)/)
+        assert.match(textOf(refused), /That step needs a person's approval: MCP callers need approval to add notes/)
         const listed = yield* client.callTool({ name: 'notes.list', arguments: {} })
         assert.isNotTrue(listed.isError)
         assert.deepStrictEqual(JSON.parse(textOf(listed)), [])

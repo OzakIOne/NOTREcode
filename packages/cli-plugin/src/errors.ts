@@ -35,11 +35,18 @@ const ErrorCodeSchema = Schema.Literals([
   'cancelled',
 ])
 
-/** A failure a person can act on: the message says what went wrong, the hint says what to do next. */
+/**
+ * A failure a person can act on: the message says what went wrong, the hint says what to do next. `detail` keeps the
+ * cause as it arrived (tag, fields, stack) for `--verbose`, the `--json` envelope and logs, so decoding never loses it.
+ */
 export class CliFailure extends Schema.TaggedError<CliFailure>()('CliFailure', {
   code: ErrorCodeSchema,
   message: Schema.String,
   hint: Schema.String,
+  detail: Schema.optionalKey(Schema.String),
 }) {}
 
-export const failure = (message: string, hint: string, code: ErrorCode = 'operation_failed') => new CliFailure({ code, message, hint })
+export const failure = (message: string, hint: string, code: ErrorCode = 'operation_failed', detail?: string) => {
+  if (detail === undefined) return new CliFailure({ code, message, hint })
+  return new CliFailure({ code, message, hint, detail })
+}

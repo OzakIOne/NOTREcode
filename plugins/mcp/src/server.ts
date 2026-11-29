@@ -6,6 +6,7 @@ import {
   type Participant,
   type ScopeChain,
   WireError,
+  PlainError,
   withApproval,
   withInvocation,
 } from '@maocode/kernel'
@@ -15,7 +16,6 @@ import { McpProtocol, McpSchema, McpServer } from 'effect/ai'
 import { type Headers, HttpRouter, HttpServerRequest, HttpServerResponse } from 'effect/http'
 import { approvalIssuerFor } from './approval-issuer.ts'
 import { type ResourceDescriptor, type ToolDescriptor, toolsCall, toolsList, toolsSurface } from './contracts.ts'
-import { kebab } from './kebab.ts'
 
 export interface McpServeOptions {
   readonly kernel: KernelShape
@@ -83,38 +83,6 @@ const toolResult = (output: unknown) =>
     ...(typeof output === 'object' && output !== null && !Array.isArray(output) ? { structuredContent: output } : {}),
   })
 
-/** The fields every recovery-carrying error has: a message or a tag, and the next step. */
-const ErrorDetail = Schema.Struct({
-  _tag: Schema.optionalKey(Schema.String),
-  message: Schema.optionalKey(Schema.String),
-  hint: Schema.optionalKey(Schema.String),
-})
-type ErrorDetail = typeof ErrorDetail.Type
-
-/** An operation's own failure crosses the wire as JSON; decode it once at this boundary. */
-const jsonOf = Schema.decodeUnknownOption(Schema.Json)
-
-const detailOf = (value: typeof Schema.Json.Type): ErrorDetail | undefined => Option.getOrUndefined(Schema.decodeUnknownOption(ErrorDetail)(value))
-
-const ScalarFields = Schema.Record(Schema.String, Schema.Unknown)
-
-/** `NoteMissing (note nope)`: a tagged error without a `message` says what went wrong through its tag and fields. */
-const describeTagged = (tag: string, value: typeof Schema.Json.Type): string => {
-  const fields = Option.getOrElse(Schema.decodeUnknownOption(ScalarFields)(value), () => ({}))
-  const parts = Object.entries(fields)
-    .filter(([name, field]) => name !== '_tag' && name !== 'hint' && (Schema.is(Schema.String)(field) || Schema.is(Schema.Number)(field)))
-    .map(([name, field]) => `${name} ${String(field)}`)
-  return parts.length === 0 ? tag : `${tag} (${parts.join(', ')})`
-}
-
-/** An operation's own failure as text: its message, or its tag and fields. Never its encoded JSON. */
-const failureText = (value: typeof Schema.Json.Type): string => {
-  const detail = detailOf(value)
-  if (detail?.message !== undefined && detail.message.length > 0) return detail.message
-  if (detail?._tag !== undefined) return describeTagged(detail._tag, value)
-  return Option.getOrElse(Schema.decodeUnknownOption(Schema.String)(value), () => JSON.stringify(value) ?? '')
-}
-
 const editDistance = (left: string, right: string): number => {
   let previous = Array.from({ length: right.length + 1 }, (_, index) => index)
   for (let row = 1; row <= left.length; row++) {
@@ -137,35 +105,18 @@ const closestIds = (wanted: string, ids: Iterable<string>): ReadonlyArray<string
     .slice(0, 3)
     .map(near => near.id)
 
-const FALLBACK_NEXT = 'Read the tool again with tools.describe, or check the harness with `mao status`.'
-
-/** The command a person types for one operation: its generated `mao <group> <verb>` path, never the operation id. */
-const userCommand = (operationId: string): string => `mao ${operationId.split('.').map(kebab).join(' ')}`
-
-/** What a failed call tells the model and the user: the cause, then the one next step the error names. */
+/**
+ * What a failed call tells the model and the user: the kernel's one plain sentence, then its one next step. The cause
+ * stays on `structuredContent.error` (the encoded wire error) and on the error's own `detail`, so a model keeps the
+ * whole failure without a reader ever seeing a tag, an operation id or a stack.
+ */
 const errorResult = (error: WireError) => {
-  const failed = error._tag === 'OperationFailed' ? Option.getOrUndefined(jsonOf(error.error)) : undefined
-  const detail = failed === undefined ? undefined : detailOf(failed)
-  const what =
-    error._tag === 'ApprovalRequired'
-      ? `${error.operationId} needs a human's approval (${error.reason}).`
-      : error._tag === 'OperationDenied'
-        ? `${error.operationId} was denied by ${error.by}: ${error.reason}`
-        : error._tag === 'InvalidInput'
-          ? `invalid input for ${error.operationId}: ${error.message}`
-          : error._tag === 'OperationFailed'
-            ? `${error.operationId} failed: ${failed === undefined ? 'the failure carries no JSON detail' : failureText(failed)}`
-            : error._tag === 'PlanDrift'
-              ? 'the harness changed while this call was pinned; call the tool again'
-              : `${error.operationId}: ${error.message}`
-  const hint =
-    error._tag === 'OperationFailed'
-      ? (detail?.hint ?? error.hint ?? FALLBACK_NEXT)
-      : error._tag === 'ApprovalRequired'
-        ? (error.hint ??
-          `Ask the user to run \`${userCommand(error.operationId)}\`, or connect with an MCP client that supports elicitation so they can approve it here.`)
-        : (error.hint ?? FALLBACK_NEXT)
-  return new McpSchema.CallToolResult({ content: [text(`${what}\nnext: ${hint}`)], structuredContent: { error: encodeWireError(error) }, isError: true })
+  const view = PlainError.view(error)
+  return new McpSchema.CallToolResult({
+    content: [text(`${view.message}\nnext: ${view.next}`)],
+    structuredContent: { error: encodeWireError(error), detail: view.detail },
+    isError: true,
+  })
 }
 
 const encodeWireError = Schema.encodeSync(Schema.toCodecJson(WireError))

@@ -52,8 +52,20 @@ describe('an input failure names the command, not the operation', () => {
     assert.include(failure.hint, 'mao threads show')
   })
 
-  it('keeps a hint the operation wrote itself', () => {
-    const failure = render(new InvalidInput({ operationId: 'runs.retry', by: 'operation', message: 'Expected string', hint: 'Pass a run id and retry it.' }))
-    assert.strictEqual(failure.hint, 'Pass a run id and retry it.')
+  it('keeps a hint the operation wrote itself when it names a command', () => {
+    const failure = render(
+      new InvalidInput({
+        operationId: 'runs.retry',
+        by: 'operation',
+        message: 'Expected string',
+        hint: 'Retry it with `mao runs retry <id>`, after `mao runs list` prints the id.',
+      }),
+    )
+    assert.strictEqual(failure.hint, 'Retry it with `mao runs retry <id>`, after `mao runs list` prints the id.')
+  })
+
+  it('replaces a hint with no way to act by the command that explains the input', () => {
+    const failure = render(new InvalidInput({ operationId: 'runs.retry', by: 'operation', message: 'Expected string', hint: 'Fix the input, then retry.' }))
+    assert.strictEqual(failure.hint, 'Run `mao runs retry --help` for the flags and values it takes.')
   })
 })

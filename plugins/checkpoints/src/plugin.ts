@@ -122,9 +122,15 @@ const turnContribution = (recorder: Recorder) =>
       const runId = input.runId
       if (threadId === undefined) return next(input)
       return Effect.gen(function* () {
-        yield* recorder
-          .recordAtTurnStart(threadId, runId)
-          .pipe(Effect.catchCause(cause => Effect.logWarning('checkpoints: could not record the turn checkpoint; the turn continues', cause)))
+        yield* recorder.recordAtTurnStart(threadId, runId).pipe(
+          // A warning a person reads: one sentence, no tag and no stack. The cause goes to Debug, so a diagnosis run
+          // still has it.
+          Effect.catchCause(cause =>
+            Effect.logWarning('checkpoints: could not record the turn checkpoint; the turn continues. `mao doctor` checks the installation.').pipe(
+              Effect.andThen(Effect.logDebug('checkpoints: the checkpoint failure', cause)),
+            ),
+          ),
+        )
         return yield* next(input)
       })
     },

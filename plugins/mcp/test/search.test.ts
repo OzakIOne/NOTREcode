@@ -72,7 +72,7 @@ describe("MCP callers' writes", () => {
         const client = yield* connect(kernel)
         const refused = yield* client.callTool({ name: 'deploy.release', arguments: {} })
         assert.isTrue(refused.isError)
-        assert.match(textOf(refused), /deploy\.release changes state and MCP callers ask first \(approval mode ask\)/)
+        assert.match(textOf(refused), /That step needs a person's approval: that step changes state and MCP callers ask first \(approval mode ask\)/)
         assert.include(textOf(refused), 'mao config set approvals.mode full-access')
         const read = yield* client.callTool({ name: 'billing.invoices', arguments: {} })
         assert.isNotTrue(read.isError)

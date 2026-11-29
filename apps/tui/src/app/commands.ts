@@ -8,10 +8,11 @@ import { RenderFormatterOutput, renderedFromFormatter, renderOutput } from '@mao
 import { modelsList } from '@maocode/models/contracts'
 import { reviewsAccept, reviewsList, reviewsReject, reviewsRequestChanges } from '@maocode/reviews/contracts'
 import { runsApprove, runsGet, runsList, runsReject, runsWatch } from '@maocode/runs/contracts'
-import { type Connection, errorHint, OperationDenied, ResolutionError } from '@maocode/sdk/client'
+import { type Connection, OperationDenied, ResolutionError } from '@maocode/sdk/client'
 import { messagesSend, messagesWatch, threadsCreate, threadsSearch, threadsWatch } from '@maocode/threads/contracts'
 import { fsMentions } from '@maocode/tools-core/contracts'
 import { tuiPairOp } from '@maocode/tui-mcp/contracts'
+import { PlainError } from '@maocode/kernel'
 import { Cause, Effect, Option, Schema, Stream } from 'effect'
 import { type Command, type Feature, type Msg, type QuestionCard, type Subscription, TuiModel } from './model.ts'
 import { ScreenRegistry } from './screens/index.ts'
@@ -39,10 +40,10 @@ class ScreenLoadFailed extends Schema.TaggedError<ScreenLoadFailed>()('ScreenLoa
 
 type Emit = (msg: Msg) => Effect.Effect<void>
 
+/** One banner row: the kernel's sentence, then its one next step. Never a tag, an operation id or a stack. */
 const describe = (error: unknown): string => {
-  const tag = Schema.is(Schema.Struct({ _tag: Schema.String }))(error) ? error._tag : 'Error'
-  const message = error instanceof Error && error.message !== '' ? error.message : tag
-  return `${message} → ${errorHint(error)}`
+  const view = PlainError.view(error)
+  return `${view.message} → ${view.next}`
 }
 
 /** A result view's lines: the screen's own reading of the output, else the JSON the operation answered with. */

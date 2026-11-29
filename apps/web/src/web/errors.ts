@@ -1,1 +1,1 @@
-export { describeError } from '@maocode/web-plugin/errors'
+export { describeError, errorDescription } from '@maocode/web-plugin/errors'

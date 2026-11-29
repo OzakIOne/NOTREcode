@@ -224,7 +224,7 @@ const overSocket = <A>(target: ServerTarget, open: (connection: Connection) => S
   ).pipe(Stream.mapError(cliErrors.renderError))
 
 /** The failure a command prints: a wire error rendered the way the command's own wording would, or the CLI failure as is. */
-const renderedFailure = (error: WireError | CliFailure): CliFailure => (Schema.is(WireError)(error) ? cliErrors.renderCommandError(error) : error)
+const renderedFailure = (error: WireError | CliFailure): CliFailure => (Schema.is(WireError)(error) ? cliErrors.renderError(error) : error)
 
 /**
  * One unary call over the transport's HTTP surface, with a failure rendered the way a command prints it: a command
@@ -236,9 +236,8 @@ export const invokeServer = <O>(
   operation: Pick<AnyOperation, 'id'> & { readonly output: Schema.Codec<O, unknown> },
   input: unknown,
   /**
-   * How a wire failure renders. A generated command or a caller-less handler names what failed without the operation id
-   * (`ThreadNotFound (thread nope)`); `ops run` and `mao tool` keep the id they were told to call (`renderWireError`),
-   * exactly as their local call does.
+   * How a wire failure renders. Every command now reads the same plain sentence, so a caller only overrides it when it
+   * owns the wording (`ops run` and `mao tool` name the operation they were told to call).
    */
   options: { readonly renderError?: (error: WireError) => CliFailure } = {},
 ): Effect.Effect<O, CliFailure> =>
@@ -254,5 +253,5 @@ export const invokeServer = <O>(
         ),
       ),
     ),
-    Effect.mapError(error => (Schema.is(WireError)(error) ? (options.renderError ?? cliErrors.renderCommandError)(error) : error)),
+    Effect.mapError(error => (Schema.is(WireError)(error) ? (options.renderError ?? cliErrors.renderError)(error) : error)),
   )

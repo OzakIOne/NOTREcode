@@ -362,7 +362,13 @@ describe('the portals screen', () => {
           'the portals screen saying why it read no rows',
         )
         assert.match(opened.text, / ! /u, 'the screen says what is missing instead of showing an empty list')
-        assert.include(opened.text, 'portals.list is not registered', 'the error names the operation, not a stack')
+        const banner = opened.model.overlay._tag === 'Screen' ? opened.model.overlay.error : ''
+        assert.include(
+          banner,
+          'That command is not available in this installation. → Run `mao plugins list`',
+          'the error says what is missing and how to bring it back',
+        )
+        assert.notInclude(banner, 'portals.list', 'never the operation id')
 
         yield* term.press('escape', 'ctrl+q')
         yield* Fiber.join(tui)

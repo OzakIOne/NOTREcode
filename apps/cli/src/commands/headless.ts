@@ -1,5 +1,5 @@
 import { agentsList } from '@maocode/agent-loop/contracts'
-import { type KernelShape } from '@maocode/kernel'
+import { type KernelShape, PlainError } from '@maocode/kernel'
 import { usageReport } from '@maocode/observability/contracts'
 import { messagesList, threadsCreate, threadsGet, threadsList } from '@maocode/threads/contracts'
 import { approvalsSetMode } from '@maocode/tools-core/contracts'
@@ -335,7 +335,7 @@ export const runHeadless = (options: HeadlessOptions) => {
           if (options.outputFormat === 'text') {
             // Nothing streamed the answer (an external agent publishes no deltas), so print it before the run line.
             if (transcript.text() === '' && answer !== '') yield* out.line(answer)
-            yield* out.status(`run ${outcome.run.runId}: ${outcome.run.state}${outcome.run.reason === null ? '' : ` — ${outcome.run.reason}`}`)
+            yield* out.status(`run ${outcome.run.runId}: ${outcome.run.state}`)
           }
           if (failure !== undefined) return yield* failure
           return yield* stateFailure(outcome)
@@ -353,9 +353,10 @@ const stateFailure = (outcome: TurnOutcome) => {
   if (run.state === 'cancelled')
     return Effect.fail(
       cliErrors.failure(
-        `the turn was cancelled${run.reason === null ? '' : `: ${run.reason}`}`,
+        `the turn was cancelled${run.reason === null ? '' : `: ${PlainError.sentence(run.reason)}`}`,
         `Continue the thread with \`mao -c -p "<prompt>"\`.`,
         'cancelled',
+        run.reason ?? undefined,
       ),
     )
   if (run.state === 'waiting')
@@ -366,10 +367,16 @@ const stateFailure = (outcome: TurnOutcome) => {
         'not_applied',
       ),
     )
+  // One sentence, one next step: the run line above already says which run, and `detail` keeps the cause `mao runs show` prints.
+  // A reason can carry the recovery its provider classified (`sentence — hint`): that hint wins over the generic retry.
+  const [reason = '', ...rest] = (run.reason ?? '').split(' — ')
+  const classified = rest.join(' — ').trim()
   return Effect.fail(
     cliErrors.failure(
-      `the turn ended ${run.state}${run.reason === null ? '' : `: ${run.reason}`}`,
-      `Inspect it with \`mao runs show ${run.runId}\`; \`mao ops run runs.retry '{"runId":"${run.runId}"}'\` retries it.`,
+      PlainError.sentence(reason),
+      classified.length > 0 ? classified : `Run \`mao runs show ${run.runId}\` to see why, or \`mao runs retry ${run.runId}\` to try it again.`,
+      'operation_failed',
+      run.reason ?? undefined,
     ),
   )
 }

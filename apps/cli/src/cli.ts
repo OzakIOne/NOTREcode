@@ -2174,6 +2174,7 @@ export const runMain = (args: ReadonlyArray<string>, options: RunCliOptions = {}
     }
     const error = failure.value
     if (settings.json) yield* out.status(JSON.stringify(cliErrors.envelope(error)))
-    else yield* out.status(`error: ${error.message}\nhint: ${error.hint}`)
+    // `--verbose` adds the cause as it arrived (tag, fields, stack): a plain reader gets the sentence and the next step.
+    else yield* out.status(`error: ${error.message}\nhint: ${error.hint}${settings.verbose && error.detail !== undefined ? `\ncause: ${error.detail}` : ''}`)
     return cliErrors.exitCodeOf(error)
   })

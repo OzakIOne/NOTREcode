@@ -13,8 +13,8 @@ const isWireError = Schema.is(WireError)
 /** The operation's own error when the wire carries it (`OperationFailed`), else the failure a command prints. */
 const typedFailure = <E>(operation: { readonly error?: Schema.Codec<E, unknown> }, error: WireError | CliFailure): CliFailure | E => {
   if (!isWireError(error)) return error
-  if (error._tag !== 'OperationFailed' || operation.error === undefined) return cliErrors.renderCommandError(error)
-  return Option.getOrElse(Schema.decodeUnknownOption(Schema.toCodecJson(operation.error))(error.error), () => cliErrors.renderCommandError(error))
+  if (error._tag !== 'OperationFailed' || operation.error === undefined) return cliErrors.renderError(error)
+  return Option.getOrElse(Schema.decodeUnknownOption(Schema.toCodecJson(operation.error))(error.error), () => cliErrors.renderError(error))
 }
 
 /** This process's kernel behind a `Caller`, for a command that can also run the same calls on a server. */
@@ -53,7 +53,7 @@ export const withCaller = <A, E = never>(
               invoke: (operation, input) => ServerCalls.rendered(server, operation, input),
               invokeTyped: (operation, input) => ServerCalls.wire(server, operation, input).pipe(Effect.mapError(error => typedFailure(operation, error))),
               invokeEncoded: (operationId, input) =>
-                invokeServer(server, { id: operationId, output: Schema.Unknown }, input, { renderError: cliErrors.renderWireError }).pipe(
+                invokeServer(server, { id: operationId, output: Schema.Unknown }, input, { renderError: cliErrors.renderError }).pipe(
                   Effect.flatMap(output => Schema.decodeUnknownEffect(Schema.Json)(output)),
                   Effect.mapError(cliErrors.renderError),
                 ),

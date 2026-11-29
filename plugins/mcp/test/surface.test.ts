@@ -166,7 +166,7 @@ describe('progressive MCP surface (end to end through an MCP client)', () => {
           // The called tool keeps its own guards: notes.add asks MCP callers, through tools.call as directly.
           const guarded = yield* client.callTool({ name: 'tools.call', arguments: { operation: 'notes.add', input: { text: 'via call' } } })
           assert.isTrue(guarded.isError)
-          assert.match(textOf(guarded), /notes\.add needs a human's approval/)
+          assert.match(textOf(guarded), /That step needs a person's approval/)
           const unexposed = yield* client.callTool({ name: 'tools.call', arguments: { operation: 'notes.secret', input: {} } })
           assert.isTrue(unexposed.isError)
           assert.include(textOf(unexposed), 'tools.search')
