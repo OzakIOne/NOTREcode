@@ -1,3 +1,3 @@
 $ mao runs retry <id>
 
-[exit 1] run <id> is waitingApproval; only a failed run can be retried
+[exit 1] run <id> is waitingApproval; only a failed run can be retried.

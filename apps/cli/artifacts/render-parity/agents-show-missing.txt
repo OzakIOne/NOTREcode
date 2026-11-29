@@ -1,3 +1,3 @@
 $ mao agents show nobody
 
-[exit 4] AgentNotFound (agent nobody)
+[exit 4] There is no such agent.

@@ -3,13 +3,13 @@ models.accounts = [{"id":"alex","provider":"opencode-go","apiKey":"secret:OPENCO
 A running `mao serve` or web app re-reads the config and applies it as its next generation, without a restart; its log names any plugin in the new set that fails to load.
 
 $ MAOCODE_HOME=<scratch> mao -p "hi" --model opencode-go/deepseek-v4.1-flash   # OPENCODE_GO_KEY unset: the account is chosen, its secret is not
-[run failed: ModelError: account alex: secret:OPENCODE_GO_KEY is not stored in any backend and MAOCODE_SECRET_OPENCODE_GO_KEY is not set]
-run <run>: failed — ModelError: account alex: secret:OPENCODE_GO_KEY is not stored in any backend and MAOCODE_SECRET_OPENCODE_GO_KEY is not set
-error: the turn ended failed: ModelError: account alex: secret:OPENCODE_GO_KEY is not stored in any backend and MAOCODE_SECRET_OPENCODE_GO_KEY is not set
-hint: Inspect it with `mao runs show <run>`; `mao ops run runs.retry '{"runId":"<run>"}'` retries it.
+[run failed]
+run <run>: failed
+error: account alex: secret:OPENCODE_GO_KEY is not stored in any backend and MAOCODE_SECRET_OPENCODE_GO_KEY is not set.
+hint: Run `mao runs show <run>` to see why, or `mao runs retry <run>` to try it again.
 
 $ MAOCODE_HOME=<scratch> mao -p "hi" --model opencode-go/deepseek-v4.1-flash   # fresh home, no account configured
-[run failed: ModelError: no opencode-go account is configured; add { id, provider: 'opencode-go', apiKey: 'secret:OPENCODE_GO_API_KEY' } to models.accounts, or add an API-key account with accounts.add (ai-accounts) — Add a opencode-go account to models.accounts (mao onboarding walks through it), or accounts.add an API-key account.]
-run <run>: failed — ModelError: no opencode-go account is configured; add { id, provider: 'opencode-go', apiKey: 'secret:OPENCODE_GO_API_KEY' } to models.accounts, or add an API-key account with accounts.add (ai-accounts) — Add a opencode-go account to models.accounts (mao onboarding walks through it), or accounts.add an API-key account.
-error: the turn ended failed: ModelError: no opencode-go account is configured; add { id, provider: 'opencode-go', apiKey: 'secret:OPENCODE_GO_API_KEY' } to models.accounts, or add an API-key account with accounts.add (ai-accounts) — Add a opencode-go account to models.accounts (mao onboarding walks through it), or accounts.add an API-key account.
-hint: Inspect it with `mao runs show <run>`; `mao ops run runs.retry '{"runId":"<run>"}'` retries it.
+[run failed]
+run <run>: failed
+error: no opencode-go account is configured; add { id, provider: 'opencode-go', apiKey: 'secret:OPENCODE_GO_API_KEY' } to models.accounts, or add an API-key account with accounts.add (ai-accounts).
+hint: Add a opencode-go account to models.accounts (mao onboarding walks through it), or accounts.add an API-key account.

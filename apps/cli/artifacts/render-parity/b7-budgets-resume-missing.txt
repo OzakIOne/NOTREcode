@@ -1,3 +1,3 @@
 $ mao budgets resume nope
 
-[exit 4] BudgetNotFound (id nope)
+[exit 4] There is no such budget.

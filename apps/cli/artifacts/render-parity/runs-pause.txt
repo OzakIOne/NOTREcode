@@ -1,3 +1,3 @@
 $ mao runs pause <id>
 
-[exit 1] run <id> is waitingApproval; only a running run can be paused
+[exit 1] run <id> is waitingApproval; only a running run can be paused.

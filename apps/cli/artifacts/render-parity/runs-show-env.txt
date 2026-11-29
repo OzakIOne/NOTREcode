@@ -32,11 +32,11 @@ $ mao runs show
     ]
   },
   "activities": [
-
     {
       "name": "approval:step:2:tool:0",
       "committedAt": <ms>
-    },    {
+    },
+    {
       "name": "step:1:model",
       "committedAt": <ms>
     },

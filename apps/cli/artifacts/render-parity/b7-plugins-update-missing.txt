@@ -1,3 +1,3 @@
 $ mao plugins update nobody
 
-[exit 4] nobody is not an installed plugin
+[exit 4] nobody is not an installed plugin.

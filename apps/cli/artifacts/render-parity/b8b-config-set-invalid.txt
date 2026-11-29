@@ -1,4 +1,3 @@
 $ mao config set runs.pollIntervalMillis 1
 
-[exit 1] runs.pollIntervalMillis: plugins.builtin.runs.config is invalid: Expected a value between 10 and 3600000
-  at ["pollIntervalMillis"]
+[exit 1] runs.pollIntervalMillis: plugins.builtin.runs.config is invalid: Expected a value between 10 and 3600000.

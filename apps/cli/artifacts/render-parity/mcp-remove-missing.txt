@@ -1,3 +1,3 @@
 $ mao mcp remove offline
 
-[exit 4] no MCP server named offline; mcp.servers.list shows the configured ones
+[exit 4] no MCP server named offline; mcp.servers.list shows the configured ones.
