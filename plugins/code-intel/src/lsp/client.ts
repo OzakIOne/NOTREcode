@@ -58,7 +58,12 @@ export interface LspClientOptions {
   readonly initializationOptions: Json
   /** How long `initialize` may take before the server is treated as unusable. */
   readonly startTimeoutMs: number
+  /** How many documents stay open before the least recently used one is closed on the server. Defaults to 32. */
+  readonly openDocumentLimit?: number
 }
+
+/** Documents kept open in one server session: a working set, not every file the workspace ever touched. */
+const openDocumentLimit = 32
 
 const failure = (message: string, hint: string, server: string) => new CodeIntelFailure({ message, server, hint })
 
@@ -146,6 +151,7 @@ export const makeLspClient = (options: LspClientOptions): Effect.Effect<LspClien
     const raw = new Map<string, ReadonlyArray<JsonType>>()
     const open = new Map<string, { readonly version: number; readonly text: string }>()
     const stderrTail = yield* Ref.make('')
+    const documentLimit = options.openDocumentLimit ?? openDocumentLimit
     let nextId = 1
     let dead = false
     let pullDiagnostics = false
@@ -169,6 +175,51 @@ export const makeLspClient = (options: LspClientOptions): Effect.Effect<LspClien
           )
         yield* Queue.offer(outgoing, LspProtocol.frame(message)).pipe(Effect.orDie)
       })
+
+    /**
+     * Closes one document on the server and forgets everything kept for it: its version, its diagnostics and any
+     * publication still being waited for.
+     */
+    const closeDocument = (uri: string): Effect.Effect<void, CodeIntelFailure> =>
+      Effect.gen(function* () {
+        open.delete(uri)
+        waiters.delete(uri)
+        latest.delete(uri)
+        raw.delete(uri)
+        yield* send({ jsonrpc: '2.0', method: 'textDocument/didClose', params: { textDocument: { uri } } })
+      })
+
+    /**
+     * Puts `uri` at the most recent end of the working set and closes whatever falls out of it, so a long session over a
+     * big workspace keeps a bounded set of documents open instead of every file it ever read.
+     */
+    const remember = (uri: string, entry: { readonly version: number; readonly text: string }): Effect.Effect<void, CodeIntelFailure> =>
+      Effect.gen(function* () {
+        open.delete(uri)
+        open.set(uri, entry)
+        const excess = open.size - documentLimit
+        if (excess <= 0) return
+        const leaving = [...open.keys()].filter(key => key !== uri).slice(0, excess)
+        yield* Effect.forEach(leaving, closeDocument, { discard: true, concurrency: 1 })
+      })
+
+    const request: LspClient['request'] = input =>
+      Effect.gen(function* () {
+        const id = nextId++
+        const deferred = yield* Deferred.make<unknown, CodeIntelFailure>()
+        pending.set(id, deferred)
+        yield* send({ jsonrpc: '2.0', id, method: input.method, params: input.params })
+        const answered = yield* Effect.timeoutOption(Deferred.await(deferred), Duration.millis(input.timeoutMs))
+        pending.delete(id)
+        if (Option.isSome(answered)) return answered.value
+        return yield* failure(
+          `${options.language} did not answer ${input.method} within ${input.timeoutMs} ms`,
+          'A server that is still indexing may need a larger `diagnostics.timeoutMs` or `startTimeoutMs`; check stderr with the same command in a terminal.',
+          options.language,
+        )
+      })
+
+    const notify: LspClient['notify'] = input => send({ jsonrpc: '2.0', method: input.method, params: input.params })
 
     const route = (message: Json): Effect.Effect<void> => {
       const respond = (rpc: typeof RpcMessage.Type): Effect.Effect<void> =>
@@ -214,7 +265,29 @@ export const makeLspClient = (options: LspClientOptions): Effect.Effect<LspClien
       }).pipe(Effect.catchCause(cause => Effect.logDebug('dropped a language server message', { cause: String(cause) })))
     }
 
+    /**
+     * Closes every document the client still holds, then stops the server. This finalizer is registered after the pipes
+     * the close frames travel through, and a scope runs its finalizers last-registered first, so it runs while they are
+     * alive: the server hears about the documents it never got a `didClose` for.
+     */
     const stop = Effect.gen(function* () {
+      const held = [...open.keys()]
+      open.clear()
+      if (held.length > 0) {
+        yield* Effect.forEach(held, uri => send({ jsonrpc: '2.0', method: 'textDocument/didClose', params: { textDocument: { uri } } }), {
+          discard: true,
+          concurrency: 1,
+        })
+        // A server answers `shutdown` only after reading what was sent before it, so the answer is the flush proving
+        // the closes arrived; one that never answers costs this timeout and is killed like before.
+        yield* Effect.timeoutOption(
+          request({ method: 'shutdown', params: null, timeoutMs: 500 }).pipe(Effect.catchCause(() => Effect.succeed(null))),
+          Duration.millis(600),
+        )
+        yield* send({ jsonrpc: '2.0', method: 'exit', params: null }).pipe(
+          Effect.catchCause(cause => Effect.logDebug('the language server did not take the exit notification', { cause: String(cause) })),
+        )
+      }
       dead = true
       yield* failAll(`the ${options.language} language server stopped`)
       yield* handle.kill().pipe(Effect.catchCause(() => Effect.logDebug('language server kill failed', { language: options.language })))
@@ -225,7 +298,6 @@ export const makeLspClient = (options: LspClientOptions): Effect.Effect<LspClien
         .pipe(Effect.catchCause(() => Effect.logDebug('language server SIGKILL failed', { language: options.language })))
       yield* Effect.timeoutOption(handle.exitCode.pipe(Effect.catchCause(() => Effect.succeed(undefined))), Duration.seconds(1))
     }).pipe(Effect.catchCause(cause => Effect.logWarning('language server shutdown failed', { language: options.language, cause: String(cause) })))
-    yield* Effect.addFinalizer(() => stop)
 
     yield* handle.stderr.pipe(
       Stream.runForEach(chunk => Ref.update(stderrTail, tail => (tail + decoder.decode(chunk, { stream: true })).slice(-2_000))),
@@ -243,6 +315,8 @@ export const makeLspClient = (options: LspClientOptions): Effect.Effect<LspClien
       ),
       Effect.forkScoped,
     )
+    yield* Effect.addFinalizer(() => stop)
+
     const parser = LspProtocol.parser()
     yield* handle.stdout.pipe(
       Stream.runForEach(chunk =>
@@ -261,24 +335,6 @@ export const makeLspClient = (options: LspClientOptions): Effect.Effect<LspClien
       Effect.forkScoped,
     )
 
-    const request: LspClient['request'] = input =>
-      Effect.gen(function* () {
-        const id = nextId++
-        const deferred = yield* Deferred.make<unknown, CodeIntelFailure>()
-        pending.set(id, deferred)
-        yield* send({ jsonrpc: '2.0', id, method: input.method, params: input.params })
-        const answered = yield* Effect.timeoutOption(Deferred.await(deferred), Duration.millis(input.timeoutMs))
-        pending.delete(id)
-        if (Option.isSome(answered)) return answered.value
-        return yield* failure(
-          `${options.language} did not answer ${input.method} within ${input.timeoutMs} ms`,
-          'A server that is still indexing may need a larger `diagnostics.timeoutMs` or `startTimeoutMs`; check stderr with the same command in a terminal.',
-          options.language,
-        )
-      })
-
-    const notify: LspClient['notify'] = input => send({ jsonrpc: '2.0', method: input.method, params: input.params })
-
     const diagnostics: LspClient['diagnostics'] = input =>
       Effect.gen(function* () {
         const previous = open.get(input.uri)
@@ -295,7 +351,7 @@ export const makeLspClient = (options: LspClientOptions): Effect.Effect<LspClien
         const set = waiters.get(input.uri) ?? new Set<Waiter>()
         set.add(waiter)
         waiters.set(input.uri, set)
-        open.set(input.uri, { version, text: input.text })
+        yield* remember(input.uri, { version, text: input.text })
         if (previous === undefined) {
           yield* notify({
             method: 'textDocument/didOpen',
@@ -355,9 +411,13 @@ export const makeLspClient = (options: LspClientOptions): Effect.Effect<LspClien
     const sync: LspClient['sync'] = input =>
       Effect.gen(function* () {
         const previous = open.get(input.uri)
-        if (previous !== undefined && previous.text === input.text) return previous.version
+        if (previous !== undefined && previous.text === input.text) {
+          // The text the server already has costs no message, but the document was just read: it stays recent.
+          yield* remember(input.uri, previous)
+          return previous.version
+        }
         const version = previous === undefined ? 1 : previous.version + 1
-        open.set(input.uri, { version, text: input.text })
+        yield* remember(input.uri, { version, text: input.text })
         if (previous === undefined) {
           yield* notify({
             method: 'textDocument/didOpen',
@@ -379,7 +439,15 @@ export const makeLspClient = (options: LspClientOptions): Effect.Effect<LspClien
     const filesChanged: LspClient['filesChanged'] = changes =>
       Effect.gen(function* () {
         yield* notify({ method: 'workspace/didChangeWatchedFiles', params: { changes } })
-        for (const change of changes) if (change.type === 3) open.delete(change.uri)
+        const deleted = changes.filter(change => change.type === 3 && open.has(change.uri))
+        yield* Effect.forEach(
+          deleted,
+          change =>
+            closeDocument(change.uri).pipe(
+              Effect.catch(error => Effect.logDebug('could not close a deleted document', { uri: change.uri, reason: error.message })),
+            ),
+          { discard: true, concurrency: 1 },
+        )
       })
 
     yield* request({
