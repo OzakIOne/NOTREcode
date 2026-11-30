@@ -24,6 +24,14 @@ import { ApprovalDecision } from './approval.ts'
 import {
   type JournalError,
   type RecoveryReport,
+  MoveBlocked,
+  type MoveContinuation,
+  MoveContinuationRecord,
+  MoveDeclaration,
+  type MoveStage,
+  runsMovePark,
+  runsMoveResume,
+  type RunMove,
   RunNotFound,
   type StaleEpoch,
   RunStateConflict,
@@ -71,7 +79,7 @@ import { Housekeeping, type RunsRetention, type RunsStorageWarning } from './hou
 import { buildTimeline } from './timeline.ts'
 import { RunRecords } from './records.ts'
 import { journalOrder, replayRun } from './replay.ts'
-import { type Journal, makeJournal, migrations, type ProjectScope, type RunRow, type SignalRow } from './journal.ts'
+import { type Journal, makeJournal, migrations, type MoveRow, type ProjectScope, type RunRow, type SignalRow } from './journal.ts'
 import { type LifecycleView, type MachineEvent, RunLifecycle } from './run-machine.ts'
 import { parkedStates } from './run-schemas.ts'
 import { type ChildStatus, CurrentRunScope, type RunScopeShape } from './run-scope.ts'
@@ -115,6 +123,30 @@ const summary = (row: RunRow): RunSummary => {
 }
 
 const isSettled = (state: RunSummary['state']) => state === 'completed' || state === 'failed' || state === 'cancelled'
+
+/** A move row as `runs.get` and the move operations report it. */
+const runMove = (row: MoveRow): RunMove => ({
+  runId: row.run_id,
+  moveId: row.move_id,
+  phase: row.phase,
+  stage: row.stage,
+  continuation: row.continuation,
+  requestedAt: row.requested_at,
+  parkedAt: row.parked_at,
+  resumedAt: row.resumed_at,
+})
+
+/**
+ * Where a move may stop a run: `Safe` at a receipt or a declared wait, `Declared` when the body says it has no safe
+ * point to continue from, `Empty` when nothing has committed yet so there is nothing to continue after.
+ */
+type SafePoint =
+  | { readonly _tag: 'Safe'; readonly stage: MoveStage; readonly continuation: MoveContinuation }
+  | { readonly _tag: 'Declared'; readonly blocker: string }
+  | { readonly _tag: 'Empty' }
+
+/** The signals a run parked for a move does not apply here: its resume applies them, once, after the cutover. */
+const resumingSignals: ReadonlySet<string> = new Set(['approve', 'reject', 'wake'])
 
 /** The event a parent's child wait listens for. */
 const childEvent = (childRunId: string) => `run.child:${childRunId}`
@@ -227,6 +259,8 @@ type Advanced =
   | { readonly _tag: 'Leased'; readonly owner: string; readonly until: number }
   /** Recovery found it past its redrive cap: it failed the run instead of driving it a fourth time. */
   | { readonly _tag: 'Capped'; readonly run: RunSummary }
+  /** A machine move parked it: its move owns it, so this driver neither drives it nor resumes it. */
+  | { readonly _tag: 'Moving'; readonly run: RunSummary; readonly move: RunMove }
 
 /** Who a wake from the timer fiber is recorded as. */
 const timerParticipant = { id: 'runs:timer', kind: 'service' } as const
@@ -283,8 +317,11 @@ const makeEngine = (options: {
       }),
     )
 
-  /** A drive's handle on one claimed run: every write is fenced on `epoch`. */
-  const makeCursor = (row: RunRow, epoch: number, kernel?: KernelShape) => {
+  /**
+   * A drive's handle on one claimed run: every write is fenced on `epoch`. `holdingMove`: the run is parked for a machine
+   * move, so the signals that would resume it keep their IDs and are applied by the move's resume instead.
+   */
+  const makeCursor = (row: RunRow, epoch: number, kernel?: KernelShape, hold?: { readonly holdingMove?: boolean }) => {
     const runId = row.run_id
     let snapshot = row.snapshot
     const view = () => RunLifecycle.read(snapshot)
@@ -334,6 +371,9 @@ const makeEngine = (options: {
     /** A signal for a wait that is no longer pending is consumed without effect, which makes redelivery harmless. */
     const applySignal = (signal: SignalRow) =>
       Effect.gen(function* () {
+        // A parked move keeps its approvals and wakes: they are applied once by runs.moveResume, after the cutover. A pause
+        // and a cancel still land, so a parked move is never a dead end.
+        if (hold?.holdingMove === true && resumingSignals.has(signal.kind)) return
         const current = view()
         const pending = current.state === 'waitingApproval' ? current.pendingApproval : null
         if (pending !== null && pending.key === signal.payload.key) {
@@ -736,6 +776,8 @@ const makeEngine = (options: {
       readonly steal: boolean
       readonly respectLease?: boolean
       readonly redrive?: boolean
+      /** The move this drive continues: the only authorization to resume a run its own park stopped. */
+      readonly moveId?: string
     },
   ): Effect.Effect<Advanced, EngineError, Kernel> =>
     Effect.gen(function* () {
@@ -746,6 +788,14 @@ const makeEngine = (options: {
       if (request.event === 'retry' && row.compensation !== null)
         return yield* conflict(runId, state, `run ${runId} was compensated (${row.compensation}); start a new run instead of retrying it`)
       if (RunLifecycle.isFinal(state) || (!request.steal && state === 'running')) return advanced(summary(row))
+      // A run parked by a machine move is continued by that move only: its plan, its epoch and its continuation are the
+      // move's, so boot recovery, runs.resume and runs.retry report it instead of taking it. A signal still lands here —
+      // through a cursor that holds the move — so an approval recorded during the park stays pending and a cancel is
+      // never a dead end.
+      const parkedMove = yield* journal.moveOf(runId)
+      const parkedForMove = Option.isSome(parkedMove) && parkedMove.value.phase === 'parked'
+      if (request.event !== undefined && request.moveId === undefined && parkedForMove)
+        return { _tag: 'Moving', run: summary(row), move: runMove(parkedMove.value) } satisfies Advanced
       // A run another process drives is not stranded, whatever its plan: checked before drift, then again by the claim.
       if (
         request.respectLease === true &&
@@ -763,7 +813,28 @@ const makeEngine = (options: {
       // Interrupted or done, the drive gives the run up at once; only a crash leaves the lease to lapse.
       yield* Effect.addFinalizer(() => Effect.ignore(journal.releaseLease({ runId, epoch })))
       yield* Effect.forkScoped(heartbeat(runId, epoch))
-      const cursor = makeCursor(row, epoch, kernel)
+      // The move completes under the claim that continues it, before any effect of the run executes: a superseded claim
+      // cannot complete a move, and a target never executes before it.
+      const held = yield* journal.moveOf(runId)
+      const holding = Option.isSome(held) && held.value.phase === 'parked'
+      if (request.moveId !== undefined) {
+        if (!holding || held.value.move_id !== request.moveId)
+          return yield* new RunStateConflict({
+            runId,
+            state,
+            message: `move ${request.moveId} of run ${runId} is not parked any more`,
+            hint: 'Read the move with runs.get: another resume may have continued it, or its park never reached a safe point.',
+          })
+        const completed = yield* journal.resumeMove({ runId, epoch, moveId: request.moveId })
+        if (!completed)
+          return yield* new RunStateConflict({
+            runId,
+            state,
+            message: `move ${request.moveId} of run ${runId} could not be completed under claim ${epoch}`,
+            hint: 'Another claim continued it first; follow the run with runs.watch instead of driving it here.',
+          })
+      }
+      const cursor = makeCursor(row, epoch, kernel, { holdingMove: holding && request.moveId === undefined })
       // A recovery drive counts against the run's cap before it does any work: past it the run fails here, with the
       // reason `runs.get` shows and the command that starts it again, instead of being driven on every restart.
       if (request.redrive === true) {
@@ -796,6 +867,8 @@ const makeEngine = (options: {
       // A parked run takes the new pin too: its approval is refused on drifted plugins, so rePin is how it moves.
       if (pin.identity !== row.pin_identity) yield* journal.repin({ runId, epoch, pin })
       if (cursor.view().state === 'running') yield* kernel.invoke(runsDrive, { runId, epoch }, { pin: pinRef })
+      // A drive that ended parked for a move commits where it stopped, so the resume has a continuation to replay.
+      yield* commitMovePark(runId)
       const settled = yield* load(runId)
       yield* afterSettled(settled, epoch, pinRef)
       const after = yield* load(runId)
@@ -808,9 +881,19 @@ const makeEngine = (options: {
     runId: string,
     request: { readonly event?: 'resume' | 'retry'; readonly rePin: boolean; readonly steal: boolean },
   ): Effect.Effect<RunSummary, EngineError, Kernel> =>
-    Effect.flatMap(advanceOrLeased(runId, request), result =>
-      result._tag === 'Leased' ? Effect.die(`run ${runId} was leased although the lease was not respected`) : Effect.succeed(result.run),
-    )
+    Effect.flatMap(advanceOrLeased(runId, request), result => {
+      if (result._tag === 'Leased') return Effect.die(`run ${runId} was leased although the lease was not respected`)
+      if (result._tag === 'Moving')
+        return Effect.fail(
+          new RunStateConflict({
+            runId,
+            state: result.run.state,
+            message: `run ${runId} is parked for move ${result.move.moveId}: only that move continues it`,
+            hint: `Continue it with runs.moveResume { runId: "${runId}", moveId: "${result.move.moveId}" }, or cancel it with runs.cancel.`,
+          }),
+        )
+      return Effect.succeed(result.run)
+    })
 
   /**
    * A run that settled wakes the parent waiting for it. Called after the run's lock is released, so the parent's drive
@@ -830,8 +913,10 @@ const makeEngine = (options: {
         )
 
   /** `advance` under the run's lock, then the parent learns about a child that settled. */
-  const exclusiveAdvance = (runId: string, request: { readonly event?: 'resume' | 'retry'; readonly rePin: boolean; readonly steal: boolean }) =>
-    Effect.tap(exclusive(runId, advance(runId, request)), notifyParent)
+  const exclusiveAdvance = (
+    runId: string,
+    request: { readonly event?: 'resume' | 'retry'; readonly rePin: boolean; readonly steal: boolean; readonly moveId?: string },
+  ) => Effect.tap(exclusive(runId, advance(runId, request)), notifyParent)
 
   /** After a signal: applies it at once to a parked run; a running run applies it at its next activity boundary. */
   const kick = (runId: string): Effect.Effect<RunSummary, EngineError, Kernel> =>
@@ -1068,12 +1153,19 @@ const makeEngine = (options: {
   const recoveredAs = (runId: string) => (listed: Option.Option<Advanced>) =>
     Option.match(listed, {
       onNone: () => ({ _tag: 'live' as const }),
-      onSome: (result: Advanced) =>
-        result._tag === 'Advanced'
-          ? { _tag: 'resumed' as const, run: result.run }
-          : result._tag === 'Capped'
-            ? { _tag: 'failed' as const, failure: { runId, error: result.run.reason ?? 'redrive cap reached' } }
-            : { _tag: 'leased' as const, lease: { runId, owner: result.owner, until: result.until } },
+      onSome: (result: Advanced) => {
+        switch (result._tag) {
+          case 'Advanced':
+            return { _tag: 'resumed' as const, run: result.run }
+          case 'Capped':
+            return { _tag: 'failed' as const, failure: { runId, error: result.run.reason ?? 'redrive cap reached' } }
+          // A move owns it: recovery reports no work on it rather than driving it or failing it.
+          case 'Moving':
+            return { _tag: 'live' as const }
+          case 'Leased':
+            return { _tag: 'leased' as const, lease: { runId, owner: result.owner, until: result.until } }
+        }
+      },
     })
 
   /** A recovery that failed: drift keeps its own tag (the caller can re-pin), anything else is a failure. */
@@ -1291,6 +1383,7 @@ const makeEngine = (options: {
     Effect.gen(function* () {
       const row = yield* load(runId)
       const activities = yield* journal.activities(runId)
+      const move = yield* journal.moveOf(runId)
       const detail: RunDetail = {
         ...summary(row),
         input: row.input,
@@ -1298,8 +1391,159 @@ const makeEngine = (options: {
         pin: pinOf(row),
         redrives: row.redrives,
         activities: activities.map(entry => ({ name: entry.name, committedAt: entry.committed_at })),
+        move: Option.match(move, { onNone: () => null, onSome: runMove }),
       }
       return detail
+    })
+
+  /**
+   * Where a move may stop `runId`: the receipts the journal holds, the wait it is parked on, and what its body declared.
+   * The journal is the continuation, so nothing here reads a session id, a PID or a client cursor.
+   */
+  const safePoint = (row: RunRow): Effect.Effect<SafePoint, JournalError> =>
+    Effect.gen(function* () {
+      const runId = row.run_id
+      const declared = yield* journal.record(runId, MoveContinuationRecord)
+      let turn: MoveContinuation['turn'] = null
+      if (Option.isSome(declared)) {
+        const decoded = yield* Effect.orDie(Schema.decodeUnknownEffect(MoveDeclaration)(declared.value))
+        if ('blocker' in decoded) return { _tag: 'Declared' as const, blocker: decoded.blocker }
+        turn = { step: decoded.step, promptThrough: decoded.promptThrough }
+      }
+      const activities = yield* journal.activities(runId)
+      const receipts = activities.length
+      // A stopped run is on the wait its own state names: an approval keeps its key without a run_waits row.
+      const view = RunLifecycle.read(row.snapshot)
+      const waiting = view.pendingApproval?.key ?? view.pendingWait?.key ?? (yield* journal.runWaits(runId)).find(wait => wait.settled_at === null)?.key
+      if (waiting !== undefined)
+        return {
+          _tag: 'Safe' as const,
+          stage: 'wait' as const,
+          continuation: { stage: 'wait' as const, receipts, lastReceipt: activities.at(-1)?.name ?? null, wait: waiting, turn },
+        }
+      const last = activities.at(-1)
+      if (last === undefined) return { _tag: 'Empty' as const }
+      return {
+        _tag: 'Safe' as const,
+        stage: 'receipt' as const,
+        continuation: { stage: 'receipt' as const, receipts, lastReceipt: last.name, wait: null, turn },
+      }
+    })
+
+  /**
+   * A drive that ended parked for a move commits the safe point it stopped at, so the move's resume has a continuation to
+   * replay instead of a run state to guess from. Best effort: a park that found nothing to continue from leaves the
+   * intent `requested`, and `runs.moveResume` says so instead of inventing one.
+   */
+  const commitMovePark = (runId: string) =>
+    Effect.gen(function* () {
+      const move = yield* journal.moveOf(runId)
+      if (Option.isNone(move) || move.value.phase !== 'requested') return
+      const row = yield* load(runId)
+      if (RunLifecycle.read(row.snapshot).state !== 'paused') return
+      const point = yield* safePoint(row)
+      if (point._tag !== 'Safe') return
+      yield* journal.parkMove({ runId, moveId: move.value.move_id, stage: point.stage, continuation: point.continuation })
+    })
+
+  /** `runs.movePark`: the durable intent, then the park itself when the run is already stopped at a safe point. */
+  const movePark = (input: { readonly runId: string; readonly moveId: string }) =>
+    Effect.gen(function* () {
+      const row = yield* load(input.runId)
+      const state = RunLifecycle.read(row.snapshot).state
+      const existing = yield* journal.moveOf(input.runId)
+      if (Option.isSome(existing)) {
+        const move = existing.value
+        if (move.move_id === input.moveId && move.phase !== 'requested')
+          return { recorded: false, parked: move.phase === 'parked', move: runMove(move), run: summary(yield* load(input.runId)) }
+        if (move.move_id !== input.moveId && move.phase === 'parked')
+          return yield* new MoveBlocked({
+            runId: input.runId,
+            moveId: input.moveId,
+            stage: move.stage,
+            message: `run ${input.runId} is parked for move ${move.move_id}, not ${input.moveId}`,
+            hint: 'Continue that move with runs.moveResume (its id is in runs.get), or cancel the run and start it again for this one.',
+          })
+      }
+      if (state === 'failed' || RunLifecycle.isFinal(state))
+        return yield* conflict(input.runId, state, `run ${input.runId} is ${state}; only a running, waiting or paused run can be parked for a move`)
+      const point = yield* safePoint(row)
+      if (point._tag === 'Declared')
+        return yield* new MoveBlocked({
+          runId: input.runId,
+          moveId: input.moveId,
+          stage: null,
+          message: `run ${input.runId} cannot move: ${point.blocker}`,
+          hint: 'Let it finish where it runs (a move waits for its last receipt), cancel it with `mao runs cancel <id>`, or give the body a checkpoint adapter that can continue it.',
+        })
+      const recorded = yield* journal.requestMove({ runId: input.runId, moveId: input.moveId })
+      // A stopped run is already at its safe point: nothing drives it, so the receipt is committed now.
+      if (state !== 'running') {
+        if (point._tag === 'Safe') yield* journal.parkMove({ runId: input.runId, moveId: input.moveId, stage: point.stage, continuation: point.continuation })
+        const after = yield* journal.moveOf(input.runId)
+        return { recorded, parked: point._tag === 'Safe', move: Option.getOrNull(Option.map(after, runMove)), run: summary(yield* load(input.runId)) }
+      }
+      // A running run parks at its next committed receipt: a durable pause signal, applied at the next boundary.
+      yield* journal.recordSignal({
+        runId: input.runId,
+        signalId: `pause:${input.moveId}`,
+        kind: 'pause',
+        payload: { key: null, by: yield* caller, reason: `move ${input.moveId}` },
+      })
+      return { recorded, parked: false, move: Option.getOrNull(Option.map(yield* journal.moveOf(input.runId), runMove)), run: summary(row) }
+    })
+
+  /** The drive half of `runs.moveResume`: continue under a fresh claim, then report where the move stands. */
+  const continueMove = (input: { readonly runId: string; readonly moveId: string; readonly rePin?: boolean }, event?: 'resume') =>
+    Effect.gen(function* () {
+      const request =
+        event === undefined
+          ? { rePin: input.rePin ?? false, steal: true, moveId: input.moveId }
+          : { event, rePin: input.rePin ?? false, steal: true, moveId: input.moveId }
+      const run = yield* exclusiveAdvance(input.runId, request)
+      const after = yield* journal.moveOf(input.runId)
+      return {
+        resumed: true,
+        stage: Option.match(after, { onNone: () => null, onSome: move => move.stage }),
+        run,
+        move: Option.getOrNull(Option.map(after, runMove)),
+      }
+    })
+
+  /** `runs.moveResume`: continue the run its park stopped, on the same run id, with the move's own authorization. */
+  const moveResume = (input: { readonly runId: string; readonly moveId: string; readonly rePin?: boolean }) =>
+    Effect.gen(function* () {
+      const row = yield* load(input.runId)
+      const state = RunLifecycle.read(row.snapshot).state
+      const move = Option.getOrUndefined(yield* journal.moveOf(input.runId))
+      const blocked = (message: string, hint?: string) =>
+        new MoveBlocked({
+          runId: input.runId,
+          moveId: input.moveId,
+          stage: move?.stage ?? null,
+          message,
+          ...(hint === undefined ? {} : { hint }),
+        })
+      if (move === undefined)
+        return yield* blocked(
+          `run ${input.runId} is not parked for a move`,
+          'runs.movePark parks a run for one; `mao runs resume <id>` continues a paused run that no move holds.',
+        )
+      if (move.move_id !== input.moveId)
+        return yield* blocked(
+          `run ${input.runId} is parked for move ${move.move_id}, not ${input.moveId}`,
+          'Pass the move id the park recorded (runs.get shows it), or park the run again for this move.',
+        )
+      if (move.phase === 'resumed') return { resumed: false, stage: move.stage, run: summary(row), move: runMove(move) }
+      if (move.phase !== 'parked' || move.stage === null)
+        return yield* blocked(
+          `move ${input.moveId} of run ${input.runId} never reached a safe point: its park was interrupted mid-effect`,
+          'Nothing was lost: `mao runs resume <id>` continues the run here (no effect committed), runs.recover redrives it after a restart, or `mao runs cancel <id>` stops it.',
+        )
+      if (state === 'paused') return yield* continueMove(input, 'resume')
+      // A run stopped on a wait continues when that wait settles: the decision landed during the park, so apply it once.
+      if ((state === 'waiting' || state === 'waitingApproval') && (yield* journal.pendingSignals(input.runId)).length > 0) return yield* continueMove(input)
+      return { resumed: false, stage: move.stage, run: summary(row), move: runMove(move) }
     })
 
   /** One `wake` signal per wait: the first of the deadline and the event wins, a redelivery records nothing. */
@@ -1419,7 +1663,9 @@ const makeEngine = (options: {
         createdAt: row.created_at,
         input: row.input,
         pin: pinOf(row),
-        entries: yield* journal.records(runId),
+        // The move continuation is engine state, not what a step depended on: it is left out of the record a replay and
+        // runs.diffRecords compare.
+        entries: (yield* journal.records(runId)).filter(entry => entry.name !== MoveContinuationRecord),
       })
     })
 
@@ -1524,6 +1770,8 @@ const makeEngine = (options: {
     replay,
     fork,
     prune,
+    movePark,
+    moveResume,
   }
 }
 
@@ -1578,6 +1826,8 @@ export const runsPlugin = (options: RunsOptions = {}) => {
       runsResume,
       runsRetry,
       runsPause,
+      runsMovePark,
+      runsMoveResume,
       runsCancel,
       runsApprove,
       runsReject,
@@ -1750,7 +2000,7 @@ export const runsPlugin = (options: RunsOptions = {}) => {
           refusal === undefined ? Verdict.allow : Verdict.deny(startRefusalText(`starting run kind ${input.kind}`, refusal).reason),
         )
       /** `runs.resume`, `runs.retry`, `runs.skip` and `runs.compensate` re-drive the run's kind, so they check the same gate as starting it. */
-      const runGranted = (verb: 'resuming' | 'retrying' | 'skipping' | 'compensating', input: { readonly runId: string }) =>
+      const runGranted = (verb: 'resuming' | 'retrying' | 'skipping' | 'compensating' | 'pausing' | 'moving', input: { readonly runId: string }) =>
         Effect.map(startRefusalOfRun(input.runId), denial =>
           denial === undefined
             ? Verdict.allow
@@ -1795,6 +2045,11 @@ export const runsPlugin = (options: RunsOptions = {}) => {
               }),
             ),
         }),
+        // The move operations re-drive the run's kind, so a caller that may not spend it may not move it either.
+        contribute(runsMovePark).admit({ name: 'granted-kind', guard: input => runGranted('pausing', input) }),
+        contribute(runsMoveResume).admit({ name: 'granted-kind', guard: input => runGranted('moving', input) }),
+        contribute(runsMovePark).impl({ name: 'journal', run: input => withRunId(input.runId, runId => engine.movePark({ ...input, runId })) }),
+        contribute(runsMoveResume).impl({ name: 'journal', run: input => withRunId(input.runId, runId => engine.moveResume({ ...input, runId })) }),
         contribute(runsCancel).impl({
           name: 'journal',
           run: input =>

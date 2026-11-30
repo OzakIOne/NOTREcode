@@ -2,7 +2,7 @@ import type { PinRef } from '@maocode/kernel'
 import { type Migration, transaction } from '@maocode/storage'
 import { Clock, Effect, Option, Schema } from 'effect'
 import { SqlClient } from 'effect/sql'
-import { JournalError, RunEventBody, StaleEpoch } from './contracts.ts'
+import { JournalError, MoveContinuation, MoveStage, RunEventBody, StaleEpoch } from './contracts.ts'
 import { CompensationState, RunState } from './run-schemas.ts'
 
 const statements = (...texts: ReadonlyArray<string>): Migration['run'] =>
@@ -119,7 +119,36 @@ export const migrations: ReadonlyArray<Migration> = [
     id: '008-redrive-cap',
     run: statements('ALTER TABLE runs ADD COLUMN redrives INTEGER NOT NULL DEFAULT 0'),
   },
+  {
+    // The machine move that parked one run (HH6): the intent the drain acknowledged, the safe point it stopped at, and
+    // the continuation a resume replays from. One row per run, replaced only by a later move.
+    id: '009-run-moves',
+    run: statements(`CREATE TABLE run_moves (
+        run_id TEXT PRIMARY KEY,
+        move_id TEXT NOT NULL,
+        phase TEXT NOT NULL,
+        stage TEXT,
+        continuation TEXT,
+        requested_at INTEGER NOT NULL,
+        parked_at INTEGER,
+        resumed_at INTEGER
+      ) WITHOUT ROWID`),
+  },
 ]
+
+/** One move row, as it is read back: `continuation` decodes only once the park committed it. */
+const MoveRow = Schema.Struct({
+  run_id: Schema.String,
+  move_id: Schema.String,
+  phase: Schema.Literals(['requested', 'parked', 'resumed']),
+  stage: Schema.NullOr(MoveStage),
+  continuation: Schema.NullOr(Schema.fromJsonString(MoveContinuation)),
+  requested_at: Schema.Number,
+  parked_at: Schema.NullOr(Schema.Number),
+  resumed_at: Schema.NullOr(Schema.Number),
+})
+export type MoveRow = typeof MoveRow.Type
+const decodeMoves = Schema.decodeUnknownEffect(Schema.Array(MoveRow))
 
 const RunRow = Schema.Struct({
   run_id: Schema.String,
@@ -703,6 +732,7 @@ export const makeJournal = (options: { readonly onEvent: Effect.Effect<void> }) 
         query('parkedWithSignals')(
           Effect.flatMap(
             sql`SELECT * FROM runs WHERE state IN ('waiting', 'waitingApproval', 'paused') AND ${inScope(scope)}
+              AND NOT EXISTS (SELECT 1 FROM run_moves m WHERE m.run_id = runs.run_id AND m.phase = 'parked')
               AND EXISTS (SELECT 1 FROM run_signals s WHERE s.run_id = runs.run_id AND s.consumed_at IS NULL AND s.kind != 'skip')
               LIMIT 1000`,
             decodeRuns,
@@ -785,6 +815,70 @@ export const makeJournal = (options: { readonly onEvent: Effect.Effect<void> }) 
 
       records: (runId: string) =>
         query('records')(Effect.flatMap(sql`SELECT name, at, data FROM run_records WHERE run_id = ${runId} ORDER BY rowid LIMIT 10000`, decodeRecords)),
+
+      /** One record by name: what a moving run's body declared for its continuation (`MoveContinuationRecord`). */
+      record: (runId: string, name: string) =>
+        query('record')(
+          Effect.map(Effect.flatMap(sql`SELECT name, at, data FROM run_records WHERE run_id = ${runId} AND name = ${name} LIMIT 1`, decodeRecords), rows =>
+            Option.map(Option.fromUndefinedOr(rows[0]), row => row.data),
+          ),
+        ),
+
+      /**
+       * Records the intent to park a run for `moveId` (a machine move). Not fenced on the claim epoch, like a signal: the
+       * drain must be durable before it acknowledges, and it may arrive while another process drives the run or before
+       * any driver exists. A second park for the same move changes nothing; a different move replaces a move that never
+       * parked, and one that already parked is left to it (`parkMove` is the barrier).
+       */
+      requestMove: (options: { readonly runId: string; readonly moveId: string }) =>
+        query('requestMove')(
+          Effect.gen(function* () {
+            const at = yield* now
+            const rows = yield* sql`INSERT INTO run_moves (run_id, move_id, phase, stage, continuation, requested_at, parked_at, resumed_at)
+              VALUES (${options.runId}, ${options.moveId}, 'requested', NULL, NULL, ${at}, NULL, NULL)
+              ON CONFLICT (run_id) DO UPDATE SET move_id = excluded.move_id, phase = 'requested', stage = NULL, continuation = NULL,
+                requested_at = excluded.requested_at, parked_at = NULL, resumed_at = NULL
+                WHERE run_moves.move_id != excluded.move_id AND run_moves.phase != 'parked'
+              RETURNING run_id`
+            return rows.length > 0
+          }),
+        ),
+
+      /**
+       * Commits the safe point a move parked at: `requested` → `parked`, with the continuation a resume replays from. Once
+       * only, guarded on the move and its phase rather than on an epoch, because the driver that reached the safe point
+       * and the operation that parks a run already stopped both write it and agree on what it says.
+       */
+      parkMove: (options: { readonly runId: string; readonly moveId: string; readonly stage: MoveStage; readonly continuation: MoveContinuation }) =>
+        query('parkMove')(
+          Effect.gen(function* () {
+            const at = yield* now
+            const continuation = yield* encodeJson(options.continuation)
+            const rows = yield* sql`UPDATE run_moves SET phase = 'parked', stage = ${options.stage}, continuation = ${continuation}, parked_at = ${at}
+              WHERE run_id = ${options.runId} AND move_id = ${options.moveId} AND phase = 'requested' RETURNING run_id`
+            return rows.length > 0
+          }),
+        ),
+
+      /**
+       * Commits the move under the claim that continues it (`parked` → `resumed`), fenced on the new epoch: the target
+       * may not execute before this, and a superseded claim cannot complete a move.
+       */
+      resumeMove: (options: { readonly runId: string; readonly epoch: number; readonly moveId: string }) =>
+        query('resumeMove')(
+          Effect.gen(function* () {
+            const at = yield* now
+            const rows = yield* sql`UPDATE run_moves SET phase = 'resumed', resumed_at = ${at}
+              WHERE run_id = ${options.runId} AND move_id = ${options.moveId} AND phase = 'parked'
+                AND (SELECT epoch FROM runs WHERE run_id = ${options.runId}) = ${options.epoch}
+              RETURNING run_id`
+            return rows.length > 0
+          }),
+        ),
+
+      /** The move of a run, whatever its phase; `None` for a run nobody moved. */
+      moveOf: (runId: string) =>
+        query('moveOf')(Effect.map(Effect.flatMap(sql`SELECT * FROM run_moves WHERE run_id = ${runId}`, decodeMoves), rows => Option.fromUndefinedOr(rows[0]))),
 
       runEvents: (runId: string) =>
         query('runEvents')(Effect.flatMap(sql`SELECT seq, run_id, at, body FROM run_events WHERE run_id = ${runId} ORDER BY seq LIMIT 10000`, decodeEvents)),

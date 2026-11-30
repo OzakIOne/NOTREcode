@@ -103,7 +103,78 @@ export class SkipRejected extends Schema.TaggedError<SkipRejected>()('SkipReject
   ),
 }) {}
 
+/**
+ * Where a run stopped for a machine move. `receipt`: between two journaled steps, after the last committed activity
+ * (`receipts` of them), so a resume replays them and continues after the last one. `wait`: on a wait it already
+ * declared (an approval, a timer, a child), which settles it. There is no third stage: a run that is mid-effect is not
+ * parked at all, and a body that cannot be continued from the journal declares a blocker instead.
+ */
+export const MoveStage = Schema.Literals(['receipt', 'wait'])
+export type MoveStage = typeof MoveStage.Type
+
+/**
+ * What a run body may declare at a safe point, under the record name `MoveContinuationRecord`: where the interpreter
+ * itself stopped (`step`, and the thread position its last committed model call read), or why it has no safe point at
+ * all (`blocker`, an external CLI session or a terminal nobody can checkpoint). A body that declares nothing is
+ * continued from the journal alone, which is enough for a body that journals every effect.
+ */
+export const MoveDeclaration = Schema.Union([Schema.Struct({ step: Schema.Number, promptThrough: Schema.Number }), Schema.Struct({ blocker: Schema.String })])
+export type MoveDeclaration = typeof MoveDeclaration.Type
+
+/** The run record a body writes its `MoveDeclaration` under (`RunScope.record`). */
+export const MoveContinuationRecord = 'move:continuation'
+
+/** The interpreter continuation a park committed: what `runs.moveResume` continues from, never a UI cursor. */
+export const MoveContinuation = Schema.Struct({
+  stage: MoveStage,
+  /** Committed receipts when it stopped. */
+  receipts: Schema.Number,
+  /** The last committed receipt (an activity name): the run continues after it. */
+  lastReceipt: Schema.NullOr(Schema.String),
+  /** `wait`: the wait the run stopped on. */
+  wait: Schema.NullOr(Schema.String),
+  /** What the body declared for the native interpreter (an agent turn: its step and prompt position). */
+  turn: Schema.NullOr(Schema.Struct({ step: Schema.Number, promptThrough: Schema.Number })),
+})
+export type MoveContinuation = typeof MoveContinuation.Type
+
+/** One move of a run: durable intent (`requested`), the safe point it stopped at (`parked`), the continuation (`resumed`). */
+export const RunMove = Schema.Struct({
+  runId: Schema.String,
+  moveId: Schema.String,
+  phase: Schema.Literals(['requested', 'parked', 'resumed']),
+  /** Null until the run reached its safe point, and for a move that never parked. */
+  stage: Schema.NullOr(MoveStage),
+  continuation: Schema.NullOr(MoveContinuation),
+  requestedAt: Schema.Number,
+  parkedAt: Schema.NullOr(Schema.Number),
+  resumedAt: Schema.NullOr(Schema.Number),
+})
+export type RunMove = typeof RunMove.Type
+
+/** A move that cannot proceed: nothing to continue from, another move holds the run, or a stage the driver cannot resume. */
+export class MoveBlocked extends Schema.TaggedError<MoveBlocked>()('MoveBlocked', {
+  runId: Schema.String,
+  moveId: Schema.NullOr(Schema.String),
+  /** The stage the run stopped at, when it reached one. */
+  stage: Schema.NullOr(Schema.String),
+  message: Schema.String,
+  hint: Schema.String.pipe(
+    Schema.withConstructorDefault(
+      Effect.succeed(
+        'A moving run is parked on purpose: continue it with runs.moveResume and its move id, or read it with `mao runs show <id>` and cancel it with `mao runs cancel <id>`.',
+      ),
+    ),
+  ),
+}) {}
+
 const RunError = Schema.Union([RunNotFound, UnknownRunKind, RunStateConflict, PlanDrift, JournalError, StaleEpoch])
+
+/**
+ * What a move operation fails with: the runs errors, plus the move refusing to park or continue. Kept out of `RunError`
+ * so a caller of `runs.start`, `runs.resume` or an agent operation never sees a move blocker it cannot act on.
+ */
+const MoveError = Schema.Union([RunError, MoveBlocked])
 
 export const RunPin = Schema.Struct({ identity: Schema.String, plugins: Schema.Array(Schema.String) })
 
@@ -138,6 +209,8 @@ export const RunDetail = Schema.Struct({
    * survives the restart that would otherwise re-drive it forever.
    */
   redrives: Schema.Number,
+  /** The machine move that parked this run, when one did: its stage says where it can continue from. */
+  move: Schema.NullOr(RunMove),
 })
 export type RunDetail = typeof RunDetail.Type
 
@@ -227,8 +300,65 @@ export const runsCancel = defineOperation({
   error: RunError,
 })
 
-const approvalKey = Schema.optionalKey(Schema.String).annotate({ description: 'The pending approval key from runs.get; defaults to the one pending now.' })
+/** What `runs.movePark` answers: the move it recorded, whether the run is parked yet, and the run as it stands. */
+const MoveParked = Schema.Struct({
+  /** False when the same move was already recorded: a park is idempotent on its move id. */
+  recorded: Schema.Boolean,
+  /** True once the run has stopped at a safe point; a running run parks at its next committed receipt. */
+  parked: Schema.Boolean,
+  move: Schema.NullOr(RunMove),
+  run: RunSummary,
+})
 
+/**
+ * The park half of a machine move (plans/05-execution-durability.md): a drain cordons a run and asks it to stop before
+ * acknowledging. The intent is durable, so a driver killed before it parks leaves a move the next driver honours, and
+ * the run parks at a *safe point* — after the receipt of the effect already in flight, never by cutting a model call or
+ * a tool. A run that is already stopped (paused, waiting for approval or a timer) parks at once, keeping its wait id. A
+ * body that declared no safe point reports `MoveBlocked` and nothing is paused: a park never claims a continuation the
+ * run does not have. Internal: no peer calls this to bypass the owner's placement policy.
+ */
+export const runsMovePark = defineOperation({
+  id: 'runs.movePark',
+  kind: 'mutation',
+  description:
+    'Internal to a machine move: durably records the intent to park a running run for `moveId` and lets it park at its next committed receipt — never mid-effect, never by cutting a model call — then records where it stopped so runs.moveResume continues the same run elsewhere. A body with no safe point is reported blocked and nothing is paused. Runs only when the user asked.',
+  input: Schema.Struct({
+    runId: Schema.String,
+    moveId: Schema.NonEmptyString.annotate({ description: 'The move this park belongs to: one per move, so a retry is the same park, not a second one.' }),
+  }),
+  output: MoveParked,
+  error: MoveError,
+})
+
+/** What `runs.moveResume` answers: whether it continued the run, from which stage, and the run as it stands. */
+const MoveResumed = Schema.Struct({
+  /** False when there was nothing to continue: an idempotent repeat, or a run still parked on a wait of its own. */
+  resumed: Schema.Boolean,
+  /** Where it continued from, when it did. */
+  stage: Schema.NullOr(MoveStage),
+  run: RunSummary,
+  move: Schema.NullOr(RunMove),
+})
+
+/**
+ * The resume half of a machine move: continues a run `runs.movePark` parked, with the same run id, on the plan and
+ * attempt it was pinned to, under a fresh claim epoch, from the continuation the park committed — so every committed
+ * receipt replays instead of running again. A planned move is not a crash: it charges no redrive. A run with no move
+ * continuation, or a stage the driver cannot continue, reports `MoveBlocked` and no new run is started. Internal: the
+ * target of a move calls it, not a peer.
+ */
+export const runsMoveResume = defineOperation({
+  id: 'runs.moveResume',
+  kind: 'mutation',
+  description:
+    'Internal to a machine move: continues the run runs.movePark parked, with the same run id, on its pinned plan, under a fresh claim epoch, from the recorded continuation, charging no redrive. Applies the approvals and signals that landed during the park exactly once. A run with no continuation is reported blocked instead of being started again. Runs only when the user asked.',
+  input: Schema.Struct({ runId: Schema.String, moveId: Schema.NonEmptyString, rePin }),
+  output: MoveResumed,
+  error: MoveError,
+})
+
+const approvalKey = Schema.optionalKey(Schema.String).annotate({ description: 'The pending approval key from runs.get; defaults to the one pending now.' })
 export const runsApprove = defineOperation({
   id: 'runs.approve',
   kind: 'mutation',
