@@ -19,7 +19,7 @@ import { Deferred, Effect, Ref, Schema } from 'effect'
 import { toolsSearch } from '@maocode/mcp/contracts'
 import { assemblePrompt } from './context.ts'
 import { StoredContextInjection } from './context-injection.ts'
-import { type AgentEvent, AgentLoopFailure, type AgentMode, contextCompact } from './contracts.ts'
+import { agentSafePointRecord, type AgentEvent, AgentLoopFailure, type AgentMode, contextCompact } from './contracts.ts'
 import { DeferredTools } from './deferred.ts'
 import { callModel, postOnce } from './engine.ts'
 import { ModelRecord } from './model-record.ts'
@@ -294,6 +294,13 @@ export const turnBody = (deps: TurnDeps) => (input: TurnInput) =>
     if (!replaying) yield* Effect.addFinalizer(() => deps.unregisterAbort(runId))
     const base = { runId, threadId: input.threadId }
     const recorder = makeStepRecorder()
+    /**
+     * Declares where this turn can be continued from, right after the receipt the journal already holds: step 1's model
+     * answer, then its tool results. A move parks the turn after one of them (`runs.movePark`) and a resume replays it
+     * instead of calling the model or the tool again.
+     */
+    const declareSafePoint = (step: number, promptThrough: number) =>
+      scope.mode === 'forward' ? scope.record(agentSafePointRecord, { step, promptThrough }) : Effect.void
     // Set once a compaction this turn could not bring the prompt under the threshold: a retry each step would only burn
     // a summary per step for the same result, so the turn stops asking.
     const stalledCompaction = yield* Ref.make<string | undefined>(undefined)
@@ -554,6 +561,8 @@ export const turnBody = (deps: TurnDeps) => (input: TurnInput) =>
         replayCheck: replayModelStep(promptOptions),
       })
       seenThrough = Math.max(seenThrough, answer.promptThrough)
+      // The model answer is committed: a move requested during the call stops here, not mid-stream.
+      yield* declareSafePoint(step, answer.promptThrough)
       if (answer.interrupted) {
         // The cancel recorded by agent.interrupt applies at this boundary and suspends the run as cancelled.
         yield* activity(`step:${step}:interrupted`, deps.publish({ _tag: 'TurnFinished', ...base, step, stopReason: 'interrupted' }).pipe(Effect.as({})), {
@@ -641,5 +650,7 @@ export const turnBody = (deps: TurnDeps) => (input: TurnInput) =>
           ),
         { output: Seq },
       )
+      // The tool results are committed: the step is complete, and a move requested during the calls stops here.
+      yield* declareSafePoint(step, answer.promptThrough)
     }
   }).pipe(Effect.scoped)

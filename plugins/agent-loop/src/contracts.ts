@@ -1,7 +1,7 @@
 import { BusLagged } from '@maocode/events-bus'
 import { defineOperation } from '@maocode/kernel'
 import { ModelId } from '@maocode/models/contracts'
-import { RunState } from '@maocode/runs/contracts'
+import { MoveContinuationRecord, RunState } from '@maocode/runs/contracts'
 import { MessageAttachmentFailed, ThreadArchived, ThreadNotFound, ThreadsStorageFailure } from '@maocode/threads/contracts'
 import { Schema } from 'effect'
 
@@ -12,6 +12,14 @@ const PositiveCount = Schema.Int.check(Schema.isGreaterThan(0))
 
 /** The run kind every native turn runs as (`runs.start { kind: 'agent.turn' }`). */
 export const turnRunKind = 'agent.turn'
+
+/**
+ * The run record a turn writes where it can be continued from, after every committed receipt (a model answer, then that
+ * step's tool results): `{ step, promptThrough }`, the thread position that step read. A machine move (`runs.movePark`)
+ * continues the interpreter from there — never from a UI cursor or a session id — and a run without it is continued from
+ * its journal alone, which replays every committed receipt. Read it with `runs.record`.
+ */
+export const agentSafePointRecord = MoveContinuationRecord
 
 /**
  * `inherit`: the installation's approval guards decide (tools-core `approvals`). `ask`: on top of them, the loop asks
