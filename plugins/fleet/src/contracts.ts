@@ -335,3 +335,171 @@ export const fleetExec = defineOperation({
   output: FleetExecEvent,
   error: FleetError,
 })
+
+/** How far one workspace got through a move. `blocked` is a real resting state: it stays visible and keeps its worker cordoned. */
+const moveStages = ['requested', 'parked', 'exported', 'committed', 'resumed', 'blocked'] as const
+export type MoveStage = (typeof moveStages)[number]
+
+/** One workspace's move: where it came from, where it goes, and how far its own stages got. */
+export const MoveItem = Schema.Struct({
+  workspace: Schema.String,
+  fromEpoch: Schema.String,
+  stage: Schema.Literals(moveStages),
+  /**
+   * The epoch this item is about to claim, recorded before the compare-and-swap so a restart can tell "my commit landed"
+   * from "another placement holds the workspace" without guessing.
+   */
+  pendingEpoch: Schema.NullOr(Schema.String),
+  /** The epoch the placement commit granted; null until the commit lands. A resume reads this, never a UI cursor. */
+  toEpoch: Schema.NullOr(Schema.String),
+  /** The verified off-source checkpoint this item was exported as; a resume reads it, never a UI cursor. */
+  checkpointRef: Schema.NullOr(Schema.String),
+  reason: Schema.NullOr(Schema.String),
+  /** Bounded execution attempts: one planned attempt plus the explicit retries `fleet.drainRetry` allows. */
+  attempts: Schema.Number,
+})
+export type MoveItem = typeof MoveItem.Type
+
+const movePhases = ['active', 'moved', 'drained', 'blocked', 'cancelled'] as const
+export type MovePhase = (typeof movePhases)[number]
+
+/**
+ * One confirmed drain, as the home stores it. It is orchestration evidence, not a second run history: the run journal
+ * still owns run state and the placement ledger owns assignment.
+ */
+export const MoveRecord = Schema.Struct({
+  drainId: Schema.String,
+  /** The caller's idempotency key: the same request answers the same drain and starts nothing twice. */
+  requestId: Schema.String,
+  owner: Schema.String,
+  source: Schema.String,
+  target: Schema.NullOr(Schema.String),
+  phase: Schema.Literals(movePhases),
+  items: Schema.Array(MoveItem),
+  /** The source is cordoned for as long as this move needs it: moved items keep it until `fleet.uncordon`. */
+  cordoned: Schema.Boolean,
+  /** True only when nothing runs on the source and no item is blocked: never claimed for a blocked item. */
+  safeToStop: Schema.Boolean,
+  reason: Schema.NullOr(Schema.String),
+  createdAt: Schema.Number,
+  updatedAt: Schema.Number,
+})
+export type MoveRecord = typeof MoveRecord.Type
+
+export const MoveWorkspace = Schema.Struct({
+  workspace: Schema.String.annotate({ description: 'Workspace root to move, as the source sees it.' }),
+  fromEpoch: Schema.optionalKey(
+    Schema.String.annotate({
+      description:
+        'The epoch a preview showed for this workspace. A confirmed plan that names it moves only if the workspace still sits there; otherwise the item is blocked instead of moved.',
+    }),
+  ),
+})
+export type MoveWorkspace = typeof MoveWorkspace.Type
+
+/** What a preview shows before anybody commits: what can move, what still runs, and why a target is or is not eligible. */
+export const MovePlan = Schema.Struct({
+  workerId: Schema.String,
+  to: Schema.NullOr(Schema.String),
+  targetEligible: Schema.Boolean,
+  targetReason: Schema.String,
+  cordoned: Schema.Boolean,
+  outstanding: Schema.Number,
+  movable: Schema.Array(Schema.Struct({ workspace: Schema.String, epoch: Schema.NullOr(Schema.String) })),
+  blocked: Schema.Array(Schema.Struct({ workspace: Schema.String, reason: Schema.String })),
+  estimatedTransferBytes: Schema.Number,
+  /** The one next step, in the user's words. */
+  next: Schema.String,
+})
+export type MovePlan = typeof MovePlan.Type
+
+/**
+ * The operation a restricted caller must also hold to move work out of a thread: deciding where a thread's data runs is
+ * a write to that thread. A local process carries no `CallerGrant` — it is the owner and needs neither.
+ */
+export const moveThreadWriteOperation = 'messages.send'
+
+export class MoveRefused extends Schema.TaggedError<MoveRefused>()('MoveRefused', {
+  message: Schema.String,
+  hint: Schema.String,
+}) {}
+
+export class MoveUnknown extends Schema.TaggedError<MoveUnknown>()('MoveUnknown', {
+  drainId: Schema.String,
+  hint: Schema.String,
+}) {}
+
+export const MoveFailure = Schema.Union([MoveRefused, MoveUnknown])
+export type MoveFailure = typeof MoveFailure.Type
+
+const confirmHint =
+  'Preview it with `fleet.drainPlan` (or `mao fleet drain <worker> --to <worker>` without `--confirm`), then repeat the call with `confirm: true`.'
+
+export const fleetDrainPlan = defineOperation({
+  id: 'fleet.drainPlan',
+  kind: 'query',
+  description:
+    'Previews draining a worker: whether a target is eligible, what still runs there, which workspaces can move and which are blocked and why. Changes nothing; a confirmed `fleet.drainMove` does the work.',
+  input: Schema.Struct({ workerId: Schema.String, to: Schema.optional(Schema.String), workspaces: Schema.optional(Schema.Array(MoveWorkspace)) }),
+  output: MovePlan,
+  error: MoveFailure,
+})
+
+export const fleetDrainMove = defineOperation({
+  id: 'fleet.drainMove',
+  kind: 'mutation',
+  description: `Cordons a worker for a drain and, with a target, moves each named workspace's placement to it: park, verified off-source checkpoint, compare-and-swap placement, resume under the new epoch. The same requestId answers the same drain. Without a target it finishes what runs and holds the worker. ${confirmHint} Runs only when the user asked.`,
+  input: Schema.Struct({
+    workerId: Schema.String,
+    to: Schema.optional(Schema.String),
+    confirm: Schema.optional(Schema.Boolean.annotate({ description: 'Must be true: the confirmed plan this call executes.' })),
+    requestId: Schema.optional(Schema.String.annotate({ description: 'Idempotency key; omit to get a fresh drain on every call.' })),
+    workspaces: Schema.optional(Schema.Array(MoveWorkspace)),
+    timeoutMs: Schema.optional(
+      Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).annotate({
+        description: 'How long to wait for the source to reach a safe point before reporting the blocker. Default: the plugin option `parkTimeoutMs`.',
+      }),
+    ),
+  }),
+  output: MoveRecord,
+  error: MoveFailure,
+})
+
+export const fleetDrainStatus = defineOperation({
+  id: 'fleet.drainStatus',
+  kind: 'query',
+  description: 'The durable move records this home holds, newest first, either all of them or the one drain asked for. Reads orchestration evidence only.',
+  input: Schema.Struct({ drainId: Schema.optional(Schema.String) }),
+  output: Schema.Struct({ moves: Schema.Array(MoveRecord) }),
+  error: MoveFailure,
+})
+
+export const fleetDrainCancel = defineOperation({
+  id: 'fleet.drainCancel',
+  kind: 'mutation',
+  description:
+    'Cancels a drain. Before the placement commit the source keeps its workspaces and is uncordoned; after it, the committed target keeps them and the source stays fenced: a late cancel never revives the old epoch. Runs only when the user asked.',
+  input: Schema.Struct({ drainId: Schema.String }),
+  output: MoveRecord,
+  error: MoveFailure,
+})
+
+export const fleetDrainRetry = defineOperation({
+  id: 'fleet.drainRetry',
+  kind: 'mutation',
+  description:
+    'Retries one blocked workspace on the same drain, with a new bounded attempt at its unfinished stage. Never reverses a committed placement: a workspace already moved needs a new move instead. Runs only when the user asked.',
+  input: Schema.Struct({ drainId: Schema.String, workspace: Schema.String }),
+  output: MoveRecord,
+  error: MoveFailure,
+})
+
+export const fleetUncordon = defineOperation({
+  id: 'fleet.uncordon',
+  kind: 'mutation',
+  description:
+    'Lets a drained worker take new work again. Refused while a drain still needs it cordoned: finish or cancel that drain first. Runs only when the user asked.',
+  input: Schema.Struct({ workerId: Schema.String }),
+  output: Schema.Struct({ workerId: Schema.String, cordoned: Schema.Boolean }),
+  error: MoveFailure,
+})

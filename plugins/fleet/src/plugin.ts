@@ -1,4 +1,4 @@
-import { contribute, definePlugin, invoke, type InvokeError, Kernel, whenLoaded } from '@maocode/kernel'
+import { CallerGrant, CallerOwner, contribute, definePlugin, invoke, type InvokeError, Kernel, Verdict, whenLoaded } from '@maocode/kernel'
 import { type Exposure, exposeTools } from '@maocode/mcp/contracts'
 import { activity, type RunScope, runKind } from '@maocode/runs/authoring'
 import { runsGet, runsStart } from '@maocode/runs/contracts'
@@ -14,6 +14,11 @@ import {
   fleetAcquire,
   fleetAwaitWorker,
   fleetDrain,
+  fleetDrainCancel,
+  fleetDrainMove,
+  fleetDrainPlan,
+  fleetDrainRetry,
+  fleetDrainStatus,
   fleetEnroll,
   fleetExec,
   type FleetExecEvent,
@@ -21,7 +26,9 @@ import {
   FleetFailure,
   fleetRun,
   type FleetRunInput,
+  fleetUncordon,
   fleetWorkers,
+  moveThreadWriteOperation,
   NoSuchWorker,
   Placement,
   PlacementFailed,
@@ -31,6 +38,9 @@ import {
   testsPlan,
   testsRun,
 } from './contracts.ts'
+import { fileMoveStore } from './move-store.ts'
+import { makeMoveCoordinator } from './move-coordinator.ts'
+import { moveExposures } from './move-exposures.ts'
 import { defaultCostModel } from './contracts.ts'
 import { type Coordinator, hasLabels, type LeaseExpired, makeCoordinator, streamsUnsupported, type WorkerInfo, type WorkerUnavailable } from './coordinator.ts'
 import { type AppliedEdits, applyEdits } from './apply-edits.ts'
@@ -58,6 +68,14 @@ export interface FleetOptions {
   readonly maxSnapshotMb?: number | undefined
   /** Refuse one file above this many MB the same way. Unset carries no cap. */
   readonly maxFileMb?: number | undefined
+  /**
+   * Where the durable drain ledger lives. Unset keeps it in a temporary directory owned by this generation, so a plugin
+   * reload keeps its drains but a process restart forgets them: point this at the installation's data directory to
+   * reconcile a move across a restart.
+   */
+  readonly moveDir?: string | undefined
+  /** How long a confirmed drain waits for the source to reach a safe point before it reports the blocker. Default 10 s. */
+  readonly parkTimeoutMs?: number | undefined
 }
 
 export interface HostedFleetOptions extends Omit<FleetOptions, 'coordinator'> {
@@ -159,10 +177,38 @@ const normalizeCwd = (cwd: string) => {
 }
 
 /** The operations this plugin provides; a runtime exposes these ids when it hosts the coordinator. */
-export const fleetOperations = [fleetEnroll, fleetWorkers, testsPlan, testsRun, fleetRun, fleetAwaitWorker, fleetDrain, fleetAcquire, fleetExec] as const
+export const fleetOperations = [
+  fleetEnroll,
+  fleetWorkers,
+  testsPlan,
+  testsRun,
+  fleetRun,
+  fleetAwaitWorker,
+  fleetDrain,
+  fleetAcquire,
+  fleetExec,
+  fleetDrainPlan,
+  fleetDrainMove,
+  fleetDrainStatus,
+  fleetDrainCancel,
+  fleetDrainRetry,
+  fleetUncordon,
+] as const
 
 /** What a runtime serves to clients: the await/drain/acquire seams stay in-process (they start, stop and pay for workers), and `fleet.exec` is the in-process seam `agent-runtimes` streams a remote turn through. */
-export const fleetOperationIds: ReadonlyArray<string> = [fleetEnroll, fleetWorkers, testsPlan, testsRun, fleetRun].map(operation => operation.id)
+export const fleetOperationIds: ReadonlyArray<string> = [
+  fleetEnroll,
+  fleetWorkers,
+  testsPlan,
+  testsRun,
+  fleetRun,
+  fleetDrainPlan,
+  fleetDrainMove,
+  fleetDrainStatus,
+  fleetDrainCancel,
+  fleetDrainRetry,
+  fleetUncordon,
+].map(operation => operation.id)
 
 /**
  * Remote work: workers dial out and enroll with a short-lived token, advertise capabilities, receive content-addressed
@@ -206,9 +252,21 @@ export const fleetPlugin = (options: FleetOptions) =>
       /** A command ships a snapshot only when it names a workspace: the coordinator's cwd may hold the installation. */
       const commandSnapshot = (input: { readonly workspace?: string | undefined }) =>
         input.workspace === undefined ? Effect.succeed(emptySnapshot) : snapshotOf(input.workspace)
+      // The drain ledger and the drain itself: durable records that outlive a generation, and the cordon every pick reads.
+      const moveFs = yield* FileSystem.FileSystem
+      const moveDir = options.moveDir ?? (yield* moveFs.makeTempDirectoryScoped({ prefix: 'maocode-fleet-moves-' }))
+      const moves = yield* makeMoveCoordinator({
+        store: yield* fileMoveStore({ directory: moveDir }),
+        coordinator,
+        ...(options.parkTimeoutMs === undefined ? {} : { parkTimeoutMs: options.parkTimeoutMs }),
+      })
+      // A restart reconciles what was recorded before anything new is accepted; a failure keeps the cordons in place.
+      yield* Effect.ignore(moves.reconcile)
+      const cordonedWorkers = moves.cordonedWorkers
       const eligibleWorkers = Effect.gen(function* () {
         const live = yield* coordinator.liveWorkers
-        return live.filter(worker => worker.capabilities.tools.includes(requiredTool) && worker.capabilities.slots > 0)
+        const cordoned = yield* cordonedWorkers
+        return live.filter(worker => worker.capabilities.tools.includes(requiredTool) && worker.capabilities.slots > 0 && !cordoned.includes(worker.id))
       })
 
       const plan = Effect.fn('fleet tests-plan')(function* (input: TestsInput) {
@@ -336,6 +394,7 @@ export const fleetPlugin = (options: FleetOptions) =>
         const labels = input.labels ?? []
         const live = yield* coordinator.liveWorkers
         const picked = Option.getOrUndefined(yield* coordinator.pickWorker({ tool: requiredTool, labels }))
+        const pickedCordoned = picked !== undefined && (yield* cordonedWorkers).includes(picked.id)
         const wanted = labels.length === 0 ? requiredTool : `${requiredTool} and labels ${labels.join(', ')}`
 
         const placement = yield* Effect.gen(function* () {
@@ -347,6 +406,11 @@ export const fleetPlugin = (options: FleetOptions) =>
                 workerId: input.workerId,
                 live: live.map(candidate => candidate.id),
                 hint: 'List connected workers with fleet.workers, then pass a connected id or omit workerId to auto-pick one.',
+              })
+            if ((yield* cordonedWorkers).includes(worker.id))
+              return yield* new PlacementFailed({
+                message: `worker ${worker.id} is cordoned by a drain`,
+                hint: `Finish or cancel that drain (\`mao fleet drain --status\`, \`mao fleet drain --cancel <id>\`), uncordon the worker, or run elsewhere.`,
               })
             if (!hasLabels(worker.capabilities.labels, labels))
               return yield* new PlacementFailed({
@@ -360,7 +424,7 @@ export const fleetPlugin = (options: FleetOptions) =>
               workerId: worker.id,
             } satisfies CommandPlacement
           }
-          if (picked === undefined) {
+          if (picked === undefined || pickedCordoned) {
             // Labels are a requirement, never satisfied by running here: ask the on-demand seam, then fail with its reason.
             if (mode === 'remote' || labels.length > 0) {
               const acquired = yield* kernel.invoke(fleetAcquire, { labels, tool: requiredTool, reason: input.command })
@@ -492,6 +556,25 @@ export const fleetPlugin = (options: FleetOptions) =>
           }),
         )
 
+      /**
+       * A drain decides where the owner's work runs, so the guard asks before any implementation does: a generic `ops call`
+       * from a paired device cannot cordon a worker or carry a workspace either. A local process carries no grant — it is
+       * the owner at this machine — while a paired device needs the owner's authority or a per-thread write grant.
+       */
+      const moveGuard = (): Effect.Effect<Verdict, never, Kernel> =>
+        Effect.gen(function* () {
+          const grant = yield* CallerGrant
+          if (grant === undefined) return Verdict.allow
+          if (!grant.has(fleetDrainMove.id))
+            return Verdict.deny(
+              `the caller was not granted ${fleetDrainMove.id}; pair it with \`mao pair --expose ${fleetDrainMove.id}\`, or ask the owner to move this work`,
+            )
+          if ((yield* CallerOwner) || grant.has(moveThreadWriteOperation)) return Verdict.allow
+          return Verdict.deny(
+            `moving a workspace decides where a thread's data runs: it needs the installation owner or a per-thread write grant (${moveThreadWriteOperation}), not ${fleetDrainMove.id} alone`,
+          )
+        })
+
       return [
         contribute(fleetEnroll).impl({
           name: 'coordinator',
@@ -544,9 +627,19 @@ export const fleetPlugin = (options: FleetOptions) =>
         contribute(testsRun).impl({ name: 'placement', strength: 'default', run }),
         contribute(fleetRun).impl({ name: 'placement', strength: 'default', run: runCommand }),
         contribute(fleetExec).impl({ name: 'coordinator', strength: 'default', run: runExec }),
+        contribute(fleetDrainPlan).impl({ name: 'moves', strength: 'default', run: input => moves.preview(input) }),
+        contribute(fleetDrainMove).impl({ name: 'moves', strength: 'default', run: input => moves.start(input) }),
+        contribute(fleetDrainStatus).impl({ name: 'moves', strength: 'default', run: input => moves.status(input.drainId) }),
+        contribute(fleetDrainCancel).impl({ name: 'moves', strength: 'default', run: input => moves.cancel(input.drainId) }),
+        contribute(fleetDrainRetry).impl({ name: 'moves', strength: 'default', run: input => moves.retry(input.drainId, input.workspace) }),
+        contribute(fleetUncordon).impl({ name: 'moves', strength: 'default', run: input => moves.uncordon(input.workerId) }),
+        contribute(fleetDrainMove).admit({ name: 'owner-or-thread-grant', guard: moveGuard }),
+        contribute(fleetDrainCancel).admit({ name: 'owner-or-thread-grant', guard: moveGuard }),
+        contribute(fleetDrainRetry).admit({ name: 'owner-or-thread-grant', guard: moveGuard }),
+        contribute(fleetUncordon).admit({ name: 'owner-or-thread-grant', guard: moveGuard }),
         // Exposure marks apply only when the mcp plugin (tools.exposed) is loaded; the run kind only with the runs plugin.
         ...[
-          exposeTools({ name: 'fleet', entries: fleetExposures }),
+          exposeTools({ name: 'fleet', entries: [...fleetExposures, ...moveExposures] }),
           ...runKind({
             kind: testsRunKind,
             description: 'A tests.run whose plan and shards are journaled, so a coordinator restart resumes it without rerunning finished shards.',
