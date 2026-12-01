@@ -1,5 +1,5 @@
 import { toolsSurface } from '@maocode/mcp/contracts'
-import { type PageCall, WebMcpBridge } from '@maocode/webmcp/bridge'
+import { type ModelContextTool, type PageCall, WebMcpBridge } from '@maocode/webmcp/bridge'
 import { PageReads } from '@maocode/webmcp/reads'
 import { type PageTool, polyfillKey, type TabDispatch, type TabResult, webmcpPage, webmcpTab } from '@maocode/webmcp/contracts'
 import { Clock, Deferred, Duration, Effect, Queue, Schema, Stream } from 'effect'
@@ -8,8 +8,9 @@ import type { ShellRegistry } from './shell/shell-layout.ts'
 import type { ShellMessage, ShellMessages, ShellModel } from './shell/shell-model.ts'
 import { shellPageActions } from './page-actions.ts'
 import { pageActions } from './shell-actions.ts'
+import { describeError } from './errors.ts'
 import { WebCommands } from './ui-control/commands.ts'
-import { makeWebUiController } from './ui-control/controller.ts'
+import { makeWebUiPage, type WebUiBinding } from './ui-control/controller.ts'
 
 /** What `page.state` reports: what the user sees, never drafts, tokens or message bodies. */
 const stateOf = (model: ShellModel, renderRevision: number, registry: ShellRegistry) => {
@@ -83,6 +84,41 @@ const diagnosticContext = Effect.gen(function* () {
   yield* Effect.promise(() => import('@maocode/webmcp/polyfill').then(module => module.installPolyfill()))
   return WebMcpBridge.findModelContext()
 })
+
+/** A refusal an agent reads: what happened, and the next step its call can take. */
+const refusal = (message: string): TabResult => ({ _tag: 'Refused', message })
+
+/**
+ * A page tool whose own code threw. `execute` answers a Promise (the WebMCP draft's shape), so a rejection there is the
+ * page's failure: it becomes a refusal the agent can act on, never a defect that ends the pairing.
+ */
+class PageToolFailed extends Schema.TaggedError<PageToolFailed>()('PageToolFailed', {
+  message: Schema.String,
+  hint: Schema.String,
+}) {}
+
+/**
+ * One registered page tool, called: its own answer, bounded and labelled, or -- when its code threw -- a refusal that says
+ * what the page did and what to do next.
+ */
+export const callPageTool = (options: { readonly tool: ModelContextTool; readonly input: Schema.Json }): Effect.Effect<TabResult> =>
+  Effect.tryPromise({
+    try: () => options.tool.execute(options.input),
+    catch: cause =>
+      new PageToolFailed({
+        message: `\`${options.tool.name}\` failed in the page: ${describeError(cause)}`,
+        hint: 'Call it again once the page has finished loading; if it keeps failing, reload the page so its tools come from the current build.',
+      }),
+  }).pipe(
+    Effect.map(answer => {
+      const text = answer.content.map(part => part.text).join('\n')
+      if (answer.isError === true) return refusal(text.slice(0, 2048))
+      if (text.length > 65_536) return refusal('The page output exceeds the WebMCP response limit.')
+      if (answer.structuredContent === undefined) return { _tag: 'Called' as const, text }
+      return { _tag: 'Called' as const, text, structuredContent: answer.structuredContent }
+    }),
+    Effect.catchTag('PageToolFailed', failed => Effect.succeed(refusal(`${failed.message} ${failed.hint}`))),
+  )
 
 /** `PageTool` with its optional fields writable, so the summary is filled in a step at a time. */
 type MutablePageTool = { -readonly [K in keyof PageTool]: PageTool[K] }
@@ -161,37 +197,38 @@ export const pageAgent = (options: {
           const before = options.model()
           return Queue.offerAll(dispatched, messages).pipe(Effect.andThen(applied({ model: options.model, before })), Effect.andThen(note))
         })
-      /** The page as a controller: an agent's `page.<name>` call and a person's click take the same path through it. */
-      const controller = yield* makeWebUiController({
-        model: options.model,
-        url: () => globalThis.location.href,
+      /**
+       * The page as a controller: an agent's `page.<name>` call and a person's click take the same path through it. One
+       * page per pairing, built here rather than per call, so this tab's calls are one log and one revision.
+       */
+      const binding: WebUiBinding = { model: options.model, url: () => globalThis.location.href, dispatch }
+      const page = yield* makeWebUiPage({
         commands: () => WebCommands.of(pageActions),
         action: name => pageActions.find(candidate => candidate.name === name),
         messages: options.messages,
-        dispatch,
       })
       /**
-       * What an agent reads: the page's summary, and the typed frame (`UiSnapshot`) the controller last published --
-       * place, overlays, focus, rows, `composerLength` and the revision a command moved to, never the text on screen.
+       * What an agent reads: the page's summary, and the typed frame (`UiSnapshot`) the page last published -- place,
+       * overlays, focus, rows, `composerLength` and the revision a command moved to, never the text on screen.
        */
-      const state = () => ({ ...stateOf(options.model(), renderRevision, options.registry), frame: Effect.runSync(controller.snapshot()) })
-      const page: PageCall<ShellMessage> = {
+      const state = () => ({ ...stateOf(options.model(), renderRevision, options.registry), frame: page.frame(binding) })
+      const call: PageCall<ShellMessage> = {
         dispatch,
         state,
-        /** A catalogue command runs through the controller, so an agent's call decodes, checks and settles as a click's. */
+        /** A catalogue command runs through the page, so an agent's call decodes, checks and settles as a click's. */
         command: ({ id, input }) =>
-          controller.run(id, input, { _tag: 'agent', name: 'webmcp' }).pipe(
+          page.run({ binding, id, input, caller: { _tag: 'agent', name: 'webmcp' } }).pipe(
             Effect.mapError(refused => `${refused.message} ${refused.hint}`),
             Effect.asVoid,
           ),
       }
       const reads = { document: () => globalThis.document, state, renderRevision: () => renderRevision, wait }
       const actionTools = [
-        WebMcpBridge.stateTool(page.state),
+        WebMcpBridge.stateTool(call.state),
         // A shell action is a typed command and calls the controller; the layout's own actions run their Messages.
         ...shellPageActions(options.messages, options.model).map(action => {
           const command = action.command
-          return WebMcpBridge.pageTool(command === undefined ? { action, page } : { action, page, command })
+          return WebMcpBridge.pageTool(command === undefined ? { action, page: call } : { action, page: call, command })
         }),
       ]
       const pageReads = PageReads.readTools(reads)
@@ -200,7 +237,6 @@ export const pageAgent = (options: {
         ...(access.pageActions ? actionTools : []),
         ...(access.reads ? pageReads : []),
       ]
-      const refusal = (message: string): TabResult => ({ _tag: 'Refused', message })
       const run = (dispatch: TabDispatch): Effect.Effect<TabResult, unknown> =>
         Effect.gen(function* () {
           if (!current()) return refusal('The browser session changed or the user revoked pairing.')
@@ -227,13 +263,9 @@ export const pageAgent = (options: {
           if (!access.pageActions && !access.reads) return refusal('Page actions and page reads are off for this tab.')
           const tool = registered(access).find(tool => tool.name === dispatch.tool)
           if (tool === undefined) return refusal('This action is not available to automation. Use its in-page control, or list the paired tools again.')
-          const answer = yield* Effect.promise(() => tool.execute(dispatch.input))
+          const result = yield* callPageTool({ tool, input: dispatch.input })
           if (!current()) return refusal('Pairing ended while the page was responding.')
-          const text = answer.content.map(part => part.text).join('\n')
-          if (answer.isError === true) return refusal(text.slice(0, 2048))
-          if (text.length > 65_536) return refusal('The page output exceeds the WebMCP response limit.')
-          if (answer.structuredContent === undefined) return { _tag: 'Called', text }
-          return { _tag: 'Called', text, structuredContent: answer.structuredContent }
+          return result
         })
       const poll = Effect.gen(function* () {
         const offer = yield* client.invoke(webmcpTab, { _tag: 'Poll', pairing })

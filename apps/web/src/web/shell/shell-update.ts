@@ -7,6 +7,7 @@ import { EmptyActions } from '../empty-actions.ts'
 import { promptInstall } from '../install.ts'
 import type { ShellAction } from '../shell-actions.ts'
 import { type PaletteCommand, pageCommandId } from '../ui-control/palette-command.ts'
+import type { WebUiPage } from '../ui-control/controller.ts'
 import type * as PageCommands from '../ui-control/run-command.ts'
 import { PageUrl, type PageUrlState } from '../url-state.ts'
 import { Palette, paletteInitial } from '../views/palette.ts'
@@ -259,6 +260,14 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
   const layout = makeLayoutPart({ registry: options.registry, defaultDocument: ShellLayout.defaultDocument, upgrade: ShellLayout.upgrade })
 
   /**
+   * The page's one controller, built by the first command that needs it and kept for this page's lifetime (web-6): every
+   * row, key and `page.*` call then writes one log and moves one revision. Made in the actions' chunk, so the catalogue
+   * stays out of the entry chunk.
+   */
+  let page: WebUiPage | undefined
+  const webUi = (loaded: LoadedShellActions): WebUiPage => (page ??= loaded.commands.PageController.make(loaded.actions))
+
+  /**
    * Matches the live thread panels to the layout's thread tabs: a new tab gets a panel, a closed one loses it, and a
    * tab retargeted to another thread shows that thread. The focused thread tab becomes the one the chrome acts on.
    */
@@ -352,9 +361,8 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
   const ranCommand = (model: ShellModel, command: PaletteCommand, loaded: LoadedShellActions): ShellStep => {
     let done = step(model)
     const error = loaded.commands.runPageCommand({
+      page: webUi(loaded),
       command,
-      actions: loaded.actions,
-      messages: ShellMessage,
       model: () => done.model,
       dispatch: messages => {
         done = messages.reduce(applied, done)
@@ -701,7 +709,13 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
     return step(synced.model, [...result.commands, ...rest, ...moved.commands, ...synced.commands])
   }
 
-  return { init, update: (model: ShellModel, message: ShellMessage) => shownNow(update(model, message)), layout }
+  return {
+    init,
+    update: (model: ShellModel, message: ShellMessage) => shownNow(update(model, message)),
+    layout,
+    /** The page's controller once a command built it: nothing has run on this page before that. */
+    webUi: () => page,
+  }
 }
 
 export type ShellUpdate = ReturnType<typeof makeShellUpdate>

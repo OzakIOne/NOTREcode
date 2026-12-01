@@ -1,5 +1,5 @@
 import type { TransportClient } from '@maocode/transport/client'
-import { Effect, Schema } from 'effect'
+import { Effect, Exit, Schema, Scope } from 'effect'
 import { css } from '../design/css.ts'
 import type { Caret, CursorProfile } from './composer-cursors.ts'
 
@@ -146,13 +146,19 @@ const resolveProfiles = (options: {
     Effect.map(answer => new Map(answer.profiles.map(profile => [profile.participant, { name: profile.name, color: colorOf(profile.color) }]))),
   )
 
-/** A cache of resolved profiles: `learn` asks for the participants it does not know yet, `changed` redraws once they arrive. */
+/**
+ * A cache of resolved profiles: `learn` asks for the participants it does not know yet, `changed` redraws once they
+ * arrive. The overlay owns the scope those reads run in (`destroy` closes it), so a caret layer that left the page stops
+ * asking instead of drawing into a field nobody sees (web-6).
+ */
 const makeProfiles = (options: {
   readonly resolve: (ids: ReadonlyArray<string>) => Effect.Effect<ReadonlyMap<string, CursorProfile>, unknown>
   readonly changed: () => void
+  readonly scope: Scope.Scope
 }) => {
   const known = new Map<string, CursorProfile>()
   const pending = new Set<string>()
+  const forget = (missing: ReadonlyArray<string>) => Effect.sync(() => missing.forEach(id => pending.delete(id)))
   return {
     profileOf: (participant: string): CursorProfile | undefined => known.get(participant),
     learn: (carets: ReadonlyArray<Caret>): void => {
@@ -160,17 +166,20 @@ const makeProfiles = (options: {
       if (missing.length === 0) return
       for (const id of missing) pending.add(id)
       Effect.runFork(
-        options.resolve(missing).pipe(
-          Effect.match({
-            // A caret never disappears because its name could not be read: it keeps the participant id as its label.
-            onFailure: () => Effect.sync(() => missing.forEach(id => pending.delete(id))),
-            onSuccess: profiles =>
-              Effect.sync(() => {
-                missing.forEach(id => pending.delete(id))
-                for (const [id, profile] of profiles) known.set(id, profile)
-                options.changed()
-              }),
-          }),
+        Effect.forkIn(
+          options.resolve(missing).pipe(
+            Effect.match({
+              // A caret never disappears because its name could not be read: it keeps the participant id as its label.
+              onFailure: () => forget(missing),
+              onSuccess: profiles =>
+                Effect.sync(() => {
+                  missing.forEach(id => pending.delete(id))
+                  for (const [id, profile] of profiles) known.set(id, profile)
+                  options.changed()
+                }),
+            }),
+          ),
+          options.scope,
         ),
       )
     },
@@ -293,9 +302,12 @@ export const mountCursorOverlay = (options: {
       return name === undefined ? undefined : { name, color: 'ink' }
     },
   })
+  // The reads a caret layer starts live as long as the layer does: `destroy` closes them with it.
+  const scope = Scope.makeUnsafe('sequential')
   const profiles = makeProfiles({
     resolve: ids => resolveProfiles({ invokeById: options.invokeById, ids }),
     changed: () => overlay.redraw(),
+    scope,
   })
   return {
     render: carets => {
@@ -303,6 +315,9 @@ export const mountCursorOverlay = (options: {
       overlay.render(carets)
     },
     redraw: () => overlay.redraw(),
-    destroy: () => overlay.destroy(),
+    destroy: () => {
+      Effect.runFork(Scope.close(scope, Exit.void))
+      overlay.destroy()
+    },
   }
 }

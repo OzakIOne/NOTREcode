@@ -1,7 +1,7 @@
 import { draftMetaName, draftsCursor, draftsUpdate, draftsWatch, draftTextName, draftTitleKey, type DraftSummary } from '@maocode/drafts/contracts'
 import { textDiff } from '@maocode/drafts/text-diff'
 import type { TransportClient } from '@maocode/transport/client'
-import { Effect, Result, Schedule, Stream } from 'effect'
+import { Effect, FiberSet, Result, Schedule, Stream } from 'effect'
 import { Base64 } from 'effect/encoding'
 import * as Y from 'yjs'
 import { describeError } from '../errors.ts'
@@ -69,7 +69,16 @@ export const bindDraft = (options: {
   readonly onBound?: () => void
 }) =>
   Effect.gen(function* () {
-    const { client, draftId, field, titleField, emit } = options
+    const { client, draftId, field, titleField } = options
+    // Work this binding starts belongs to the binding's scope, not to the page: the field leaving interrupts the caret
+    // announcements and the request in flight, so a closed binding never reports again (web-6).
+    const fibers = yield* FiberSet.make<void, never>()
+    const fork = yield* FiberSet.runtime(fibers)()
+    let stopped = false
+    /** What the editor's header shows; a binding that left the page says nothing. */
+    const emit = (event: DraftSyncEvent) => {
+      if (!stopped) options.emit(event)
+    }
     const doc = new Y.Doc()
     const text = doc.getText(draftTextName)
     const meta = doc.getMap<unknown>(draftMetaName)
@@ -127,7 +136,6 @@ export const bindDraft = (options: {
     let focused = false
     let announcementPending = false
     let lastSentAt = 0
-    let stopped = false
     const encodeAnchor = (index: number) => Base64.encode(Y.encodeRelativePosition(Y.createRelativePositionFromTypeIndex(text, index, -1)))
     const decodeAnchor = (base64: string): Y.RelativePosition | undefined => {
       const bytes = decodeBytes(base64)
@@ -160,13 +168,13 @@ export const bindDraft = (options: {
       const anchor = focused ? encodeAnchor(field.selectionStart) : null
       const head = focused ? encodeAnchor(field.selectionEnd) : null
       // A caret is decoration: a failed announcement is dropped, and the next keystroke sends a fresh one.
-      Effect.runFork(client.invoke(draftsCursor, { draftId, session: cursors.session, anchor, head }).pipe(Effect.ignore))
+      fork(client.invoke(draftsCursor, { draftId, session: cursors.session, anchor, head }).pipe(Effect.ignore))
     }
     const announce = () => {
       if (cursors === undefined || announcementPending) return
       announcementPending = true
       const wait = Math.max(0, cursorIntervalMillis - (Date.now() - lastSentAt))
-      Effect.runFork(
+      fork(
         Effect.sleep(wait).pipe(
           Effect.andThen(
             Effect.sync(() => {
@@ -182,13 +190,13 @@ export const bindDraft = (options: {
     let pending: Array<Uint8Array> = []
     let inFlight = false
     const flush = (): void => {
-      if (inFlight || pending.length === 0) return
+      if (stopped || inFlight || pending.length === 0) return
       const merged = pending.length === 1 ? pending[0] : Y.mergeUpdates(pending)
       pending = []
       if (merged === undefined) return
       inFlight = true
       emit({ _tag: 'Saving', saving: true })
-      Effect.runFork(
+      fork(
         client.invoke(draftsUpdate, { draftId, update: Base64.encode(merged) }).pipe(
           Effect.match({
             onFailure: error => {
