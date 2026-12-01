@@ -15,6 +15,7 @@ import {
   fleetWireVersions,
   legacyFleetWireVersion,
   maxDeclaredWorkerKeys,
+  noCommonWireVersionPrefix,
   speaksFleetWireVersion,
   type WorkerCapabilities,
   type WorkerMessage,
@@ -270,7 +271,15 @@ export const runWorker = Effect.fn('fleet worker serve')(function* (options: Wor
   if (welcome._tag === 'Denied')
     return yield* new EnrollmentDenied({
       reason: welcome.reason,
-      hint: `Ask the coordinator for a fresh token (mao fleet enroll --worker-id ${options.workerId}), then run mao worker join ${options.url} --token <token> --id ${options.workerId}.`,
+      /*
+       * Two refusals, two next steps. No common wire version is fixed by upgrading one side, and the coordinator settles the
+       * version before it spends the token, so the same enrollment still works: sending the operator after a fresh token
+       * would have them re-enroll a machine whose only problem is an older build. Every other denial — an unknown, expired
+       * or already spent token, an id a live worker holds — needs the fresh one `fleet.enroll` issues.
+       */
+      hint: welcome.reason.startsWith(noCommonWireVersionPrefix)
+        ? `Upgrade maocode on this machine (mao upgrade), or on the coordinator, so both speak a common fleet protocol version, then run mao worker join ${options.url} again with the same token: a version refusal does not spend an enrollment.`
+        : `Ask the coordinator for a fresh token (mao fleet enroll --worker-id ${options.workerId}), then run mao worker join ${options.url} --token <token> --id ${options.workerId}.`,
     })
   if (welcome._tag !== 'Welcome') return yield* new WorkerError({ message: `expected Welcome, got ${welcome._tag}` })
   /*

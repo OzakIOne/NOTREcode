@@ -244,4 +244,60 @@ describe('the fleet wire version handshake', () => {
       ),
     10_000,
   )
+  // 10 s: a real worker (`runWorker`) against a loopback coordinator fixture that answers the refusal a coordinator sends.
+  it.live(
+    'a refused enrollment for want of a common version sends the operator to the upgrade, not to a fresh token',
+    () =>
+      live(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem
+          const home = yield* fs.makeTempDirectoryScoped({ prefix: 'maocode-wire-version-worker-' })
+          // The sentence `coordinator.ts` `noCommonWireVersion` sends today, verbatim: a version refusal never spends the
+          // enrollment, so the same token works again once one side is upgraded.
+          const coordinator = yield* greetingCoordinator({
+            _tag: 'Denied',
+            reason: `${noCommonVersion}; upgrade maocode on the worker or coordinator, then run mao worker join again.`,
+          })
+          const outcome = yield* Effect.scoped(
+            Effect.result(runWorker({ url: coordinator.url, token: 'enrollment-token', workerId: wiredWorkerId, homeDirectory: home, slots: 1 })),
+          )
+          if (outcome._tag !== 'Failure') {
+            assert.fail('a denied enrollment must fail, not serve frames')
+            return
+          }
+          if (outcome.failure._tag !== 'EnrollmentDenied') {
+            assert.fail(`a denied enrollment failed with ${outcome.failure._tag} instead of EnrollmentDenied`)
+            return
+          }
+          assert.include(outcome.failure.reason, noCommonVersion, "the coordinator's own sentence reaches the operator")
+          assert.include(outcome.failure.hint, 'mao upgrade', 'the next step is an upgrade on one side')
+          assert.notInclude(outcome.failure.hint, 'fresh token', 'a version refusal never spends the enrollment, so no re-enrollment')
+        }),
+      ),
+    10_000,
+  )
+
+  // 10 s: a real worker against a loopback fixture answering an ordinary refusal.
+  it.live(
+    'an ordinary refusal still asks for a fresh enrollment token',
+    () =>
+      live(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem
+          const home = yield* fs.makeTempDirectoryScoped({ prefix: 'maocode-wire-version-worker-' })
+          const coordinator = yield* greetingCoordinator({ _tag: 'Denied', reason: 'enrollment token expired' })
+          const outcome = yield* Effect.scoped(
+            Effect.result(runWorker({ url: coordinator.url, token: 'enrollment-token', workerId: wiredWorkerId, homeDirectory: home, slots: 1 })),
+          )
+          if (outcome._tag !== 'Failure' || outcome.failure._tag !== 'EnrollmentDenied') {
+            assert.fail('an expired token must be refused as EnrollmentDenied')
+            return
+          }
+          assert.include(outcome.failure.hint, 'fresh token')
+          assert.include(outcome.failure.hint, 'mao fleet enroll --worker-id')
+          assert.notInclude(outcome.failure.hint, 'mao upgrade', 'a spent token is not an upgrade problem')
+        }),
+      ),
+    10_000,
+  )
 })

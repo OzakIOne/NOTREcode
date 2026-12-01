@@ -122,6 +122,13 @@ export const negotiateFleetWireVersion = (theirs: ReadonlyArray<number> | undefi
   )
 
 /**
+ * How a coordinator's refusal of a pair with no common wire version begins (`coordinator.ts` `noCommonWireVersion`).
+ * `Denied` carries a reason and nothing else, so a worker reads this prefix to tell the one refusal an upgrade on either
+ * side fixes from a token it must ask for again: a version mismatch never spends the enrollment, a token does.
+ */
+export const noCommonWireVersionPrefix = 'No common fleet protocol version'
+
+/**
  * The close code a session ends with when the coordinator drained the worker on purpose: `4001`, in the private-use range
  * a WebSocket close may carry, never the `1001` an ordinary loss closes with. It is the difference between "this machine
  * was taken out of the fleet" and "the socket broke", which the worker cannot read any other way — a frame saying so
