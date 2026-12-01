@@ -10,10 +10,13 @@ import {
   type ChangedFile,
   type CoordinatorMessage,
   CoordinatorMessageJson,
+  declaredWorkerKeyPattern,
   type FileEntry,
   fleetWireVersions,
   legacyFleetWireVersion,
+  maxDeclaredWorkerKeys,
   speaksFleetWireVersion,
+  type WorkerCapabilities,
   type WorkerMessage,
   WorkerMessageJson,
   workerDrainedCloseCode,
@@ -78,6 +81,13 @@ export interface WorkerOptions {
   readonly tools?: ReadonlyArray<string> | undefined
   /** Tags `fleet.run { labels }` matches (`gpu`, `region=eu`); a provisioned machine carries its spec's labels. */
   readonly labels?: ReadonlyArray<string> | undefined
+  /**
+   * Logical keys of the warm checkouts this machine already holds (`maocode`, `infra`): an owner-supplied name, not a path,
+   * a URL or a remote this worker would discover or read. Advertised in the `Hello`, distinct and sorted.
+   */
+  readonly repositories?: ReadonlyArray<string> | undefined
+  /** Accelerator kinds its operator asserts here (`nvidia-h100`, `mps`); an assertion, not a device passed through. */
+  readonly accelerators?: ReadonlyArray<string> | undefined
   /** Node executable for test files; defaults to this process's. */
   readonly execPath?: string | undefined
   /** Runs once the coordinator accepted the worker: a caller's ready signal (`mao worker join` prints it). */
@@ -122,11 +132,44 @@ const toWorkerError = (error: { readonly message: string }) => new WorkerError({
 /** The close code a socket error carries; a read, write, open or upgrade failure carries none. */
 const closeCodeOf = (error: Socket.SocketError) => (error.reason._tag === 'SocketCloseError' ? error.reason.code : undefined)
 
+/** `WorkerCapabilities` with its optional keys writable, so a declaration is added only when the operator made one. */
+type DeclaredCapabilities = { -readonly [Key in keyof WorkerCapabilities]: WorkerCapabilities[Key] }
+
+/**
+ * One array this worker declares about itself, as its `Hello` carries it: duplicates dropped and sorted, so two machines
+ * declaring one set read alike, and absent when nobody declared anything. A key the wire pattern refuses, or one past the
+ * bound, fails the join by name before this worker dials: a flag that quietly sent less than the operator asked for would
+ * place work on the wrong machine with nothing to show why.
+ */
+const declaredKeys = (
+  flag: '--repositories' | '--accelerators',
+  keys: ReadonlyArray<string> | undefined,
+): Effect.Effect<ReadonlyArray<string> | undefined, WorkerError> =>
+  Effect.gen(function* () {
+    if (keys === undefined || keys.length === 0) return undefined
+    const distinct = [...new Set(keys)].sort((left, right) => left.localeCompare(right))
+    const malformed = distinct.filter(key => !declaredWorkerKeyPattern.test(key))
+    if (malformed.length > 0)
+      return yield* new WorkerError({
+        message: `${flag} names keys this worker cannot declare: ${malformed.join(', ')}`,
+        hint: `Fix ${flag}: a declared key is a lower-case name its owner chose (letters, digits, ".", "_" or "-", at most 64 characters) — a warm checkout this machine already holds, or an accelerator kind an operator asserts. It is never a path, a URL, a git remote or a credential.`,
+      })
+    if (distinct.length > maxDeclaredWorkerKeys)
+      return yield* new WorkerError({
+        message: `${flag} declares ${distinct.length} keys; at most ${maxDeclaredWorkerKeys} are advertised`,
+        hint: `Pass only the ${maxDeclaredWorkerKeys} keys that matter for placement, comma-separated, and run mao worker join again.`,
+      })
+    return distinct
+  })
+
 /**
  * One worker session: dials out to the coordinator, enrolls, then serves snapshot syncs, shard runs and commands until the
  * socket closes, and answers how it ended — `drained`, which a caller must not rejoin from, or `disconnected`.
  */
 export const runWorker = Effect.fn('fleet worker serve')(function* (options: WorkerOptions) {
+  // Declared before anything is dialed: a key this worker cannot advertise is a flag error, not a silent omission.
+  const repositories = yield* declaredKeys('--repositories', options.repositories)
+  const accelerators = yield* declaredKeys('--accelerators', options.accelerators)
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
   const digest = yield* Digest.Digest
@@ -198,19 +241,24 @@ export const runWorker = Effect.fn('fleet worker serve')(function* (options: Wor
   yield* sample
   const reported = Effect.map(Ref.get(reading), Option.getOrUndefined)
   const joined = yield* reported
+  /** What this worker advertises: its machine, and only the declarations it was told (`declaredKeys` refused the rest). */
+  const capabilities: DeclaredCapabilities = {
+    cpus: navigator.hardwareConcurrency,
+    slots: options.slots ?? 1,
+    tools: [...(options.tools ?? ['node'])],
+    platform: host.platform,
+    arch: host.arch,
+    streams: true,
+  }
+  // A declaration nobody made stays absent: an empty list would read as one made and found empty.
+  if (options.labels !== undefined && options.labels.length > 0) capabilities.labels = [...options.labels]
+  if (repositories !== undefined) capabilities.repositories = [...repositories]
+  if (accelerators !== undefined) capabilities.accelerators = [...accelerators]
   yield* send({
     _tag: 'Hello',
     token: options.token,
     workerId: options.workerId,
-    capabilities: {
-      cpus: navigator.hardwareConcurrency,
-      slots: options.slots ?? 1,
-      tools: [...(options.tools ?? ['node'])],
-      platform: host.platform,
-      arch: host.arch,
-      streams: true,
-      ...(options.labels === undefined || options.labels.length === 0 ? {} : { labels: [...options.labels] }),
-    },
+    capabilities,
     cachedBlobs: [...cached],
     wireVersions: [...fleetWireVersions],
     ...(joined === undefined ? undefined : { reading: joined }),

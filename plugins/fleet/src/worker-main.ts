@@ -25,6 +25,13 @@ export interface JoinWorkerInput {
   readonly tools?: ReadonlyArray<string> | undefined
   /** Advertised labels (`gpu`, `region=eu`); `fleet.run { labels }` places only on a worker carrying all of them. */
   readonly labels?: ReadonlyArray<string> | undefined
+  /**
+   * Logical keys of the warm checkouts this machine already holds (`maocode`, `infra`): an owner-supplied name the worker
+   * advertises, never a path, a URL or a remote it would discover, and never a credential.
+   */
+  readonly repositories?: ReadonlyArray<string> | undefined
+  /** Accelerator kinds its operator asserts here (`nvidia-h100`, `mps`): an assertion, not a device passed through. */
+  readonly accelerators?: ReadonlyArray<string> | undefined
   /** Node executable used for test files. Default: this process's. */
   readonly execPath?: string | undefined
   /** Blob bytes the cache keeps across restarts. Default 2 GiB. */
@@ -102,6 +109,8 @@ const serve = (input: JoinWorkerInput, options: JoinWorkerOptions, home: string)
             slots: input.slots,
             tools: input.tools,
             labels: input.labels,
+            repositories: input.repositories,
+            accelerators: input.accelerators,
             execPath: input.execPath,
             cache: { maxBytes: input.cacheMaxBytes, maxRuns: input.cacheMaxRuns },
             keepRunDirectories: input.keepRunDirectories ?? false,
@@ -221,6 +230,12 @@ export const joinInputOf = (config: {
   readonly noKeepAwake: boolean
   readonly tools: Option.Option<string>
   readonly labels: Option.Option<string>
+  /**
+   * The two declarations a join can carry. Optional in this shape because the mapping is read by a test that predates them:
+   * a config naming neither advertises neither, which is what a worker told nothing must do anyway.
+   */
+  readonly repositories?: Option.Option<string> | undefined
+  readonly accelerators?: Option.Option<string> | undefined
 }): JoinWorkerInput => ({
   url: config.url,
   token: config.token,
@@ -233,6 +248,8 @@ export const joinInputOf = (config: {
   keepAwake: !config.noKeepAwake,
   tools: Option.getOrUndefined(Option.map(config.tools, splitList)),
   labels: Option.getOrUndefined(Option.map(config.labels, splitList)),
+  repositories: Option.getOrUndefined(Option.map(config.repositories ?? Option.none<string>(), splitList)),
+  accelerators: Option.getOrUndefined(Option.map(config.accelerators ?? Option.none<string>(), splitList)),
 })
 
 /** Usage: node plugins/fleet/src/worker-main.ts --url ws://host:port --id worker-1 [--home dir] [--slots 1] [--token …] */
@@ -248,6 +265,12 @@ const join = Command.make(
     tools: Flag.optional(Flag.String('tools')).pipe(Flag.withDescription('Comma-separated advertised tools (default node).')),
     labels: Flag.optional(Flag.String('labels')).pipe(
       Flag.withDescription('Comma-separated advertised labels (`gpu,region=eu`); fleet.run --labels matches them.'),
+    ),
+    repositories: Flag.optional(Flag.String('repositories')).pipe(
+      Flag.withDescription('Comma-separated keys of warm checkouts this machine already holds (`maocode,infra`): a name, never a path or URL.'),
+    ),
+    accelerators: Flag.optional(Flag.String('accelerators')).pipe(
+      Flag.withDescription('Comma-separated accelerator kinds an operator asserts here (`nvidia-h100,mps`): an assertion, not a device passed through.'),
     ),
     cacheMaxBytes: Flag.optional(Flag.Int('cache-max-bytes')).pipe(Flag.withDescription('Blob cache bytes kept across restarts (default 2 GiB).')),
     cacheMaxRuns: Flag.optional(Flag.Int('cache-max-runs')).pipe(Flag.withDescription('Materialized snapshots kept across restarts (default 20).')),

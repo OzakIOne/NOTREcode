@@ -30,6 +30,8 @@ export interface JoinOptions {
   readonly home: string | undefined
   readonly tools: ReadonlyArray<string> | undefined
   readonly labels: ReadonlyArray<string> | undefined
+  readonly repositories: ReadonlyArray<string> | undefined
+  readonly accelerators: ReadonlyArray<string> | undefined
   readonly keepAwake: boolean
 }
 
@@ -42,6 +44,17 @@ const JoinFlags = Schema.Struct({
   tools: Schema.optionalKey(Schema.String.annotate({ description: 'Comma-separated advertised tools (default: node).' })),
   labels: Schema.optionalKey(
     Schema.String.annotate({ description: 'Comma-separated advertised labels (`gpu,region=eu`); `fleet.run --labels` matches them.' }),
+  ),
+  repositories: Schema.optionalKey(
+    Schema.String.annotate({
+      description:
+        'Comma-separated keys of the warm checkouts this machine already holds (`maocode,infra`): a name its owner chose, never a path, a URL or a credential.',
+    }),
+  ),
+  accelerators: Schema.optionalKey(
+    Schema.String.annotate({
+      description: 'Comma-separated accelerator kinds an operator asserts here (`nvidia-h100,mps`): an assertion, not a device passed through to a run.',
+    }),
   ),
   noKeepAwake: toggle('Let this machine sleep while it works. Default: it stays awake while a shard, a command or a turn runs here.'),
 })
@@ -58,6 +71,8 @@ export const joinOptionsOf = (input: { readonly url: string; readonly token: str
   home: input.flags.home,
   tools: input.flags.tools === undefined ? undefined : commaList(input.flags.tools),
   labels: input.flags.labels === undefined ? undefined : commaList(input.flags.labels),
+  repositories: input.flags.repositories === undefined ? undefined : commaList(input.flags.repositories),
+  accelerators: input.flags.accelerators === undefined ? undefined : commaList(input.flags.accelerators),
   keepAwake: input.flags.noKeepAwake !== true,
 })
 
@@ -81,6 +96,8 @@ const join = (options: JoinOptions) =>
         home: options.home,
         tools: options.tools,
         labels: options.labels,
+        repositories: options.repositories,
+        accelerators: options.accelerators,
         keepAwake: options.keepAwake,
       },
       {

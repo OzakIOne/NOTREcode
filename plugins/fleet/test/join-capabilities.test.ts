@@ -98,8 +98,8 @@ const helloOf = (input: {
             workerId: input.workerId,
             homeDirectory: input.home,
             slots: 1,
-            ...(input.repositories === undefined ? {} : { repositories: input.repositories }),
-            ...(input.accelerators === undefined ? {} : { accelerators: input.accelerators }),
+            repositories: input.repositories,
+            accelerators: input.accelerators,
           }),
         ),
       ),
@@ -127,8 +127,8 @@ const refusalOf = (input: {
           workerId: input.workerId,
           homeDirectory: input.home,
           slots: 1,
-          ...(input.repositories === undefined ? {} : { repositories: input.repositories }),
-          ...(input.accelerators === undefined ? {} : { accelerators: input.accelerators }),
+          repositories: input.repositories,
+          accelerators: input.accelerators,
         }),
       ),
     )
@@ -165,17 +165,14 @@ describe('what a worker declares about itself at join', () => {
 
   // 10 s: a real worker and a loopback coordinator fixture.
   it.live(
-    "a worker that was told nothing advertises neither field, and nothing it found on the machine",
+    'a worker that was told nothing advertises neither field, and nothing it found on the machine',
     () =>
       live(
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem
           const home = yield* fs.makeTempDirectoryScoped({ prefix: 'maocode-join-capabilities-' })
           const hello = yield* helloOf({ home, workerId: 'declared-2' })
-          assert.isFalse(
-            'repositories' in hello.capabilities,
-            'a declaration nobody made is absent, not an empty list, and never a scan of this machine',
-          )
+          assert.isFalse('repositories' in hello.capabilities, 'a declaration nobody made is absent, not an empty list, and never a scan of this machine')
           assert.isFalse('accelerators' in hello.capabilities, 'no accelerator is asserted on the operator\u2019s behalf')
         }),
       ),

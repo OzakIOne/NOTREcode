@@ -5,6 +5,33 @@ import { HostReading } from './host-reading.ts'
 export const FileEntry = Schema.Struct({ path: Schema.String, hash: Schema.String, size: Schema.Number })
 export type FileEntry = typeof FileEntry.Type
 
+/**
+ * The shape of one key a worker declares about itself: a name its owner chose for a warm checkout it already holds, or an
+ * accelerator kind an operator asserts the machine has. Lower-case and opaque on purpose — it is never a path, a URL, a
+ * git remote, a credential or anything a worker discovered by looking at the machine, so the pattern refuses every one of
+ * those and nothing on the coordinator resolves, mounts or trusts a key.
+ */
+export const declaredWorkerKeyPattern = /^[a-z0-9][a-z0-9._-]{0,63}$/
+
+/**
+ * What one declaration array may carry: a machine's worth of warm checkouts or accelerator kinds, never a listing of a
+ * disk. A join given more is refused as a whole rather than truncated, so an operator never learns afterwards that half a
+ * declaration was dropped.
+ */
+export const maxDeclaredWorkerKeys = 32
+
+/** One declaration array as the wire carries it, and as its producer normalizes it: distinct, sorted, bounded. */
+const DeclaredWorkerKeys = Schema.Array(
+  Schema.String.check(
+    Schema.isPattern(declaredWorkerKeyPattern, {
+      message: 'a declared key is lower-case letters, digits, "." or "_" or "-", at most 64 characters, starting with a letter or digit',
+    }),
+  ),
+).check(
+  Schema.isUnique({ message: 'a declared key is listed twice' }),
+  Schema.isMaxLength(maxDeclaredWorkerKeys, { message: `at most ${maxDeclaredWorkerKeys} declared keys` }),
+)
+
 export const WorkerCapabilities = Schema.Struct({
   cpus: Schema.Number,
   slots: Schema.Number,
@@ -19,6 +46,17 @@ export const WorkerCapabilities = Schema.Struct({
    * maocode from before streamed commands; the coordinator refuses it with an upgrade hint instead of leaving it stuck.
    */
   streams: Schema.optionalKey(Schema.Boolean),
+  /**
+   * Logical keys of the warm checkouts this worker already holds (`maocode`, `infra/…`), supplied by its owner at join:
+   * a name for a checkout that exists here, never a path, a URL, a git remote or a credential, and never something the
+   * worker found by reading the machine. Absent on a worker that declared none, and on one built before this field.
+   */
+  repositories: Schema.optionalKey(DeclaredWorkerKeys),
+  /**
+   * Accelerator kinds an operator asserts this machine has (`nvidia-h100`, `mps`). An assertion, not a device inventory:
+   * nothing here is passed through to a run, and a worker built before this field simply asserts none.
+   */
+  accelerators: Schema.optionalKey(DeclaredWorkerKeys),
 })
 export type WorkerCapabilities = typeof WorkerCapabilities.Type
 
