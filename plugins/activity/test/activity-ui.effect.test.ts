@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { HtmlLocator, HtmlScene } from '@effect/ui/html/testing'
 import { Locator } from '@effect/ui/testing'
-import { assert, describe, it } from '@effect/vitest'
+import { assert, afterEach, describe, it } from '@effect/vitest'
 import type { ActivityEntry, KindReport } from '../src/contracts.ts'
 import { Effect } from 'effect'
 import { ActivityMessage, ActivityNoDeps, LoadActivity } from '../src/ui/activity.ts'
@@ -32,6 +32,10 @@ const runReport: KindReport = { kind: 'run', state: 'ok', count: 1, message: nul
 const loaded = (entries: ReadonlyArray<ActivityEntry>, kinds: ReadonlyArray<KindReport>) => ActivityMessage.Loaded({ entries: [...entries], kinds: [...kinds] })
 
 const chip = (attribute: string, value: string) => Locator.attr(attribute, value)
+
+afterEach(() => {
+  globalThis.history.replaceState(null, '', '/')
+})
 
 describe('Activity on Effect UI', () => {
   it.effect('scene: identical entries in a row fold into one row with their count; a different one between them breaks the run', () =>
@@ -188,6 +192,25 @@ describe('Activity on Effect UI', () => {
       second.expect(chip('data-filter-level', 'warn')).toHaveAttribute('aria-pressed', 'false')
       assert.lengthOf(first.all(Locator.attr('data-activity', 'run:r1700000200000')), 0, 'the first panel shows what its own level filter answered')
       assert.lengthOf(second.all(Locator.attr('data-activity', 'run:r1700000200000')), 1)
+    }),
+  )
+
+  it.effect('scene: a link naming an entry folded into a row opens that row, not nothing', () =>
+    Effect.gen(function* () {
+      // The address bar names the second of two identical sessions: the fold draws them as one row, and that row is
+      // the one the link opens — a newer entry arriving in front of it must not lose the entry a reload names.
+      globalThis.history.replaceState(null, '', '/?p.activity.entry=session%3As4')
+      const s = yield* HtmlScene.make(ActivityNoDeps, {})
+      const session = (at: number) => run(at, { id: `session:s${at}`, kind: 'session', title: 'local connected via websocket', inspect: null })
+      s.resolve(LoadActivity, loaded([session(5), session(4), run(2), session(1)], [runReport]))
+        .expect(Locator.attr('data-activity-repeat', '2'))
+        .toExist()
+        .expect(chip('data-activity-toggle', 'session:s4'))
+        .toHaveAttribute('aria-expanded', 'true')
+        // The row it folded into is still one row, and pressing it closes what the link opened.
+        .click(chip('data-activity-toggle', 'session:s4'))
+        .expect(chip('data-activity-toggle', 'session:s5'))
+        .toHaveAttribute('aria-expanded', 'false')
     }),
   )
 })
