@@ -79,11 +79,15 @@ const styles = {
     borderStyle: 'solid',
     borderColor: 'border',
     borderRadius: 'lg',
+    // A side dock is 240 px of page: the border and the inset give the note its lines back (dock-fit, PP9).
+    paneTight: { paddingInline: 1 },
   }),
   head: css.class({ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 1.5, flexWrap: 'wrap' }),
   title: css.class({ margin: 0, fontWeight: 'medium', fontSize: 'md', overflowWrap: 'anywhere' }),
   facts: css.class({ color: 'fg-muted', fontSize: 'sm', fontVariantNumeric: 'tabular-nums' }),
-  lines: css.class({ margin: 0, display: 'flex', flexDirection: 'column', gap: 0.5, fontSize: 'sm', overflowWrap: 'anywhere' }),
+  // The changes of one release. The browser's own 40 px list inset leaves a sidebar-wide note about 18 ch of text, three
+  // lines per sentence, so the bullets sit at the card's inset instead — the same list, read at the pane's width.
+  lines: css.class({ margin: 0, paddingInline: 1.5, display: 'flex', flexDirection: 'column', gap: 0.5, fontSize: 'sm', overflowWrap: 'anywhere' }),
   actions: css.class({ display: 'flex', flexWrap: 'wrap', gap: 1 }),
   block: css.class({ display: 'flex', flexDirection: 'column', gap: 1.5 }),
 }

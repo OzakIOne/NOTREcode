@@ -337,6 +337,9 @@ export const panelClasses = {
     borderRadius: 'lg',
     textAlign: 'center',
     phone: { paddingBlock: 4, paddingInline: 2 },
+    // A side dock is 240 px of page: its sentence keeps about 20 ch between two 24 px insets, so the box's own padding
+    // gives the words their room back (dock-fit, PP9).
+    paneTight: { paddingInline: 2 },
   }),
   emptyIcon: css.class({
     display: 'inline-flex',

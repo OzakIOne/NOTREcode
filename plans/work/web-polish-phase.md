@@ -230,7 +230,9 @@ from a reference app.
 Done 2026-12-05: the check runs in `dock-fit.system.test.ts`; fixed side-chat's and the inbox's replaced button classes,
 28 px Settings ⋯ / copy action / Packs field, the launcher and Settings' plugin list in a tight pane (one-line
 descriptions, VS Code's quick pick and extension list), the user bubble's width in a tight pane, and the VCS graph
-toolbar order. Not yet measured: controls overlapping each other (the left-dock composer).
+toolbar order. Landing r22-int added the three the plugin panels kept: What's new's change notes and the update card's
+pair list at the pane's inset instead of the browser's 40 px list inset (18 ch → 23), and the shared empty state's
+padding in a tight pane. Not yet measured: controls overlapping each other (the left-dock composer).
 
 ### PP10 — browser tests red on main (found 2026-12-04 by R13-N)
 

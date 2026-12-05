@@ -164,7 +164,16 @@ const styles = {
   id: css.class({ flex: 'none', fontFamily: 'mono', color: 'fg-muted' }),
   subject: css.class({ flex: '1 1 auto', minWidth: 0 }),
   author: css.class({ flex: 'none', color: 'fg-muted', phone: { display: 'none' } }),
-  impact: css.class({ display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr)', columnGap: 1.5, rowGap: 0.25, margin: 0, fontSize: 'xs' }),
+  // A pair list like DSH's update card; a sidebar-wide pane stacks each pair, or the label column leaves the value 18 ch.
+  impact: css.class({
+    display: 'grid',
+    gridTemplateColumns: 'auto minmax(0, 1fr)',
+    columnGap: 1.5,
+    rowGap: 0.25,
+    margin: 0,
+    fontSize: 'xs',
+    paneTight: { gridTemplateColumns: 'minmax(0, 1fr)', columnGap: 0, rowGap: 0 },
+  }),
   term: css.class({ color: 'fg-muted' }),
   value: css.class({ margin: 0, minWidth: 0, overflowWrap: 'anywhere' }),
   hand: css.class({ fontSize: 'xs', '& > summary': { cursor: 'pointer', color: 'fg-muted' } }),
