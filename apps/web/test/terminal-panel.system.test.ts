@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import { invokeOperation } from '@maocode/kernel-test/child'
 import type { Page } from '@playwright/test'
-import { Effect, Schema } from 'effect'
+import { Effect, Schedule, Schema } from 'effect'
 import { fill, openSession, platform, pressKey, seeVisible, type Viewport, waitStep } from './dev-session.ts'
 
 /**
@@ -42,6 +42,23 @@ const attachedWithin = (page: Page, selector: string, timeout: number) =>
         () => false,
       ),
   )
+
+/**
+ * The layout this device's next load restores, once the shell has saved it: `docklayout` writes 400 ms after the last
+ * change (`saveDelay`), so a reload right after the panel draws restores the layout from before it — the terminal is
+ * gone and the URL falls back to the thread. The save is the signal, so the wait reads the copy the server holds
+ * (`docklayout.get`, through the same door the test already uses), never a delay short enough to hide the race.
+ */
+const layoutSaved = (page: Page, call: (operation: string, input: Schema.Json) => Effect.Effect<string, unknown>) =>
+  Effect.gen(function* () {
+    const device = yield* Effect.promise(() => page.evaluate(() => globalThis.localStorage.getItem('maocode.device') ?? ''))
+    // A guest's layout is this browser's alone (`layout-store.ts`), so there is no server copy to wait for.
+    if (device === '') return
+    yield* call('docklayout.get', { device }).pipe(
+      Effect.repeat({ schedule: Schedule.spaced('25 millis'), until: stored => stored.includes('"kind":"terminal"') }),
+      Effect.timeout('30 seconds'),
+    )
+  })
 
 const openTerminal = (page: Page) =>
   Effect.gen(function* () {
@@ -91,7 +108,8 @@ describe('Terminal panel', () => {
             yield* screenShows(page, 'hello 42 from maocode')
             yield* paths.shoot(page, `${viewport.name}-terminal-01-shell.png`)
 
-            // A reload reopens this panel's own shell, and its screen comes back.
+            // A reload reopens this panel's own shell, and its screen comes back: once the layout holding it is saved.
+            yield* layoutSaved(page, call)
             yield* Effect.promise(() => page.reload())
             yield* waitStep({ page, step: 'the page reconnects', locator: page.locator('#connection[data-status="connected"]'), state: 'attached' })
             yield* seeVisible(page, `${screen} .xterm-screen`, 60_000)
