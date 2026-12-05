@@ -126,6 +126,12 @@ const shownRevisions = 5
 const chipId = 'maocode-update-chip'
 
 const styles = {
+  /**
+   * The chip's root. The status bar is a flex row, so this span is a flex item and lays its own children out: an inline
+   * button and the popover's anchor on the 19.2 px text baseline made a 21.2 px line and grew DSH's 25 px bar to 26
+   * (r21's thread-switch test). A flex row measures the chip itself, so the bar keeps its one line.
+   */
+  root: css.class({ display: 'flex', alignItems: 'center' }),
   // DSH's quiet status segment: 20 px, a hover fill only; the status row gives a finger its 44 px target.
   chip: css.class({
     display: 'inline-flex',
@@ -348,7 +354,7 @@ export const UpdateChipNoDeps = UpdateChipDef.make({
         )
       },
     })
-    return h.span.children(
+    return h.span.class(styles.root).children(
       model.behind === 0
         ? []
         : h.button
