@@ -1,9 +1,12 @@
 import { Subscription } from '@effect/ui'
 import { HtmlCommand } from '@effect/ui/html'
 import { HtmlScene } from '@effect/ui/html/testing'
+import { Menu, MenuEvents } from '@effect/ui-kit'
 import { Locator } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
-import { Effect, Schema } from 'effect'
+import { IslandEvents } from '@maocode/web-plugin'
+import { viewer } from '@maocode/web-plugin/viewer'
+import { Effect, Option, Schema } from 'effect'
 import FilesIsland, {
   Files,
   FilesMessage,
@@ -37,6 +40,22 @@ const src = [{ name: 'index.ts', kind: 'file', ignored: false }] as const
 
 /** A thread with nothing changed against its base yet. */
 const unchanged = FilesMessage.LoadedChanges({ files: [], note: '' })
+
+/**
+ * A page that speaks for an invitation's guest (`web.guestLogin` mints `guest:<invite>:<n>`), put back whatever the test
+ * does: a guest is not the installation's owner, and the two host operations behind the file actions refuse one.
+ */
+const onGuestPage = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+  Effect.suspend(() => {
+    const owner = viewer.participant
+    viewer.participant = Option.some('guest:invite-1:1')
+    return Effect.ensuring(
+      effect,
+      Effect.sync(() => {
+        viewer.participant = owner
+      }),
+    )
+  })
 
 /** A panel of thread `t1` with its root folder listed. */
 const opened = (thread = 't1') =>
@@ -508,6 +527,66 @@ describe('the Files panel', () => {
         .toHaveAttribute('tabindex', '0')
         .expectNone()
     }),
+  )
+
+  // Owner-only, like the two operations they run: the file bar's ⋯ and a tree row's right click offer Reveal in Finder
+  // (`fs.reveal`) and Open in editor (`host.open`, on the editor the thread header's Open uses), each on the path it was
+  // drawn for; a guest's page draws neither.
+  it.effect('reveals the shown file in Finder and opens it in your editor from its ⋯ menu and a tree row’s right click', () =>
+    Effect.gen(function* () {
+      const reveal = (path: string) => IslandEvents.RunCommand({ command: 'page.toolscore.reveal', input: { path } })
+      const editor = (path: string) => IslandEvents.RunCommand({ command: 'page.hostopen.path', input: { thread: 't1', path } })
+      const openedMenu = () => MenuEvents.RequestedOpen({ reason: 'trigger-press', triggerId: 'files-menu-trigger' })
+      const s = yield* opened()
+      s.click(Locator.attr('data-files-file', 'README.md'))
+        .resolve(filesUrl.writing, undefined)
+        .resolve(OpenFile, FilesMessage.Opened({ path: 'README.md', text: '# Hello\n', bytes: 8 }))
+        .resolve(HighlightFile, FilesMessage.Highlighted({ path: 'README.md', text: '# Hello\n', lines: null }))
+        .expect(Locator.attr('data-files-action', 'menu'))
+        .toHaveAttribute('aria-label', 'File actions')
+        .childEmit(Menu, 'files-menu', openedMenu())
+        .expect(Locator.attr('data-files-menu-item', 'reveal'))
+        .toHaveText('Reveal in Finder')
+        .expect(Locator.attr('data-files-menu-item', 'editor'))
+        .toHaveText('Open in editor')
+        .childEmit(Menu, 'files-menu', MenuEvents.Picked({ value: 'reveal' }))
+        .emitted(reveal('README.md'))
+        .childEmit(Menu, 'files-menu', openedMenu())
+        .childEmit(Menu, 'files-menu', MenuEvents.Picked({ value: 'editor' }))
+        .emitted(editor('README.md'))
+        // A right click on a folder's row and on a file's: the same two, on that row's path.
+        .fire(Locator.attr('data-files-folder', 'src'), 'contextmenu', { x: 40, y: 60 })
+        .expect(Locator.attr('data-files-row-menu', 'src'))
+        .toExist()
+        .childEmit(Menu, 'files-row-menu', MenuEvents.Picked({ value: 'editor' }))
+        .emitted(editor('src'))
+        .fire(Locator.attr('data-files-file', 'README.md'), 'contextmenu', { x: 10, y: 20 })
+        .expect(Locator.attr('data-files-row-menu', 'README.md'))
+        .toExist()
+        .childEmit(Menu, 'files-row-menu', MenuEvents.Picked({ value: 'reveal' }))
+        .emitted(reveal('README.md'))
+        // Picking closes it: no menu stays open on that row.
+        .expect(Locator.attr('data-files-row-menu', 'README.md'))
+        .toBeAbsent()
+    }),
+  )
+
+  it.effect('draws no Reveal in Finder and no Open in editor for a guest, whose page is not the installation’s owner', () =>
+    onGuestPage(
+      Effect.gen(function* () {
+        const s = yield* opened()
+        s.click(Locator.attr('data-files-file', 'README.md'))
+          .resolve(filesUrl.writing, undefined)
+          .resolve(OpenFile, FilesMessage.Opened({ path: 'README.md', text: '# Hello\n', bytes: 8 }))
+          .resolve(HighlightFile, FilesMessage.Highlighted({ path: 'README.md', text: '# Hello\n', lines: null }))
+          .expect(Locator.attr('data-files-action', 'menu'))
+          .toBeAbsent()
+          .fire(Locator.attr('data-files-folder', 'src'), 'contextmenu', { x: 40, y: 60 })
+          .expectIgnored()
+          .expect(Locator.attr('data-files-row-menu', 'src'))
+          .toBeAbsent()
+      }),
+    ),
   )
 
   it.effect('says which thread to open from when it has none, and reads nothing', () =>

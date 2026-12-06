@@ -1,15 +1,18 @@
 import { Command, Component, Subscription, UiSchema, type View } from '@effect/ui'
 import { Html, HtmlCommand } from '@effect/ui/html'
+import { Menu } from '@effect/ui-kit'
 import { css } from '@maocode/design/css'
 import { IslandEvents, type IslandModule, IslandParams } from '@maocode/web-plugin'
 import { buttonClasses } from '@maocode/web-plugin/button-classes'
 import { KernelClient } from '@maocode/web-plugin/client'
 import { classes, phoneTargets, truncate } from '@maocode/web-plugin/design'
 import { describeError } from '@maocode/web-plugin/errors'
+import { headerChip } from '@maocode/web-plugin/header-chip'
 import { Highlight, type Tone } from '@maocode/web-plugin/highlight'
 import { iconMasks } from '@maocode/web-plugin/icons'
 import { PanelParts } from '@maocode/web-plugin/panel'
 import { PanelUrl } from '@maocode/web-plugin/url-state'
+import { viewer as pageViewer } from '@maocode/web-plugin/viewer'
 import { Effect, Schema, Stream } from 'effect'
 import { FsEntry, fsList, fsMentions, fsReadImage, fsReadText, FsWatchEvent, fsWatch, fsWrite } from '../contracts.ts'
 import { type DeletedLine, FilesText, type Match } from './files-text.ts'
@@ -19,7 +22,9 @@ import { type DeletedLine, FilesText, type Match } from './files-text.ts'
  * a bar with the tree toggle, the open file's path and its actions; the workspace tree above (folders listed one level
  * at a time, as they open: `fs.list`); the file below with line numbers (`fs.readText`, images through `fs.readImage`);
  * a status line. Edit turns the file into a text box and Save (⌘S) writes it with `fs.write`, which refuses a file an
- * agent changed since it was opened: the panel then offers Reload or Overwrite, as DSH's conflict dialog does.
+ * agent changed since it was opened: the panel then offers Reload or Overwrite, as DSH's conflict dialog does. The bar's ⋯
+ * and a right click on any tree row reveal the file in the server's file manager (`fs.reveal`) or open it in the editor
+ * the thread header's Open uses (`host.open`), for the installation's owner only.
  *
  * Each panel keeps its own tree, file and line: the open file and line are this panel's URL state (shareable, Back and
  * Forward move through files), the folders it opened are its own model. The thread is the panel's `threadId` param.
@@ -106,6 +111,20 @@ const PanelKey = Schema.Literals(['goToFile', 'find'])
 const FindKey = Schema.Literals(['Enter', 'Escape'])
 const isFindKey = Schema.is(FindKey)
 
+/** What the file bar's ⋯ and a tree row's right click do with the file or folder they name. */
+const FileAction = Schema.Literals(['reveal', 'editor'])
+type FileAction = typeof FileAction.Type
+const isFileAction = Schema.is(FileAction)
+
+/**
+ * The two entries, in VS Code's explorer order: the server's own file manager, then the editor the thread header's Open
+ * uses.
+ */
+const fileMenuItems = [
+  { value: 'reveal', label: 'Reveal in Finder' },
+  { value: 'editor', label: 'Open in editor' },
+] as const
+
 export const FilesMessage = UiSchema.TaggedEnum({
   /** The panel's thread, file and line as it opened: params first, then its URL state. */
   Started: { thread: Schema.String, file: Schema.String, line: Schema.Int, diff: Schema.Boolean },
@@ -165,6 +184,12 @@ export const FilesMessage = UiSchema.TaggedEnum({
   Scrolled: {},
   /** The highlighter's lines for `text` of `path`, or null when the file stays plain (unknown language, too large). */
   Highlighted: { path: Schema.String, text: Schema.String, lines: Schema.NullOr(HighlightedLines) },
+  /** The file bar's ⋯, and the row a right click opened: Reveal in Finder and Open in editor on the path they name. */
+  ToggledFileMenu: { open: Schema.Boolean },
+  OpenedRowMenu: { path: Schema.String, x: Schema.Number, y: Schema.Number },
+  ClosedRowMenu: {},
+  PickedFileAction: { action: FileAction },
+  PickedRowAction: { action: FileAction },
   /** `fs.watch` on the open file or an open folder: `Changed` reloads it in place. */
   Watched: { path: Schema.String, event: FsWatchEvent },
   WatchFailed: {},
@@ -212,6 +237,14 @@ const FilesModel = Schema.Struct({
   /** The open file's change drawn inline: this panel's URL state, so a shared link shows it too. */
   diff: Schema.Boolean,
   treeMode: Schema.Literals(['all', 'changed']),
+  /**
+   * This page speaks for the installation's owner: both entries open a window on the machine maocode runs on, and
+   * `fs.reveal` and `host.open` refuse every other caller, so an invitation's guest draws neither.
+   */
+  owner: Schema.Boolean,
+  /** The file bar's ⋯ is open, and the row a right click opened its menu for (`null`: none). */
+  menu: Schema.Boolean,
+  rowMenu: Schema.NullOr(Schema.Struct({ path: Schema.String, x: Schema.Number, y: Schema.Number })),
 })
 type FilesModel = typeof FilesModel.Type
 
@@ -516,6 +549,21 @@ const toggleFolder = ($: Step, path: string): Step => {
 }
 
 const dirty = (model: FilesModel) => model.editing && model.draft !== model.text
+
+/**
+ * Reveal in Finder (`fs.reveal`) and Open in editor (`host.open` with no editor named, so the preferred one the thread
+ * header's Open uses), on the path the menu was drawn for. Both are the typed page commands a file reference's Show in
+ * Finder and Open in editor already run, so a window opens through one path only.
+ */
+const runFileAction = ($: Step, path: string, action: FileAction): Step => {
+  const closed = $.evolve({ menu: false, rowMenu: null })
+  if (path === '' || !$.model.owner) return closed
+  return closed.emit(
+    IslandEvents.RunCommand(
+      action === 'reveal' ? { command: 'page.toolscore.reveal', input: { path } } : { command: 'page.hostopen.path', input: { thread: $.model.thread, path } },
+    ),
+  )
+}
 
 const formatBytes = (bytes: number) =>
   bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${(bytes / 1024).toFixed(1)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`
@@ -916,6 +964,9 @@ const folderRows = (h: H, model: FilesModel, folder: string, depth: number, curs
               .class(classes(styles.row, entry.ignored && styles.rowIgnored))
               .style({ paddingInlineStart: indent })
               .on('click', FilesMessage.ClickedFolder({ path }))
+              .on('contextmenu', payload => (model.owner ? FilesMessage.OpenedRowMenu({ path, x: payload.x, y: payload.y }) : undefined), {
+                preventDefault: true,
+              })
               .children(
                 h.span.attr('aria-hidden', 'true').class(classes(open ? iconMasks.chevronDown : iconMasks.chevron, styles.chevron)),
                 icon(h, iconMasks.folder),
@@ -954,6 +1005,9 @@ const folderRows = (h: H, model: FilesModel, folder: string, depth: number, curs
             .class(classes(active ? styles.rowActive : styles.row, entry.ignored && styles.rowIgnored))
             .style({ paddingInlineStart: indent })
             .on('click', FilesMessage.ClickedFile({ path }))
+            .on('contextmenu', payload => (model.owner ? FilesMessage.OpenedRowMenu({ path, x: payload.x, y: payload.y }) : undefined), {
+              preventDefault: true,
+            })
             .children(h.span.class(styles.spacer), icon(h, iconMasks.file), h.span.class(truncate).children(entry.name), changeLetter(h, model, path)),
         ),
     ]
@@ -1191,6 +1245,7 @@ const treeColumn = (h: H, model: FilesModel) =>
                   .children(...folderRows(h, model, '', 0, cursorOf(model))),
               )
           : results(h, model),
+      rowActionsMenu(h, model),
     )
 
 /** GitHub's pull request file tree: only the files the thread changed, with their count; pressed again, every file. */
@@ -1378,6 +1433,7 @@ const fileBar = (h: H, model: FilesModel) =>
     h.span.attr('role', 'status').attr('data-files-state', '').class(styles.meta).children(statusOf(model)),
     diffButton(h, model),
     ...actions(h, model),
+    fileActionsMenu(h, model),
   )
 
 /** GitHub's `+12 −3` beside a changed file, pressed to draw its change inline (Zed's expand all hunks). */
@@ -1475,6 +1531,83 @@ const findBox = (h: H, model: FilesModel) => {
     )
 }
 
+/** The file bar's ⋯: Reveal in Finder and Open in editor for the file it shows (VS Code's editor title bar ⋯). */
+const fileActionsMenu = (h: H, model: FilesModel) => {
+  if (!model.owner || model.file === '') return null
+  return Menu(h, {
+    key: 'files-menu',
+    props: { open: model.menu, id: 'files-menu', items: fileMenuItems.map(item => ({ ...item })), side: 'bottom', align: 'end' },
+    onEmit: {
+      Picked: ({ value }) => (isFileAction(value) ? FilesMessage.PickedFileAction({ action: value }) : undefined),
+      Highlighted: () => undefined,
+      RequestedQuery: () => undefined,
+      Settled: () => undefined,
+      RequestedOpen: () => FilesMessage.ToggledFileMenu({ open: true }),
+      RequestedClose: () => FilesMessage.ToggledFileMenu({ open: false }),
+    },
+    view: menu =>
+      h.span.children(
+        menu
+          .trigger({ element: h.button })
+          .attr('type', 'button')
+          .attr('id', 'files-menu-trigger')
+          .attr('data-files-action', 'menu')
+          .attr('aria-label', 'File actions')
+          .attr('data-tip', 'File actions')
+          .attr('data-tip-side', 'bottom')
+          .class(buttonClasses.iconSm)
+          .children(h.span.attr('aria-hidden', 'true').class(iconMasks.dots)),
+        menu.positioner(h.div.class(headerChip.positioner)).children(
+          menu
+            .popup(h.div.class(headerChip.popup))
+            .attr('data-files-menu', model.file)
+            .attr('aria-label', `File actions for ${model.file}`)
+            .children(
+              ...fileMenuItems.map(item =>
+                menu.item({ element: h.div, value: item.value }).class(headerChip.entry).attr('data-files-menu-item', item.value).children(item.label),
+              ),
+            ),
+        ),
+      ),
+  })
+}
+
+/** A right click on a tree row (VS Code's explorer): the same two on that file or folder, at the pointer. */
+const rowActionsMenu = (h: H, model: FilesModel) => {
+  if (!model.owner) return null
+  const open = model.rowMenu
+  return Menu(h, {
+    key: 'files-row-menu',
+    props: {
+      open: open !== null,
+      items: fileMenuItems.map(item => ({ ...item })),
+      anchor: { x: open?.x ?? 0, y: open?.y ?? 0, width: 0, height: 0 },
+      side: 'bottom',
+      align: 'start',
+    },
+    onEmit: {
+      Picked: ({ value }) => (isFileAction(value) ? FilesMessage.PickedRowAction({ action: value }) : undefined),
+      Highlighted: () => undefined,
+      RequestedQuery: () => undefined,
+      Settled: () => undefined,
+      RequestedOpen: () => undefined,
+      RequestedClose: () => FilesMessage.ClosedRowMenu(),
+    },
+    view: menu =>
+      menu.positioner(h.div.class(headerChip.positioner)).children(
+        menu
+          .popup(h.div.class(headerChip.popup))
+          .attr('data-files-row-menu', open?.path ?? '')
+          .attr('aria-label', open === null ? 'File actions' : `File actions for ${open.path}`)
+          .children(
+            ...fileMenuItems.map(item =>
+              menu.item({ element: h.div, value: item.value }).class(headerChip.entry).attr('data-files-row-menu-item', item.value).children(item.label),
+            ),
+          ),
+      ),
+  })
+}
+
 const fileColumn = (h: H, model: FilesModel) =>
   h.div
     .attr('data-files-file-column', '')
@@ -1520,6 +1653,9 @@ export const FilesNoDeps = FilesDef.make({
       changes: { status: 'unknown', files: [], note: '' },
       diff: false,
       treeMode: 'all',
+      owner: !pageViewer.guest(),
+      menu: false,
+      rowMenu: null,
     }).run(StartFiles.make()),
   update: {
     Started: ($, { thread, file, line, diff }) => {
@@ -1645,6 +1781,11 @@ export const FilesNoDeps = FilesDef.make({
       const relisted = $.run(...folders.map(folder => listFolder($.model, folder)), LoadChanges.make({ thread: $.model.thread }))
       return $.model.file === '' || $.model.editing ? relisted : relisted.run(OpenFile.make({ thread: $.model.thread, path: $.model.file }))
     },
+    ToggledFileMenu: ($, { open }) => $.evolve({ menu: open, rowMenu: null }),
+    OpenedRowMenu: ($, { path, x, y }) => (path === '' ? $ : $.evolve({ rowMenu: { path, x, y }, menu: false })),
+    ClosedRowMenu: $ => $.evolve({ rowMenu: null }),
+    PickedFileAction: ($, { action }) => runFileAction($, $.model.file, action),
+    PickedRowAction: ($, { action }) => runFileAction($, $.model.rowMenu?.path ?? '', action),
     Opened: ($, { path, text, bytes }) => {
       if (path !== $.model.file) return $
       const opened = highlight(
