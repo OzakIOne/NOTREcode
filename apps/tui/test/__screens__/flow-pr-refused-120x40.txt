@@ -37,4 +37,4 @@
 │                              │┌─ message · enter sends · ctrl+j newline ─────────────────────────────────────────────┐
 │                              ││                                                                                      │
 └──────────────────────────────┘└──────────────────────────────────────────────────────────────────────────────────────┘
- local  ✓ done  default · scripted/default  pair <lease>  ctx 1.9% · cache 0%                                esc close
+ local  ✓ done  default · scripted/default  pair <lease>  ctx 2% · cache 0%                                  esc close
