@@ -29,6 +29,9 @@ const forbidden: ReadonlyArray<{ readonly label: string; readonly pattern: RegEx
  * What the budget guards is the invariant above, not the exact number: no project runtime, no agent loop, no providers.
  * 701 KiB since 2026-12-06: the TUI's approval card carries the request digest it approves (thin TUI 717 266 B).
  * 718 000 B since 2026-12-06: the MCP server's on/off and the agent-loop contract fields (thin TUI 717 890 B, same modules).
+ * 718 000 B kept 2026-12-06 when `fs.list` and `fs.readText` added 1 480 B: `@maocode/tools-core/contracts` declares every
+ * fs tool at load, so the TUI bought the whole module for the one id its mention menu passes; reading it when that menu
+ * opens took the module out of the eager graph (thin TUI 708 512 B, 320 modules).
  */
 const budgetBytes = 718_000
 

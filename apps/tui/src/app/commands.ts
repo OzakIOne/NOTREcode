@@ -10,7 +10,6 @@ import { reviewsAccept, reviewsList, reviewsReject, reviewsRequestChanges } from
 import { runsApprove, runsGet, runsList, runsReject, runsWatch } from '@maocode/runs/contracts'
 import { type Connection, errorHint, OperationDenied, ResolutionError } from '@maocode/sdk/client'
 import { messagesList, messagesSend, messagesWatch, type Thread, threadsCreate, threadsList, threadsSearch, threadsWatch } from '@maocode/threads/contracts'
-import { fsMentions } from '@maocode/tools-core/contracts'
 import { tuiPairOp } from '@maocode/tui-mcp/contracts'
 import { Cause, Clock, Effect, Option, Schema, Stream } from 'effect'
 import { type Command, type Feature, type Msg, type QuestionCard, type Subscription, TuiModel } from './model.ts'
@@ -30,6 +29,13 @@ const PendingQuestions = Schema.Array(PendingQuestion)
 const StarterTasks = Schema.Struct({
   tasks: Schema.Array(Schema.Struct({ id: Schema.String, title: Schema.String, prompt: Schema.String })),
 })
+
+/**
+ * The mention menu's operation, read from the module that declares it when the menu opens rather than at boot: every
+ * `defineOperation` call of `@maocode/tools-core/contracts` is kept by the bundler, so a thin TUI importing that module
+ * for this one id paid ~15 KB of its own bundle for a menu a session may never open.
+ */
+const mentionOperation = () => import('@maocode/tools-core/contracts').then(module => module.fsMentions)
 
 /** A plugin screen whose module did not load: the banner names what failed and the fix, never a bare stack. */
 class ScreenLoadFailed extends Schema.TaggedError<ScreenLoadFailed>()('ScreenLoadFailed', {
@@ -260,12 +266,14 @@ const body = (connection: Connection, command: Command, emit: Emit): Effect.Effe
       })
     case 'LoadMentions':
       // A menu that cannot list paths still opens: the row that failed says why, exactly as the web composer does.
-      return connection.invoke(fsMentions, { query: command.query, limit: 30 }).pipe(
-        Effect.map(listed => ({ _tag: 'MentionsLoaded', thread: command.thread, query: command.query, files: listed.paths, error: '' }) as const),
-        Effect.catch(error =>
-          Effect.succeed({ _tag: 'MentionsLoaded', thread: command.thread, query: command.query, files: [], error: describe(error) } as const),
+      return Effect.flatMap(Effect.promise(mentionOperation), mentions =>
+        connection.invoke(mentions, { query: command.query, limit: 30 }).pipe(
+          Effect.map(listed => ({ _tag: 'MentionsLoaded', thread: command.thread, query: command.query, files: listed.paths, error: '' }) as const),
+          Effect.catch(error =>
+            Effect.succeed({ _tag: 'MentionsLoaded', thread: command.thread, query: command.query, files: [], error: describe(error) } as const),
+          ),
+          Effect.flatMap(emit),
         ),
-        Effect.flatMap(emit),
       )
     case 'LoadInbox':
       return Effect.flatMap(connection.invoke(inboxCounts, {}), counts => emit({ _tag: 'InboxLoaded', counts }))
