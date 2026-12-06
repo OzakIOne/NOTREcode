@@ -2308,6 +2308,8 @@ export const harnessExposures: ReadonlyArray<Exposure> = [
   // Not a tool: a source for the composer's `@` completion list, which a full client asks for (`@ui`). An agent that
   // wants paths already has fs.glob, and a person at a shell has completion of their own.
   { _tag: 'Internal', operation: 'fs.mentions', reason: 'composer completion source; agents use fs.glob' },
+  { _tag: 'Internal', operation: 'fs.list', reason: 'the Files panel tree (one folder a page draws); agents list with fs.glob' },
+  { _tag: 'Internal', operation: 'fs.readText', reason: 'the Files panel viewer (one whole file a page shows); agents read with fs.read' },
   // A file reference's Show in Finder, and `mao fs reveal <path>` at the machine's own shell; any other caller is refused.
   {
     _tag: 'Tool',

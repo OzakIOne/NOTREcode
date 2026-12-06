@@ -46,6 +46,8 @@ export class WorkspaceTransfer {
     'fs.glob',
     'fs.grep',
     'fs.mentions',
+    'fs.list',
+    'fs.readText',
     // Foreground commands only: a background job's id would name a job in the worker's kernel, not the caller's.
     'shell.run',
   ]

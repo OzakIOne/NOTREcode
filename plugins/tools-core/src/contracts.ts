@@ -4,6 +4,10 @@ import { Schema } from 'effect'
 const mutates = 'Mutates the workspace: runs only when the user asked for this change.'
 
 const RelativePath = Schema.String.annotate({ description: 'Path relative to the workspace root (an absolute path inside the root is accepted).' })
+/** A client's thread: the page carries none of its own, so it names the thread whose workspace it shows. */
+const ClientThread = Schema.Trimmed.check(Schema.isNonEmpty()).annotate({
+  description: 'A thread whose workspace holds the path, for a caller without a thread of its own (the web page); an agent keeps its own.',
+})
 const LineNumber = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))
 const Count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
 
@@ -109,6 +113,7 @@ const WriteError = Schema.Union([PathOutsideWorkspace, NotAFile, FileNotRead, Fs
 const EditError = Schema.Union([PathOutsideWorkspace, FileNotFound, NotAFile, BinaryFile, FileTooLarge, FileNotRead, EditFailed, FsFailure])
 const PatchError = Schema.Union([PathOutsideWorkspace, FileNotFound, NotAFile, FileTooLarge, FileExists, PatchFailed, FsFailure])
 const GlobError = Schema.Union([PathOutsideWorkspace, FileNotFound, FsFailure])
+const ListError = Schema.Union([PathOutsideWorkspace, FileNotFound, NotAFile, FsFailure])
 const GrepError = Schema.Union([PathOutsideWorkspace, FileNotFound, InvalidPattern, FsFailure])
 const ShellError = Schema.Union([PathOutsideWorkspace, ShellFailure, FsFailure])
 const JobError = Schema.Union([JobNotFound])
@@ -154,7 +159,7 @@ export const fsReadImage = defineOperation({
     'Reads one image file (PNG, JPEG, WebP or GIF) of the workspace as base64 with its media type, for a client to draw: the web timeline previews an image a message names with it. `thread` reads in that thread’s workspace when the call carries no thread of its own. Refuses paths outside the workspace, other file types and files over the size limit. Read-only.',
   input: Schema.Struct({
     path: RelativePath,
-    thread: Schema.optionalKey(Schema.Trimmed.check(Schema.isNonEmpty()).annotate({ description: 'A thread whose workspace holds the path.' })),
+    thread: Schema.optionalKey(ClientThread),
   }),
   output: Schema.Struct({ path: Schema.String, mediaType: ImageMediaType, bytes: Count, base64: Schema.String }),
   error: Schema.Union([PathOutsideWorkspace, FileNotFound, NotAFile, NotAnImage, FileTooLarge, FsFailure]),
@@ -182,8 +187,8 @@ const MutationFeedback = {
 export const fsWrite = defineOperation({
   id: 'fs.write',
   kind: 'mutation',
-  description: `Creates or replaces a whole file, creating parent directories. Replacing an existing file requires reading it first with fs.read in this thread. ${mutates}`,
-  input: Schema.Struct({ path: RelativePath, content: Schema.String }),
+  description: `Creates or replaces a whole file, creating parent directories. Replacing an existing file requires reading it first with fs.read (or fs.readText) in this thread, and refuses a file changed since. \`thread\` writes in that thread’s workspace when the call carries no thread of its own (the web editor). ${mutates}`,
+  input: Schema.Struct({ path: RelativePath, content: Schema.String, thread: Schema.optionalKey(ClientThread) }),
   output: Schema.Struct({ path: Schema.String, bytes: Count, created: Schema.Boolean, ...MutationFeedback }),
   error: WriteError,
 })
@@ -242,6 +247,49 @@ export const fsGlob = defineOperation({
   }),
   output: Schema.Struct({ paths: Schema.Array(Schema.String), total: Count, truncated: Schema.Boolean }),
   error: GlobError,
+})
+
+export const FsEntry = Schema.Struct({
+  name: Schema.String,
+  kind: Schema.Literals(['file', 'directory', 'symlink', 'other']),
+  /** Matched by a .gitignore (or a dependency folder): listed, as an editor's tree dims it, but never walked by a search. */
+  ignored: Schema.Boolean,
+})
+export type FsEntry = typeof FsEntry.Type
+
+export const fsList = defineOperation({
+  id: 'fs.list',
+  kind: 'query',
+  description:
+    "Lists one directory of the workspace, one level deep, as a file tree shows it: folders first, then files, by name. Entries a .gitignore matches (and dependency folders) are listed with `ignored: true`; VCS metadata folders (.git, .jj) are left out. `thread` lists in that thread's workspace when the call carries no thread of its own. Read-only.",
+  input: Schema.Struct({
+    path: Schema.optionalKey(RelativePath.annotate({ description: 'Directory to list; defaults to the workspace root.' })),
+    thread: Schema.optionalKey(ClientThread),
+  }),
+  output: Schema.Struct({
+    /** `/`-separated, relative to the root; `.` for the root itself. */
+    path: Schema.String,
+    entries: Schema.Array(FsEntry),
+    total: Count,
+    truncated: Schema.Boolean,
+  }),
+  error: ListError,
+})
+
+export const fsReadText = defineOperation({
+  id: 'fs.readText',
+  kind: 'query',
+  description:
+    "Reads one whole text file of the workspace for a client to show or edit (the web file viewer): its text unnumbered, its size and when it last changed. Records the read receipt fs.write requires, for the caller only, so a later save refuses a file someone changed since. `thread` reads in that thread's workspace when the call carries no thread of its own. Refuses binary files and files over the size limit. Read-only.",
+  input: Schema.Struct({ path: RelativePath, thread: Schema.optionalKey(ClientThread) }),
+  output: Schema.Struct({
+    path: Schema.String,
+    text: Schema.String,
+    bytes: Count,
+    /** Epoch milliseconds of the last change on disk; null when the file system keeps none. */
+    modifiedAt: Schema.NullOr(Schema.Number),
+  }),
+  error: ReadError,
 })
 
 export const fsMentions = defineOperation({
@@ -400,6 +448,8 @@ export const toolOperations = [
   fsGlob,
   fsGrep,
   fsMentions,
+  fsList,
+  fsReadText,
   fsReveal,
   shellRun,
   shellEnvironment,

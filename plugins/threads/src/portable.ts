@@ -78,7 +78,19 @@ const dayMillis = 24 * 60 * 60 * 1000
  * instruction files, the turn checkpoint and a CLI runtime's working directory resolve through. A plain chat asks for a
  * folder before any of them runs, so none of them falls back to the server's own folder.
  */
-const folderOperations = new Set(['workspace.root', 'fs.read', 'fs.readImage', 'fs.write', 'fs.edit', 'fs.applyPatch', 'fs.glob', 'fs.grep', 'shell.run'])
+const folderOperations = new Set([
+  'workspace.root',
+  'fs.read',
+  'fs.readImage',
+  'fs.readText',
+  'fs.list',
+  'fs.write',
+  'fs.edit',
+  'fs.applyPatch',
+  'fs.glob',
+  'fs.grep',
+  'shell.run',
+])
 
 export interface ThreadsOptions {
   /**

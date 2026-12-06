@@ -1,7 +1,11 @@
 import { Effect, FileSystem, Glob, Path, type PlatformError } from 'effect'
 
+/** VCS metadata: never walked and never listed. */
+export const vcsDirectories: ReadonlySet<string> = new Set(['.git', '.jj', '.hg', '.svn'])
 /** Never walked, ignored or not: VCS metadata and dependency trees dominate a walk and are never what a search wants. */
-const skippedDirectories = new Set(['.git', '.jj', '.hg', '.svn', 'node_modules'])
+const skippedDirectories = new Set([...vcsDirectories, 'node_modules'])
+/** A dependency tree: listed as ignored even where no .gitignore names it. */
+export const isDependencyDirectory = (name: string) => name === 'node_modules'
 
 interface IgnoreRule {
   readonly glob: Glob.Glob
@@ -28,7 +32,7 @@ const parseGitignore = (text: string, base: string): ReadonlyArray<IgnoreRule> =
     return [{ glob: Glob.make(anchored ? `${prefix}${pattern}` : `${prefix}**/${pattern}`, { dot: true }), negate, directoryOnly }]
   })
 
-const isIgnored = (rules: ReadonlyArray<IgnoreRule>, relative: string, directory: boolean): boolean => {
+export const isIgnored = (rules: ReadonlyArray<IgnoreRule>, relative: string, directory: boolean): boolean => {
   let ignored = false
   for (const rule of rules) if ((!rule.directoryOnly || directory) && Glob.match(rule.glob, relative)) ignored = !rule.negate
   return ignored
@@ -40,6 +44,31 @@ export interface WalkOptions {
   /** `/`-separated directory to walk, relative to the root (`''` for the root). */
   readonly base: string
 }
+
+/**
+ * The .gitignore rules that apply to the entries of `base`: every ancestor's from the root down, then its own. A
+ * missing .gitignore adds nothing.
+ */
+export const makeIgnoreRules = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem
+  const path = yield* Path.Path
+  return (options: WalkOptions) => {
+    const segments = options.base === '' ? [] : options.base.split('/')
+    const directories = [...segments.map((_, index) => segments.slice(0, index).join('/')), options.base]
+    return Effect.map(
+      Effect.forEach(
+        directories,
+        relative =>
+          fs.readFileString(path.join(options.root, relative, '.gitignore')).pipe(
+            Effect.map(text => parseGitignore(text, relative)),
+            Effect.catchReason('PlatformError', 'NotFound', () => Effect.succeed([])),
+          ),
+        { concurrency: 'unbounded' },
+      ),
+      rules => rules.flat(),
+    )
+  }
+})
 
 /**
  * Lists every non-ignored file under `base` as root-relative `/`-separated paths, sorted. Each .gitignore applies below

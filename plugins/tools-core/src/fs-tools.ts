@@ -11,10 +11,13 @@ import {
   fsApplyPatch,
   fsEdit,
   fsGlob,
+  type FsEntry,
   fsGrep,
+  fsList,
   fsMentions,
   fsRead,
   fsReadImage,
+  fsReadText,
   fsWrite,
   type ImageMediaType,
   InvalidPattern,
@@ -29,7 +32,7 @@ import { isBinary, type ToolLimits } from './limits.ts'
 import { applyChunks, parsePatch } from './patch.ts'
 import type { ReadLedger } from './read-ledger.ts'
 import { isNotFound, toFsFailure } from './fs-errors.ts'
-import { makeWalker } from './walk.ts'
+import { isDependencyDirectory, isIgnored, makeIgnoreRules, makeWalker, vcsDirectories } from './walk.ts'
 import type { Resolved, Resolver } from './workspace.ts'
 
 type Step = { readonly _tag: 'Write'; readonly target: Resolved; readonly content: string } | { readonly _tag: 'Remove'; readonly target: Resolved }
@@ -64,12 +67,44 @@ const splitLines = (text: string): Array<string> => {
 /** A pattern without `/` matches a file name at any depth, as in .gitignore and most tool UIs. */
 const compileGlob = (pattern: string) => Glob.make(pattern.includes('/') ? pattern : `**/${pattern}`, { dot: true })
 
+const kindOf = (type: string): FsEntry['kind'] => {
+  switch (type) {
+    case 'File':
+      return 'file'
+    case 'Directory':
+      return 'directory'
+    case 'SymbolicLink':
+      return 'symlink'
+    default:
+      return 'other'
+  }
+}
+
+/** A tree's order: folders first, then files, each by name as a person reads it (`file2` before `file10`). */
+const treeOrder = (left: FsEntry, right: FsEntry) =>
+  (left.kind === 'directory' ? 0 : 1) - (right.kind === 'directory' ? 0 : 1) ||
+  left.name.localeCompare(right.name, 'en', { numeric: true, sensitivity: 'base' }) ||
+  (left.name < right.name ? -1 : left.name > right.name ? 1 : 0)
+
 export const fsContributions = (options: { readonly resolve: Resolver; readonly ledger: ReadLedger; readonly limits: ToolLimits }) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     const walkFiles = yield* makeWalker
+    const ignoreRules = yield* makeIgnoreRules
     const { resolve, ledger, limits } = options
+
+    /**
+     * Resolves in the thread a client names. A call that names `thread` and carries no thread of its own (the web page)
+     * resolves in that thread's workspace; an agent's call keeps its own, so `thread` never widens what it reaches. Only
+     * the resolution moves: receipts stay the caller's, so a page read never lets the thread's agent write blind.
+     */
+    const resolveIn = (input: string, thread: string | undefined) =>
+      Effect.gen(function* () {
+        const invocation = yield* CurrentInvocation
+        if (thread === undefined || invocation.scope.thread !== undefined) return yield* resolve(input)
+        return yield* resolve(input).pipe(withInvocation({ ...invocation, scope: { ...invocation.scope, thread } }))
+      })
 
     const statOf = (target: Resolved) =>
       fs.stat(target.absolute).pipe(
@@ -196,7 +231,7 @@ export const fsContributions = (options: { readonly resolve: Resolver; readonly 
       strength: 'default',
       run: input =>
         Effect.gen(function* () {
-          const target = yield* resolve(input.path)
+          const target = yield* resolveIn(input.path, input.thread)
           const info = yield* statOf(target)
           if (Option.isSome(info)) {
             if (info.value.type === 'Directory') return yield* notAFile(target)
@@ -381,20 +416,13 @@ export const fsContributions = (options: { readonly resolve: Resolver; readonly 
         }),
     })
 
-    /**
-     * One image as base64, for a client to draw. A call that names `thread` and carries no thread of its own (the web page)
-     * resolves in that thread's workspace; an agent's call keeps its own, so `thread` never widens what it reaches.
-     */
+    /** One image as base64, for a client to draw, in the thread it names (`resolveIn`). */
     const readImage = contribute(fsReadImage).impl({
       name: 'read-image',
       strength: 'default',
       run: input =>
         Effect.gen(function* () {
-          const invocation = yield* CurrentInvocation
-          const scoped = input.thread === undefined || invocation.scope.thread !== undefined
-          const target = yield* scoped
-            ? resolve(input.path)
-            : resolve(input.path).pipe(withInvocation({ ...invocation, scope: { ...invocation.scope, thread: input.thread } }))
+          const target = yield* resolveIn(input.path, input.thread)
           const mediaType = imageTypes.get(path.extname(target.relative).toLowerCase())
           if (mediaType === undefined)
             return yield* new NotAnImage({ path: target.relative, hint: 'Only PNG, JPEG, WebP and GIF files are drawn; open other files with fs.read.' })
@@ -404,5 +432,49 @@ export const fsContributions = (options: { readonly resolve: Resolver; readonly 
         }),
     })
 
-    return [read, readImage, write, edit, applyPatch, glob, mentions, grep]
+    /** One folder of a file tree: its entries one level deep, ignored ones marked rather than hidden (VS Code dims them). */
+    const list = contribute(fsList).impl({
+      name: 'list',
+      strength: 'default',
+      run: input =>
+        Effect.gen(function* () {
+          const target = yield* resolveIn(input.path ?? '.', input.thread)
+          const info = yield* statOf(target)
+          if (Option.isNone(info)) return yield* notFound(target, 'and list it')
+          if (info.value.type !== 'Directory')
+            return yield* new NotAFile({ path: target.relative, hint: `${target.relative} is a file, not a folder: open it with fs.readText or fs.read.` })
+          const base = target.relative === '.' ? '' : target.relative
+          const rules = yield* ignoreRules({ root: target.root, base }).pipe(Effect.mapError(toFsFailure(target.relative)))
+          const read = yield* fs.readDirectoryEntries(target.absolute).pipe(Effect.mapError(toFsFailure(target.relative)))
+          const entries = read
+            .filter(entry => !(entry.type === 'Directory' && vcsDirectories.has(entry.name)))
+            .map((entry): FsEntry => {
+              const directory = entry.type === 'Directory'
+              const relative = base === '' ? entry.name : `${base}/${entry.name}`
+              return {
+                name: entry.name,
+                kind: kindOf(entry.type),
+                ignored: (directory && isDependencyDirectory(entry.name)) || isIgnored(rules, relative, directory),
+              }
+            })
+            .toSorted(treeOrder)
+          return { path: target.relative, entries: entries.slice(0, limits.listEntries), total: entries.length, truncated: entries.length > limits.listEntries }
+        }),
+    })
+
+    /** One whole text file for a client's viewer, recording the caller's receipt so its save checks for a change since. */
+    const readWhole = contribute(fsReadText).impl({
+      name: 'read-text',
+      strength: 'default',
+      run: input =>
+        Effect.gen(function* () {
+          const target = yield* resolveIn(input.path, input.thread)
+          const info = yield* existingFile(target, 'and open it')
+          const text = yield* readText(target)
+          yield* ledger.record(target.absolute, info)
+          return { path: target.relative, text, bytes: Number(info.size), modifiedAt: Option.getOrNull(info.mtime)?.getTime() ?? null }
+        }),
+    })
+
+    return [read, readImage, readWhole, write, edit, applyPatch, glob, mentions, grep, list]
   })

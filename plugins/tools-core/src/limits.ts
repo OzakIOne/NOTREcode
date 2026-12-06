@@ -13,6 +13,8 @@ export interface ToolLimits {
   readonly globResults: number
   /** Paths fs.mentions offers a composer's `@` completion: a menu, not a listing. */
   readonly mentionResults: number
+  /** Entries fs.list returns for one folder: a tree draws them all, so the cap only stops a runaway folder. */
+  readonly listEntries: number
   readonly grepMatches: number
   /** Bytes kept per stream (stdout, stderr) of a shell command: the tail. */
   readonly shellOutputBytes: number
@@ -28,6 +30,7 @@ export const defaultLimits: ToolLimits = {
   grepFileBytes: 1024 * 1024,
   globResults: 100,
   mentionResults: 50,
+  listEntries: 2000,
   grepMatches: 100,
   shellOutputBytes: 30_000,
   shellTimeoutMs: 120_000,

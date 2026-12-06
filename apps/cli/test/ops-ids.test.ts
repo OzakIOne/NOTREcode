@@ -154,9 +154,11 @@ fs.applyPatch
 fs.edit
 fs.glob
 fs.grep
+fs.list
 fs.mentions
 fs.read
 fs.readImage
+fs.readText
 fs.reveal
 fs.write
 handoff.brief

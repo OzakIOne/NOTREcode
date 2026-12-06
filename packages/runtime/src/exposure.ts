@@ -483,6 +483,8 @@ export const adminOperations: ReadonlyArray<string> = [
   // Opens the server's file manager: only the installation's own user, and only when the page asks for it.
   'artifacts.reveal',
   'fs.reveal',
+  // The Files panel's Save writes the thread's workspace as the person: the same machine access as a terminal.
+  'fs.write',
   // Opening a pull request publishes the workspace branch on the forge: a write on a remote repository, and one
   // everyone with repository access sees, so it stays with the owner like integrating.
   'thread.pullRequest.open',
@@ -871,6 +873,9 @@ export const uiOperations: ReadonlyArray<string> = [
   'fs.mentions',
   // The timeline's image preview and gallery: an image a message names, read in the thread's workspace (never outside it).
   'fs.readImage',
+  // The Files panel's tree and viewer: one folder of the thread's workspace, and one whole text file (never outside it).
+  'fs.list',
+  'fs.readText',
   // WebMCP: whether this page's origin registers tools (plugins/webmcp).
   'webmcp.page',
   // The thread header: the plan chip reads the thread's plan (`todos.get`; writing one stays an agent tool), the preset

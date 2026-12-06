@@ -75,7 +75,18 @@ export class WorkspacePlacements extends Context.Reference<WorkspacePlacementsSh
 }) {}
 
 /** What a placed workspace may still ask its home for; everything else it must run through the placement. */
-const placedWorkspaceOperations: ReadonlyArray<string> = ['fs.read', 'fs.write', 'fs.edit', 'fs.glob', 'fs.grep', 'fs.mentions', 'shell.run', 'workspace.root']
+const placedWorkspaceOperations: ReadonlyArray<string> = [
+  'fs.read',
+  'fs.write',
+  'fs.edit',
+  'fs.glob',
+  'fs.grep',
+  'fs.mentions',
+  'fs.list',
+  'fs.readText',
+  'shell.run',
+  'workspace.root',
+]
 
 /**
  * What a placed workspace's refusal tells the caller: the worker holding the workspace, what it still answers, and the
