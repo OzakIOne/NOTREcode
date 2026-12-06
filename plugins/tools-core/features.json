@@ -108,6 +108,55 @@
           "test": "mode off is the only unsandboxed run, and it behaves exactly as before"
         }
       ]
+    },
+    {
+      "id": "files-panel",
+      "title": "Browse, read and edit the thread's files in a panel",
+      "summary": "Open the file tree lists the thread's workspace one folder at a time, folders first, with .gitignore'd entries dimmed. A file opens with line numbers (an image as a picture); clicking a line number selects it in the panel's address, so a link reopens the same file and line. Edit turns it into a text box and Save (⌘S) writes it; when an agent changed the file since it was opened, Save writes nothing and offers Reload or Overwrite. Two Files panels keep their own tree, file and line.",
+      "surfaces": ["web", "server"],
+      "operations": ["fs.list", "fs.readText", "fs.write", "fs.readImage"],
+      "proof": [
+        {
+          "kind": "unit",
+          "file": "plugins/tools-core/test/fs-browse.test.ts",
+          "test": "lists one folder, folders first, dims ignored entries and leaves VCS metadata out"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/tools-core/test/fs-browse.test.ts",
+          "test": "opens a file whole and saves it back, refusing a save over a change made since the read"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/tools-core/test/fs-browse.test.ts",
+          "test": "a page read never hands the named thread’s agent a receipt for a blind write"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/tools-core/test/files-panel.effect.test.ts",
+          "test": "two panels keep their own state: opening a file in one leaves the other’s tree and file alone"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/tools-core/test/files-panel.effect.test.ts",
+          "test": "edits and saves with ⌘S, and offers Reload or Overwrite when an agent changed the file since"
+        },
+        {
+          "kind": "screenshot",
+          "desktop": "apps/web/artifacts/desktop-files-01-tree.png",
+          "phone": "apps/web/artifacts/phone-files-01-tree.png"
+        },
+        {
+          "kind": "screenshot",
+          "desktop": "apps/web/artifacts/desktop-files-02-edit.png",
+          "phone": "apps/web/artifacts/phone-files-02-edit.png"
+        },
+        {
+          "kind": "screenshot",
+          "desktop": "apps/web/artifacts/desktop-files-03-conflict.png",
+          "phone": "apps/web/artifacts/phone-files-03-conflict.png"
+        }
+      ]
     }
   ]
 }

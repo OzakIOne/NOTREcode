@@ -96,6 +96,7 @@ export const pluginIslands = {
   '@maocode/timestamps/ui/absolute': () => import('@maocode/timestamps/ui/absolute'),
   '@maocode/timestamps/ui/relative': () => import('@maocode/timestamps/ui/relative'),
   '@maocode/tools-core/ui/approval-mode': () => import('@maocode/tools-core/ui/approval-mode'),
+  '@maocode/tools-core/ui/files': () => import('@maocode/tools-core/ui/files'),
   '@maocode/tools-core/ui/folder-ask': () => import('@maocode/tools-core/ui/folder-ask'),
   '@maocode/tools-core/ui/tool-body': () => import('@maocode/tools-core/ui/tool-body'),
   '@maocode/triggers/ui/triggers': () => import('@maocode/triggers/ui/triggers'),

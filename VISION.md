@@ -376,6 +376,7 @@ Status: ✓ done · ◐ partly built · ○ not built · ✗ rejected or deferre
 115. ◐ A file an answer links to (src/auth.ts:42) opens in the person's own editor at that line, through whichever plugin claims the file; with none it stays code. missing: a menu offering the other openers, bare paths outside links, the in-page file viewer as an opener.
 116. ◐ A plugin's command can carry a default key, listed on the shortcut sheet under the plugin and beside its palette row; a key the page keeps or two plugins claim binds nobody, and the sheet says so. missing: remapping keys, a first-party command that declares one.
 117. ◐ A project declares its run actions (Dev, Test, Storybook) and one press, palette row or mao scripts run starts it under the process supervisor in the thread's workspace, pressing again keeps one process, and a preview address opens beside the thread. missing: a key per script, running one when a workspace is created, a list per project on a server serving several.
+118. ◐ A Files panel browses the thread's workspace as a tree, opens a file with line numbers, edits and saves it, and opens at the file and line its opener names; two panels keep their own tree, file and line, and a save over an agent's change asks first. missing: syntax highlighting, opening it from a mention, a diff row or a check failure, keyboard navigation in the tree, and a live refresh when files change.
 
 ## 11. Distribution: federation, fleet, relay and pools
 

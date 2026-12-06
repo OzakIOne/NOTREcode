@@ -80,6 +80,7 @@ describe('toolsCoreFsPlugin', () => {
           './fs': './src/fs-plugin.ts',
           './notification': './src/notification.ts',
           './ui/approval-mode': './src/ui/approval-mode.ts',
+          './ui/files': './src/ui/files.ts',
           './ui/tool-body': './src/ui/tool-body.ts',
           './ui/folder-ask': './src/ui/folder-ask.ts',
           './patch': './src/patch.ts',
