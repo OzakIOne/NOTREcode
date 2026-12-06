@@ -25,7 +25,7 @@ One scripted scratch maocode instance: web + kernel on --port 0, its own MAOCODE
                                            up → doctor → drive CLI and web → screenshots → down; the skill's own proof.
                                            With --url: doctor the remote installation, create a thread over HTTP, capture
                                            desktop + phone, archive it; nothing is started or torn down there
-  up [--evidence <dir>] [--turns <file>] [--owner <pid>] [--lease-minutes <n>]
+  up [--evidence <dir>] [--turns <file>] [--owner <pid>] [--lease-minutes <n>] [--project <dir>]
                                            start one; prints its --dir and URL (state in <dir>/state.json, mode 600).
                                            Reaps abandoned instances first (see gc). The owner is --owner, else the nearest
                                            caller that is not a \`sh -c\` wrapper or a script runner (your agent or shell);
@@ -69,6 +69,7 @@ One scripted scratch maocode instance: web + kernel on --port 0, its own MAOCODE
 --turns <file> replays that JSON array of turns instead of the default scripted replies, so a {"toolCalls": […]} turn draws a real tool row.
 --pass-env NAME[,NAME…] on up also hands the server those variables from this shell (secret:ALIAS reads MAOCODE_SECRET_ALIAS), e.g. a bot token for a live proof; values are never printed.
 --config key=value on up (repeatable) writes that setting into the scratch home with \`mao config set\` before the server boots, so a plugin configured at boot starts with it; an unknown key or an invalid value is refused before anything starts, and no value is printed.
+--project <dir> on up boots the server on that folder, so the project-scoped built-ins (file and shell tools, the Files panel) load; without it the instance has no project.
 --url only drives a remote installation: it is refused by up, down, doctor, mao, map and processes, which own a local scratch instance.`
 
 const valued = new Set([
@@ -95,6 +96,7 @@ const valued = new Set([
   '--owner',
   '--lease-minutes',
   '--tmp',
+  '--project',
 ])
 const switched = new Set(['--json', '--dry-run', '--check', '--fix', '--update', '--help', '--no-cache'])
 

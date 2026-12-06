@@ -157,6 +157,20 @@ const sealedNames: ReadonlySet<string> = new Set([
  * `MAOCODE_SECRET_ALIAS`, the variable the server resolves that reference from. Values are never printed: a refusal
  * names the variable only.
  */
+/**
+ * The dev entry's arguments: an ephemeral port, the scratch home, and the project when `--project` named one (without
+ * it the dev entry boots with no project, so the project-scoped built-ins, the file and shell tools, load nothing).
+ */
+const devArguments = (options: { readonly dev: string; readonly home: string; readonly keepConfig: boolean; readonly project: string | undefined }) => [
+  options.dev,
+  '--port',
+  '0',
+  '--home',
+  options.home,
+  ...(options.keepConfig ? ['--keep-config'] : []),
+  ...(options.project === undefined ? [] : ['--project', options.project]),
+]
+
 const passedEnvironment = Effect.fn('scratch pass env')(function* (options: {
   readonly names: string | undefined
   readonly env: Readonly<Record<string, string | undefined>>
@@ -339,6 +353,8 @@ const up = Effect.fn('scratch up')(function* (options: {
   readonly owner?: number | undefined
   /** `--lease-minutes`: how long the instance lives after its last scratch command. */
   readonly leaseMs?: number | undefined
+  /** `--project <dir>`: the folder the dev entry boots on, so the project-scoped built-ins load. */
+  readonly project?: string | undefined
 }) {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
@@ -346,6 +362,9 @@ const up = Effect.fn('scratch up')(function* (options: {
   const host = yield* Host
   const layout = yield* repoLayout
   const owner = yield* ownerOf({ explicit: options.owner })
+  const project = options.project === undefined ? undefined : path.resolve(options.project)
+  if (project !== undefined && !(yield* fs.exists(project).pipe(Effect.orElseSucceed(() => false))))
+    return yield* new ScratchFailure({ message: `--project ${options.project} does not exist`, hint: 'Name an existing folder: the server boots on it.' })
   // Canonical path: on macOS `/var/…` and `/private/var/…` name the same directory but compare differently.
   const created = yield* fs.makeTempDirectory({ prefix: 'maocode-verify-' }).pipe(Effect.mapError(platformError('could not create the scratch directory')))
   const dir = yield* fs.realPath(created).pipe(Effect.mapError(platformError('could not resolve the scratch directory')))
@@ -404,12 +423,7 @@ const up = Effect.fn('scratch up')(function* (options: {
               'exec "$@" >"$MAOCODE_VERIFY_LOG" 2>&1',
               'sh',
               host.execPath,
-              layout.dev,
-              '--port',
-              '0',
-              '--home',
-              partial.home,
-              ...((options.config ?? []).length > 0 ? ['--keep-config'] : []),
+              ...devArguments({ dev: layout.dev, home: partial.home, keepConfig: (options.config ?? []).length > 0, project }),
             ],
             {
               cwd: layout.webDirectory,
@@ -779,6 +793,7 @@ export class Scratch {
   static readonly prepareScript = prepareScript
   static readonly sealedEnvironment = sealedEnvironment
   static readonly passedEnvironment = passedEnvironment
+  static readonly devArguments = devArguments
   static readonly seedConfig = seedConfig
   static readonly stateFile = stateFile
   static readonly readState = readState

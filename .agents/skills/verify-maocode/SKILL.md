@@ -42,7 +42,9 @@ $S gc --dry-run                          # lists instances whose owner died or l
 2. `up --turns <file>` replays your own scripted turns, a JSON array of `{"text": […]}` / `{"toolCalls": […]}` objects
    (the `MAOCODE_SCRIPTED_MODEL` shape), instead of the default `Scratch reply N` lines: a `toolCalls` turn makes the
    agent issue a real tool call, so the thread draws a real tool row for the screenshot. A missing or non-array file
-   exits non-zero naming `--turns` before anything starts.
+   exits non-zero naming `--turns` before anything starts. `up --project <dir>` boots the server on that folder: without
+   it the instance has no project, so the project-scoped built-ins (the file and shell tools, their Files panel, the
+   palette's Files tab) load nothing.
 3. `up --pass-env NAME[,NAME…]` also hands the server those variables from your shell, never printed (a missing one
    is refused by name). `secret:ALIAS` reads `MAOCODE_SECRET_ALIAS`, the variable the server resolves that reference
    from: a live proof the owner named runs as
