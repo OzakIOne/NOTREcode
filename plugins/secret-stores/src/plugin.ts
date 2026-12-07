@@ -1,4 +1,4 @@
-import { Host } from '@maocode/host'
+import { Home, Host } from '@maocode/host'
 import { contribute, contributeEach, definePlugin, invoke, whenLoaded } from '@maocode/kernel'
 import { exposeTools } from '@maocode/mcp/contracts'
 import {
@@ -18,7 +18,7 @@ import {
   secretsSet,
 } from '@maocode/runtime-contracts/secret-backends'
 import { SecretNotFound, secretVariable } from '@maocode/runtime-contracts/secrets'
-import { Config, Effect, Option, Path, Redacted } from 'effect'
+import { Effect, Option, Redacted } from 'effect'
 import { defaultBackends } from './backends.ts'
 import { orderBackends, registerSecretStores } from './register.ts'
 
@@ -41,19 +41,19 @@ export interface SecretStoresPluginOptions {
 export const secretStoreSummary = (label: string, location: string) =>
   location.includes(label) ? `new keys go to ${location}` : `new keys go to ${label} (${location})`
 
-/** The installation home, resolved the way `runtimePaths` does, without importing the runtime (a plugin may not). */
+/** The installation home: one rule with every other surface (`@maocode/host`), no runtime import. */
 const homeOf = Effect.gen(function* () {
-  const path = yield* Path.Path
-  const explicit = yield* Config.option(Config.String('MAOCODE_HOME'))
-  if (Option.isSome(explicit)) return path.resolve(explicit.value)
-  const user = yield* Config.option(Config.String('HOME'))
-  if (Option.isSome(user)) return path.join(user.value, '.maocode')
-  return yield* Effect.fail(
-    new SecretBackendFailure({
-      backend: 'file',
-      message: 'neither MAOCODE_HOME nor HOME is set, so the file store has no home',
-      hint: 'Set MAOCODE_HOME to the directory maocode keeps its data in, then restart.',
-    }),
+  const home = yield* Home
+  return yield* home.installation.pipe(
+    Effect.catchTag('HomeUnavailable', () =>
+      Effect.fail(
+        new SecretBackendFailure({
+          backend: 'file',
+          message: 'neither MAOCODE_HOME nor HOME is set, so the file store has no home',
+          hint: 'Set MAOCODE_HOME to the directory maocode keeps its data in, then restart.',
+        }),
+      ),
+    ),
   )
 })
 

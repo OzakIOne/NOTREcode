@@ -1,4 +1,4 @@
-import { installationHomeOf } from '@maocode/runtime-contracts/cli-settings'
+import { resolveHome } from '@maocode/host'
 import { Thread } from '@maocode/threads/contracts'
 import { Effect, FileSystem, Option, Path, Schema } from 'effect'
 import * as Digest from 'effect/crypto/Digest'
@@ -43,8 +43,8 @@ const targetKey = (target: string): Effect.Effect<string> =>
 
 /**
  * Where the cache lives: `<home>/tui/first-frame.json` for a local start, `<home>/tui/first-frame-<key>.json` for
- * `--url <server>`, under the home every pre-boot reader resolves (`installationHomeOf`: `--home`, else `MAOCODE_HOME`,
- * else `$HOME/.maocode`). Reading it is one file read, which is the point: the frame it carries must not wait for a runtime,
+ * `--url <server>`, with the home read the way `readMouseSetting` reads it (`--home`, else `MAOCODE_HOME`, else
+ * `$HOME/.maocode`). Reading it is one file read, which is the point: the frame it carries must not wait for a runtime,
  * a socket or a plugin.
  */
 const cacheFile = (options: {
@@ -54,9 +54,9 @@ const cacheFile = (options: {
 }): Effect.Effect<string | undefined, never, Path.Path> =>
   Effect.gen(function* () {
     const path = yield* Path.Path
-    const home = installationHomeOf({ env: options.env, path, home: options.home })
+    const home = options.home ?? resolveHome({ env: options.env, path })
     if (home === undefined) return undefined
-    const directory = path.join(home, 'tui')
+    const directory = path.join(path.resolve(home), 'tui')
     if (options.target === undefined) return path.join(directory, 'first-frame.json')
     return path.join(directory, `first-frame-${yield* targetKey(options.target)}.json`)
   })

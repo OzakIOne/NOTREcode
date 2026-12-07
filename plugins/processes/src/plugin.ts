@@ -1,6 +1,7 @@
+import { Home } from '@maocode/host'
 import { contributeUi } from '@maocode/runtime-contracts/ui'
 import { definePlugin, KernelHandle } from '@maocode/kernel'
-import { Config, Effect, Option, Path, Schema } from 'effect'
+import { Effect, Path, Schema } from 'effect'
 import { makeAttention, pollAttention } from './attention.ts'
 import { processOperations } from './contracts.ts'
 import { frameProbeClient, frameProbeContribution } from './frame-probe.ts'
@@ -39,21 +40,22 @@ class ProcessesHomeMissing extends Schema.TaggedError<ProcessesHomeMissing>()('P
   hint: Schema.String,
 }) {}
 
-/** `MAOCODE_HOME`, else `$HOME/.maocode`; the same rule `packages/runtime` resolves the config directory with. */
+/** `MAOCODE_HOME`, else `$HOME/.maocode`: one rule with every other surface (`@maocode/host`). */
 const resolveHome = (configured: string | undefined) =>
-  Effect.gen(function* () {
-    if (configured !== undefined) return configured
-    const explicit = yield* Config.option(Config.String('MAOCODE_HOME'))
-    if (Option.isSome(explicit)) return explicit.value
-    const userHome = yield* Config.option(Config.String('HOME'))
-    if (Option.isSome(userHome)) return `${userHome.value}/.maocode`
-    return yield* Effect.fail(
-      new ProcessesHomeMissing({
-        message: 'neither MAOCODE_HOME nor HOME is set',
-        hint: 'Pass `home` to processesPlugin, or set MAOCODE_HOME to the directory maocode keeps its data in.',
-      }),
-    )
-  })
+  configured === undefined
+    ? Effect.flatMap(Effect.service(Home), home =>
+        home.installation.pipe(
+          Effect.catchTag('HomeUnavailable', () =>
+            Effect.fail(
+              new ProcessesHomeMissing({
+                message: 'neither MAOCODE_HOME nor HOME is set',
+                hint: 'Pass `home` to processesPlugin, or set MAOCODE_HOME to the directory maocode keeps its data in.',
+              }),
+            ),
+          ),
+        ),
+      )
+    : Effect.succeed(configured)
 
 /**
  * Long-running processes (dev servers, watchers) owned by a small detached supervisor per installation, so they

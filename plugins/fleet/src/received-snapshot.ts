@@ -1,4 +1,5 @@
-import { Config, Effect, FileSystem, Option, Path, Schema } from 'effect'
+import { Home } from '@maocode/host'
+import { Effect, FileSystem, Option, Path, Schema } from 'effect'
 import { deniedDirectory, deniedFile } from './snapshot.ts'
 
 /**
@@ -300,18 +301,11 @@ const assess = Effect.fn('fleet received snapshot assess')(function* (archive: U
   return [...files].sort((left, right) => (left.path < right.path ? -1 : left.path > right.path ? 1 : 0))
 })
 
-const homeVariable = (name: string) =>
-  Config.option(Config.String(name)).pipe(
-    Effect.mapError(() => refusal(name, `${name} could not be read`, 'Check the environment the receiver runs in, then run the test again.')),
-  )
-
 /** The installation home this process belongs to (`MAOCODE_HOME`, else `$HOME/.maocode`), when it is knowable. */
 const maocodeHomeOf = Effect.gen(function* () {
   const path = yield* Path.Path
-  const explicit = yield* homeVariable('MAOCODE_HOME')
-  if (Option.isSome(explicit)) return path.resolve(explicit.value)
-  const userHome = yield* homeVariable('HOME')
-  return Option.isSome(userHome) ? path.join(path.resolve(userHome.value), '.maocode') : undefined
+  const found = yield* (yield* Home).installationOption
+  return Option.isSome(found) ? path.resolve(found.value) : undefined
 })
 
 /** True when `target` is `base` or a descendant of it. */

@@ -1,5 +1,6 @@
+import { Home } from '@maocode/host'
 import { CallerGrant, CallerOwner, contribute, CurrentInvocation, type Participant } from '@maocode/kernel'
-import { Clock, Config, Effect, FileSystem, Option, Path, Schema } from 'effect'
+import { Clock, Effect, FileSystem, Option, Path, Schema } from 'effect'
 import { SqlClient } from 'effect/sql'
 import type { Migration } from '@maocode/storage'
 import { ThreadProjectUnavailable, ThreadsStorageFailure } from './contracts.ts'
@@ -83,10 +84,8 @@ const remoteCaller = Effect.fn('projects remote caller')(function* (installation
   return (yield* CallerGrant) !== undefined
 })
 
-const homeOf = Config.option(Config.String('HOME')).pipe(
-  Effect.map(home => Option.getOrElse(home, () => '/')),
-  Effect.orElseSucceed(() => '/'),
-)
+/** The user's own home, for `~/` in a typed project path: `/` when the machine names none (a portable runtime). */
+const homeOf = Effect.flatMap(Effect.service(Home), home => home.user.pipe(Effect.orElseSucceed(() => '/')))
 
 interface Files {
   readonly fs: FileSystem.FileSystem

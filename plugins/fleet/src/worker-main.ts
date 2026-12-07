@@ -3,7 +3,7 @@ import * as NodeCrypto from '@effect/platform-node/NodeCrypto'
 import * as NodeRuntime from '@effect/platform-node/NodeRuntime'
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import * as NodeSocket from '@effect/platform-node/NodeSocket'
-import { Host } from '@maocode/host'
+import { Home, Host } from '@maocode/host'
 import { Config, Console, Deferred, Effect, FileSystem, Layer, Option, Path, Ref, Schedule } from 'effect'
 import { Command, Flag } from 'effect/cli'
 import type { CleanupReport } from './move-cleanup.ts'
@@ -62,10 +62,8 @@ export const homeFor = (workerId: string) =>
   Effect.gen(function* () {
     const path = yield* Path.Path
     const workers = (root: string) => path.join(root, 'workers', workerId)
-    const explicit = yield* Config.option(Config.String('MAOCODE_HOME'))
-    if (Option.isSome(explicit)) return workers(path.resolve(explicit.value))
-    const userHome = yield* Config.option(Config.String('HOME'))
-    if (Option.isSome(userHome)) return workers(path.join(path.resolve(userHome.value), '.maocode'))
+    const home = yield* (yield* Home).installationOption
+    if (Option.isSome(home)) return workers(path.resolve(home.value))
     const temporaryRoot = yield* Config.String('TMPDIR').pipe(Config.withDefault('/tmp'))
     return path.join(temporaryRoot, `maocode-worker-${workerId}`)
   })

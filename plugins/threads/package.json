@@ -28,6 +28,7 @@
     "@maocode/cli-plugin": "workspace:*",
     "@maocode/design": "workspace:*",
     "@maocode/events-bus": "workspace:*",
+    "@maocode/host": "workspace:*",
     "@maocode/kernel": "workspace:*",
     "@maocode/leftovers": "workspace:*",
     "@maocode/runtime-contracts": "workspace:*",

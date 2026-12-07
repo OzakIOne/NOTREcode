@@ -1,7 +1,7 @@
-import { Host } from '@maocode/host'
+import { Home, Host } from '@maocode/host'
 import { contribute, contributeEach, definePlugin, Kernel } from '@maocode/kernel'
 import { ChildProcessSpawner } from 'effect/process'
-import { Config, Effect, FileSystem, Option, Path } from 'effect'
+import { Effect, FileSystem, Option, Path } from 'effect'
 import {
   type KindReport,
   type KindState,
@@ -43,15 +43,11 @@ const defaultOlderThanDays = 7
 /** The kind of an id: everything before its first `:`, which is the key `leftovers.scan` dispatches on. */
 const kindOf = (id: string): string => id.slice(0, id.indexOf(':'))
 
-/** `MAOCODE_HOME`, else `$HOME/.maocode`: where the ownership ledger of this installation lives. */
+/** `MAOCODE_HOME`, else `$HOME/.maocode`: where the ownership ledger of this installation lives (one rule, `@maocode/host`). */
 const resolveHome = (configured: string | undefined) =>
-  Effect.gen(function* () {
-    if (configured !== undefined) return configured
-    const explicit = yield* Config.option(Config.String('MAOCODE_HOME'))
-    if (Option.isSome(explicit)) return explicit.value
-    const userHome = yield* Config.option(Config.String('HOME'))
-    return Option.isSome(userHome) ? `${userHome.value}/.maocode` : undefined
-  })
+  configured === undefined
+    ? Effect.map(Effect.flatMap(Effect.service(Home), home => home.installationOption), Option.getOrUndefined)
+    : Effect.succeed(configured)
 
 /**
  * Leftover state as one preview and one removal: `leftovers.list` fans out over the configured kinds, and

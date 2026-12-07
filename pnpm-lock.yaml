@@ -5340,6 +5340,9 @@ importers:
       '@maocode/design':
         specifier: workspace:*
         version: link:../../packages/design
+      '@maocode/host':
+        specifier: workspace:*
+        version: link:../../packages/host
       '@maocode/kernel':
         specifier: workspace:*
         version: link:../../packages/kernel
@@ -5509,6 +5512,9 @@ importers:
       '@maocode/design':
         specifier: workspace:*
         version: link:../../packages/design
+      '@maocode/host':
+        specifier: workspace:*
+        version: link:../../packages/host
       '@maocode/kernel':
         specifier: workspace:*
         version: link:../../packages/kernel
@@ -8313,6 +8319,9 @@ importers:
       '@maocode/events-bus':
         specifier: workspace:*
         version: link:../events-bus
+      '@maocode/host':
+        specifier: workspace:*
+        version: link:../../packages/host
       '@maocode/kernel':
         specifier: workspace:*
         version: link:../../packages/kernel

@@ -1,4 +1,5 @@
-import { Config, Effect, FileSystem, Option, Path, Schema } from 'effect'
+import { Home } from '@maocode/host'
+import { Effect, FileSystem, Option, Path, Schema } from 'effect'
 import { Digest } from 'effect/crypto'
 import type { FileEntry } from './protocol.ts'
 
@@ -88,25 +89,11 @@ export const emptySnapshot: Snapshot = {
   readBlob: contentHash => Effect.fail(failure(contentHash, 'an empty snapshot has no blobs to read')),
 }
 
-const homeVariable = (name: string) =>
-  Config.option(Config.String(name)).pipe(
-    Effect.mapError(
-      error =>
-        new SnapshotFailed({
-          path: name,
-          message: `${name} could not be read: ${error.message}`,
-          hint: 'Check the environment the coordinator runs in (MAOCODE_HOME, HOME), then retry: a snapshot never carries an installation home.',
-        }),
-    ),
-  )
-
 /** The installation home this process belongs to (`MAOCODE_HOME`, else `$HOME/.maocode`), when it is knowable. */
 const maocodeHomeOf = Effect.gen(function* () {
   const path = yield* Path.Path
-  const explicit = yield* homeVariable('MAOCODE_HOME')
-  if (Option.isSome(explicit)) return path.resolve(explicit.value)
-  const userHome = yield* homeVariable('HOME')
-  return Option.isSome(userHome) ? path.join(path.resolve(userHome.value), '.maocode') : undefined
+  const found = yield* (yield* Home).installationOption
+  return Option.isSome(found) ? path.resolve(found.value) : undefined
 })
 
 /** True when `target` is `base` or a descendant of it. */

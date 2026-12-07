@@ -18,6 +18,7 @@
     "@effect/ui": "catalog:",
     "@effect/ui-kit": "catalog:",
     "@maocode/design": "workspace:*",
+    "@maocode/host": "workspace:*",
     "@maocode/kernel": "workspace:*",
     "@maocode/mcp": "workspace:*",
     "@maocode/runtime-contracts": "workspace:*",

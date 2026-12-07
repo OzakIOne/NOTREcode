@@ -1,5 +1,5 @@
 import { contribute, definePlugin, type KernelShape, whenLoaded } from '@maocode/kernel'
-import { Host, titleProcess } from '@maocode/host'
+import { Home, Host, titleProcess } from '@maocode/host'
 import { ConfigStores, LocalSignIn, OwnerTokens, maoCommandFor, ownerAuthorityOf, Runtime, type RuntimeShape, runtimePaths, uiExposure } from '@maocode/runtime'
 import { webLogin, webRequestAccess } from '@maocode/web-auth/contracts'
 import { Config, Effect, Option, Path, Ref, Schema, Stdio, Stream } from 'effect'
@@ -229,7 +229,7 @@ export const prepareServe = (options: ServeOptions): Effect.Effect<{ readonly ho
 const ownerPipeVariable = 'MAOCODE_TEST_OWNER_PIPE'
 
 /** The `MAOCODE_HOME` this process was given explicitly, or none when a command would fall back to `$HOME/.maocode`. */
-const explicitHome = Config.option(Config.String('MAOCODE_HOME')).pipe(Effect.orElseSucceed(() => Option.none<string>()))
+const explicitHome = Effect.flatMap(Effect.service(Home), home => home.explicit)
 
 /**
  * The owner loss a launched scratch server waits for, or `None` for every ordinary `mao serve`.

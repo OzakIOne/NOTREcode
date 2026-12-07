@@ -1,7 +1,8 @@
 import { Caller } from '@maocode/cli-plugin'
+import { Home } from '@maocode/host'
 import { redactText } from '@maocode/memory/redaction'
 import { followProcessLog } from '@maocode/processes/cli/processes'
-import { Config, Effect, FileSystem, Option, Path, Ref } from 'effect'
+import { Effect, FileSystem, Option, Path, Ref } from 'effect'
 import { withCaller } from '../caller.ts'
 import { cliErrors } from '../errors.ts'
 import { Output } from '../output.ts'
@@ -38,14 +39,8 @@ const levelOf = (line: string): number => {
   return found?.[2] === undefined ? 1 : rankOf(found[2])
 }
 
-/** The installation home, resolved without importing the runtime: `MAOCODE_HOME`, else `$HOME/.maocode`. */
-const homeOf = Effect.gen(function* () {
-  const path = yield* Path.Path
-  const explicit = Option.getOrUndefined(yield* Config.option(Config.String('MAOCODE_HOME')).pipe(Effect.orElseSucceed(() => Option.none<string>())))
-  if (explicit !== undefined && explicit !== '') return path.resolve(explicit)
-  const home = Option.getOrUndefined(yield* Config.option(Config.String('HOME')).pipe(Effect.orElseSucceed(() => Option.none<string>())))
-  return home === undefined || home === '' ? undefined : path.join(home, '.maocode')
-})
+/** The installation home, resolved without importing the runtime (`MAOCODE_HOME`, else `$HOME/.maocode`). */
+const homeOf = Effect.flatMap(Effect.service(Home), home => home.installationOption)
 
 /** The slot `mao logs` reads: the daemon of this home that started last, which is the one a terminal would attach to. */
 const slotsOf = (home: string) =>
@@ -161,7 +156,7 @@ const logs = (options: LogsOptions) =>
         'Name a process to read it there (`mao logs <name> --remote`), or drop `--remote` and run `mao logs <name>` on that host.',
         'invalid_value',
       )
-    const home = yield* homeOf
+    const home = Option.getOrUndefined(yield* homeOf)
     if (home === undefined)
       return yield* cliErrors.failure(
         'No installation home: neither MAOCODE_HOME nor HOME is set.',

@@ -1,3 +1,4 @@
+import { userHomeOf } from '@maocode/host'
 import { Effect, FileSystem, Option, Path } from 'effect'
 import { editors, type EditorDefinition, type EditorId } from './editors.ts'
 
@@ -51,7 +52,7 @@ const findOnPath = (options: { readonly fs: FileSystem.FileSystem; readonly path
     return undefined
   })
 
-const homeOf = (path: Path.Path, env: Readonly<Record<string, string | undefined>>) => env.HOME ?? env.USERPROFILE ?? path.sep
+const homeOf = (path: Path.Path, env: Readonly<Record<string, string | undefined>>) => userHomeOf(env) ?? path.sep
 
 const applicationsDirsOf = (path: Path.Path, options: DetectEditorsOptions): ReadonlyArray<string> =>
   options.applicationsDirs ?? [path.join(path.sep, 'Applications'), path.join(homeOf(path, options.env), 'Applications')]

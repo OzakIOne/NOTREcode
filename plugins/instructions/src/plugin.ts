@@ -1,14 +1,15 @@
+import { platformDirectory, platformOf } from '@maocode/host'
 import { contributeUi } from '@maocode/runtime-contracts/ui'
 import { instructionsSettingsSection } from './ui-metadata.ts'
 import { contribute, definePlugin, Kernel } from '@maocode/kernel'
-import { Config, Effect, Option, Schema } from 'effect'
+import { Config, Effect, Option, Path, Schema } from 'effect'
 import { type InstructionDocument, InstructionsError, instructionsList, instructionsResolve, type ResolveInput } from './contracts.ts'
 import { type DiscoveryOptions, type DiscoveryView, makeDiscovery, type ProjectTrust } from './discovery.ts'
 
 export type InstructionsOptions = Partial<DiscoveryOptions>
 
-const defaults: Omit<DiscoveryOptions, 'home'> = {
-  globalRoots: ['~/.config/maocode'],
+const defaults: Omit<DiscoveryOptions, 'home' | 'globalRoots'> = {
+  userFiles: [],
   fileNames: ['AGENTS.md', 'CLAUDE.md', 'CLAUDE.local.md'],
   ruleDirectories: ['.claude/rules'],
   workspaceMarkers: ['.jj', '.git'],
@@ -58,7 +59,21 @@ export const instructionsPlugin = (options: InstructionsOptions = {}) =>
     operations: [instructionsResolve, instructionsList],
     setup: Effect.gen(function* () {
       const home = options.home ?? Option.getOrUndefined(yield* Config.option(Config.String('HOME')))
-      const settings = { ...defaults, ...options, home }
+      const path = yield* Path.Path
+      // The user's own instructions live under the platform's config directory (`~/.config` on Linux,
+      // `~/Library/Application Support` on macOS), beside the other settings a person's session keeps there.
+      const userConfig = Option.getOrUndefined(yield* Config.option(Config.String('XDG_CONFIG_HOME')))
+      const globalRoots =
+        options.globalRoots ??
+        (home === undefined
+          ? []
+          : [
+              path.join(
+                platformDirectory('config', { env: userConfig === undefined ? {} : { XDG_CONFIG_HOME: userConfig }, platform: platformOf(), user: home }),
+                'maocode',
+              ),
+            ])
+      const settings = { ...defaults, ...options, home, globalRoots }
       const { discover } = yield* makeDiscovery(settings)
       /**
        * One discovery. `externalImports: 'trusted'` asks the runtime's trust floor first; the other policies never reach

@@ -1,4 +1,4 @@
-import { Host } from '@maocode/host'
+import { Home, Host } from '@maocode/host'
 import { Clock, Config, Effect, FileSystem, Option, Path, type PlatformError, Schema } from 'effect'
 import { FetchHttpClient, HttpClient, HttpClientRequest } from 'effect/http'
 import { diskConfig } from './disk-config.ts'
@@ -39,14 +39,14 @@ const recordFile = (home: string) =>
 
 const configOption = (name: string) => Config.option(Config.String(name)).pipe(Effect.orElseSucceed((): Option.Option<string> => Option.none()))
 
-/** The installation home every `mao` command resolves: `MAOCODE_HOME`, else `$HOME/.maocode`. */
-const installationHome: Effect.Effect<string, CliFailure, Path.Path> = Effect.gen(function* () {
-  const path = yield* Path.Path
-  const explicit = yield* configOption('MAOCODE_HOME')
-  if (Option.isSome(explicit) && explicit.value.trim().length > 0) return path.resolve(explicit.value)
-  const userHome = yield* configOption('HOME')
-  if (Option.isSome(userHome)) return path.join(userHome.value, '.maocode')
-  return yield* cliErrors.failure('no installation home', 'Set MAOCODE_HOME to the directory maocode keeps its data in.', 'config_invalid')
+/** The installation home every `mao` command resolves: `MAOCODE_HOME`, else `$HOME/.maocode` (one rule, `@maocode/host`). */
+const installationHome: Effect.Effect<string, CliFailure> = Effect.gen(function* () {
+  const home = yield* Home
+  return yield* home.installation.pipe(
+    Effect.catchTag('HomeUnavailable', error =>
+      cliErrors.failure(error.message, 'Set MAOCODE_HOME to the directory maocode keeps its data in.', 'config_invalid'),
+    ),
+  )
 })
 
 /** What a person reads when the record says `safe: true`: the two ways back to the configured boot. */

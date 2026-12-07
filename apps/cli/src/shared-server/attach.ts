@@ -1,5 +1,4 @@
-import { installationHomeOf } from '@maocode/runtime-contracts/cli-settings'
-import { Host } from '@maocode/host'
+import { Host, resolveHome } from '@maocode/host'
 import { ByteSize, Cause, Duration, Effect, FileSystem, Option, Path, Result, Schema, type PlatformError } from 'effect'
 import { FetchHttpClient, HttpClient, HttpClientRequest } from 'effect/http'
 import { ChildProcess, ChildProcessSpawner, CommandLine } from 'effect/process'
@@ -57,6 +56,9 @@ interface DaemonAnswer {
 }
 
 const isMissing = (error: PlatformError.PlatformError) => error.reason._tag === 'NotFound'
+
+/** The installation home, resolved without importing the runtime: `MAOCODE_HOME`, else `$HOME/.maocode`. */
+const homeOf = (env: Readonly<Record<string, string | undefined>>, path: Path.Path): string | undefined => resolveHome({ env, path })
 
 /** One `POST /invoke/<id>` against a daemon, bearer token included: the daemon-level routes need no `?project=`. */
 const daemonCall = (options: { readonly target: DaemonTarget; readonly operation: string; readonly input: Schema.Json }): Effect.Effect<DaemonAnswer, never> =>
@@ -155,7 +157,7 @@ const allSlots = (
  * `server.info` / daemon-level call a command makes against a daemon it did not boot. One export, so the module's other
  * export stays the single entry point a terminal uses.
  */
-export const sharedServerSlots = { allSlots, daemonCall, daemonInfo }
+export const sharedServerSlots = { homeOf, allSlots, daemonCall, daemonInfo }
 
 /**
  * After a start (ours or another terminal's, under the start lock): the slot this attachment is for answers `server.info`
@@ -315,7 +317,7 @@ export const sharedServer = (options: SharedServerOptions): Effect.Effect<Option
             warn(`${options.project} is not a directory`, 'Run `mao` from the project you want the shared server to host.'),
             Effect.succeed(Option.none<SharedServerAttached>()),
           )
-        const home = installationHomeOf({ env, path })
+        const home = homeOf(env, path)
         if (home === undefined)
           return yield* Effect.andThen(
             warn(
