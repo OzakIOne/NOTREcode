@@ -75,3 +75,26 @@ ran (32/32, `--record` 32/32 with the merged dependency record). The full pair's
 
 Committed one at a time after fix 1, in the owner's order: split every unit file over 40 s by behaviour; one runtime boot
 per file with fresh state per test; a template scratch home copied per test. Numbers are added here with each one.
+## What one in-process CLI call pays (2026-12-07)
+
+`boot/measure.test.ts` (own config, one worker, never part of a gate) times one `runCliIn` per phase on cachyos and on
+this Mac, medians of 7. `pnpm exec vitest run --config bench/unit-speed/boot/vitest.config.ts`:
+
+| Phase (cachyos / this Mac) | cachyos | this Mac |
+| --- | ---: | ---: |
+| `--version`, no runtime boot | 11 ms | 6 ms |
+| one call on a fresh scratch home (boot, migrations, seed, command) | 383 ms | 203 ms |
+| the same call on a home a previous call migrated | 231 ms | 90 ms |
+| the same call with no built-in entries (no plugin load) | 58 ms | 16 ms |
+| the binary's own entry (`runMain`) | 309 ms | 172 ms |
+| copy of a migrated home (fix 4's per-test cost) | 3 ms | 10 ms |
+
+Read as: plugin load is 173 ms on cachyos (231 - 58), migrations plus seed 152 ms (383 - 231), and the boot itself
+0.33-0.37 s - below the 0.4 s line the lead set, so fixes 3 and 4 stop and the lead decides. The saving each would buy:
+the template home removes the 152 ms a call (224 reference seconds over 1474 calls, 4.7% of the 4745, under the owner's
+5% rule on its own); a per-file boot removes 0.33 s a call (409 reference seconds, 8.6%) but needs the per-file reset
+and leak guard. The first call in a fresh worker pays 8.1 s of module-graph transform on cachyos (2.4 s here) whatever
+the boot does; `isolate: false` already shares it across a worker's files.
+
+Fixes 3 and 4 (one runtime boot per file with fresh state per test; a template scratch home copied per test) are designed
+in `.tmp/boot-reuse.md` and stop at the 0.4 s gate.
