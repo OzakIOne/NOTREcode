@@ -40,6 +40,7 @@ export const treeGuards: ReadonlyArray<string> = [
   'tooling/composition/test/boundary.test.ts',
   'tooling/composition/test/cli-core-gate.test.ts',
   'tooling/composition/test/god-plugins.test.ts',
+  'tooling/home-paths/test/main.test.ts',
   'tooling/lint-ratchet/test/rule-paths.test.ts',
   'tooling/obvious/test/hints.test.ts',
   'tooling/obvious/test/settings.test.ts',
