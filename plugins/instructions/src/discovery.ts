@@ -14,6 +14,12 @@ import { Glob } from './glob.ts'
 export interface DiscoveryOptions {
   /** Directories searched for `fileNames` before the project; `~/` expands to `home`. */
   readonly globalRoots: ReadonlyArray<string>
+  /**
+   * Files read as global documents, in this order, before the global roots. `~/` expands to `home`; an entry that does
+   * not exist is reported (with the recovery) instead of skipped silently. Empty by default: nothing is read that a
+   * person did not name.
+   */
+  readonly userFiles: ReadonlyArray<string>
   /** Instruction file names checked in each directory, in this order. */
   readonly fileNames: ReadonlyArray<string>
   /** Directories, relative to each project directory, whose `.md` files (recursively) are rules. */
@@ -178,6 +184,10 @@ const discoveryWith = (options: DiscoveryOptions, fs: FileSystem.FileSystem, pat
       const root = expandHome(configured, path)
       return root === undefined ? [] : [root]
     })
+    const userFiles = options.userFiles.flatMap((configured): ReadonlyArray<Candidate> => {
+      const file = expandHome(configured, path)
+      return file === undefined ? [] : [{ path: file, scope: 'global', reason: { _tag: 'UserFile', file }, base: path.dirname(file), depth: 0 }]
+    })
     const trustedRoots = yield* Effect.forEach([workspaceRoot, ...globalRoots], value => realOrSelf(fs, value), { concurrency: 'unbounded' })
     const ancestors = chain(path, workspaceRoot, cwd)
 
@@ -197,6 +207,7 @@ const discoveryWith = (options: DiscoveryOptions, fs: FileSystem.FileSystem, pat
 
     const groups = yield* Effect.forEach(
       [
+        Effect.succeed(userFiles),
         ...globalRoots.map(root => candidatesIn(fs, path, root, 'global', { _tag: 'GlobalRoot', root }, workspaceRoot)),
         ...ancestors.map(directory => candidatesIn(fs, path, directory, 'project', { _tag: 'Ancestor', directory, cwd }, directory)),
         ...nestedOrder.map(directory =>
@@ -251,7 +262,14 @@ const discoveryWith = (options: DiscoveryOptions, fs: FileSystem.FileSystem, pat
         // The cache reads through the FileSystem this discovery was made with, so no read escapes it.
         const read = yield* readDocument(candidate.path)
         if (read._tag === 'Absent') {
-          if (candidate.depth > 0)
+          // A person named this file, so a missing one is reported: a typo in `instructions.userFiles` must not look like an empty contract.
+          if (candidate.reason._tag === 'UserFile')
+            skip(
+              candidate,
+              'the file named in instructions.userFiles is not here',
+              'Fix the path (`mao config set instructions.userFiles \'["~/AGENTS.md"]\'`), or remove it from the list.',
+            )
+          else if (candidate.depth > 0)
             skip(candidate, 'imported file not found', 'fix the @path, create the file, or wrap the text in backticks to keep it literal')
           return
         }

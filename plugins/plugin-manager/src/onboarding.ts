@@ -45,6 +45,15 @@ const harnessTail: ReadonlyArray<OnboardingStep> = [
     command: 'mao config set approvals.mode ask',
   },
   {
+    id: 'user-instructions',
+    title: 'Read your own global instructions',
+    hint: 'maocode reads AGENTS.md under its own config directory. A contract kept for another harness (~/.agents/AGENTS.md, or $CODEX_HOME/AGENTS.md) is read only once you name it, in order, here.',
+    check: chosen('instructions.userFiles'),
+    action: { operation: 'config.set', input: { key: 'instructions.userFiles', value: ['~/.agents/AGENTS.md'] }, label: 'Read ~/.agents/AGENTS.md' },
+    command: 'mao config set instructions.userFiles \'["~/.agents/AGENTS.md"]\'',
+    optional: true,
+  },
+  {
     id: 'network-sandbox',
     title: 'Network for isolated plugins',
     hint: 'No network sandbox here (sandbox-exec on macOS, unshare on Linux): installed plugins not granted `net` are refused. Grant one plugin the network, or allow them all to run unenforced.',

@@ -231,6 +231,8 @@ const reasonText = (row: { readonly reason: DocumentRow['reason'] }): string => 
       return `in the workspace at ${reason.directory}`
     case 'Nested':
       return `in ${reason.directory}, for ${reason.touched}`
+    case 'UserFile':
+      return `named in instructions.userFiles: ${reason.file}`
     case 'Imported':
       return `imported by ${reason.by} (depth ${reason.depth})`
   }

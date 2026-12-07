@@ -188,15 +188,25 @@ const toolsEntry = (options: CapabilityBuiltinsOptions): BuiltinPlugin =>
     },
   })
 
+/** A person's own global instruction files, read in order; nothing is read that they did not name. */
+const InstructionsConfig = Schema.Struct({
+  userFiles: Schema.optionalKey(
+    Schema.Array(Schema.String.check(Schema.isNonEmpty())).annotate({
+      description:
+        'Files read as global instructions, in this order, before the project (for example ~/.agents/AGENTS.md). Empty by default: maocode never reads a file you did not name.',
+    }),
+  ),
+})
+
 const instructionsEntry = (options: CapabilityBuiltinsOptions): BuiltinPlugin =>
   builtin({
     id: 'instructions',
     description: 'AGENTS.md, CLAUDE.md and rule discovery for the project.',
     enabledByDefault: withProject(options, 'instructions'),
-    config: NoConfig,
-    load: async () => {
+    config: InstructionsConfig,
+    load: async config => {
       const { instructionsPlugin } = await import('@maocode/instructions')
-      return [instructionsPlugin()]
+      return [instructionsPlugin(config.userFiles === undefined ? {} : { userFiles: config.userFiles })]
     },
   })
 

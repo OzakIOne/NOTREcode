@@ -11,6 +11,7 @@ type Needs<E, R> = [R] extends [E] ? true : false
 
 const settings: DiscoveryOptions = {
   globalRoots: [],
+  userFiles: [],
   fileNames: ['AGENTS.md'],
   ruleDirectories: ['.claude/rules'],
   workspaceMarkers: ['.git'],

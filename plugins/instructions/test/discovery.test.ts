@@ -6,6 +6,60 @@ import { instructions, platform, tree, write } from './fixtures.ts'
 
 const names = (root: string, paths: ReadonlyArray<string>) => paths.map(file => file.slice(root.length + 1))
 
+describe.concurrent("a person's own global files", () => {
+  it.effect('reads instructions.userFiles in order, before the global roots, expanding ~/ against the user home', () =>
+    Effect.gen(function* () {
+      const root = yield* tree({
+        'home/.agents/AGENTS.md': 'the owner contract',
+        'home/.codex/AGENTS.md': 'the codex contract',
+        'home/.config/maocode/AGENTS.md': 'maocode global',
+        'repo/.jj/repo': '',
+        'repo/AGENTS.md': 'root',
+      })
+      const service = yield* instructions({
+        home: `${root}/home`,
+        globalRoots: ['~/.config/maocode'],
+        userFiles: ['~/.agents/AGENTS.md', '~/.codex/AGENTS.md'],
+      })
+      const resolved = yield* service.resolve({ cwd: `${root}/repo` })
+
+      assert.deepStrictEqual(
+        resolved.documents.map(document => [document.path.slice(root.length + 1), document.scope, document.content]),
+        [
+          ['home/.agents/AGENTS.md', 'global', 'the owner contract'],
+          ['home/.codex/AGENTS.md', 'global', 'the codex contract'],
+          ['home/.config/maocode/AGENTS.md', 'global', 'maocode global'],
+          ['repo/AGENTS.md', 'project', 'root'],
+        ],
+      )
+      assert.deepStrictEqual(resolved.documents[0]?.reason, { _tag: 'UserFile', file: `${root}/home/.agents/AGENTS.md` })
+    }).pipe(Effect.provide(platform)),
+  )
+
+  it.effect('nothing is read when userFiles is empty, and a named file that is missing says so instead of disappearing', () =>
+    Effect.gen(function* () {
+      const root = yield* tree({ 'home/.agents/AGENTS.md': 'never read', 'repo/.jj/repo': '', 'repo/AGENTS.md': 'root' })
+      const quiet = yield* instructions({ home: `${root}/home`, globalRoots: [] })
+      const documents = yield* quiet.list({ cwd: `${root}/repo` })
+      assert.deepStrictEqual(
+        documents.entries.map(entry => entry.path.slice(root.length + 1)),
+        ['repo/AGENTS.md'],
+      )
+
+      const missing = yield* instructions({ home: `${root}/home`, globalRoots: [], userFiles: ['~/.agents/MISSING.md'] })
+      const listed = yield* missing.list({ cwd: `${root}/repo` })
+      const entry = listed.entries.find(candidate => candidate.path.endsWith('MISSING.md'))
+      assert.isDefined(entry)
+      assert.strictEqual(entry?.status._tag, 'Skipped')
+      assert.include(entry?.status._tag === 'Skipped' ? entry.status.recovery : '', 'instructions.userFiles')
+      assert.deepStrictEqual(
+        listed.entries.filter(candidate => candidate.path.endsWith('AGENTS.md')).map(candidate => candidate.path.slice(root.length + 1)),
+        ['repo/AGENTS.md'],
+      )
+    }).pipe(Effect.provide(platform)),
+  )
+})
+
 describe.concurrent('nesting order', () => {
   it.effect('loads global roots, then workspace root down to cwd, then nested directories of touched paths, outermost first', () =>
     Effect.gen(function* () {
@@ -170,7 +224,8 @@ describe.concurrent('imports', () => {
         'repo/AGENTS.md': 'project @../outside.md @~/notes.md',
       })
       const home = `${root}/home`
-      const strict = yield* instructions({ home })
+      // Explicit root: this test pins the import policy, not where the platform keeps the default root.
+      const strict = yield* instructions({ home, globalRoots: ['~/.config/maocode'] })
       const listed = yield* strict.list({ cwd: `${root}/repo` })
       assert.deepStrictEqual(
         listed.entries.map(entry => [entry.path.slice(root.length + 1), entry.status._tag]),
@@ -181,7 +236,7 @@ describe.concurrent('imports', () => {
           ['outside.md', 'Skipped'],
         ],
       )
-      const open = yield* instructions({ home, externalImports: 'allow' })
+      const open = yield* instructions({ home, globalRoots: ['~/.config/maocode'], externalImports: 'allow' })
       assert.include(
         (yield* open.resolve({ cwd: `${root}/repo` })).documents.map(document => document.content),
         'outside',

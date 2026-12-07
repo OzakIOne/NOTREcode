@@ -8,8 +8,10 @@ export type InstructionScope = typeof InstructionScope.Type
 
 /** Why a document was considered. Imports inherit the scope of the document that imported them. */
 export const InstructionReason = Schema.Union([
-  /** Found in a configured global root (`~/.config/maocode`, `~/.dsh`, …). */
+  /** Found in a configured global root (the platform config directory, `~/.dsh`, …). */
   Schema.TaggedStruct('GlobalRoot', { root: Schema.String }),
+  /** Named one by one in `instructions.userFiles`: a person's own contract, kept where another harness writes it. */
+  Schema.TaggedStruct('UserFile', { file: Schema.String }),
   /** In a directory on the path from the workspace root down to `cwd`. */
   Schema.TaggedStruct('Ancestor', { directory: Schema.String, cwd: Schema.String }),
   /** In a directory between the workspace root and a touched path, below or beside `cwd`. */

@@ -10,6 +10,8 @@ const baseOf = (reason: InstructionReason): string => {
       return `project instructions in ${reason.directory}, on the way from the workspace root to ${reason.cwd}`
     case 'Nested':
       return `directory instructions in ${reason.directory}, for touched path ${reason.touched}`
+    case 'UserFile':
+      return `your own global instructions, named in instructions.userFiles: ${reason.file}`
     case 'Imported':
       return `imported by ${reason.by} (${TextKit.plural({ count: reason.depth, one: 'hop' })})`
   }
