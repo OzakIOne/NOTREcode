@@ -1,0 +1,1609 @@
+{
+  "source": {
+    "gatesPath": ".tmp/speed/gates.jsonl",
+    "resultsPath": ".tmp/speed/results-m1.json",
+    "speedConstants": {
+      "m1": 4.8,
+      "emi": 1.2,
+      "cachyos": 1
+    }
+  },
+  "runs": [
+    {
+      "at": "2026-12-07 01:40:58",
+      "gateSeconds": 274,
+      "wallSeconds": 245,
+      "spreadSeconds": 10,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 3446,
+          "runSeconds": 245,
+          "measuredReferencePerSecond": 14.1,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "emi",
+          "workers": 8,
+          "plannedReferenceSeconds": 1723,
+          "runSeconds": 235,
+          "measuredReferencePerSecond": 7.3,
+          "promisedReferencePerSecond": 9.6
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 01:50:14",
+      "gateSeconds": 400,
+      "wallSeconds": 383,
+      "spreadSeconds": 254,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 2,
+          "plannedReferenceSeconds": 2639,
+          "runSeconds": 350,
+          "measuredReferencePerSecond": 7.5,
+          "promisedReferencePerSecond": 9.6
+        },
+        {
+          "host": "emi",
+          "workers": 6,
+          "plannedReferenceSeconds": 1979,
+          "runSeconds": 383,
+          "measuredReferencePerSecond": 5.2,
+          "promisedReferencePerSecond": 7.2
+        },
+        {
+          "host": "cachyos",
+          "workers": 2,
+          "plannedReferenceSeconds": 550,
+          "runSeconds": 129,
+          "measuredReferencePerSecond": 4.3,
+          "promisedReferencePerSecond": 2
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 01:57:54",
+      "gateSeconds": 224,
+      "wallSeconds": 219,
+      "spreadSeconds": 15,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 3446,
+          "runSeconds": 219,
+          "measuredReferencePerSecond": 15.7,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "emi",
+          "workers": 8,
+          "plannedReferenceSeconds": 1723,
+          "runSeconds": 204,
+          "measuredReferencePerSecond": 8.4,
+          "promisedReferencePerSecond": 9.6
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 02:02:33",
+      "gateSeconds": 208,
+      "wallSeconds": 203,
+      "spreadSeconds": 18,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 3446,
+          "runSeconds": 203,
+          "measuredReferencePerSecond": 17,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "emi",
+          "workers": 8,
+          "plannedReferenceSeconds": 1723,
+          "runSeconds": 185,
+          "measuredReferencePerSecond": 9.3,
+          "promisedReferencePerSecond": 9.6
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 02:07:40",
+      "gateSeconds": 250,
+      "wallSeconds": 245,
+      "spreadSeconds": 47,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 3446,
+          "runSeconds": 245,
+          "measuredReferencePerSecond": 14.1,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "emi",
+          "workers": 8,
+          "plannedReferenceSeconds": 1723,
+          "runSeconds": 198,
+          "measuredReferencePerSecond": 8.7,
+          "promisedReferencePerSecond": 9.6
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 02:13:07",
+      "gateSeconds": 331,
+      "wallSeconds": 325,
+      "spreadSeconds": 131,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 3446,
+          "runSeconds": 325,
+          "measuredReferencePerSecond": 10.6,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "emi",
+          "workers": 8,
+          "plannedReferenceSeconds": 1723,
+          "runSeconds": 194,
+          "measuredReferencePerSecond": 8.9,
+          "promisedReferencePerSecond": 9.6
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 02:19:47",
+      "gateSeconds": 343,
+      "wallSeconds": 336,
+      "spreadSeconds": 140,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 3446,
+          "runSeconds": 336,
+          "measuredReferencePerSecond": 10.3,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "emi",
+          "workers": 8,
+          "plannedReferenceSeconds": 1723,
+          "runSeconds": 196,
+          "measuredReferencePerSecond": 8.8,
+          "promisedReferencePerSecond": 9.6
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 02:26:22",
+      "gateSeconds": 247,
+      "wallSeconds": 243,
+      "spreadSeconds": 149,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 3121,
+          "runSeconds": 243,
+          "measuredReferencePerSecond": 12.8,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "emi",
+          "workers": 8,
+          "plannedReferenceSeconds": 1560,
+          "runSeconds": 159,
+          "measuredReferencePerSecond": 9.8,
+          "promisedReferencePerSecond": 9.6
+        },
+        {
+          "host": "cachyos",
+          "workers": 3,
+          "plannedReferenceSeconds": 488,
+          "runSeconds": 94,
+          "measuredReferencePerSecond": 5.2,
+          "promisedReferencePerSecond": 3
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 02:31:32",
+      "gateSeconds": 233,
+      "wallSeconds": 225,
+      "spreadSeconds": 106,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 3025,
+          "runSeconds": 225,
+          "measuredReferencePerSecond": 13.4,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "emi",
+          "workers": 8,
+          "plannedReferenceSeconds": 1513,
+          "runSeconds": 197,
+          "measuredReferencePerSecond": 7.7,
+          "promisedReferencePerSecond": 9.6
+        },
+        {
+          "host": "cachyos",
+          "workers": 4,
+          "plannedReferenceSeconds": 630,
+          "runSeconds": 119,
+          "measuredReferencePerSecond": 5.3,
+          "promisedReferencePerSecond": 4
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 02:36:43",
+      "gateSeconds": 295,
+      "wallSeconds": 288,
+      "spreadSeconds": 77,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 3446,
+          "runSeconds": 288,
+          "measuredReferencePerSecond": 12,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "emi",
+          "workers": 8,
+          "plannedReferenceSeconds": 1723,
+          "runSeconds": 211,
+          "measuredReferencePerSecond": 8.2,
+          "promisedReferencePerSecond": 9.6
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 02:44:51",
+      "gateSeconds": 267,
+      "wallSeconds": 262,
+      "spreadSeconds": 70,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 3446,
+          "runSeconds": 262,
+          "measuredReferencePerSecond": 13.2,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "emi",
+          "workers": 8,
+          "plannedReferenceSeconds": 1723,
+          "runSeconds": 192,
+          "measuredReferencePerSecond": 9,
+          "promisedReferencePerSecond": 9.6
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 02:50:27",
+      "gateSeconds": 306,
+      "wallSeconds": 299,
+      "spreadSeconds": 116,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 3446,
+          "runSeconds": 299,
+          "measuredReferencePerSecond": 11.5,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "emi",
+          "workers": 8,
+          "plannedReferenceSeconds": 1723,
+          "runSeconds": 183,
+          "measuredReferencePerSecond": 9.4,
+          "promisedReferencePerSecond": 9.6
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 02:57:10",
+      "gateSeconds": 320,
+      "wallSeconds": 312,
+      "spreadSeconds": 97,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 3446,
+          "runSeconds": 215,
+          "measuredReferencePerSecond": 16,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "emi",
+          "workers": 8,
+          "plannedReferenceSeconds": 1723,
+          "runSeconds": 312,
+          "measuredReferencePerSecond": 5.5,
+          "promisedReferencePerSecond": 9.6
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 03:04:19",
+      "gateSeconds": 274,
+      "wallSeconds": 268,
+      "spreadSeconds": 91,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 4001,
+          "runSeconds": 268,
+          "measuredReferencePerSecond": 14.9,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "emi",
+          "workers": 3,
+          "plannedReferenceSeconds": 750,
+          "runSeconds": 177,
+          "measuredReferencePerSecond": 4.2,
+          "promisedReferencePerSecond": 3.6
+        },
+        {
+          "host": "cachyos",
+          "workers": 2,
+          "plannedReferenceSeconds": 417,
+          "runSeconds": 180,
+          "measuredReferencePerSecond": 2.3,
+          "promisedReferencePerSecond": 2
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 03:09:59",
+      "gateSeconds": 234,
+      "wallSeconds": 227,
+      "spreadSeconds": 145,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 3025,
+          "runSeconds": 227,
+          "measuredReferencePerSecond": 13.3,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "emi",
+          "workers": 8,
+          "plannedReferenceSeconds": 1513,
+          "runSeconds": 143,
+          "measuredReferencePerSecond": 10.6,
+          "promisedReferencePerSecond": 9.6
+        },
+        {
+          "host": "cachyos",
+          "workers": 4,
+          "plannedReferenceSeconds": 630,
+          "runSeconds": 82,
+          "measuredReferencePerSecond": 7.7,
+          "promisedReferencePerSecond": 4
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 03:17:36",
+      "gateSeconds": 195,
+      "wallSeconds": 187,
+      "spreadSeconds": 91,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 2852,
+          "runSeconds": 187,
+          "measuredReferencePerSecond": 15.2,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "emi",
+          "workers": 8,
+          "plannedReferenceSeconds": 1426,
+          "runSeconds": 151,
+          "measuredReferencePerSecond": 9.4,
+          "promisedReferencePerSecond": 9.6
+        },
+        {
+          "host": "cachyos",
+          "workers": 6,
+          "plannedReferenceSeconds": 891,
+          "runSeconds": 96,
+          "measuredReferencePerSecond": 9.3,
+          "promisedReferencePerSecond": 6
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 03:21:43",
+      "gateSeconds": 199,
+      "wallSeconds": 194,
+      "spreadSeconds": 31,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 3446,
+          "runSeconds": 194,
+          "measuredReferencePerSecond": 17.8,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "emi",
+          "workers": 8,
+          "plannedReferenceSeconds": 1723,
+          "runSeconds": 163,
+          "measuredReferencePerSecond": 10.6,
+          "promisedReferencePerSecond": 9.6
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 03:25:50",
+      "gateSeconds": 196,
+      "wallSeconds": 190,
+      "spreadSeconds": 86,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 2852,
+          "runSeconds": 190,
+          "measuredReferencePerSecond": 15,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "emi",
+          "workers": 8,
+          "plannedReferenceSeconds": 1426,
+          "runSeconds": 163,
+          "measuredReferencePerSecond": 8.7,
+          "promisedReferencePerSecond": 9.6
+        },
+        {
+          "host": "cachyos",
+          "workers": 6,
+          "plannedReferenceSeconds": 891,
+          "runSeconds": 104,
+          "measuredReferencePerSecond": 8.6,
+          "promisedReferencePerSecond": 6
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 03:31:16",
+      "gateSeconds": 244,
+      "wallSeconds": 240,
+      "spreadSeconds": 38,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 3759,
+          "runSeconds": 240,
+          "measuredReferencePerSecond": 15.7,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "emi",
+          "workers": 6,
+          "plannedReferenceSeconds": 1410,
+          "runSeconds": 202,
+          "measuredReferencePerSecond": 7,
+          "promisedReferencePerSecond": 7.2
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 03:36:23",
+      "gateSeconds": 229,
+      "wallSeconds": 224,
+      "spreadSeconds": 116,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 3675,
+          "runSeconds": 224,
+          "measuredReferencePerSecond": 16.4,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "emi",
+          "workers": 4,
+          "plannedReferenceSeconds": 919,
+          "runSeconds": 129,
+          "measuredReferencePerSecond": 7.1,
+          "promisedReferencePerSecond": 4.8
+        },
+        {
+          "host": "cachyos",
+          "workers": 3,
+          "plannedReferenceSeconds": 574,
+          "runSeconds": 108,
+          "measuredReferencePerSecond": 5.3,
+          "promisedReferencePerSecond": 3
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 03:41:00",
+      "gateSeconds": 232,
+      "wallSeconds": 227,
+      "spreadSeconds": 91,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 3025,
+          "runSeconds": 227,
+          "measuredReferencePerSecond": 13.3,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "emi",
+          "workers": 8,
+          "plannedReferenceSeconds": 1513,
+          "runSeconds": 136,
+          "measuredReferencePerSecond": 11.1,
+          "promisedReferencePerSecond": 9.6
+        },
+        {
+          "host": "cachyos",
+          "workers": 4,
+          "plannedReferenceSeconds": 630,
+          "runSeconds": 160,
+          "measuredReferencePerSecond": 3.9,
+          "promisedReferencePerSecond": 4
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 03:46:20",
+      "gateSeconds": 300,
+      "wallSeconds": 292,
+      "spreadSeconds": 151,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 4205,
+          "runSeconds": 292,
+          "measuredReferencePerSecond": 14.4,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "emi",
+          "workers": 2,
+          "plannedReferenceSeconds": 526,
+          "runSeconds": 199,
+          "measuredReferencePerSecond": 2.6,
+          "promisedReferencePerSecond": 2.4
+        },
+        {
+          "host": "cachyos",
+          "workers": 2,
+          "plannedReferenceSeconds": 438,
+          "runSeconds": 141,
+          "measuredReferencePerSecond": 3.1,
+          "promisedReferencePerSecond": 2
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 03:54:28",
+      "gateSeconds": 266,
+      "wallSeconds": 261,
+      "spreadSeconds": 122,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 4101,
+          "runSeconds": 261,
+          "measuredReferencePerSecond": 15.7,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "cachyos",
+          "workers": 5,
+          "plannedReferenceSeconds": 1068,
+          "runSeconds": 139,
+          "measuredReferencePerSecond": 7.7,
+          "promisedReferencePerSecond": 5
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 04:00:07",
+      "gateSeconds": 222,
+      "wallSeconds": 217,
+      "spreadSeconds": 116,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 3063,
+          "runSeconds": 217,
+          "measuredReferencePerSecond": 14.1,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "emi",
+          "workers": 6,
+          "plannedReferenceSeconds": 1149,
+          "runSeconds": 143,
+          "measuredReferencePerSecond": 8,
+          "promisedReferencePerSecond": 7.2
+        },
+        {
+          "host": "cachyos",
+          "workers": 6,
+          "plannedReferenceSeconds": 957,
+          "runSeconds": 101,
+          "measuredReferencePerSecond": 9.5,
+          "promisedReferencePerSecond": 6
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 04:05:32",
+      "gateSeconds": 270,
+      "wallSeconds": 264,
+      "spreadSeconds": 156,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 4205,
+          "runSeconds": 264,
+          "measuredReferencePerSecond": 15.9,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "emi",
+          "workers": 2,
+          "plannedReferenceSeconds": 526,
+          "runSeconds": 108,
+          "measuredReferencePerSecond": 4.9,
+          "promisedReferencePerSecond": 2.4
+        },
+        {
+          "host": "cachyos",
+          "workers": 2,
+          "plannedReferenceSeconds": 438,
+          "runSeconds": 154,
+          "measuredReferencePerSecond": 2.8,
+          "promisedReferencePerSecond": 2
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 04:13:27",
+      "gateSeconds": 271,
+      "wallSeconds": 266,
+      "spreadSeconds": 118,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 4135,
+          "runSeconds": 266,
+          "measuredReferencePerSecond": 15.5,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "emi",
+          "workers": 4,
+          "plannedReferenceSeconds": 1034,
+          "runSeconds": 148,
+          "measuredReferencePerSecond": 7,
+          "promisedReferencePerSecond": 4.8
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 05:15:11",
+      "gateSeconds": 267,
+      "wallSeconds": 259,
+      "spreadSeconds": 85,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 4205,
+          "runSeconds": 259,
+          "measuredReferencePerSecond": 16.2,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "emi",
+          "workers": 2,
+          "plannedReferenceSeconds": 526,
+          "runSeconds": 174,
+          "measuredReferencePerSecond": 3,
+          "promisedReferencePerSecond": 2.4
+        },
+        {
+          "host": "cachyos",
+          "workers": 2,
+          "plannedReferenceSeconds": 438,
+          "runSeconds": 199,
+          "measuredReferencePerSecond": 2.2,
+          "promisedReferencePerSecond": 2
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 05:20:52",
+      "gateSeconds": 235,
+      "wallSeconds": 228,
+      "spreadSeconds": 14,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 3446,
+          "runSeconds": 228,
+          "measuredReferencePerSecond": 15.1,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "emi",
+          "workers": 8,
+          "plannedReferenceSeconds": 1723,
+          "runSeconds": 214,
+          "measuredReferencePerSecond": 8.1,
+          "promisedReferencePerSecond": 9.6
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 05:49:30",
+      "gateSeconds": 285,
+      "wallSeconds": 277,
+      "spreadSeconds": 122,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 4205,
+          "runSeconds": 277,
+          "measuredReferencePerSecond": 15.2,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "emi",
+          "workers": 2,
+          "plannedReferenceSeconds": 526,
+          "runSeconds": 155,
+          "measuredReferencePerSecond": 3.4,
+          "promisedReferencePerSecond": 2.4
+        },
+        {
+          "host": "cachyos",
+          "workers": 2,
+          "plannedReferenceSeconds": 438,
+          "runSeconds": 179,
+          "measuredReferencePerSecond": 2.4,
+          "promisedReferencePerSecond": 2
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 06:01:10",
+      "gateSeconds": 214,
+      "wallSeconds": 209,
+      "spreadSeconds": 120,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 2953,
+          "runSeconds": 209,
+          "measuredReferencePerSecond": 14.1,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "emi",
+          "workers": 7,
+          "plannedReferenceSeconds": 1292,
+          "runSeconds": 178,
+          "measuredReferencePerSecond": 7.3,
+          "promisedReferencePerSecond": 8.4
+        },
+        {
+          "host": "cachyos",
+          "workers": 6,
+          "plannedReferenceSeconds": 923,
+          "runSeconds": 89,
+          "measuredReferencePerSecond": 10.4,
+          "promisedReferencePerSecond": 6
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 06:29:22",
+      "gateSeconds": 205,
+      "wallSeconds": 195,
+      "spreadSeconds": 97,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 2852,
+          "runSeconds": 195,
+          "measuredReferencePerSecond": 14.6,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "emi",
+          "workers": 8,
+          "plannedReferenceSeconds": 1426,
+          "runSeconds": 158,
+          "measuredReferencePerSecond": 9,
+          "promisedReferencePerSecond": 9.6
+        },
+        {
+          "host": "cachyos",
+          "workers": 6,
+          "plannedReferenceSeconds": 891,
+          "runSeconds": 98,
+          "measuredReferencePerSecond": 9.1,
+          "promisedReferencePerSecond": 6
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 06:43:37",
+      "gateSeconds": 328,
+      "wallSeconds": 317,
+      "spreadSeconds": 114,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 3759,
+          "runSeconds": 317,
+          "measuredReferencePerSecond": 11.9,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "emi",
+          "workers": 6,
+          "plannedReferenceSeconds": 1410,
+          "runSeconds": 203,
+          "measuredReferencePerSecond": 6.9,
+          "promisedReferencePerSecond": 7.2
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 06:51:28",
+      "gateSeconds": 304,
+      "wallSeconds": 295,
+      "spreadSeconds": 195,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 2852,
+          "runSeconds": 295,
+          "measuredReferencePerSecond": 9.7,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "emi",
+          "workers": 8,
+          "plannedReferenceSeconds": 1426,
+          "runSeconds": 135,
+          "measuredReferencePerSecond": 10.6,
+          "promisedReferencePerSecond": 9.6
+        },
+        {
+          "host": "cachyos",
+          "workers": 6,
+          "plannedReferenceSeconds": 891,
+          "runSeconds": 100,
+          "measuredReferencePerSecond": 8.9,
+          "promisedReferencePerSecond": 6
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 06:58:55",
+      "gateSeconds": 288,
+      "wallSeconds": 277,
+      "spreadSeconds": 124,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 4681,
+          "runSeconds": 277,
+          "measuredReferencePerSecond": 16.9,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "cachyos",
+          "workers": 2,
+          "plannedReferenceSeconds": 488,
+          "runSeconds": 153,
+          "measuredReferencePerSecond": 3.2,
+          "promisedReferencePerSecond": 2
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 07:06:04",
+      "gateSeconds": 242,
+      "wallSeconds": 237,
+      "spreadSeconds": 99,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 3446,
+          "runSeconds": 237,
+          "measuredReferencePerSecond": 14.5,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "emi",
+          "workers": 8,
+          "plannedReferenceSeconds": 1723,
+          "runSeconds": 138,
+          "measuredReferencePerSecond": 12.5,
+          "promisedReferencePerSecond": 9.6
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 07:12:17",
+      "gateSeconds": 217,
+      "wallSeconds": 210,
+      "spreadSeconds": 132,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 3121,
+          "runSeconds": 210,
+          "measuredReferencePerSecond": 14.9,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "emi",
+          "workers": 8,
+          "plannedReferenceSeconds": 1560,
+          "runSeconds": 136,
+          "measuredReferencePerSecond": 11.5,
+          "promisedReferencePerSecond": 9.6
+        },
+        {
+          "host": "cachyos",
+          "workers": 3,
+          "plannedReferenceSeconds": 488,
+          "runSeconds": 78,
+          "measuredReferencePerSecond": 6.3,
+          "promisedReferencePerSecond": 3
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 07:18:15",
+      "gateSeconds": 236,
+      "wallSeconds": 231,
+      "spreadSeconds": 78,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 3446,
+          "runSeconds": 231,
+          "measuredReferencePerSecond": 14.9,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "emi",
+          "workers": 8,
+          "plannedReferenceSeconds": 1723,
+          "runSeconds": 153,
+          "measuredReferencePerSecond": 11.3,
+          "promisedReferencePerSecond": 9.6
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 07:30:11",
+      "gateSeconds": 296,
+      "wallSeconds": 290,
+      "spreadSeconds": 93,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 3759,
+          "runSeconds": 290,
+          "measuredReferencePerSecond": 13,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "emi",
+          "workers": 6,
+          "plannedReferenceSeconds": 1410,
+          "runSeconds": 197,
+          "measuredReferencePerSecond": 7.2,
+          "promisedReferencePerSecond": 7.2
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 07:36:18",
+      "gateSeconds": 282,
+      "wallSeconds": 274,
+      "spreadSeconds": 179,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 4205,
+          "runSeconds": 274,
+          "measuredReferencePerSecond": 15.3,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "emi",
+          "workers": 2,
+          "plannedReferenceSeconds": 526,
+          "runSeconds": 95,
+          "measuredReferencePerSecond": 5.5,
+          "promisedReferencePerSecond": 2.4
+        },
+        {
+          "host": "cachyos",
+          "workers": 2,
+          "plannedReferenceSeconds": 438,
+          "runSeconds": 111,
+          "measuredReferencePerSecond": 3.9,
+          "promisedReferencePerSecond": 2
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 07:41:59",
+      "gateSeconds": 241,
+      "wallSeconds": 235,
+      "spreadSeconds": 57,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 3446,
+          "runSeconds": 235,
+          "measuredReferencePerSecond": 14.7,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "emi",
+          "workers": 8,
+          "plannedReferenceSeconds": 1723,
+          "runSeconds": 178,
+          "measuredReferencePerSecond": 9.7,
+          "promisedReferencePerSecond": 9.6
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 07:53:39",
+      "gateSeconds": 317,
+      "wallSeconds": 310,
+      "spreadSeconds": 124,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 4205,
+          "runSeconds": 310,
+          "measuredReferencePerSecond": 13.6,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "emi",
+          "workers": 2,
+          "plannedReferenceSeconds": 526,
+          "runSeconds": 186,
+          "measuredReferencePerSecond": 2.8,
+          "promisedReferencePerSecond": 2.4
+        },
+        {
+          "host": "cachyos",
+          "workers": 2,
+          "plannedReferenceSeconds": 438,
+          "runSeconds": 203,
+          "measuredReferencePerSecond": 2.2,
+          "promisedReferencePerSecond": 2
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 08:01:39",
+      "gateSeconds": 268,
+      "wallSeconds": 261,
+      "spreadSeconds": 1,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 3938,
+          "runSeconds": 261,
+          "measuredReferencePerSecond": 15.1,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "emi",
+          "workers": 5,
+          "plannedReferenceSeconds": 1231,
+          "runSeconds": 260,
+          "measuredReferencePerSecond": 4.7,
+          "promisedReferencePerSecond": 6
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 08:13:30",
+      "gateSeconds": 244,
+      "wallSeconds": 239,
+      "spreadSeconds": 6,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 3595,
+          "runSeconds": 239,
+          "measuredReferencePerSecond": 15,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "emi",
+          "workers": 7,
+          "plannedReferenceSeconds": 1573,
+          "runSeconds": 233,
+          "measuredReferencePerSecond": 6.8,
+          "promisedReferencePerSecond": 8.4
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 08:20:17",
+      "gateSeconds": 281,
+      "wallSeconds": 275,
+      "spreadSeconds": 81,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 3759,
+          "runSeconds": 275,
+          "measuredReferencePerSecond": 13.7,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "emi",
+          "workers": 6,
+          "plannedReferenceSeconds": 1410,
+          "runSeconds": 194,
+          "measuredReferencePerSecond": 7.3,
+          "promisedReferencePerSecond": 7.2
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 08:27:29",
+      "gateSeconds": 259,
+      "wallSeconds": 253,
+      "spreadSeconds": 29,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 3446,
+          "runSeconds": 253,
+          "measuredReferencePerSecond": 13.6,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "emi",
+          "workers": 8,
+          "plannedReferenceSeconds": 1723,
+          "runSeconds": 224,
+          "measuredReferencePerSecond": 7.7,
+          "promisedReferencePerSecond": 9.6
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 08:33:44",
+      "gateSeconds": 226,
+      "wallSeconds": 220,
+      "spreadSeconds": 131,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 3160,
+          "runSeconds": 220,
+          "measuredReferencePerSecond": 14.4,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "emi",
+          "workers": 6,
+          "plannedReferenceSeconds": 1185,
+          "runSeconds": 169,
+          "measuredReferencePerSecond": 7,
+          "promisedReferencePerSecond": 7.2
+        },
+        {
+          "host": "cachyos",
+          "workers": 5,
+          "plannedReferenceSeconds": 823,
+          "runSeconds": 89,
+          "measuredReferencePerSecond": 9.2,
+          "promisedReferencePerSecond": 5
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 08:39:44",
+      "gateSeconds": 257,
+      "wallSeconds": 251,
+      "spreadSeconds": 53,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 3759,
+          "runSeconds": 251,
+          "measuredReferencePerSecond": 15,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "emi",
+          "workers": 6,
+          "plannedReferenceSeconds": 1410,
+          "runSeconds": 198,
+          "measuredReferencePerSecond": 7.1,
+          "promisedReferencePerSecond": 7.2
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 08:46:29",
+      "gateSeconds": 270,
+      "wallSeconds": 265,
+      "spreadSeconds": 151,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 3222,
+          "runSeconds": 265,
+          "measuredReferencePerSecond": 12.2,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "emi",
+          "workers": 8,
+          "plannedReferenceSeconds": 1611,
+          "runSeconds": 210,
+          "measuredReferencePerSecond": 7.7,
+          "promisedReferencePerSecond": 9.6
+        },
+        {
+          "host": "cachyos",
+          "workers": 2,
+          "plannedReferenceSeconds": 336,
+          "runSeconds": 114,
+          "measuredReferencePerSecond": 2.9,
+          "promisedReferencePerSecond": 2
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 09:28:24",
+      "gateSeconds": 277,
+      "wallSeconds": 272,
+      "spreadSeconds": 32,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 3446,
+          "runSeconds": 272,
+          "measuredReferencePerSecond": 12.7,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "emi",
+          "workers": 8,
+          "plannedReferenceSeconds": 1723,
+          "runSeconds": 240,
+          "measuredReferencePerSecond": 7.2,
+          "promisedReferencePerSecond": 9.6
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 09:34:05",
+      "gateSeconds": 391,
+      "wallSeconds": 380,
+      "spreadSeconds": 268,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 3570,
+          "runSeconds": 380,
+          "measuredReferencePerSecond": 9.4,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "emi",
+          "workers": 3,
+          "plannedReferenceSeconds": 669,
+          "runSeconds": 112,
+          "measuredReferencePerSecond": 6,
+          "promisedReferencePerSecond": 3.6
+        },
+        {
+          "host": "cachyos",
+          "workers": 5,
+          "plannedReferenceSeconds": 930,
+          "runSeconds": 114,
+          "measuredReferencePerSecond": 8.2,
+          "promisedReferencePerSecond": 5
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 09:43:06",
+      "gateSeconds": 312,
+      "wallSeconds": 305,
+      "spreadSeconds": 127,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 4205,
+          "runSeconds": 305,
+          "measuredReferencePerSecond": 13.8,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "emi",
+          "workers": 2,
+          "plannedReferenceSeconds": 526,
+          "runSeconds": 178,
+          "measuredReferencePerSecond": 3,
+          "promisedReferencePerSecond": 2.4
+        },
+        {
+          "host": "cachyos",
+          "workers": 2,
+          "plannedReferenceSeconds": 438,
+          "runSeconds": 223,
+          "measuredReferencePerSecond": 2,
+          "promisedReferencePerSecond": 2
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 10:01:22",
+      "gateSeconds": 314,
+      "wallSeconds": 307,
+      "spreadSeconds": 208,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 3876,
+          "runSeconds": 307,
+          "measuredReferencePerSecond": 12.6,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "emi",
+          "workers": 2,
+          "plannedReferenceSeconds": 485,
+          "runSeconds": 166,
+          "measuredReferencePerSecond": 2.9,
+          "promisedReferencePerSecond": 2.4
+        },
+        {
+          "host": "cachyos",
+          "workers": 4,
+          "plannedReferenceSeconds": 808,
+          "runSeconds": 99,
+          "measuredReferencePerSecond": 8.2,
+          "promisedReferencePerSecond": 4
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 10:10:43",
+      "gateSeconds": 217,
+      "wallSeconds": 211,
+      "spreadSeconds": 111,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 2936,
+          "runSeconds": 211,
+          "measuredReferencePerSecond": 13.9,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "emi",
+          "workers": 8,
+          "plannedReferenceSeconds": 1468,
+          "runSeconds": 181,
+          "measuredReferencePerSecond": 8.1,
+          "promisedReferencePerSecond": 9.6
+        },
+        {
+          "host": "cachyos",
+          "workers": 5,
+          "plannedReferenceSeconds": 765,
+          "runSeconds": 100,
+          "measuredReferencePerSecond": 7.6,
+          "promisedReferencePerSecond": 5
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 10:17:28",
+      "gateSeconds": 273,
+      "wallSeconds": 268,
+      "spreadSeconds": 107,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 4135,
+          "runSeconds": 268,
+          "measuredReferencePerSecond": 15.4,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "emi",
+          "workers": 4,
+          "plannedReferenceSeconds": 1034,
+          "runSeconds": 161,
+          "measuredReferencePerSecond": 6.4,
+          "promisedReferencePerSecond": 4.8
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 11:32:29",
+      "gateSeconds": 305,
+      "wallSeconds": 293,
+      "spreadSeconds": 84,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 4205,
+          "runSeconds": 293,
+          "measuredReferencePerSecond": 14.4,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "emi",
+          "workers": 2,
+          "plannedReferenceSeconds": 526,
+          "runSeconds": 209,
+          "measuredReferencePerSecond": 2.5,
+          "promisedReferencePerSecond": 2.4
+        },
+        {
+          "host": "cachyos",
+          "workers": 2,
+          "plannedReferenceSeconds": 438,
+          "runSeconds": 290,
+          "measuredReferencePerSecond": 1.5,
+          "promisedReferencePerSecond": 2
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 12:59:19",
+      "gateSeconds": 337,
+      "wallSeconds": 330,
+      "spreadSeconds": 180,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 4205,
+          "runSeconds": 330,
+          "measuredReferencePerSecond": 12.7,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "emi",
+          "workers": 2,
+          "plannedReferenceSeconds": 526,
+          "runSeconds": 158,
+          "measuredReferencePerSecond": 3.3,
+          "promisedReferencePerSecond": 2.4
+        },
+        {
+          "host": "cachyos",
+          "workers": 2,
+          "plannedReferenceSeconds": 438,
+          "runSeconds": 150,
+          "measuredReferencePerSecond": 2.9,
+          "promisedReferencePerSecond": 2
+        }
+      ]
+    },
+    {
+      "at": "2026-12-07 13:08:02",
+      "gateSeconds": 317,
+      "wallSeconds": 310,
+      "spreadSeconds": 147,
+      "hosts": [
+        {
+          "host": "m1",
+          "workers": 4,
+          "plannedReferenceSeconds": 3938,
+          "runSeconds": 310,
+          "measuredReferencePerSecond": 12.7,
+          "promisedReferencePerSecond": 19.2
+        },
+        {
+          "host": "emi",
+          "workers": 5,
+          "plannedReferenceSeconds": 1231,
+          "runSeconds": 163,
+          "measuredReferencePerSecond": 7.5,
+          "promisedReferencePerSecond": 6
+        }
+      ]
+    }
+  ],
+  "spreadSeconds": {
+    "median": 107,
+    "max": 268
+  }
+}

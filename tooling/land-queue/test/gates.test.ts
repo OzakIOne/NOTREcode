@@ -56,6 +56,19 @@ describe('parseVerdict', () => {
     )
   })
 
+  it('reads a gate sharded from the queue: the per-host lines still parse past the ends and the queue text', () => {
+    const queued =
+      'VERDICT agent-imp-l-keep-kernel-bench PUSHED (git batch of 1) 228e834a2 gate 4m31s (install 1 typecheck 25 lint 31 fmt 2 regen 36 map 12 features 1 tests 270 system 26 s; cache hits 0; unit selected 606 (tree-guards+path-readers); sharded 4m03s: m1 4w 348f i0s 4m03s; cachyos 2w 258f i3s 4m04s; ends m1 4m03s cachyos 4m04s spread 0m01s; queue 60 chunks of ~20s (606 files, 900s, longest 40s)); tests: 0 red'
+    const parsed = Option.getOrThrow(Gates.parseVerdict({ line: queued, at: '2026-12-07 15:25:19', source: 'lander' }))
+    assert.deepStrictEqual(
+      parsed.shards?.map(
+        shard => `${shard.host} ${String(shard.workers)}w ${String(shard.files)}f ${String(shard.installSeconds)}i ${String(shard.runSeconds)}s`,
+      ),
+      ['m1 4w 348f 0i 243s', 'cachyos 2w 258f 3i 244s'],
+    )
+    assert.deepStrictEqual([parsed.mode, parsed.selectedFiles, parsed.shardSeconds], ['selected', 606, 243])
+  })
+
   it('answers none for a verdict without a gate', () => {
     assert.isTrue(Option.isNone(Gates.parseVerdict({ line: 'VERDICT agent-imp-x CONFLICTS a.ts', at: '2026-12-07 10:00:00', source: 'backfill' })))
   })

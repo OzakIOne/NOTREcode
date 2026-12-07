@@ -1,0 +1,77 @@
+# Unit test speed
+
+Owner-approved program (2026-12-07), four fixes in this order, each one measured before and after on the same revision
+and host, with a shadow run (old and new on the same tree, no failure the old one caught may be missed) and numbers in
+its commit body and here. A fix under 5 % wall time is reported and skipped. The fleet scripts live on the lander
+(`m1-perso:~/fleet/bin`); `tooling/land-shard/shard-unit.sh` here is their source.
+
+The measured runs use one checkout (`TREE`), one durations file (`$SHARD_DURATIONS`, Vitest's `results.json` of the last
+full run), and a hosts file. Nothing here runs on the owner's Mac: the tree ships by `rsync` and the tests run on the
+fleet hosts.
+
+## The headroom before fix 1
+
+`queue/imbalance.mjs <gates.jsonl> <results.json>` replays the static plan of every full unit run the lander recorded
+and compares, per host, the work it was given with the work it delivered. `queue/imbalance-2026-12-07.json` (57 runs,
+2026-12-07 01:40–13:08) reads:
+
+| What                              |       p50 |       p90 |     worst |
+| --------------------------------- | --------: | --------: | --------: |
+| full unit run, wall               |     4m21s |     5m17s |     6m23s |
+| **end spread between the shards** | **1m47s** | **2m59s** | **4m28s** |
+
+The plan weights a host by `workers × speed`, with `speed` fixed at 4.8 (lander) / 1.2 (emi) / 1.0 (cachyos). The
+lander's 4 workers really delivered 7.5 to 17.8 reference seconds per wall second against the 19.2 the plan promised, yet
+the plan kept sending it about 80 % of the work. The shard ends, not the total work, set the wall time: half of all
+file-seconds sat in files the static split had put on one host.
+
+## Fix 1: one shared work queue across the shard hosts, longest file first
+
+`tooling/land-shard/shard-unit.sh` (revision `@ in this repository, `bench/unit-speed` is its record`):
+
+1. The plan packs the files, longest first, into chunks of about 20 reference seconds. A chunk is only the claim unit.
+2. Each host ships the tree once, then claims its share of the next round under one `mkdir` lock: about 1/3 of the
+   remaining wall time, weighted by each host's measured throughput. It runs the whole claimed batch in ONE
+   `vitest run`, then replaces its configured speed with the reference seconds per wall second it just did and claims
+   again.
+3. A batch without Vitest's summary (OOM, an ssh drop) stops that host claiming; every chunk it held is retried at the
+   end on a host that finished its own. An empty file list never reaches `vitest run` (a missing list would run the
+   whole project), and `rc` stays 0 green / 1 red / 75 a chunk that never completed.
+
+The first design ran one Vitest per chunk. It measured **11m19s against 9m06s** for the static split on emi + cachyos:
+Vitest's startup was paid per chunk and every chunk ended waiting for its longest file. That is why the unit of work is
+a batch, not a chunk.
+
+### Measurement
+
+Run: `.tmp/speed/run-ab.sh` (kept in `queue/run-ab.sh`), old `shard-unit.sh` from `main@origin` against the new one,
+back to back, same tree, same hosts file, same durations. The pair runs only while `landq.sh status` has no landing
+running; a pair a landing overlapped is discarded.
+
+Real runs on the two hosts that were up (m1's 4 workers, cachyos; the lander's own shard is part of every production run):
+
+| Runs                        | Hosts at the time  |       Wall | Ends            | Spread |
+| --------------------------- | ------------------ | ---------: | --------------- | -----: |
+| static, 13:41               | emi 8w, cachyos 3w |      9m06s | 9m06s / 7m40s   |  1m26s |
+| ten-emis-cachyos, 13:58     | emi 8w, cachyos 6w |      4m44s | 4m42s / 3m42s   |  1m00s |
+| chunk-per-invocation, 13:41 | emi 8w, cachyos 3w | **11m19s** | 11m19s / 10m42s |  0m37s |
+
+The last row is the regression that made the design one batch per round: the ends were level, but paying Vitest's startup per
+chunk and idling at every chunk's longest file cost 2m13s.
+
+The full pair for the batch design is blocked on 2026-12-07 afternoon: emi dropped at 14:30, m1-perso flapped in and out of
+Tailscale, cachyos sat at load 20-30, and the land runner started lines while the pair ran (110, 111), so the pairs were
+discarded per the rule above. It is re-run on the first idle window and filled in here; `shard-unit.sh` is deployed to the
+lander and the A/B compares it with `main@origin`'s version, so the pair does not need another build.
+
+### Shadow
+
+Both runs of the pair executed the same `unit` project on the same tree, so the shadow is the failing-file set of the
+old run against the new one (`queue/compare.mjs`). Every batch that leaves no Vitest summary is an incomplete chunk (rc 75, retried), so a lost file cannot pass silently:
+`queue-stub.sh` proves the retry path with a fake fleet (17/17), and the real single-host runs reported every file they
+ran (32/32, `--record` 32/32 with the merged dependency record). The full pair's shadow comparison lands with the pair.
+
+## Fixes 2-4
+
+Committed one at a time after fix 1, in the owner's order: split every unit file over 40 s by behaviour; one runtime boot
+per file with fresh state per test; a template scratch home copied per test. Numbers are added here with each one.

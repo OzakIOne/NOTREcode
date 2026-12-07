@@ -21,27 +21,34 @@ line at load 30–60, OOM-killed twice in a row on main-check, so two or three l
    `SHARD_EXCLUDE=<regex>` leaves hosts out; `SHARD_RESERVE=<regex>` keeps them in reserve, used only when the others'
    capacity is under `SHARD_MIN_CAPACITY` (main-check reserves the lander, so a run with emi down and cachyos loaded still
    completes; `test/reserve-stub.sh [<shard-unit.sh>]`).
-2. **Weights.** `vitest list --filesOnly --project unit` names the files; each file's duration comes from
-   `$SHARD_DURATIONS` (Vitest's `results.json` of the last full run, in reference-host milliseconds; an unknown file
-   counts as 3 s). Files go out longest first, each to the host whose least busy worker would finish it earliest
-   (`duration / speed`), so a slow host or a nine-minute file does not hold the rest.
+2. **One shared queue, longest first (2026-12-07).** `vitest list --filesOnly --project unit` names the files; each
+   file's duration comes from `$SHARD_DURATIONS` (Vitest's `results.json` of the last full run, in reference-host
+   milliseconds; an unknown file counts as 3 s). The plan packs the files longest first into chunks of about
+   `SHARD_CHUNK_SECONDS` (20 s; `SHARD_CHUNK_MIN_SECONDS` 10). Chunks are only the claim unit: each host claims its
+   share of the next round under one `mkdir` lock, runs every claimed chunk in ONE `vitest run`, measures what it did
+   (reference seconds per wall second), and claims its share of the next round; a round is about 1/3 of the remaining
+   wall time (`SHARD_ROUNDS`). A host whose `speed` overstates it therefore takes less work, and one whose run leaves
+   no Vitest summary (OOM, ssh drop) stops claiming — its chunks are retried at the end on a host that finished its own.
+   The first design ran one Vitest per chunk: it measured 11m19s against 9m06s for the static split, because Vitest's
+   startup was paid per chunk and every chunk ended waiting for its longest file.
 3. **Trees.** The lander runs its shard in `<tree>`. A remote host gets the tree by `rsync` (no `node_modules`, no
-   `.git`) into `<SHARD_REMOTE_ROOT>/shard-<tag>`, installs from the lockfile against its own pnpm store
-   (`--frozen-lockfile --prefer-offline`, 4–30 s warm), then runs `vitest run --project unit --maxWorkers=<w> <files>`.
-4. **Retry.** A shard is complete when its last `Test Files … (N)` line counts every file it was given (tests that spawn
-   Vitest print summaries of their own mid-log). An incomplete shard (OOM, ssh drop, failed install) reruns once on a
-   host that completed, or on its own host.
-5. **Answer.** `tests.log` holds every shard's output under `=== shard <host>`, so the lander's triage (known reds per
-   file, rerun alone, flakes) reads it unchanged. `rc` is 0 green, 1 a test failed, 75 a shard never completed (the
-   lander turns 75 into `HOST_FAILED`, which requeues instead of refusing). `shards.note` is one line the lander
-   prints in its VERDICT: `sharded 3m40s: m1 4w 803f i0s 2m31s; emi 8w 1189f i29s 3m38s; cachyos skipped (load-37…)`.
-6. **Record.** With `--record`, every shard runs with `--experimental.recordDependencies`; the per-host
+   `.git`) into `<SHARD_REMOTE_ROOT>/shard-<tag>`, the queue beside it in `<SHARD_REMOTE_ROOT>/shard-<tag>.queue`, and installs from the
+   lockfile against its own pnpm store (`--frozen-lockfile --prefer-offline`, 4–30 s warm). Each round ships its claimed
+   file list with the run, so a missing list can never fall back to `vitest run` with no filter.
+4. **Answer.** `tests.log` holds every shard's output under `=== shard <host>` (`=== batch N <host>` inside), so the
+   lander's triage (known reds per file, rerun alone, flakes) reads it unchanged. `rc` is 0 green, 1 a test failed, 75 a
+   chunk never completed (the lander turns 75 into `HOST_FAILED`, which requeues instead of refusing). `shards.note` is
+   one line the lander prints in its VERDICT: `sharded 3m40s: m1 4w 803f/41c i0s 2m31s; emi 8w 1189f/60c i29s 3m38s;
+   ends m1 2m31s emi 3m38s spread 1m07s; queue 222 chunks of ~20s (2035 files, 5171s, longest 86s)`.
+5. **Record.** With `--record`, the static split runs one Vitest per host with `--experimental.recordDependencies`
+   (a batched run would have to merge the dependency record and the read traces after every batch); the per-host
    `dependencies.json` files are merged (module lists re-interned) and so are the `results.json` durations, scaled by
    each host's speed so the next plan keeps one unit. Each shard also runs with `MAOCODE_TRACE_READS=1` (off with
    `SHARD_TRACE=0`), and the per-file read traces it ships back are merged into `reads.json`, the trace
    [test-select](../test-select/README.md#read-traces-package-consumers-and-the-fallback) answers data paths from.
 
-Measured on 2026-12-07 (the lander m1-perso M1 Pro, emi-fixe Ryzen 7 3800X under WSL, cachyos Ryzen 5 2600):
+Measured on 2026-12-07 (the lander m1-perso M1 Pro, emi-fixe Ryzen 7 3800X under WSL, cachyos Ryzen 5 2600). These rows
+are the static split; the numbers of the queue are in [bench/unit-speed](../../bench/unit-speed/README.md):
 
 | Run                          | Total  | m1 (lander)          | emi                      | cachyos                      |
 | ---------------------------- | ------ | -------------------- | ------------------------ | ---------------------------- |
