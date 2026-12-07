@@ -211,7 +211,7 @@ proof; a hand probe names file:line.
 | 5.10 | ✓      | UNVERIFIED                    | no evidence located in this pass                                                                                                                      |
 | 5.11 | ◐      | CONFORMS (partial, as stated) | missing: clause names the gap; not re-proven here                                                                                                     |
 | 5.13 | ✓      | UNVERIFIED                    | no evidence located in this pass                                                                                                                      |
-| 5.14 | ✓      | DRIFT (text)                  | missing: still lists “marking files as viewed”, built (`reviews.markViewed`, plans/work/dsh-gap-2026-12-04.md row 2); 5.15–5.18 carry no status glyph |
+| 5.14 | ✓      | DRIFT (text)                  | missing: still lists “marking files as viewed”, built (`reviews.markViewed`, docs/research/dsh-gap-2026-12-04.md row 2); 5.15–5.18 carry no status glyph |
 | 5.19 | ✓      | UNVERIFIED                    | no evidence located in this pass                                                                                                                      |
 | 5.21 | ✓      | UNVERIFIED                    | no evidence located in this pass                                                                                                                      |
 | 5.22 | ✓      | CONFORMS                      | feature `workspace-jj/multi-repo` → `plugins/workspace-jj/test/project.test.ts`                                                                       |

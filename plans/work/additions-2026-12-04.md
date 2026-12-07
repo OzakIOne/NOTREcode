@@ -5,7 +5,7 @@ Read-only pass, no product code. Each row below is **new**: it is not in
 [plugin-ui-kit-and-slots](plugin-ui-kit-and-slots.md) (slot catalog, kit parts, slot host, `when`, diagnostics),
 [ownership-round-2](ownership-round-2.md) (core code to plugins, REPL/TUI `ComposerCommand` reader),
 [web-load-and-fetch](web-load-and-fetch.md), [web-polish-phase](web-polish-phase.md) (PP3 `SettingControl`, PP8 `thread-ui`,
-PP11 HTML cards) or [dsh-gap-2026-12-04](dsh-gap-2026-12-04.md) (terminal, viewed files, file viewer, open in app, titles,
+PP11 HTML cards) or [dsh-gap-2026-12-04](../../docs/research/dsh-gap-2026-12-04.md) (terminal, viewed files, file viewer, open in app, titles,
 PR browser). Those are cited where a row here builds on them. The brief names `any-plugin-off.md`; no such plan exists.
 
 Sources: `packages/runtime-contracts/src/ui.ts`, `apps/web/src/web/**`, `apps/tui/src/app/**`, `plugins/*/src`; references

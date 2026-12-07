@@ -5,7 +5,7 @@ the server and in every client (CLI `apps/cli`, MCP `plugins/mcp`, TUI `apps/tui
 
 **Status: DECIDED** for the inventory (read on `main@origin` `ronulxwm`, 2026-12-04); **CANDIDATE** for each slice.
 Continues [web-ui-ownership-audit.md](web-ui-ownership-audit.md) (web, §0 holds what is left there),
-[composition-audit-2.md](composition-audit-2.md) (god plugins) and `tooling/composition` (the CLI/runtime import
+[composition-audit-2.md](../../docs/research/composition-audit-2.md) (god plugins) and `tooling/composition` (the CLI/runtime import
 boundary). PP8 in [web-polish-phase.md](web-polish-phase.md) already owns the thread list, new-thread page and `thread`
 panel kind; this plan does not repeat it.
 
