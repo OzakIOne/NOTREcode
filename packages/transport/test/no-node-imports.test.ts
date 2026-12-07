@@ -87,6 +87,8 @@ const processReaders = [
   'packages/host/src/node.ts',
   // The name every process maocode starts gives itself: `process.title` and, on Linux, `/proc/self/comm`.
   'packages/host/src/process-name.ts',
+  // The one home rule: `MAOCODE_HOME`, `HOME` and the platform, read once so no other surface guesses a path.
+  'packages/host/src/home.ts',
   // The CLI entry answers `mao --version` from argv before it loads any chunk or Effect runtime (warm start).
   'apps/cli/src/main.ts',
   // The release build spawns the web UI build with the interpreter running it, before any Effect runtime owns that path.
@@ -216,6 +218,8 @@ const hostAdapters = [
   'packages/host/src/node.ts',
   // `titleProcess`: a process's own name, written to `/proc/self/comm` on Linux.
   'packages/host/src/process-name.ts',
+  // `Home`: the installation and per-user directories from the process environment and platform.
+  'packages/host/src/home.ts',
 ]
 
 /**
