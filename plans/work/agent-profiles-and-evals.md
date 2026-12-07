@@ -150,6 +150,18 @@ best-of-N batch per case with the matrix as its candidate list, plus isolated ho
 | No compact string grammar (`a>b`, `a\|b>*`) for account choices: shell quoting and id delimiters; the CLI takes the JSON the Schema generates. | REJECTED (council 2026-12-07) |
 | Skill evals, and a `skill-eval-builder` role launched from a button next to a skill with no evals. | CANDIDATE |
 | A `role-maker` role (a button on every role, itself included) that tunes a role's tools, skills, MCP servers, instructions, model and effort from its eval results. | CANDIDATE |
+| The CLI-as-model bridge (dshfiles' shape: `claude -p --tools ''` with the harness's loop and its tools over a bridge MCP server) | CANDIDATE |
+
+Narrowed by two seats over two rounds ([docs/research/cli-as-model-bridge-2026-12-07.md](../../docs/research/cli-as-model-bridge-2026-12-07.md)): t3code is *not* the bridge —
+it runs the CLI as the agent through the Claude Agent SDK and the Codex app-server — and dshfiles is the only bridge in
+our references. Both seats say the useful half is the **MCP bridge inside agent mode** (which the runtimes already have,
+ranks 1, 2 and 5 of the daily-driver note), not a second loop: `claude -p` is still an agent loop, so `--tools ''` buys
+tool execution, not turn boundaries. So: (1) keep CLI-as-agent the default; (2) a PoC of the full bridge only behind a
+setting, Claude Code first, killed unless 29/30 scripted tasks pass with no duplicate side effect, under 25 % p95 latency
+overhead, at a `cache_read` share of at least 70 % and under 1.5× the cost per task; (3) no Codex or OpenCode parity
+promise, no subagents or checkpoints in its scope; (4) the subscription-terms question is recorded **unknown** — neither
+seat found a clause that separates the two modes, and the real exposure (leasing one subscription across people) exists
+in agent mode already. `PREFERRED` needs a vendor-supported model-only mode or a PoC that passes the kill test.
 
 ## 8. Deferred from the first evals slice
 
