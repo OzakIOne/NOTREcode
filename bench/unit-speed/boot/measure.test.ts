@@ -22,8 +22,9 @@ const report = (name: string, samples: ReadonlyArray<number>) =>
 const callIn = (args: ReadonlyArray<string>, builtins?: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     const dirs = yield* scratch
+    const invocation = builtins === undefined ? { home: dirs.home, project: dirs.project, args } : { home: dirs.home, project: dirs.project, args, builtins }
     const start = performance.now()
-    const result = yield* runCliIn({ home: dirs.home, project: dirs.project, args, ...(builtins === undefined ? {} : { builtins }) })
+    const result = yield* runCliIn(invocation)
     return { ms: performance.now() - start, ok: result.success }
   }).pipe(Effect.scoped)
 

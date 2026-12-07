@@ -188,5 +188,7 @@
   // Lint rule fixtures are data: check-fixtures.ts feeds each file to oxlint and nothing imports them.
   // `packages/runtime/src/plugin-api-child.ts` is build input: `apps/cli/build.ts` bundles it into
   // dist/isolation/plugin-api.mjs, which an isolated plugin child loads by path, so no module in the tree imports it.
-  "ignore": ["tooling/antislop/*/fixtures/**", "packages/runtime/src/plugin-api-child.ts"],
+  // `bench/unit-speed/boot/vitest.config.ts` is a Vitest config loaded by `--config`, and `includeEntryExports` would
+  // otherwise report its required `default` export as dead code.
+  "ignore": ["tooling/antislop/*/fixtures/**", "packages/runtime/src/plugin-api-child.ts", "bench/unit-speed/boot/vitest.config.ts"],
 }
