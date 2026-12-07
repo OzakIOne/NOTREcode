@@ -64,7 +64,8 @@ export type AskLine = typeof AskLine.Type
 
 /** A state whose evidence is missing reads claimed, never as done (WH8's rule applied to asks). */
 const claimedOf = (ask: { readonly state: AskState; readonly answer: string | null; readonly revs: ReadonlyArray<string>; readonly reason: string | null }) => {
-  if (ask.state === 'answered' || ask.state === 'decided' || ask.state === 'closed-by-owner') return ask.answer === null
+  if (ask.state === 'closed-by-owner') return ask.answer === null && ask.reason === null
+  if (ask.state === 'answered' || ask.state === 'decided') return ask.answer === null
   if (ask.state === 'built' || ask.state === 'landed') return ask.revs.length === 0
   if (ask.state === 'declined') return ask.reason === null
   return false

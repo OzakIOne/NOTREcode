@@ -9,6 +9,7 @@ import { WorkstreamCheck } from './check.ts'
 import {
   operations,
   workstreamAsksCapture,
+  workstreamAsksClose,
   workstreamAsksGet,
   workstreamAsksStale,
   type ThreadWork,
@@ -21,7 +22,7 @@ import {
   workstreamThread,
   workstreamUnlink,
 } from './contracts.ts'
-import { type WorkFile, WorkstreamMarkdown } from './markdown.ts'
+import { type AskLine, type WorkFile, WorkstreamMarkdown } from './markdown.ts'
 import { proposeCaptures } from './asks.ts'
 import { WorkstreamStale } from './stale.ts'
 import { WorkstreamRecap } from './recap.ts'
@@ -95,6 +96,11 @@ const exposures = exposeTools({
         _tag: 'Text',
         lines: [{ each: 'agentLines', lines: ['{kind} {text} ({ageMs}ms)'], empty: 'no ask to chase.' }],
       },
+    },
+    {
+      _tag: 'Tool',
+      operation: workstreamAsksClose.id,
+      render: { _tag: 'Text', lines: ['{ask.state} {ask.text} — {ask.reason}'] },
     },
   ],
 })
@@ -183,6 +189,58 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
 
       const view = (threadId: string) => Effect.map(store.list(threadId), nodes => ({ threadId, nodes }))
 
+      const asksFileFailure = (error: { readonly message: string }) =>
+        new WorkstreamFailure({
+          message: `the asks file could not be read or written: ${error.message}`,
+          hint: 'Check that the work file is writable and not locked, then retry; the file is unchanged.',
+        })
+
+      /** The ask `id` names in the work files, with the file that holds it; an id no file holds fails naming itself. */
+      const locateAsk = (root: string, id: string) =>
+        Effect.gen(function* () {
+          const files = workFiles(yield* WorkstreamRepo.workingFiles({ root, roots }))
+          const found = files.flatMap(file => file.asks.map(ask => ({ ask, path: file.path }))).find(each => each.ask.id === id)
+          if (found === undefined)
+            return yield* new WorkstreamFailure({
+              message: `no ask ^${id} in the work files under ${roots.join(', ')}`,
+              hint: 'Capture it first (`mao workstream asks capture --apply`), or list the asks `node --run plans:check` reads.',
+            })
+          return { files, ...found }
+        }).pipe(Effect.provideContext(services))
+
+      /** One ask as every channel reads it: evidence, commits, canonical ask and threads. */
+      const viewOfAsk = (input: {
+        readonly root: string
+        readonly files: ReadonlyArray<WorkFile>
+        readonly ask: AskLine
+        readonly path: string
+        readonly messages?: ReadonlyArray<{ readonly seq: number; readonly text: string }> | undefined
+      }) =>
+        Effect.gen(function* () {
+          const answerSeq = input.ask.answer?.startsWith('#') === true ? Number(input.ask.answer.slice(1)) : null
+          const answerMessage = answerSeq === null ? null : (input.messages?.find(message => message.seq === answerSeq) ?? null)
+          const proven = yield* WorkstreamRepo.ancestors({ root: input.root, revisions: input.ask.revs })
+          const threads = yield* store.threadsOf(input.ask.id)
+          return {
+            id: input.ask.id,
+            text: input.ask.text,
+            state: input.ask.state,
+            seen: input.ask.seen,
+            answer: input.ask.answer,
+            revs: input.ask.revs,
+            owner: input.ask.owner,
+            dupe: input.ask.dupe,
+            reason: input.ask.reason,
+            claimed: input.ask.claimed,
+            path: input.path,
+            line: input.ask.line,
+            canonical: input.ask.dupe !== null && input.files.some(file => file.asks.some(ask => ask.id === input.ask.dupe)) ? input.ask.dupe : null,
+            answerMessage,
+            commits: input.ask.revs.map(id => ({ id, onTrunk: proven.has(id) })),
+            threads,
+          }
+        })
+
       return [
         contribute(workstreamRecap).impl({
           name: 'jj',
@@ -241,37 +299,8 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
           run: input =>
             Effect.gen(function* () {
               const root = yield* rootOf(input.root)
-              const files = workFiles(yield* WorkstreamRepo.workingFiles({ root, roots }))
-              const asks = files.flatMap(file => file.asks.map(ask => ({ ask, path: file.path })))
-              const found = asks.find(each => each.ask.id === input.id)
-              if (found === undefined)
-                return yield* new WorkstreamFailure({
-                  message: `no ask ^${input.id} in the work files under ${roots.join(', ')}`,
-                  hint: 'Capture it first (`mao workstream asks capture --apply`), or list the asks `node --run plans:check` reads.',
-                })
-              const ask = found.ask
-              const answerSeq = ask.answer?.startsWith('#') === true ? Number(ask.answer.slice(1)) : null
-              const answerMessage = answerSeq === null ? null : (input.messages?.find(message => message.seq === answerSeq) ?? null)
-              const proven = yield* WorkstreamRepo.ancestors({ root, revisions: ask.revs })
-              const threads = yield* store.threadsOf(ask.id)
-              return {
-                id: ask.id,
-                text: ask.text,
-                state: ask.state,
-                seen: ask.seen,
-                answer: ask.answer,
-                revs: ask.revs,
-                owner: ask.owner,
-                dupe: ask.dupe,
-                reason: ask.reason,
-                claimed: ask.claimed,
-                path: found.path,
-                line: ask.line,
-                canonical: ask.dupe !== null && asks.some(each => each.ask.id === ask.dupe) ? ask.dupe : null,
-                answerMessage,
-                commits: ask.revs.map(id => ({ id, onTrunk: proven.has(id) })),
-                threads,
-              }
+              const found = yield* locateAsk(root, input.id)
+              return yield* viewOfAsk({ root, files: found.files, ask: found.ask, path: found.path, messages: input.messages })
             }).pipe(Effect.provideContext(services), Effect.withSpan('workstream asks get')),
         }),
         contribute(workstreamAsksCapture).impl({
@@ -294,11 +323,6 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
               const fs = yield* FileSystem.FileSystem
               const path = yield* Path.Path
               const fullPath = path.join(root, target)
-              const asksFileFailure = (error: { readonly message: string }) =>
-                new WorkstreamFailure({
-                  message: `the asks file could not be read or written: ${error.message}`,
-                  hint: 'Check that the work file is writable and not locked, then retry; the file is unchanged.',
-                })
               const current = yield* fs.readFileString(fullPath).pipe(Effect.mapError(asksFileFailure))
               const ids = new Set(files.flatMap(each => each.asks.map(ask => ask.id)))
               const fresh = result.proposed.filter(proposal => !ids.has(proposal.id))
@@ -360,6 +384,36 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
                 medianCloseMs: view.medianCloseMs,
               }
             }).pipe(Effect.provideContext(services), Effect.withSpan('workstream asks stale')),
+        }),
+        contribute(workstreamAsksClose).impl({
+          name: 'jj',
+          strength: 'default',
+          run: input =>
+            Effect.gen(function* () {
+              const caller = (yield* CurrentInvocation).participant
+              if (caller.kind === 'agent')
+                return yield* new WorkstreamFailure({
+                  message: 'only the person closes or declines an ask',
+                  hint: 'Ask the owner to close it (`mao workstream asks close <id> --state closed-by-owner --words "..."`); a machine writes up to landed, never past it.',
+                })
+              const root = yield* rootOf(input.root)
+              const found = yield* locateAsk(root, input.id)
+              if (found.ask.state === 'closed-by-owner' || found.ask.state === 'declined')
+                return yield* new WorkstreamFailure({
+                  message: `ask ^${input.id} is already ${found.ask.state}`,
+                  hint: 'A terminal ask does not move again; capture a new ask instead (`mao workstream asks capture`), or read this one with `mao workstream asks get`.',
+                })
+              const next: AskLine = { ...found.ask, state: input.state, answer: input.answer ?? found.ask.answer, reason: input.words, claimed: false }
+              if (input.apply !== true) return { applied: false, ask: yield* viewOfAsk({ root, files: found.files, ask: next, path: found.path }) }
+              const fs = yield* FileSystem.FileSystem
+              const path = yield* Path.Path
+              const fullPath = path.join(root, found.path)
+              const current = yield* fs.readFileString(fullPath).pipe(Effect.mapError(asksFileFailure))
+              const lines = current.split('\n')
+              lines[found.ask.line - 1] = WorkstreamMarkdown.renderAsk(next)
+              yield* fs.writeFileString(fullPath, lines.join('\n')).pipe(Effect.mapError(asksFileFailure))
+              return { applied: true, ask: yield* viewOfAsk({ root, files: found.files, ask: next, path: found.path }) }
+            }).pipe(Effect.provideContext(services), Effect.withSpan('workstream asks close')),
         }),
         whenLoaded(exposures),
         contributeUi({ plugin: 'workstream', entries: [workCard] }),
