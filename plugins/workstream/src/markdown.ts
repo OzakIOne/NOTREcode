@@ -60,7 +60,7 @@ const AskLine = Schema.Struct({
   line: Schema.Int,
   claimed: Schema.Boolean,
 })
-type AskLine = typeof AskLine.Type
+export type AskLine = typeof AskLine.Type
 
 /** A state whose evidence is missing reads claimed, never as done (WH8's rule applied to asks). */
 const claimedOf = (ask: { readonly state: AskState; readonly answer: string | null; readonly revs: ReadonlyArray<string>; readonly reason: string | null }) => {

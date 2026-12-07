@@ -8,6 +8,7 @@ import { SqlClient } from 'effect/sql'
 import { WorkstreamCheck } from './check.ts'
 import {
   operations,
+  workstreamAsksCapture,
   workstreamAsksGet,
   type ThreadWork,
   workstreamChangelog,
@@ -20,6 +21,7 @@ import {
   workstreamUnlink,
 } from './contracts.ts'
 import { type WorkFile, WorkstreamMarkdown } from './markdown.ts'
+import { proposeCaptures } from './asks.ts'
 import { WorkstreamRecap } from './recap.ts'
 import { WorkstreamRepo } from './repo.ts'
 import { makeLinkStore, migrations } from './store.ts'
@@ -78,6 +80,11 @@ const exposures = exposeTools({
       operation: workstreamAsksGet.id,
       cli: { flags: { id: 'id' } },
       render: { _tag: 'Text', lines: ['{state} {text} ({path}:{line}) owner:{owner} claimed:{claimed} canonical:{canonical}'] },
+    },
+    {
+      _tag: 'Tool',
+      operation: workstreamAsksCapture.id,
+      render: { _tag: 'Text', lines: [{ each: 'proposed', lines: ['{state} {text} ({seen})[[ dupe {dupe}]]'], empty: 'no new ask.' }] },
     },
   ],
 })
@@ -256,6 +263,18 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
                 threads,
               }
             }).pipe(Effect.provideContext(services), Effect.withSpan('workstream asks get')),
+        }),
+        contribute(workstreamAsksCapture).impl({
+          name: 'jj',
+          strength: 'default',
+          run: input =>
+            Effect.gen(function* () {
+              const root = yield* rootOf(input.root)
+              const files = workFiles(yield* WorkstreamRepo.workingFiles({ root, roots }))
+              const existing = files.flatMap(file => file.asks)
+              const proposed = proposeCaptures({ messages: input.messages, annotations: input.annotations ?? [], existing, cursor: input.cursor })
+              return { applied: false, proposed: [...proposed] }
+            }).pipe(Effect.provideContext(services), Effect.withSpan('workstream asks capture')),
         }),
         whenLoaded(exposures),
         contributeUi({ plugin: 'workstream', entries: [workCard] }),

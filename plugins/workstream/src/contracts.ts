@@ -197,6 +197,32 @@ const AskView = Schema.Struct({
 
 const AskMessages = Schema.Array(Schema.Struct({ seq: Schema.Int, text: Schema.String })).check(Schema.isMaxLength(10_000))
 
+const CaptureMessage = Schema.Struct({ seq: Schema.Int, text: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(5_000)) })
+const CaptureAnnotation = Schema.Struct({ seq: Schema.Int, text: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(5_000)), message: Schema.Int })
+const CaptureProposal = Schema.Struct({
+  id: WorkId,
+  text: Schema.String,
+  state: Schema.Literal('open'),
+  seen: Schema.String,
+  dupe: Schema.NullOr(WorkId),
+})
+const CaptureView = Schema.Struct({ applied: Schema.Boolean, proposed: Schema.Array(CaptureProposal) })
+
+export const workstreamAsksCapture = defineOperation({
+  id: 'workstream.asks.capture',
+  kind: 'mutation',
+  description:
+    "Propose asks from the owner's messages and annotations: one per bullet or sentence, state open, `seen:` set, annotations first, and a proposal that paraphrases a live ask keeping that ask's id in `dupe:` so it is not counted twice. Writes nothing; the agent reply names the ids and annotating that reply is the person's confirmation. Runs only when the user asked, or when a turn read new owner messages.",
+  input: Schema.Struct({
+    root: Root,
+    messages: Schema.Array(CaptureMessage).check(Schema.isMaxLength(2_000)),
+    annotations: Schema.optionalKey(Schema.Array(CaptureAnnotation).check(Schema.isMaxLength(2_000))),
+    cursor: Schema.optionalKey(Schema.Int.annotate({ description: 'Only messages and annotations after this sequence are proposed.' })),
+  }),
+  output: CaptureView,
+  error: WorkstreamFailure,
+})
+
 export const workstreamAsksGet = defineOperation({
   id: 'workstream.asks.get',
   kind: 'query',
@@ -219,4 +245,5 @@ export const operations = [
   workstreamUnlink,
   workstreamThread,
   workstreamAsksGet,
+  workstreamAsksCapture,
 ] as const
