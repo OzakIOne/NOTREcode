@@ -144,4 +144,22 @@ const ancestors = Effect.fn('workstream ancestors read')(function* (input: { rea
   return new Set(revisions.filter(rev => commits.some(commit => commit.startsWith(rev))))
 })
 
-export const WorkstreamRepo = { filesAt, workingFiles, history, pending, commitOf, ancestors }
+/** The commit time of each revision, in ms: what makes an ask's `built` or `landed` age measurable. */
+const commitTimes = Effect.fn('workstream commit times read')(function* (input: { readonly root: string; readonly revisions: ReadonlyArray<string> }) {
+  const revisions = [...new Set(input.revisions)]
+  if (revisions.length === 0) return []
+  const output = yield* jj({
+    root: input.root,
+    args: ['log', '--no-graph', '-r', `(${revisions.join(' | ')})`, '-T', `commit_id ++ "\\x1f" ++ committer.timestamp().format("%s") ++ "\\x1e"`],
+  })
+  return output
+    .split(recordSeparator)
+    .filter(record => record.trim().length > 0)
+    .flatMap(record => {
+      const [commit = '', seconds = ''] = record.split(fieldSeparator)
+      const full = revisions.find(rev => commit.startsWith(rev))
+      return full === undefined ? [] : [{ id: full, at: Number(seconds) * 1000 }]
+    })
+})
+
+export const WorkstreamRepo = { filesAt, workingFiles, history, pending, commitOf, ancestors, commitTimes }

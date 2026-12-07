@@ -10,6 +10,7 @@ import {
   operations,
   workstreamAsksCapture,
   workstreamAsksGet,
+  workstreamAsksStale,
   type ThreadWork,
   workstreamChangelog,
   workstreamCheck,
@@ -22,6 +23,7 @@ import {
 } from './contracts.ts'
 import { type WorkFile, WorkstreamMarkdown } from './markdown.ts'
 import { proposeCaptures } from './asks.ts'
+import { WorkstreamStale } from './stale.ts'
 import { WorkstreamRecap } from './recap.ts'
 import { WorkstreamRepo } from './repo.ts'
 import { makeLinkStore, migrations } from './store.ts'
@@ -85,6 +87,14 @@ const exposures = exposeTools({
       _tag: 'Tool',
       operation: workstreamAsksCapture.id,
       render: { _tag: 'Text', lines: [{ each: 'proposed', lines: ['{state} {text} ({seen})[[ dupe {dupe}]]'], empty: 'no new ask.' }] },
+    },
+    {
+      _tag: 'Tool',
+      operation: workstreamAsksStale.id,
+      render: {
+        _tag: 'Text',
+        lines: [{ each: 'agentLines', lines: ['{kind} {text} ({ageMs}ms)'], empty: 'no ask to chase.' }],
+      },
     },
   ],
 })
@@ -317,6 +327,39 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
                 skipped: result.skipped + (result.proposed.length - fresh.length),
               }
             }).pipe(Effect.provideContext(services), Effect.withSpan('workstream asks capture')),
+        }),
+        contribute(workstreamAsksStale).impl({
+          name: 'jj',
+          strength: 'default',
+          run: input =>
+            Effect.gen(function* () {
+              const root = yield* rootOf(input.root)
+              const files = workFiles(yield* WorkstreamRepo.workingFiles({ root, roots }))
+              const asks = files.flatMap(file => file.asks)
+              const revs = yield* WorkstreamRepo.commitTimes({ root, revisions: asks.flatMap(ask => ask.revs) })
+              const now = input.now ?? (yield* Clock.currentTimeMillis)
+              const view = WorkstreamStale.compute({
+                asks,
+                messages: input.messages ?? [],
+                revs,
+                now,
+                since: input.since,
+                answeredHours: input.answeredHours ?? 12,
+                builtHours: input.builtHours ?? 24,
+                landedHours: input.landedHours ?? 48,
+                expireDays: input.expireDays ?? 14,
+                nudgeDays: input.nudgeDays ?? 7,
+                maxAgentLines: input.maxAgentLines ?? 5,
+                maxNudges: input.maxNudges ?? 3,
+              })
+              return {
+                flags: [...view.flags],
+                agentLines: [...view.agentLines],
+                nudges: [...view.nudges],
+                expired: [...view.expired],
+                medianCloseMs: view.medianCloseMs,
+              }
+            }).pipe(Effect.provideContext(services), Effect.withSpan('workstream asks stale')),
         }),
         whenLoaded(exposures),
         contributeUi({ plugin: 'workstream', entries: [workCard] }),

@@ -196,6 +196,64 @@ const AskView = Schema.Struct({
 })
 
 const AskMessages = Schema.Array(Schema.Struct({ seq: Schema.Int, text: Schema.String })).check(Schema.isMaxLength(10_000))
+const StaleMessages = Schema.Array(Schema.Struct({ seq: Schema.Int, at: Schema.Int })).check(Schema.isMaxLength(10_000))
+
+const StaleFlag = Schema.Struct({
+  id: WorkId,
+  text: Schema.String,
+  state: AskState,
+  kind: Schema.Literals(['answered-not-built', 'built-not-landed', 'landed-not-closed']),
+  since: Schema.Int,
+  ageMs: Schema.Int,
+  owner: Schema.NullOr(AskOwner),
+})
+const StaleView = Schema.Struct({
+  flags: Schema.Array(StaleFlag),
+  agentLines: Schema.Array(StaleFlag),
+  nudges: Schema.Array(StaleFlag),
+  expired: Schema.Array(Schema.Struct({ id: WorkId, text: Schema.String, state: Schema.Literal('declined'), since: Schema.Int, reason: Schema.String })),
+  medianCloseMs: Schema.NullOr(Schema.Number),
+})
+
+const StaleThresholds = {
+  answeredHours: Schema.optionalKey(
+    Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).annotate({ description: 'Answered or decided and not built after this many hours; default 12.' }),
+  ),
+  builtHours: Schema.optionalKey(
+    Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).annotate({ description: 'Built and not landed after this many hours; default 24.' }),
+  ),
+  landedHours: Schema.optionalKey(
+    Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)).annotate({ description: 'Landed and not closed after this many hours; default 48.' }),
+  ),
+  expireDays: Schema.optionalKey(
+    Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)).annotate({ description: 'No movement at all for this many days proposes a declined ask; default 14.' }),
+  ),
+  nudgeDays: Schema.optionalKey(
+    Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)).annotate({ description: 'Days between two nudges after the first; default 7.' }),
+  ),
+  maxAgentLines: Schema.optionalKey(
+    Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)).annotate({ description: 'The most lines an agent context gets; default 5.' }),
+  ),
+  maxNudges: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)).annotate({ description: 'The most nudges a day; default 3.' })),
+}
+
+export const workstreamAsksStale = defineOperation({
+  id: 'workstream.asks.stale',
+  kind: 'query',
+  description:
+    'The asks going stale, from the times their evidence names: answered or decided and not built for 12 h, built and not landed for 24 h, landed and not closed for 48 h (one nudge, then weekly, at most 3 a day), and 14 days without movement proposed as declined with the reason in words. `agentLines` holds at most 5 flags changed since the caller last looked, oldest first; `medianCloseMs` is the owner ask metric. A `dupe:` row never counts: its canonical ask does. Read-only.',
+  input: Schema.Struct({
+    root: Root,
+    messages: Schema.optionalKey(StaleMessages.annotate({ description: 'The thread messages with their times (`at` in ms), so `answer:` has an age.' })),
+    since: Schema.optionalKey(
+      Schema.Int.annotate({ description: "The calling agent's last turn in ms: only asks whose evidence moved after it enter agentLines." }),
+    ),
+    now: Schema.optionalKey(Schema.Int.annotate({ description: 'The clock to read; default the current time.' })),
+    ...StaleThresholds,
+  }),
+  output: StaleView,
+  error: WorkstreamFailure,
+})
 
 const CaptureMessage = Schema.Struct({ seq: Schema.Int, text: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(5_000)) })
 const CaptureAnnotation = Schema.Struct({ seq: Schema.Int, text: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(5_000)), message: Schema.Int })
@@ -255,4 +313,5 @@ export const operations = [
   workstreamThread,
   workstreamAsksGet,
   workstreamAsksCapture,
+  workstreamAsksStale,
 ] as const
