@@ -6,7 +6,15 @@ import { WorkstreamTrailers } from './trailers.ts'
  * so `node --run plans:check`, the `workstream.check` operation and the lander report the same issues in the same order.
  */
 
-type CheckRule = 'malformed' | 'duplicate-id' | 'dangling-workstream' | 'dangling-phase' | 'phase-in-another-workstream' | 'unknown-id' | 'missing-changelog'
+type CheckRule =
+  | 'malformed'
+  | 'duplicate-id'
+  | 'dangling-workstream'
+  | 'dangling-phase'
+  | 'phase-in-another-workstream'
+  | 'unknown-id'
+  | 'missing-changelog'
+  | 'landed-not-on-trunk'
 
 interface CheckIssue {
   readonly rule: CheckRule
@@ -28,6 +36,8 @@ const compare = (left: CheckIssue, right: CheckIssue) => {
 const run = (input: {
   readonly files: ReadonlyArray<{ readonly path: string; readonly text: string }>
   readonly revisions?: ReadonlyArray<{ readonly commit: string; readonly description: string }>
+  /** The revs jj proved ancestors of trunk; absent when the caller cannot read the change graph (a git checkout). */
+  readonly proven?: ReadonlySet<string>
 }): ReadonlyArray<CheckIssue> => {
   const issues: Array<CheckIssue> = []
   const files: Array<WorkFile> = []
@@ -44,6 +54,7 @@ const run = (input: {
     byId.set(file.id, file)
     note(file.id, { path: file.path, line: 1 })
     for (const item of file.items) if (item.id !== null) note(item.id, { path: file.path, line: item.line })
+    for (const ask of file.asks) note(ask.id, { path: file.path, line: ask.line })
   }
   for (const [id, places] of seen)
     if (places.length > 1)
@@ -77,6 +88,29 @@ const run = (input: {
         })
     }
   }
+  if (input.proven !== undefined)
+    for (const file of files)
+      for (const ask of file.asks) {
+        if (ask.state !== 'landed') continue
+        if (ask.revs.length === 0) {
+          issues.push({
+            rule: 'landed-not-on-trunk',
+            severity: 'error',
+            path: file.path,
+            line: ask.line,
+            message: `landed ask ^${ask.id} names no rev:; a landed ask proves the commit that landed it`,
+          })
+          continue
+        }
+        for (const rev of ask.revs.filter(each => !input.proven?.has(each)))
+          issues.push({
+            rule: 'landed-not-on-trunk',
+            severity: 'error',
+            path: file.path,
+            line: ask.line,
+            message: `landed ask ^${ask.id} names ${rev}, which is not an ancestor of trunk`,
+          })
+      }
   for (const revision of input.revisions ?? []) {
     const links = WorkstreamTrailers.parse(revision.description)
     // An empty description is the working copy or a revision still being written, not a landing.
@@ -101,4 +135,15 @@ const run = (input: {
   return issues.sort(compare)
 }
 
-export const WorkstreamCheck = { run }
+/** The commits a check must prove on trunk: the `rev:` of every landed ask, sorted and deduplicated. */
+const landedRevs = (files: ReadonlyArray<{ readonly path: string; readonly text: string }>): ReadonlyArray<string> =>
+  [
+    ...new Set(
+      files.flatMap(source => {
+        const read = WorkstreamMarkdown.read(source)
+        return read._tag === 'Work' ? read.file.asks.filter(ask => ask.state === 'landed').flatMap(ask => ask.revs) : []
+      }),
+    ),
+  ].sort()
+
+export const WorkstreamCheck = { run, landedRevs }

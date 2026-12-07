@@ -27,7 +27,8 @@ const program = Effect.gen(function* () {
   const revset = flag === -1 ? 'trunk()..@' : (args[flag + 1] ?? 'trunk()..@')
   const revisions = inJj ? yield* WorkstreamRepo.pending({ root, revset }) : []
   if (!inJj) yield* Console.log('plans: not a jj repository, pending revisions not read.')
-  const issues = WorkstreamCheck.run({ files, revisions })
+  const proven = inJj ? yield* WorkstreamRepo.ancestors({ root, revisions: WorkstreamCheck.landedRevs(files) }) : undefined
+  const issues = proven === undefined ? WorkstreamCheck.run({ files, revisions }) : WorkstreamCheck.run({ files, revisions, proven })
   const errors = issues.filter(issue => issue.severity === 'error')
   for (const issue of issues) yield* Console.error(`${issue.path}:${String(issue.line)} ${issue.severity} ${issue.rule}: ${issue.message}`)
   if (errors.length === 0)

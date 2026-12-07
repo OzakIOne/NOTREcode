@@ -184,7 +184,8 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
               const root = yield* rootOf(input.root)
               const files = yield* WorkstreamRepo.workingFiles({ root, roots })
               const revisions = yield* WorkstreamRepo.pending({ root, revset: 'trunk()..@' })
-              return { files: files.length, revisions: revisions.length, issues: WorkstreamCheck.run({ files, revisions }) }
+              const proven = yield* WorkstreamRepo.ancestors({ root, revisions: WorkstreamCheck.landedRevs(files) })
+              return { files: files.length, revisions: revisions.length, issues: WorkstreamCheck.run({ files, revisions, proven }) }
             }).pipe(Effect.provideContext(services), Effect.withSpan('workstream check')),
         }),
         contribute(workstreamLink).impl({

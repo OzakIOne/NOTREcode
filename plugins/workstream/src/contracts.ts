@@ -81,6 +81,7 @@ const CheckIssue = Schema.Struct({
     'phase-in-another-workstream',
     'unknown-id',
     'missing-changelog',
+    'landed-not-on-trunk',
   ]),
   /** A warning is reported and does not fail `plans:check`. */
   severity: Schema.Literals(['error', 'warning']),

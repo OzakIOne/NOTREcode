@@ -129,4 +129,19 @@ const pending = (input: { readonly root: string; readonly revset: string }) =>
 const commitOf = (input: { readonly root: string; readonly revision: string }) =>
   Effect.map(jj({ root: input.root, args: ['log', '--no-graph', '-r', input.revision, '-T', 'commit_id'] }), output => output.trim())
 
-export const WorkstreamRepo = { filesAt, workingFiles, history, pending, commitOf }
+/**
+ * Which of these revisions are ancestors of `trunk()`: the proof a `landed` ask claims. A rebased or reverted commit
+ * drops out, so the next check says so instead of trusting the line.
+ */
+const ancestors = Effect.fn('workstream ancestors read')(function* (input: { readonly root: string; readonly revisions: ReadonlyArray<string> }) {
+  const revisions = [...new Set(input.revisions)]
+  if (revisions.length === 0) return new Set<string>()
+  const output = yield* jj({
+    root: input.root,
+    args: ['log', '--no-graph', '-r', `::trunk() & (${revisions.join(' | ')})`, '-T', 'commit_id ++ "\\n"'],
+  })
+  const commits = output.split('\n').filter(line => line.length > 0)
+  return new Set(revisions.filter(rev => commits.some(commit => commit.startsWith(rev))))
+})
+
+export const WorkstreamRepo = { filesAt, workingFiles, history, pending, commitOf, ancestors }
