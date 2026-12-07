@@ -98,3 +98,24 @@ the boot does; `isolate: false` already shares it across a worker's files.
 
 Fixes 3 and 4 (one runtime boot per file with fresh state per test; a template scratch home copied per test) are designed
 in `.tmp/boot-reuse.md` and stop at the 0.4 s gate.
+
+## The two costs left after the gate (2026-12-07)
+
+**The first call in a fresh worker** pays Vitest's transform of the plugin module graph. Measured on cachyos (load 10),
+same tree, cold then warm in one session:
+
+| Measure | cold (`node_modules/.vitest-cache` absent) | warm | saved |
+| --- | ---: | ---: | ---: |
+| first call in a fresh worker (bench `fresh-call`, first sample) | 5 969 ms | 2 517 ms | 3 452 ms |
+| a six-file Vitest invocation | 8 899 ms | 4 579 ms | 4 320 ms |
+
+The transform cache is already on (`--fsModuleCache` defaults to true, 57 MB here): what is missing is a cache that
+survives a fresh `node_modules`, which every landing worktree and every remote shard copy has. `--fsModuleCachePath` at
+one persistent directory per host (content-hash keyed, so self-invalidating) recovers the 4.3 s. In wall time: one fresh
+invocation per host, hosts in parallel, so 4-9 s off a 150-300 s gate (1.5-6%); the remaining 2.5 s is module
+evaluation, which no cache removes.
+
+**A narrower boot set per test file**: on a migrated home on cachyos, `status --json` costs 151 ms with every built-in,
+80 ms with the five-entry set `apps/cli/test/remote-plugins.test.ts` already pins, and 25 ms with none. A realistic
+per-file set therefore saves about 71 ms a call (89 reference seconds over the 1 257 convertible calls, 1.9% of the
+4 745); the empty-set ceiling is 126 ms a call (3.4%). Under the 5% rule either way: reported, not built.

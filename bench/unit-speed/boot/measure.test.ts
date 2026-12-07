@@ -62,6 +62,26 @@ describe('what one in-process CLI call pays', () => {
         }).pipe(Effect.scoped)
         report('migrated-call', migrated)
 
+        // narrow: a realistic per-file boot set (the one apps/cli/test/remote-plugins.test.ts already pins), so the
+        // full-vs-narrow difference is the saving a per-file boot set could buy.
+        const narrow = yield* Effect.gen(function* () {
+          const dirs = yield* scratch
+          const samples: Array<number> = []
+          for (let index = 0; index < iterations; index++) {
+            const start = performance.now()
+            const result = yield* runCliIn({
+              home: dirs.home,
+              project: dirs.project,
+              args: ['status', '--json'],
+              builtins: ['threads', 'runs', 'mcp', 'tracing', 'plugin-manager'],
+            })
+            if (!result.success) failed += 1
+            samples.push(performance.now() - start)
+          }
+          return samples
+        }).pipe(Effect.scoped)
+        report('narrow-call', narrow)
+
         const bare = yield* Effect.gen(function* () {
           const dirs = yield* scratch
           const samples: Array<number> = []
