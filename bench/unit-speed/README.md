@@ -80,14 +80,14 @@ per file with fresh state per test; a template scratch home copied per test. Num
 `boot/measure.test.ts` (own config, one worker, never part of a gate) times one `runCliIn` per phase on cachyos and on
 this Mac, medians of 7. `pnpm exec vitest run --config bench/unit-speed/boot/vitest.config.ts`:
 
-| Phase (cachyos / this Mac) | cachyos | this Mac |
-| --- | ---: | ---: |
-| `--version`, no runtime boot | 11 ms | 6 ms |
-| one call on a fresh scratch home (boot, migrations, seed, command) | 383 ms | 203 ms |
-| the same call on a home a previous call migrated | 231 ms | 90 ms |
-| the same call with no built-in entries (no plugin load) | 58 ms | 16 ms |
-| the binary's own entry (`runMain`) | 309 ms | 172 ms |
-| copy of a migrated home (fix 4's per-test cost) | 3 ms | 10 ms |
+| Phase (cachyos / this Mac)                                         | cachyos | this Mac |
+| ------------------------------------------------------------------ | ------: | -------: |
+| `--version`, no runtime boot                                       |   11 ms |     6 ms |
+| one call on a fresh scratch home (boot, migrations, seed, command) |  383 ms |   203 ms |
+| the same call on a home a previous call migrated                   |  231 ms |    90 ms |
+| the same call with no built-in entries (no plugin load)            |   58 ms |    16 ms |
+| the binary's own entry (`runMain`)                                 |  309 ms |   172 ms |
+| copy of a migrated home (fix 4's per-test cost)                    |    3 ms |    10 ms |
 
 Read as: plugin load is 173 ms on cachyos (231 - 58), migrations plus seed 152 ms (383 - 231), and the boot itself
 0.33-0.37 s - below the 0.4 s line the lead set, so fixes 3 and 4 stop and the lead decides. The saving each would buy:
@@ -104,16 +104,26 @@ in `.tmp/boot-reuse.md` and stop at the 0.4 s gate.
 **The first call in a fresh worker** pays Vitest's transform of the plugin module graph. Measured on cachyos (load 10),
 same tree, cold then warm in one session:
 
-| Measure | cold (`node_modules/.vitest-cache` absent) | warm | saved |
-| --- | ---: | ---: | ---: |
-| first call in a fresh worker (bench `fresh-call`, first sample) | 5 969 ms | 2 517 ms | 3 452 ms |
-| a six-file Vitest invocation | 8 899 ms | 4 579 ms | 4 320 ms |
+| Measure                                                         | cold (`node_modules/.vitest-cache` absent) |     warm |    saved |
+| --------------------------------------------------------------- | -----------------------------------------: | -------: | -------: |
+| first call in a fresh worker (bench `fresh-call`, first sample) |                                   5 969 ms | 2 517 ms | 3 452 ms |
+| a six-file Vitest invocation                                    |                                   8 899 ms | 4 579 ms | 4 320 ms |
 
-The transform cache is already on (`--fsModuleCache` defaults to true, 57 MB here): what is missing is a cache that
-survives a fresh `node_modules`, which every landing worktree and every remote shard copy has. `--fsModuleCachePath` at
-one persistent directory per host (content-hash keyed, so self-invalidating) recovers the 4.3 s. In wall time: one fresh
-invocation per host, hosts in parallel, so 4-9 s off a 150-300 s gate (1.5-6%); the remaining 2.5 s is module
-evaluation, which no cache removes.
+The transform cache is already on (`--fsModuleCache` defaults to true, 57 MB here). A persistent `--fsModuleCachePath`
+per host looks like the cache that survives a fresh `node_modules`, but it only hits within one checkout path: measured
+and rejected below. The 4-9 s it promised off a 150-300 s gate is therefore not available, and the remaining 2.5 s is
+module evaluation, which no cache removes.
+
+**A persistent transform-cache dir does not warm a fresh checkout (measured, rejected)**: on cachyos at load 13-17, six
+unit files, a fresh copy of this tree plus `pnpm install` per run, first invocation was 16 214 ms with an empty dir,
+9 612 ms on the same path with the warm dir, 30 376 ms on a second checkout path with that same warm dir (a test failed
+on that run at load, and it wrote a second copy of the cache, 29 -> 58 MB, for no warm start), and 24 666 ms with an empty
+dir in that second copy. The saving exists only within one checkout path: Vitest 5 keys every cache entry by the module's
+absolute path and the config root, so a new path can never hit. No current flow starts cold at a stable path either: `pnpm install --frozen-lockfile` keeps
+`node_modules/.vitest-cache` (29 MB before and after an install on a shard copy), the lander worktree path is fixed
+(`~/fleet/wt/_lander`), and its `git clean -e node_modules` keeps node_modules. A one-host full-gate A/B also hit the
+1500 s shard timeout at load ~20, so it had nothing to add. Do not retry it unless a flow starts deleting `node_modules`
+at a path that stays fixed.
 
 **A narrower boot set per test file**: on a migrated home on cachyos, `status --json` costs 151 ms with every built-in,
 80 ms with the five-entry set `apps/cli/test/remote-plugins.test.ts` already pins, and 25 ms with none. A realistic
