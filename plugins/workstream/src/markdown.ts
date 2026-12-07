@@ -27,6 +27,49 @@ const FrontMatter = Schema.Union([
   Schema.Struct({ work: Schema.Literal('plan'), id: WorkId, workstream: WorkId, phases: Schema.optionalKey(Phases), audience: Schema.optionalKey(Audience) }),
 ])
 
+/** The seven ask states (WH30): a machine writes up to `landed`; only a person writes the last two. */
+const AskState = Schema.Literals(['open', 'answered', 'decided', 'built', 'landed', 'closed-by-owner', 'declined'])
+type AskState = typeof AskState.Type
+
+/** Who acts next: `stakeholder` means the clock is the person's, not the fleet's. */
+const AskOwner = Schema.Literals(['agent', 'person', 'stakeholder'])
+type AskOwner = typeof AskOwner.Type
+
+/** A short commit id; `rev:` takes one or more, comma-separated and space-free. */
+const RevId = Schema.String.check(Schema.isPattern(/^[0-9a-f]{7,40}$/u, { message: 'a revision is a short commit id' }))
+const Seen = Schema.String.check(Schema.isPattern(/^#\d+$/u, { message: 'seen: is `#<message or annotation sequence>`' }))
+const Answer = Schema.String.check(Schema.isPattern(/^(#\d+|a:[0-9a-z]+)$/u, { message: 'answer: is `#<message>` or `a:<annotation>`' }))
+
+/**
+ * One ask (WH30), beside the checklist item: the same line, carrying `state:` plus `seen:`, `answer:`, `rev:`,
+ * `owner:`, `dupe:` and `reason:`. `claimed` is derived, not written: the state's evidence is missing, exactly like a
+ * ticked box with no `Work-Done`.
+ */
+const AskLine = Schema.Struct({
+  id: WorkId,
+  text: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(500)),
+  checked: Schema.Boolean,
+  state: AskState,
+  seen: Schema.NullOr(Seen),
+  answer: Schema.NullOr(Answer),
+  revs: Schema.Array(RevId),
+  owner: Schema.NullOr(AskOwner),
+  dupe: Schema.NullOr(WorkId),
+  reason: Schema.NullOr(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(300))),
+  /** 1-based line in the file. */
+  line: Schema.Int,
+  claimed: Schema.Boolean,
+})
+type AskLine = typeof AskLine.Type
+
+/** A state whose evidence is missing reads claimed, never as done (WH8's rule applied to asks). */
+const claimedOf = (ask: { readonly state: AskState; readonly answer: string | null; readonly revs: ReadonlyArray<string>; readonly reason: string | null }) => {
+  if (ask.state === 'answered' || ask.state === 'decided' || ask.state === 'closed-by-owner') return ask.answer === null
+  if (ask.state === 'built' || ask.state === 'landed') return ask.revs.length === 0
+  if (ask.state === 'declined') return ask.reason === null
+  return false
+}
+
 /** One checklist line once its marks are split off: the text, the box, at most one ` ^id` and one ` #user`/` #internal`. */
 const ChecklistLine = Schema.Struct({
   text: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(500)),
@@ -58,6 +101,8 @@ export const WorkFile = Schema.Struct({
   audience: Schema.NullOr(Audience),
   title: Schema.String,
   items: Schema.Array(WorkItem),
+  /** The ask lines of the file; an ask is never counted as a checklist item. */
+  asks: Schema.Array(AskLine),
 })
 export type WorkFile = typeof WorkFile.Type
 
@@ -74,6 +119,7 @@ type MarkdownRead =
 const decodeOptions = { onExcessProperty: 'error', errors: 'all' } as const
 const decodeFrontMatter = Schema.decodeUnknownResult(FrontMatter)
 const decodeLine = Schema.decodeUnknownResult(ChecklistLine)
+const decodeAsk = Schema.decodeUnknownResult(AskLine)
 
 /** `phases: [a, b]`, `phases: a, b` or `phases: a`. */
 const listOf = (value: string): ReadonlyArray<string> =>
@@ -100,28 +146,123 @@ const frontMatterOf = (
 
 const checklistMark = /^\s*[-*+]\s+\[([ xX])\]\s+(.*)$/u
 
-/** The line's trailing ` ^…` and ` #user` / ` #internal` marks, in any order; the rest is the item's text. */
-const lineOf = (raw: string, line: number): Result.Result<WorkItem, MarkdownIssue> | undefined => {
+/** A token that is a known mark: `^id`, `#user`/`#internal`, or `key:value`. Only trailing ones are split off. */
+const idMark = /^\^([0-9a-hjkmnp-tv-z]{8})$/u
+const audienceMark = /^#(user|internal)$/u
+const markToken = /^(state|seen|answer|rev|owner|dupe|reason):(.*)$/u
+
+/** The line's trailing marks, from the end, in any order; `reason:"…"` keeps its spaces as one token. */
+const splitTrailing = (
+  raw: string,
+  checked: boolean,
+): Result.Result<{ readonly text: string; readonly popped: ReadonlyArray<string> }, MarkdownIssue> | undefined => {
+  const words = (raw.match(/(?:reason:"[^"]*"|\S+)/gu) ?? []).filter(word => word.length > 0)
+  const kept = [...words]
+  const popped: Array<string> = []
+  while (kept.length > 1) {
+    const token = kept.at(-1) ?? ''
+    if (token.startsWith('^') || audienceMark.test(token) || markToken.test(token)) {
+      popped.unshift(token)
+      kept.pop()
+      continue
+    }
+    break
+  }
+  void checked
+  return Result.succeed({ text: kept.join(' '), popped })
+}
+
+const failure = (line: number, message: string) => Result.fail({ line, message })
+
+/** An ask line: the same checklist row carrying `state:`, decoded field by field so a bad value names its mark. */
+const askOf = (input: {
+  readonly line: number
+  readonly text: string
+  readonly checked: boolean
+  readonly popped: ReadonlyArray<string>
+}): Result.Result<AskLine, MarkdownIssue> => {
+  const marks = new Map<string, Array<string>>()
+  const ids: Array<string> = []
+  for (const token of input.popped) {
+    const match = markToken.exec(token)
+    if (match === null) continue
+    const key = match[1] ?? ''
+    marks.set(key, [...(marks.get(key) ?? []), match[2] ?? ''])
+  }
+  for (const token of input.popped) {
+    const id = idMark.exec(token)
+    if (id !== null) ids.push(id[1] ?? '')
+  }
+  if (ids.length !== 1) return failure(input.line, `an ask carries exactly one ^id, found ${String(ids.length)}`)
+  for (const [key, values] of marks) if (values.length > 1) return failure(input.line, `an ask carries one ${key}: mark, found ${String(values.length)}`)
+  const state = marks.get('state')?.[0]
+  if (state === undefined) return failure(input.line, 'an ask carries a state:')
+  const reason = marks.get('reason')?.[0]
+  if (reason !== undefined && !(reason.startsWith('"') && reason.endsWith('"') && reason.length >= 2))
+    return failure(input.line, 'reason: is a quoted line, like reason:"folds into the Review redesign"')
+  const dupe = marks.get('dupe')?.[0]
+  const decoded = decodeAsk(
+    {
+      id: ids[0],
+      text: input.text,
+      checked: input.checked,
+      state,
+      seen: marks.get('seen')?.[0] ?? null,
+      answer: marks.get('answer')?.[0] ?? null,
+      revs: (marks.get('rev')?.[0] ?? '').split(',').filter(each => each.length > 0),
+      owner: marks.get('owner')?.[0] ?? null,
+      dupe: dupe === undefined || dupe.length === 0 ? null : dupe.replace(/^\^/u, '') === '' ? null : dupe.replace(/^\^/u, ''),
+      reason: reason === undefined ? null : reason.slice(1, -1),
+      line: input.line,
+      claimed: false,
+    },
+    decodeOptions,
+  )
+  if (Result.isFailure(decoded)) return Result.fail({ line: input.line, message: decoded.failure.message })
+  const ask = decoded.success
+  return Result.succeed({ ...ask, claimed: claimedOf(ask) })
+}
+
+/** An item line once its marks are split off, or an ask line when one of them is `state:`. */
+const lineOf = (
+  raw: string,
+  line: number,
+): Result.Result<{ readonly _tag: 'Item'; readonly item: WorkItem } | { readonly _tag: 'Ask'; readonly ask: AskLine }, MarkdownIssue> | undefined => {
   const match = checklistMark.exec(raw)
   if (match === null) return undefined
-  const words = (match[2] ?? '').trim().split(/\s+/u)
-  const ids: Array<string> = []
-  const audiences: Array<string> = []
-  while (words.length > 1) {
-    const last = words.at(-1) ?? ''
-    if (last.startsWith('^')) ids.unshift(last.slice(1))
-    else if (last === '#user' || last === '#internal') audiences.unshift(last.slice(1))
-    else break
-    words.pop()
+  const body = match[2] ?? ''
+  if (body.trim().length === 0 || body.split(/\s+/u).length === 1) {
+    const single = decodeLine({ text: body.trim(), checked: match[1] !== ' ', ids: [], audiences: [] }, decodeOptions)
+    if (Result.isFailure(single)) return Result.fail({ line, message: single.failure.message })
+    return Result.succeed({ _tag: 'Item', item: { id: null, text: single.success.text, checked: single.success.checked, audience: null, line } })
   }
-  const decoded = decodeLine({ text: words.join(' '), checked: match[1] !== ' ', ids, audiences }, decodeOptions)
+  const split = splitTrailing(body, match[1] !== ' ')
+  if (split === undefined) return undefined
+  if (Result.isFailure(split)) return Result.fail(split.failure)
+  const { text, popped } = split.success
+  const state = popped.some(token => markToken.exec(token)?.[1] === 'state')
+  if (state) {
+    const ask = askOf({ line, text, checked: match[1] !== ' ', popped })
+    return Result.isFailure(ask) ? Result.fail(ask.failure) : Result.succeed({ _tag: 'Ask' as const, ask: ask.success })
+  }
+  const words = [...text.split(/\s+/u).filter(word => word.length > 0), ...popped.filter(token => token.startsWith('^') || audienceMark.test(token))]
+  const ids = words.flatMap(word => (word.startsWith('^') ? [word.slice(1)] : []))
+  const audiences = words.flatMap(word => {
+    const audience = audienceMark.exec(word)
+    return audience === null ? [] : [audience[1] ?? '']
+  })
+  const itemText = words.filter(word => !word.startsWith('^') && !audienceMark.test(word)).join(' ')
+  const decoded = decodeLine({ text: itemText, checked: match[1] !== ' ', ids, audiences }, decodeOptions)
   if (Result.isFailure(decoded)) return Result.fail({ line, message: decoded.failure.message })
   return Result.succeed({
-    id: decoded.success.ids[0] ?? null,
-    text: decoded.success.text,
-    checked: decoded.success.checked,
-    audience: decoded.success.audiences[0] ?? null,
-    line,
+    _tag: 'Item',
+    item: {
+      id: decoded.success.ids[0] ?? null,
+      text: decoded.success.text,
+      checked: decoded.success.checked,
+      audience: decoded.success.audiences[0] ?? null,
+      line,
+    },
   })
 }
 
@@ -135,11 +276,13 @@ const read = (input: { readonly path: string; readonly text: string }): Markdown
   const body = lines.slice(front.bodyStart)
   const issues: Array<MarkdownIssue> = []
   const items: Array<WorkItem> = []
+  const asks: Array<AskLine> = []
   body.forEach((raw, index) => {
-    const item = lineOf(raw, front.bodyStart + index + 1)
-    if (item === undefined) return
-    if (Result.isFailure(item)) issues.push(item.failure)
-    else items.push(item.success)
+    const read = lineOf(raw, front.bodyStart + index + 1)
+    if (read === undefined) return
+    if (Result.isFailure(read)) issues.push(read.failure)
+    else if (read.success._tag === 'Item') items.push(read.success.item)
+    else asks.push(read.success.ask)
   })
   if (issues.length > 0) return { _tag: 'Malformed', path: input.path, issues }
   const heading = body.find(line => /^#\s+/u.test(line))
@@ -154,6 +297,7 @@ const read = (input: { readonly path: string; readonly text: string }): Markdown
       audience: meta.audience ?? null,
       title: heading === undefined ? input.path : heading.replace(/^#\s+/u, '').trim(),
       items,
+      asks,
     },
   }
 }
@@ -164,4 +308,16 @@ const parse = (input: { readonly path: string; readonly text: string }): WorkFil
   return result._tag === 'Work' ? result.file : undefined
 }
 
-export const WorkstreamMarkdown = { read, parse }
+/** The ask's one markdown line, in the grammar's order; capture, close and merge write through it. */
+const renderAsk = (ask: Pick<AskLine, 'id' | 'text' | 'checked' | 'state' | 'seen' | 'answer' | 'revs' | 'owner' | 'dupe' | 'reason'>): string => {
+  const marks = [`^${ask.id}`, `state:${ask.state}`]
+  if (ask.seen !== null) marks.push(`seen:${ask.seen}`)
+  if (ask.answer !== null) marks.push(`answer:${ask.answer}`)
+  if (ask.revs.length > 0) marks.push(`rev:${ask.revs.join(',')}`)
+  if (ask.owner !== null) marks.push(`owner:${ask.owner}`)
+  if (ask.dupe !== null) marks.push(`dupe:^${ask.dupe}`)
+  if (ask.reason !== null) marks.push(`reason:"${ask.reason}"`)
+  return `- [${ask.checked ? 'x' : ' '}] ${ask.text} ${marks.join(' ')}`
+}
+
+export const WorkstreamMarkdown = { read, parse, renderAsk }
