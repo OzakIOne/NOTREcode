@@ -1,6 +1,6 @@
 import { defineOperation } from '@maocode/kernel'
 import { Schema } from 'effect'
-import { Audience, WorkId, WorkKind } from './markdown.ts'
+import { Audience, AskOwner, AskState, WorkId, WorkKind } from './markdown.ts'
 
 /**
  * The workstream operations (plans/work/work-hierarchy.md §4): the recap and the changelog computed from what landed,
@@ -94,7 +94,7 @@ const CheckView = Schema.Struct({ files: Schema.Int, revisions: Schema.Int, issu
 
 export const ThreadNode = Schema.Struct({
   id: WorkId,
-  kind: Schema.Literals([...WorkKind.literals, 'item']),
+  kind: Schema.Literals([...WorkKind.literals, 'item', 'ask']),
   title: Schema.String,
   path: Schema.String,
   linkedAt: Schema.Int,
@@ -173,4 +173,50 @@ export const workstreamThread = defineOperation({
   error: WorkstreamFailure,
 })
 
-export const operations = [workstreamRecap, workstreamChangelog, workstreamCheck, workstreamLink, workstreamUnlink, workstreamThread] as const
+/** One ask read back (WH30): its line's fields, the reply message, each commit with whether trunk holds it, its canonical ask and its threads. */
+const AskView = Schema.Struct({
+  id: WorkId,
+  text: Schema.String,
+  state: AskState,
+  seen: Schema.NullOr(Schema.String),
+  answer: Schema.NullOr(Schema.String),
+  revs: Schema.Array(Schema.String),
+  owner: Schema.NullOr(AskOwner),
+  dupe: Schema.NullOr(WorkId),
+  reason: Schema.NullOr(Schema.String),
+  claimed: Schema.Boolean,
+  path: Schema.String,
+  line: Schema.Int,
+  /** The ask a `dupe:` row points at, when that ask exists; the digest counts canonical asks only. */
+  canonical: Schema.NullOr(WorkId),
+  /** The `answer:` message, resolved from the `messages` input; null when the caller passed none or it does not match. */
+  answerMessage: Schema.NullOr(Schema.Struct({ seq: Schema.Int, text: Schema.String })),
+  commits: Schema.Array(Schema.Struct({ id: Schema.String, onTrunk: Schema.Boolean })),
+  threads: Schema.Array(Schema.String),
+})
+
+const AskMessages = Schema.Array(Schema.Struct({ seq: Schema.Int, text: Schema.String })).check(Schema.isMaxLength(10_000))
+
+export const workstreamAsksGet = defineOperation({
+  id: 'workstream.asks.get',
+  kind: 'query',
+  description:
+    "Read one ask (`^id`) back: its owner ask in words, state, owner, `seen:` / `answer:` / `rev:` / `dupe:` / `reason:` fields, whether its state has evidence (claimed when it does not), the reply message when the caller passes the thread's messages, each commit with whether trunk holds it, the canonical ask behind a `dupe:` and the threads linked to it. Read-only.",
+  input: Schema.Struct({
+    id: WorkId.annotate({ description: 'The ask id: the `^id` at the end of its line in a work file.' }),
+    root: Root,
+    messages: Schema.optionalKey(AskMessages.annotate({ description: "The thread's messages, so `answer: #<seq>` resolves to its text." })),
+  }),
+  output: AskView,
+  error: WorkstreamFailure,
+})
+
+export const operations = [
+  workstreamRecap,
+  workstreamChangelog,
+  workstreamCheck,
+  workstreamLink,
+  workstreamUnlink,
+  workstreamThread,
+  workstreamAsksGet,
+] as const

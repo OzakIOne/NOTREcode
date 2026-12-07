@@ -8,6 +8,7 @@ import { SqlClient } from 'effect/sql'
 import { WorkstreamCheck } from './check.ts'
 import {
   operations,
+  workstreamAsksGet,
   type ThreadWork,
   workstreamChangelog,
   workstreamCheck,
@@ -71,6 +72,12 @@ const exposures = exposeTools({
       operation: workstreamThread.id,
       cli: { flags: { threadId: 'thread' } },
       render: { _tag: 'Text', lines: [{ each: 'nodes', lines: ['{kind} {title} ({path})'], empty: 'this thread works on no workstream node.' }] },
+    },
+    {
+      _tag: 'Tool',
+      operation: workstreamAsksGet.id,
+      cli: { flags: { id: 'id' } },
+      render: { _tag: 'Text', lines: ['{state} {text} ({path}:{line}) owner:{owner} claimed:{claimed} canonical:{canonical}'] },
     },
   ],
 })
@@ -143,6 +150,7 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
             nodes.set(file.id, { id: file.id, kind: file.kind, title: file.title, path: file.path, linkedAt: now })
             for (const item of file.items)
               if (item.id !== null) nodes.set(item.id, { id: item.id, kind: 'item', title: item.text, path: file.path, linkedAt: now })
+            for (const ask of file.asks) nodes.set(ask.id, { id: ask.id, kind: 'ask', title: ask.text, path: file.path, linkedAt: now })
           }
           const missing = ids.filter(id => !nodes.has(id))
           if (missing.length > 0)
@@ -210,6 +218,45 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
             }),
         }),
         contribute(workstreamThread).impl({ name: 'sqlite', strength: 'default', run: input => Effect.flatMap(threadOf(input), view) }),
+        contribute(workstreamAsksGet).impl({
+          name: 'jj',
+          strength: 'default',
+          run: input =>
+            Effect.gen(function* () {
+              const root = yield* rootOf(input.root)
+              const files = workFiles(yield* WorkstreamRepo.workingFiles({ root, roots }))
+              const asks = files.flatMap(file => file.asks.map(ask => ({ ask, path: file.path })))
+              const found = asks.find(each => each.ask.id === input.id)
+              if (found === undefined)
+                return yield* new WorkstreamFailure({
+                  message: `no ask ^${input.id} in the work files under ${roots.join(', ')}`,
+                  hint: 'Capture it first (`mao workstream asks capture --apply`), or list the asks `node --run plans:check` reads.',
+                })
+              const ask = found.ask
+              const answerSeq = ask.answer?.startsWith('#') === true ? Number(ask.answer.slice(1)) : null
+              const answerMessage = answerSeq === null ? null : (input.messages?.find(message => message.seq === answerSeq) ?? null)
+              const proven = yield* WorkstreamRepo.ancestors({ root, revisions: ask.revs })
+              const threads = yield* store.threadsOf(ask.id)
+              return {
+                id: ask.id,
+                text: ask.text,
+                state: ask.state,
+                seen: ask.seen,
+                answer: ask.answer,
+                revs: ask.revs,
+                owner: ask.owner,
+                dupe: ask.dupe,
+                reason: ask.reason,
+                claimed: ask.claimed,
+                path: found.path,
+                line: ask.line,
+                canonical: ask.dupe !== null && asks.some(each => each.ask.id === ask.dupe) ? ask.dupe : null,
+                answerMessage,
+                commits: ask.revs.map(id => ({ id, onTrunk: proven.has(id) })),
+                threads,
+              }
+            }).pipe(Effect.provideContext(services), Effect.withSpan('workstream asks get')),
+        }),
         whenLoaded(exposures),
         contributeUi({ plugin: 'workstream', entries: [workCard] }),
       ]

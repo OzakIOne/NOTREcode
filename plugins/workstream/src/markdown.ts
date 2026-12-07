@@ -28,12 +28,12 @@ const FrontMatter = Schema.Union([
 ])
 
 /** The seven ask states (WH30): a machine writes up to `landed`; only a person writes the last two. */
-const AskState = Schema.Literals(['open', 'answered', 'decided', 'built', 'landed', 'closed-by-owner', 'declined'])
-type AskState = typeof AskState.Type
+export const AskState = Schema.Literals(['open', 'answered', 'decided', 'built', 'landed', 'closed-by-owner', 'declined'])
+export type AskState = typeof AskState.Type
 
 /** Who acts next: `stakeholder` means the clock is the person's, not the fleet's. */
-const AskOwner = Schema.Literals(['agent', 'person', 'stakeholder'])
-type AskOwner = typeof AskOwner.Type
+export const AskOwner = Schema.Literals(['agent', 'person', 'stakeholder'])
+export type AskOwner = typeof AskOwner.Type
 
 /** A short commit id; `rev:` takes one or more, comma-separated and space-free. */
 const RevId = Schema.String.check(Schema.isPattern(/^[0-9a-f]{7,40}$/u, { message: 'a revision is a short commit id' }))

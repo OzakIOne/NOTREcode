@@ -30,6 +30,7 @@ export const migrations: ReadonlyArray<Migration> = [
 const Row = Schema.Struct({ id: Schema.String, kind: Schema.String, title: Schema.String, path: Schema.String, linkedAt: Schema.Number })
 const decodeNodes = Schema.decodeUnknownEffect(Schema.Array(ThreadNode))
 const decodeRows = Schema.decodeUnknownEffect(Schema.Array(Row))
+const decodeThreadRows = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ threadId: Schema.String })))
 
 const storageFailure = (cause: { readonly message: string }) =>
   new WorkstreamFailure({
@@ -59,5 +60,11 @@ export const makeLinkStore = (sql: SqlClient.SqlClient) => {
       .pipe(Effect.asVoid, Effect.mapError(storageFailure))
   const unlink = (threadId: string, ids: ReadonlyArray<string>) =>
     sql`DELETE FROM workstream_thread_links WHERE thread_id = ${threadId} AND ${sql.in('node_id', ids)}`.pipe(Effect.asVoid, Effect.mapError(storageFailure))
-  return { list, link, unlink }
+  const threadsOf = (nodeId: string) =>
+    sql`SELECT DISTINCT thread_id AS "threadId" FROM workstream_thread_links WHERE node_id = ${nodeId} ORDER BY thread_id`.pipe(
+      Effect.flatMap(decodeThreadRows),
+      Effect.map(rows => rows.map(row => row.threadId)),
+      Effect.mapError(storageFailure),
+    )
+  return { list, link, unlink, threadsOf }
 }
