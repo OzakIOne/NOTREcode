@@ -63,7 +63,12 @@ const AskLine = Schema.Struct({
 export type AskLine = typeof AskLine.Type
 
 /** A state whose evidence is missing reads claimed, never as done (WH8's rule applied to asks). */
-const claimedOf = (ask: { readonly state: AskState; readonly answer: string | null; readonly revs: ReadonlyArray<string>; readonly reason: string | null }) => {
+export const claimedOf = (ask: {
+  readonly state: AskState
+  readonly answer: string | null
+  readonly revs: ReadonlyArray<string>
+  readonly reason: string | null
+}) => {
   if (ask.state === 'closed-by-owner') return ask.answer === null && ask.reason === null
   if (ask.state === 'answered' || ask.state === 'decided') return ask.answer === null
   if (ask.state === 'built' || ask.state === 'landed') return ask.revs.length === 0

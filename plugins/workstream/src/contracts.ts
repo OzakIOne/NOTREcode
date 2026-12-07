@@ -275,17 +275,40 @@ export const workstreamAsksClose = defineOperation({
   id: 'workstream.asks.close',
   kind: 'mutation',
   description:
-    'The person\'s close or decline of one ask: moves it to `closed-by-owner` or `declined` and records their words as `reason:`, with an optional `answer:` message reference. Requires `by: owner`, refuses an agent caller, refuses an ask that is already closed or declined, and previews unless `apply: true` (the golden rule: a destructive call without its opt-in changes nothing). Runs only when the user asked.',
+    "The person's close or decline of one ask: moves it to `closed-by-owner` or `declined` and records their words as `reason:`, with an optional `answer:` message reference. Requires `by: owner`, refuses an agent caller, refuses an ask that is already closed or declined, and previews unless `apply: true` (the golden rule: a destructive call without its opt-in changes nothing). Runs only when the user asked.",
   input: Schema.Struct({
     root: Root,
     id: WorkId.annotate({ description: 'The ask id: the `^id` at the end of its line in a work file.' }),
-    state: Schema.Literals(['closed-by-owner', 'declined']).annotate({ description: 'closed-by-owner when the person is satisfied; declined when they said no.' }),
-    words: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(300)).annotate({ description: 'The person\'s own words for why it is closed or declined.' }),
-    answer: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^(#\d+|a:[0-9a-z]+)$/u)).annotate({ description: 'The message or annotation that carries the words, when there is one.' })),
+    state: Schema.Literals(['closed-by-owner', 'declined']).annotate({
+      description: 'closed-by-owner when the person is satisfied; declined when they said no.',
+    }),
+    words: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(300)).annotate({
+      description: "The person's own words for why it is closed or declined.",
+    }),
+    answer: Schema.optionalKey(
+      Schema.String.check(Schema.isPattern(/^(#\d+|a:[0-9a-z]+)$/u)).annotate({
+        description: 'The message or annotation that carries the words, when there is one.',
+      }),
+    ),
     by: Schema.Literal('owner').annotate({ description: 'Must be owner: only the person closes or declines an ask.' }),
     apply: Schema.optionalKey(Schema.Boolean.annotate({ description: 'Write the change; without it, nothing changes.' })),
   }),
   output: Schema.Struct({ applied: Schema.Boolean, ask: AskView }),
+  error: WorkstreamFailure,
+})
+
+export const workstreamAsksMerge = defineOperation({
+  id: 'workstream.asks.merge',
+  kind: 'mutation',
+  description:
+    'Merge a duplicate ask into its canonical ask: writes `dupe:^<into>` on the duplicate and moves its `answer:` and `rev:` onto the canonical ask when the canonical lacks them, so the digest counts one ask. Refuses a self-merge or a canonical that is itself a duplicate; previews unless `apply: true`. Runs only when the user asked.',
+  input: Schema.Struct({
+    root: Root,
+    id: WorkId.annotate({ description: 'The duplicate ask: the line that gets the dupe: pointer.' }),
+    into: WorkId.annotate({ description: 'The canonical ask every digest shows.' }),
+    apply: Schema.optionalKey(Schema.Boolean.annotate({ description: 'Write the change; without it, nothing changes.' })),
+  }),
+  output: Schema.Struct({ applied: Schema.Boolean, merged: AskView, canonical: AskView }),
   error: WorkstreamFailure,
 })
 
@@ -333,4 +356,5 @@ export const operations = [
   workstreamAsksCapture,
   workstreamAsksStale,
   workstreamAsksClose,
+  workstreamAsksMerge,
 ] as const

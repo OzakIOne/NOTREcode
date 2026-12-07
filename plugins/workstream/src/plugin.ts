@@ -11,6 +11,7 @@ import {
   workstreamAsksCapture,
   workstreamAsksClose,
   workstreamAsksGet,
+  workstreamAsksMerge,
   workstreamAsksStale,
   type ThreadWork,
   workstreamChangelog,
@@ -22,7 +23,7 @@ import {
   workstreamThread,
   workstreamUnlink,
 } from './contracts.ts'
-import { type AskLine, type WorkFile, WorkstreamMarkdown } from './markdown.ts'
+import { type AskLine, claimedOf, type WorkFile, WorkstreamMarkdown } from './markdown.ts'
 import { proposeCaptures } from './asks.ts'
 import { WorkstreamStale } from './stale.ts'
 import { WorkstreamRecap } from './recap.ts'
@@ -101,6 +102,11 @@ const exposures = exposeTools({
       _tag: 'Tool',
       operation: workstreamAsksClose.id,
       render: { _tag: 'Text', lines: ['{ask.state} {ask.text} — {ask.reason}'] },
+    },
+    {
+      _tag: 'Tool',
+      operation: workstreamAsksMerge.id,
+      render: { _tag: 'Text', lines: ['{merged.text} → {canonical.text}'] },
     },
   ],
 })
@@ -414,6 +420,61 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
               yield* fs.writeFileString(fullPath, lines.join('\n')).pipe(Effect.mapError(asksFileFailure))
               return { applied: true, ask: yield* viewOfAsk({ root, files: found.files, ask: next, path: found.path }) }
             }).pipe(Effect.provideContext(services), Effect.withSpan('workstream asks close')),
+        }),
+        contribute(workstreamAsksMerge).impl({
+          name: 'jj',
+          strength: 'default',
+          run: input =>
+            Effect.gen(function* () {
+              const root = yield* rootOf(input.root)
+              if (input.id === input.into)
+                return yield* new WorkstreamFailure({
+                  message: `ask ^${input.id} cannot be merged into itself`,
+                  hint: 'Pass the canonical ask as --into: the one every digest shows, not the duplicate.',
+                })
+              const found = yield* locateAsk(root, input.id)
+              const canonical = yield* locateAsk(root, input.into)
+              if (canonical.ask.dupe !== null)
+                return yield* new WorkstreamFailure({
+                  message: `ask ^${input.into} is itself a duplicate of ^${canonical.ask.dupe}`,
+                  hint: `Merge into ^${canonical.ask.dupe} instead: a canonical ask is never a duplicate.`,
+                })
+              const merged: AskLine = { ...found.ask, dupe: input.into }
+              const moved = canonical.ask.answer === null || canonical.ask.revs.length === 0
+              const canonicalNext: AskLine = {
+                ...canonical.ask,
+                answer: canonical.ask.answer ?? found.ask.answer,
+                revs: canonical.ask.revs.length > 0 ? canonical.ask.revs : found.ask.revs,
+              }
+              const settled: AskLine = { ...canonicalNext, claimed: claimedOf(canonicalNext) }
+              if (input.apply !== true)
+                return {
+                  applied: false,
+                  merged: yield* viewOfAsk({ root, files: found.files, ask: merged, path: found.path }),
+                  canonical: yield* viewOfAsk({ root, files: canonical.files, ask: settled, path: canonical.path }),
+                }
+              if (moved) {
+                const fs = yield* FileSystem.FileSystem
+                const path = yield* Path.Path
+                const fullPath = path.join(root, canonical.path)
+                const current = yield* fs.readFileString(fullPath).pipe(Effect.mapError(asksFileFailure))
+                const lines = current.split('\n')
+                lines[canonical.ask.line - 1] = WorkstreamMarkdown.renderAsk(settled)
+                yield* fs.writeFileString(fullPath, lines.join('\n')).pipe(Effect.mapError(asksFileFailure))
+              }
+              const fs = yield* FileSystem.FileSystem
+              const path = yield* Path.Path
+              const fullPath = path.join(root, found.path)
+              const current = yield* fs.readFileString(fullPath).pipe(Effect.mapError(asksFileFailure))
+              const lines = current.split('\n')
+              lines[found.ask.line - 1] = WorkstreamMarkdown.renderAsk(merged)
+              yield* fs.writeFileString(fullPath, lines.join('\n')).pipe(Effect.mapError(asksFileFailure))
+              return {
+                applied: true,
+                merged: yield* viewOfAsk({ root, files: found.files, ask: merged, path: found.path }),
+                canonical: yield* viewOfAsk({ root, files: canonical.files, ask: settled, path: canonical.path }),
+              }
+            }).pipe(Effect.provideContext(services), Effect.withSpan('workstream asks merge')),
         }),
         whenLoaded(exposures),
         contributeUi({ plugin: 'workstream', entries: [workCard] }),

@@ -136,6 +136,12 @@ const commitOf = (input: { readonly root: string; readonly revision: string }) =
 const ancestors = Effect.fn('workstream ancestors read')(function* (input: { readonly root: string; readonly revisions: ReadonlyArray<string> }) {
   const revisions = [...new Set(input.revisions)]
   if (revisions.length === 0) return new Set<string>()
+  const fs = yield* FileSystem.FileSystem
+  const path = yield* Path.Path
+  const present = yield* fs
+    .exists(path.join(input.root, '.jj'))
+    .pipe(Effect.mapError(error => new WorkstreamFailure({ message: `the repository could not be read: ${error.message}`, hint: hintFor(input.root) })))
+  if (!present) return new Set<string>()
   const output = yield* jj({
     root: input.root,
     args: ['log', '--no-graph', '-r', `::trunk() & (${revisions.join(' | ')})`, '-T', 'commit_id ++ "\\n"'],
