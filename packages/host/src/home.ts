@@ -1,5 +1,6 @@
-/* oxlint-disable antislop/no-export-bag -- the one home rule: pre-boot surfaces (the CLI before its runtime, tooling) call resolveHome, userHomeOf, platformDirectory and platformOf as plain functions, and Home is the Reference over the same rule; a class to nest through would hide that none of them reads more than its arguments. */
-import { Context, Effect, Option, Path, Schema } from 'effect'
+/* oxlint-disable antislop/no-export-bag -- the one home rule: pre-boot surfaces (the CLI before its runtime, tooling) call resolveHome, userHomeOf and platformDirectory as plain functions, and Home is the Reference over the same rule; a class to nest through would hide that none of them reads more than its arguments. */
+import { Config, Context, Effect, Option, Path, Schema } from 'effect'
+import { Host } from './host.ts'
 
 /**
  * Where maocode keeps its data, and the per-user directories a machine already defines. One rule for the whole
@@ -13,8 +14,9 @@ import { Context, Effect, Option, Path, Schema } from 'effect'
  * macOS `~/Library/Application Support` (and `~/Library/Caches`) instead of the XDG defaults. They name the base a
  * person's session already knows; a program's own subdirectory (`maocode`) is the caller's to add.
  *
- * The default reference reads this process's environment once, so a plugin setup needs no new layer; a test provides
- * `makeHome({ env, platform, directory })` instead of touching the real one.
+ * The default reference reads `MAOCODE_HOME`, `HOME` and the `XDG_*` directories through `Config` and the platform
+ * through `Host`, so a plugin setup needs no new layer and this module never touches the process; a test provides
+ * `makeHome({ env, platform, directory })` instead of the real one.
  */
 
 /** Setup could not name a directory: neither the option nor the environment the rule reads named one. */
@@ -22,12 +24,6 @@ class HomeUnavailable extends Schema.TaggedError<HomeUnavailable>()('HomeUnavail
   message: Schema.String,
   hint: Schema.String,
 }) {}
-
-/** The process environment, or none off Node (a worker, a browser). */
-const processEnv = (): Readonly<Record<string, string | undefined>> => globalThis.process?.env ?? {}
-
-/** `darwin`, `linux`, `win32`, … as this process reports it, or `unknown`. */
-export const platformOf = (): string => globalThis.process?.platform ?? 'unknown'
 
 /** `\\` on Windows, `/` elsewhere: the separator the platform's own paths use. */
 const separatorOf = (platform: string): string => (platform === 'win32' ? '\\' : '/')
@@ -62,7 +58,7 @@ export const resolveHome = (input: HomeResolution): string | undefined => {
     if (explicit !== undefined) return explicit
     if (input.directory !== undefined) return input.directory
     const user = userHomeOf(input.env)
-    return user === undefined ? undefined : join(input.platform ?? platformOf(), user, '.maocode')
+    return user === undefined ? undefined : join(input.platform ?? '', user, '.maocode')
   })()
   return found === undefined || input.path === undefined ? found : input.path.resolve(found)
 }
@@ -93,8 +89,6 @@ export const platformDirectory = (
 }
 
 export interface HomeShape {
-  /** `darwin`, `linux`, `win32`, … as this process reports it. */
-  readonly platform: string
   /** `MAOCODE_HOME` or the explicit directory: what this process was told, never the documented default. */
   readonly explicit: Effect.Effect<Option.Option<string>>
   /** The installation home; fails naming the setting when no environment or option names one. */
@@ -124,23 +118,20 @@ const missingUser = (kind: UserDirectory) =>
   })
 
 /** The home service over one environment; `directory` is the explicit option that beats the documented default. */
-export const makeHome = (
-  options: {
-    readonly directory?: string | undefined
-    /** The environment to read instead of this process's (a test, or a caller whose variables are not the process's). */
-    readonly env?: Readonly<Record<string, string | undefined>> | undefined
-    /** The platform to assume instead of this process's: `darwin`, `linux`, `win32`. */
-    readonly platform?: string | undefined
-  } = {},
-): HomeShape => {
-  const env = options.env ?? processEnv()
-  const platform = options.platform ?? platformOf()
+export const makeHome = (options: {
+  readonly directory?: string | undefined
+  /** The variables the rule reads: `MAOCODE_HOME`, `HOME` (`USERPROFILE` on Windows) and the `XDG_*` directories. */
+  readonly env: Readonly<Record<string, string | undefined>>
+  /** `darwin`, `linux`, `win32`: decides the separator and the macOS Library directories. */
+  readonly platform: string
+}): HomeShape => {
+  const env = options.env
+  const platform = options.platform
   const explicit = Option.fromNullishOr(nonEmpty(env['MAOCODE_HOME']) ?? nonEmpty(options.directory))
   const installationOption = Option.fromNullishOr(resolveHome({ env, platform, directory: options.directory }))
   const user = userHomeOf(env)
   const base = (kind: UserDirectory) => (user === undefined ? Effect.fail(missingUser(kind)) : Effect.succeed(platformDirectory(kind, { env, platform, user })))
   return {
-    platform,
     explicit: Effect.succeed(explicit),
     installation: Option.isSome(installationOption) ? Effect.succeed(installationOption.value) : Effect.fail(missingHome()),
     installationOption: Effect.succeed(installationOption),
@@ -156,4 +147,39 @@ export const makeHome = (
  * plugin setup needs no new layer and a test or entry point that wants a scratch home provides its own with
  * `Layer.succeed(Home, makeHome({ directory }))`.
  */
-export const Home = Context.Reference<HomeShape>('@maocode/host/Home', { defaultValue: () => makeHome() })
+const variable = (name: string) =>
+  Effect.map(
+    Effect.orElseSucceed(Config.option(Config.String(name)), () => Option.none<string>()),
+    Option.getOrUndefined,
+  )
+
+/**
+ * The process's home: `MAOCODE_HOME`, `HOME` (`USERPROFILE` on Windows) and the `XDG_*` directories from `Config`, the
+ * platform from `Host`.
+ */
+const current = Effect.gen(function* () {
+  const host = yield* Host
+  return makeHome({
+    env: {
+      MAOCODE_HOME: yield* variable('MAOCODE_HOME'),
+      HOME: yield* variable('HOME'),
+      USERPROFILE: yield* variable('USERPROFILE'),
+      XDG_CONFIG_HOME: yield* variable('XDG_CONFIG_HOME'),
+      XDG_DATA_HOME: yield* variable('XDG_DATA_HOME'),
+      XDG_CACHE_HOME: yield* variable('XDG_CACHE_HOME'),
+    },
+    platform: host.platform,
+  })
+})
+
+const processHome: HomeShape = {
+  explicit: Effect.flatMap(current, home => home.explicit),
+  installation: Effect.flatMap(current, home => home.installation),
+  installationOption: Effect.flatMap(current, home => home.installationOption),
+  user: Effect.flatMap(current, home => home.user),
+  config: Effect.flatMap(current, home => home.config),
+  data: Effect.flatMap(current, home => home.data),
+  cache: Effect.flatMap(current, home => home.cache),
+}
+
+export const Home = Context.Reference<HomeShape>('@maocode/host/Home', { defaultValue: () => processHome })

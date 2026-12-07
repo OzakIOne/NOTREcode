@@ -1,4 +1,4 @@
-export { Home, platformDirectory, platformOf, resolveHome, userHomeOf } from './home.ts'
+export { Home, platformDirectory, resolveHome, userHomeOf } from './home.ts'
 export { type HostAddress, type HostShape } from './contracts.ts'
 export { type FileChangeStamp, FileStamp, FileStamps, sameFileStamp } from './file-stamp.ts'
 export { Host, layerNode } from './host.ts'

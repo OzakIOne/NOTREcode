@@ -1,4 +1,4 @@
-import { platformDirectory, platformOf } from '@maocode/host'
+import { Host, platformDirectory } from '@maocode/host'
 import { contributeUi } from '@maocode/runtime-contracts/ui'
 import { instructionsSettingsSection } from './ui-metadata.ts'
 import { contribute, definePlugin, Kernel } from '@maocode/kernel'
@@ -63,16 +63,12 @@ export const instructionsPlugin = (options: InstructionsOptions = {}) =>
       // The user's own instructions live under the platform's config directory (`~/.config` on Linux,
       // `~/Library/Application Support` on macOS), beside the other settings a person's session keeps there.
       const userConfig = Option.getOrUndefined(yield* Config.option(Config.String('XDG_CONFIG_HOME')))
+      const platform = (yield* Host).platform
       const globalRoots =
         options.globalRoots ??
         (home === undefined
           ? []
-          : [
-              path.join(
-                platformDirectory('config', { env: userConfig === undefined ? {} : { XDG_CONFIG_HOME: userConfig }, platform: platformOf(), user: home }),
-                'maocode',
-              ),
-            ])
+          : [path.join(platformDirectory('config', { env: userConfig === undefined ? {} : { XDG_CONFIG_HOME: userConfig }, platform, user: home }), 'maocode')])
       const settings = { ...defaults, ...options, home, globalRoots }
       const { discover } = yield* makeDiscovery(settings)
       /**
