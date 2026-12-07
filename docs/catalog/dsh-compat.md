@@ -13,4 +13,4 @@ Load existing DSH/Cordis plugins unmodified, each isolated in its own process, t
 
 ## Key settings
 
-1. `dsh-compat.pluginsRoot`: where `@dshfiles/<name>` packages live (default `~/dev/dshfiles/plugins/@dshfiles`), so `mao dsh profile` can map a DSH profile to native equivalents.
+1. `dsh-compat.pluginsDir`: where `@dshfiles/<name>` packages live (no default; `mao dsh profile` names it when unset), so `mao dsh profile` can map a DSH profile to native equivalents.

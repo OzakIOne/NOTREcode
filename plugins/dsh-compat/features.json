@@ -120,10 +120,10 @@
     {
       "id": "profiles",
       "title": "A DSH profile maps onto maocode",
-      "summary": "`mao dsh profile <dir>` composes `cordis.yml` and `cordis.patch.yml` and maps every Loader row to an import, a native maocode equivalent or a skip with its reason: setting keys only, never values, and a patch a bundle would have resolved is reported instead of dropped. `dsh-compat.pluginsRoot` says where the DSH packages live.",
+      "summary": "`mao dsh profile <dir>` composes `cordis.yml` and `cordis.patch.yml` and maps every Loader row to an import, a native maocode equivalent or a skip with its reason: setting keys only, never values, and a patch a bundle would have resolved is reported instead of dropped. `dsh-compat.pluginsDir` says where the DSH packages live (no default: set it once).",
       "surfaces": ["agent", "server"],
       "operations": ["dsh.profile", "dsh.import"],
-      "settings": ["dsh-compat.pluginsRoot"],
+      "settings": ["dsh-compat.pluginsDir"],
       "proof": [
         {
           "kind": "system",

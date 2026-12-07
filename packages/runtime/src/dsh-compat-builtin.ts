@@ -5,9 +5,9 @@ import { PluginControl } from './plugin-control.ts'
 import { loadPlugin } from './plugin-loaders.gen.ts'
 
 const DshCompatConfig = Schema.Struct({
-  /** Where `@dshfiles/<name>` packages live, for `dsh.profile`. Default `~/dev/dshfiles/plugins/@dshfiles`. */
-  pluginsRoot: Schema.optionalKey(Schema.NonEmptyString).annotate({
-    description: 'Where `@dshfiles/<name>` packages live, for `dsh.profile`. Default `~/dev/dshfiles/plugins/@dshfiles`.',
+  /** Where `@dshfiles/<name>` packages live, for `dsh.profile`. No default: set `dsh-compat.pluginsDir`. */
+  pluginsDir: Schema.optionalKey(Schema.NonEmptyString).annotate({
+    description: 'Where `@dshfiles/<name>` packages live, for `dsh.profile`. No default: set `dsh-compat.pluginsDir`.',
   }),
 })
 
@@ -40,7 +40,7 @@ export const dshCompatBuiltin = (): BuiltinPlugin =>
             const active = yield* control.active
             return yield* dshCompatPlugin({
               home: control.home,
-              ...(config.pluginsRoot === undefined ? {} : { pluginsRoot: config.pluginsRoot }),
+              ...(config.pluginsDir === undefined ? {} : { pluginsDir: config.pluginsDir }),
               // `tools.exposed` belongs to the mcp built-in; marking without it would target an operation this generation lacks.
               expose: active.builtin.includes('mcp'),
             }).setup

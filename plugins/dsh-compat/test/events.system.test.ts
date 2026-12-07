@@ -92,7 +92,7 @@ const served = Layer.effect(
     const modules = path.join(pkg, 'node_modules', '@deepseek-ai')
     yield* fs.makeDirectory(modules, { recursive: true })
     yield* fs.symlink(yield* fs.realPath(cordis), path.join(modules, 'cordis'))
-    const compat = yield* makeKernel([dshCompatPlugin({ home, pluginsRoot: dshfiles })])
+    const compat = yield* makeKernel([dshCompatPlugin({ home, pluginsDir: dshfiles })])
     const imported = yield* compat.invoke(dshImport, { path: pkg, grant: ['operation:events.publish'], dryRun: true })
     assert.strictEqual(imported.installed, null, 'a dry run installs nothing')
     const generated = path.join(home, 'dsh-compat', imported.report.pluginId)

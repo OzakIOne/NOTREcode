@@ -24,8 +24,8 @@ import { buildReport } from './report.ts'
 export interface DshCompatOptions {
   /** The maocode home: imported plugins are generated under `<home>/dsh-compat/<plugin id>/` before plugins.install copies them. */
   readonly home: string
-  /** Where `@dshfiles/<name>` packages live, for dsh.profile. Default `~/dev/dshfiles/plugins/@dshfiles`. */
-  readonly pluginsRoot?: string
+  /** Where `@dshfiles/<name>` packages live, for dsh.profile. No default: it comes from `dsh-compat.pluginsDir`. */
+  readonly pluginsDir?: string
   /** Mark the operations as tools (`tools.exposed` must be loaded: the mcp built-in). */
   readonly expose?: boolean
 }
@@ -86,7 +86,6 @@ export const dshCompatPlugin = (options: DshCompatOptions) =>
           Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
         )
       const importsDirectory = path.join(options.home, 'dsh-compat')
-      const pluginsRoot = options.pluginsRoot ?? path.join(path.dirname(options.home), 'dev', 'dshfiles', 'plugins', '@dshfiles')
 
       /** Reads the package, takes its settings from the profile row, applies it once confined, and reports. */
       const inspect = (input: {
@@ -330,7 +329,20 @@ export const dshCompatPlugin = (options: DshCompatOptions) =>
         contribute(dshProfile).impl({
           name: 'yaml',
           strength: 'default',
-          run: input => services(DshProfile.plan({ profile: input.profile, pluginsRoot: input.pluginsRoot ?? pluginsRoot })),
+          run: input =>
+            services(
+              Option.match(Option.fromNullishOr(input.pluginsDir ?? options.pluginsDir), {
+                // Never a guess: where a checkout of the @dshfiles packages sits is the person's choice, not a layout.
+                onNone: () =>
+                  Effect.fail(
+                    failed(
+                      'dsh.profile needs the @dshfiles packages directory',
+                      'Run `mao config set dsh-compat.pluginsDir <checkout>/plugins/@dshfiles`, or pass pluginsDir, then try again.',
+                    ),
+                  ),
+                onSome: pluginsDir => DshProfile.plan({ profile: input.profile, pluginsDir }),
+              }),
+            ),
         }),
         ...(options.expose === true
           ? [

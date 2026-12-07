@@ -156,7 +156,7 @@ export const ProfileRow = Schema.Struct({
   /** The package the row loads (`@dshfiles/policies`, `@deepseek-ai/dsh-tool-bash`). */
   package: Schema.String,
   enabled: Schema.Boolean,
-  /** `import`: a DSH plugin package found under `pluginsRoot`; `native`: a DSH built-in with a maocode equivalent; `skip`: neither. */
+  /** `import`: a DSH plugin package found under `pluginsDir`; `native`: a DSH built-in with a maocode equivalent; `skip`: neither. */
   action: Schema.Literals(['import', 'native', 'skip']),
   /** The package directory to import, or the maocode equivalent of a native row. */
   target: Schema.String,
@@ -174,7 +174,7 @@ export const dshProfile = defineOperation({
   input: Schema.Struct({
     profile: Schema.NonEmptyString,
     /** Where `@dshfiles/<name>` packages live (default: the dshfiles checkout, ~/dev/dshfiles/plugins/@dshfiles). */
-    pluginsRoot: Schema.optionalKey(Schema.NonEmptyString),
+    pluginsDir: Schema.optionalKey(Schema.NonEmptyString),
   }),
   output: Schema.Struct({ profile: Schema.String, rows: Schema.Array(ProfileRow), patches: Schema.Array(SkippedRow) }),
   error: DshCompatError,

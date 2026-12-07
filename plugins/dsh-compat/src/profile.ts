@@ -193,7 +193,7 @@ const packagePatch = Effect.fn('dsh package patch read')(function* (options: { r
 })
 
 /** Each composed row mapped onto maocode. */
-const plan = Effect.fn('dsh profile plan')(function* (options: { readonly profile: string; readonly pluginsRoot: string }) {
+const plan = Effect.fn('dsh profile plan')(function* (options: { readonly profile: string; readonly pluginsDir: string }) {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
   const composed = yield* compose(options.profile)
@@ -207,13 +207,13 @@ const plan = Effect.fn('dsh profile plan')(function* (options: { readonly profil
         action: 'skip',
         target: 'a native DSH package with no maocode equivalent yet: port it with the migrate-dsh-plugin skill',
       })
-    const directory = path.join(options.pluginsRoot, DshNaming.shortName(row.name))
+    const directory = path.join(options.pluginsDir, DshNaming.shortName(row.name))
     return fs.exists(path.join(directory, 'package.json')).pipe(
       Effect.orElseSucceed(() => false),
       Effect.map((exists): ProfileRow =>
         exists
           ? { ...common, action: 'import', target: directory }
-          : { ...common, action: 'skip', target: `not found under ${options.pluginsRoot}; pass pluginsRoot where the dshfiles plugins live` },
+          : { ...common, action: 'skip', target: `not found under ${options.pluginsDir}; set dsh-compat.pluginsDir to where the @dshfiles packages live` },
       ),
     )
   })

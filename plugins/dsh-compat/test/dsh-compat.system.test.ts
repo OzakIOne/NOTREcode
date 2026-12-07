@@ -92,7 +92,7 @@ const served = Layer.effect(
     const profile = path.join(home, 'profiles', 'test')
     yield* fs.makeDirectory(profile, { recursive: true })
     yield* fs.writeFileString(path.join(profile, 'cordis.patch.yml'), profileYaml)
-    const compat = yield* makeKernel([base, dshCompatPlugin({ home, pluginsRoot: dshfiles, expose: true })])
+    const compat = yield* makeKernel([base, dshCompatPlugin({ home, pluginsDir: dshfiles, expose: true })])
     const imports = [
       { name: 'policies', guard: ['demo.echo'] },
       { name: 'plugin-guide', guard: [] },

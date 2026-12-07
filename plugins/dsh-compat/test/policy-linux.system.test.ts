@@ -167,7 +167,7 @@ describe.skipIf(globalThis.process.platform !== 'linux')('an imported DSH plugin
             const fs = yield* FileSystem.FileSystem
             const path = yield* Path.Path
             const home = yield* fs.realPath(yield* fs.makeTempDirectoryScoped({ prefix: 'maocode-dsh-policy-home-' }))
-            const compat = yield* makeKernel([base, dshCompatPlugin({ home, pluginsRoot: dshfiles })])
+            const compat = yield* makeKernel([base, dshCompatPlugin({ home, pluginsDir: dshfiles })])
             // A dry run writes the generated plugin directory the language host starts, without installing anything.
             const imported = yield* compat.invoke(dshImport, { path: `${dshfiles}/policies`, dryRun: true })
             assert.strictEqual(imported.installed, null)
