@@ -385,3 +385,15 @@ no user-visible behavior; G's badges and E wait on the rail and pin questions be
 5. Pins per device (layout document) or per user (synced like presets)?
 6. §5b: is any "skip" one you want (Monaco editor, terminal, main tabs, `/btw`)? Each was skipped for weight, not value.
 7. L: should `/` list every exposed operation (hundreds) or only skills + a curated set, with ⌘K for the rest?
+
+## From the UI kit and slot review (folded 2026-12-07)
+
+The kit-and-slots review built S1 (`slotCatalog`, enforced by `apps/web/test/slot-catalog.test.ts`) and S2/S5/S9; what is
+still open lives here rather than in a second plan.
+
+1. **S7, the overflow half.** A slot's `when` clause landed; the strip has no overflow behaviour yet, so the eighth item
+   in a slot either wraps or hides. It lands with B's header/status budget.
+2. **S12, cross-plugin parts (owner decision).** A plugin exports `./ui-parts` (pure view functions and classes, no
+   `KernelClient`); a second plugin using one declares the dependency, and a part used by two moves into
+   `@maocode/web-plugin` (rule of two). Runtime sharing is S4's slot host, and a `tooling/` check refuses a `ui-parts`
+   module importing `@maocode/web-plugin/client`.
