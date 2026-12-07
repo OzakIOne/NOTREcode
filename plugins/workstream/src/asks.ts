@@ -16,7 +16,12 @@ export interface CaptureAnnotation extends CaptureMessage {
   readonly message: number
 }
 
-export interface CaptureProposal {
+export interface CaptureResult {
+  readonly proposed: ReadonlyArray<CaptureProposal>
+  readonly skipped: number
+}
+
+interface CaptureProposal {
   readonly id: WorkId
   readonly text: string
   readonly state: 'open'
@@ -70,6 +75,14 @@ const similarity = (left: string, right: string): number => {
 
 const sameAsk = 0.6
 
+/** Two ask lines are the same ask when their words are: the key that keeps a re-run from writing it again. */
+const normalize = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+    .replace(/\s+/gu, ' ')
+    .trim()
+
 const bulletMark = /^\s*(?:[-*+]|\d+[.)])\s+(.*)$/u
 
 /** One bullet is one ask; a message without bullets gives one ask per sentence (never per clause). */
@@ -111,21 +124,28 @@ const proposalFor = (input: {
 export const proposeCaptures = (input: {
   readonly messages: ReadonlyArray<CaptureMessage>
   readonly annotations: ReadonlyArray<CaptureAnnotation>
-  readonly existing: ReadonlyArray<Pick<AskLine, 'id' | 'text' | 'state'>>
+  readonly existing: ReadonlyArray<Pick<AskLine, 'id' | 'text' | 'state' | 'seen'>>
   readonly cursor?: number | undefined
-}): ReadonlyArray<CaptureProposal> => {
+}): CaptureResult => {
   const cursor = input.cursor ?? 0
   const taken = new Set<string>(input.existing.map(ask => ask.id))
   const canonicals = input.existing.filter(ask => ask.state !== 'declined').map(ask => ({ id: ask.id, text: ask.text }))
+  const captured = new Set(input.existing.flatMap(ask => (ask.seen === null ? [] : [`${ask.seen}\u0000${normalize(ask.text)}`])))
   const proposals: Array<CaptureProposal> = []
+  let skipped = 0
   const capture = (seq: number, text: string) => {
     for (const chunk of chunksOf(text)) {
       if (chunk.length < shortestAsk) continue
-      proposals.push(proposalFor({ text: chunk, seen: `#${String(seq)}`, taken, canonicals }))
+      const seen = `#${String(seq)}`
+      if (captured.has(`${seen}\u0000${normalize(chunk)}`)) {
+        skipped += 1
+        continue
+      }
+      proposals.push(proposalFor({ text: chunk, seen, taken, canonicals }))
     }
   }
   for (const annotation of [...input.annotations].sort((left, right) => left.seq - right.seq))
     if (annotation.seq > cursor) capture(annotation.seq, annotation.text)
   for (const message of [...input.messages].sort((left, right) => left.seq - right.seq)) if (message.seq > cursor) capture(message.seq, message.text)
-  return proposals
+  return { proposed: proposals, skipped }
 }

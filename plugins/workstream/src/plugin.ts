@@ -272,8 +272,50 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
               const root = yield* rootOf(input.root)
               const files = workFiles(yield* WorkstreamRepo.workingFiles({ root, roots }))
               const existing = files.flatMap(file => file.asks)
-              const proposed = proposeCaptures({ messages: input.messages, annotations: input.annotations ?? [], existing, cursor: input.cursor })
-              return { applied: false, proposed: [...proposed] }
+              const result = proposeCaptures({ messages: input.messages, annotations: input.annotations ?? [], existing, cursor: input.cursor })
+              if (input.apply !== true) return { applied: false, proposed: [...result.proposed], written: [], skipped: result.skipped }
+              const target = input.path ?? `${roots[0] ?? 'plans'}/work/asks.md`
+              const file = files.find(each => each.path === target)
+              if (file === undefined)
+                return yield* new WorkstreamFailure({
+                  message: `no work file to capture into at ${target}`,
+                  hint: 'Seed `plans/work/asks.md` with front matter `work: workstream` and an `id:` (plans/work/work-hierarchy.md §3), or pass --path <work file>.',
+                })
+              const fs = yield* FileSystem.FileSystem
+              const path = yield* Path.Path
+              const fullPath = path.join(root, target)
+              const asksFileFailure = (error: { readonly message: string }) =>
+                new WorkstreamFailure({
+                  message: `the asks file could not be read or written: ${error.message}`,
+                  hint: 'Check that the work file is writable and not locked, then retry; the file is unchanged.',
+                })
+              const current = yield* fs.readFileString(fullPath).pipe(Effect.mapError(asksFileFailure))
+              const ids = new Set(files.flatMap(each => each.asks.map(ask => ask.id)))
+              const fresh = result.proposed.filter(proposal => !ids.has(proposal.id))
+              if (fresh.length === 0) return { applied: true, proposed: [...result.proposed], written: [], skipped: result.skipped + result.proposed.length }
+              const lines = fresh.map(proposal =>
+                WorkstreamMarkdown.renderAsk({
+                  id: proposal.id,
+                  text: proposal.text,
+                  checked: false,
+                  state: proposal.state,
+                  seen: proposal.seen,
+                  answer: null,
+                  revs: [],
+                  owner: null,
+                  dupe: proposal.dupe,
+                  reason: null,
+                }),
+              )
+              const endsWithNewline = current.endsWith('\n')
+              const firstLine = current.split('\n').length + (endsWithNewline ? 0 : 1)
+              yield* fs.writeFileString(fullPath, `${current}${endsWithNewline ? '' : '\n'}${lines.join('\n')}\n`).pipe(Effect.mapError(asksFileFailure))
+              return {
+                applied: true,
+                proposed: [...result.proposed],
+                written: fresh.map((proposal, index) => ({ id: proposal.id, path: target, line: firstLine + index })),
+                skipped: result.skipped + (result.proposed.length - fresh.length),
+              }
             }).pipe(Effect.provideContext(services), Effect.withSpan('workstream asks capture')),
         }),
         whenLoaded(exposures),

@@ -206,18 +206,27 @@ const CaptureProposal = Schema.Struct({
   seen: Schema.String,
   dupe: Schema.NullOr(WorkId),
 })
-const CaptureView = Schema.Struct({ applied: Schema.Boolean, proposed: Schema.Array(CaptureProposal) })
+const CaptureView = Schema.Struct({
+  applied: Schema.Boolean,
+  proposed: Schema.Array(CaptureProposal),
+  written: Schema.Array(Schema.Struct({ id: WorkId, path: Schema.String, line: Schema.Int })),
+  skipped: Schema.Int,
+})
 
 export const workstreamAsksCapture = defineOperation({
   id: 'workstream.asks.capture',
   kind: 'mutation',
   description:
-    "Propose asks from the owner's messages and annotations: one per bullet or sentence, state open, `seen:` set, annotations first, and a proposal that paraphrases a live ask keeping that ask's id in `dupe:` so it is not counted twice. Writes nothing; the agent reply names the ids and annotating that reply is the person's confirmation. Runs only when the user asked, or when a turn read new owner messages.",
+    "Propose asks from the owner's messages and annotations: one per bullet or sentence, state open, `seen:` set, annotations first, and a proposal that paraphrases a live ask keeping that ask's id in `dupe:` so it is not counted twice. A preview writes nothing; with `apply: true` it appends the new lines to the asks file (`plans/work/asks.md` by default), skipping an ask the file already holds, and reports each written line. The agent reply names the ids and the person's annotation on it is the confirmation. Runs only when the user asked, or when a turn read new owner messages.",
   input: Schema.Struct({
     root: Root,
     messages: Schema.Array(CaptureMessage).check(Schema.isMaxLength(2_000)),
     annotations: Schema.optionalKey(Schema.Array(CaptureAnnotation).check(Schema.isMaxLength(2_000))),
     cursor: Schema.optionalKey(Schema.Int.annotate({ description: 'Only messages and annotations after this sequence are proposed.' })),
+    apply: Schema.optionalKey(Schema.Boolean.annotate({ description: 'Write the proposals into the asks file; without it, nothing changes.' })),
+    path: Schema.optionalKey(
+      Schema.String.check(Schema.isMinLength(1)).annotate({ description: 'The work file to append to; default plans/work/asks.md under the first work root.' }),
+    ),
   }),
   output: CaptureView,
   error: WorkstreamFailure,

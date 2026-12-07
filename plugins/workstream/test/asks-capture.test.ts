@@ -47,6 +47,7 @@ describe('workstream.asks.capture', () => {
           cursor: 41000,
         })
         assert.strictEqual(view.applied, false)
+        assert.strictEqual(view.written.length, 0)
         assert.deepStrictEqual(
           view.proposed.map(proposal => [proposal.text, proposal.state, proposal.seen]),
           [
@@ -58,6 +59,36 @@ describe('workstream.asks.capture', () => {
         )
         const fs = yield* FileSystem.FileSystem
         assert.strictEqual(yield* fs.readFileString(scratch.file), asks, 'a capture without apply changes no file')
+      }).pipe(Effect.provide(SqlitePlatform.node({ filename: scratch.database })))
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  )
+
+  it.effect('writes the proposals into the asks file only with apply: true, and once', () =>
+    Effect.gen(function* () {
+      const scratch = yield* scratchRepository
+      yield* Effect.gen(function* () {
+        const kernel = yield* makeKernel([workstreamPlugin()])
+        const input = { root: scratch.root, messages, annotations, cursor: 41000 }
+        const preview = yield* kernel.invoke(workstreamAsksCapture, input)
+        assert.strictEqual(preview.applied, false)
+        const fs = yield* FileSystem.FileSystem
+        assert.strictEqual(yield* fs.readFileString(scratch.file), asks, 'a preview changes no file')
+
+        const applied = yield* kernel.invoke(workstreamAsksCapture, { ...input, apply: true })
+        assert.strictEqual(applied.applied, true)
+        assert.deepStrictEqual(
+          applied.written.map(entry => entry.path),
+          ['plans/work/asks.md', 'plans/work/asks.md', 'plans/work/asks.md', 'plans/work/asks.md'],
+        )
+        const after = yield* fs.readFileString(scratch.file)
+        assert.match(after, /Files: reveal it in the Finder \^[0-9a-hjkmnp-tv-z]{8} state:open seen:#42851 dupe:\^aaaa0001/u)
+        assert.match(after, /The comment popover layout feels wrong \^[0-9a-hjkmnp-tv-z]{8} state:open seen:#42033/u)
+        assert.strictEqual(after.trimEnd().split('\n').length, asks.trimEnd().split('\n').length + 4)
+
+        const again = yield* kernel.invoke(workstreamAsksCapture, { ...input, apply: true })
+        assert.deepStrictEqual(again.written, [])
+        assert.strictEqual(again.skipped, 4, 'the same messages write nothing twice')
+        assert.strictEqual(yield* fs.readFileString(scratch.file), after)
       }).pipe(Effect.provide(SqlitePlatform.node({ filename: scratch.database })))
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )
