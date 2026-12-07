@@ -80,7 +80,7 @@ export const seed = (dirs: Scratch): Effect.Effect<Seeded, unknown, FileSystem.F
     return { dirs, env: {}, thread, reviewThread, trigger }
   })
 
-export const tokenEnv = { MAOCODE_SECRET_ME: 'me-token' }
+const tokenEnv = { MAOCODE_SECRET_ME: 'me-token' }
 
 /**
  * `remoteParity.check` runs a command locally and then with `--remote-url`, so a command that consumes the thing it names

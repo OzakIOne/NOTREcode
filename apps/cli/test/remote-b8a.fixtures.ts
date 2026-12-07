@@ -73,7 +73,7 @@ export const seed = (dirs: Scratch): Effect.Effect<Seeded, unknown, FileSystem.F
 export const tokenEnv = { MAOCODE_SECRET_ME: 'me-token' }
 
 /** The placeholders `parity.ts` substitutes, plus a trigger id, so a second run of the same command compares. */
-export const recorded = (text: string, dirs: Scratch) =>
+const recorded = (text: string, dirs: Scratch) =>
   text
     .replaceAll(dirs.root, '<root>')
     .replaceAll(dirs.home, '<home>')
