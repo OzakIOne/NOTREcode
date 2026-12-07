@@ -45,13 +45,13 @@ const codeOf = (line: string): string =>
 const declaredHome = (line: string) => line.replaceAll('$HOME/.maocode', '').replaceAll('~/.maocode', '')
 
 /** Files whose home paths are the feature, not a guess (each with its reason); an entry here is a reviewed decision. */
-export const allowed: Readonly<Record<string, string>> = {
+const allowed = {
   'packages/host/src/home.ts': 'the one place that reads MAOCODE_HOME and HOME; every other surface calls it',
   'apps/cli/src/main.ts': 'the compile cache is set before the first chunk loads, so this one line cannot import @maocode/host; it follows the same rule',
-}
+} satisfies Readonly<Record<string, string>>
 
 /** The files a scan reads: a package's `src` folder, never node_modules, tests, scenes or generated output. */
-export const isProductSource = (file: string): boolean => /^(plugins|packages|apps)\/[^/]+\/src\/(?!ui\/scenes\.ts)[^/]+\.(ts|tsx)$/u.test(file)
+const isProductSource = (file: string): boolean => /^(plugins|packages|apps)\/[^/]+\/src\/(?!ui\/scenes\.ts)[^/]+\.(ts|tsx)$/u.test(file)
 
 const isComment = (line: string) => /^\s*(\*|\/\/|\/\*)/u.test(line)
 

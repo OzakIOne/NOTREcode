@@ -6,7 +6,7 @@
   "antislop(no-unknown-returns)": 1,
   "antislop(no-unsafe-dictionary-type)": 3,
   "effect-antislop(no-domain-effect-run)": 3,
-  "maocode(no-effect-gen-arrow)": 898,
+  "maocode(no-effect-gen-arrow)": 896,
   "maocode(no-inline-schema-decode)": 72,
   "maocode(no-wall-clock-in-tests)": 87
 }

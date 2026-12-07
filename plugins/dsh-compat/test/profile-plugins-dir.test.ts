@@ -45,7 +45,6 @@ describe('dsh.profile reads only the configured @dshfiles directory', () => {
   it.live('a configured directory is what the rows are resolved against', () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
-      const path = yield* Path.Path
       const home = yield* fs.makeTempDirectoryScoped({ prefix: 'maocode-dsh-home-' })
       const configured = yield* fs.makeTempDirectoryScoped({ prefix: 'maocode-dsh-plugins-' })
 

@@ -4,7 +4,7 @@ import { makeHome, resolveHome, userHomeOf } from '../src/home.ts'
 
 /** The home over a named environment and platform: no test reads this machine's. */
 const homeOf = (options: { readonly env: Readonly<Record<string, string | undefined>>; readonly platform?: string; readonly directory?: string }) =>
-  makeHome({ env: options.env, platform: options.platform ?? 'linux', ...(options.directory === undefined ? {} : { directory: options.directory }) })
+  makeHome({ env: options.env, platform: options.platform ?? 'linux', directory: options.directory })
 
 describe('resolveHome: one rule for the installation home', () => {
   it('MAOCODE_HOME wins over the explicit directory and the documented default', () => {

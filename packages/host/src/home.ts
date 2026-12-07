@@ -1,4 +1,5 @@
-import { Context, Effect, Layer, Option, Path, Schema } from 'effect'
+/* oxlint-disable antislop/no-export-bag -- the one home rule: pre-boot surfaces (the CLI before its runtime, tooling) call resolveHome, userHomeOf, platformDirectory and platformOf as plain functions, and Home is the Reference over the same rule; a class to nest through would hide that none of them reads more than its arguments. */
+import { Context, Effect, Option, Path, Schema } from 'effect'
 
 /**
  * Where maocode keeps its data, and the per-user directories a machine already defines. One rule for the whole
@@ -17,7 +18,7 @@ import { Context, Effect, Layer, Option, Path, Schema } from 'effect'
  */
 
 /** Setup could not name a directory: neither the option nor the environment the rule reads named one. */
-export class HomeUnavailable extends Schema.TaggedError<HomeUnavailable>()('HomeUnavailable', {
+class HomeUnavailable extends Schema.TaggedError<HomeUnavailable>()('HomeUnavailable', {
   message: Schema.String,
   hint: Schema.String,
 }) {}
@@ -27,8 +28,6 @@ const processEnv = (): Readonly<Record<string, string | undefined>> => globalThi
 
 /** `darwin`, `linux`, `win32`, … as this process reports it, or `unknown`. */
 export const platformOf = (): string => globalThis.process?.platform ?? 'unknown'
-
-const processPlatform = platformOf
 
 /** `\\` on Windows, `/` elsewhere: the separator the platform's own paths use. */
 const separatorOf = (platform: string): string => (platform === 'win32' ? '\\' : '/')
@@ -63,18 +62,18 @@ export const resolveHome = (input: HomeResolution): string | undefined => {
     if (explicit !== undefined) return explicit
     if (input.directory !== undefined) return input.directory
     const user = userHomeOf(input.env)
-    return user === undefined ? undefined : join(input.platform ?? processPlatform(), user, '.maocode')
+    return user === undefined ? undefined : join(input.platform ?? platformOf(), user, '.maocode')
   })()
   return found === undefined || input.path === undefined ? found : input.path.resolve(found)
 }
 
 type UserDirectory = 'config' | 'data' | 'cache'
 
-const variables: Readonly<Record<UserDirectory, string>> = {
+const variables = {
   config: 'XDG_CONFIG_HOME',
   data: 'XDG_DATA_HOME',
   cache: 'XDG_CACHE_HOME',
-}
+} satisfies Readonly<Record<UserDirectory, string>>
 
 /** The base directory a platform keeps one kind of per-user file in (`config`, `data`, `cache`). */
 export const platformDirectory = (
@@ -135,7 +134,7 @@ export const makeHome = (
   } = {},
 ): HomeShape => {
   const env = options.env ?? processEnv()
-  const platform = options.platform ?? processPlatform()
+  const platform = options.platform ?? platformOf()
   const explicit = Option.fromNullishOr(nonEmpty(env['MAOCODE_HOME']) ?? nonEmpty(options.directory))
   const installationOption = Option.fromNullishOr(resolveHome({ env, platform, directory: options.directory }))
   const user = userHomeOf(env)
@@ -155,9 +154,6 @@ export const makeHome = (
 /**
  * One home for the process: `MAOCODE_HOME`, else `<user home>/.maocode`. A `Context.Reference` like `Host`, so a
  * plugin setup needs no new layer and a test or entry point that wants a scratch home provides its own with
- * `layerHome({ directory })`.
+ * `Layer.succeed(Home, makeHome({ directory }))`.
  */
 export const Home = Context.Reference<HomeShape>('@maocode/host/Home', { defaultValue: () => makeHome() })
-
-/** Provides a home explicitly, for a test or an entry point that names its own directory. */
-export const layerHome = (options: { readonly directory?: string | undefined } = {}): Layer.Layer<never> => Layer.succeed(Home, makeHome(options))
