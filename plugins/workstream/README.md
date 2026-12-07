@@ -22,8 +22,28 @@ audience: user # optional; items inherit it, ` #internal` on a line overrides
 
 Front matter decodes through a per-kind Schema that refuses unknown keys; a checklist line carries at most one `^id`
 and one `#user` / `#internal`. `node --run plans:check` runs `WorkstreamCheck.run` over `plans/` and the revisions in
-`trunk()..@`: malformed files, duplicated ids, dangling `workstream:` / `phases:`, a phase of another workstream, and
-trailers naming ids no file holds.
+`trunk()..@`: malformed files, duplicated ids, dangling `workstream:` / `phases:`, a phase of another workstream,
+trailers naming ids no file holds, and an ask whose `rev:` is not an ancestor of trunk.
+
+## Asks
+
+An ask is a line kind beside the checklist item ([WH30](../../plans/work/work-hierarchy.md)). The same checklist row
+carries `state:` and the fields that prove it; `plans/work/asks.md` is the seeded ledger, any work file may hold asks.
+
+```md
+- [ ] The comment popover layout feels wrong ^k7f2m9qa state:closed-by-owner seen:#42033 answer:#42067 owner:person
+- [ ] Files: reveal in Finder ^a4b5c6d7 state:answered answer:#42851 owner:agent
+- [ ] Diffs: flat or folder tree ^e8f9a0b1 state:declined reason:"folds into the Review redesign"
+```
+
+States: `open`, `answered`, `decided`, `built`, `landed`, `closed-by-owner`, `declined`. A machine writes up to
+`landed`; only the person writes the last two, and `workstream.asks.close` refuses an agent caller. Evidence by state:
+`answered` / `decided` need `answer:`, `built` / `landed` need `rev:` (the check proves a `landed` commit is an ancestor
+of trunk), `declined` needs `reason:`; a state whose evidence is missing is reported `claimed`. `dupe:` points at the
+canonical ask, and `owner:` says who acts next (`agent`, `person`, `stakeholder`). `workstream.asks.stale` flags answered
+and not built after 12 h, built and not landed after 24 h, landed and not closed after 48 h (one nudge, then weekly, at
+most 3 a day), caps an agent context at the 5 lines that moved since its last turn, and proposes `declined` after 14
+days without movement.
 
 ## Evidence
 
@@ -36,14 +56,19 @@ lander's tick revision, which the recap skips. A ticked box with no trailer is r
 
 ## Operations
 
-| Operation              | Kind     | What                                                                                                            |
-| ---------------------- | -------- | --------------------------------------------------------------------------------------------------------------- |
-| `workstream.recap`     | query    | `{ from, to?, root? }`: every changed item with its state and revisions, unattributed revisions                 |
-| `workstream.changelog` | query    | the window's `Changelog:` sentences by area, subjects of `feat`/`fix`/`perf` revisions with none, and `missing` |
-| `workstream.check`     | query    | the `plans:check` rules over the working copy and `trunk()..@`                                                  |
-| `workstream.link`      | mutation | a thread works on these workstreams, phases, plans or items (several at once)                                   |
-| `workstream.unlink`    | mutation | removes links                                                                                                   |
-| `workstream.thread`    | query    | a thread's links; the context column's **Work** card reads it                                                   |
+| Operation                 | Kind     | What                                                                                                            |
+| ------------------------- | -------- | --------------------------------------------------------------------------------------------------------------- |
+| `workstream.recap`        | query    | `{ from, to?, root? }`: every changed item with its state and revisions, unattributed revisions                 |
+| `workstream.changelog`    | query    | the window's `Changelog:` sentences by area, subjects of `feat`/`fix`/`perf` revisions with none, and `missing` |
+| `workstream.check`        | query    | the `plans:check` rules over the working copy and `trunk()..@`                                                  |
+| `workstream.link`         | mutation | a thread works on these workstreams, phases, plans or items (several at once)                                   |
+| `workstream.unlink`       | mutation | removes links                                                                                                   |
+| `workstream.thread`       | query    | a thread's links; the context column's **Work** card reads it                                                   |
+| `workstream.asks.capture` | mutation | proposes asks from owner messages and annotations; `apply: true` appends them to the asks file                  |
+| `workstream.asks.stale`   | query    | answered, built and landed asks going stale, the agent's 5 lines, the person's 3 nudges, `medianCloseMs`        |
+| `workstream.asks.get`     | query    | one ask with its answer message, commits and threads                                                            |
+| `workstream.asks.close`   | mutation | the person's close or decline, with their words; `by: owner` required                                           |
+| `workstream.asks.merge`   | mutation | writes `dupe:` and moves evidence onto the canonical ask                                                        |
 
 Each is an agent tool, an MCP tool, a `mao workstream …` command and a palette row. The recap reads jj directly
 (`src/repo.ts`, read-only): `vcs.log` and `vcs.show` give first lines and changed paths, not whole descriptions of many
