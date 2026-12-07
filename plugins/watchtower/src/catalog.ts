@@ -64,10 +64,10 @@ const no = (evidence: string): Curated => ['no', evidence]
 
 /**
  * The feature catalog and its curated baseline. Evidence sources: VISION.md marks, plans/14-gap-audit.md, plans/26-tool-context.md
- * and the plugin READMEs (maocode), plans/13-cli.md §2.1 (CLI surfaces), the local checkouts at their *tip* on 2026-11-25/26 —
- * ~/.references/{t3code,opencode,codex,pi,claude-code,goose,paperclip,gascity,symphony,multica,vibe-kanban,
- * temporal-agent-harness,paseo,cmux,emdash,happier,orca,paradev,rat-stack,mischief,peons,rat-king,joelclaw}, ~/dev/dshfiles,
- * the DSH packages installed with the harness, the changelogs each checkout ships (t3code `docs/user/workflows.md`, opencode
+ * and the plugin READMEs (maocode), plans/13-cli.md §2.1 (CLI surfaces), each project's public repository at its *tip* on 2026-11-25/26 —
+ * the t3code, opencode, codex, pi, claude-code, goose, paperclip, gascity, symphony, multica, vibe-kanban,
+ * temporal-agent-harness, paseo, cmux, emdash, happier, orca, paradev, rat-stack, mischief, peons, rat-king, joelclaw and dshfiles
+ * repositories, plus DSH's own (deepseek-ai/deepseek-harness) —, the changelogs each project ships (t3code `docs/user/workflows.md`, opencode
  * `CHANGELOG.md`, claude-code `CHANGELOG.md`, pi `packages/coding-agent/CHANGELOG.md`, codex once its changelog moved to the
  * releases page) and the public docs of Conductor, Cursor, Zed, Amp, Delta, Factory, boat.dev and jj-musubi. plans/15-inspiration.md
  * says what to take from each. A status nobody verified is left out (rendered `?`), never guessed; a cell naming a commit or date was read at

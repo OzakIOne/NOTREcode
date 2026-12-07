@@ -82,7 +82,14 @@ export const readSource = (context: ReaderContext, source: Source, options: { re
           return null
         }
       }
-      if (source.repo === undefined) return null
+      if (source.repo === undefined) {
+        // Nothing local was configured either: say which setting gives it content, instead of an empty source.
+        if (source.docsUrls === undefined && source.feeds === undefined && source.help === undefined && source.helpFiles === undefined)
+          warnings.push(
+            `sources[${source.id}] has no repo and no localPath, so there is nothing to read; set sources[${source.id}].repo to its git URL, or sources[${source.id}].localPath to a checkout`,
+          )
+        return null
+      }
       const cached = path.join(context.cacheDirectory, source.id)
       const cachedExists = yield* exists(path.join(cached, '.git'))
       if (options.offline) {

@@ -52,9 +52,10 @@ describe('watchtower sources', () => {
     assert.isUndefined(row.help, 'devlanes is never executed: no --help capture, no product run')
   })
 
-  it("reads DSH's changes from its GitHub releases feed, because its install is a package store, not a git checkout", () => {
+  it('reads DSH from its public repository and its releases feed, not an installed package store', () => {
     const row = rowsOf('dsh')[0]
     assert.isDefined(row)
+    assert.strictEqual(row.repo, 'https://github.com/deepseek-ai/deepseek-harness.git', "upstream's repository, so no machine's package store is assumed")
     assert.deepStrictEqual(row.feeds, ['https://github.com/deepseek-ai/deepseek-harness/releases.atom'])
   })
 
@@ -62,10 +63,13 @@ describe('watchtower sources', () => {
     assert.deepStrictEqual(rowsOf('pi')[0]?.feeds, ['https://github.com/badlogic/pi-mono/releases.atom'])
   })
 
-  it('moves only the ~/.references copies to their remote tip, never a checkout someone works in', () => {
+  it('names no checkout on this machine: every default source is read from its remote', () => {
     for (const source of defaultSources) {
-      const isReference = source.localPath?.startsWith('~/.references/') === true
-      assert.strictEqual(source.refreshLocal === true, isReference, `${source.id}: refreshLocal only on a ~/.references copy`)
+      assert.isUndefined(source.localPath, `${source.id}: a default never assumes where a checkout lives`)
+      assert.isUndefined(source.refreshLocal, `${source.id}: nothing local to refresh`)
+      for (const entry of [...(source.packageDirs ?? []), ...(source.docs ?? [])]) {
+        assert.isFalse(entry.startsWith('~') || entry.startsWith('/'), `${source.id}: ${entry} is relative to the source, never to this machine`)
+      }
     }
   })
 

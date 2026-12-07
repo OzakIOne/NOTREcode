@@ -321,4 +321,18 @@ describe('watchtower', () => {
       }).pipe(Effect.provide(database), Effect.provide(NodeServices.layer)),
     10_000,
   )
+
+  it.effect(
+    'a source with no repo and no localPath is a warning naming the setting, never an empty column',
+    () =>
+      Effect.gen(function* () {
+        const home = yield* temporaryDirectory
+        const kernel = yield* makeKernel([watchtowerPlugin({ home, sources: [{ id: 'nothing', name: 'Nothing' }] })])
+        const scan = yield* kernel.invoke(watchtowerScan, { offline: true })
+        const warnings = scan.sources[0]?.warnings.join('\n') ?? ''
+        assert.include(warnings, 'sources[nothing] has no repo and no localPath')
+        assert.include(warnings, 'set sources[nothing].repo')
+      }).pipe(Effect.provide(database), Effect.provide(NodeServices.layer)),
+    10_000,
+  )
 })
