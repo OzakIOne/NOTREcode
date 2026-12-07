@@ -137,4 +137,4 @@ Then, and only then, one queued landing on that checkout: it must produce one re
 move `origin` to the tree that receipt read.
 
 If the full suite does not fit the worker's budget, hold the cutover: the ordered safe selector
-([plans/work/deterministic.md](../../plans/work/deterministic.md)) is what narrows it, not a hand-edited profile.
+([plans/31](../../plans/31-deferred.md), folded deterministic row) is what narrows it, not a hand-edited profile.

@@ -3,7 +3,7 @@
 Read-only audit of who owns each piece of the web UI, against golden rules 1, 2, 3 and 12 and writing-plugins rule 1.
 Scope: `apps/web/src/web/**`, `packages/docklayout/src/ui`, `packages/web-plugin/src`, `plugins/*/src/ui`. Method: the
 `principles-audit` skill (mechanical `node --run audit`, then a judgment pass); every count below is a command run on
-`@-` = `okvsppns` (`docs(plans): the owner's round-6 list…`). Continues [plugin-ui.md](plugin-ui.md) chunks F, G and I,
+`@-` = `okvsppns` (`docs(plans): the owner's round-6 list…`). Continues the plugin UI rows in [plans/31](../31-deferred.md) (folded 2026-12-07), chunks F, G and I,
 which its progress table still lists as open.
 
 ## 0. Re-audit 2026-12-04 (owner round 12 item 4, M8)
@@ -180,5 +180,5 @@ once helpers (a) and (b) and B2 have landed.
 5. **Performance:** the bundle effect of moving islands. The plugin-island loader table is already lazy
    (`plugin-contributions.ts:21`), so a move should not grow the entry chunk; `test/bundle-budget.test.ts` decides.
 6. **Plan rows:** nothing was filed in `plans/14-gap-audit.md`, because this agent's only output is this file. The
-   lead should file the findings (or extend plugin-ui.md's F/G/I rows) and decide on the two contract additions (W0),
+   lead should file the findings (or extend the folded plugin UI rows) and decide on the two contract additions (W0),
    which are `L`-sized contract changes.

@@ -4,7 +4,7 @@ Owner, 2026-12-06: "does maocode feel 100% configurable/extensible (operations, 
 three-seat review scored extensibility 7 / 6 / 7: operations with six phases, `explain`, the slot catalog and declared
 contributions are strong; what is left is where a third-party plugin still cannot do what a built-in does. No existing plan
 covers these together: [plugin-ui-kit-and-slots](plugin-ui-kit-and-slots.md) covers the component library and slot
-policy (S1 catalog landed, S4 slot host, S7 overflow and `when`), [plugin-ui](plugin-ui.md) the contribution kinds, and
+policy (S1 catalog landed, S4 slot host, S7 overflow and `when`), [plans/31](../31-deferred.md) the folded plugin UI rows: the contribution kinds, and
 config-defined hooks and UI belong to [config-operations-plan](config-operations-plan.md) and
 [config-islands-plan](config-islands-plan.md) (another developer's; not touched here). This plan links them and holds
 the rest. Ranked order: [composability §5](composability.md#5-ranked-build-order-top-10-2026-12-06).
