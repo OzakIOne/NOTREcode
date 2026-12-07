@@ -236,8 +236,8 @@ The owner asked not to file these upstream; they stay here as notes.
 1. Rolldown keeps every module an `export * as` barrel names, used or not; the build-only `narrowEffectUiBarrels`
    plugin (L1) works around it.
 2. Effect's `Schema.js` pulls ~117 kB of crypto and network code into the page.
-3. effect-ui has no element → component / definition-site link in dev builds (from
-   [visual-editing.md](visual-editing.md)).
+3. effect-ui has no element → component / definition-site link in dev builds (owner round 15 item 9,
+   2026-12-04).
 
 ## Not slices
 
