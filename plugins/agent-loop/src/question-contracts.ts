@@ -1,5 +1,5 @@
 import { defineOperation } from '@maocode/kernel'
-import { Schema } from 'effect'
+import { Effect, Schema } from 'effect'
 
 /**
  * Questions an agent asks the user, with choices and an optional HTML preview; the asking call waits for the answer.
@@ -51,6 +51,51 @@ const AnswerProposal = Schema.Struct({
 })
 type AnswerProposal = typeof AnswerProposal.Type
 
+/**
+ * What a question can be linked to, by a stable id the caller passes: never a URL that rots and never read from a
+ * commit's trailers. `commit`/`change` name a revision, `revset` a jj revset, `pr` a change request, `plan` a work file
+ * with an optional `#<row id>`, `phase` a phase, `check` a checklist item and `ask` a WH30 ask. A link is a claim, not a
+ * proof: only the workstream ledger proves a commit on trunk.
+ */
+const WorkLinkKind = Schema.Literals(['change', 'commit', 'revset', 'pr', 'plan', 'phase', 'check', 'ask'])
+
+const linkValuePatterns: Readonly<Record<typeof WorkLinkKind.Type, RegExp>> = {
+  change: /^[0-9a-zA-Z]{4,64}$/u,
+  commit: /^[0-9a-zA-Z]{4,64}$/u,
+  revset: /^\S(?:.{0,198}\S)?$/u,
+  pr: /^\d{1,9}$/u,
+  plan: /^(?:[A-Za-z0-9._-]+\/)*[A-Za-z0-9._-]+\.md(?:#[A-Za-z0-9._-]+)?$/u,
+  phase: /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/u,
+  check: /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/u,
+  ask: /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/u,
+}
+
+export const WorkLink = Schema.Struct({
+  kind: WorkLinkKind,
+  /** The id itself: a commit prefix, a revset, a change-request number, a `plans/…md#row` path, a phase, item or ask id. */
+  value: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(300)),
+  /** How the id reads in the list ("plan row WH30", "Files highlight"): optional, never the only pointer. */
+  label: Schema.optionalKey(Schema.Trimmed.check(Schema.isMaxLength(200))),
+  /** Who added it (a participant id) and when: absent on a link the workstream ledger derives from a work item. */
+  by: Schema.optionalKey(Schema.String),
+  at: Schema.optionalKey(Schema.Int),
+}).check(Schema.makeFilter(link => linkValueProblem(link.kind, link.value)))
+export type WorkLink = typeof WorkLink.Type
+
+/** Why a link value does not fit its kind, in the words the caller reads; undefined when it does. */
+export const linkValueProblem = (kind: WorkLink['kind'], value: string): string | undefined =>
+  linkValuePatterns[kind].test(value.trim())
+    ? undefined
+    : kind === 'plan'
+      ? 'a plan link is a plans/<file>.md path, with an optional #<row id> (plans/work/work-hierarchy.md#WH30)'
+      : kind === 'pr'
+        ? 'a pr link is the change-request number'
+        : kind === 'commit' || kind === 'change'
+          ? `a ${kind} link is at least 4 letters or digits of the id`
+          : kind === 'revset'
+            ? 'a revset link is one jj revset with no surrounding space'
+            : `a ${kind} link is an id of letters, digits, dots, dashes or underscores`
+
 export const Question = Schema.Struct({
   id: Schema.String,
   /** Who asked (an agent's participant id) and on behalf of whom: the person whose inbox shows it. */
@@ -69,6 +114,11 @@ export const Question = Schema.Struct({
   answer: Schema.NullOr(Answer),
   /** The agent's proposed reading of a chat reply; the question stays `open` until the person confirms it. */
   proposal: Schema.optionalKey(AnswerProposal),
+  /**
+   * The work this question was about or that resolved it, append-only and by explicit id: `questions.link`. A record
+   * written before links existed reads as none.
+   */
+  links: Schema.Array(WorkLink).pipe(Schema.withDecodingDefaultKey(Effect.succeed<ReadonlyArray<WorkLink>>([]))),
   createdAt: Schema.Int,
   expiresAt: Schema.Int,
 })
@@ -181,6 +231,43 @@ export const questionsWithdraw = defineOperation({
   error: QuestionError,
 })
 
+export const questionsLink = defineOperation({
+  id: 'questions.link',
+  kind: 'mutation',
+  description:
+    'Link a question to the work it was about or that resolved it, by an explicit id: a `commit` or `change` prefix, a jj `revset`, a `pr` number, a `plan` file with an optional `#<row id>`, a `phase`, a checklist item (`check`) or an `ask` id. Nothing is derived from a commit’s trailers: those stay evidence, and only the workstream ledger proves a commit on trunk. The same kind and value twice is the link already there, and the record keeps every link append-only. Runs only when the user asked, or when the work that resolved the question is known.',
+  input: Schema.Struct({
+    id: Schema.NonEmptyString.annotate({
+      description: 'The full question id, or any unique prefix of at least 8 characters that `mao questions list` prints.',
+    }),
+    kind: Schema.Literals(['change', 'commit', 'revset', 'pr', 'plan', 'phase', 'check', 'ask']),
+    value: Schema.NonEmptyString.annotate({
+      description: 'The id itself: a commit or change prefix, `main@origin..@`, a change-request number, `plans/work/x.md#WH30`, a phase, item or ask id.',
+    }),
+    label: Schema.optionalKey(Schema.Trimmed.check(Schema.isMaxLength(200))).annotate({
+      description: 'How the link reads in the list ("plan row WH30"): optional, the id is the pointer.',
+    }),
+  }),
+  output: Question,
+  error: QuestionError,
+})
+
+export const questionsUnlink = defineOperation({
+  id: 'questions.unlink',
+  kind: 'mutation',
+  description:
+    'Remove one link from a question, by its kind and value: the person may remove any link, an agent only the ones it added. Refused when the question holds no such link. Runs only when the user asked.',
+  input: Schema.Struct({
+    id: Schema.NonEmptyString.annotate({
+      description: 'The full question id, or any unique prefix of at least 8 characters that `mao questions list` prints.',
+    }),
+    kind: Schema.Literals(['change', 'commit', 'revset', 'pr', 'plan', 'phase', 'check', 'ask']),
+    value: Schema.NonEmptyString,
+  }),
+  output: Question,
+  error: QuestionError,
+})
+
 export const questionsGet = defineOperation({
   id: 'questions.get',
   kind: 'query',
@@ -211,7 +298,16 @@ export const questionsList = defineOperation({
   error: QuestionError,
 })
 
-export const questionOperations = [questionsAsk, questionsAnswer, questionsProposeAnswer, questionsWithdraw, questionsGet, questionsList] as const
+export const questionOperations = [
+  questionsAsk,
+  questionsAnswer,
+  questionsProposeAnswer,
+  questionsWithdraw,
+  questionsLink,
+  questionsUnlink,
+  questionsGet,
+  questionsList,
+] as const
 
 /** `plugins.builtin.agent-loop.config.questions`. */
 export const QuestionsOptions = Schema.Struct({

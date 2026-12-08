@@ -17,7 +17,8 @@
     "./thread-settings": "./src/thread-settings.ts",
     "./cli/threads": "./src/cli/threads.ts",
     "./queue": "./src/queue-contracts.ts",
-    "./ui/context-row": "./src/ui/context-row.ts"
+    "./ui/context-row": "./src/ui/context-row.ts",
+    "./ui/questions": "./src/ui/questions.ts"
   },
   "dependencies": {
     "@effect/platform-node": "catalog:",

@@ -16,11 +16,15 @@ import {
   questionsAnswer,
   questionsAsk,
   questionsGet,
+  questionsLink,
   questionsList,
   questionsProposeAnswer,
+  questionsUnlink,
   questionsWithdraw,
   QuestionsOptions,
   QuestionStorageFailure,
+  linkValueProblem,
+  type WorkLink,
 } from './question-contracts.ts'
 
 const migrations: ReadonlyArray<Migration> = [
@@ -138,6 +142,18 @@ const exposures = exposeTools({
     },
     {
       _tag: 'Tool',
+      operation: questionsLink.id,
+      cli: { positional: ['id'], flags: { kind: 'kind', value: 'value', label: 'label' } },
+      render: { _tag: 'Text', lines: ['{status}: {question|firstLine|head:80}', { each: 'links', lines: ['  linked {kind}: {value}'] }] },
+    },
+    {
+      _tag: 'Tool',
+      operation: questionsUnlink.id,
+      cli: { positional: ['id'], flags: { kind: 'kind', value: 'value' } },
+      render: { _tag: 'Text', lines: ['{status}: {question|firstLine|head:80}', { each: 'links', lines: ['  linked {kind}: {value}'] }] },
+    },
+    {
+      _tag: 'Tool',
       operation: questionsList.id,
       cli: { flags: { threadId: 'thread' } },
       render: {
@@ -215,6 +231,16 @@ export const questionContributions = (options: QuestionsOptions = {}) =>
           sql<{ readonly id: string }>`UPDATE inbox_questions SET status = ${question.status}, question = ${json},
               answered_from_message_id = ${fromMessageId ?? null}
             WHERE id = ${question.id} AND status = ${from} RETURNING id`,
+      ).pipe(
+        Effect.map(updated => updated.length > 0),
+        Effect.mapError(storageFailure),
+      )
+    /** Rewrites the record in place whatever its status (an appended link): false when the row is gone. */
+    const save = (question: Question) =>
+      Effect.flatMap(
+        encodeQuestion(question),
+        json =>
+          sql<{ readonly id: string }>`UPDATE inbox_questions SET question = ${json} WHERE id = ${question.id} RETURNING id`,
       ).pipe(
         Effect.map(updated => updated.length > 0),
         Effect.mapError(storageFailure),
@@ -432,6 +458,7 @@ export const questionContributions = (options: QuestionsOptions = {}) =>
           preview: input.preview ?? null,
           status: 'open',
           answer: null,
+          links: [],
           createdAt: now,
           expiresAt: now + (input.timeoutSeconds ?? defaultTimeout) * 1_000,
         }
@@ -732,6 +759,61 @@ export const questionContributions = (options: QuestionsOptions = {}) =>
         return withdrawn
       })
 
+    /**
+     * Appends a typed link by explicit id (`docs/research/thread-questions-2026-12-08.md` op 5): the record never reads a
+     * commit's trailers to find it, and stores no proof of its own, so a commit link stays a claim the workstream ledger
+     * may prove on trunk. The same kind and value twice is the link already there.
+     */
+    const link = (input: typeof questionsLink.input.Type) =>
+      Effect.gen(function* () {
+        const invocation = yield* CurrentInvocation
+        const found = yield* byId(yield* resolveId(input.id))
+        if (Option.isNone(found)) return yield* notFound(input.id)
+        const question = found.value
+        const value = input.value.trim()
+        const problem = linkValueProblem(input.kind, value)
+        if (problem !== undefined)
+          return yield* new QuestionRefused({ message: `a ${input.kind} link to ${value} is not shaped like one: ${problem}`, hint: 'Pass the id itself, not a URL or a sentence.' })
+        if (question.links.some(each => each.kind === input.kind && each.value === value)) return question
+        const added: WorkLink = {
+          kind: input.kind,
+          value,
+          by: invocation.participant.id,
+          at: yield* Clock.currentTimeMillis,
+          ...(input.label === undefined || input.label === '' ? {} : { label: input.label }),
+        }
+        const linked: Question = { ...question, links: [...question.links, added] }
+        if (!(yield* save(linked)))
+          return yield* new QuestionRefused({ message: `question ${question.id} disappeared meanwhile`, hint: 'List questions with `mao questions list`.', })
+        return linked
+      })
+
+    /** Removes one link: the person may remove any, an agent only a link it added itself. */
+    const unlink = (input: typeof questionsUnlink.input.Type) =>
+      Effect.gen(function* () {
+        const invocation = yield* CurrentInvocation
+        const found = yield* byId(yield* resolveId(input.id))
+        if (Option.isNone(found)) return yield* notFound(input.id)
+        const question = found.value
+        const value = input.value.trim()
+        const held = question.links.find(each => each.kind === input.kind && each.value === value)
+        if (held === undefined)
+          return yield* new QuestionRefused({
+            message: `question ${question.id} holds no ${input.kind} link to ${value}`,
+            hint: 'Read its links with `mao questions get`.',
+          })
+        const person = invocation.participant.kind === 'human' && invocation.participant.onBehalfOf === undefined
+        if (!person && held.by !== invocation.participant.id)
+          return yield* new QuestionRefused({
+            message: `a ${input.kind} link to ${value} was added by ${held.by}: only that agent or the person removes it`,
+            hint: 'Ask the person, or link another id.',
+          })
+        const unlinked: Question = { ...question, links: question.links.filter(each => each !== held) }
+        if (!(yield* save(unlinked)))
+          return yield* new QuestionRefused({ message: `question ${question.id} disappeared meanwhile`, hint: 'List questions with `mao questions list`.', })
+        return unlinked
+      })
+
     /** The question a `questions.ask` tool call asked: its run and question text are in the thread's model message. */
     const byCall = (threadId: string, callId: string) =>
       Effect.gen(function* () {
@@ -793,6 +875,8 @@ export const questionContributions = (options: QuestionsOptions = {}) =>
       contribute(questionsAnswer).impl({ name: 'sqlite', strength: 'default', run: answer }),
       contribute(questionsProposeAnswer).impl({ name: 'sqlite', strength: 'default', run: proposeAnswer }),
       contribute(questionsWithdraw).impl({ name: 'sqlite', strength: 'default', run: withdraw }),
+      contribute(questionsLink).impl({ name: 'sqlite', strength: 'default', run: link }),
+      contribute(questionsUnlink).impl({ name: 'sqlite', strength: 'default', run: unlink }),
       contribute(questionsGet).impl({ name: 'sqlite', strength: 'default', run: get }),
       contribute(questionsList).impl({ name: 'sqlite', strength: 'default', run: list }),
       whenLoaded(pendingHold),
