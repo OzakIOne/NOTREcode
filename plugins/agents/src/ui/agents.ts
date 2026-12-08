@@ -9,6 +9,7 @@ import { accountsList } from '@maocode/ai-accounts/contracts'
 import { AccountChoice, type AccountSet, ModelRoute, modelsList } from '@maocode/models/contracts'
 import { modelsRoutes, RoutePlan } from '@maocode/models/routes-contracts'
 import { IslandEvents, type IslandModule } from '@maocode/web-plugin'
+import { transient } from '@maocode/web-plugin/transient'
 import { askPerson } from '@maocode/web-plugin/ask-person'
 import { buttonClasses } from '@maocode/web-plugin/button-classes'
 import { KernelClient } from '@maocode/web-plugin/client'
@@ -778,7 +779,8 @@ const AgentsModel = Schema.Struct({
   planOpen: Schema.Boolean,
   /** A save was refused by the form: every problem shows under its field. */
   revealed: Schema.Boolean,
-  busy: Schema.Boolean,
+  /** A save in flight: a view swap interrupts its Command, so a swapped instance starts idle. */
+  busy: transient(Schema.Boolean),
   notice: Schema.String,
   error: Schema.String,
 })

@@ -76,6 +76,30 @@ describe('universal operations', () => {
     }),
   )
 
+  // Breaker finding B2 (plans/work/true-hmr.md): a hot edit that removed an operation and kept a contribution to it was
+  // rejected with a message naming the operation only, so the person could not tell which file still referred to it.
+  it.live('a contribution to an unknown operation is rejected with a message that names the contributions', () =>
+    Effect.gen(function* () {
+      const stale = plugin('stale', Effect.succeed([contribute(threadsList).impl({ name: 'left-behind', run: () => Effect.succeed([]) })]))
+      const error = yield* Effect.flip(makeKernel([stale]))
+      assert.instanceOf(error, GenerationRejected)
+      assert.strictEqual(error.errors[0]?.kind, 'UnknownOperation')
+      assert.include(error.errors[0]?.message ?? '', 'stale/left-behind')
+    }),
+  )
+
+  // Breaker finding B2 (plans/work/true-hmr.md): a hot edit that removed an operation and kept a contribution to it was
+  // rejected with a message naming the operation only, so the person could not tell which file still referred to it.
+  it.live('a contribution to an unknown operation is rejected with a message that names the contributions', () =>
+    Effect.gen(function* () {
+      const stale = plugin('stale', Effect.succeed([contribute(threadsList).impl({ name: 'left-behind', run: () => Effect.succeed([]) })]))
+      const error = yield* Effect.flip(makeKernel([stale]))
+      assert.instanceOf(error, GenerationRejected)
+      assert.strictEqual(error.errors[0]?.kind, 'UnknownOperation')
+      assert.include(error.errors[0]?.message ?? '', 'stale/left-behind')
+    }),
+  )
+
   it.live('two replacements in the same slot are a resolution error naming both, never last-wins', () =>
     Effect.gen(function* () {
       const a = plugin('a', Effect.succeed([contribute(threadsList).impl({ name: 'impl', run: () => Effect.succeed([]) })]))

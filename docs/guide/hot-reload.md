@@ -48,6 +48,29 @@ runner disposes the old module before importing the new one and must never own t
 The reloader itself, the input decoders and the terminal enter and exit are never swapped. Keep timers and listeners in
 the runtime's scope, not at module scope: a module-level one leaks once per swap.
 
+## Built-in plugins under `mao serve --hot`
+
+From a source checkout, `mao serve --hot` also reloads maocode's own plugins: every built-in package's `src/` is watched
+(`packages/runtime/src/hot-plugins.ts`), and the server answers only once the watchers are live. A save imports that
+package's entry afresh through Vite's module runner with every bare import left to Node, so the new module shares the
+server's kernel and Effect; each plugin it makes is versioned `<version>+hot.<content hash>`, `loadPlugin` answers the new
+module, and the configuration is applied again with `strict`. The pid, every connection and every run stay; a turn in
+flight finishes on the generation it pinned. An edit that does not import, or whose setup fails, keeps the version that
+serves and shows in `mao health list` (`hot:<package>`, with the file to fix); the next save that loads answers it.
+
+The web UI follows under the same flag (`apps/cli/src/hot-web.ts`): a child runs the production web build in watch mode
+into the directory the server serves (`MAOCODE_WEB_DIST`, else `apps/web/dist`), keeping old chunks; each completed
+build refreshes the kernel generation, the web-app re-reads its assets, and an open page that sees a generation after its
+first checks the served build and swaps the views that changed in place (`build-swap.ts`), or offers Reload to update
+when the shell changed. A file under `src/` that a package's server code never imports (a view) reloads no server code:
+`--hot` follows each package's relative import graph from its entry.
+
+Only a new process can serve a core edit: under `--hot`, a save in a package that is not a built-in plugin (`packages/kernel`,
+`packages/runtime`, …), in `apps/cli/src`, or of `pnpm-lock.yaml` runs the takeover `mao serve restart` runs. A successor
+on the new code (`--hot` too) boots, takes the address over, and the old server finishes its runs and exits; a
+successor that dies hands the address back. Open pages reconnect without a reload, and the handed-off server stops its
+web build watcher.
+
 ## Multi-file local plugins
 
 `plugins.imports: 'closure'` (opt-in) reloads a local plugin together with the helper files it imports; the default
@@ -59,8 +82,9 @@ the runtime's scope, not at module scope: a module-level one leaks once per swap
 2. Per-plugin state handoff (Erlang's `code_change`): state lives in services outside `setup`; reopen when a plugin
    loses user-visible state on reload.
 3. Bun `--hot`: Bun only, re-runs the whole graph, no rollback.
-4. Code reload of built-in plugins in development, a helper shared by two plugins refreshing in both, and `plugins.revert`
-   restoring helpers under `closure`: deferred in [plans/31](../../plans/31-deferred.md#plugins).
+4. A helper shared by two plugins refreshing in both, and `plugins.revert` restoring helpers under `closure`: deferred in
+   [plans/31](../../plans/31-deferred.md#plugins). Under `--hot`, a built-in that keeps process-wide state at module level
+   (a cache keyed by database) gets a fresh copy of it on reload; `plugins.revert` does not cover a built-in's hot versions.
 
 ## Measuring
 

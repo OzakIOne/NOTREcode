@@ -29,17 +29,20 @@ let updateReady = false
 
 type Outcome = 'current' | 'swapped' | 'update'
 
+/**
+ * Every look reads the served build again, also once the prompt is up: a later build can bring the page's own back (an edit
+ * undone), or a stylesheet that still swaps in place.
+ */
 const look = async (): Promise<Outcome> => {
-  if (updateReady) return 'update'
   const [booted, served] = await Promise.all([own, servedManifest()])
   // The swap's chunk is shell code: a build that dropped it has a new shell, which the prompt covers.
   const outcome = await import('./build-swap.ts').then(
     swap => swap.look({ ownBuild, own: booted, served }),
     (): Outcome => (served === undefined ? 'current' : 'update'),
   )
-  if (outcome !== 'update') return outcome
-  updateReady = true
-  for (const listener of listeners) listener()
+  const announce = outcome === 'update' && !updateReady
+  updateReady = outcome === 'update'
+  if (announce) for (const listener of listeners) listener()
   return outcome
 }
 

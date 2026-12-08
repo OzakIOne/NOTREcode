@@ -162,6 +162,8 @@ const processReaders = [
   'bench/perf-budgets-2026-11-25/hmr-surfaces.ts',
   'bench/perf-budgets-2026-11-25/hmr.ts',
   'bench/perf-budgets-2026-11-25/rss.ts',
+  // The --hot bench: its arguments and the Node binary it starts `mao serve` with.
+  'bench/hmr/serve-hot.ts',
   // The thread-open bench takes its seed size and page from `argv`; it runs through the SDK's own Effect services.
   'bench/thread-open/open.ts',
   // The theme frames bench takes its URL, window and profile from `argv` and asks the GPU on the host's platform; it only

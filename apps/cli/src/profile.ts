@@ -82,6 +82,8 @@ export interface CliRuntimeOptions {
   /** `chat new --workspace`: new threads get their JJ workspace in `threads.create`. */
   readonly autoWorkspace?: boolean
   readonly mode?: 'local' | 'server'
+  /** `mao serve --hot`: a built-in plugin's source saved in this checkout reloads in this process. */
+  readonly hot?: boolean
   /** `server.host` / `server.port` override for the transport the server profile binds, and `--takeover`'s handoff. */
   readonly server?: {
     readonly host?: string
@@ -120,6 +122,7 @@ export const cliRuntimeLayer = (options: CliRuntimeOptions) =>
       ...(options.pluginLoad === 'config' ? {} : { pluginLoad: options.pluginLoad ?? 'off' }),
       ...(options.plugins === undefined ? {} : { plugins: options.plugins }),
       ...(options.server === undefined ? {} : { server: options.server }),
+      hot: options.hot === true,
     }
     return options.mode === 'server' ? server(profileOptions) : local(profileOptions)
   })

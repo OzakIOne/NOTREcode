@@ -2,7 +2,7 @@ import { Argument, CliConfig, CliError, CliOutput, Command, Flag, GlobalFlag } f
 import { Cause, Config, ConfigProvider, Effect, FileSystem, Layer, Logger, Option, Path, Ref, References, Stdio, Terminal } from 'effect'
 import { CliVersion } from '@maocode/cli-plugin'
 import { Host } from '@maocode/host'
-import { type AliasTable, type CommandAlias, commandAliases, type AliasConfig } from './command-aliases.ts'
+import { type AliasTable, type CommandAlias, commandAliases, type ShortcutConfig } from './command-aliases.ts'
 import { type CommandEntry, commandEntry, commandGroups, commandTable, describeCommand, visibleCommands } from './command-table.ts'
 import { contributedRoots } from './contributed-index.ts'
 import { type ContributedParsers, contributedTree } from './contributed.ts'
@@ -39,7 +39,7 @@ const run = <Module>(
  */
 /**
  * The table the command tree is being built with: `makeCli` sets the one `runCli` read from this installation's
- * `cli.aliases` for the duration of its (synchronous) build, so a repointed letter reaches the parser's own help and a
+ * `cli.shortcuts` for the duration of its (synchronous) build, so a repointed letter reaches the parser's own help and a
  * removed one stops parsing there too. A tree built outside `runCli` (the tests) keeps the declared table.
  */
 let building: AliasTable = commandAliases.declaredOnly
@@ -292,19 +292,11 @@ const serveInstall = Command.make(
     ),
 ).pipe(described('serve install'))
 
-const serveRestartCommand = Command.make(
-  'restart',
-  {
-    open: Flag.Boolean('open').pipe(
-      Flag.withDefault(false),
-      Flag.withDescription('Open the one-use login link in the default browser once the new server serves.'),
-    ),
-  },
-  config =>
-    run(
-      () => import('./commands/serve-restart-client.ts'),
-      module => module.restartServe({ open: config.open }),
-    ),
+const serveRestartCommand = Command.make('restart', {}, () =>
+  run(
+    () => import('./commands/serve-restart-client.ts'),
+    module => module.restartServe,
+  ),
 ).pipe(described('serve restart'))
 
 const serve = Command.make(
@@ -322,23 +314,18 @@ const serve = Command.make(
         'Replace the `mao serve` this home runs on its port: boot first, take the port over, and let the old one finish its turns and exit (what `mao serve restart` starts).',
       ),
     ),
-    noTakeover: Flag.Boolean('no-takeover').pipe(
+    hot: Flag.Boolean('hot').pipe(
       Flag.withDefault(false),
-      Flag.withDescription('Refuse when this home already runs a `mao serve`, even an older build of it, instead of opening or taking it over.'),
+      Flag.withDescription(
+        'From a source checkout: reload a built-in plugin in this server when its source is saved, keeping every connection and run. An edit that fails keeps the version serving and shows in mao health list.',
+      ),
     ),
-    open: Flag.Boolean('open').pipe(Flag.withDefault(false), Flag.withDescription('Open the one-use login link in the default browser once it is printed.')),
   },
   config =>
     run(
       () => import('./commands/serve.ts'),
       module =>
-        module.runServe({
-          port: Option.getOrUndefined(config.port),
-          host: Option.getOrUndefined(config.host),
-          takeover: config.takeover,
-          noTakeover: config.noTakeover,
-          open: config.open,
-        }),
+        module.runServe({ port: Option.getOrUndefined(config.port), host: Option.getOrUndefined(config.host), takeover: config.takeover, hot: config.hot }),
     ),
 ).pipe(described('serve'), Command.withSubcommands([serveInstall, serveRestartCommand]))
 
@@ -1265,23 +1252,15 @@ const cachedGenerated = Effect.gen(function* () {
   cliErrors.printWith({ owners: cliErrors.ownersOf(manifest.operations) })
   // The built-in snapshot lists a default installation's commands, so it lacks the group a project's config enables
   // (`dsh`, from `dsh-compat`). Only this project's own manifest may condemn a word: a snapshot-sourced list judges none.
-  // One plan for all four: every `mao` start reads its words and letters before it parses, so deriving them once keeps
-  // that read cheap.
-  const declarations = exposedPlan.declarations({ operations: manifest.operations })
   return {
-    paths: manifest.fromSnapshot ? [] : declarations.paths,
+    paths: manifest.fromSnapshot ? [] : exposedPlan.paths(manifest.operations),
     // A shorthand is a spelling, not a claim about this installation's commands: the snapshot derives them too.
-    aliases: declarations.aliases,
-    // A configured letter may address an operation (`{"i": "inbox.list"}`): the word it answers at is read here, before
-    // anything parses.
-    targets: declarations.targets,
-    // A letter two plugins claimed that nobody settled: `mao --help` and `mao doctor` name it with the key that fixes it.
-    clashes: declarations.clashes,
+    aliases: exposedPlan.aliases({ operations: manifest.operations }),
     current: manifest.fresh,
     fromSnapshot: manifest.fromSnapshot,
     manifest,
   }
-}).pipe(Effect.orElseSucceed(() => ({ paths: [], aliases: [], targets: {}, clashes: [], current: false, fromSnapshot: true, manifest: undefined })))
+}).pipe(Effect.orElseSucceed(() => ({ paths: [], aliases: [], current: false, fromSnapshot: true, manifest: undefined })))
 
 /** What this installation says about one plugin id, read from the files and this build's declarations: no boot. */
 const pluginStateOf = (id: string) =>
@@ -1502,17 +1481,17 @@ const refuseMistypedCommand = <Known extends GeneratedCommandsKnown, R>(options:
   })
 
 /**
- * This installation's `cli.aliases`, read before anything parses (`<home>/config.json`, one small file read, no boot).
+ * This installation's `cli.shortcuts`, read before anything parses (`<home>/config.json`, one small file read, no boot).
  * A file that cannot be read never keeps a command from running: the declared aliases run, and the problem is said once
  * with the setting that fixes it.
  */
-const aliasesOf = (): Effect.Effect<AliasConfig, never, CliRequirements> =>
+const shortcutsOf = (): Effect.Effect<ShortcutConfig, never, CliRequirements> =>
   Effect.gen(function* () {
     const config = yield* commandAliases
       .readConfig()
       .pipe(
         Effect.catch(error =>
-          Effect.succeed<AliasConfig>({ configured: undefined, barePrompt: 'explicit', problem: `${error.message}; the declared aliases run instead.` }),
+          Effect.succeed<ShortcutConfig>({ configured: undefined, barePrompt: 'explicit', problem: `${error.message}; the declared aliases run instead.` }),
         ),
       )
     if (config.problem !== undefined) yield* Effect.flatMap(Output, out => out.status(`warning: ${config.problem}`))
@@ -1531,7 +1510,7 @@ export const runCli = (argv: ReadonlyArray<string>, options: RunCliOptions = {})
   // `<group> --help`, so the help screen's own hint works: one renderer, whichever spelling a person tries.
   const typed = normalizeBareResume(leading.args[0] === 'help' ? (leading.args.length === 1 ? ['--help'] : [...leading.args.slice(1), '--help']) : leading.args)
   const command = Effect.gen(function* () {
-    const aliasConfig = yield* aliasesOf()
+    const shortcuts = yield* shortcutsOf()
     // The declared aliases first: they are plain data, so `mao t l` is `mao threads list` before the guard, the manifest's
     // group choice or the parser reads a word. A generated verb's own letter arrives with the cached manifest, which is a
     // file read, not a boot.
@@ -1545,26 +1524,21 @@ export const runCli = (argv: ReadonlyArray<string>, options: RunCliOptions = {})
       ((typedWords.length === 0 && typed.every(arg => arg.startsWith('-'))) ||
         (typedWords.length === 1 && visibleCommands.some(entry => entry.interactive === true && entry.path === typedWords[0])))
     const skipsManifest = knownBare || opensInteractive
-    const cached = skipsManifest
-      ? { paths: [], aliases: [], targets: {}, clashes: [], current: false, fromSnapshot: true, manifest: undefined }
-      : yield* cachedGenerated
-    const known = expandAliases(
-      typed,
-      commandAliases.build({ derived: cached.aliases ?? [], paths: cached.paths, targets: cached.targets, config: aliasConfig }),
-    )
-    yield* refuseMistypedCommand({ args: known, barePrompt: aliasConfig.barePrompt, generated: Effect.succeed(cached) })
+    const cached = skipsManifest ? { paths: [], aliases: [], current: false, fromSnapshot: true, manifest: undefined } : yield* cachedGenerated
+    const known = expandAliases(typed, commandAliases.build({ derived: cached.aliases ?? [], paths: cached.paths, config: shortcuts }))
+    yield* refuseMistypedCommand({ args: known, barePrompt: shortcuts.barePrompt, generated: Effect.succeed(cached) })
     const generated = yield* generatedFor.args(known, cached.manifest)
     // The boot that wrote a stale manifest keeps its runtime for this command (`SharedRuntime`): one boot, not two.
     const rest = Effect.gen(function* () {
       // A boot may have made a table the cache did not have; expand again so its words and their letters parse either way.
-      const invocation = commandAliases.table({ generated, config: aliasConfig })
+      const invocation = commandAliases.table({ generated, config: shortcuts })
       const args = expandAliases(typed, invocation)
       // What this installation's configuration could not apply, said once, with the command that fixes it: a shortcut is a
       // person's setting, so a bad one warns and the command runs rather than stopping the CLI.
       for (const refused of invocation.refused)
         yield* Effect.flatMap(Output, out =>
           out.status(
-            `warning: the alias "${refused.key}" is ignored: ${refused.reason}. Fix it with \`mao config unset cli.aliases\`, or set the table again without it: \`mao config set cli.aliases '{"s":"status"}'\`.`,
+            `warning: the shortcut "${refused.key}" is ignored: ${refused.reason}. Fix it with \`mao config unset cli.shortcuts\`, or set the table again without it: \`mao config set cli.shortcuts '{"s":"status"}'\`.`,
           ),
         )
       // The cache was cold or stale above; the boot (when it happened) built the current table, so judge the words again.
@@ -1580,7 +1554,7 @@ export const runCli = (argv: ReadonlyArray<string>, options: RunCliOptions = {})
       const snapshotServes = root !== undefined && plannedRoots.has(root)
       yield* refuseMistypedCommand({
         args,
-        barePrompt: aliasConfig.barePrompt,
+        barePrompt: shortcuts.barePrompt,
         generated: Effect.succeed({ paths: generatedPathsOf(generated), current: !fromSnapshot || !snapshotServes, fromSnapshot }),
       })
       // A group whose plugin is off has no command behind it: say so (and how to turn the plugin on) before the parser reads
@@ -1599,8 +1573,7 @@ export const runCli = (argv: ReadonlyArray<string>, options: RunCliOptions = {})
       // `mao --help` prints the everyday commands and names the groups; a group's own help is that group's. Nothing here
       // boots: the generated plan is the cached manifest.
       const request = helpTiers.request(runArgs)
-      if (request?.kind === 'everyday')
-        return yield* Effect.flatMap(Output, out => out.line(helpTiers.render({ generated, aliases: invocation, clashes: cached.clashes })))
+      if (request?.kind === 'everyday') return yield* Effect.flatMap(Output, out => out.line(helpTiers.render({ generated, aliases: invocation })))
       // `--all` is the parser's own root document (its flags, its `--json` shape and one line per top-level word) and this
       // tier: the paths below a group, and the groups a plugin here has off, each with the command that turns it on. The
       // declarations name who owns a gated word, so this reads files and boots nothing.

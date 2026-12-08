@@ -39,6 +39,7 @@
     "./shell-channel": "./src/shell-channel.ts",
     "./switch": "./src/switch.ts",
     "./toast": "./src/toast.ts",
+    "./transient": "./src/transient.ts",
     "./viewer": "./src/viewer.ts",
     "./host-call": "./src/host-call.ts",
     "./slot-items": "./src/slot-items.ts",

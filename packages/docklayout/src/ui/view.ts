@@ -1164,7 +1164,7 @@ export const makeLayoutView = <R>(registry: Registry<R>) => {
     const rank = recent.filter(each => !drawn.has(each) && live(panelOf(each))).indexOf(key)
     return live(panelOf(key)) && (drawn.has(key) || (rank >= 0 && rank < keptBodies))
   }
-  const componentOf = (body: Body<R>, instance: string, params: Params) => {
+  const componentOf = (body: Body<R>, key: string, instance: string, params: Params) => {
     const text = paramsText(params)
     const cacheKey = JSON.stringify([instance, text])
     const known = provided.get(body.component) ?? new Map<string, Component.Mountable<{}, unknown, Hosted<R>, never>>()
@@ -1174,8 +1174,10 @@ export const makeLayoutView = <R>(registry: Registry<R>) => {
     const made = body.component.pipe(
       Component.provide([Layer.succeed(IslandParams, IslandParams.of(text)), Layer.succeed(IslandInstance, IslandInstance.of({ id: instance, live }))]),
     )
-    known.set(cacheKey, made)
-    return made
+    const tracked =
+      import.meta.env.MAOCODE_HOT && registry.carry !== undefined ? registry.carry.track({ key, instance, component: body.component, made }) : made
+    known.set(cacheKey, tracked)
+    return tracked
   }
 
   return <M, RV = never>(h: LayoutH<M>, model: LayoutModel, inputs: LayoutViewInputs<M, RV>) => {
@@ -1238,7 +1240,7 @@ export const makeLayoutView = <R>(registry: Registry<R>) => {
           .onMount(ShowBody({ key: options.key }).pipe(Mount.map(wrap)))
           .children(options.loading ?? 'Loading…')
       const encode = Schema.encodeUnknownOption(body.events)
-      const component = componentOf(body, options.instance, options.input)
+      const component = componentOf(body, options.key, options.instance, options.input)
       // Given the `s` of an `h.keepAlive` block, the body is kept alive under `key`; given `h`, it is an ordinary child.
       const bodyOf = (target: View.HelperBase<M, unknown>, key: string) =>
         component(target, {
@@ -1265,18 +1267,25 @@ export const makeLayoutView = <R>(registry: Registry<R>) => {
         )
       }
       const child = kept() ?? bodyOf(h, options.instance)
-      return h.div
-        .class(styles.contents)
-        .children(
-          child,
-          failure === undefined
-            ? null
-            : h.p
+      return h.div.class(styles.contents).children(
+        child,
+        failure !== undefined
+          ? h.p
+              .class(styles.placeholder)
+              .attr('role', 'status')
+              .attr('data-wb-reload-failed', options.key)
+              .children(`The updated view could not load (${failure}); the previous version stays. Reload the page to try again.`)
+          : // The swap a `--hot` build makes kept the body but not its Model (`model-carry.ts`): say it started over.
+            import.meta.env.MAOCODE_HOT && registry.carry?.restarted(options.key, options.instance) === true
+            ? h.p
                 .class(styles.placeholder)
                 .attr('role', 'status')
-                .attr('data-wb-reload-failed', options.key)
-                .children(`The updated view could not load (${failure}); the previous version stays. Reload the page to try again.`),
-        )
+                .attr('data-wb-restarted', options.key)
+                .children(
+                  `${registry.kind(options.key)?.title ?? 'This view'} was updated and started over: what it showed before no longer fits the new version.`,
+                )
+            : null,
+      )
     }
 
     const panelBody = (panel: Panel): Out => {

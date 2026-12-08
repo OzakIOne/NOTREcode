@@ -526,14 +526,18 @@ export const makeShellSubscriptions = (options: ShellSubscriptionOptions) => {
       ),
       Subscription.make('key-sequences', sequences(options.registry)),
       Subscription.make('long-press', longPress(options.registry)),
-      // Plugin UI registers once connected, after a reconnect and with every generation (a plugin turned on or off).
+      // Plugin UI registers once connected, after a reconnect and with every generation (a plugin turned on or off). A
+      // generation after the first may come with a new web build (`mao serve --hot`): the page checks it, as after a
+      // reconnect, and swaps the views that changed.
       Subscription.make('plugin-ui', connected, on =>
         on
           ? Stream.unwrap(KernelClient.use(client => Effect.succeed(client.generations))).pipe(
-              Stream.mapEffect(generation =>
+              Stream.zipWithIndex,
+              Stream.mapEffect(([generation, index]) =>
                 options.loadPluginUi(generation).pipe(
                   Effect.map(loaded => ShellMessage.LoadedPluginUi({ entries: loaded.entries, enabled: [...loaded.enabled] })),
                   Effect.orElseSucceed(() => ShellMessage.LoadedPluginUi({ entries: 0, enabled: [] })),
+                  Effect.tap(() => (index > 0 ? Effect.forkDetach(BuildSkew.afterReconnect) : Effect.void)),
                 ),
               ),
               Stream.catch(() => Stream.empty),

@@ -49,7 +49,6 @@ import {
   type PluginLoad,
   type ProfileConfig,
   RuntimeConfig,
-  RuntimeLocations,
   RuntimeProfile,
   runtimePaths,
 } from './config.ts'
@@ -250,6 +249,8 @@ export interface ProfileOptions {
     readonly handoff?: ServerHandoff | undefined
     /** `serve.restart` in this process: the `mao serve` command starts its successor (`apps/cli/src/serve-handoff.ts`). */
     readonly restart?: Effect.Effect<ServeRestarted, ServeRestartFailed> | undefined
+    /** Emits when a successor `restart` started died and this server serves on (`--hot` watches core saves again). */
+    readonly servingAgain?: Stream.Stream<void> | undefined
   }
   /**
    * Storage drivers this profile adds beside `sqlite` (`@maocode/storage-sqlite`), selected by `storage.driver`: an
@@ -278,6 +279,11 @@ export interface ProfileOptions {
    * changes live. A `:memory:` database always stays in-process: no other process can read it.
    */
   readonly eventsBackend?: 'in-process' | 'sqlite'
+  /**
+   * Reload a built-in plugin in this process when its source in this checkout is saved (`mao serve --hot`,
+   * `hot-plugins.ts`). Off by default; a bundle has no sources and ignores it.
+   */
+  readonly hot?: boolean
 }
 
 /** What the hosting process says about its own lifetime: `submitOnly` boots record durably and pump nothing. */
@@ -370,11 +376,7 @@ const withRuntimeServices = <R>(options: {
   setup: Effect.gen(function* () {
     const config = yield* options.config
     const profile = yield* options.profile
-    return yield* options.plugin.setup.pipe(
-      Effect.provideService(RuntimeConfig, config),
-      Effect.provideService(RuntimeProfile, profile),
-      Effect.provideService(RuntimeLocations, { home: config.home, project: config.project }),
-    )
+    return yield* options.plugin.setup.pipe(Effect.provideService(RuntimeConfig, config), Effect.provideService(RuntimeProfile, profile))
   }),
 })
 
@@ -974,6 +976,25 @@ export const runtimeLayer = (profile: Profile, options: ProfileOptions = {}) =>
             // a config saved right after boot (the edit a person is most likely to make) cannot be missed.
             yield* store.armed
           })
+        // `mao serve --hot`: a built-in's source saved in this checkout reloads here, through the same strict apply.
+        if (options.hot === true && profile !== 'worker') {
+          const { watchHotBuiltins } = yield* Effect.promise(() => import('./hot-plugins.ts'))
+          const path = yield* Path.Path
+          const restartForHot = options.server?.restart
+          // Awaited: the watchers are live before the server answers, so no save made after that is missed.
+          yield* watchHotBuiltins({
+            apply: liveConfig.apply({ force: true }).pipe(withLocalParticipant({ participant: config.participant, project: config.project })),
+            cacheDir: path.join(paths.home, 'cache', 'hot'),
+            report: line => Effect.logWarning(line),
+            reportHealth,
+            // A core edit runs the takeover `mao serve restart` runs: make-before-break, rolled back if the successor dies.
+            onCoreEdit:
+              restartForHot === undefined
+                ? undefined
+                : () => Effect.map(restartForHot, started => `handed over to pid ${started.nextPid}; this one finishes its runs and exits`),
+            servingAgain: options.server?.servingAgain,
+          }).pipe(Effect.catchCause(cause => Effect.logWarning('hot: built-in plugin sources are not watched; restart mao serve --hot', cause)))
+        }
         // `trust.json` is per home, not per runtime: another process (`mao trust` in a shell, another runtime) may
         // grant or revoke while this one keeps running. `trust.*` reactions only fire in the process that called them,
         // so watch the file and send a changed verdict through the same `applyTrust` path.

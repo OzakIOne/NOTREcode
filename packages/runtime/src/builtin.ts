@@ -32,6 +32,54 @@ export class BuiltinNotInstalled extends Schema.TaggedError<BuiltinNotInstalled>
   ),
 }) {}
 
+type BuiltinLoad = (config: never) => Promise<ReadonlyArray<Plugin<RuntimeServices>>>
+
+/** The entries `mao serve --hot` imported afresh since their package's source changed (`hot-plugins.ts`), by built-in id. */
+const reloadedLoads = new Map<string, BuiltinLoad>()
+
+/**
+ * `mao serve --hot`: the built-in `id` loads its plugins with `load` from now on (its package's `./builtin` entry imported
+ * afresh), or with its own again when `load` is undefined. Answers the load it replaced, so a rejected edit puts it back.
+ */
+export const reloadBuiltinLoad = (id: string, load: BuiltinLoad | undefined): BuiltinLoad | undefined => {
+  const previous = reloadedLoads.get(id)
+  if (load === undefined) reloadedLoads.delete(id)
+  else reloadedLoads.set(id, load)
+  return previous
+}
+
+/** The load a built-in calls now: the one `--hot` installed for its id, else its own. */
+const loadOf = <A>(options: { readonly id: string; readonly load: (config: A) => Promise<ReadonlyArray<Plugin<RuntimeServices>>> }) => {
+  const reloaded: ((config: A) => Promise<ReadonlyArray<Plugin<RuntimeServices>>>) | undefined =
+    // SAFETY: a reloaded load is the same package's entry for the same id, so it decodes the same config Schema.
+    reloadedLoads.get(options.id) as ((config: A) => Promise<ReadonlyArray<Plugin<RuntimeServices>>>) | undefined
+  return reloaded ?? options.load
+}
+
+type BuiltinLoad = (config: never) => Promise<ReadonlyArray<Plugin<RuntimeServices>>>
+
+/** The entries `mao serve --hot` imported afresh since their package's source changed (`hot-plugins.ts`), by built-in id. */
+const reloadedLoads = new Map<string, BuiltinLoad>()
+
+/**
+ * `mao serve --hot`: the built-in `id` loads its plugins with `load` from now on (its package's `./builtin` entry imported
+ * afresh), or with its own again when `load` is undefined. Answers the load it replaced, so a rejected edit puts it back.
+ */
+export const reloadBuiltinLoad = (id: string, load: BuiltinLoad | undefined): BuiltinLoad | undefined => {
+  const previous = reloadedLoads.get(id)
+  if (load === undefined) reloadedLoads.delete(id)
+  else reloadedLoads.set(id, load)
+  return previous
+}
+
+/** The load a built-in calls now: the one `--hot` installed for its id, else its own. */
+const loadOf = <A>(options: { readonly id: string; readonly load: (config: A) => Promise<ReadonlyArray<Plugin<RuntimeServices>>> }) => {
+  const reloaded: ((config: A) => Promise<ReadonlyArray<Plugin<RuntimeServices>>>) | undefined =
+    // SAFETY: a reloaded load is the same package's entry for the same id, so it decodes the same config Schema.
+    reloadedLoads.get(options.id) as ((config: A) => Promise<ReadonlyArray<Plugin<RuntimeServices>>>) | undefined
+  return reloaded ?? options.load
+}
+
 export const builtin = <A>(options: BuiltinOptions<A>): BuiltinPlugin => ({
   id: options.id,
   description: options.description,
@@ -46,7 +94,7 @@ export const builtin = <A>(options: BuiltinOptions<A>): BuiltinPlugin => ({
       'load' in options
         ? // A rejection stays a defect, as before, unless it names a package this build does not ship.
           Effect.promise(() =>
-            options.load(decoded).then(
+            loadOf(options)(decoded).then(
               plugins => ({ plugins, missing: Option.none<string>() }),
               (error: unknown) => {
                 const missing = missingPackageOf(error)

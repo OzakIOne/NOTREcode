@@ -42,9 +42,9 @@ const paint = (theme: WebTheme) =>
     return drawn.at(-1)
   })
 
-/** happy-dom's own browser settings, which its `matchMedia` reads (`prefers-reduced-motion`). */
+/** happy-dom's own browser settings (`matchMedia` reads `prefers-reduced-motion`); every test that declares it, alike. */
 declare global {
-  var happyDOM: { readonly settings: { readonly device: { prefersReducedMotion: string } } }
+  var happyDOM: { readonly settings: { readonly device: { prefersReducedMotion: string }; handleDisabledFileLoadingAsSuccess: boolean } }
 }
 
 const reduceMotion = (value: 'reduce' | 'no-preference') => {

@@ -314,6 +314,8 @@ export const startOwnedServe = (options: {
   readonly home: string
   readonly cwd: string
   readonly env: Readonly<Record<string, string>>
+  /** Flags after `serve --port 0` (`--hot`). */
+  readonly args?: ReadonlyArray<string>
 }) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
@@ -321,8 +323,10 @@ export const startOwnedServe = (options: {
     yield* stopSupervisorOnClose({ home: options.home, cli: options.bundle })
     const owner = yield* Queue.unbounded<Uint8Array, Cause.Done>()
     const lockFile = path.join(options.home, 'servers', 'serve.lock')
+    /** The server this call booted: a stopping server removes its lock before it exits, so the lock alone can miss it. */
+    const booted = yield* Ref.make<Option.Option<number>>(Option.none())
     // Closing the pipe ends whichever server holds the home by then (a restart's successor too); the scratch directory
-    // goes only once it exited, or its last writes race the removal.
+    // goes only once they exited, or their last writes (a compile cache flushed at exit) race the removal.
     yield* Effect.addFinalizer(() =>
       Effect.gen(function* () {
         yield* Queue.end(owner)
@@ -330,15 +334,16 @@ export const startOwnedServe = (options: {
           Effect.map(Schema.decodeUnknownOption(Lock)),
           Effect.orElseSucceed(() => Option.none()),
         )
-        if (Option.isNone(lock)) return
-        const pid = lock.value.pid
-        yield* Effect.sync(() => alive(pid)).pipe(
+        const pids = [...new Set([...Option.toArray(lock).map(each => each.pid), ...Option.toArray(yield* Ref.get(booted))])]
+        yield* Effect.sync(() => pids.some(alive)).pipe(
           Effect.repeat({ schedule: Schedule.spaced('100 millis'), while: running => running }),
           Effect.timeoutOption('30 seconds'),
         )
       }),
     )
-    const command = Result.getOrThrow(CommandLine.join([globalThis.process.execPath, options.bundle, 'serve', '--port', '0'], { format: 'posix' }))
+    const command = Result.getOrThrow(
+      CommandLine.join([globalThis.process.execPath, options.bundle, 'serve', '--port', '0', ...(options.args ?? [])], { format: 'posix' }),
+    )
     const child = yield* ChildProcess.make(`cat | ${command}`, {
       shell: '/bin/sh',
       cwd: options.cwd,
@@ -362,5 +367,6 @@ export const startOwnedServe = (options: {
     const bound = yield* Deferred.await(url).pipe(Effect.timeoutOption('120 seconds'))
     if (Option.isNone(bound)) return yield* Effect.die(new Error(`mao serve printed no address:\n${yield* Ref.get(stderr)}`))
     const lock = Schema.decodeUnknownSync(Lock)(yield* fs.readFileString(path.join(options.home, 'servers', 'serve.lock')))
+    yield* Ref.set(booted, Option.some(lock.pid))
     return { url: bound.value, pid: lock.pid, stderr: Ref.get(stderr), closeOwnerPipe: Queue.end(owner) }
   })

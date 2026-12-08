@@ -57,6 +57,8 @@ export interface ConnectionState {
   readonly nextAttempt: { readonly attempt: number; readonly at: number } | null
   readonly now: number
   readonly reconnected: boolean
+  /** The connection dropped and came back since the page booted: a build it then cannot swap in place came from a restarted server. */
+  readonly restarted: boolean
 }
 
 /** "retrying in 4s", or "retrying…" while the attempt dials or before the clock ticked. */
@@ -77,13 +79,19 @@ export const connectionNotice = <M>(h: Html.H<M>, state: ConnectionState, retry:
         )
       : null
   // A newer build whose shell this page cannot swap in place (`build-skew.ts`): one word and the reload, the way Linear
-  // and Slack offer their update.
+  // and Slack offer their update. After a reconnect the page knows the process behind the socket changed, so the bar says
+  // the server restarted rather than calling it an update (a design token edit takes over and serves a new stylesheet).
   if (state.status === 'update')
     return bar('update').children(
       h.span.class(noticeStyles.glyph).attr('aria-hidden', 'true').children(h.span.class(iconMasks.refresh)),
-      h.span.class(noticeStyles.word).children('Update ready'),
+      h.span.class(noticeStyles.word).children(state.restarted ? 'Server restarted' : 'Update ready'),
       h.span.class(noticeStyles.spacer),
-      h.button.attr('type', 'button').attr('data-connection-retry', '').class(buttonClasses.secondarySm).on('click', retry).children('Reload to update'),
+      h.button
+        .attr('type', 'button')
+        .attr('data-connection-retry', '')
+        .class(buttonClasses.secondarySm)
+        .on('click', retry)
+        .children(state.restarted ? 'Reload' : 'Reload to update'),
     )
   if (state.status === 'closed')
     return bar('closed').children(

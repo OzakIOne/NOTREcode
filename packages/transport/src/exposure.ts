@@ -48,6 +48,19 @@ export const ensureExposed = (options: {
 }): Effect.Effect<void, WireError> => {
   const exposure = options.exposure
   const owner = options.owner === true
+  // The owner may list every operation anyway (`ops.list`), so hiding a missing one only misleads: an operation a reload
+  // removed answers as unknown, with the registry's did-you-mean, instead of "add it to server.expose".
+  if (owner)
+    return options.kernel
+      .operation(options.operationId)
+      .pipe(
+        Effect.flatMap(operation =>
+          withinCeiling({ ceiling: options.ceiling, operationId: options.operationId }) &&
+          (typeof exposure === 'function' ? exposure(operation, options.participant) : exposure.includes(options.operationId))
+            ? Effect.void
+            : Effect.fail(notExposed(options.operationId)),
+        ),
+      )
   if (!withinCeiling({ ceiling: options.ceiling, operationId: options.operationId })) return Effect.fail(notExposed(options.operationId))
   if (typeof exposure !== 'function' && !exposure.includes(options.operationId)) return Effect.fail(notExposed(options.operationId))
   // An unknown operation is reported like an unexposed one, so a caller cannot probe which operations exist.

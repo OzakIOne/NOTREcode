@@ -177,5 +177,33 @@ export const pluginLoaders: PluginLoaders = {
   '@maocode/workflows': () => import('@maocode/workflows'),
 }
 
+/** The packages `mao serve --hot` imported afresh since their source changed (`hot-plugins.ts`); empty otherwise. */
+const reloaded: Partial<PluginLoaders> = {}
+
+/**
+ * `mao serve --hot`: the next `loadPlugin(name)` answers `load`, the package's edited source imported afresh, or the
+ * process's own module again when `load` is undefined. Answers the loader it replaced, so a rejected edit puts it back.
+ */
+export const reloadPlugin = <Name extends PluginPackageName>(name: Name, load: PluginLoaders[Name] | undefined): PluginLoaders[Name] | undefined => {
+  const previous = reloaded[name]
+  if (load === undefined) delete reloaded[name]
+  else reloaded[name] = load
+  return previous
+}
+
+/** The packages `mao serve --hot` imported afresh since their source changed (`hot-plugins.ts`); empty otherwise. */
+const reloaded: Partial<PluginLoaders> = {}
+
+/**
+ * `mao serve --hot`: the next `loadPlugin(name)` answers `load`, the package's edited source imported afresh, or the
+ * process's own module again when `load` is undefined. Answers the loader it replaced, so a rejected edit puts it back.
+ */
+export const reloadPlugin = <Name extends PluginPackageName>(name: Name, load: PluginLoaders[Name] | undefined): PluginLoaders[Name] | undefined => {
+  const previous = reloaded[name]
+  if (load === undefined) delete reloaded[name]
+  else reloaded[name] = load
+  return previous
+}
+
 /** One plugin package's root module, loaded only when the built-in entry that needs it is enabled. */
-export const loadPlugin = <Name extends PluginPackageName>(name: Name): Promise<PluginModules[Name]> => pluginLoaders[name]()
+export const loadPlugin = <Name extends PluginPackageName>(name: Name): Promise<PluginModules[Name]> => (reloaded[name] ?? pluginLoaders[name])()

@@ -51,6 +51,8 @@ const servedTables = (build: string): Tables => {
 const swapStylesheet = (from: string | null, to: string | null): Promise<void> => {
   if (to === null || from === to) return Promise.resolve()
   const old = from === null ? null : document.querySelector(`link[rel="stylesheet"][href="/${from}"]`)
+  // Already linked by an earlier look at this build: only the link it replaces goes.
+  if (document.querySelector(`link[rel="stylesheet"][href="/${to}"]`) !== null) return Promise.resolve(old?.remove())
   const next = document.createElement('link')
   next.rel = 'stylesheet'
   next.href = `/${to}`
@@ -79,6 +81,12 @@ export type Outcome = 'current' | 'swapped' | 'update'
 let swappedTo: ViewManifest | undefined
 
 /**
+ * The module preload hints linked so far. A hinted chunk is loaded once and never unloaded, and an older build's hints are
+ * never needed again: without removing them, every swap left one more `<link rel=modulepreload>` in the head.
+ */
+const preloadHints = (): ReadonlyArray<HTMLLinkElement> => [...document.querySelectorAll<HTMLLinkElement>('link[rel="modulepreload"]')]
+
+/**
  * One look at the served build. `own` is the page's build's manifest as the server answered it at boot (`undefined`
  * when it already served another build then: the page cannot tell which views it has, so a newer build asks for the
  * reload); `served` is what it answers now.
@@ -94,13 +102,24 @@ export const look = (options: {
   if (served === undefined) return Promise.resolve('current')
   if (own === undefined) return Promise.resolve(served.build === options.ownBuild ? 'current' : 'update')
   if (served.build === own.build) return Promise.resolve('current')
-  if (own.shell !== served.shell) return Promise.resolve('update')
+  if (own.shell !== served.shell) {
+    // The stylesheet is not module state: it can reach this page even when the JS that changed cannot be swapped (a design
+    // token edit renames the shared tokens chunk, so the shell moved). The rules and tokens the person sees update now; the
+    // prompt still offers the reload the new shell needs.
+    return swapStylesheet(own.stylesheet, served.stylesheet).then(
+      () => 'update' as const,
+      () => 'update' as const,
+    )
+  }
   const tables = servedTables(served.build)
   const drawn = Object.keys(served.views).filter(key => own.views[key] !== served.views[key] && ViewTables.drawnBy(key).length > 0)
+  // The hints this build linked: the swap brings its own, and these are dead the moment it lands.
+  const replaced = preloadHints()
   return Promise.all([tables.islands(), tables.plugins(), swapStylesheet(own.stylesheet, served.stylesheet), ...drawn.map(key => preload(tables, key))]).then(
     () => {
       ViewTables.adopt(tables)
       swappedTo = served
+      for (const link of replaced) link.remove()
       for (const key of drawn) for (const layoutKey of ViewTables.drawnBy(key)) pageRegistry.reload(layoutKey)
       return 'swapped' as const
     },

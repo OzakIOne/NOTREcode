@@ -395,6 +395,180 @@ const restartAcrossACliTurn = (options: { readonly bundle: string }) =>
     )
   })
 
+/**
+ * An asking Claude Code turn (`--permission-prompt-tool stdio`) runs without a keeper (`keeperFor` in
+ * plugins/agent-runtimes/src/turn.ts): its CLI waits on the server's stdin for the answer. Parked on a Write approval, it
+ * stays with the old server through a restart; the approval given to the new one is recorded in the journal the old one
+ * drives the run from, so the turn runs once, the approval is applied once, and the CLI child is never killed
+ * (plans/work/true-hmr.md R8).
+ */
+const restartAcrossAnAskingCliTurn = (options: { readonly bundle: string }) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const host = yield* Host
+    const root = yield* fs.makeTempDirectoryScoped({ prefix: 'maocode-asking-' })
+    const home = path.join(root, 'home')
+    const project = path.join(root, 'project')
+    const bin = path.join(root, 'bin')
+    const cliPidFile = path.join(root, 'cli.pid')
+    yield* Effect.forEach([home, project, bin], directory => fs.makeDirectory(directory, { recursive: true }), { discard: true })
+    const fake = yield* path.fromFileUrl(new URL('../../../plugins/agent-runtimes/test/fixtures/fake-cli.mjs', import.meta.url))
+    const shim = path.join(bin, 'claude')
+    yield* fs.writeFileString(shim, `#!/bin/sh\necho $$ > '${cliPidFile}'\nexec '${host.execPath}' '${fake}' "$@"\n`)
+    yield* fs.chmod(shim, 0o755)
+    yield* fs.writeFileString(
+      path.join(home, 'config.json'),
+      JSON.stringify({ approvals: { mode: 'ask' }, plugins: { builtin: { 'agent-runtimes': { enabled: true, config: { mcpGateway: false } } } } }),
+    )
+    const served = yield* startOwnedServe({
+      bundle: options.bundle,
+      home,
+      cwd: project,
+      env: {
+        MAOCODE_SHARED_SERVER: 'off',
+        MAOCODE_SERVE_DRAIN_MS: '120000',
+        MAOCODE_SERVE_PROBATION_MS: '5000',
+        PATH: `${bin}:${globalThis.process?.env.PATH ?? ''}`,
+      },
+    })
+    const token = (yield* fs.readFileString(path.join(home, 'secrets', 'SERVER_OWNER'))).trim()
+    const call = (id: string, input: Schema.Json) => invoke({ url: served.url, token, id, input })
+    const state = (runId: string) => Effect.map(call('runs.get', { runId }), run => JSON.stringify(run))
+
+    const thread = yield* Effect.flatMap(call('threads.create', { title: 'an asking CLI turn across the restart' }), Schema.decodeUnknownEffect(Created))
+    yield* call('approvals.setMode', { level: 'thread', id: thread.id, mode: 'ask' })
+    yield* call('messages.send', { thread: thread.id, parts: [{ _tag: 'Text', text: 'write hello across the restart' }] })
+    const run = yield* Effect.flatMap(call('agent.run', { threadId: thread.id, agent: 'claude-code' }), Schema.decodeUnknownEffect(Started))
+    const parked = yield* state(run.runId).pipe(
+      Effect.repeat({ schedule: Schedule.spaced('50 millis'), until: text => text.includes('"waitingApproval"') }),
+      Effect.timeoutOption('60 seconds'),
+    )
+    if (Option.isNone(parked))
+      return yield* Effect.die(
+        new Error(
+          `the CLI turn never parked on its Write approval: ${JSON.stringify(yield* call('approvals.getMode', { thread: thread.id }))} ${JSON.stringify(yield* call('messages.list', { thread: thread.id, limit: 50 })).slice(0, 3_000)}`,
+        ),
+      )
+    const cliPid = Number((yield* fs.readFileString(cliPidFile)).trim())
+
+    const restarted = yield* mao({ bundle: options.bundle, home, cwd: project, args: ['serve', 'restart', '--json'] })
+    assert.strictEqual(restarted.code, 0, `mao serve restart: ${restarted.stderr}${restarted.stdout}`)
+    const receipt = Schema.decodeUnknownSync(Restarted)(restarted.stdout.trim().split('\n').at(-1) ?? '')
+    const recorded = Effect.map(fs.readFileString(path.join(home, 'servers', 'served.json')), text => Schema.decodeUnknownSync(Served)(text).pid)
+    yield* eventually(
+      Effect.map(recorded, pid => pid === receipt.nextPid).pipe(Effect.orElseSucceed(() => false)),
+      '60 seconds',
+      'the new server to serve the address',
+    )
+    assert.isTrue(yield* host.isAlive(cliPid), 'the asking CLI survived the takeover')
+
+    // The person answers on the server that serves now.
+    yield* call('runs.approve', { runId: run.runId })
+    yield* eventually(
+      Effect.map(state(run.runId), text => text.includes('"completed"')),
+      '60 seconds',
+      'the turn to complete after the approval',
+    )
+    const page = JSON.stringify(yield* call('messages.list', { thread: thread.id, limit: 500 }))
+    assert.strictEqual(page.split('permission:allow').length - 1, 1, 'the approval was applied once')
+    assert.strictEqual(page.split('"tool":"Write"').length - 1, 1, 'the turn ran once: its Write call is in the thread once')
+
+    yield* served.closeOwnerPipe
+    yield* eventually(
+      Effect.map(host.isAlive(receipt.nextPid), alive => !alive),
+      '30 seconds',
+      'the new server to exit with the pipe',
+    )
+  })
+
+/**
+ * An asking Claude Code turn (`--permission-prompt-tool stdio`) runs without a keeper (`keeperFor` in
+ * plugins/agent-runtimes/src/turn.ts): its CLI waits on the server's stdin for the answer. Parked on a Write approval, it
+ * stays with the old server through a restart; the approval given to the new one is recorded in the journal the old one
+ * drives the run from, so the turn runs once, the approval is applied once, and the CLI child is never killed
+ * (plans/work/true-hmr.md R8).
+ */
+const restartAcrossAnAskingCliTurn = (options: { readonly bundle: string }) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    const host = yield* Host
+    const root = yield* fs.makeTempDirectoryScoped({ prefix: 'maocode-asking-' })
+    const home = path.join(root, 'home')
+    const project = path.join(root, 'project')
+    const bin = path.join(root, 'bin')
+    const cliPidFile = path.join(root, 'cli.pid')
+    yield* Effect.forEach([home, project, bin], directory => fs.makeDirectory(directory, { recursive: true }), { discard: true })
+    const fake = yield* path.fromFileUrl(new URL('../../../plugins/agent-runtimes/test/fixtures/fake-cli.mjs', import.meta.url))
+    const shim = path.join(bin, 'claude')
+    yield* fs.writeFileString(shim, `#!/bin/sh\necho $$ > '${cliPidFile}'\nexec '${host.execPath}' '${fake}' "$@"\n`)
+    yield* fs.chmod(shim, 0o755)
+    yield* fs.writeFileString(
+      path.join(home, 'config.json'),
+      JSON.stringify({ approvals: { mode: 'ask' }, plugins: { builtin: { 'agent-runtimes': { enabled: true, config: { mcpGateway: false } } } } }),
+    )
+    const served = yield* startOwnedServe({
+      bundle: options.bundle,
+      home,
+      cwd: project,
+      env: {
+        MAOCODE_SHARED_SERVER: 'off',
+        MAOCODE_SERVE_DRAIN_MS: '120000',
+        MAOCODE_SERVE_PROBATION_MS: '5000',
+        PATH: `${bin}:${globalThis.process?.env.PATH ?? ''}`,
+      },
+    })
+    const token = (yield* fs.readFileString(path.join(home, 'secrets', 'SERVER_OWNER'))).trim()
+    const call = (id: string, input: Schema.Json) => invoke({ url: served.url, token, id, input })
+    const state = (runId: string) => Effect.map(call('runs.get', { runId }), run => JSON.stringify(run))
+
+    const thread = yield* Effect.flatMap(call('threads.create', { title: 'an asking CLI turn across the restart' }), Schema.decodeUnknownEffect(Created))
+    yield* call('approvals.setMode', { level: 'thread', id: thread.id, mode: 'ask' })
+    yield* call('messages.send', { thread: thread.id, parts: [{ _tag: 'Text', text: 'write hello across the restart' }] })
+    const run = yield* Effect.flatMap(call('agent.run', { threadId: thread.id, agent: 'claude-code' }), Schema.decodeUnknownEffect(Started))
+    const parked = yield* state(run.runId).pipe(
+      Effect.repeat({ schedule: Schedule.spaced('50 millis'), until: text => text.includes('"waitingApproval"') }),
+      Effect.timeoutOption('60 seconds'),
+    )
+    if (Option.isNone(parked))
+      return yield* Effect.die(
+        new Error(
+          `the CLI turn never parked on its Write approval: ${JSON.stringify(yield* call('approvals.getMode', { thread: thread.id }))} ${JSON.stringify(yield* call('messages.list', { thread: thread.id, limit: 50 })).slice(0, 3_000)}`,
+        ),
+      )
+    const cliPid = Number((yield* fs.readFileString(cliPidFile)).trim())
+
+    const restarted = yield* mao({ bundle: options.bundle, home, cwd: project, args: ['serve', 'restart', '--json'] })
+    assert.strictEqual(restarted.code, 0, `mao serve restart: ${restarted.stderr}${restarted.stdout}`)
+    const receipt = Schema.decodeUnknownSync(Restarted)(restarted.stdout.trim().split('\n').at(-1) ?? '')
+    const recorded = Effect.map(fs.readFileString(path.join(home, 'servers', 'served.json')), text => Schema.decodeUnknownSync(Served)(text).pid)
+    yield* eventually(
+      Effect.map(recorded, pid => pid === receipt.nextPid).pipe(Effect.orElseSucceed(() => false)),
+      '60 seconds',
+      'the new server to serve the address',
+    )
+    assert.isTrue(yield* host.isAlive(cliPid), 'the asking CLI survived the takeover')
+
+    // The person answers on the server that serves now.
+    yield* call('runs.approve', { runId: run.runId })
+    yield* eventually(
+      Effect.map(state(run.runId), text => text.includes('"completed"')),
+      '60 seconds',
+      'the turn to complete after the approval',
+    )
+    const page = JSON.stringify(yield* call('messages.list', { thread: thread.id, limit: 500 }))
+    assert.strictEqual(page.split('permission:allow').length - 1, 1, 'the approval was applied once')
+    assert.strictEqual(page.split('"tool":"Write"').length - 1, 1, 'the turn ran once: its Write call is in the thread once')
+
+    yield* served.closeOwnerPipe
+    yield* eventually(
+      Effect.map(host.isAlive(receipt.nextPid), alive => !alive),
+      '30 seconds',
+      'the new server to exit with the pipe',
+    )
+  })
+
 describe('mao serve restart', () => {
   live(
     'hands the port to a new server: the turn in flight finishes, the followed stream resumes once, and no process is left',
@@ -433,6 +607,28 @@ describe('mao serve restart', () => {
       Effect.gen(function* () {
         const path = yield* Path.Path
         yield* restartAcrossACliTurn({ bundle: path.join(yield* servedBundle, 'mao.mjs') })
+      }),
+    // A bundle build on a cold run, two server boots and a CLI turn: the served proofs' seven-minute budget.
+    420_000,
+  )
+
+  live(
+    'keeps an asking Claude Code turn parked on an approval: approved on the new server, it runs once and its CLI is never killed',
+    () =>
+      Effect.gen(function* () {
+        const path = yield* Path.Path
+        yield* restartAcrossAnAskingCliTurn({ bundle: path.join(yield* servedBundle, 'mao.mjs') })
+      }),
+    // A bundle build on a cold run, two server boots and a CLI turn: the served proofs' seven-minute budget.
+    420_000,
+  )
+
+  live(
+    'keeps an asking Claude Code turn parked on an approval: approved on the new server, it runs once and its CLI is never killed',
+    () =>
+      Effect.gen(function* () {
+        const path = yield* Path.Path
+        yield* restartAcrossAnAskingCliTurn({ bundle: path.join(yield* servedBundle, 'mao.mjs') })
       }),
     // A bundle build on a cold run, two server boots and a CLI turn: the served proofs' seven-minute budget.
     420_000,

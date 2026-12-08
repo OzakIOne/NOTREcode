@@ -1,6 +1,7 @@
 import { IslandEvents, type IslandModule } from '@maocode/web-plugin'
 import { Option, Schema } from 'effect'
 import type { CodeBlockAction, MenuItem, PathOpener, PageCommand, RowKind, SlotCommand, UiContribution, ToolView } from '@maocode/runtime-contracts/ui'
+import { makeModelCarry, type ModelCarry } from './model-carry.ts'
 import { Params, slotItemKey } from './params.ts'
 
 /**
@@ -160,6 +161,11 @@ export interface Registry<R = never> {
    * next one loaded, as after a registration change. A key with no loaded body has nothing to swap.
    */
   readonly reload: (key: string) => void
+  /**
+   * Under `mao serve --hot` only (`import.meta.env.MAOCODE_HOT`): the drawn instances' Models, so the next body a `reload`
+   * loads starts from them. Every other build has none and drops the code that would read it.
+   */
+  readonly carry: ModelCarry | undefined
   /** Increments on every registration change; `subscribe` calls back after each. */
   readonly version: () => number
   readonly subscribe: (listener: () => void) => () => void
@@ -197,6 +203,7 @@ export const createRegistry = <R = never>(): Registry<R> => {
   const hidden = new Set<string>()
   const pending = new Map<string, { readonly loader: () => Promise<Body<R>>; readonly loading: Promise<Body<R> | undefined> }>()
   const listeners = new Set<() => void>()
+  const carry = import.meta.env.MAOCODE_HOT ? makeModelCarry({ onRestarted: () => changed() }) : undefined
   const names = new Map<string, string>()
   /** One renamed copy per kind registration and name, so a caller comparing kinds by identity sees one per rename. */
   const renamed = new WeakMap<PanelKind<R>, PanelKind<R>>()
@@ -296,8 +303,10 @@ export const createRegistry = <R = never>(): Registry<R> => {
     reload: key => {
       if (!bodies.has(key)) return
       stale.add(key)
+      if (import.meta.env.MAOCODE_HOT) carry?.forget(key)
       changed()
     },
+    carry,
     version: () => version,
     subscribe: listener => {
       listeners.add(listener)

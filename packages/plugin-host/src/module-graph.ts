@@ -38,6 +38,13 @@ export interface ModuleGraphOptions {
   readonly root: string
   /** Where Vite keeps its transform cache; never inside the source directory a person edits. */
   readonly cacheDir: string
+  /**
+   * Runs every bare import (`@maocode/kernel`, `effect`, another workspace package) through Node's own loader, so the graph
+   * re-reads only the files under `root` and shares every other module with the process. `mao serve --hot` sets it: a
+   * built-in package must reach the same kernel and Effect instances the server runs, and Vite would otherwise inline a
+   * linked workspace package into a second copy.
+   */
+  readonly externalPackages?: boolean
 }
 
 /**
@@ -53,7 +60,7 @@ export interface ModuleGraphOptions {
  */
 export const makeModuleGraph = (options: ModuleGraphOptions): Effect.Effect<ModuleGraph, ModuleGraphFailed, Scope.Scope> =>
   Effect.gen(function* () {
-    const configuration = {
+    const shared = {
       root: options.root,
       cacheDir: options.cacheDir,
       appType: 'custom' as const,
@@ -61,6 +68,7 @@ export const makeModuleGraph = (options: ModuleGraphOptions): Effect.Effect<Modu
       // The host already watches every source, and its hash decides what reloads: a second watcher would only race it.
       server: { middlewareMode: true, watch: null },
     }
+    const configuration = options.externalPackages === true ? { ...shared, configFile: false as const, ssr: { external: true as const } } : shared
     const vite = yield* Effect.tryPromise({
       try: () => import('vite'),
       catch: failure =>

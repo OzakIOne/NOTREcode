@@ -741,6 +741,7 @@ export const makeShellView = (options: ShellViewOptions) => {
                         nextAttempt: model.nextAttempt,
                         now: model.connectionNow,
                         reconnected: model.reconnected,
+                        restarted: model.restarted,
                       },
                       ShellMessage.RetriedConnection(),
                     ),

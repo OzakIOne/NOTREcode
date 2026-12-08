@@ -349,6 +349,9 @@ const uiSourcesEnv = 'MAOCODE_UI_SOURCES'
  * `env` is the dev server's environment: only `vite dev` can turn the islands' devtools on (`effectUiDevtools`), and
  * `buildWeb` passes none, so the production build never carries them.
  */
+/** What `@maocode/docklayout` reads to keep a swapped view's state, `true` only in the `--hot` watch build. */
+export const hotBuildDefine = 'import.meta.env.MAOCODE_HOT'
+
 export const webViteConfig = (options: { readonly root: string; readonly env?: Readonly<Record<string, string | undefined>> }): InlineConfig => {
   const env = options.env ?? {}
   const devtools = effectUiDevtools(env)
@@ -370,6 +373,8 @@ export const webViteConfig = (options: { readonly root: string; readonly env?: R
     // a dependency found after the first load re-optimizes the prebundle, and the page's requests for the old one
     // answer `504 Outdated Optimize Dep`. `test/vite-optimize-deps.test.ts` asks Vite's scanner for the list.
     optimizeDeps: { include: pageDependencies, noDiscovery: true },
+    // Only the build `mao serve --hot` watches carries the swap-time model carry (`build.ts` sets it): `false` drops it.
+    define: { [hotBuildDefine]: 'false' },
     build: {
       // One atomic stylesheet: the lazily loaded view bodies use the same `yumcss:css` classes as the page.
       cssCodeSplit: false,

@@ -84,6 +84,8 @@ export const ShellModel = Schema.Struct({
   reconnected: Schema.Boolean,
   /** A newer build is served whose shell this page cannot swap in place (`build-skew.ts`): the bar offers the reload. */
   updateReady: Schema.Boolean,
+  /** The connection dropped and came back since this page booted: a build offered after that came from a restarted server. */
+  restarted: Schema.Boolean,
   /**
    * The view just removed from a rail's strip: a toast offers Undo for a few seconds (a mis-click one pixel off its icon).
    * `last`: the side it was the last view of, which folded away with it; `null` while that side keeps a view.

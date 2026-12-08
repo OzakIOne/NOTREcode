@@ -1,7 +1,7 @@
 import { Kernel, Notices, type Plugin } from '@maocode/kernel'
 import { pluginManagerBuiltin } from '@maocode/plugin-manager/builtin'
 import { Runtime, Secrets, builtinPlugins, type BuiltinPlugin, local, withLocalParticipant, type RuntimeServices, type ServerHandoff } from '@maocode/runtime'
-import { Cause, Config, Context, Effect, Exit, FileSystem, Option, Ref, Stdio, type Terminal } from 'effect'
+import { Cause, Config, Context, Effect, Exit, FileSystem, Option, Ref, Stdio, type Stream, type Terminal } from 'effect'
 import type { ServeRestarted, ServeRestartFailed } from '@maocode/runtime-contracts/serve-restart'
 import { cliErrors } from './errors.ts'
 import { diskConfig } from './disk-config.ts'
@@ -229,6 +229,8 @@ export interface CliRuntimeOptions {
   readonly submitOnly?: boolean
   /** New threads get their JJ workspace in `threads.create` (`mao chat new --workspace`). */
   readonly autoWorkspace?: boolean
+  /** `mao serve --hot`: a built-in plugin's source saved in this checkout reloads in this process. */
+  readonly hot?: boolean
   /** `server.host` / `server.port` override for the transport the server profile binds (`mao serve --port`), and `--takeover`'s handoff. */
   readonly server?: {
     readonly host?: string
@@ -236,6 +238,8 @@ export interface CliRuntimeOptions {
     readonly handoff?: ServerHandoff | undefined
     /** `serve.restart` in this process: the `mao serve` command starts its successor (`apps/cli/src/serve-handoff.ts`). */
     readonly restart?: Effect.Effect<ServeRestarted, ServeRestartFailed> | undefined
+    /** Emits when a successor `restart` started died and this server serves on (`--hot` watches core saves again). */
+    readonly servingAgain?: Stream.Stream<void> | undefined
   }
 }
 
@@ -290,6 +294,7 @@ export const withCliRuntime = <A, E>(
       ...(options.mode === undefined ? {} : { mode: options.mode }),
       autoWorkspace: options.autoWorkspace ?? false,
       ...(options.server === undefined ? {} : { server: options.server }),
+      hot: options.hot === true,
     }
     const layerOf = (narrowed: ReadonlyArray<string> | undefined): Effect.Effect<ProfileLayer, never, CliRequirements> =>
       cliRuntimeLayer(

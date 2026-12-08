@@ -134,7 +134,8 @@ const validate = (
           operationId,
           kind: 'UnknownOperation',
           involved: items.map(item => item.id),
-          message: `contributions target unknown operation ${operationId}`,
+          // Named, so the plugin to fix is in the message: a plugin that removed an operation and kept a contribution to it.
+          message: `contributions target unknown operation ${operationId}: ${items.map(item => item.id).join(', ')}`,
         }),
       )
       continue

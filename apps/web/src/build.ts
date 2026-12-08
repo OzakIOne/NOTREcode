@@ -1,7 +1,7 @@
 import * as NodeRuntime from '@effect/platform-node/NodeRuntime'
-import { Console, Effect } from 'effect'
+import { Console, Effect, Option, Schema } from 'effect'
 import { build } from 'vite'
-import { webViteConfig } from './vite-config.ts'
+import { hotBuildDefine, webViteConfig } from './vite-config.ts'
 
 const packageDirectory = `${import.meta.dirname}/..`
 
@@ -87,6 +87,78 @@ export const buildWeb = Effect.fn('web build')(function* (options: {
   )
 })
 
+/**
+ * `--watch` (`mao serve --hot`): the same production build, rebuilt on every source save into `outDir`. Old chunks stay
+ * (`emptyOutDir: false`), so a page still drawing the previous build loads its lazy chunks until it swaps; the server
+ * serves the new build once a line says it is complete. One line per build on stdout: `web build ready <ms>`, or
+ * `web build failed: <reason>` (the previous build stays served). Runs while its stdin stays open (a terminal, or the
+ * pipe `mao serve --hot` holds), so it never outlives the server that started it.
+ */
+/** Where a build error points, when Rolldown says: its module and position. An aggregate ("Build failed with 1 error")
+ * carries the real ones in `errors`. */
+const ErrorPlace = Schema.Struct({
+  message: Schema.String,
+  id: Schema.optionalKey(Schema.String),
+  loc: Schema.optionalKey(Schema.Struct({ file: Schema.optionalKey(Schema.String), line: Schema.Number, column: Schema.Number })),
+})
+const BuildFailure = Schema.Struct({ message: Schema.String, errors: Schema.optionalKey(Schema.Array(ErrorPlace)) })
+const decodeFailure = Schema.decodeUnknownOption(BuildFailure)
+const decodePlace = Schema.decodeUnknownOption(ErrorPlace)
+
+/** `<file>:<line>:<column> <first line of the message>`, the place first so a terminal makes it a link. */
+const describeBuildError = (error: Error) => {
+  const aggregate = decodeFailure(error)
+  const first = aggregate._tag === 'Some' ? aggregate.value.errors?.[0] : undefined
+  const place = first ?? Option.getOrUndefined(decodePlace(error))
+  const text = (place?.message ?? error.message).split('\n')[0] ?? ''
+  const file = place?.loc?.file ?? place?.id
+  const at = place?.loc === undefined ? '' : `:${place.loc.line}:${place.loc.column}`
+  return file === undefined ? text : `${file}${at} ${text}`
+}
+
+/** Vite answered a one-shot build where `build.watch` asked for a watcher: a Vite that no longer watches this way. */
+class WebWatchUnavailable extends Schema.TaggedError<WebWatchUnavailable>()('WebWatchUnavailable', { hint: Schema.String }) {}
+
+const watchWeb = (options: { readonly outDir: string }) =>
+  Effect.gen(function* () {
+    const config = webViteConfig({ root: packageDirectory })
+    globalThis.process.env['NODE_ENV'] = 'production'
+    const watcher = yield* Effect.promise(() =>
+      build({
+        ...config,
+        // Views are swapped while open in this build only: it keeps each drawn instance's Model across a swap.
+        define: { ...config.define, [hotBuildDefine]: 'true' },
+        build: { ...config.build, outDir: options.outDir, emptyOutDir: false, write: true, minify: true, watch: {} },
+      }),
+    )
+    if (!('on' in watcher))
+      return yield* new WebWatchUnavailable({ hint: 'vite build returned no watcher for build.watch: check the Vite version, then restart mao serve --hot' })
+    let started = Date.now()
+    // Rolldown ends a failed run with END too: only a run without an ERROR is a build the server may serve.
+    let failed = false
+    watcher.on('event', event => {
+      if (event.code === 'START') {
+        started = Date.now()
+        failed = false
+      }
+      if (event.code === 'BUNDLE_END') return event.result.close()
+      if (event.code === 'END' && !failed) console.log(`web build ready ${Date.now() - started}`)
+      if (event.code === 'ERROR') {
+        failed = true
+        console.log(`web build failed: ${describeBuildError(event.error)}`)
+        return event.result.close()
+      }
+    })
+    yield* Effect.addFinalizer(() => Effect.promise(() => watcher.close()))
+    // `mao serve --hot` holds this process's stdin open: when it closes, the server is gone and so is the reason to watch.
+    return yield* Effect.callback<void>(resume => {
+      const stdin = globalThis.process.stdin
+      stdin.on('end', () => resume(Effect.void))
+      stdin.on('close', () => resume(Effect.void))
+      stdin.resume()
+    })
+  }).pipe(Effect.scoped)
+
 /** `--out-dir <directory>`, or `dist/` under the app: a flag without a value refuses instead of building elsewhere. */
 const outDirFlag = () => {
   const args = globalThis.process.argv
@@ -99,6 +171,8 @@ if (import.meta.main) {
   if (flag.present && (flag.value === undefined || flag.value === '')) {
     globalThis.process.exitCode = 1
     Console.error('hint: --out-dir needs a directory to build into, e.g. node apps/web/src/build.ts --out-dir /tmp/web-build').pipe(NodeRuntime.runMain)
+  } else if (globalThis.process.argv.includes('--watch')) {
+    watchWeb({ outDir: flag.value ?? 'dist' }).pipe(NodeRuntime.runMain)
   } else {
     buildWeb(flag.value === undefined ? { write: true } : { write: true, outDir: flag.value }).pipe(
       Effect.flatMap(files => Console.log(files.map(file => `${flag.value ?? 'dist'}/${file.fileName} ${file.text.length} B`).join('\n'))),

@@ -2,8 +2,8 @@ import { Host, titleProcess } from '@maocode/host'
 import { contribute, CurrentInvocation, definePlugin, type KernelShape, Verdict, whenLoaded, withInvocation } from '@maocode/kernel'
 import { bootRecovery, type MaocodeConfig, recoveryConcurrency, type RuntimeShape } from '@maocode/runtime'
 import { RecoveryReport, runsStart } from '@maocode/runs/contracts'
-import { ServeRestartFailed } from '@maocode/runtime-contracts/serve-restart'
-import { Config, Duration, Effect, FileSystem, Option, Path, Queue, Ref, Result, Schedule, Schema, Stream } from 'effect'
+import { hotSinceVariable, ServeRestartFailed } from '@maocode/runtime-contracts/serve-restart'
+import { Clock, Config, Deferred, Duration, Effect, FileSystem, Option, Path, PubSub, Queue, Ref, Result, Schedule, Schema, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner, CommandLine } from 'effect/process'
 import type { OutputShape } from './output.ts'
 import { served } from './served.ts'
@@ -290,7 +290,7 @@ const inherited = (env: Readonly<Record<string, string | undefined>>) =>
  * `<home>/logs/serve.log` by shell redirection (never a pipe: it outlives this process). Under the test owner pipe the
  * child inherits this server's stdin, so the launcher that owns this server owns its successor too.
  */
-const startSuccessor = (options: { readonly home: string; readonly url: string; readonly ownerPipe: boolean }) =>
+const startSuccessor = (options: { readonly home: string; readonly url: string; readonly ownerPipe: boolean; readonly hot: boolean }) =>
   Effect.gen(function* () {
     const host = yield* Host
     const fs = yield* FileSystem.FileSystem
@@ -299,10 +299,21 @@ const startSuccessor = (options: { readonly home: string; readonly url: string; 
     const address = new URL(options.url)
     const log = path.join(options.home, 'logs', 'serve.log')
     yield* fs.makeDirectory(path.dirname(log), { recursive: true, mode: 0o700 })
-    const words = [...(yield* serveWords), 'serve', '--takeover', '--port', address.port, '--host', address.hostname.replace(/^\[|\]$/gu, '')]
+    const words = [
+      ...(yield* serveWords),
+      'serve',
+      '--takeover',
+      '--port',
+      address.port,
+      '--host',
+      address.hostname.replace(/^\[|\]$/gu, ''),
+      // A `--hot` server's successor keeps reloading: it is what the next save expects.
+      ...(options.hot ? ['--hot'] : []),
+    ]
     const command = Result.getOrThrow(CommandLine.join(words, { format: 'posix' }))
     const quotedLog = Result.getOrThrow(CommandLine.quote(log, { format: 'posix' }))
     const env = inherited(yield* host.env)
+    if (options.hot) env[hotSinceVariable] = String(yield* Clock.currentTimeMillis)
     const pid = yield* Effect.scoped(
       Effect.gen(function* () {
         const child = yield* spawner.spawn(
@@ -336,20 +347,34 @@ const startSuccessor = (options: { readonly home: string; readonly url: string; 
 
 /**
  * `serve.restart` in the `mao serve` process (the runtime plugin defines it everywhere and answers "no server here"
- * elsewhere): start the successor on the address this server bound. Its services are captured once, so the effect the
- * runtime holds needs none.
+ * elsewhere): start the successor on the address this server bound, once it is bound: a `--hot` core save made while this
+ * server still boots (a successor itself) hands over as soon as it serves. A successor that dies while this server still
+ * holds the address (before it asked for it, or rolled back) is published on `servingAgain`. Its services and scope are
+ * captured once, so the effect the runtime holds needs none.
  */
-const restartWith = (options: { readonly home: string; readonly address: Ref.Ref<Option.Option<string>>; readonly ownerPipe: boolean }) =>
-  Effect.map(Effect.context<FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner>(), services =>
-    Effect.gen(function* () {
-      const url = yield* Ref.get(options.address)
-      if (Option.isNone(url))
-        return yield* new ServeRestartFailed({
-          message: 'this server has not bound its address yet',
-          hint: 'Wait for `mao serve` to print its address, then run `mao serve restart` again.',
-        })
-      return yield* startSuccessor({ home: options.home, url: url.value, ownerPipe: options.ownerPipe })
-    }).pipe(Effect.provideContext(services)),
-  )
+const restartWith = Effect.fn('serve restart prepare')(function* (options: {
+  readonly home: string
+  readonly address: Deferred.Deferred<string>
+  readonly ownerPipe: boolean
+  readonly hot: boolean
+  readonly draining: Ref.Ref<boolean>
+  readonly servingAgain: PubSub.PubSub<void>
+}) {
+  const services = yield* Effect.context<FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner>()
+  const host = yield* Host
+  const scope = yield* Effect.scope
+  /** Once `pid` is gone, waits until this server serves again (it never let go, or rolled back); one it handed to for good never does. */
+  const watchSuccessor = Effect.fn('serve successor watch')(function* (pid: number) {
+    yield* host.isAlive(pid).pipe(Effect.repeat({ schedule: drainPoll, while: alive => alive }))
+    yield* Ref.get(options.draining).pipe(Effect.repeat({ schedule: drainPoll, until: handedOff => !handedOff }))
+    yield* PubSub.publish(options.servingAgain, undefined)
+  })
+  return Effect.gen(function* () {
+    const url = yield* Deferred.await(options.address)
+    const started = yield* startSuccessor({ home: options.home, url, ownerPipe: options.ownerPipe, hot: options.hot })
+    yield* Effect.forkIn(watchSuccessor(started.nextPid), scope)
+    return started
+  }).pipe(Effect.provideContext(services), Effect.provideService(Host, host))
+})
 
 export const serveHandoff = { handoffTo, whenHandedOff, recoverWhenGone, startBackgroundWhenTrusted, restartWith, drainGate } as const

@@ -221,4 +221,32 @@ describe('web bundle budget', () => {
       }),
     buildTimeout,
   )
+  it.effect(
+    'the production build carries no swap-time model carry: only the mao serve --hot build has it',
+    () =>
+      Effect.gen(function* () {
+        const files = yield* productionBuild
+        const chunks = files.filter(file => file.kind === 'chunk')
+        const carryModule = chunks.flatMap(chunk => chunk.modules.map(module => module.id)).filter(id => id.endsWith('/docklayout/src/ui/model-carry.ts'))
+        assert.deepStrictEqual(carryModule, [], 'a production build holds the model carry: gate it on import.meta.env.MAOCODE_HOT')
+        const found = chunks.filter(chunk => chunk.text.includes('was updated and started over')).map(chunk => chunk.fileName)
+        assert.deepStrictEqual(found, [], 'the model carry or its notice survives in a chunk')
+      }),
+    // A real Vite production build of the whole UI; ~3 s on an M-series laptop, so the 2 s default is too tight.
+    30_000,
+  )
+  it.effect(
+    'the production build carries no swap-time model carry: only the mao serve --hot build has it',
+    () =>
+      Effect.gen(function* () {
+        const files = yield* productionBuild
+        const chunks = files.filter(file => file.kind === 'chunk')
+        const carryModule = chunks.flatMap(chunk => chunk.modules.map(module => module.id)).filter(id => id.endsWith('/docklayout/src/ui/model-carry.ts'))
+        assert.deepStrictEqual(carryModule, [], 'a production build holds the model carry: gate it on import.meta.env.MAOCODE_HOT')
+        const found = chunks.filter(chunk => chunk.text.includes('was updated and started over')).map(chunk => chunk.fileName)
+        assert.deepStrictEqual(found, [], 'the model carry or its notice survives in a chunk')
+      }),
+    // A real Vite production build of the whole UI; ~3 s on an M-series laptop, so the 2 s default is too tight.
+    30_000,
+  )
 })
