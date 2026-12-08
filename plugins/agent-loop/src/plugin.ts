@@ -10,6 +10,7 @@ import {
   type ResolutionError,
   Verdict,
   whenLoaded,
+  withInvocation,
 } from '@maocode/kernel'
 import { runKind } from '@maocode/runs/authoring'
 import { runsApprove, runsCancel, runsGet, runsList, runsStart, type RunSummary } from '@maocode/runs/contracts'
@@ -59,6 +60,7 @@ import { agentStopCheck } from './seams.ts'
 import { AgentPresets } from './presets.ts'
 import { hasPending, RememberedApprovals, turnBody, TurnInput, TurnOutput } from './turn.ts'
 import { makeCacheWarmer } from './cache-warm.ts'
+import { makePreExpiryCompactor } from './pre-expiry-compaction.ts'
 import { followInterrupts } from './interrupt-notice.ts'
 import { forkTurn } from './turn-fork.ts'
 import { questionOperations } from './question-contracts.ts'
@@ -173,6 +175,21 @@ export const agentLoopPlugin = (options: AgentLoopSettings = {}) =>
         remembered: new RememberedApprovals(),
         // Nothing is made while warming is off: an install that never turns it on pays no fiber map.
         warmer: settings.promptCache.warmOn ? yield* makeCacheWarmer : undefined,
+        // The pre-expiry compaction runs as the turn that armed it, on the thread's own agent and model.
+        compactor: settings.promptCache.preExpiryOn
+          ? yield* makePreExpiryCompactor(input =>
+              Effect.gen(function* () {
+                const kernel = yield* Kernel
+                yield* kernel.invoke(contextCompact, {
+                  threadId: input.threadId,
+                  agent: input.agent,
+                  model: input.model,
+                  force: true,
+                  idempotencyKey: `${input.as.correlationId}/pre-expiry-compact`,
+                })
+              }).pipe(withInvocation(input.as)),
+            )
+          : undefined,
         settings,
         approvals,
         prefixes,

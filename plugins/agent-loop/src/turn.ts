@@ -28,6 +28,7 @@ import { ModelRecord } from './model-record.ts'
 import { LimitedStep, ModelRetry } from './model-retry.ts'
 import { CacheBreak } from './cache-break.ts'
 import type { CacheWarmer } from './cache-warm.ts'
+import { type PreExpiryCompactor, PreExpiryCache } from './pre-expiry-compaction.ts'
 import { Conversation, partKinds, type StepMeta, type StepPrefix } from './history.ts'
 import { memoryForPrompt } from './memory.ts'
 import type { FrozenPrefixes } from './prompt-prefix.ts'
@@ -175,6 +176,8 @@ export interface TurnDeps {
   readonly remembered: RememberedApprovals
   /** Keep-warm pings for idle threads (`promptCache.warm`); undefined while warming is off. */
   readonly warmer: CacheWarmer | undefined
+  /** Pre-expiry compaction for long root threads (`promptCache.preExpiryCompaction`); undefined while it is off. */
+  readonly compactor: PreExpiryCompactor<Kernel> | undefined
 }
 
 /**
@@ -419,6 +422,7 @@ export const turnBody = (deps: TurnDeps) => (input: TurnInput) =>
       Effect.gen(function* () {
         yield* deps.publish({ _tag: 'StepStarted', ...base, step })
         if (deps.warmer !== undefined) yield* deps.warmer.disarm(input.threadId)
+        if (deps.compactor !== undefined) yield* deps.compactor.disarm(input.threadId)
         const readMemory = yield* Effect.cached(
           memoryForPrompt({ threadId: input.threadId, project, role: memoryRole, maxBytes: deps.settings.memory.maxBytes }),
         )
@@ -523,8 +527,19 @@ export const turnBody = (deps: TurnDeps) => (input: TurnInput) =>
           Effect.ensuring(deps.steering.disarm({ threadId: input.threadId, cut })),
         )
         if (!answer.interrupted && !answer.steered) yield* deps.steering.applied({ ...base, step })
+        // Pre-expiry compaction replaces warming for this idle stretch: it rewrites the prompt, so a ping would refresh a
+        // prefix the thread no longer sends.
+        const compactAt = PreExpiryCache.lifetime({
+          enabled: cache.preExpiryOn,
+          ancestors: prompt.ancestors,
+          promptTokens: answer.finish?.usage.inputTokens ?? 0,
+          minTokens: cache.preExpiryMinTokens,
+          lifetime: cache.lifetime(input.model),
+        })
         const warmLifetime = cache.warmLifetime(input.model)
-        if (
+        if (compactAt !== undefined && deps.compactor !== undefined && !replaying && !answer.interrupted)
+          yield* deps.compactor.arm({ threadId: input.threadId, agent: agent.id, model: input.model, as, lifetime: compactAt })
+        else if (
           deps.warmer !== undefined &&
           warmLifetime !== undefined &&
           !replaying &&

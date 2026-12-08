@@ -5,6 +5,7 @@ import type { PresetToolPolicy } from './seams.ts'
 import type { ReasoningEffort } from '@maocode/models/contracts'
 import type { AgentLoopSettings, CompactionSettings, DeferredMode, EditFormat } from './settings-contracts.ts'
 import { modelRetryDefaults, type ModelRetrySettings } from './model-retry.ts'
+import { PreExpiryCache } from './pre-expiry-compaction.ts'
 
 const defaultAgentId = 'default'
 
@@ -122,6 +123,12 @@ interface ResolvedPromptCache {
   /** How long after the last real request warming stops, in milliseconds. */
   readonly warmDuration: number
   readonly warmMinTokens: number
+  /** The provider cache lifetime (ms) for `model` from the shared `warm.lifetimes` table; undefined when no pattern names it. */
+  readonly lifetime: (model: string) => number | undefined
+  /** `promptCache.preExpiryCompaction.enabled` with caching on. */
+  readonly preExpiryOn: boolean
+  /** A root thread whose last step sent fewer prompt tokens than this is not compacted before expiry. */
+  readonly preExpiryMinTokens: number
 }
 
 /** The edit tool each format drops: a patch model never sees `fs.edit`, an edit model never sees `fs.applyPatch`. */
@@ -262,17 +269,22 @@ export const resolveSettings = (settings: AgentLoopSettings) => {
   const cacheEnabled = settings.promptCache?.enabled ?? true
   const lifetimes = Object.entries(warm?.lifetimes ?? { 'anthropic/*': settings.promptCache?.ttl === '1h' ? 3600 : 300 })
   const warmOn = cacheEnabled && warm?.enabled === true
+  /** The one per-provider lifetime table: both idle-cache strategies read it (rule 15). */
+  const lifetimeOf = (model: string) => {
+    const seconds = lifetimes.find(([pattern]) => globMatches(pattern, model))?.[1]
+    return seconds === undefined ? undefined : seconds * 1000
+  }
+  const preExpiry = settings.promptCache?.preExpiryCompaction
   const promptCache: ResolvedPromptCache = {
     enabled: cacheEnabled,
     ttl: settings.promptCache?.ttl,
     warmOn,
-    warmLifetime: model => {
-      if (!warmOn) return undefined
-      const seconds = lifetimes.find(([pattern]) => globMatches(pattern, model))?.[1]
-      return seconds === undefined ? undefined : seconds * 1000
-    },
+    warmLifetime: model => (warmOn ? lifetimeOf(model) : undefined),
     warmDuration: (warm?.duration ?? 1800) * 1000,
     warmMinTokens: warm?.minTokens ?? 50_000,
+    lifetime: model => (cacheEnabled ? lifetimeOf(model) : undefined),
+    preExpiryOn: cacheEnabled && preExpiry?.enabled === true,
+    preExpiryMinTokens: preExpiry?.minTokens ?? PreExpiryCache.minTokens,
   }
 
   const maxStopContinues = settings.maxStopContinues ?? 3

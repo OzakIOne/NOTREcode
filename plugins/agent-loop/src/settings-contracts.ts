@@ -48,6 +48,19 @@ const PromptCacheSettings = Schema.Struct({
       minTokens: Schema.optionalKey(Count),
     }),
   ),
+  /**
+   * Pre-expiry compaction: shortly before the provider's cache lifetime ends, compact a long root thread, so the next
+   * message after a long gap sends a smaller prompt (the summary reads the cached prefix). Off by default: each
+   * compaction is a billed model call. Lifetimes come from `warm.lifetimes` (one table), and subagent threads are never
+   * compacted: they rarely come back, so the call costs more than the miss.
+   */
+  preExpiryCompaction: Schema.optionalKey(
+    Schema.Struct({
+      enabled: Schema.optionalKey(Schema.Boolean),
+      /** Only a root thread whose last step sent at least this many prompt tokens is compacted. Default 300000. */
+      minTokens: Schema.optionalKey(Count),
+    }),
+  ),
 })
 type PromptCacheSettings = typeof PromptCacheSettings.Type
 
