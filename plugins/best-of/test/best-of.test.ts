@@ -244,7 +244,7 @@ describe('best-of-N', () => {
         yield* initRepo(root.project)
         yield* session(
           // No stagger: the second attempt is refused while the first one is already running.
-          { home: root.home, project: root.project, turns, bestOf: { staggerMillis: 0 } },
+          { home: root.home, project: root.project, turns, bestOf: { stagger: { enabled: false } } },
           Effect.gen(function* () {
             const kernel = yield* KernelTag
             const coordinator = yield* kernel.invoke(threadsCreate, { title: 'fix the failing test', project: root.project })

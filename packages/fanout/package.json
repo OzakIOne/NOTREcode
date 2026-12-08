@@ -1,0 +1,17 @@
+{
+  "name": "@maocode/fanout",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@maocode/kernel": "workspace:*",
+    "@maocode/runs": "workspace:*",
+    "@maocode/threads": "workspace:*",
+    "effect": "catalog:"
+  }
+}

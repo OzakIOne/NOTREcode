@@ -16,6 +16,7 @@
     "@effect/ui-kit": "catalog:",
     "@maocode/cli-plugin": "workspace:*",
     "@maocode/design": "workspace:*",
+    "@maocode/fanout": "workspace:*",
     "@maocode/kernel": "workspace:*",
     "@maocode/mcp": "workspace:*",
     "@maocode/runs": "workspace:*",

@@ -9,7 +9,8 @@ Off by default (`plugins.builtin.best-of.enabled`): a batch spends N model turns
 ## Operations
 
 1. `bestof.start` — fan one task out to N attempts (bounded by `maxCandidates`, default 4, hard cap 8), each in its
-   own workspace off one base, staggered so N cold model calls do not stampede one prompt cache (default 250 ms).
+   own workspace off one base, staggered so each next attempt starts once the previous one's first model response arrived
+   and the provider has cached the prefix they share (bounded at 3 s; the one start loop lives in `@maocode/fanout`).
    One open batch per coordinator thread.
 2. `bestof.compare` — every attempt side by side: diffstat, `checks.done` verdict, `usage.report` cost and tokens,
    run state; plus a deterministic ranking with the evidence behind each step and a `recommended` index. Read-only.
@@ -26,7 +27,9 @@ The same operations are an agent tool, an MCP tool, `mao best-of …` (`start`, 
 
 1. `maxCandidates` (default 4, max 8): attempts one batch may start.
 2. `maxOpenPerThread` (default 1): open batches one coordinator thread may have.
-3. `staggerMillis` (default 250, 0 starts them together): wait between starting two attempts.
+3. `stagger` (`{ enabled, maxWaitMs }`, on by default, bounded at 3 s): each next attempt starts once the previous one's
+   first model response arrived, so the provider has cached the prefix they share. The start loop is `@maocode/fanout`'s,
+   the same one `swarm.start` calls.
 4. `maxPatchBytes` (default 60000): how much of each attempt's patch the comparison reads.
 
 ## What it does not do

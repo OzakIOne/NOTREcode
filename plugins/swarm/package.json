@@ -10,9 +10,14 @@
     "./contracts": "./src/contracts.ts"
   },
   "dependencies": {
+    "@maocode/agent-loop": "workspace:*",
     "@maocode/backlog": "workspace:*",
+    "@maocode/fanout": "workspace:*",
     "@maocode/kernel": "workspace:*",
     "@maocode/mcp": "workspace:*",
+    "@maocode/observability": "workspace:*",
+    "@maocode/runs": "workspace:*",
+    "@maocode/runtime-contracts": "workspace:*",
     "@maocode/task-graph": "workspace:*",
     "@maocode/workspace-jj": "workspace:*",
     "@maocode/workstream": "workspace:*",
@@ -21,7 +26,7 @@
   "maocode": {
     "id": "swarm",
     "name": "Swarm",
-    "description": "Plan a DAG of cheap tasks over one shared prompt prefix, each owning exact files on its own workspace. Off by default; S1 plans only and spends nothing.",
+    "description": "Start a DAG of cheap tasks over one shared prompt prefix, each owning exact files on its own workspace. Off by default; S2 starts one layer.",
     "capabilities": {
       "operations": [
         "swarm.*"

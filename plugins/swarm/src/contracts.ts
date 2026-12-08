@@ -137,7 +137,7 @@ type ResolvedWork = typeof ResolvedWork.Type
 const ResolvedItem = Schema.Struct({ id: Schema.String, title: Schema.String })
 
 /** The plan: the canonical packet, one digest over it, the layers and the start order, and the token estimate. */
-export const SwarmPlan = Schema.Struct({
+const SwarmPlan = Schema.Struct({
   ...SwarmPacketRecord.fields,
   /** SHA-256 over the canonical packet's bytes: drags the repository, the landing and the expected commit into the proof. */
   digest: Schema.String,
@@ -151,7 +151,6 @@ export const SwarmPlan = Schema.Struct({
   /** The workstream nodes the packet serves, in the packet's order; empty when it names none. */
   work: Schema.Array(ResolvedWork),
 })
-export type SwarmPlan = typeof SwarmPlan.Type
 
 /** The packet is not runnable: a cycle, overlapping or empty `own`, more tasks than `maxAgents`, an unknown item or work
  * id, or a base its landing bookmark has moved past. `message` names what is wrong, `hint` the edit or command that fixes it. */
@@ -160,13 +159,32 @@ export class SwarmRefused extends Schema.TaggedError<SwarmRefused>()('SwarmRefus
   hint: Schema.String,
 }) {}
 
-/** A packet may ask for less than the ceiling: `maxAgents` defaults to 5 and never goes past 15. */
+/** How a swarm spaces its children: each next start waits for the previous child's first model response. */
+const SwarmStagger = Schema.Struct({
+  enabled: Schema.optionalKey(
+    Schema.Boolean.annotate({ description: 'Space the starts on model responses, so the provider has cached the shared prefix. Default true.' }),
+  ),
+  maxWaitMs: Schema.optionalKey(
+    Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 120_000 })).annotate({
+      description: 'The longest a next task waits for the previous first response before starting anyway. Default 3000.',
+    }),
+  ),
+})
+
+/**
+ * The plugin's settings: a packet may ask for less than the ceiling (`maxAgents` defaults to 5 and never goes past 15),
+ * and every task that names no agent runs the short, explicit `executor` preset rather than the whole tool catalog.
+ */
 export const SwarmOptions = Schema.Struct({
   maxAgents: Schema.optionalKey(
     Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: maxSwarmAgents })).annotate({
-      description: `Tasks one swarm may plan at once. Default ${defaultSwarmAgents}; the ceiling is ${maxSwarmAgents}.`,
+      description: `Tasks one swarm may plan and start at once. Default ${defaultSwarmAgents}; the ceiling is ${maxSwarmAgents}.`,
     }),
   ),
+  executor: Schema.optionalKey(Schema.Trimmed.check(Schema.isMinLength(1), Schema.isMaxLength(200))).annotate({
+    description: 'The agent every task that names none runs: the `executor` preset (files, shell, report), never the whole catalog. Default `executor`.',
+  }),
+  stagger: Schema.optionalKey(SwarmStagger).annotate({ description: 'How the tasks of one layer are spaced. Default on, bounded at 3 s.' }),
 })
 export type SwarmOptions = typeof SwarmOptions.Type
 
@@ -180,4 +198,141 @@ export const swarmPlan = defineOperation({
   error: SwarmRefused,
 })
 
-export const operations = [swarmPlan]
+/** One task the swarm actually started: its thread, its turn's run and the workspace that run works in. */
+const SwarmTaskStarted = Schema.Struct({
+  key: Schema.String,
+  threadId: Schema.String,
+  runId: Schema.String,
+  workspace: Schema.NullOr(Schema.String),
+  /** The commit its workspace branched from: the packet's base in S2, its input revision once a layer stacks (S3). */
+  base: Schema.NullOr(Schema.String),
+})
+
+/** What `swarm.start` answered: the swarm run and each task's thread, run and workspace, started together. */
+const SwarmStarted = Schema.Struct({
+  /** The `swarm.run` run every task's turn is journaled under (`runs.children`), and `swarm.status` reads. */
+  runId: Schema.String,
+  digest: Schema.String,
+  layers: Schema.Array(Schema.Array(Schema.String)),
+  startOrder: Schema.Array(Schema.String),
+  tasks: Schema.Array(SwarmTaskStarted),
+  /** What happens next, in the user's words: follow with `swarm.status`, nothing lands yet. */
+  note: Schema.String,
+})
+
+/** The packet, the one layer S2 starts, and the agent every task that names none runs. */
+export const SwarmStart = defineOperation({
+  id: 'swarm.start',
+  kind: 'mutation',
+  description:
+    'Starts a planned swarm: every task of the first layer gets its own thread and its own JJ workspace from the packet’s base, and its own agent turn whose first message is the packet’s `spec` byte for byte followed by `task <key>: <prompt>`. Each task’s run is journaled as a child of one `swarm.run` run (`runs.children`), so the whole fan-out is one tree. Spaced on each previous task’s first model response, so the provider has cached the prefix they share. S2 starts one layer only: a packet with a dependency is refused until S3 stacks layers. Refuses everything `swarm.plan` refuses, and starts nothing when it refuses. Spends one model turn per task: runs only when the user asked.',
+  input: Schema.Struct({
+    ...SwarmPacket.fields,
+    threadId: Schema.optionalKey(Schema.String).annotate({ description: 'The coordinator thread the pack is started from; defaults to the calling thread.' }),
+    agent: Schema.optionalKey(Schema.Trimmed.check(Schema.isMinLength(1), Schema.isMaxLength(200))).annotate({
+      description: 'Agent every task that names none runs. Default the plugin’s `executor`.',
+    }),
+    model: Schema.optionalKey(Schema.Trimmed.check(Schema.isMinLength(1), Schema.isMaxLength(200))).annotate({
+      description: 'Model every task that names none runs, as `provider/model`. Default the agent’s own route.',
+    }),
+  }),
+  output: SwarmStarted,
+  error: SwarmRefused,
+})
+
+/** One task's state as `swarm.status` reports it. */
+export const SwarmTaskState = Schema.Struct({
+  key: Schema.String,
+  /** The packet’s claim, as the task declared it. */
+  own: Schema.Array(Schema.String),
+  threadId: Schema.NullOr(Schema.String),
+  runId: Schema.NullOr(Schema.String),
+  /** The run’s state (`runs.get`): queued, running, waiting, paused, completed, failed or cancelled; unknown without a run. */
+  state: Schema.String,
+  /** 1 in S2: a retry is a new attempt and lands in S4. */
+  attempt: Schema.Int,
+  workspace: Schema.NullOr(Schema.String),
+  /** The commit the workspace branched from. */
+  base: Schema.NullOr(Schema.String),
+  /** Every path the task actually changed against its input revision, a rename’s two endpoints kept apart (G10). */
+  changedPaths: Schema.Array(Schema.Struct({ path: Schema.String, previousPath: Schema.NullOr(Schema.String), status: Schema.String })),
+  /** The changed paths that are not inside `own`: a claim escape, which fails the task at the merge (S3), never the write. */
+  escaped: Schema.Array(Schema.String),
+  /** What the task’s thread spent, from `usage.report`. */
+  usage: Schema.NullOr(
+    Schema.Struct({
+      calls: Schema.Int,
+      inputTokens: Schema.Int,
+      outputTokens: Schema.Int,
+      cachedTokens: Schema.Int,
+      cacheWriteTokens: Schema.Int,
+      costMicros: Schema.Int,
+    }),
+  ),
+  /** The frozen prefix `agent.context` reports: system prompt plus tools. Equal across tasks is the first assertion. */
+  prefix: Schema.NullOr(Schema.Struct({ hash: Schema.String, tokens: Schema.Int })),
+  /** The task’s first model call, from `usage.requests`: the empirical cache proof, per task. */
+  firstCall: Schema.NullOr(Schema.Struct({ cachedTokens: Schema.Int, inputTokens: Schema.Int, at: Schema.Number })),
+})
+export type SwarmTaskState = typeof SwarmTaskState.Type
+
+/** The cached share of its own input a second task's first call must reach: the shared head is all but its ~40-token tail. */
+export const prefixShareThreshold = 0.9
+
+const SwarmStatus = Schema.Struct({
+  runId: Schema.String,
+  /** The swarm run’s state: the fan-out is open until every task’s turn settled. */
+  state: Schema.String,
+  digest: Schema.String,
+  layers: Schema.Array(Schema.Array(Schema.String)),
+  startOrder: Schema.Array(Schema.String),
+  tasks: Schema.Array(SwarmTaskState),
+  /**
+   * The prefix proof over the started tasks: every task’s `prefix.hash` equal, and the **second task’s first call**
+   * serving most of its prompt from the shared prefix. Null until two tasks have a context and a first call.
+   */
+  prefixProof: Schema.NullOr(
+    Schema.Struct({
+      /** Every task reports the same frozen prefix. */
+      shared: Schema.Boolean,
+      /** The distinct hashes read, so a mismatch names what differed. */
+      hashes: Schema.Array(Schema.String),
+      /**
+       * The estimated tokens the shared prefix holds, for the record: the tasks’ `prefix.tokens` plus the packet’s
+       * `spec`. The pass rule reads the call's own measured input instead, because this arithmetic (4 characters to a
+       * token) over-counts the provider's tokens and can exceed the whole call.
+       */
+      atLeast: Schema.Int,
+      /**
+       * The second task’s first call: its cached and input tokens, the cached share, and whether the shared prefix was
+       * served. The pass rule is the measured share (`cachedTokens / inputTokens ≥ prefixShareThreshold`), not a
+       * nonzero count and not the estimate: the call's tail is a few dozen tokens of a several-thousand-token prompt.
+       */
+      secondCall: Schema.NullOr(
+        Schema.Struct({
+          key: Schema.String,
+          cachedTokens: Schema.Int,
+          inputTokens: Schema.Int,
+          cachedShare: Schema.Number,
+          passes: Schema.Boolean,
+        }),
+      ),
+    }),
+  ),
+  /** What actually ran at once: the peak overlap of the tasks’ recorded run lifetimes, and how many run now. */
+  concurrency: Schema.Struct({ running: Schema.Int, peak: Schema.Int }),
+  /** The landing is S3: nothing is stacked or landed by S2. */
+  landing: Schema.Null,
+})
+
+export const SwarmStatusQuery = defineOperation({
+  id: 'swarm.status',
+  kind: 'query',
+  description:
+    'The swarm of one `swarm.run` run, read from what it left: each task’s thread, run state and attempt, its workspace and the paths it actually changed against its input revision, the paths outside its `own` claim, its tokens and cost, its frozen prefix hash and its first model call’s cached tokens, plus the prefix proof (every hash equal, and the second task’s first call cached at least system + tools + spec) and the observed concurrency. Read-only.',
+  input: Schema.Struct({ runId: Schema.String.annotate({ description: 'The `swarm.run` run `swarm.start` answered.' }) }),
+  output: SwarmStatus,
+  error: SwarmRefused,
+})
+
+export const operations = [swarmPlan, SwarmStart, SwarmStatusQuery]

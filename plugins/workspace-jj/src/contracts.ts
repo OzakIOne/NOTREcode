@@ -415,6 +415,46 @@ export const workspacesDiff = defineOperation({
   error: CommandError,
 })
 
+/** One path a workspace changed, exactly as the VCS names it: a rename's old and new endpoint kept apart (G10). */
+export const WorkspacePathChange = Schema.Struct({
+  path: Schema.String,
+  /** The path a rename or a copy moved the file from; null for every other status. */
+  previousPath: Schema.NullOr(Schema.String),
+  status: VcsFileChange.fields.status,
+})
+export type WorkspacePathChange = typeof WorkspacePathChange.Type
+
+/** One repository's exact changed paths, for a multi-repo workspace. */
+export const WorkspaceRepoPaths = Schema.Struct({
+  name: Schema.String,
+  vcs: RepoVcs,
+  base: Schema.String,
+  paths: Schema.Array(WorkspacePathChange),
+})
+export type WorkspaceRepoPaths = typeof WorkspaceRepoPaths.Type
+
+export const workspacesPaths = defineOperation({
+  id: 'workspaces.paths',
+  kind: 'query',
+  description:
+    'The paths a thread workspace changed against a revision, exactly: a rename’s old and new endpoints are two fields, never one display path. What a claim check (a swarm task’s `own`, a plan order) compares a task’s actual writes with. Read-only.',
+  input: Schema.Struct({
+    thread: ThreadId,
+    from: Schema.optionalKey(RevisionName).annotate({
+      description: 'The revision to compare the workspace against. Defaults to the workspace’s recorded base.',
+    }),
+  }),
+  output: Schema.Struct({
+    thread: Schema.String,
+    base: Schema.String,
+    /** Every changed path, in workspace order; a member repository’s paths are under its name in `repos`. */
+    paths: Schema.Array(WorkspacePathChange),
+    /** One entry per member repository of a multi-repo workspace; empty for a single-repo project. */
+    repos: Schema.Array(WorkspaceRepoPaths),
+  }),
+  error: CommandError,
+})
+
 /** `jj log -r @` printed no revision for a workspace whose folder is there, so nothing can record the change id. */
 export class WorkspaceRevisionMissing extends Schema.TaggedError<WorkspaceRevisionMissing>()('WorkspaceRevisionMissing', {
   message: Schema.String,
@@ -934,6 +974,7 @@ export const workspaceOperations = [
   workspacesForgeInspection,
   workspacesRevision,
   workspacesDiff,
+  workspacesPaths,
   workspacesSnapshot,
   workspacesIntegrate,
   workspacesStack,

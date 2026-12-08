@@ -174,6 +174,12 @@ export const agentRun = defineOperation({
     /** The id a new turn gets, so a caller can watch it before it starts (delegation's wake trigger); ignored when the call joins an active turn. */
     runId: Schema.optionalKey(Schema.NonEmptyString),
     /**
+     * Journal this turn's run as a child of the named run (a fan-out coordinator): `runs.children` lists it with its own
+     * thread, and cancelling the parent cancels it. The parent never waits on it. Ignored when the call joins an active
+     * turn, like `runId`.
+     */
+    parentRunId: Schema.optionalKey(Schema.NonEmptyString),
+    /**
      * The reasoning effort this run's turns ask the provider for: it wins over the thread, project and installation
      * `agent-loop.reasoningEffort` for those turns and is never stored as a setting, so the next run reads the stored one
      * again. Ignored when the call joins an active turn (like `runId`): that turn already resolved its own effort.

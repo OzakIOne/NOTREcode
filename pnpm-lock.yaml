@@ -1629,6 +1629,21 @@ importers:
         specifier: 'catalog:'
         version: 0.0.0(patch_hash=1c0038d97b9adf83188d4669260f489d8aa2febc763ce0e69271a1927ea05e11)(astro@7.3.1(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1))(oxc-parser@0.148.0)(react@18.3.1)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
 
+  packages/fanout:
+    dependencies:
+      '@maocode/kernel':
+        specifier: workspace:*
+        version: link:../kernel
+      '@maocode/runs':
+        specifier: workspace:*
+        version: link:../../plugins/runs
+      '@maocode/threads':
+        specifier: workspace:*
+        version: link:../../plugins/threads
+      effect:
+        specifier: 'catalog:'
+        version: 4.1.7
+
   packages/host:
     dependencies:
       effect:
@@ -3447,6 +3462,9 @@ importers:
       '@maocode/design':
         specifier: workspace:*
         version: link:../../packages/design
+      '@maocode/fanout':
+        specifier: workspace:*
+        version: link:../../packages/fanout
       '@maocode/kernel':
         specifier: workspace:*
         version: link:../../packages/kernel
@@ -4486,6 +4504,9 @@ importers:
       '@maocode/design':
         specifier: workspace:*
         version: link:../../packages/design
+      '@maocode/fanout':
+        specifier: workspace:*
+        version: link:../../packages/fanout
       '@maocode/kernel':
         specifier: workspace:*
         version: link:../../packages/kernel
@@ -7893,15 +7914,30 @@ importers:
 
   plugins/swarm:
     dependencies:
+      '@maocode/agent-loop':
+        specifier: workspace:*
+        version: link:../agent-loop
       '@maocode/backlog':
         specifier: workspace:*
         version: link:../backlog
+      '@maocode/fanout':
+        specifier: workspace:*
+        version: link:../../packages/fanout
       '@maocode/kernel':
         specifier: workspace:*
         version: link:../../packages/kernel
       '@maocode/mcp':
         specifier: workspace:*
         version: link:../mcp
+      '@maocode/observability':
+        specifier: workspace:*
+        version: link:../observability
+      '@maocode/runs':
+        specifier: workspace:*
+        version: link:../runs
+      '@maocode/runtime-contracts':
+        specifier: workspace:*
+        version: link:../../packages/runtime-contracts
       '@maocode/task-graph':
         specifier: workspace:*
         version: link:../../packages/task-graph
@@ -7923,6 +7959,9 @@ importers:
       '@effect/vitest':
         specifier: 'catalog:'
         version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@24.19.2)(happy-dom@21.0.4)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
+      '@maocode/agent-loop':
+        specifier: workspace:*
+        version: link:../../agent-loop
       '@maocode/backlog':
         specifier: workspace:*
         version: link:../../backlog
@@ -7935,12 +7974,24 @@ importers:
       '@maocode/kernel-test':
         specifier: workspace:*
         version: link:../../../packages/kernel/test
+      '@maocode/models':
+        specifier: workspace:*
+        version: link:../../models
       '@maocode/runs':
         specifier: workspace:*
         version: link:../../runs
+      '@maocode/runtime':
+        specifier: workspace:*
+        version: link:../../../packages/runtime
       '@maocode/swarm':
         specifier: workspace:*
         version: link:..
+      '@maocode/threads':
+        specifier: workspace:*
+        version: link:../../threads
+      '@maocode/tools-core':
+        specifier: workspace:*
+        version: link:../../tools-core
       '@maocode/workspace-jj':
         specifier: workspace:*
         version: link:../../workspace-jj
