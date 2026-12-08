@@ -46,7 +46,10 @@ const kindOf = (id: string): string => id.slice(0, id.indexOf(':'))
 /** `MAOCODE_HOME`, else `$HOME/.maocode`: where the ownership ledger of this installation lives (one rule, `@maocode/host`). */
 const resolveHome = (configured: string | undefined) =>
   configured === undefined
-    ? Effect.map(Effect.flatMap(Effect.service(Home), home => home.installationOption), Option.getOrUndefined)
+    ? Effect.map(
+        Effect.flatMap(Effect.service(Home), home => home.installationOption),
+        Option.getOrUndefined,
+      )
     : Effect.succeed(configured)
 
 /**

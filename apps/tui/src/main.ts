@@ -4,7 +4,7 @@ import * as NodePath from '@effect/platform-node/NodePath'
 import * as NodeRuntime from '@effect/platform-node/NodeRuntime'
 import * as NodeStdio from '@effect/platform-node/NodeStdio'
 import * as NodeTerminal from '@effect/platform-node/NodeTerminal'
-import { Host } from '@maocode/host'
+import { Host, resolveHome } from '@maocode/host'
 import type { Connection } from '@maocode/sdk/client'
 import { Console, Deferred, Effect, Layer, Option, Path, Stdio, Stream } from 'effect'
 import * as Terminal from 'effect/Terminal'
@@ -15,7 +15,7 @@ import type { Frame } from './app/view.ts'
 import { processEditor } from './editor.ts'
 import { processInput } from './input/stdin.ts'
 import { lazyConnection, TuiConnectFailed } from './lazy-connection.ts'
-import { installationHomeOf, readFileSettings } from '@maocode/runtime-contracts/cli-settings'
+import { readFileSettings } from '@maocode/runtime-contracts/cli-settings'
 import { rememberFrames } from './remember-frames.ts'
 import { type HotCandidate } from './hot/swap.ts'
 import { hotSource } from './hot/vite-source.ts'
@@ -71,8 +71,7 @@ const run = (options: TuiArguments, env: Readonly<Record<string, string | undefi
     const ready = yield* Deferred.make<void>()
     const timings: Record<string, number> = {}
     const path = yield* Path.Path
-    const read =
-      options.mouse === undefined ? yield* Effect.option(readFileSettings({ home: installationHomeOf({ env, path, home: options.home }) })) : Option.none()
+    const read = options.mouse === undefined ? yield* Effect.option(readFileSettings({ home: options.home ?? resolveHome({ env, path }) })) : Option.none()
     const setting = Option.getOrUndefined(read)?.settings.tui?.mouse
     const mouse = mouseEnabled({ flag: options.mouse, setting, env })
     // The first frame comes from the file the previous session left: one file read, then a paint. Nothing has loaded a

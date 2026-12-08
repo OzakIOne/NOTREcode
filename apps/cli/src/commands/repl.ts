@@ -1,5 +1,5 @@
 import { type Kernel } from '@maocode/kernel'
-import { titleProcess } from '@maocode/host'
+import { resolveHome, titleProcess } from '@maocode/host'
 import type { Runtime, Secrets } from '@maocode/runtime'
 import { Config, Deferred, Effect, Exit, Option, Path } from 'effect'
 import { commandTable } from '../command-table.ts'
@@ -11,7 +11,6 @@ import { projectPath } from '../project.ts'
 import { type ReplOptions, replLoop, superviseTriggers } from '../repl-loop.ts'
 import type { CliRequirements } from '../runtime.ts'
 import type { SharedRuntimeShape } from '../shared-runtime.ts'
-import { installationHomeOf } from '@maocode/runtime-contracts/cli-settings'
 import { pendingCalls, type ReplCalls } from '../turn.ts'
 
 /** The REPL's input helpers live with the loop, so the thin REPL and this one parse the same way. */
@@ -60,7 +59,7 @@ export const inProcessRepl = Effect.gen(function* () {
     HOME: Option.getOrUndefined(yield* Config.option(Config.String('HOME'))),
   }
   const home =
-    installationHomeOf({ env: flags, path }) ??
+    resolveHome({ env: flags, path }) ??
     (yield* Effect.fail(
       cliErrors.failure('neither MAOCODE_HOME nor HOME is set', 'Set MAOCODE_HOME to the directory maocode should keep its data in.', 'invalid_value'),
     ))

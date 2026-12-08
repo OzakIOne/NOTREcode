@@ -12,7 +12,7 @@ import { Effect, FileSystem, Option, Path, type PlatformError, Schema } from 'ef
  * same table two different rules: every command decodes this section at boot, so one typo in a key would stop a person's
  * `mao` from running at all instead of being said out loud with the spelling that would work.
  */
-const CliShortcuts = Schema.Record(Schema.String, Schema.NullOr(Schema.String))
+export const CliShortcuts = Schema.Record(Schema.String, Schema.NullOr(Schema.String))
 
 /**
  * `<home>/config.json`'s `cli` section: what a terminal `mao` is, and how it reaches the shared server of this
@@ -69,21 +69,6 @@ const FileSettings = Schema.Struct({ cli: Schema.optionalKey(CliFileSettings), t
 type FileSettings = typeof FileSettings.Type
 
 const decodeFileSettings = Schema.decodeUnknownOption(Schema.fromJsonString(FileSettings))
-
-/**
- * The installation home every pre-boot reader resolves: the `--home` flag, else `MAOCODE_HOME`, else `$HOME/.maocode`,
- * always absolute. `undefined` only when none of the three is set.
- */
-export const installationHomeOf = (options: {
-  readonly env: Readonly<Record<string, string | undefined>>
-  readonly path: Path.Path
-  readonly home?: string | undefined
-}): string | undefined => {
-  const explicit = [options.home, options.env['MAOCODE_HOME']].find(value => value !== undefined && value !== '')
-  if (explicit !== undefined) return options.path.resolve(explicit)
-  const userHome = options.env['HOME']
-  return userHome === undefined || userHome === '' ? undefined : options.path.join(userHome, '.maocode')
-}
 
 /** What a fast read found: the settings (empty when absent or malformed), and the file when it did not decode. */
 export interface FileSettingsRead {

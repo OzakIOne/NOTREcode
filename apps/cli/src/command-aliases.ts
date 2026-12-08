@@ -1,6 +1,6 @@
 import { Home } from '@maocode/host'
 import { CliShortcuts } from '@maocode/runtime-contracts/cli-settings'
-import { Effect, type FileSystem, Option, Path, Schema, type PlatformError } from 'effect'
+import { Effect, FileSystem, Option, Path, Schema, type PlatformError } from 'effect'
 import { declaredLevels } from './command-aliases.gen.ts'
 import { type CommandEntry, commandGroupAlias, commandGroups, commandTable } from './command-table.ts'
 import type { Generated } from './exposed/commands.ts'

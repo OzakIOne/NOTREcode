@@ -1,5 +1,5 @@
-import { installationHomeOf, readFileSettings } from '@maocode/runtime-contracts/cli-settings'
-import { Host, titleProcess } from '@maocode/host'
+import { readFileSettings } from '@maocode/runtime-contracts/cli-settings'
+import { Host, resolveHome, titleProcess } from '@maocode/host'
 import { connect, type Connection } from '@maocode/sdk/client'
 import { lazyConnection, mouseEnabled, parseArguments, processInput, rememberFrames, runTui } from '@maocode/tui'
 import { Cause, Config, Deferred, Effect, FileSystem, Layer, Logger, Option, Path, Stream } from 'effect'
@@ -44,7 +44,7 @@ const environment = (tokenEnv: string) =>
 const mouseSetting = Effect.gen(function* () {
   const path = yield* Path.Path
   const host = yield* Host
-  const read = yield* readFileSettings({ home: installationHomeOf({ env: yield* host.env, path }) })
+  const read = yield* readFileSettings({ home: resolveHome({ env: yield* host.env, path }) })
   return read.settings.tui?.mouse
 }).pipe(Effect.orElseSucceed(() => undefined))
 

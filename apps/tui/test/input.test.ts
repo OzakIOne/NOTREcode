@@ -3,7 +3,8 @@ import { assert, describe, expect, it } from '@effect/vitest'
 import type { ToolDescriptor } from '@maocode/mcp/contracts'
 import { localConnection } from '@maocode/sdk'
 import type { Message, Thread } from '@maocode/threads/contracts'
-import { installationHomeOf, readFileSettings } from '@maocode/runtime-contracts/cli-settings'
+import { resolveHome } from '@maocode/host'
+import { readFileSettings } from '@maocode/runtime-contracts/cli-settings'
 import { Effect, Exit, Fiber, Option, Path } from 'effect'
 import * as Terminal from 'effect/Terminal'
 import { mouseEnabled, parseArguments } from '../src/arguments.ts'
@@ -387,7 +388,7 @@ describe('mouse setting', () => {
       Effect.gen(function* () {
         const path = yield* Path.Path
         const mouseOf = (home: string | undefined, env: Readonly<Record<string, string>>) =>
-          Effect.map(readFileSettings({ home: installationHomeOf({ env, path, home }) }), read => read.settings.tui?.mouse)
+          Effect.map(readFileSettings({ home: home ?? resolveHome({ env, path }) }), read => read.settings.tui?.mouse)
         const off = yield* scratchHome({ tui: { mouse: false } })
         assert.isFalse(yield* mouseOf(off, {}))
         assert.isFalse(yield* mouseOf(undefined, { MAOCODE_HOME: off }))

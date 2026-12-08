@@ -1,4 +1,4 @@
-/* oxlint-disable antislop/no-export-bag -- the settings seam a pre-boot surface reads: `commands/repl.ts` resolves the installation home before the runtime exists, and the mode beside it is read by the same entry points; one rule for the home, no class to nest through. */
+/* oxlint-disable antislop/no-export-bag -- the settings seam a pre-boot surface reads: the shared-server mode and the default interface, read by the same entry points; no class to nest through. */
 import { resolveHome } from '@maocode/host'
 import { CliFileSettings } from '@maocode/runtime-contracts/cli-settings'
 import { Config, Effect, FileSystem, Option, Path, type PlatformError, Schema } from 'effect'
@@ -29,12 +29,8 @@ export const asksOtherBoot: Effect.Effect<boolean> = Effect.forEach(
   { concurrency: 'unbounded' },
 ).pipe(Effect.map(asks => asks.some(Boolean)))
 
-/**
- * The installation home, resolved without importing the runtime: `MAOCODE_HOME`, else `$HOME/.maocode`. Exported for the
- * surfaces that read it before a boot (`commands/repl.ts` draws its prompt first), so both agree on one rule.
- */
-export const installationHome = (env: Readonly<Record<string, string | undefined>>, path: Path.Path): string | undefined =>
-  resolveHome({ env, path })
+/** The installation home of this invocation, resolved without importing the runtime: the one rule from `@maocode/host`. */
+const installationHome = (env: Readonly<Record<string, string | undefined>>, path: Path.Path): string | undefined => resolveHome({ env, path })
 
 const ConfigFile = Schema.fromJsonString(Schema.Struct({ cli: Schema.optionalKey(CliFileSettings) }))
 

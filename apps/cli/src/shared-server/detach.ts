@@ -1,5 +1,4 @@
-import { installationHomeOf } from '@maocode/runtime-contracts/cli-settings'
-import { Host } from '@maocode/host'
+import { Host, resolveHome } from '@maocode/host'
 import { connect, type TransportClient } from '@maocode/transport/client'
 import { Config, Deferred, Effect, FileSystem, Option, Path, Schema, Stream } from 'effect'
 import { Socket } from 'effect/socket'
@@ -71,7 +70,7 @@ const findServer = (options: {
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
-    const home = installationHomeOf({ env: options.env, path })
+    const home = resolveHome({ env: options.env, path })
     if (home === undefined)
       return yield* cliErrors.failure(
         '--detach needs a shared server, and neither MAOCODE_HOME nor HOME names an installation home',

@@ -1,6 +1,5 @@
-import { installationHomeOf } from '@maocode/runtime-contracts/cli-settings'
 import { presentation } from '@maocode/cli-plugin/presentation'
-import { Host } from '@maocode/host'
+import { Host, resolveHome } from '@maocode/host'
 import { Clock, Config, Effect, FileSystem, Option, Path, Schedule, Schema } from 'effect'
 import { confirm } from '../confirm.ts'
 import { cliErrors, type CliFailure } from '../errors.ts'
@@ -42,7 +41,7 @@ const installation = Effect.gen(function* () {
   // The home a command acts on is this invocation's (`MAOCODE_HOME` from the environment or a config file). The daemon a
   // `restart` starts receives it explicitly: a starter's environment is not the authority on which home it serves.
   const fromEnvironment = yield* Config.option(Config.String('MAOCODE_HOME')).pipe(Effect.orElseSucceed(() => Option.none<string>()))
-  const home = installationHomeOf({ env, path, home: Option.getOrUndefined(fromEnvironment) })
+  const home = Option.getOrUndefined(fromEnvironment) ?? resolveHome({ env, path })
   return { host, path, env, home }
 })
 

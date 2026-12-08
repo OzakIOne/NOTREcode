@@ -1,5 +1,5 @@
-import { Host } from '@maocode/host'
-import { installationHomeOf, lastQueryRouteFile, type QueryRouteReason, readFileSettings } from '@maocode/runtime-contracts/cli-settings'
+import { Host, resolveHome } from '@maocode/host'
+import { lastQueryRouteFile, type QueryRouteReason, readFileSettings } from '@maocode/runtime-contracts/cli-settings'
 import { Config, Effect, FileSystem, Option, Path, Schema } from 'effect'
 import { projectPath } from '../project.ts'
 import { buildKey } from './build-id.ts'
@@ -32,7 +32,7 @@ const installation = Effect.gen(function* () {
   const configuredUserHome = yield* Config.option(Config.String('HOME'))
   if (Option.isSome(configuredHome)) env.MAOCODE_HOME = configuredHome.value
   if (Option.isSome(configuredUserHome)) env.HOME = configuredUserHome.value
-  return { home: installationHomeOf({ env, path }), env }
+  return { home: resolveHome({ env, path }), env }
 })
 
 /**
