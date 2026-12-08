@@ -16,15 +16,22 @@ const askStatus = {
   landed: 'landed',
   'closed-by-owner': 'closed',
   declined: 'declined',
-} as const satisfies Record<BoardRow['state'], QuestionRow['status']>
+} as const
+
+type AskState = keyof typeof askStatus
+
+/** The ask states of WH30, not the item states a work row can also hold. */
+const isAskState = (state: string): state is AskState => state in askStatus
+
+const statusOf = (state: string): QuestionRow['status'] => (isAskState(state) ? askStatus[state] : 'open')
 
 const closed: ReadonlySet<string> = new Set(['closed', 'declined'])
 
 const workKinds: ReadonlySet<string> = new Set(['change', 'commit', 'revset', 'pr'])
 
 /** One ask as a row of the list: its stage, its words, and the work it names as links by explicit id. */
-export const askRowOf = (row: BoardRow): QuestionRow => {
-  const status = askStatus[row.state]
+const askRowOf = (row: BoardRow): QuestionRow => {
+  const status = statusOf(row.state)
   const plan = row.plan === null ? [] : [{ kind: 'plan' as const, value: `${row.path}#${row.plan.id}`, label: row.plan.title }]
   const commits = row.commits.map(commit => ({ kind: 'commit' as const, value: commit.id, label: commit.onTrunk ? 'on trunk' : 'not on trunk' }))
   const links = [...plan, ...commits]

@@ -11,7 +11,7 @@ import { pluginSlots } from './fixtures/plugin-slots.ts'
  * mounts them (`fixtures/plugin-slots.ts`); the plugin's own tests assert its producer declares the module.
  */
 
-const question = (status: 'pending' | 'answered') => ({
+const question = (status: 'open' | 'answered') => ({
   id: 'q-1',
   question: 'Ship it today?',
   options: [
@@ -45,7 +45,7 @@ const cards = pluginSlots({
   folder: 'plugins/agent-loop',
   modules: [card, footer, meta],
   fixtures: [
-    { operation: 'questions.get', reply: { ok: true, output: question('pending') } },
+    { operation: 'questions.get', reply: { ok: true, output: question('open') } },
     { operation: 'questions.answer', reply: { ok: true, output: question('answered') } },
     { operation: 'turns.summary', reply: { ok: true, output: { turns: [turn] } } },
     { operation: 'turns.timing', reply: { ok: true, output: { calls: [timing] } } },
@@ -57,7 +57,7 @@ describe('the agent loop timeline bodies on Effect UI', () => {
     Effect.gen(function* () {
       const { mount } = yield* cards
       const shown = yield* mount(card, { threadId: 't-1', callId: 'call-7' })
-      yield* appeared(shown, 'section[data-question="pending"]')
+      yield* appeared(shown, 'section[data-question="open"]')
       const yes = [...shown.querySelectorAll('[aria-label="Choices"] button')].find(button => button.textContent === 'Yes')
       // Not chosen yet: the choice carries no `aria-pressed` at all, as the Foldkit card drew it.
       assert.isFalse(yes?.hasAttribute('aria-pressed'))

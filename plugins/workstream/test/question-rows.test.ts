@@ -45,10 +45,13 @@ describe('workstream ask rows', () => {
       assert.strictEqual(built?.id, 'a:ak000001')
       assert.deepStrictEqual([built?.source, built?.direction, built?.directionText], ['ask', 'me-asked', 'You asked'])
       assert.deepStrictEqual([built?.status, built?.detail, built?.mark], ['built', 'Built · #2 to land', 'waiting'])
-      assert.deepStrictEqual(built?.links.map(link => [link.kind, link.value, link.label]), [
-        ['plan', 'plans/work/asks.md#pn000001', 'Questions'],
-        ['commit', '940b0ff3', 'not on trunk'],
-      ])
+      assert.deepStrictEqual(
+        built?.links.map(link => [link.kind, link.value, link.label]),
+        [
+          ['plan', 'plans/work/asks.md#pn000001', 'Questions'],
+          ['commit', '940b0ff3', 'not on trunk'],
+        ],
+      )
       assert.deepStrictEqual([built?.followUp, built?.missingWorkLink], [true, false], 'a commit is linked: nothing is flagged')
       assert.deepStrictEqual([built?.path, built?.line, built?.threadId], ['plans/work/asks.md', 9, null])
     }),
@@ -57,8 +60,24 @@ describe('workstream ask rows', () => {
   it.effect('flags an ask the person owns and no commit did, and never one that is closed or declined', () =>
     Effect.sync(() => {
       const [waiting, landed, closed] = askRowsOf([
-        row({ id: 'ak000001', text: 'Close the question once its commit lands', stage: 'in-progress', stageText: 'In progress', mark: 'running', state: 'open', attention: { action: 'decide', since: null } }),
-        row({ id: 'ak000002', text: 'Files: reveal in Finder', stage: 'landed', stageText: 'Landed · needs your close', mark: 'done', state: 'landed', attention: { action: 'close', since: 1 } }),
+        row({
+          id: 'ak000001',
+          text: 'Close the question once its commit lands',
+          stage: 'in-progress',
+          stageText: 'In progress',
+          mark: 'running',
+          state: 'open',
+          attention: { action: 'decide', since: null },
+        }),
+        row({
+          id: 'ak000002',
+          text: 'Files: reveal in Finder',
+          stage: 'landed',
+          stageText: 'Landed · needs your close',
+          mark: 'done',
+          state: 'landed',
+          attention: { action: 'close', since: 1 },
+        }),
         row({ id: 'ak000003', text: 'Remove the sound', stage: 'closed', stageText: 'Closed', mark: 'idle', state: 'closed-by-owner' }),
       ])
       assert.deepStrictEqual([waiting?.needsPerson, waiting?.missingWorkLink], [true, true])

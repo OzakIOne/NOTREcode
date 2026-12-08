@@ -17,6 +17,8 @@ const shapes = api => {
     preview: Schema.NullOr(Schema.String),
     status: Schema.Literals(['open', 'answered', 'skipped', 'withdrawn', 'expired']),
     answer: Schema.NullOr(Schema.Struct({ selected: Schema.Array(Schema.String), custom: Schema.NullOr(Schema.String) })),
+    // The agent's reading of the person's own reply, waiting for their confirmation (never the answer by itself).
+    proposal: Schema.optionalKey(Schema.Struct({ messageId: Schema.String, selected: Schema.Array(Schema.String), custom: Schema.NullOr(Schema.String) })),
   })
   const State = Schema.Struct({
     question: Schema.NullOr(Question),
@@ -38,8 +40,17 @@ const settled = (api, decodeQuestion, effect, what) =>
     onFailure: error => ({ error: `${error?.message ?? `The question could not be ${what}`}. ${error?.hint ?? 'Retry in a moment.'}` }),
   })
 
-/** What `questions.answer` takes: a skip sends nothing chosen, an empty typed answer is left out. */
-const answerInput = ({ id, selected, custom }) => ({ id, selected, ...(custom.trim() === '' ? {} : { custom: custom.trim() }) })
+/**
+ * What `questions.answer` takes: a skip sends nothing chosen, an empty typed answer is left out, and confirming the
+ * agent's proposal sends that message's id instead of the choices (the one press that makes a reply an answer).
+ */
+const answerInput = ({ id, selected, custom, fromMessageId }) => {
+  const input = { id, selected }
+  const text = custom.trim()
+  if (text !== '') input.custom = text
+  if (fromMessageId !== undefined) input.fromMessageId = fromMessageId
+  return input
+}
 
 /** A toggle: a single-choice question keeps one label, a multiple-choice one adds or drops it. */
 const toggled = (state, label) => {
@@ -138,13 +149,14 @@ const effectUi = api => {
     Typed: { text: Schema.String },
     Submitted: {},
     Skipped: {},
+    UseReply: { messageId: Schema.String },
   })
   const Events = api.ui.UiSchema.TaggedEnum({})
   const toMessage = result => ('question' in result ? Message.Loaded({ question: result.question }) : Message.Failed({ error: result.error }))
 
   class Load extends api.ui.Command.Service()('question-card/Load', { args: {}, success: Message }) {}
   class Answer extends api.ui.Command.Service()('question-card/Answer', {
-    args: { id: Schema.String, selected: Schema.Array(Schema.String), custom: Schema.String },
+    args: { id: Schema.String, selected: Schema.Array(Schema.String), custom: Schema.String, fromMessageId: Schema.optionalKey(Schema.String) },
     success: Message,
   }) {}
   const load = Load.toLayer(
@@ -169,6 +181,14 @@ const effectUi = api => {
     )
   }
 
+  // The agent read the person's own reply as the answer: one press confirms it, and `questions.answer` checks that the
+  // message is theirs, in this thread, for this question.
+  const confirmReply = ($, messageId) => {
+    const question = $.model.question
+    if (question === null || $.model.busy) return $
+    return $.evolve({ busy: true, error: null }).run(Answer.make({ id: question.id, selected: [], custom: '', fromMessageId: messageId }))
+  }
+
   const Card = api.html.Html.component({ name: 'QuestionCard', model: State, message: Message, events: Events }).make({
     init: $ => $.set({ question: null, selected: [], custom: '', busy: false, error: null }).run(Load.make()),
     update: {
@@ -178,6 +198,7 @@ const effectUi = api => {
       Typed: ($, { text }) => $.evolve({ custom: text }),
       Submitted: $ => send($, false),
       Skipped: $ => send($, true),
+      UseReply: ($, { messageId }) => confirmReply($, messageId),
     },
     view: (h, state) => {
       const question = state.question
@@ -202,6 +223,25 @@ const effectUi = api => {
                 .attr('role', question.multiSelect ? 'group' : 'radiogroup')
                 .attr('aria-label', 'Choices')
                 .children(
+                  ...(question.proposal === undefined
+                    ? []
+                    : [
+                        h.button
+                          .attr('type', 'button')
+                          .attr('aria-label', 'Use this reply as the answer')
+                          .attr('data-question-use-reply', question.proposal.messageId)
+                          .disabled(state.busy)
+                          .on('click', () => Message.UseReply({ messageId: question.proposal.messageId }))
+                          .style(choice(true))
+                          .children(
+                            h.strong.children('Use this reply'),
+                            h.span
+                              .style({ display: 'block', color: 'var(--mao-color-fg-muted)' })
+                              .children(
+                                [...question.proposal.selected, ...(question.proposal.custom === null ? [] : [`“${question.proposal.custom}”`])].join(', '),
+                              ),
+                          ),
+                      ]),
                   ...question.options.map(option =>
                     h.div
                       .key(option.label)

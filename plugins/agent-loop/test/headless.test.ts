@@ -100,6 +100,9 @@ it.live('with a web shell loaded, the same loop serves its timeline views from i
         'runs.run',
         // The models plugin's Settings section (moved from apps/web, round 12 B1).
         'models',
+        // The Questions panel and the thread's Questions card (thread-questions, slice 3).
+        'questions.questions',
+        'questions',
         'agent-loop.view.questions.ask',
         'agent-loop.context-updated',
         'questions.card',

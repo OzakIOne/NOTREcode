@@ -90,7 +90,16 @@ describe('questions: links (op 5)', () => {
         const linked = yield* get(kernel, question.id)
         assert.deepStrictEqual(
           linked.links.map(link => `${link.kind}:${link.value}`),
-          ['commit:940b0ff3', 'revset:main@origin..@', 'plan:plans/work/work-hierarchy.md#WH30', 'check:WH30', 'ask:ak000001', 'pr:412', 'phase:P2', 'change:sqpqzoxp'],
+          [
+            'commit:940b0ff3',
+            'revset:main@origin..@',
+            'plan:plans/work/work-hierarchy.md#WH30',
+            'check:WH30',
+            'ask:ak000001',
+            'pr:412',
+            'phase:P2',
+            'change:sqpqzoxp',
+          ],
           'every link is the id passed, appended in order, with no stub invented for a kind nobody linked',
         )
         assert.deepStrictEqual(
@@ -144,7 +153,9 @@ describe('questions: links (op 5)', () => {
           .invoke(questionsLink, { id: question.id, kind: 'plan', value: 'plans/work/asks.md#ak000001' })
           .pipe(withInvocation(agentIn(thread.id, 'run-rename')))
 
-        const otherAgent = yield* Effect.flip(kernel.invoke(questionsUnlink, { id: question.id, kind: 'plan', value: 'plans/work/asks.md#ak000001' }).pipe(withInvocation(claude)))
+        const otherAgent = yield* Effect.flip(
+          kernel.invoke(questionsUnlink, { id: question.id, kind: 'plan', value: 'plans/work/asks.md#ak000001' }).pipe(withInvocation(claude)),
+        )
         assert.strictEqual(otherAgent._tag, 'QuestionRefused')
         if (otherAgent._tag === 'QuestionRefused') assert.include(otherAgent.message, 'only that agent or the person removes it')
 
@@ -152,12 +163,16 @@ describe('questions: links (op 5)', () => {
         assert.strictEqual(missing._tag, 'QuestionRefused')
 
         // The person removes the agent's link.
-        const removed = yield* kernel.invoke(questionsUnlink, { id: question.id, kind: 'plan', value: 'plans/work/asks.md#ak000001' }).pipe(withInvocation(alice))
+        const removed = yield* kernel
+          .invoke(questionsUnlink, { id: question.id, kind: 'plan', value: 'plans/work/asks.md#ak000001' })
+          .pipe(withInvocation(alice))
         assert.deepStrictEqual(removed.links, [])
 
         // An agent removes its own.
         yield* kernel.invoke(questionsLink, { id: question.id, kind: 'commit', value: '940b0ff3' }).pipe(withInvocation(agentIn(thread.id, 'run-rename')))
-        const own = yield* kernel.invoke(questionsUnlink, { id: question.id, kind: 'commit', value: '940b0ff3' }).pipe(withInvocation(agentIn(thread.id, 'run-rename')))
+        const own = yield* kernel
+          .invoke(questionsUnlink, { id: question.id, kind: 'commit', value: '940b0ff3' })
+          .pipe(withInvocation(agentIn(thread.id, 'run-rename')))
         assert.deepStrictEqual(own.links, [])
 
         yield* kernel.invoke(questionsAnswer, { id: question.id, selected: ['yes'] }).pipe(withInvocation(alice))

@@ -1,11 +1,13 @@
 import { contribute, CurrentInvocation, Kernel, minIdPrefix, type Participant, resolveIdPrefix, whenLoaded } from '@maocode/kernel'
 import { ContentHash } from '@maocode/kernel/hash'
 import { exposeTools } from '@maocode/mcp/contracts'
+import { contributeUi } from '@maocode/runtime-contracts/ui'
 import { type Migration, migrate } from '@maocode/storage'
 import { type MessagePart, messagesList, messagesSend, threadsArchiveHolds, threadsTree } from '@maocode/threads/contracts'
 import { Clock, Deferred, Duration, Effect, Option, Result, Schema } from 'effect'
 import { agentRun } from './contracts.ts'
 import { publishQuestionAsked } from './notification.ts'
+import { questionsCard, questionsPanel } from './ui-metadata.ts'
 import { SqlClient } from 'effect/sql'
 import {
   type AskOutcome,
@@ -257,8 +259,7 @@ export const questionContributions = (options: QuestionsOptions = {}) =>
     const save = (question: Question) =>
       Effect.flatMap(
         encodeQuestion(question),
-        json =>
-          sql<{ readonly id: string }>`UPDATE inbox_questions SET question = ${json} WHERE id = ${question.id} RETURNING id`,
+        json => sql<{ readonly id: string }>`UPDATE inbox_questions SET question = ${json} WHERE id = ${question.id} RETURNING id`,
       ).pipe(
         Effect.map(updated => updated.length > 0),
         Effect.mapError(storageFailure),
@@ -799,18 +800,16 @@ export const questionContributions = (options: QuestionsOptions = {}) =>
         const value = input.value.trim()
         const problem = linkValueProblem(input.kind, value)
         if (problem !== undefined)
-          return yield* new QuestionRefused({ message: `a ${input.kind} link to ${value} is not shaped like one: ${problem}`, hint: 'Pass the id itself, not a URL or a sentence.' })
+          return yield* new QuestionRefused({
+            message: `a ${input.kind} link to ${value} is not shaped like one: ${problem}`,
+            hint: 'Pass the id itself, not a URL or a sentence.',
+          })
         if (question.links.some(each => each.kind === input.kind && each.value === value)) return question
-        const added: WorkLink = {
-          kind: input.kind,
-          value,
-          by: invocation.participant.id,
-          at: yield* Clock.currentTimeMillis,
-          ...(input.label === undefined || input.label === '' ? {} : { label: input.label }),
-        }
-        const linked: Question = { ...question, links: [...question.links, added] }
+        const added: WorkLink = { kind: input.kind, value, by: invocation.participant.id, at: yield* Clock.currentTimeMillis }
+        const labelled: WorkLink = input.label === undefined || input.label === '' ? added : { ...added, label: input.label }
+        const linked: Question = { ...question, links: [...question.links, labelled] }
         if (!(yield* save(linked)))
-          return yield* new QuestionRefused({ message: `question ${question.id} disappeared meanwhile`, hint: 'List questions with `mao questions list`.', })
+          return yield* new QuestionRefused({ message: `question ${question.id} disappeared meanwhile`, hint: 'List questions with `mao questions list`.' })
         return linked
       })
 
@@ -836,7 +835,7 @@ export const questionContributions = (options: QuestionsOptions = {}) =>
           })
         const unlinked: Question = { ...question, links: question.links.filter(each => each !== held) }
         if (!(yield* save(unlinked)))
-          return yield* new QuestionRefused({ message: `question ${question.id} disappeared meanwhile`, hint: 'List questions with `mao questions list`.', })
+          return yield* new QuestionRefused({ message: `question ${question.id} disappeared meanwhile`, hint: 'List questions with `mao questions list`.' })
         return unlinked
       })
 
@@ -932,6 +931,7 @@ export const questionContributions = (options: QuestionsOptions = {}) =>
       contribute(questionsList).impl({ name: 'sqlite', strength: 'default', run: list }),
       contribute(questionsBoard).impl({ name: 'sqlite', strength: 'default', run: board }),
       whenLoaded(pendingHold),
+      contributeUi({ plugin: 'agent-loop', part: 'questions', entries: [questionsPanel, questionsCard] }),
       whenLoaded(exposures),
     ]
   })

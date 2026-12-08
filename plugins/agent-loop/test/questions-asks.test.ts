@@ -7,15 +7,8 @@ import { temporaryDatabase } from '@maocode/kernel-test/database'
 import { threadsPlugin } from '@maocode/threads'
 import { threadsCreate } from '@maocode/threads/contracts'
 import { workstreamPlugin } from '@maocode/workstream'
-import { Effect, Fiber, FileSystem, Path } from 'effect'
-import {
-  questionOperations,
-  questionsAsk,
-  questionsAnswer,
-  questionsBoard,
-  questionsList,
-  type QuestionsOptions,
-} from '../src/question-contracts.ts'
+import { Effect, Fiber, FileSystem, Path, type Scope } from 'effect'
+import { questionOperations, questionsAsk, questionsAnswer, questionsBoard, questionsList, type QuestionsOptions } from '../src/question-contracts.ts'
 import { questionContributions } from '../src/questions.ts'
 
 /**
@@ -55,10 +48,7 @@ const repository = Effect.gen(function* () {
   return root
 })
 
-const withKernel = <A, E>(
-  options: { readonly withWorkstream: boolean },
-  body: (kernel: KernelShape, root: string) => Effect.Effect<A, E>,
-) =>
+const withKernel = <A, E>(options: { readonly withWorkstream: boolean }, body: (kernel: KernelShape, root: string) => Effect.Effect<A, E, Scope.Scope>) =>
   Effect.gen(function* () {
     const root = yield* repository
     const kernel = yield* makeKernelWithBus([
@@ -119,9 +109,15 @@ describe('questions.board: the asks the workstream contributes', () => {
 
         // One direction each side: what the agent asked, then what the person asked for.
         const askedMe = yield* kernel.invoke(questionsBoard, { direction: 'asked-me' }).pipe(withInvocation(alice))
-        assert.deepStrictEqual(askedMe.rows.map(row => row.source), ['question'])
+        assert.deepStrictEqual(
+          askedMe.rows.map(row => row.source),
+          ['question'],
+        )
         const meAsked = yield* kernel.invoke(questionsBoard, { direction: 'me-asked' }).pipe(withInvocation(alice))
-        assert.deepStrictEqual(meAsked.rows.map(row => row.source), ['ask', 'ask'])
+        assert.deepStrictEqual(
+          meAsked.rows.map(row => row.source),
+          ['ask', 'ask'],
+        )
       }),
     ),
   )
@@ -131,7 +127,10 @@ describe('questions.board: the asks the workstream contributes', () => {
       Effect.gen(function* () {
         yield* seededQuestion(kernel, root)
         const board = yield* kernel.invoke(questionsBoard, {}).pipe(withInvocation(alice))
-        assert.deepStrictEqual(board.rows.map(row => row.source), ['question'])
+        assert.deepStrictEqual(
+          board.rows.map(row => row.source),
+          ['question'],
+        )
         assert.strictEqual(board.counts.total, 1)
         assert.deepStrictEqual((yield* kernel.invoke(questionsBoard, { direction: 'me-asked' }).pipe(withInvocation(alice))).rows, [])
       }),

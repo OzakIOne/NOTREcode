@@ -7,15 +7,11 @@
   "devDependencies": {
     "@effect/platform-node": "catalog:",
     "@effect/vitest": "catalog:",
-    "@maocode/agent-loop": "workspace:*",
     "@maocode/docklayout": "workspace:*",
-    "@maocode/events-bus": "workspace:*",
     "@maocode/kernel": "workspace:*",
-    "@maocode/kernel-test": "workspace:*",
     "@maocode/mcp": "workspace:*",
     "@maocode/runtime-contracts": "workspace:*",
     "@maocode/storage-sqlite": "workspace:*",
-    "@maocode/threads": "workspace:*",
     "@maocode/workstream": "workspace:*",
     "effect": "catalog:"
   }

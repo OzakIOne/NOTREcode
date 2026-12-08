@@ -12,15 +12,20 @@ const workKinds: ReadonlySet<string> = new Set(['change', 'commit', 'revset', 'p
 /** The kinds that mean the answer created follow-up work: only then a missing work link is worth flagging. */
 const followUpKinds: ReadonlySet<string> = new Set(['ask', 'plan', 'phase', 'check'])
 
-const answered = (question: Question): string => {
-  const said = [...(question.answer?.selected ?? []), ...(question.answer?.custom === null || question.answer?.custom === undefined ? [] : [`“${question.answer.custom}”`])]
-  return `→ ${said.join(', ')}`
+const saidOf = (answer: { readonly selected: ReadonlyArray<string>; readonly custom: string | null }): string => {
+  const words = [...answer.selected]
+  if (answer.custom !== null) words.push(`“${answer.custom}”`)
+  return words.join(', ')
 }
 
+const answered = (question: Question): string => `→ ${saidOf(question.answer ?? { selected: [], custom: null })}`
+
 /** The card's one line for a question: its answer, its state, or the reply waiting for the person to confirm it. */
+const proposalSaid = (proposal: { readonly selected: ReadonlyArray<string>; readonly custom: string | null }): string =>
+  saidOf({ selected: proposal.selected, custom: proposal.custom })
+
 const questionDetail = (question: Question): string => {
-  if (question.status === 'open')
-    return question.proposal === undefined ? 'Open' : `Open · reply ready: ${[...question.proposal.selected, ...(question.proposal.custom === null ? [] : [`“${question.proposal.custom}”`])].join(', ')}`
+  if (question.status === 'open') return question.proposal === undefined ? '' : `reply ready: ${proposalSaid(question.proposal)}`
   if (question.status === 'answered') return answered(question)
   if (question.status === 'skipped') return 'Skipped'
   if (question.status === 'withdrawn') return 'Withdrawn'
@@ -33,8 +38,15 @@ const workChip = (question: Question): string => {
   return work === undefined ? '' : ` · ${work.kind} ${work.value}`
 }
 
-const questionMark = (question: Question): QuestionRow['mark'] =>
-  question.status === 'open' ? 'waiting' : question.status === 'answered' ? 'done' : 'idle'
+const answerKindOf = (answer: { readonly selected: ReadonlyArray<string>; readonly custom: string | null }): 'none' | 'text' | 'choice' => {
+  if (answer.selected.length > 0) return 'choice'
+  return answer.custom === null ? 'none' : 'text'
+}
+
+const questionMark = (question: Question): QuestionRow['mark'] => {
+  if (question.status === 'open') return 'waiting'
+  return question.status === 'answered' ? 'done' : 'idle'
+}
 
 /** One question as a row of the list. */
 export const questionRowOf = (question: Question): QuestionRow => {
@@ -60,7 +72,7 @@ export const questionRowOf = (question: Question): QuestionRow => {
       question.answer === null
         ? null
         : {
-            kind: question.answer.selected.length === 0 && question.answer.custom === null ? 'none' : question.answer.selected.length === 0 ? 'text' : 'choice',
+            kind: answerKindOf(question.answer),
             text: [...question.answer.selected, ...(question.answer.custom === null ? [] : [question.answer.custom])].join(', '),
             selected: question.answer.selected,
             custom: question.answer.custom,
@@ -71,7 +83,13 @@ export const questionRowOf = (question: Question): QuestionRow => {
     proposal:
       question.proposal === undefined
         ? null
-        : { messageId: question.proposal.messageId, selected: question.proposal.selected, custom: question.proposal.custom, by: question.proposal.by, at: question.proposal.at },
+        : {
+            messageId: question.proposal.messageId,
+            selected: question.proposal.selected,
+            custom: question.proposal.custom,
+            by: question.proposal.by,
+            at: question.proposal.at,
+          },
     links: question.links,
     askedAt: question.createdAt,
     answeredAt: question.answer?.at ?? null,
@@ -87,16 +105,19 @@ export const questionRowOf = (question: Question): QuestionRow => {
 
 const historyOf: ReadonlySet<string> = new Set(['skipped', 'withdrawn', 'expired', 'closed', 'declined'])
 
+const inFlight: ReadonlySet<string> = new Set(['open', 'built', 'decided'])
+
 /** What waits on the person first, then work in flight, then what is answered; history last, each newest first. */
-const rankOf = (row: QuestionRow): number =>
-  row.needsPerson ? 0 : historyOf.has(row.status) ? 3 : row.status === 'open' || row.status === 'built' || row.status === 'decided' ? 1 : 2
+const rankOf = (row: QuestionRow): number => {
+  if (row.needsPerson) return 0
+  if (historyOf.has(row.status)) return 3
+  return inFlight.has(row.status) ? 1 : 2
+}
 
 const ordered = (rows: ReadonlyArray<QuestionRow>): ReadonlyArray<QuestionRow> =>
   rows.toSorted(
     (left, right) =>
-      rankOf(left) - rankOf(right) ||
-      (right.updatedAt ?? 0) - (left.updatedAt ?? 0) ||
-      (left.text < right.text ? -1 : left.text > right.text ? 1 : 0),
+      rankOf(left) - rankOf(right) || (right.updatedAt ?? 0) - (left.updatedAt ?? 0) || (left.text < right.text ? -1 : left.text > right.text ? 1 : 0),
   )
 
 /** The thread card's short list: what the person must answer, then the newest answer; the rest folds into the counts. */

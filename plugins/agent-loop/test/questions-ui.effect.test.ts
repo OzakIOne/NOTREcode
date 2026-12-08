@@ -1,0 +1,211 @@
+import { HtmlScene } from '@effect/ui/html/testing'
+import { Locator } from '@effect/ui/testing'
+import { assert, describe, it } from '@effect/vitest'
+import { Effect } from 'effect'
+import type { QuestionBoard, QuestionRow } from '../src/question-contracts.ts'
+import { questionsCard, questionsPanel } from '../src/ui-metadata.ts'
+import { AnswerQuestion, LoadBoard, Questions, QuestionsMessage, ReadOpening, UseReplyCommand, questionsUrl } from '../src/ui/questions.ts'
+
+/**
+ * The Questions panel (`docs/research/thread-questions-2026-12-08.md` §8.3): one list of "Asked you" and "You asked",
+ * grouped Open / Answered / History, an open row answering in place through `questions.answer`, a proposed reply
+ * confirmed with one press, and every filter in the panel's own URL state — so two panels keep their own view (rule 7).
+ */
+
+const row = (over: Partial<QuestionRow> & Pick<QuestionRow, 'id' | 'text' | 'status' | 'detail'>): QuestionRow => ({
+  source: 'question',
+  direction: 'asked-me',
+  directionText: 'Asked you',
+  participant: 'agent:coder',
+  threadId: 't-1',
+  anchor: null,
+  mark: 'idle',
+  options: [],
+  multiSelect: false,
+  allowCustom: true,
+  answer: null,
+  proposal: null,
+  links: [],
+  askedAt: 1,
+  answeredAt: null,
+  updatedAt: 1,
+  expiresAt: null,
+  needsPerson: false,
+  followUp: false,
+  missingWorkLink: false,
+  path: null,
+  line: null,
+  ...over,
+})
+
+const rows: ReadonlyArray<QuestionRow> = [
+  row({
+    id: 'q:bbbbbbbb',
+    text: 'Ship on Friday?',
+    status: 'open',
+    detail: 'Open · reply ready: yes',
+    mark: 'waiting',
+    needsPerson: true,
+    options: [
+      { label: 'yes', description: null },
+      { label: 'no', description: null },
+    ],
+    proposal: { messageId: 'm-42', selected: ['yes'], custom: null, by: 'agent:coder', at: 4 },
+    askedAt: 4,
+    updatedAt: 9,
+  }),
+  row({
+    id: 'q:aaaaaaaa',
+    text: 'Keep the old API?',
+    status: 'answered',
+    detail: '→ no · commit 940b0ff3',
+    mark: 'done',
+    answer: { kind: 'choice', text: 'no', selected: ['no'], custom: null, by: 'alice', at: 20, messageId: null },
+    answeredAt: 20,
+    updatedAt: 20,
+    followUp: true,
+    links: [{ kind: 'commit', value: '940b0ff3' }],
+  }),
+  row({
+    id: 'a:ak000001',
+    source: 'ask',
+    direction: 'me-asked',
+    directionText: 'You asked',
+    participant: null,
+    text: 'Show the Questions card on a phone',
+    status: 'built',
+    detail: 'Built · #2 to land',
+    mark: 'waiting',
+    needsPerson: true,
+    followUp: true,
+    missingWorkLink: true,
+    path: 'plans/work/asks.md',
+    line: 9,
+  }),
+  row({
+    id: 'q:cccccccc',
+    text: 'Rename the package?',
+    status: 'withdrawn',
+    detail: 'Withdrawn',
+    mark: 'idle',
+    threadId: null,
+  }),
+]
+
+const board: QuestionBoard = {
+  rows,
+  card: [rows[0]!, rows[1]!],
+  counts: { total: 4, needsYou: 2, open: 2, answered: 1, history: 1, landed: 0, withdrawn: 1, missingWorkLink: 1 },
+}
+
+const empty: QuestionBoard = {
+  rows: [],
+  card: [],
+  counts: { total: 0, needsYou: 0, open: 0, answered: 0, history: 0, landed: 0, withdrawn: 0, missingWorkLink: 0 },
+}
+
+const opened = (url: Partial<typeof questionsUrl.defaults> = {}, boardValue: QuestionBoard = board) =>
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(Questions, {})
+    return s
+      .resolve(questionsUrl.reading, { ...questionsUrl.defaults, ...url })
+      .resolve(ReadOpening, QuestionsMessage.Opened({ thread: '', item: '' }))
+      .resolve(LoadBoard, QuestionsMessage.Loaded({ board: boardValue }))
+  })
+
+describe('Questions panel', () => {
+  it.effect('is a panel kind any number of times, drawn by its own island, and the thread card opens it on a row', () =>
+    Effect.sync(() => {
+      assert.deepStrictEqual(questionsPanel.source, { _tag: 'Island', module: '@maocode/agent-loop/ui/questions' })
+      assert.strictEqual(questionsPanel.multiple, true)
+      assert.deepStrictEqual(questionsPanel.params, ['thread', 'item'])
+      assert.deepStrictEqual(questionsCard.query, { operation: 'questions.board', input: { threadId: '{threadId}' } })
+      assert.deepStrictEqual(questionsCard.rows?.list, 'card')
+      assert.deepStrictEqual(questionsCard.rows?.open?.input, {
+        kind: 'questions.questions',
+        params: { thread: '{threadId}', item: '{id}' },
+      })
+      assert.strictEqual(questionsCard.rank, 340, 'before the Work card at 350')
+    }),
+  )
+
+  it.effect('two panels keep their own filters: each writes under its own panel id', () =>
+    Effect.sync(() => {
+      assert.strictEqual(questionsUrl.nameOf({ instance: 'p1', name: 'status' }), 'p.questions.p1.status')
+      assert.strictEqual(questionsUrl.nameOf({ instance: 'p2', name: 'status' }), 'p.questions.p2.status')
+      assert.notStrictEqual(questionsUrl.nameOf({ instance: 'p1', name: 'status' }), questionsUrl.nameOf({ instance: 'p2', name: 'status' }))
+      assert.deepStrictEqual(questionsUrl.decode({ instance: 'p1', search: '?p.questions.p1.status=answered' }).status, 'answered')
+      assert.deepStrictEqual(questionsUrl.decode({ instance: 'p2', search: '?p.questions.p1.status=answered' }).status, 'all')
+    }),
+  )
+
+  it.effect('scene: the groups read Open, Answered and History, each row its direction and state', () =>
+    Effect.gen(function* () {
+      const s = yield* opened()
+      s.expect(Locator.attr('data-questions-group', 'open'))
+        .toHaveText(/Open · 2/u)
+        .expect(Locator.attr('data-questions-group', 'answered'))
+        .toHaveText(/Answered · 1/u)
+        .expect(Locator.attr('data-questions-group', 'history'))
+        .toHaveText(/History · 1/u)
+        .expect(Locator.attr('data-question-row', 'q:bbbbbbbb'))
+        .toHaveText(/Asked you.*Ship on Friday\?/u)
+        .expect(Locator.attr('data-question-row', 'a:ak000001'))
+        .toHaveText(/You asked.*Show the Questions card on a phone/u)
+        .expect(Locator.attr('data-questions-counts'))
+        .toHaveText('2 need you · 1 answered · 4 in all')
+    }),
+  )
+
+  it.effect('scene: an open row answers in place through questions.answer, then the list reads again', () =>
+    Effect.gen(function* () {
+      const s = yield* opened()
+      s.click(Locator.attr('data-question-row', 'q:bbbbbbbb'))
+        .expect(Locator.attr('data-question-row', 'q:bbbbbbbb'))
+        .toHaveAttribute('data-question-group', 'open')
+        .expectHas(questionsUrl.save({ ...questionsUrl.defaults, item: 'q:bbbbbbbb' }))
+        .resolve(questionsUrl.writing, undefined)
+        .click(Locator.attr('data-question-choice', 'no'))
+        .click(Locator.attr('data-question-submit', 'q:bbbbbbbb'))
+        .expectHas(AnswerQuestion.make({ id: 'q:bbbbbbbb', selected: ['no'], custom: '' }))
+        .resolve(AnswerQuestion, QuestionsMessage.Answered({ id: 'q:bbbbbbbb' }))
+        .expectHas(LoadBoard.make({ thread: '', status: 'all', direction: 'all' }))
+        .resolve(LoadBoard, QuestionsMessage.Loaded({ board }))
+    }),
+  )
+
+  it.effect('scene: a proposed reply is confirmed in one press, the same questions.answer with its message', () =>
+    Effect.gen(function* () {
+      const s = yield* opened()
+      s.click(Locator.attr('data-question-row', 'q:bbbbbbbb'))
+        .expectHas(questionsUrl.save({ ...questionsUrl.defaults, item: 'q:bbbbbbbb' }))
+        .resolve(questionsUrl.writing, undefined)
+        .click(Locator.attr('data-question-use-reply', 'm-42'))
+        .expectHas(UseReplyCommand.make({ id: 'q:bbbbbbbb', messageId: 'm-42' }))
+        .resolve(UseReplyCommand, QuestionsMessage.Answered({ id: 'q:bbbbbbbb' }))
+        .expectHas(LoadBoard.make({ thread: '', status: 'all', direction: 'all' }))
+        .resolve(LoadBoard, QuestionsMessage.Loaded({ board }))
+    }),
+  )
+
+  it.effect('scene: a status filter and a search write the panel URL and read the list again', () =>
+    Effect.gen(function* () {
+      const s = yield* opened()
+      s.click(Locator.attr('data-questions-status', 'answered'))
+        .expectHas(questionsUrl.save({ ...questionsUrl.defaults, status: 'answered' }))
+        .resolve(questionsUrl.writing, undefined)
+        .expectHas(LoadBoard.make({ thread: '', status: 'answered', direction: 'all' }))
+        .resolve(LoadBoard, QuestionsMessage.Loaded({ board }))
+        .type(Locator.attr('aria-label', 'Search questions'), 'ship')
+        .expectHas(questionsUrl.save({ ...questionsUrl.defaults, status: 'answered', q: 'ship' }))
+        .resolve(questionsUrl.writing, undefined)
+    }),
+  )
+
+  it.effect('scene: nothing asked yet says so, and offers both directions back', () =>
+    Effect.gen(function* () {
+      const s = yield* opened({ direction: 'me-asked' }, empty)
+      s.expect(Locator.attr('data-questions-empty')).toHaveText(/Nothing asked yet/u)
+    }),
+  )
+})

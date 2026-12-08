@@ -297,9 +297,12 @@ export const exposedOperationIds: ReadonlyArray<string> = [
   "projects.remove",
   "questions.answer",
   "questions.ask",
+  "questions.board",
   "questions.get",
+  "questions.link",
   "questions.list",
   "questions.proposeAnswer",
+  "questions.unlink",
   "questions.withdraw",
   "reviews.accept",
   "reviews.changes",
@@ -655,7 +658,12 @@ export type ProjectsAddOutput = { readonly path: string; readonly name: string; 
 export type OptionsItem = { readonly label: string; readonly description?: string; readonly preview?: string }
 export type Answer = { readonly selected: ReadonlyArray<string>; readonly custom: string | null; readonly by: string; readonly at: number; readonly fromMessageId?: string }
 export type Proposal3 = { readonly messageId: string; readonly selected: ReadonlyArray<string>; readonly custom: string | null; readonly by: string; readonly at: number }
-export type QuestionsAnswerOutput = { readonly id: string; readonly askedBy: string; readonly recipient: string; readonly threadId: string | null; readonly relayThreadId?: string; readonly question: string; readonly options: ReadonlyArray<OptionsItem>; readonly multiSelect: boolean; readonly allowCustom: boolean; readonly preview: string | null; readonly status: "open" | "answered" | "skipped" | "withdrawn" | "expired"; readonly answer: Answer | null; readonly proposal?: Proposal3; readonly createdAt: number; readonly expiresAt: number }
+export type LinksItem = { readonly kind: "change" | "commit" | "revset" | "pr" | "plan" | "phase" | "check" | "ask"; readonly value: string; readonly label?: string; readonly by?: string; readonly at?: number }
+export type QuestionsAnswerOutput = { readonly id: string; readonly askedBy: string; readonly recipient: string; readonly threadId: string | null; readonly relayThreadId?: string; readonly question: string; readonly options: ReadonlyArray<OptionsItem>; readonly multiSelect: boolean; readonly allowCustom: boolean; readonly preview: string | null; readonly status: "open" | "answered" | "skipped" | "withdrawn" | "expired"; readonly answer: Answer | null; readonly proposal?: Proposal3; readonly links?: ReadonlyArray<LinksItem>; readonly createdAt: number; readonly expiresAt: number }
+export type Anchor2 = { readonly messageId: string; readonly callId: string }
+export type OptionsItem2 = { readonly label: string; readonly description: string | null }
+export type Answer2 = { readonly kind: "choice" | "text" | "none"; readonly text: string; readonly selected: ReadonlyArray<string>; readonly custom: string | null; readonly by: string; readonly at: number; readonly messageId: string | null }
+export type RowsItem = { readonly id: string; readonly source: "question" | "ask"; readonly direction: "asked-me" | "me-asked"; readonly directionText: string; readonly participant: string | null; readonly threadId: string | null; readonly anchor: Anchor2 | null; readonly text: string; readonly detail: string; readonly mark: "waiting" | "running" | "done" | "failed" | "idle"; readonly status: "open" | "answered" | "skipped" | "withdrawn" | "expired" | "decided" | "built" | "landed" | "closed" | "declined"; readonly options: ReadonlyArray<OptionsItem2>; readonly multiSelect: boolean; readonly allowCustom: boolean; readonly answer: Answer2 | null; readonly proposal: Proposal3 | null; readonly links: ReadonlyArray<LinksItem>; readonly askedAt: number | null; readonly answeredAt: number | null; readonly updatedAt: number | null; readonly expiresAt: number | null; readonly needsPerson: boolean; readonly followUp: boolean; readonly missingWorkLink: boolean; readonly path: string | null; readonly line: number | null }
 export type LinesItem = { readonly kind: "context" | "add" | "delete"; readonly text: string; readonly oldLine: number | null; readonly newLine: number | null }
 export type HunksItem = { readonly header: string; readonly oldStart: number; readonly oldLines: number; readonly newStart: number; readonly newLines: number; readonly lines: ReadonlyArray<LinesItem> }
 export type FilesItem3 = { readonly path: string; readonly oldPath: string | null; readonly status: "added" | "modified" | "deleted" | "renamed"; readonly additions: number; readonly deletions: number; readonly binary: boolean; readonly hunks: ReadonlyArray<HunksItem> }
@@ -1039,9 +1047,12 @@ export interface ExposedOperations {
   readonly "projects.remove": { readonly kind: "mutation"; readonly input: { readonly path: string }; readonly output: { readonly path: string; readonly removed: boolean } }
   readonly "questions.answer": { readonly kind: "mutation"; readonly input: { readonly id: string; readonly selected?: ReadonlyArray<string>; readonly custom?: string; readonly fromMessageId?: string }; readonly output: QuestionsAnswerOutput }
   readonly "questions.ask": { readonly kind: "mutation"; readonly input: { readonly question: string; readonly options?: ReadonlyArray<OptionsItem>; readonly multiSelect?: boolean; readonly allowCustom?: boolean; readonly preview?: string; readonly threadId?: string; readonly timeoutSeconds?: number }; readonly output: { readonly questionId: string; readonly status: "open" | "answered" | "skipped" | "withdrawn" | "expired"; readonly selected: ReadonlyArray<string>; readonly custom: string | null; readonly note: string } }
+  readonly "questions.board": { readonly kind: "query"; readonly input: { readonly threadId?: string; readonly status?: "all" | "open" | "answered" | "skipped" | "withdrawn" | "expired" | "decided" | "built" | "landed" | "closed" | "declined"; readonly direction?: "all" | "asked-me" | "me-asked"; readonly limit?: number }; readonly output: { readonly rows: ReadonlyArray<RowsItem>; readonly card: ReadonlyArray<RowsItem>; readonly counts: { readonly total: number; readonly needsYou: number; readonly open: number; readonly answered: number; readonly history: number; readonly landed: number; readonly withdrawn: number; readonly missingWorkLink: number } } }
   readonly "questions.get": { readonly kind: "query"; readonly input: { readonly id?: string; readonly threadId?: string; readonly callId?: string }; readonly output: QuestionsAnswerOutput }
+  readonly "questions.link": { readonly kind: "mutation"; readonly input: { readonly id: string; readonly kind: "change" | "commit" | "revset" | "pr" | "plan" | "phase" | "check" | "ask"; readonly value: string; readonly label?: string }; readonly output: QuestionsAnswerOutput }
   readonly "questions.list": { readonly kind: "query"; readonly input: { readonly status?: "open" | "all" | "answered" | "skipped" | "withdrawn" | "expired"; readonly threadId?: string; readonly limit?: number }; readonly output: ReadonlyArray<QuestionsAnswerOutput> }
   readonly "questions.proposeAnswer": { readonly kind: "mutation"; readonly input: { readonly id: string; readonly messageId: string; readonly selected?: ReadonlyArray<string>; readonly custom?: string }; readonly output: QuestionsAnswerOutput }
+  readonly "questions.unlink": { readonly kind: "mutation"; readonly input: { readonly id: string; readonly kind: "change" | "commit" | "revset" | "pr" | "plan" | "phase" | "check" | "ask"; readonly value: string }; readonly output: QuestionsAnswerOutput }
   readonly "questions.withdraw": { readonly kind: "mutation"; readonly input: { readonly id: string }; readonly output: QuestionsAnswerOutput }
   readonly "reviews.accept": { readonly kind: "mutation"; readonly input: { readonly reviewId: string; readonly integrate?: boolean }; readonly output: ReviewsAcceptOutput }
   readonly "reviews.changes": { readonly kind: "query"; readonly input: { readonly threadId: string; readonly runId: string }; readonly output: Changes }

@@ -3,6 +3,7 @@ export const pluginIslands = {
   '@maocode/activity/ui/activity': () => import('@maocode/activity/ui/activity'),
   '@maocode/agent-browser/ui/browser-panel': () => import('@maocode/agent-browser/ui/browser-panel'),
   '@maocode/agent-loop/ui/context-row': () => import('@maocode/agent-loop/ui/context-row'),
+  '@maocode/agent-loop/ui/questions': () => import('@maocode/agent-loop/ui/questions'),
   '@maocode/agent-plan/ui/plan': () => import('@maocode/agent-plan/ui/plan'),
   '@maocode/agent-plan/ui/plan-progress': () => import('@maocode/agent-plan/ui/plan-progress'),
   '@maocode/agent-presets/ui/tools': () => import('@maocode/agent-presets/ui/tools'),

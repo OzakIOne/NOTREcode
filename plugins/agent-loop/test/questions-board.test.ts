@@ -6,7 +6,7 @@ import { agent, human } from '@maocode/kernel-test/invocation'
 import { temporaryDatabase } from '@maocode/kernel-test/database'
 import { messagesSend, threadsCreate } from '@maocode/threads/contracts'
 import { threadsPlugin } from '@maocode/threads'
-import { Effect, Fiber } from 'effect'
+import { Effect, Fiber, type Scope } from 'effect'
 import {
   questionOperations,
   questionsAsk,
@@ -35,7 +35,7 @@ const questionsUnderTest = (options: QuestionsOptions) =>
 
 const agentIn = (thread: string, runId: string): Invocation => agent('agent:coder', { onBehalfOf: alice.participant, scope: { thread }, correlationId: runId })
 
-const withQuestions = <A, E>(options: QuestionsOptions, body: (kernel: KernelShape) => Effect.Effect<A, E>) =>
+const withQuestions = <A, E>(options: QuestionsOptions, body: (kernel: KernelShape) => Effect.Effect<A, E, Scope.Scope>) =>
   Effect.gen(function* () {
     const kernel = yield* makeKernelWithBus([threadsPlugin, questionsUnderTest(options)])
     return yield* body(kernel)
@@ -75,13 +75,17 @@ describe('questions.board: the questions list without the workstream', () => {
         assert.deepStrictEqual(
           board.rows.map(row => [row.id.startsWith('q:'), row.directionText, row.status, row.detail]),
           [
-            [true, 'Asked you', 'open', 'Open'],
+            [true, 'Asked you', 'open', ''],
             [true, 'Asked you', 'answered', '→ yes'],
           ],
           'the open question comes first, and an answer reads as the choice made',
         )
         assert.deepStrictEqual([board.counts.open, board.counts.answered, board.counts.needsYou], [1, 1, 1])
-        assert.deepStrictEqual(board.card.map(row => row.status), ['open', 'answered'], 'the card shows the open question, then the newest answer')
+        assert.deepStrictEqual(
+          board.card.map(row => row.status),
+          ['open', 'answered'],
+          'the card shows the open question, then the newest answer',
+        )
         assert.deepStrictEqual(board.rows[0]?.anchor, { messageId: first.messageId, callId: first.callId }, 'where it was asked, from the anchor')
         assert.strictEqual(board.rows[0]?.participant, 'agent:coder')
         assert.strictEqual(board.rows[0]?.threadId, thread.id)
@@ -112,12 +116,17 @@ describe('questions.board: the questions list without the workstream', () => {
         yield* Fiber.join(decision.asking)
         yield* kernel.invoke(questionsLink, { id: decision.question.id, kind: 'ask', value: 'ak000001', label: 'adopt the API' }).pipe(withInvocation(alice))
         const flagged = yield* kernel.invoke(questionsBoard, { threadId: thread.id }).pipe(withInvocation(alice))
-        assert.deepStrictEqual(flagged.rows.filter(row => row.missingWorkLink).map(row => row.text), ['Adopt the new API?'])
+        assert.deepStrictEqual(
+          flagged.rows.filter(row => row.missingWorkLink).map(row => row.text),
+          ['Adopt the new API?'],
+        )
         assert.strictEqual(flagged.counts.missingWorkLink, 1)
 
         // The commit that did it clears the flag and joins the detail line.
         yield* kernel.invoke(questionsLink, { id: decision.question.id, kind: 'commit', value: '940b0ff3' }).pipe(withInvocation(alice))
-        const linked = (yield* kernel.invoke(questionsBoard, { threadId: thread.id }).pipe(withInvocation(alice))).rows.find(row => row.text === 'Adopt the new API?')
+        const linked = (yield* kernel.invoke(questionsBoard, { threadId: thread.id }).pipe(withInvocation(alice))).rows.find(
+          row => row.text === 'Adopt the new API?',
+        )
         assert.deepStrictEqual([linked?.missingWorkLink, linked?.detail], [false, '→ yes · commit 940b0ff3'])
       }),
     ),

@@ -59,7 +59,7 @@ type AnswerProposal = typeof AnswerProposal.Type
  */
 const WorkLinkKind = Schema.Literals(['change', 'commit', 'revset', 'pr', 'plan', 'phase', 'check', 'ask'])
 
-const linkValuePatterns: Readonly<Record<typeof WorkLinkKind.Type, RegExp>> = {
+const linkValuePatterns = {
   change: /^[0-9a-zA-Z]{4,64}$/u,
   commit: /^[0-9a-zA-Z]{4,64}$/u,
   revset: /^\S(?:.{0,198}\S)?$/u,
@@ -68,7 +68,7 @@ const linkValuePatterns: Readonly<Record<typeof WorkLinkKind.Type, RegExp>> = {
   phase: /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/u,
   check: /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/u,
   ask: /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/u,
-}
+} satisfies Record<typeof WorkLinkKind.Type, RegExp>
 
 export const WorkLink = Schema.Struct({
   kind: WorkLinkKind,
@@ -82,19 +82,20 @@ export const WorkLink = Schema.Struct({
 }).check(Schema.makeFilter(link => linkValueProblem(link.kind, link.value)))
 export type WorkLink = typeof WorkLink.Type
 
+const linkValueHints = {
+  change: 'a change link is at least 4 letters or digits of the id',
+  commit: 'a commit link is at least 4 letters or digits of the id',
+  revset: 'a revset link is one jj revset with no surrounding space',
+  pr: 'a pr link is the change-request number',
+  plan: 'a plan link is a plans/<file>.md path, with an optional #<row id> (plans/work/work-hierarchy.md#WH30)',
+  phase: 'a phase link is an id of letters, digits, dots, dashes or underscores',
+  check: 'a check link is a checklist id of letters, digits, dots, dashes or underscores',
+  ask: 'an ask link is an ask id of letters, digits, dots, dashes or underscores',
+} satisfies Record<WorkLink['kind'], string>
+
 /** Why a link value does not fit its kind, in the words the caller reads; undefined when it does. */
 export const linkValueProblem = (kind: WorkLink['kind'], value: string): string | undefined =>
-  linkValuePatterns[kind].test(value.trim())
-    ? undefined
-    : kind === 'plan'
-      ? 'a plan link is a plans/<file>.md path, with an optional #<row id> (plans/work/work-hierarchy.md#WH30)'
-      : kind === 'pr'
-        ? 'a pr link is the change-request number'
-        : kind === 'commit' || kind === 'change'
-          ? `a ${kind} link is at least 4 letters or digits of the id`
-          : kind === 'revset'
-            ? 'a revset link is one jj revset with no surrounding space'
-            : `a ${kind} link is an id of letters, digits, dots, dashes or underscores`
+  linkValuePatterns[kind].test(value.trim()) ? undefined : linkValueHints[kind]
 
 export const Question = Schema.Struct({
   id: Schema.String,
@@ -304,18 +305,7 @@ export const questionsList = defineOperation({
  * person's side of the exchange, rendered "Asked you" or "You asked". `detail` is the one line the thread card and the
  * panel show, and `mark` its glyph state: computed here, never in a view.
  */
-const QuestionRowStatus = Schema.Literals([
-  'open',
-  'answered',
-  'skipped',
-  'withdrawn',
-  'expired',
-  'decided',
-  'built',
-  'landed',
-  'closed',
-  'declined',
-])
+const QuestionRowStatus = Schema.Literals(['open', 'answered', 'skipped', 'withdrawn', 'expired', 'decided', 'built', 'landed', 'closed', 'declined'])
 
 const RowAnswer = Schema.Struct({
   /** What the person gave: the choices, their own words, or nothing (a skip). */
@@ -351,7 +341,9 @@ export const QuestionRow = Schema.Struct({
   allowCustom: Schema.Boolean,
   answer: Schema.NullOr(RowAnswer),
   /** The agent's reading of the person's own reply, waiting for their confirmation: never the answer. */
-  proposal: Schema.NullOr(Schema.Struct({ messageId: Schema.String, selected: Schema.Array(Schema.String), custom: Schema.NullOr(Schema.String), by: Schema.String, at: Schema.Int })),
+  proposal: Schema.NullOr(
+    Schema.Struct({ messageId: Schema.String, selected: Schema.Array(Schema.String), custom: Schema.NullOr(Schema.String), by: Schema.String, at: Schema.Int }),
+  ),
   links: Schema.Array(WorkLink),
   askedAt: Schema.NullOr(Schema.Int),
   answeredAt: Schema.NullOr(Schema.Int),
@@ -393,19 +385,7 @@ export const QuestionBoard = Schema.Struct({
 })
 export type QuestionBoard = typeof QuestionBoard.Type
 
-const BoardStatus = Schema.Literals([
-  'all',
-  'open',
-  'answered',
-  'skipped',
-  'withdrawn',
-  'expired',
-  'decided',
-  'built',
-  'landed',
-  'closed',
-  'declined',
-])
+const BoardStatus = Schema.Literals(['all', 'open', 'answered', 'skipped', 'withdrawn', 'expired', 'decided', 'built', 'landed', 'closed', 'declined'])
 
 export const questionsBoard = defineOperation({
   id: 'questions.board',
