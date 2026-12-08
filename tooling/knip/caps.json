@@ -13,7 +13,6 @@
   "packages/transport exports": 1,
   "packages/transport types": 1,
   "plugins/agent-loop dependencies": 1,
-  "plugins/agent-runtimes dependencies": 1,
   "plugins/ai-accounts exports": 35,
   "plugins/ai-accounts types": 1,
   "plugins/federation exports": 6,

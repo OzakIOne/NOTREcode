@@ -1,0 +1,18 @@
+$ # a valid packet: two independent tasks, one shared spec, one digest over repository + landing + base
+swarm a8ab30cbad6a  2 tasks  layer
+landing main  base 8bc265c0f106
+  layer 1:
+    one
+    two
+start one → two
+  one  1 files
+  two  1 files
+prefix 11 tokens  first call 18  total 36
+
+$ # a stale packet: the landing bookmark has moved past the commit the packet pins
+error: the packet is stale: landing main is at 8bc265c0f1062039b8fc6de1506d821f1a98bfa4, not 0000000000000000000000000000000000000000
+hint: Plan again against 8bc265c0f1062039b8fc6de1506d821f1a98bfa4 (base 8bc265c0f1062039b8fc6de1506d821f1a98bfa4), or move `main` back to 0000000000000000000000000000000000000000: a packet planned on another tip lands on files nobody planned.
+
+$ # two tasks on one file: refused before anything starts
+error: tasks one and two both own src/one.ts
+hint: Give every path one owning task: a file two executors write is a conflict the landing has to resolve by hand.

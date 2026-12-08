@@ -99,8 +99,18 @@ export const ThreadNode = Schema.Struct({
   linkedAt: Schema.Int,
 })
 
-export const ThreadWork = Schema.Struct({ threadId: Schema.String, nodes: Schema.Array(ThreadNode) })
-export type ThreadWork = typeof ThreadWork.Type
+const ThreadWork = Schema.Struct({ threadId: Schema.String, nodes: Schema.Array(ThreadNode) })
+type ThreadWork = typeof ThreadWork.Type
+
+/** One node a work file holds, without the thread that linked it: what an id resolves to before anything is recorded. */
+export const WorkNode = Schema.Struct({
+  id: WorkId,
+  kind: Schema.Literals([...WorkKind.literals, 'item']),
+  title: Schema.String,
+  /** Repository-relative path of the work file that holds it. */
+  path: Schema.String,
+})
+export type WorkNode = typeof WorkNode.Type
 
 export class WorkstreamFailure extends Schema.TaggedError<WorkstreamFailure>()('WorkstreamFailure', { message: Schema.String, hint: Schema.String }) {}
 
@@ -140,6 +150,20 @@ export const workstreamCheck = defineOperation({
   error: WorkstreamFailure,
 })
 
+/**
+ * The ids the work files hold: the read `workstream.link` validates against, without linking anything. A swarm packet's
+ * `workItems` and a person's picker both read it, so no caller writes a link to find out whether an id exists.
+ */
+export const workstreamNodes = defineOperation({
+  id: 'workstream.nodes',
+  kind: 'query',
+  description:
+    'The ids the repository’s work files hold: every workstream, phase, plan and checklist item, with its kind, title and the file it lives in. Validates an id without linking it. Read-only.',
+  input: Schema.Struct({ root: Root }),
+  output: Schema.Struct({ nodes: Schema.Array(WorkNode) }),
+  error: WorkstreamFailure,
+})
+
 const Nodes = Schema.NonEmptyArray(WorkId)
   .check(Schema.isMaxLength(50))
   .annotate({ description: 'Ids of workstreams, phases, plans or checklist items (`^id`).' })
@@ -172,4 +196,4 @@ export const workstreamThread = defineOperation({
   error: WorkstreamFailure,
 })
 
-export const operations = [workstreamRecap, workstreamChangelog, workstreamCheck, workstreamLink, workstreamUnlink, workstreamThread] as const
+export const operations = [workstreamRecap, workstreamChangelog, workstreamCheck, workstreamNodes, workstreamLink, workstreamUnlink, workstreamThread] as const

@@ -1,3 +1,4 @@
+export { workstreamPlugin } from './plugin.ts'
 export { WorkstreamCheck } from './check.ts'
 export { type WorkFile, WorkstreamMarkdown } from './markdown.ts'
 export { type LandedRevision, WorkstreamRecap } from './recap.ts'

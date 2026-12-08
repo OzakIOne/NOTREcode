@@ -14,6 +14,7 @@ import { hostOpenBuiltin } from '@maocode/host-open/builtin'
 import { inspectBuiltin } from '@maocode/inspect/builtin'
 import { projectScriptsBuiltin } from '@maocode/project-scripts/builtin'
 import { secretSharingBuiltin } from '@maocode/secret-sharing/builtin'
+import { swarmBuiltin } from '@maocode/swarm/builtin'
 import { tailscaleBuiltin } from '@maocode/tailscale/builtin'
 import { threadTitlesBuiltin } from '@maocode/thread-titles/builtin'
 import { themesBuiltin } from '@maocode/themes/builtin'
@@ -51,6 +52,7 @@ export type CarriedPackages = {
   readonly '@maocode/inspect': typeof import('@maocode/inspect')
   readonly '@maocode/project-scripts': typeof import('@maocode/project-scripts')
   readonly '@maocode/secret-sharing': typeof import('@maocode/secret-sharing')
+  readonly '@maocode/swarm': typeof import('@maocode/swarm')
   readonly '@maocode/tailscale': typeof import('@maocode/tailscale')
   readonly '@maocode/thread-titles': typeof import('@maocode/thread-titles')
   readonly '@maocode/themes': typeof import('@maocode/themes')
@@ -81,6 +83,7 @@ export const pluginBuiltinEntries = {
   '@maocode/inspect': () => builtin(inspectBuiltin),
   '@maocode/project-scripts': () => builtin(projectScriptsBuiltin),
   '@maocode/secret-sharing': () => builtin(secretSharingBuiltin),
+  '@maocode/swarm': () => builtin(swarmBuiltin),
   '@maocode/tailscale': () => builtin(tailscaleBuiltin),
   '@maocode/thread-titles': () => builtin(threadTitlesBuiltin),
   '@maocode/themes': () => builtin(themesBuiltin),

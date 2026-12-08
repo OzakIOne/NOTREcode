@@ -114,6 +114,7 @@
     "@maocode/starters": "workspace:*",
     "@maocode/storage": "workspace:*",
     "@maocode/storage-sqlite": "workspace:*",
+    "@maocode/swarm": "workspace:*",
     "@maocode/tailscale": "workspace:*",
     "@maocode/task-collab": "workspace:*",
     "@maocode/team": "workspace:*",

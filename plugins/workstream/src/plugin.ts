@@ -8,9 +8,10 @@ import { SqlClient } from 'effect/sql'
 import { WorkstreamCheck } from './check.ts'
 import {
   operations,
-  type ThreadWork,
   workstreamChangelog,
   workstreamCheck,
+  workstreamNodes,
+  type WorkNode,
   WorkstreamFailure,
   workstreamLink,
   WorkstreamOptions,
@@ -53,6 +54,11 @@ const exposures = exposeTools({
       _tag: 'Tool',
       operation: workstreamCheck.id,
       render: { _tag: 'Text', lines: [{ each: 'issues', lines: ['{path}:{line} {rule}: {message}'], empty: 'no workstream issue in {files} files.' }] },
+    },
+    {
+      _tag: 'Tool',
+      operation: workstreamNodes.id,
+      render: { _tag: 'Text', lines: [{ each: 'nodes', lines: ['{kind} {id}  {title} ({path})'], empty: 'no work file holds an id.' }] },
     },
     {
       _tag: 'Tool',
@@ -107,6 +113,16 @@ const workFiles = (sources: ReadonlyArray<{ readonly path: string; readonly text
     return file === undefined ? [] : [file]
   })
 
+/** Every id the work files hold, keyed by id: what `workstream.nodes` answers and `workstream.link` resolves against. */
+const workNodesOf = (files: ReadonlyArray<WorkFile>): ReadonlyMap<string, WorkNode> => {
+  const nodes = new Map<string, WorkNode>()
+  for (const file of files) {
+    nodes.set(file.id, { id: file.id, kind: file.kind, title: file.title, path: file.path })
+    for (const item of file.items) if (item.id !== null) nodes.set(item.id, { id: item.id, kind: 'item', title: item.text, path: file.path })
+  }
+  return nodes
+}
+
 /**
  * The workstream plugin: recap and changelog from landed revisions, the shared check, and a thread's links to work nodes
  * with their context-column card. Reads the repository with jj, read-only; the links live in the entry point's SQLite.
@@ -137,13 +153,7 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
 
       const resolve = (root: string, ids: ReadonlyArray<string>, now: number) =>
         Effect.gen(function* () {
-          const files = workFiles(yield* WorkstreamRepo.workingFiles({ root, roots }))
-          const nodes = new Map<string, ThreadWork['nodes'][number]>()
-          for (const file of files) {
-            nodes.set(file.id, { id: file.id, kind: file.kind, title: file.title, path: file.path, linkedAt: now })
-            for (const item of file.items)
-              if (item.id !== null) nodes.set(item.id, { id: item.id, kind: 'item', title: item.text, path: file.path, linkedAt: now })
-          }
+          const nodes = workNodesOf(workFiles(yield* WorkstreamRepo.workingFiles({ root, roots })))
           const missing = ids.filter(id => !nodes.has(id))
           if (missing.length > 0)
             return yield* new WorkstreamFailure({
@@ -152,7 +162,7 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
             })
           return ids.flatMap(id => {
             const node = nodes.get(id)
-            return node === undefined ? [] : [node]
+            return node === undefined ? [] : [{ ...node, linkedAt: now }]
           })
         }).pipe(Effect.provideContext(services))
 
@@ -186,6 +196,18 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
               const revisions = yield* WorkstreamRepo.pending({ root, revset: 'trunk()..@' })
               return { files: files.length, revisions: revisions.length, issues: WorkstreamCheck.run({ files, revisions }) }
             }).pipe(Effect.provideContext(services), Effect.withSpan('workstream check')),
+        }),
+        contribute(workstreamNodes).impl({
+          name: 'files',
+          strength: 'default',
+          run: input =>
+            Effect.gen(function* () {
+              const root = yield* rootOf(input.root)
+              const nodes = [...workNodesOf(workFiles(yield* WorkstreamRepo.workingFiles({ root, roots }))).values()].sort((left, right) =>
+                left.id < right.id ? -1 : left.id > right.id ? 1 : 0,
+              )
+              return { nodes }
+            }).pipe(Effect.provideContext(services), Effect.withSpan('workstream nodes')),
         }),
         contribute(workstreamLink).impl({
           name: 'sqlite',

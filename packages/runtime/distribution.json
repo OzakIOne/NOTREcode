@@ -99,6 +99,7 @@
     "@maocode/skills",
     "@maocode/spaces",
     "@maocode/starters",
+    "@maocode/swarm",
     "@maocode/storage-sqlite",
     "@maocode/tailscale",
     "@maocode/task-collab",
@@ -249,6 +250,9 @@
             "source": "maocode:standard"
           },
           "workflows": {
+            "source": "maocode:standard"
+          },
+          "swarm": {
             "source": "maocode:standard"
           },
           "agent-browser": {
