@@ -20,7 +20,14 @@ const exposureBase = definePlugin({
   setup: Effect.succeed([contribute(toolsExposed).impl({ name: 'base', strength: 'default', run: () => Effect.succeed([]) })]),
 })
 
-const asks = ['workstream.asks.capture', 'workstream.asks.stale', 'workstream.asks.get', 'workstream.asks.close', 'workstream.asks.merge'] as const
+const asks = [
+  'workstream.asks.capture',
+  'workstream.asks.stale',
+  'workstream.asks.get',
+  'workstream.asks.close',
+  'workstream.asks.decide',
+  'workstream.asks.merge',
+] as const
 
 describe('the ask operations on every channel', () => {
   it.effect('are registry operations and exposed tools, so MCP and the palette carry each one', () =>

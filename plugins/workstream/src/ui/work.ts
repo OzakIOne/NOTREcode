@@ -388,6 +388,23 @@ const styles = {
     '& dt': { color: 'fg-subtle' },
     '& dd': { margin: 0, minWidth: 0, overflowWrap: 'anywhere' },
   }),
+  questions: css.class({
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 1.5,
+    paddingBlock: 1.5,
+    borderTopWidth: '1px',
+    borderTopStyle: 'solid',
+    borderTopColor: 'border',
+  }),
+  question: css.class({ display: 'flex', flexDirection: 'column', gap: 0.5 }),
+  questionText: css.class({ margin: 0, fontSize: 'sm', fontWeight: 'medium', overflowWrap: 'anywhere' }),
+  optionList: css.class({ display: 'flex', flexDirection: 'column', gap: 0.5, margin: 0, padding: 0, listStyle: 'none' }),
+  option: css.class({ display: 'flex', alignItems: 'baseline', gap: 1, fontSize: 'sm' }),
+  optionLabel: css.class({ flex: 'none', color: 'fg-subtle', fontFamily: 'mono', fontSize: 'xs' }),
+  optionText: css.class({ minWidth: 0, overflowWrap: 'anywhere' }),
+  optionMark: css.class({ flex: 'none', color: 'accent-ink', fontSize: 'xs' }),
+  decision: css.class({ margin: 0, color: 'fg-subtle', fontSize: 'xs' }),
   linkButton: css.class({
     padding: 0,
     border: 'none',
@@ -650,6 +667,42 @@ const detailView = WorkDef.fragment((h, model: WorkModel, row: BoardRow) => {
                 .children('Cancel'),
             ),
           )
+        : [],
+      row.kind === 'ask' && row.questions.length > 0
+        ? h.section
+            .attr('data-work-questions', '')
+            .class(styles.questions)
+            .children(
+              ...row.questions.map((question, index) =>
+                h.div
+                  .key(String(index))
+                  .attr('data-work-question', String(index + 1))
+                  .class(styles.question)
+                  .children(
+                    h.p.class(styles.questionText).children(question.question),
+                    h.ul.class(styles.optionList).children(
+                      ...question.options.map(option =>
+                        h.li
+                          .key(option.label)
+                          .attr('data-work-option', option.label)
+                          .class(styles.option)
+                          .children(
+                            h.span.class(styles.optionLabel).children(`${option.label}.`),
+                            h.span.class(styles.optionText).children(option.text),
+                            question.recommended === option.label ? h.span.class(styles.optionMark).children('recommended') : [],
+                            question.decision?.option === option.label ? h.span.class(styles.optionMark).children('chosen') : [],
+                          ),
+                      ),
+                    ),
+                    question.decision === null
+                      ? []
+                      : h.p
+                          .attr('data-work-decision', question.decision.option)
+                          .class(styles.decision)
+                          .children(`Decided ${question.decision.option} on ${question.decision.date} by ${question.decision.by}`),
+                  ),
+              ),
+            )
         : [],
       h.dl.class(styles.facts).children(
         h.dt.children('Stage'),

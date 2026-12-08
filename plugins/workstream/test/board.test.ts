@@ -55,6 +55,11 @@ const asks = parse(
     '- [ ] Declined ask ^ak000005 state:declined seen:#6 reason:"not now"',
     '- [ ] Duplicate ask ^ak000006 state:open seen:#7 dupe:ak000001',
     '- [ ] Decide ask ^ak000007 state:decided seen:#8 answer:#9 owner:person',
+    '  - question: Which one?',
+    '  - option A: this',
+    '  - option B: that',
+    '  - recommended: A',
+    '  - decision: B by owner on 2026-12-08',
     '',
   ].join('\n'),
 )
@@ -122,6 +127,17 @@ describe('WorkstreamBoard', () => {
     assert.isUndefined(rows.find(row => row.id === 'ak000006'))
     assert.deepStrictEqual(rows.find(row => row.id === 'ak000004')?.attention, { action: 'close', since: now - 50 * hour })
     assert.deepStrictEqual(rows.find(row => row.id === 'ak000007')?.attention, { action: 'decide', since: null })
+    assert.deepStrictEqual(rows.find(row => row.id === 'ak000007')?.questions, [
+      {
+        question: 'Which one?',
+        options: [
+          { label: 'A', text: 'this' },
+          { label: 'B', text: 'that' },
+        ],
+        recommended: 'A',
+        decision: { option: 'B', date: '2026-12-08', by: 'owner' },
+      },
+    ])
     assert.isNull(rows.find(row => row.id === 'ak000002')?.attention)
   })
 

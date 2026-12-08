@@ -1,6 +1,6 @@
 import { defineOperation } from '@maocode/kernel'
 import { Schema } from 'effect'
-import { Audience, AskOwner, AskState, WorkId, WorkKind } from './markdown.ts'
+import { Audience, AskOwner, AskQuestion, AskState, WorkId, WorkKind } from './markdown.ts'
 
 /**
  * The workstream operations (plans/work/work-hierarchy.md §4): the recap and the changelog computed from what landed,
@@ -184,6 +184,8 @@ const AskView = Schema.Struct({
   owner: Schema.NullOr(AskOwner),
   dupe: Schema.NullOr(WorkId),
   reason: Schema.NullOr(Schema.String),
+  /** The questions under the ask line, with their options, the recommended one and, once decided, the choice. */
+  questions: Schema.Array(AskQuestion),
   claimed: Schema.Boolean,
   path: Schema.String,
   line: Schema.Int,
@@ -297,6 +299,34 @@ export const workstreamAsksClose = defineOperation({
   error: WorkstreamFailure,
 })
 
+export const workstreamAsksDecide = defineOperation({
+  id: 'workstream.asks.decide',
+  kind: 'mutation',
+  description:
+    "The person's decision on one of an ask's questions: records `decision: <option> by <who> on <date>` in the ask's markdown block and moves the ask to `decided`. The option must be one the question carries; a question is chosen by its 1-based place (`question`, default 1). Requires `by: owner`, refuses an agent caller, keeps a built or landed ask's stage, and previews unless `apply: true`. Runs only when the user asked.",
+  input: Schema.Struct({
+    root: Root,
+    id: WorkId.annotate({ description: 'The ask id: the `^id` at the end of its line in a work file.' }),
+    option: Schema.String.check(Schema.isPattern(/^[A-Z]$/u, { message: 'an option is one capital letter, like A' })).annotate({
+      description: 'The label of the option the person chose, as listed under the question.',
+    }),
+    question: Schema.optionalKey(
+      Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)).annotate({
+        description: 'The 1-based question under the ask line to decide; default 1, the first one.',
+      }),
+    ),
+    date: Schema.optionalKey(
+      Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/u, { message: 'date is YYYY-MM-DD' })).annotate({
+        description: 'The day of the decision; default today.',
+      }),
+    ),
+    by: Schema.Literal('owner').annotate({ description: 'Must be owner: only the person decides an ask.' }),
+    apply: Schema.optionalKey(Schema.Boolean.annotate({ description: 'Write the change; without it, nothing changes.' })),
+  }),
+  output: Schema.Struct({ applied: Schema.Boolean, ask: AskView }),
+  error: WorkstreamFailure,
+})
+
 export const workstreamAsksMerge = defineOperation({
   id: 'workstream.asks.merge',
   kind: 'mutation',
@@ -375,6 +405,8 @@ export const BoardRow = Schema.Struct({
   commits: Schema.Array(Schema.Struct({ id: Schema.String, onTrunk: Schema.Boolean })),
   /** What the person owes it, apart from its stage: `close` a landed ask, `decide` an ask whose owner is the person. */
   attention: Schema.NullOr(Schema.Struct({ action: Schema.Literals(['decide', 'close']), since: Schema.NullOr(Schema.Int) })),
+  /** An ask's questions, options, recommendation and decision; empty for a work item. */
+  questions: Schema.Array(AskQuestion),
   /** The handoff `workstream.asks.stale` says was missed, and since when. */
   stalled: Schema.NullOr(Schema.Struct({ kind: Schema.Literals(['answered-not-built', 'built-not-landed', 'landed-not-closed']), since: Schema.Int })),
   /** A built row's place in the landing queue of its thread's target, 1 first. */
@@ -449,5 +481,6 @@ export const operations = [
   workstreamAsksCapture,
   workstreamAsksStale,
   workstreamAsksClose,
+  workstreamAsksDecide,
   workstreamAsksMerge,
 ] as const

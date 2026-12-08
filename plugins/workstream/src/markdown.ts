@@ -40,10 +40,37 @@ const RevId = Schema.String.check(Schema.isPattern(/^[0-9a-f]{7,40}$/u, { messag
 const Seen = Schema.String.check(Schema.isPattern(/^#\d+$/u, { message: 'seen: is `#<message or annotation sequence>`' }))
 const Answer = Schema.String.check(Schema.isPattern(/^(#\d+|a:[0-9a-z]+)$/u, { message: 'answer: is `#<message>` or `a:<annotation>`' }))
 
+/** One option of an ask's question: a capital-letter label and the one line as it was presented. */
+const AskOption = Schema.Struct({
+  label: Schema.String.check(Schema.isPattern(/^[A-Z]$/u, { message: 'an option label is one capital letter, like A' })),
+  text: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(300)),
+})
+type AskOption = typeof AskOption.Type
+
+/** The person's choice: the option's label, the day and who decided (the person, or a delegate they named). */
+const AskDecision = Schema.Struct({
+  option: Schema.String.check(Schema.isPattern(/^[A-Z]$/u, { message: 'a decided option is one capital letter, like A' })),
+  date: Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/u, { message: 'a decision date is YYYY-MM-DD' })),
+  by: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(120)),
+})
+type AskDecision = typeof AskDecision.Type
+
+/**
+ * One open question under an ask line: the question, the 2–4 options as presented, the option recommended and, once the
+ * person decided, the choice with its date and who made it. An ask bundles up to four questions (WH30).
+ */
+export const AskQuestion = Schema.Struct({
+  question: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(300)),
+  options: Schema.Array(AskOption).check(Schema.isMinLength(2), Schema.isMaxLength(4)),
+  recommended: Schema.NullOr(Schema.String.check(Schema.isPattern(/^[A-Z]$/u))),
+  decision: Schema.NullOr(AskDecision),
+})
+export type AskQuestion = typeof AskQuestion.Type
+
 /**
  * One ask (WH30), beside the checklist item: the same line, carrying `state:` plus `seen:`, `answer:`, `rev:`,
- * `owner:`, `dupe:` and `reason:`. `claimed` is derived, not written: the state's evidence is missing, exactly like a
- * ticked box with no `Work-Done`.
+ * `owner:`, `dupe:` and `reason:`, then an indented sub-list with its questions, options and decision. `claimed` is
+ * derived, not written: the state's evidence is missing, exactly like a ticked box with no `Work-Done`.
  */
 const AskLine = Schema.Struct({
   id: WorkId,
@@ -56,8 +83,12 @@ const AskLine = Schema.Struct({
   owner: Schema.NullOr(AskOwner),
   dupe: Schema.NullOr(WorkId),
   reason: Schema.NullOr(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(300))),
+  /** The questions under the line, with their options and, once decided, the choice: never only in a database. */
+  questions: Schema.Array(AskQuestion).check(Schema.isMaxLength(4)),
   /** 1-based line in the file. */
   line: Schema.Int,
+  /** 1-based line of the block's last sub-line (the ask's own line when it has none). */
+  lineEnd: Schema.Int,
   claimed: Schema.Boolean,
 })
 export type AskLine = typeof AskLine.Type
@@ -68,9 +99,11 @@ export const claimedOf = (ask: {
   readonly answer: string | null
   readonly revs: ReadonlyArray<string>
   readonly reason: string | null
+  readonly questions: ReadonlyArray<AskQuestion>
 }) => {
   if (ask.state === 'closed-by-owner') return ask.answer === null && ask.reason === null
-  if (ask.state === 'answered' || ask.state === 'decided') return ask.answer === null
+  if (ask.state === 'answered') return ask.answer === null
+  if (ask.state === 'decided') return ask.answer === null && ask.questions.every(question => question.decision === null)
   if (ask.state === 'built' || ask.state === 'landed') return ask.revs.length === 0
   if (ask.state === 'declined') return ask.reason === null
   return false
@@ -126,6 +159,7 @@ const decodeOptions = { onExcessProperty: 'error', errors: 'all' } as const
 const decodeFrontMatter = Schema.decodeUnknownResult(FrontMatter)
 const decodeLine = Schema.decodeUnknownResult(ChecklistLine)
 const decodeAsk = Schema.decodeUnknownResult(AskLine)
+const decodeQuestion = Schema.decodeUnknownResult(AskQuestion)
 
 /** `phases: [a, b]`, `phases: a, b` or `phases: a`. */
 const listOf = (value: string): ReadonlyArray<string> =>
@@ -224,7 +258,9 @@ const askOf = (input: {
       owner: marks.get('owner')?.[0] ?? null,
       dupe: dupe === undefined || dupe.length === 0 ? null : dupe.replace(/^\^/u, '') === '' ? null : dupe.replace(/^\^/u, ''),
       reason: reason === undefined ? null : reason.slice(1, -1),
+      questions: [],
       line: input.line,
+      lineEnd: input.line,
       claimed: false,
     },
     decodeOptions,
@@ -232,6 +268,102 @@ const askOf = (input: {
   if (Result.isFailure(decoded)) return Result.fail({ line: input.line, message: decoded.failure.message })
   const ask = decoded.success
   return Result.succeed({ ...ask, claimed: claimedOf(ask) })
+}
+
+/**
+ * The indented sub-list under an ask line: `question:`, then `option A:` …, `recommended: A` and, once the person
+ * decided, `decision: A by owner on 2026-12-08`. A question block opens at its `question:` line; up to four per ask.
+ * Anything else indented under the ask is prose: a mark-looking line that does not parse is reported, never guessed.
+ */
+const questionMark = /^question:\s*(.+)$/u
+const optionMark = /^option ([A-Z]):\s*(.+)$/u
+const recommendedMark = /^recommended:\s*([A-Z])$/u
+const decisionMark = /^decision:\s*([A-Z]) by (.+?) on (\d{4}-\d{2}-\d{2})$/u
+const markWord = /^(question|option|recommended|decision)\b/u
+const subMark = /^\s{2,}[-*+]\s+(.*)$/u
+
+const isDay = (date: string) => {
+  const parsed = new Date(`${date}T00:00:00.000Z`)
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date
+}
+
+interface RawOption {
+  readonly line: number
+  readonly label: string
+  readonly text: string
+}
+
+interface RawQuestion {
+  readonly line: number
+  readonly question: string
+  readonly options: Array<RawOption>
+  recommended: RawOption | null
+  decision: { readonly line: number; readonly option: string; readonly date: string; readonly by: string } | null
+}
+
+const questionsOf = (input: {
+  readonly subLines: ReadonlyArray<{ readonly line: number; readonly text: string }>
+}): Result.Result<ReadonlyArray<AskQuestion>, MarkdownIssue> => {
+  const raw: Array<RawQuestion> = []
+  let current: RawQuestion | undefined
+  for (const sub of input.subLines) {
+    const question = questionMark.exec(sub.text)
+    if (question !== null) {
+      current = { line: sub.line, question: (question[1] ?? '').trim(), options: [], recommended: null, decision: null }
+      raw.push(current)
+      continue
+    }
+    const option = optionMark.exec(sub.text)
+    if (option !== null) {
+      if (current === undefined) return failure(sub.line, 'an option line belongs under a question: line')
+      current.options.push({ line: sub.line, label: option[1] ?? '', text: (option[2] ?? '').trim() })
+      continue
+    }
+    const recommended = recommendedMark.exec(sub.text)
+    if (recommended !== null) {
+      if (current === undefined) return failure(sub.line, 'a recommended: line belongs under a question: line')
+      current.recommended = { line: sub.line, label: recommended[1] ?? '', text: '' }
+      continue
+    }
+    const decision = decisionMark.exec(sub.text)
+    if (decision !== null) {
+      if (current === undefined) return failure(sub.line, 'a decision: line belongs under a question: line')
+      const date = decision[3] ?? ''
+      if (!isDay(date)) return failure(sub.line, `decision: names ${date}, which is not a day (YYYY-MM-DD)`)
+      current.decision = { line: sub.line, option: decision[1] ?? '', date, by: (decision[2] ?? '').trim() }
+      continue
+    }
+    if (markWord.test(sub.text))
+      return failure(sub.line, 'a question sub-line is `question: …`, `option A: …`, `recommended: A` or `decision: A by owner on 2026-12-08`')
+  }
+  if (raw.length > 4) return failure(raw[4]?.line ?? 0, 'an ask carries at most 4 questions')
+  const questions: Array<AskQuestion> = []
+  for (const block of raw) {
+    const lastLine = Math.max(block.line, ...block.options.map(option => option.line), block.recommended?.line ?? 0, block.decision?.line ?? 0)
+    if (block.options.length < 2) return failure(lastLine, `a question carries at least 2 options, found ${String(block.options.length)}`)
+    if (block.options.length > 4)
+      return failure(block.options[4]?.line ?? lastLine, `a question carries at most 4 options, found ${String(block.options.length)}`)
+    const labels = block.options.map(option => option.label)
+    const duplicate = labels.find((label, index) => labels.indexOf(label) !== index)
+    if (duplicate !== undefined)
+      return failure(block.options.filter(option => option.label === duplicate).at(-1)?.line ?? block.line, `option ${duplicate} is given twice`)
+    if (block.recommended !== null && !labels.includes(block.recommended.label))
+      return failure(block.recommended.line, `recommended: names option ${block.recommended.label}, which the question does not carry`)
+    if (block.decision !== null && !labels.includes(block.decision.option))
+      return failure(block.decision.line, `decision: names option ${block.decision.option}, which the question does not carry`)
+    const decoded = decodeQuestion(
+      {
+        question: block.question,
+        options: block.options.map(option => ({ label: option.label, text: option.text })),
+        recommended: block.recommended?.label ?? null,
+        decision: block.decision === null ? null : { option: block.decision.option, date: block.decision.date, by: block.decision.by },
+      },
+      decodeOptions,
+    )
+    if (Result.isFailure(decoded)) return failure(block.line, decoded.failure.message)
+    questions.push(decoded.success)
+  }
+  return Result.succeed(questions)
 }
 
 /** An item line once its marks are split off, or an ask line when one of them is `state:`. */
@@ -288,13 +420,44 @@ const read = (input: { readonly path: string; readonly text: string }): Markdown
   const issues: Array<MarkdownIssue> = []
   const items: Array<WorkItem> = []
   const asks: Array<AskLine> = []
-  body.forEach((raw, index) => {
-    const read = lineOf(raw, front.bodyStart + index + 1)
-    if (read === undefined) return
-    if (Result.isFailure(read)) issues.push(read.failure)
-    else if (read.success._tag === 'Item') items.push(read.success.item)
-    else asks.push(read.success.ask)
-  })
+  let index = 0
+  while (index < body.length) {
+    const read = lineOf(body[index] ?? '', front.bodyStart + index + 1)
+    if (read === undefined) {
+      index += 1
+      continue
+    }
+    if (Result.isFailure(read)) {
+      issues.push(read.failure)
+      index += 1
+      continue
+    }
+    if (read.success._tag === 'Item') {
+      items.push(read.success.item)
+      index += 1
+      continue
+    }
+    const ask = read.success.ask
+    const subLines: Array<{ readonly line: number; readonly text: string }> = []
+    let cursor = index + 1
+    while (cursor < body.length) {
+      const raw = body[cursor] ?? ''
+      if (checklistMark.test(raw)) break
+      const sub = subMark.exec(raw)
+      if (sub === null) break
+      const text = (sub[1] ?? '').trim()
+      if (!questionMark.test(text) && !optionMark.test(text) && !recommendedMark.test(text) && !decisionMark.test(text) && !markWord.test(text)) break
+      subLines.push({ line: front.bodyStart + cursor + 1, text })
+      cursor += 1
+    }
+    const questions = questionsOf({ subLines })
+    if (Result.isFailure(questions)) issues.push(questions.failure)
+    else {
+      const next: AskLine = { ...ask, questions: questions.success, lineEnd: subLines.at(-1)?.line ?? ask.line }
+      asks.push({ ...next, claimed: claimedOf(next) })
+    }
+    index = cursor
+  }
   if (issues.length > 0) return { _tag: 'Malformed', path: input.path, issues }
   const heading = body.find(line => /^#\s+/u.test(line))
   return {
@@ -319,8 +482,13 @@ const parse = (input: { readonly path: string; readonly text: string }): WorkFil
   return result._tag === 'Work' ? result.file : undefined
 }
 
-/** The ask's one markdown line, in the grammar's order; capture, close and merge write through it. */
-const renderAsk = (ask: Pick<AskLine, 'id' | 'text' | 'checked' | 'state' | 'seen' | 'answer' | 'revs' | 'owner' | 'dupe' | 'reason'>): string => {
+/**
+ * The ask's markdown block, in the grammar's order: its one line, then the indented question sub-list; capture, close,
+ * decide and merge write through it, so an option set or decision is never lost by a later edit.
+ */
+const renderAsk = (
+  ask: Pick<AskLine, 'id' | 'text' | 'checked' | 'state' | 'seen' | 'answer' | 'revs' | 'owner' | 'dupe' | 'reason' | 'questions'>,
+): string => {
   const marks = [`^${ask.id}`, `state:${ask.state}`]
   if (ask.seen !== null) marks.push(`seen:${ask.seen}`)
   if (ask.answer !== null) marks.push(`answer:${ask.answer}`)
@@ -328,7 +496,14 @@ const renderAsk = (ask: Pick<AskLine, 'id' | 'text' | 'checked' | 'state' | 'see
   if (ask.owner !== null) marks.push(`owner:${ask.owner}`)
   if (ask.dupe !== null) marks.push(`dupe:^${ask.dupe}`)
   if (ask.reason !== null) marks.push(`reason:"${ask.reason}"`)
-  return `- [${ask.checked ? 'x' : ' '}] ${ask.text} ${marks.join(' ')}`
+  const line = `- [${ask.checked ? 'x' : ' '}] ${ask.text} ${marks.join(' ')}`
+  const sub = ask.questions.flatMap(question => [
+    `  - question: ${question.question}`,
+    ...question.options.map(option => `  - option ${option.label}: ${option.text}`),
+    ...(question.recommended === null ? [] : [`  - recommended: ${question.recommended}`]),
+    ...(question.decision === null ? [] : [`  - decision: ${question.decision.option} by ${question.decision.by} on ${question.decision.date}`]),
+  ])
+  return sub.length === 0 ? line : [line, ...sub].join('\n')
 }
 
 export const WorkstreamMarkdown = { read, parse, renderAsk }

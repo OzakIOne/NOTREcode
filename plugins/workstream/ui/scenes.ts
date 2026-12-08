@@ -20,6 +20,7 @@ const row = (over: Partial<BoardRow> & Pick<BoardRow, 'id' | 'text' | 'stage' | 
   threads: [],
   commits: [],
   attention: null,
+  questions: [],
   stalled: null,
   queue: null,
   path: 'plans/work/files-highlight.md',

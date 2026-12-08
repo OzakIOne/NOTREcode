@@ -18,7 +18,24 @@ Every ask the 2026-12-07 audit found (outside the repository, `lead-tools/owner-
 - [ ] Wider or narrower Settings content ^ask00010 state:answered seen:#41828 owner:agent
 - [ ] Compare dshfiles always-visible tools such as render HTML ^ask00011 state:answered seen:#41828 owner:agent
 - [ ] Remember where each panel kind was last placed ^ask00012 state:decided owner:person
+  - question: Where does a plain click open a panel?
+  - option A: Where that panel kind was last placed, remembered per device, with a reset in the chevron
+  - option B: At the view's declared default every time, with the chevron for the five places
+  - option C: One shared last place for every panel kind, not per kind
+  - recommended: A
+  - decision: A by owner on 2026-12-08
 - [ ] Round 33 questions: minimise the bottom panel, and a right split counts as docked right ^ask00013 state:decided owner:person
+  - question: What do the bottom panel's controls do?
+  - option A: Keep the shipped Maximize/Restore and Hide (VS Code's Panel)
+  - option B: Minimise to its strip, then a tab click restores it (JetBrains' stripe)
+  - option C: Add VS Code's Maximize Panel Size on top
+  - recommended: A
+  - decision: A by owner on 2026-12-08
+  - question: Does a split or a floating window on the right count as "docked right"?
+  - option A: No: the right sidebar alone (VS Code's secondary side bar)
+  - option B: Yes: a split or a float on the right counts too
+  - recommended: A
+  - decision: A by owner on 2026-12-08
 - [ ] The status chip focuses the open panel ^ask00014 state:answered owner:agent
 - [ ] Platform line: toolchain as its own built-in, distribution defaults, namespace owners, collision guard ^ask00015 state:answered owner:agent
 - [ ] Landing checks under three minutes with a smarter affected-test selector ^ask00016 state:answered owner:agent
@@ -33,12 +50,30 @@ Every ask the 2026-12-07 audit found (outside the repository, `lead-tools/owner-
 - [ ] Chat bridge channels from a list, an agent profile per channel, and a links braindump channel ^ask00025 state:answered seen:#36081 owner:agent
 - [ ] Chat bridge on Cloudflare live: owner to Discord mapping, relay, control from any host, no lock ^ask00026 state:answered owner:agent
 - [ ] Secret sharing slice 2 with persistent grants ^ask00027 state:answered seen:#35034 owner:agent
-- [ ] WebMCP native registration ^ask00028 state:answered seen:#38737 owner:person
+- [ ] WebMCP native registration ^ask00028 state:decided seen:#38737 owner:person
+  - question: Should the page register its tools natively on document.modelContext?
+  - option A: No: `mao page` stays the page channel (nothing is registered by default, a native callback cannot authenticate a session, and the stub that registers refuses every call)
+  - option B: Register natively as the README describes
+  - option C: Both, plus a narrow page-tools-only bridge mode
+  - recommended: A
+  - decision: A by lead (owner delegation) on 2026-12-08
 - [ ] Iroh as a share route ^ask00029 state:answered seen:#41679 owner:agent
 - [ ] tsrs memory: newer tsrs, shared cache, project references ^ask00030 state:answered seen:#42728 owner:agent
 - [ ] mao serve slow after a reboot, and slow one-shot commands ^ask00031 state:built rev:f079513b4f48 owner:agent
 - [ ] Harnesses view, ordered account fallback, and the executor stopping on spent quota ^ask00032 state:answered seen:#46765 owner:agent
 - [ ] Progressive takeover, several workstream backends, a mocked share, and changelog quality ^ask00033 state:decided seen:#46765 owner:person
+  - question: Do we mock a share of the slow tests?
+  - option A: No mocks; ship the scheduling queue, the >40 s file splits, boot-once-per-file and the template home, and a contract-checked fake runner only if the gate still exceeds 180 s
+  - option B: Mock a percentage of the process-bound tests now
+  - recommended: A
+  - decision: A by owner on 2026-12-08
+  - question: Which workstream tracker backend goes first?
+  - option A: Linear first
+  - option B: GitHub Issues first
+  - option C: Both at once
+  - recommended: A
+  - decision: C by owner on 2026-12-08
 - [ ] Memory actions as reviewed proposals plus archive, and DSH sessions live through a plugin ^ask00034 state:answered owner:agent
 - [ ] flake.nix, remote branch cleanup, and deleting the branch on land ^ask00035 state:answered seen:#46765 owner:agent
 - [ ] CLI harness threads versus t3code and dshfiles, and Discover grid sizes and list images ^ask00036 state:answered seen:#46935 owner:agent
+- [ ] Build ask00012: each panel kind remembers its last place per device, with a reset in the chevron ^ask00037 state:open owner:agent

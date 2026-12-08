@@ -10,6 +10,7 @@ import {
   operations,
   workstreamAsksCapture,
   workstreamAsksClose,
+  workstreamAsksDecide,
   workstreamAsksGet,
   workstreamAsksMerge,
   workstreamAsksStale,
@@ -54,7 +55,13 @@ const exposures = exposeTools({
         lines: [
           {
             each: 'rows',
-            lines: ['{stage} {kind} {text}[[ — {workstream.title}]][[ · needs you: {attention.action}]]'],
+            lines: [
+              '{stage} {kind} {text}[[ — {workstream.title}]][[ · needs you: {attention.action}]]',
+              { each: 'questions', lines: ['  question: {question}'] },
+              { each: 'questions', lines: [{ each: 'options', lines: ['    {label}: {text}'] }] },
+              { each: 'questions', lines: [{ when: 'recommended', lines: ['    recommended: {recommended}'] }] },
+              { each: 'questions', lines: [{ when: 'decision', lines: ['    decided: {decision.option} on {decision.date} by {decision.by}'] }] },
+            ],
             empty: 'no work item or ask in these projects.',
           },
         ],
@@ -103,7 +110,16 @@ const exposures = exposeTools({
       _tag: 'Tool',
       operation: workstreamAsksGet.id,
       cli: { flags: { id: 'id' } },
-      render: { _tag: 'Text', lines: ['{state} {text} ({path}:{line}) owner:{owner} claimed:{claimed} canonical:{canonical}'] },
+      render: {
+        _tag: 'Text',
+        lines: [
+          '{state} {text} ({path}:{line}) owner:{owner} claimed:{claimed} canonical:{canonical}',
+          { each: 'questions', lines: ['question: {question}'] },
+          { each: 'questions', lines: [{ each: 'options', lines: ['  {label}: {text}'] }] },
+          { each: 'questions', lines: [{ when: 'recommended', lines: ['  recommended: {recommended}'] }] },
+          { each: 'questions', lines: [{ when: 'decision', lines: ['  decided: {decision.option} on {decision.date} by {decision.by}'] }] },
+        ],
+      },
     },
     {
       _tag: 'Tool',
@@ -122,6 +138,17 @@ const exposures = exposeTools({
       _tag: 'Tool',
       operation: workstreamAsksClose.id,
       render: { _tag: 'Text', lines: ['{ask.state} {ask.text} — {ask.reason}'] },
+    },
+    {
+      _tag: 'Tool',
+      operation: workstreamAsksDecide.id,
+      render: {
+        _tag: 'Text',
+        lines: [
+          '{ask.state} {ask.text}',
+          { each: 'ask.questions', lines: [{ when: 'decision', lines: ['  decided: {decision.option} on {decision.date} by {decision.by}'] }] },
+        ],
+      },
     },
     {
       _tag: 'Tool',
@@ -275,6 +302,7 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
             owner: input.ask.owner,
             dupe: input.ask.dupe,
             reason: input.ask.reason,
+            questions: input.ask.questions,
             claimed: input.ask.claimed,
             path: input.path,
             line: input.ask.line,
@@ -518,6 +546,7 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
                   owner: null,
                   dupe: proposal.dupe,
                   reason: null,
+                  questions: [],
                 }),
               )
               const endsWithNewline = current.endsWith('\n')
@@ -589,10 +618,68 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
               const fullPath = path.join(root, found.path)
               const current = yield* fs.readFileString(fullPath).pipe(Effect.mapError(asksFileFailure))
               const lines = current.split('\n')
-              lines[found.ask.line - 1] = WorkstreamMarkdown.renderAsk(next)
+              lines.splice(found.ask.line - 1, found.ask.lineEnd - found.ask.line + 1, ...WorkstreamMarkdown.renderAsk(next).split('\n'))
               yield* fs.writeFileString(fullPath, lines.join('\n')).pipe(Effect.mapError(asksFileFailure))
               return { applied: true, ask: yield* viewOfAsk({ root, files: found.files, ask: next, path: found.path }) }
             }).pipe(Effect.provideContext(services), Effect.withSpan('workstream asks close')),
+        }),
+        contribute(workstreamAsksDecide).impl({
+          name: 'jj',
+          strength: 'default',
+          run: input =>
+            Effect.gen(function* () {
+              const caller = (yield* CurrentInvocation).participant
+              if (caller.kind === 'agent')
+                return yield* new WorkstreamFailure({
+                  message: 'only the person decides an ask',
+                  hint: 'Ask the owner to decide (`mao workstream asks decide <id> --option A --by owner`); a machine writes up to landed, never a decision.',
+                })
+              const root = yield* rootOf(input.root)
+              const found = yield* locateAsk(root, input.id)
+              if (found.ask.state === 'closed-by-owner' || found.ask.state === 'declined')
+                return yield* new WorkstreamFailure({
+                  message: `ask ^${input.id} is already ${found.ask.state}`,
+                  hint: 'A terminal ask does not move again; capture a new ask instead (`mao workstream asks capture`), or read this one with `mao workstream asks get`.',
+                })
+              if (found.ask.questions.length === 0)
+                return yield* new WorkstreamFailure({
+                  message: `ask ^${input.id} has no question under its line`,
+                  hint: 'Write the question and its 2–4 options as an indented sub-list under the ask line (plans/work/work-hierarchy.md WH30), then decide again.',
+                })
+              const at = (input.question ?? 1) - 1
+              const question = found.ask.questions[at]
+              if (question === undefined)
+                return yield* new WorkstreamFailure({
+                  message: `ask ^${input.id} has ${String(found.ask.questions.length)} question(s), not number ${String(input.question ?? 1)}`,
+                  hint: 'Pass `question: <1-based place>` of the question to decide.',
+                })
+              const labels = question.options.map(each => each.label)
+              const option = question.options.find(each => each.label === input.option)
+              if (option === undefined)
+                return yield* new WorkstreamFailure({
+                  message: `ask ^${input.id} offers ${labels.join(', ')}, not ${input.option}`,
+                  hint: `Pass one of the options as --option (${labels.join(', ')}).`,
+                })
+              const date = input.date ?? new Date(yield* Clock.currentTimeMillis).toISOString().slice(0, 10)
+              const questions = found.ask.questions.map((each, index) =>
+                index === at ? { ...each, decision: { option: option.label, date, by: 'owner' as const } } : each,
+              )
+              const next: AskLine = {
+                ...found.ask,
+                questions,
+                state: found.ask.state === 'built' || found.ask.state === 'landed' ? found.ask.state : 'decided',
+              }
+              const settled: AskLine = { ...next, claimed: claimedOf(next) }
+              if (input.apply !== true) return { applied: false, ask: yield* viewOfAsk({ root, files: found.files, ask: settled, path: found.path }) }
+              const fs = yield* FileSystem.FileSystem
+              const path = yield* Path.Path
+              const fullPath = path.join(root, found.path)
+              const current = yield* fs.readFileString(fullPath).pipe(Effect.mapError(asksFileFailure))
+              const lines = current.split('\n')
+              lines.splice(found.ask.line - 1, found.ask.lineEnd - found.ask.line + 1, ...WorkstreamMarkdown.renderAsk(settled).split('\n'))
+              yield* fs.writeFileString(fullPath, lines.join('\n')).pipe(Effect.mapError(asksFileFailure))
+              return { applied: true, ask: yield* viewOfAsk({ root, files: found.files, ask: settled, path: found.path }) }
+            }).pipe(Effect.provideContext(services), Effect.withSpan('workstream asks decide')),
         }),
         contribute(workstreamAsksMerge).impl({
           name: 'jj',
@@ -632,7 +719,7 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
                 const fullPath = path.join(root, canonical.path)
                 const current = yield* fs.readFileString(fullPath).pipe(Effect.mapError(asksFileFailure))
                 const lines = current.split('\n')
-                lines[canonical.ask.line - 1] = WorkstreamMarkdown.renderAsk(settled)
+                lines.splice(canonical.ask.line - 1, canonical.ask.lineEnd - canonical.ask.line + 1, ...WorkstreamMarkdown.renderAsk(settled).split('\n'))
                 yield* fs.writeFileString(fullPath, lines.join('\n')).pipe(Effect.mapError(asksFileFailure))
               }
               const fs = yield* FileSystem.FileSystem
@@ -640,7 +727,7 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
               const fullPath = path.join(root, found.path)
               const current = yield* fs.readFileString(fullPath).pipe(Effect.mapError(asksFileFailure))
               const lines = current.split('\n')
-              lines[found.ask.line - 1] = WorkstreamMarkdown.renderAsk(merged)
+              lines.splice(found.ask.line - 1, found.ask.lineEnd - found.ask.line + 1, ...WorkstreamMarkdown.renderAsk(merged).split('\n'))
               yield* fs.writeFileString(fullPath, lines.join('\n')).pipe(Effect.mapError(asksFileFailure))
               return {
                 applied: true,
