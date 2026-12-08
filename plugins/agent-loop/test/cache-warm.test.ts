@@ -64,13 +64,17 @@ describe('prompt cache keep-warm', () => {
     }),
   )
 
-  it('is off by default, follows the provider lifetime, and never warms a model no pattern names', () => {
+  it('is on by default on the measured routes only, and never warms a model no pattern names', () => {
     const lifetime = (settings: AgentLoopSettings, of: string) => resolveSettings(settings).promptCache.warmLifetime(of)
-    assert.isUndefined(lifetime({}, 'anthropic/claude-opus-5-5'))
-    assert.isUndefined(lifetime({ promptCache: { warm: { lifetimes: { 'scripted/*': 1 } } } }, model))
+    assert.strictEqual(lifetime({}, 'anthropic/claude-opus-5-5'), 300_000)
+    assert.strictEqual(lifetime({ promptCache: { ttl: '1h' } }, 'anthropic/claude-opus-5-5'), 3_600_000)
+    assert.strictEqual(lifetime({}, 'opencode-go/deepseek-v4.1-flash'), 1_800_000)
+    assert.isUndefined(lifetime({}, 'deepseek/deepseek-flash'))
+    assert.isUndefined(lifetime({}, 'openai/gpt-6.2-sol'))
+    assert.isUndefined(lifetime({ promptCache: { warm: { enabled: false } } }, 'anthropic/claude-opus-5-5'))
+    assert.isUndefined(lifetime({ promptCache: { enabled: false } }, 'anthropic/claude-opus-5-5'))
+    assert.strictEqual(lifetime({ promptCache: { warm: { lifetimes: { 'scripted/*': 1 } } } }, model), 1_000, 'a custom table replaces the default')
+    assert.isUndefined(lifetime({ promptCache: { warm: { enabled: false, lifetimes: { 'scripted/*': 1 } } } }, model))
     assert.strictEqual(lifetime({ promptCache: { warm: { enabled: true } } }, 'anthropic/claude-opus-5-5'), 300_000)
-    assert.strictEqual(lifetime({ promptCache: { ttl: '1h', warm: { enabled: true } } }, 'anthropic/claude-opus-5-5'), 3_600_000)
-    assert.isUndefined(lifetime({ promptCache: { warm: { enabled: true } } }, 'deepseek/deepseek-flash'))
-    assert.isUndefined(lifetime({ promptCache: { enabled: false, warm: { enabled: true } } }, 'anthropic/claude-opus-5-5'))
   })
 })

@@ -31,15 +31,16 @@ const PromptCacheSettings = Schema.Struct({
   ttl: Schema.optionalKey(Schema.Literals(['5m', '1h'])),
   /**
    * Keep-warm: while a thread is idle, resend its last request with a one-token answer shortly before the provider's
-   * cache lifetime ends, so the user's next message reads the prefix instead of paying for all of it again. Off by
-   * default: each ping is a billed cache read (docs/research/cache-expiry-2026-12-08.md measures when it pays).
+   * cache lifetime ends, so the user's next message reads the prefix instead of paying for all of it again. On by
+   * default on the routes in `lifetimes` (the ones a measurement shows the ping pays for); `false` turns it off.
    */
   warm: Schema.optionalKey(
     Schema.Struct({
       enabled: Schema.optionalKey(Schema.Boolean),
       /**
        * Model id pattern → cache lifetime in seconds, first match wins; a model no pattern matches is never warmed.
-       * Default `{ 'anthropic/*': 300 }` (3600 with `ttl: '1h'`): the measured win is on 5-minute caches.
+       * Default `{ 'anthropic/*': 300, 'opencode-go/*': 1800 }` (3600 for `anthropic/*` with `ttl: '1h'`): the measured
+       * lifetimes of the two routes where a ping pays.
        */
       lifetimes: Schema.optionalKey(Schema.Record(Schema.String, PositiveCount)),
       /** Stop warming this long (seconds) after the thread's last real request. Default 1800. */
