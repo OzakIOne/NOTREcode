@@ -94,6 +94,7 @@
     "@maocode/portals": "workspace:*",
     "@maocode/pr-steward": "workspace:*",
     "@maocode/presence": "workspace:*",
+    "@maocode/process-registry": "workspace:*",
     "@maocode/project-checks": "workspace:*",
     "@maocode/project-scripts": "workspace:*",
     "@maocode/prompt-stash": "workspace:*",

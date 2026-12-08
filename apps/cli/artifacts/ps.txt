@@ -1,0 +1,6 @@
+$ mao ps
+3925-1796723763       supervisor    unregistered  
+37216-1796727096      supervisor    unregistered  
+57294-1796683287      serve         unregistered  
+85532-1796681113      serve         unregistered  
+2089-1796723750       serve         unregistered  

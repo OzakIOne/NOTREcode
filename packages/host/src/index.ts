@@ -13,3 +13,4 @@ export {
 } from './network-sandbox.ts'
 export { silenceWarnings } from './node.ts'
 export { claimProcessName, titleProcess } from './process-name.ts'
+export { makeProcessTable, type ProcessEntry, type ProcessTableShape } from './process-table.ts'

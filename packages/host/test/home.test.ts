@@ -71,6 +71,21 @@ describe('Home: the installation home and the per-user directories', () => {
     }),
   )
 
+  it.effect('names the per-user state directory host bookkeeping lives in, outside every installation home', () =>
+    Effect.gen(function* () {
+      assert.strictEqual(yield* homeOf({ env: { HOME: '/home/pat', XDG_STATE_HOME: '/xdg/state' } }).state, '/xdg/state')
+      assert.strictEqual(yield* homeOf({ env: { HOME: '/home/pat', MAOCODE_HOME: '/scratch/home' } }).state, '/home/pat/.local/state')
+      assert.strictEqual(yield* homeOf({ env: { HOME: '/Users/pat' }, platform: 'darwin' }).state, '/Users/pat/Library/Application Support')
+      assert.strictEqual(
+        yield* homeOf({ env: {} }).state.pipe(
+          Effect.flip,
+          Effect.map(error => error._tag),
+        ),
+        'HomeUnavailable',
+      )
+    }),
+  )
+
   it.effect('a provided directory names the home a scratch test uses', () =>
     Effect.gen(function* () {
       const home = homeOf({ env: { HOME: '/home/pat' }, directory: '/scratch/home' })

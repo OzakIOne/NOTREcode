@@ -1,0 +1,23 @@
+{
+  "name": "@maocode/process-registry",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./builtin": "./src/builtin.ts",
+    "./contracts": "./src/contracts.ts",
+    "./exposures": "./src/exposures.ts",
+    "./register": "./src/registry.ts"
+  },
+  "dependencies": {
+    "@maocode/host": "workspace:*",
+    "@maocode/kernel": "workspace:*",
+    "@maocode/mcp": "workspace:*",
+    "effect": "catalog:"
+  },
+  "maocode": {
+    "id": "process-registry"
+  }
+}

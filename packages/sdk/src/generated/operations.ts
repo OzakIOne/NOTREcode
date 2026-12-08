@@ -281,6 +281,9 @@ export const exposedOperationIds: ReadonlyArray<string> = [
   "presets.installPreview",
   "presets.list",
   "presets.preview",
+  "processRegistry.list",
+  "processRegistry.reap",
+  "processRegistry.stop",
   "projectScripts.list",
   "projectScripts.run",
   "projectScripts.stop",
@@ -638,6 +641,9 @@ export type Agent2 = { readonly id: string; readonly name: string; readonly glyp
 export type Focus = { readonly panel: string; readonly anchor: string | null }
 export type Origin2 = { readonly machine: string | null; readonly owner: string | null }
 export type WatchersItem = { readonly participant: string; readonly kind: "human" | "device" | "agent" | "peer" | "service"; readonly via: "web" | "cli" | "tui" | "mcp" | "agent" | "peer" | "other"; readonly session: string; readonly name: string | null; readonly agent: Agent2 | null; readonly runId: string | null; readonly focus: Focus | null; readonly source: "lease" | "subscription" | "run"; readonly since: number; readonly seenAt: number; readonly ageMillis: number; readonly stale: boolean; readonly activity: "running" | "waiting-approval" | null; readonly following: string | null; readonly origin: Origin2 | null }
+export type Owner3 = { readonly kind: "thread" | "run" | "test" | "person" | "process"; readonly id: string; readonly label: string | null }
+export type ItemsItem2 = { readonly id: string; readonly pid: number | null; readonly kind: string | null; readonly home: string | null; readonly owner: Owner3 | null; readonly leftover: string | null; readonly children: ReadonlyArray<string>; readonly outcome: "would-stop" | "stopped" | "already-gone" | "refused" | "not-found"; readonly message: string }
+export type ProcessRegistryReapOutput = { readonly applied: boolean; readonly items: ReadonlyArray<ItemsItem2> }
 export type Restart = { readonly policy: "never" | "on-failure" | "always"; readonly maxRestarts: number }
 export type Process = { readonly name: string; readonly command: string; readonly cwd: string; readonly thread: string | null; readonly env: { readonly [key: string]: string }; readonly ports: { readonly [key: string]: Json }; readonly restart: Restart; readonly status: "running" | "exited" | "failed" | "stopped" | "orphaned"; readonly pid: number | null; readonly exitCode: number | null; readonly restarts: number; readonly startedAt: number; readonly updatedAt: number; readonly log: string; readonly note: string | null; readonly terminal: boolean }
 export type ProjectsAddOutput = { readonly path: string; readonly name: string; readonly addedAt: number | null; readonly lastUsedAt: number; readonly threads: number }
@@ -1011,6 +1017,9 @@ export interface ExposedOperations {
   readonly "presets.installPreview": { readonly kind: "query"; readonly input: { readonly name: string; readonly scope?: "installation" | "project"; readonly apply?: boolean }; readonly output: { readonly preset: { readonly name: string; readonly version: string; readonly description: string; readonly plugins: ReadonlyArray<string>; readonly token: string }; readonly items: ReadonlyArray<ItemsItem>; readonly skipped: ReadonlyArray<ItemsItem>; readonly warnings: ReadonlyArray<string> } }
   readonly "presets.list": { readonly kind: "query"; readonly input: unknown; readonly output: ReadonlyArray<{ readonly name: string; readonly version: string; readonly description: string; readonly plugins: ReadonlyArray<string>; readonly applied: boolean; readonly source: "builtin" | "installation" | "project" }> }
   readonly "presets.preview": { readonly kind: "query"; readonly input: { readonly name: string; readonly scope?: "installation" | "project" }; readonly output: { readonly preset: string; readonly version: string; readonly description: string; readonly scope: "installation" | "project"; readonly items: ReadonlyArray<ItemsItem>; readonly installed: boolean; readonly warnings: ReadonlyArray<string> } }
+  readonly "processRegistry.list": { readonly kind: "query"; readonly input: { readonly all?: boolean; readonly kind?: string; readonly leftovers?: boolean }; readonly output: { readonly directory: string; readonly entries: ReadonlyArray<{ readonly id: string; readonly pid: number; readonly kind: string; readonly state: "running" | "unresponsive" | "gone" | "unregistered"; readonly home: string | null; readonly scratch: boolean; readonly owner: Owner3 | null; readonly parent: string | null; readonly build: string | null; readonly address: string | null; readonly command: string; readonly startedAt: number | null; readonly heartbeatAt: number | null; readonly endedAt: number | null; readonly keep: boolean; readonly leftover: string | null }> } }
+  readonly "processRegistry.reap": { readonly kind: "mutation"; readonly input: { readonly confirm?: true; readonly graceMs?: number }; readonly output: ProcessRegistryReapOutput }
+  readonly "processRegistry.stop": { readonly kind: "mutation"; readonly input: { readonly ids: readonly [string, ...ReadonlyArray<string>]; readonly confirm?: true; readonly graceMs?: number }; readonly output: ProcessRegistryReapOutput }
   readonly "projectScripts.list": { readonly kind: "query"; readonly input: unknown; readonly output: { readonly scripts: ReadonlyArray<{ readonly id: string; readonly name: string; readonly command: string; readonly previewUrl?: string; readonly process: string }> } }
   readonly "projectScripts.run": { readonly kind: "mutation"; readonly input: { readonly id: string; readonly thread?: string }; readonly output: { readonly process: Process; readonly previewUrl: string | null } }
   readonly "projectScripts.stop": { readonly kind: "mutation"; readonly input: { readonly id: string }; readonly output: { readonly process: Process } }

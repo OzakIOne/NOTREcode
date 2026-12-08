@@ -82,6 +82,7 @@
     "@maocode/presence",
     "@maocode/processes",
     "@maocode/project-checks",
+    "@maocode/process-registry",
     "@maocode/project-scripts",
     "@maocode/prompt-stash",
     "@maocode/references",
@@ -222,6 +223,9 @@
             "source": "maocode:standard"
           },
           "host-monitor": {
+            "source": "maocode:standard"
+          },
+          "process-registry": {
             "source": "maocode:standard"
           },
           "advisor": {

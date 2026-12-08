@@ -1,0 +1,45 @@
+{
+  "plugin": "process-registry",
+  "features": [
+    {
+      "id": "registry",
+      "title": "See every maocode process on this host",
+      "summary": "Every long-running maocode process writes a record outside every home; `mao ps` lists them across homes with their owner, parent, build, heartbeat and the state the process table confirms, names the leftovers and why, and `mao ps stop` / `mao ps reap` stop them after a preview, re-checking each pid's start time first.",
+      "surfaces": ["cli", "agent", "server"],
+      "operations": ["processRegistry.list", "processRegistry.stop", "processRegistry.reap"],
+      "proof": [
+        {
+          "kind": "unit",
+          "file": "plugins/process-registry/test/registry.test.ts",
+          "test": "confirms a record by pid and start time, and calls a reused pid gone"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/process-registry/test/registry.test.ts",
+          "test": "calls a process a leftover when its test owner, its parent or its thread is gone"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/process-registry/test/registry.test.ts",
+          "test": "lists this process, moves a dead record aside, and previews a stop without signalling anything"
+        },
+        {
+          "kind": "system",
+          "file": "plugins/process-registry/test/stop.system.test.ts",
+          "test": "stops a registered child and its registered grandchild after the preview, and keeps their records as ended"
+        },
+        {
+          "kind": "cli",
+          "recording": "apps/cli/artifacts/ps.txt"
+        }
+      ],
+      "evidence": {
+        "cli": {
+          "scenes": [],
+          "screenshots": [],
+          "recordings": ["apps/cli/artifacts/ps.txt"]
+        }
+      }
+    }
+  ]
+}

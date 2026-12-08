@@ -1,0 +1,15 @@
+{
+  "name": "@maocode/process-registry-test",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "devDependencies": {
+    "@effect/platform-node": "catalog:",
+    "@effect/vitest": "catalog:",
+    "@maocode/host": "workspace:*",
+    "@maocode/kernel": "workspace:*",
+    "@maocode/process-registry": "workspace:*",
+    "effect": "catalog:"
+  }
+}

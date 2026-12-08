@@ -64,15 +64,16 @@ export const resolveHome = (input: HomeResolution): string | undefined => {
   return found === undefined || input.path === undefined ? found : input.path.resolve(found)
 }
 
-type UserDirectory = 'config' | 'data' | 'cache'
+type UserDirectory = 'config' | 'data' | 'cache' | 'state'
 
 const variables = {
   config: 'XDG_CONFIG_HOME',
   data: 'XDG_DATA_HOME',
   cache: 'XDG_CACHE_HOME',
+  state: 'XDG_STATE_HOME',
 } satisfies Readonly<Record<UserDirectory, string>>
 
-/** The base directory a platform keeps one kind of per-user file in (`config`, `data`, `cache`). */
+/** The base directory a platform keeps one kind of per-user file in (`config`, `data`, `cache`, `state`). */
 export const platformDirectory = (
   kind: UserDirectory,
   input: { readonly env: HomeResolution['env']; readonly platform: string; readonly user: string },
@@ -86,6 +87,7 @@ export const platformDirectory = (
   }
   if (kind === 'config') return join(input.platform, input.user, '.config')
   if (kind === 'data') return join(input.platform, input.user, '.local', 'share')
+  if (kind === 'state') return join(input.platform, input.user, '.local', 'state')
   return join(input.platform, input.user, '.cache')
 }
 
@@ -104,6 +106,8 @@ export interface HomeShape {
   readonly data: Effect.Effect<string, HomeUnavailable>
   /** `XDG_CACHE_HOME`, else `~/Library/Caches` on macOS, else `~/.cache`. */
   readonly cache: Effect.Effect<string, HomeUnavailable>
+  /** `XDG_STATE_HOME`, else `~/Library/Application Support` on macOS, else `~/.local/state`: host bookkeeping that outlives a process but is no installation's data. */
+  readonly state: Effect.Effect<string, HomeUnavailable>
 }
 
 const missingHome = () =>
@@ -140,6 +144,7 @@ export const makeHome = (options: {
     config: base('config'),
     data: base('data'),
     cache: base('cache'),
+    state: base('state'),
   }
 }
 
@@ -167,6 +172,7 @@ const current = Effect.gen(function* () {
       XDG_CONFIG_HOME: yield* variable('XDG_CONFIG_HOME'),
       XDG_DATA_HOME: yield* variable('XDG_DATA_HOME'),
       XDG_CACHE_HOME: yield* variable('XDG_CACHE_HOME'),
+      XDG_STATE_HOME: yield* variable('XDG_STATE_HOME'),
     },
     platform: runtimePlatform(),
   })
@@ -180,6 +186,7 @@ const processHome: HomeShape = {
   config: Effect.flatMap(current, home => home.config),
   data: Effect.flatMap(current, home => home.data),
   cache: Effect.flatMap(current, home => home.cache),
+  state: Effect.flatMap(current, home => home.state),
 }
 
 export const Home = Context.Reference<HomeShape>('@maocode/host/Home', { defaultValue: () => processHome })
