@@ -104,11 +104,15 @@ the last real request; the next step stops it; a ping that wrote more than it re
 their own purpose (`usage.requests` with `purpose: 'cache-warm'`, the Usage page's purpose filter). To try it on the owner's routes:
 `lifetimes: { 'anthropic/*': 300, 'opencode-go/*': 1800 }`, `duration: 3600`.
 
-Not done, in order of value: (1) make `context.compact`'s summary reuse the thread's cached prefix (send the turn's own
-system, tools and messages, then the summarizer instruction): it is the precondition for any pre-expiry compaction and
-turns the input of every ordinary compaction into a cache read (0.1 instead of 1–1.25); (2) then a pre-expiry compaction for root threads ≥ 300k on
-~30-minute routes, off by default, with a larger quality eval (n ≥ 20 cases, two judges); (3) the dshfiles idle-cache
-warning in the composer.
+Built since, in the same line: (1) `context.compact`'s summary now sends the thread's own system prompt, tools and cache
+key and appends its instruction as the last user turn, so every compaction reads the cached prefix instead of paying its
+own input (test: `plugins/agent-loop/test/compaction-cache.test.ts`); (2) `promptCache.preExpiryCompaction` then forces
+that compaction for a root thread on a `promptCache.warm.lifetimes` route shortly before the lifetime ends (a tenth of it,
+at most three minutes: 27 min on a 30-minute cache; `minTokens` 300 000 by default) and never for a subagent thread. It
+is **off by default** (`enabled: true` turns it on), one billed model call per idle stretch, and it replaces warming for
+that stretch (test: `plugins/agent-loop/test/pre-expiry-compaction.test.ts`). Unverified: a real provider's cache hit (the
+tests use the scripted provider), and the larger quality eval (n ≥ 20 cases, two judges). Still not done: (3) the
+dshfiles idle-cache warning in the composer.
 
 ## Reproduce
 

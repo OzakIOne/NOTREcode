@@ -116,6 +116,8 @@ Status: ✓ done · ◐ partly built · ○ not built · ✗ rejected or deferre
 
 31. ◐ A thread that runs through Claude Code, Codex or OpenCode is a daily driver like t3code's and DSH's: the agent calls maocode's own tools in its own thread, each risky call asks on maocode's approval card, its rows, plan, subagents and checkpoints look like a native turn's, and I pick its model and effort. Claude Code, Codex and OpenCode get maocode's tools in their thread, Claude Code and Codex run the thread's reasoning effort, and a Claude Code or Codex app-server call asks on maocode's approval card. missing: per-call approvals beyond Claude Code and the Codex app-server, effort beyond Claude Code and Codex exec, the plan (headless Claude Code and Codex exec offer no plan tool), nested subagent rows, steer now and checkpoints for CLI turns.
 
+32. ◐ A long root thread keeps its prompt cache across idle gaps: warm before expiry for Anthropic routes, and compaction that reuses the cached prefix; missing: pre-expiry compaction for root threads
+
 ## 4. Tools and code intelligence
 
 1. ✓ File tools (read, write, edit, patch, find, search) and a shell, confined to the thread's workspace.
