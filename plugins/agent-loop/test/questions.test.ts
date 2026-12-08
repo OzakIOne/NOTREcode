@@ -59,7 +59,7 @@ const withQuestions = <A, E>(options: QuestionsOptions, body: (kernel: KernelSha
     return yield* body(kernel)
   }).pipe(Effect.provide(database), Effect.scoped, Effect.provide(NodeServices.layer))
 
-/** Waits until the question shows up as pending for alice (the asking fiber stored it). */
+/** Waits until the question shows up as open for alice (the asking fiber stored it). */
 const pendingOf = (kernel: KernelShape) =>
   Effect.gen(function* () {
     // oxlint-disable-next-line effect-antislop/no-sequential-effect-yield-in-loop -- waits for another fiber's insert, yielding between reads
@@ -92,7 +92,7 @@ describe('questions (ask the user)', () => {
           })
           .pipe(withInvocation(agentIn(thread.id)), Effect.forkScoped)
         const pending = yield* pendingOf(kernel)
-        assert.deepStrictEqual([pending.status, pending.askedBy, pending.recipient, pending.threadId], ['pending', 'agent:coder', 'alice', thread.id])
+        assert.deepStrictEqual([pending.status, pending.askedBy, pending.recipient, pending.threadId], ['open', 'agent:coder', 'alice', thread.id])
         // A choice can carry its own self-contained HTML, drawn like the question's preview: each stays with its label.
         assert.include(pending.options[0]?.preview ?? '', '<table>', 'the option keeps the preview it was asked with')
 
@@ -121,7 +121,7 @@ describe('questions (ask the user)', () => {
         const outcome = yield* Fiber.join(asking)
         assert.deepStrictEqual([outcome.status, outcome.selected, outcome.custom], ['answered', ['Postgres'], 'with the docker compose file'])
         assert.strictEqual(outcome.note, 'The user answered: Postgres (“with the docker compose file”).')
-        assert.deepStrictEqual(yield* kernel.invoke(questionsList, {}).pipe(withInvocation(alice)), [], 'nothing pending any more')
+        assert.deepStrictEqual(yield* kernel.invoke(questionsList, {}).pipe(withInvocation(alice)), [], 'nothing open any more')
 
         // The same call asked again (a resumed turn re-runs it) gets the stored answer instead of a second question.
         const again = yield* kernel.invoke(questionsAsk, { question: 'Which database should the tests use?' }).pipe(withInvocation(agentIn(thread.id)))
@@ -283,7 +283,7 @@ describe('questions (ask the user)', () => {
             multiSelect: false,
             allowCustom: true,
             preview: null,
-            status: 'pending',
+            status: 'open',
             answer: null,
             createdAt: at,
             expiresAt: at + 60_000,
@@ -291,7 +291,7 @@ describe('questions (ask the user)', () => {
         // Two random uuids practically never share eight characters, so the shared prefix is seeded.
         for (const id of [firstId, secondId])
           yield* sql`INSERT INTO inbox_questions (id, call_key, recipient, thread_id, status, created_at, question)
-              VALUES (${id}, ${`seeded:${id}`}, 'alice', NULL, 'pending', ${at}, ${seeded(id)})`
+              VALUES (${id}, ${`seeded:${id}`}, 'alice', NULL, 'open', ${at}, ${seeded(id)})`
 
         const short = yield* Effect.flip(kernel.invoke(questionsAnswer, { id: 'aaaa' }).pipe(withInvocation(alice)))
         assert.strictEqual(short._tag, 'QuestionIdInvalid')

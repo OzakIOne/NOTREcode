@@ -118,7 +118,7 @@ describe('web: the question card after leaving the thread and coming back', () =
           yield* fill(page, '#message-draft', prompt)
           yield* press(page, '#message-draft', 'Enter')
           // Bounded: a card that never appears must name its selector, not spend the test's whole budget.
-          yield* seeVisible(page, `${card}[data-question="pending"]`, 30_000)
+          yield* seeVisible(page, `${card}[data-question="open"]`, 30_000)
           yield* seeText(page, card, asked)
           // Each choice's own preview draws in a sandboxed, no-network frame.
           const previews = page.locator(`${card} [aria-label="Choices"] iframe`)
@@ -135,7 +135,7 @@ describe('web: the question card after leaving the thread and coming back', () =
           yield* Effect.promise(() => page.waitForURL(url => url.toString() !== asking, { timeout: 10_000 }))
           assert.notStrictEqual(page.url(), asking, 'the sidebar row moved the panel to the other thread')
           yield* rowOf(page, prompt)
-          yield* seeVisible(page, `${card}[data-question="pending"]`, 30_000)
+          yield* seeVisible(page, `${card}[data-question="open"]`, 30_000)
           yield* seeText(page, card, asked)
 
           // The one answer, from the card the remount drew.

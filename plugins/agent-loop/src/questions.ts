@@ -17,6 +17,8 @@ import {
   questionsAsk,
   questionsGet,
   questionsList,
+  questionsProposeAnswer,
+  questionsWithdraw,
   QuestionsOptions,
   QuestionStorageFailure,
 } from './question-contracts.ts'
@@ -50,9 +52,37 @@ const migrations: ReadonlyArray<Migration> = [
       ),
     ),
   },
+  {
+    id: '003-questions-anchor',
+    run: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql =>
+      Effect.asVoid(
+        Effect.all([
+          // Where each question was asked: the tool-call message of a thread. Written once at ask time, so a card or a
+          // read by call never scans a thread's messages again (the 200-message scan byCall falls back to old rows only).
+          sql`CREATE TABLE inbox_question_anchors (
+            question_id TEXT NOT NULL,
+            thread_id TEXT NOT NULL,
+            call_id TEXT NOT NULL,
+            message_id TEXT NOT NULL,
+            created_at INTEGER NOT NULL,
+            PRIMARY KEY (question_id, thread_id, call_id)
+          )`,
+          sql`CREATE INDEX inbox_question_anchors_call ON inbox_question_anchors (thread_id, call_id)`,
+          // The person's own reply an answer was confirmed from; one reply answers one question (the unique index).
+          sql`ALTER TABLE inbox_questions ADD COLUMN answered_from_message_id TEXT`,
+          sql`CREATE UNIQUE INDEX inbox_questions_from_message ON inbox_questions (answered_from_message_id)
+            WHERE answered_from_message_id IS NOT NULL`,
+        ]),
+      ),
+    ),
+  },
 ]
 
 const QuestionJson = Schema.fromJsonString(Question)
+/** The column rows these queries read, decoded once: a schema built in a function body compiles on every call. */
+const QuestionIdRows = Schema.Array(Schema.Struct({ id: Schema.String }))
+const AnchorRows = Schema.Array(Schema.Struct({ question_id: Schema.String }))
+const AnchorTotalRows = Schema.Array(Schema.Struct({ total: Schema.Number }))
 const decodeQuestion = Schema.decodeUnknownEffect(QuestionJson)
 const encodeQuestion = Schema.encodeEffect(QuestionJson)
 const AskedInput = Schema.Struct({ question: Schema.String, questionId: Schema.optionalKey(Schema.String) })
@@ -96,6 +126,18 @@ const exposures = exposeTools({
     },
     {
       _tag: 'Tool',
+      operation: questionsProposeAnswer.id,
+      cli: { positional: ['id'], flags: { messageId: 'message' } },
+      render: { _tag: 'Text', lines: ['{status}: {question|firstLine|head:80}', 'a reply is proposed: answer it to confirm'] },
+    },
+    {
+      _tag: 'Tool',
+      operation: questionsWithdraw.id,
+      cli: { positional: ['id'] },
+      render: { _tag: 'Text', lines: ['{status}: {question|firstLine|head:80}'] },
+    },
+    {
+      _tag: 'Tool',
       operation: questionsList.id,
       cli: { flags: { threadId: 'thread' } },
       render: {
@@ -104,7 +146,7 @@ const exposures = exposeTools({
           {
             each: '',
             lines: ['{id|head:8}\t{status}\t{question|firstLine|head:80}', { each: 'options', lines: ['    - {label}[[: {description}]]'] }],
-            empty: 'no pending questions.',
+            empty: 'no open questions.',
           },
         ],
       },
@@ -149,7 +191,7 @@ export const questionContributions = (options: QuestionsOptions = {}) =>
     const matching = (prefix: string) =>
       sql<{ readonly id: string }>`SELECT id FROM inbox_questions WHERE id >= ${prefix} AND id < ${`${prefix}\uffff`}
         ORDER BY created_at DESC, rowid DESC LIMIT 10`.pipe(
-        Effect.flatMap(found => Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.String })))(found)),
+        Effect.flatMap(found => Schema.decodeUnknownEffect(QuestionIdRows)(found)),
         Effect.map(found => found.map(row => row.id)),
         Effect.mapError(storageFailure),
       )
@@ -165,19 +207,52 @@ export const questionContributions = (options: QuestionsOptions = {}) =>
           sql`INSERT INTO inbox_questions (id, call_key, recipient, thread_id, relay_thread_id, status, created_at, question)
               VALUES (${question.id}, ${key}, ${question.recipient}, ${question.threadId}, ${question.relayThreadId ?? null}, ${question.status}, ${question.createdAt}, ${json})`,
       ).pipe(Effect.asVoid, Effect.mapError(storageFailure))
-    /** Moves a question on from `from` (pending, or expired for a late answer); false when another answer (or the expiry) got there first. */
-    const settle = (question: Question, from: 'pending' | 'expired' = 'pending') =>
+    /** Moves a question on from `from` (open, or expired for a late answer); false when another answer (or the expiry) got there first. */
+    const settle = (question: Question, from: 'open' | 'expired' = 'open', fromMessageId?: string) =>
       Effect.flatMap(
         encodeQuestion(question),
         json =>
-          sql<{ readonly id: string }>`UPDATE inbox_questions SET status = ${question.status}, question = ${json}
+          sql<{ readonly id: string }>`UPDATE inbox_questions SET status = ${question.status}, question = ${json},
+              answered_from_message_id = ${fromMessageId ?? null}
             WHERE id = ${question.id} AND status = ${from} RETURNING id`,
       ).pipe(
         Effect.map(updated => updated.length > 0),
         Effect.mapError(storageFailure),
       )
+    /** Rewrites an open question in place without changing its status (a proposal): false when it settled meanwhile. */
+    const saveOpen = (question: Question) =>
+      Effect.flatMap(
+        encodeQuestion(question),
+        json =>
+          sql<{ readonly id: string }>`UPDATE inbox_questions SET question = ${json}
+            WHERE id = ${question.id} AND status = 'open' RETURNING id`,
+      ).pipe(
+        Effect.map(updated => updated.length > 0),
+        Effect.mapError(storageFailure),
+      )
+    /** The question a `threadId` + `callId` pair names, from the anchor stored at ask time: no message is read. */
+    const anchorOfCall = (threadId: string, callId: string) =>
+      sql<{ readonly question_id: string }>`SELECT question_id FROM inbox_question_anchors
+          WHERE thread_id = ${threadId} AND call_id = ${callId} LIMIT 1`.pipe(
+        Effect.flatMap(found => Schema.decodeUnknownEffect(AnchorRows)(found)),
+        Effect.map(found => Option.fromUndefinedOr(found[0]?.question_id)),
+        Effect.mapError(storageFailure),
+      )
+    const anchorCount = (questionId: string) =>
+      sql<{ readonly total: number }>`SELECT COUNT(*) AS total FROM inbox_question_anchors WHERE question_id = ${questionId}`.pipe(
+        Effect.flatMap(found => Schema.decodeUnknownEffect(AnchorTotalRows)(found)),
+        Effect.map(found => found[0]?.total ?? 0),
+        Effect.mapError(storageFailure),
+      )
+    const saveAnchor = (questionId: string, threadId: string, callId: string, messageId: string) =>
+      Effect.flatMap(
+        Clock.currentTimeMillis,
+        at =>
+          sql`INSERT OR IGNORE INTO inbox_question_anchors (question_id, thread_id, call_id, message_id, created_at)
+            VALUES (${questionId}, ${threadId}, ${callId}, ${messageId}, ${at})`,
+      ).pipe(Effect.asVoid, Effect.mapError(storageFailure))
 
-    const notFound = (what: string) => new QuestionNotFound({ message: `no question ${what}`, hint: 'List pending questions with `mao questions list`.' })
+    const notFound = (what: string) => new QuestionNotFound({ message: `no question ${what}`, hint: 'List open questions with `mao questions list`.' })
 
     /** The question a copied id names: the full id, or any unique prefix of at least `minIdPrefix` characters. */
     const resolveId = (raw: string) =>
@@ -209,8 +284,9 @@ export const questionContributions = (options: QuestionsOptions = {}) =>
       const notes = {
         answered: `The user answered${selected.length === 0 ? '' : `: ${selected.join(', ')}`}${custom === null ? '' : ` (“${custom}”)`}.`,
         skipped: 'The user skipped the question: continue without it and do not ask it again.',
+        withdrawn: 'The question was withdrawn: its answer is no longer needed, so continue without it.',
         expired: 'No answer before the question expired: continue with what the answer does not block, and say what still needs the user’s decision.',
-        pending: 'Still waiting for the answer.',
+        open: 'Still waiting for the answer.',
       } satisfies Record<Question['status'], string>
       const note = notes[question.status]
       return { questionId: question.id, status: question.status, selected, custom, note }
@@ -222,7 +298,7 @@ export const questionContributions = (options: QuestionsOptions = {}) =>
         pending.set(question.id, deferred)
         let current = question
         // oxlint-disable-next-line effect-antislop/no-sequential-effect-yield-in-loop -- each wake re-reads the row the previous one changed
-        while (current.status === 'pending') {
+        while (current.status === 'open') {
           const now = yield* Clock.currentTimeMillis
           if (now >= current.expiresAt) {
             const expired: Question = { ...current, status: 'expired' }
@@ -256,19 +332,37 @@ export const questionContributions = (options: QuestionsOptions = {}) =>
       })
 
     /** Posts a relayed part in the parent thread once: a resumed turn re-runs the ask and must not duplicate the row. */
-    const postRelay = (thread: string, part: MessagePart) =>
+    const postRelay = (question: Question, part: MessagePart, anchorKey: string) =>
       Effect.gen(function* () {
+        const thread = question.relayThreadId
+        if (thread === undefined) return
+        if (Option.isSome(yield* anchorOfCall(thread, anchorKey))) return
         const kernel = yield* Kernel
-        const callId = callIdOf(part)
-        const page = yield* kernel.invoke(messagesList, { thread, order: 'desc', limit: 200 }).pipe(Effect.orElseSucceed(() => ({ messages: [], next: null })))
-        const posted = page.messages.some(message => message.parts.some(each => each._tag === part._tag && callIdOf(each) === callId))
-        if (!posted) yield* kernel.invoke(messagesSend, { thread, parts: [part] })
-      }).pipe(Effect.catchCause(cause => Effect.logWarning(`question relay to ${thread} failed; the question still waits in its own thread`, cause)))
+        // A question asked before anchors were stored may have relayed already: read its thread once, then remember it.
+        if ((yield* anchorCount(question.id)) === 0) {
+          const page = yield* kernel
+            .invoke(messagesList, { thread, order: 'desc', limit: 200 })
+            .pipe(Effect.orElseSucceed(() => ({ messages: [], next: null })))
+          const callId = callIdOf(part)
+          const posted = page.messages.find(message => message.parts.some(each => each._tag === part._tag && callIdOf(each) === callId))
+          if (posted !== undefined) return yield* saveAnchor(question.id, thread, anchorKey, posted.id)
+        }
+        const sent = yield* kernel.invoke(messagesSend, { thread, parts: [part] })
+        yield* saveAnchor(question.id, thread, anchorKey, sent.id)
+      }).pipe(
+        Effect.catchCause(cause =>
+          Effect.logWarning(`question relay to ${question.relayThreadId ?? 'its parent'} failed; the question still waits in its own thread`, cause),
+        ),
+      )
 
     const closeRelay = (question: Question, outcome: AskOutcome) =>
       question.relayThreadId === undefined
         ? Effect.void
-        : postRelay(question.relayThreadId, { _tag: 'ToolResult', callId: relayCallId(question.id), output: { ...outcome }, isError: false })
+        : postRelay(
+            question,
+            { _tag: 'ToolResult', callId: relayCallId(question.id), output: { ...outcome }, isError: false },
+            `${relayCallId(question.id)}:result`,
+          )
 
     const notify = (question: Question) =>
       Effect.gen(function* () {
@@ -289,6 +383,29 @@ export const questionContributions = (options: QuestionsOptions = {}) =>
           thread,
         }).pipe(Effect.provideService(Kernel, kernel))
       }).pipe(Effect.catchCause(cause => Effect.logDebug(`question ${question.id}: no inbox row (the inbox plugin is not loaded)`, cause)))
+
+    /**
+     * Where the asking thread's tool call for this question is, recorded while its page is still recent: a card, a
+     * relay retry or `questions.get` then reads one indexed row instead of a thread's last 200 messages. Best effort:
+     * a question whose call page already rolled over keeps the old `byCall` path.
+     */
+    const anchorAsk = (question: Question, asked: { readonly question: string }) =>
+      Effect.gen(function* () {
+        if (question.threadId === null) return
+        const kernel = yield* Kernel
+        const page = yield* kernel
+          .invoke(messagesList, { thread: question.threadId, order: 'desc', limit: 50 })
+          .pipe(Effect.orElseSucceed(() => ({ messages: [], next: null })))
+        for (const message of page.messages)
+          for (const part of message.parts) {
+            if (part._tag !== 'ToolCall' || part.tool !== questionsAsk.id) continue
+            const input = decodeAskedInput(part.input)
+            if (Option.isNone(input) || input.value.question !== asked.question) continue
+            if (Option.isSome(yield* anchorOfCall(question.threadId, part.callId))) continue
+            yield* saveAnchor(question.id, question.threadId, part.callId, message.id)
+            return
+          }
+      }).pipe(Effect.catchCause(cause => Effect.logDebug(`question ${question.id}: its tool call was not anchored`, cause)))
 
     const ask = (input: typeof questionsAsk.input.Type) =>
       Effect.gen(function* () {
@@ -313,28 +430,33 @@ export const questionContributions = (options: QuestionsOptions = {}) =>
           multiSelect: input.multiSelect ?? false,
           allowCustom: input.allowCustom ?? true,
           preview: input.preview ?? null,
-          status: 'pending',
+          status: 'open',
           answer: null,
           createdAt: now,
           expiresAt: now + (input.timeoutSeconds ?? defaultTimeout) * 1_000,
         }
         const question: Question = relay === null ? asked : { ...asked, relayThreadId: relay }
         yield* insert(question, key)
+        yield* anchorAsk(question, { question: input.question })
         if (relay !== null)
-          yield* postRelay(relay, {
-            _tag: 'ToolCall',
-            callId: relayCallId(question.id),
-            tool: questionsAsk.id,
-            input: {
-              question: input.question,
-              options: question.options.map(option =>
-                option.description === undefined ? { label: option.label } : { label: option.label, description: option.description },
-              ),
-              multiSelect: question.multiSelect,
-              questionId: question.id,
-              askedIn: threadId,
+          yield* postRelay(
+            question,
+            {
+              _tag: 'ToolCall',
+              callId: relayCallId(question.id),
+              tool: questionsAsk.id,
+              input: {
+                question: input.question,
+                options: question.options.map(option =>
+                  option.description === undefined ? { label: option.label } : { label: option.label, description: option.description },
+                ),
+                multiSelect: question.multiSelect,
+                questionId: question.id,
+                askedIn: threadId,
+              },
             },
-          })
+            relayCallId(question.id),
+          )
         yield* notify(question)
         const outcome = yield* wait(question)
         yield* closeRelay(question, outcome)
@@ -371,7 +493,7 @@ export const questionContributions = (options: QuestionsOptions = {}) =>
       name: 'questions-pending',
       map: (output, input) =>
         rows(
-          sql<{ readonly question: string }>`SELECT question FROM inbox_questions WHERE status = 'pending'
+          sql<{ readonly question: string }>`SELECT question FROM inbox_questions WHERE status = 'open'
             AND (thread_id = ${input.thread} OR relay_thread_id = ${input.thread}) ORDER BY created_at DESC LIMIT 1`,
         ).pipe(
           Effect.map(found => {
@@ -424,6 +546,50 @@ export const questionContributions = (options: QuestionsOptions = {}) =>
         })
       })
 
+    /**
+     * The person's own reply, posted in the question's thread after it was asked, that the agent read as the answer; the
+     * refusals name what is wrong with the message instead of trusting the caller's choice.
+     */
+    const replyOfPerson = (question: Question, messageId: string) =>
+      Effect.gen(function* () {
+        if (question.threadId === null)
+          return yield* new QuestionRefused({
+            message: `question ${question.id} was asked outside a thread, so it has no reply to confirm`,
+            hint: 'Answer it with the choices.',
+          })
+        const kernel = yield* Kernel
+        const page = yield* kernel
+          .invoke(messagesList, { thread: question.threadId, order: 'desc', limit: 500 })
+          .pipe(Effect.orElseSucceed(() => ({ messages: [], next: null })))
+        const message = page.messages.find(each => each.id === messageId)
+        if (message === undefined)
+          return yield* new QuestionRefused({
+            message: `message ${messageId} is not among the last ${page.messages.length} messages of thread ${question.threadId}`,
+            hint: 'Confirm a reply posted in the thread the question was asked in.',
+          })
+        if (message.author.kind !== 'human' || message.author.id !== question.recipient || message.onBehalfOf !== null)
+          return yield* new QuestionRefused({
+            message: `message ${messageId} is not the person's own reply: ${message.author.id} wrote it`,
+            hint: 'Confirm a message the person wrote themselves.',
+          })
+        if (message.at < question.createdAt)
+          return yield* new QuestionRefused({
+            message: `message ${messageId} was posted before question ${question.id} was asked`,
+            hint: 'Confirm a reply to the question.',
+          })
+        const used = yield* sql<{ readonly id: string }>`SELECT id FROM inbox_questions
+            WHERE answered_from_message_id = ${messageId} AND id <> ${question.id} LIMIT 1`.pipe(
+          Effect.flatMap(found => Schema.decodeUnknownEffect(QuestionIdRows)(found)),
+          Effect.map(found => Option.fromUndefinedOr(found[0]?.id)),
+          Effect.mapError(storageFailure),
+        )
+        if (Option.isSome(used))
+          return yield* new QuestionRefused({
+            message: `message ${messageId} already answers question ${used.value}`,
+            hint: 'One reply answers one question: confirm another reply, or answer with the choices.',
+          })
+      })
+
     const answer = (input: typeof questionsAnswer.input.Type) =>
       Effect.gen(function* () {
         const invocation = yield* CurrentInvocation
@@ -436,13 +602,25 @@ export const questionContributions = (options: QuestionsOptions = {}) =>
         if (Option.isNone(found)) return yield* notFound(input.id)
         const question = found.value
         yield* readable(question)
+        // Confirming the same reply twice is the same answer: it returns what is stored instead of resuming twice.
+        if (input.fromMessageId !== undefined && question.answer?.fromMessageId === input.fromMessageId) return question
         const late = question.status === 'expired' && settings.lateAnswers !== false
-        if (question.status !== 'pending' && !late)
+        if (question.status !== 'open' && !late)
           return yield* new QuestionRefused({
             message: `question ${question.id} is already ${question.status}`,
             hint: 'Nothing to answer; ask the agent again in the thread if needed.',
           })
-        const selected = input.selected ?? []
+        const proposal = question.proposal?.messageId === input.fromMessageId ? question.proposal : undefined
+        if (input.fromMessageId !== undefined) {
+          if (proposal === undefined)
+            return yield* new QuestionRefused({
+              message: `message ${input.fromMessageId} is not the reply the agent proposed for question ${question.id}`,
+              hint: 'Confirm the reply the question card offers, or answer with the choices.',
+            })
+          yield* replyOfPerson(question, input.fromMessageId)
+        }
+        // Confirming a proposed reply answers with what the agent read in it, unless the person changed the choice.
+        const selected = input.selected ?? (proposal === undefined || input.custom !== undefined ? [] : proposal.selected)
         const unknown = selected.filter(label => !question.options.some(option => option.label === label))
         if (unknown.length > 0)
           return yield* new QuestionRefused({
@@ -451,15 +629,26 @@ export const questionContributions = (options: QuestionsOptions = {}) =>
           })
         if (!question.multiSelect && selected.length > 1)
           return yield* new QuestionRefused({ message: 'this question takes one choice', hint: 'Pass a single label in selected.' })
-        const custom = input.custom === undefined || input.custom === '' ? null : input.custom
+        const custom =
+          input.custom === undefined || input.custom === ''
+            ? input.selected === undefined && input.custom === undefined && proposal !== undefined
+              ? proposal.custom
+              : null
+            : input.custom
         if (custom !== null && !question.allowCustom)
           return yield* new QuestionRefused({ message: 'this question takes one of its options only', hint: 'Pass selected instead of custom.' })
+        const recorded = {
+          selected,
+          custom,
+          by: invocation.participant.id,
+          at: yield* Clock.currentTimeMillis,
+        }
         const answered: Question = {
           ...question,
           status: selected.length === 0 && custom === null ? 'skipped' : 'answered',
-          answer: { selected, custom, by: invocation.participant.id, at: yield* Clock.currentTimeMillis },
+          answer: input.fromMessageId === undefined ? recorded : { ...recorded, fromMessageId: input.fromMessageId },
         }
-        if (!(yield* settle(answered, late ? 'expired' : 'pending')))
+        if (!(yield* settle(answered, late ? 'expired' : 'open', input.fromMessageId)))
           return yield* new QuestionRefused({ message: `question ${question.id} was answered or expired meanwhile`, hint: 'Read it with `mao questions get`.' })
         if (late) {
           yield* deliverLate(answered)
@@ -468,6 +657,79 @@ export const questionContributions = (options: QuestionsOptions = {}) =>
         const waiter = pending.get(question.id)
         if (waiter !== undefined) yield* Deferred.succeed(waiter, undefined)
         return answered
+      })
+
+    /**
+     * The agent reads one of the person's messages as an answer: it is stored as a proposal and nothing else changes. A
+     * claim over a message is not the answer, so the question stays open and no run is woken until the person confirms it.
+     */
+    const proposeAnswer = (input: typeof questionsProposeAnswer.input.Type) =>
+      Effect.gen(function* () {
+        const invocation = yield* CurrentInvocation
+        if (invocation.participant.kind === 'human')
+          return yield* new QuestionRefused({
+            message: 'a proposal is the agent’s reading of a reply: a person answers with `questions.answer` instead',
+            hint: `Answer it: mao questions answer ${input.id}.`,
+          })
+        const found = yield* byId(yield* resolveId(input.id))
+        if (Option.isNone(found)) return yield* notFound(input.id)
+        const question = found.value
+        if (question.status !== 'open')
+          return yield* new QuestionRefused({
+            message: `question ${question.id} is ${question.status}: only an open question takes a proposed answer`,
+            hint: 'Ask the agent again if the decision still matters.',
+          })
+        yield* replyOfPerson(question, input.messageId)
+        const selected = input.selected ?? []
+        const unknown = selected.filter(label => !question.options.some(option => option.label === label))
+        if (unknown.length > 0)
+          return yield* new QuestionRefused({
+            message: `not an option: ${unknown.join(', ')}`,
+            hint: `Choose among: ${question.options.map(option => option.label).join(', ') || '(no options: propose custom)'}.`,
+          })
+        if (!question.multiSelect && selected.length > 1)
+          return yield* new QuestionRefused({ message: 'this question takes one choice', hint: 'Pass a single label in selected.' })
+        const custom = input.custom === undefined || input.custom === '' ? null : input.custom
+        if (custom !== null && !question.allowCustom)
+          return yield* new QuestionRefused({ message: 'this question takes one of its options only', hint: 'Propose selected instead of custom.' })
+        const proposed: Question = {
+          ...question,
+          proposal: { messageId: input.messageId, selected, custom, by: invocation.participant.id, at: yield* Clock.currentTimeMillis },
+        }
+        if (!(yield* saveOpen(proposed)))
+          return yield* new QuestionRefused({ message: `question ${question.id} was answered meanwhile`, hint: 'Read it with `mao questions get`.' })
+        return proposed
+      })
+
+    /** The agent cancels its own open question: the record stays as `withdrawn`, and the waiting call returns at once. */
+    const withdraw = (input: typeof questionsWithdraw.input.Type) =>
+      Effect.gen(function* () {
+        const invocation = yield* CurrentInvocation
+        const found = yield* byId(yield* resolveId(input.id))
+        if (Option.isNone(found)) return yield* notFound(input.id)
+        const question = found.value
+        const agentAsked = invocation.participant.id === question.askedBy
+        const personWaits =
+          invocation.participant.kind === 'human' &&
+          invocation.participant.onBehalfOf === undefined &&
+          humanBehind(invocation.participant) === question.recipient
+        if (!agentAsked && !personWaits)
+          return yield* new QuestionRefused({
+            message: `question ${question.id} waits on ${question.recipient}: only the agent that asked it, or that person, withdraws it`,
+            hint: 'Answer it instead, or ask the agent to withdraw it.',
+          })
+        if (question.status !== 'open')
+          return yield* new QuestionRefused({
+            message: `question ${question.id} is already ${question.status}`,
+            hint: 'Nothing to withdraw; read it with `mao questions get`.',
+          })
+        const withdrawn: Question = { ...question, status: 'withdrawn' }
+        if (!(yield* settle(withdrawn, 'open')))
+          return yield* new QuestionRefused({ message: `question ${question.id} changed meanwhile`, hint: 'Read it with `mao questions get`.' })
+        yield* closeRelay(withdrawn, outcomeOf(withdrawn))
+        const waiter = pending.get(question.id)
+        if (waiter !== undefined) yield* Deferred.succeed(waiter, undefined)
+        return withdrawn
       })
 
     /** The question a `questions.ask` tool call asked: its run and question text are in the thread's model message. */
@@ -502,6 +764,11 @@ export const questionContributions = (options: QuestionsOptions = {}) =>
         }
         if (input.threadId === undefined || input.callId === undefined)
           return yield* new QuestionRefused({ message: 'name a question', hint: 'Pass id, or threadId and callId.' })
+        const anchored = yield* anchorOfCall(input.threadId, input.callId)
+        if (Option.isSome(anchored)) {
+          const found = yield* byId(anchored.value)
+          if (Option.isSome(found)) return found.value
+        }
         const found = yield* byCall(input.threadId, input.callId)
         if (Option.isSome(found)) return found.value
         return yield* notFound(`for call ${input.callId}`)
@@ -511,19 +778,21 @@ export const questionContributions = (options: QuestionsOptions = {}) =>
       Effect.gen(function* () {
         const invocation = yield* CurrentInvocation
         const recipient = humanBehind(invocation.participant)
-        const status = input.status ?? 'pending'
+        const status = input.status ?? 'open'
         const limit = input.limit ?? 50
         const threadId = input.threadId ?? null
         return yield* rows(
           sql<{ readonly question: string }>`SELECT question FROM inbox_questions WHERE recipient = ${recipient}
-              AND (${status} = 'all' OR status = 'pending') AND (${threadId} IS NULL OR thread_id = ${threadId} OR relay_thread_id = ${threadId})
-              ORDER BY created_at DESC LIMIT ${limit}`,
+              AND (${status} = 'all' OR status = ${status}) AND (${threadId} IS NULL OR thread_id = ${threadId} OR relay_thread_id = ${threadId})
+              ORDER BY created_at DESC, rowid DESC LIMIT ${limit}`,
         )
       })
 
     return [
       contribute(questionsAsk).impl({ name: 'sqlite', strength: 'default', run: ask }),
       contribute(questionsAnswer).impl({ name: 'sqlite', strength: 'default', run: answer }),
+      contribute(questionsProposeAnswer).impl({ name: 'sqlite', strength: 'default', run: proposeAnswer }),
+      contribute(questionsWithdraw).impl({ name: 'sqlite', strength: 'default', run: withdraw }),
       contribute(questionsGet).impl({ name: 'sqlite', strength: 'default', run: get }),
       contribute(questionsList).impl({ name: 'sqlite', strength: 'default', run: list }),
       whenLoaded(pendingHold),

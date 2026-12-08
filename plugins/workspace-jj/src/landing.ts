@@ -116,7 +116,7 @@ export const landingContributions = (deps: {
   const activity = Effect.gen(function* () {
     const kernel = yield* Kernel
     const runs = yield* kernel.invoke(runsList, { states: ['queued', 'running', 'waitingApproval'], limit: 1000 }).pipe(Effect.option)
-    const questions = yield* kernel.invoke(questionsList, { status: 'pending', limit: 200 }).pipe(Effect.option)
+    const questions = yield* kernel.invoke(questionsList, { status: 'open', limit: 200 }).pipe(Effect.option)
     const working = new Set<string>()
     const waiting = new Map<string, 'question' | 'approval'>()
     for (const run of runs._tag === 'Some' ? runs.value : []) {

@@ -231,9 +231,9 @@
     {
       "id": "ask-the-user",
       "title": "An agent asks a question and waits for the answer",
-      "summary": "questions.ask shows a question with choices (and an optional sandboxed HTML preview), becomes an inbox notification for the person behind the agent, and the waiting call resumes when a person answers: the choice, or a typed answer, or skip. An unanswered question expires after its timeout with a note the model can act on; the same call asked again by a resumed turn finds its question instead of asking twice; the CLI has mao questions list|get|answer and a subagent's question is relayed to the top thread of its chain.",
+      "summary": "questions.ask shows a question with choices (and an optional sandboxed HTML preview), becomes an inbox notification for the person behind the agent, and the waiting call resumes when a person answers: the choice, or a typed answer, or skip. A question stores where it was asked, so its card and a read by call never rescan the thread; a chat reply only proposes an answer the person confirms, and one reply answers one question; the agent can withdraw its own open question; an unanswered question expires after its timeout with a note the model can act on; the same call asked again by a resumed turn finds its question instead of asking twice; the CLI has mao questions list|get|answer|propose-answer|withdraw and a subagent's question is relayed to the top thread of its chain.",
       "surfaces": ["cli", "agent", "mcp"],
-      "operations": ["questions.ask", "questions.answer", "questions.get", "questions.list"],
+      "operations": ["questions.ask", "questions.answer", "questions.proposeAnswer", "questions.withdraw", "questions.get", "questions.list"],
       "settings": ["agent-loop.questions"],
       "proof": [
         {
@@ -250,6 +250,31 @@
           "kind": "unit",
           "file": "plugins/agent-loop/test/questions.test.ts",
           "test": "a question id works by any unique prefix of at least 8 characters, and a short or shared one is refused with its candidates"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/agent-loop/test/questions-provenance.test.ts",
+          "test": "the ask stores where it was asked, so a card still finds it after 500 later messages"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/agent-loop/test/questions-provenance.test.ts",
+          "test": "a genuine \"yes\" proposed for the wrong question leaves it open, resumes nothing, and only answers the one the person confirms"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/agent-loop/test/questions-provenance.test.ts",
+          "test": "an answer from a chat reply needs the person’s own message, in that thread, posted after the question, and proposed for it"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/agent-loop/test/questions-provenance.test.ts",
+          "test": "the agent withdraws its own open question: the waiting call returns without an answer, and nothing resumes"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/agent-loop/test/questions-provenance.test.ts",
+          "test": "the list reads open by default, any status with \"all\", and answers are part of the ledger"
         },
         {
           "kind": "cli",

@@ -46,7 +46,7 @@ describe('questions.asked notification', () => {
       assert.strictEqual(event.severity, 'blocking')
       assert.deepStrictEqual(event.subject, { kind: 'question', id: question.questionId, thread: 'thread-1' })
       assert.deepStrictEqual(event.payload, { questionId: question.questionId, choices: ['SQLite (Recommended)', 'Postgres'] })
-      assert.strictEqual(event.dedupeKey, questionAskedDedupeKey(question.questionId))
+      assert.strictEqual(event.dedupeKey, questionAskedDedupeKey(question.questionId, question.participant))
       assert.strictEqual(event.title, question.title)
       assert.strictEqual(event.body, question.body)
     }),

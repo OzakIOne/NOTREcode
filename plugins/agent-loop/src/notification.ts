@@ -28,8 +28,8 @@ export const questionNotificationKinds: ReadonlyArray<{
   readonly owner: { readonly id: string; readonly kind: Participant['kind']; readonly installation: string | null }
 }> = [{ kind: questionAskedKind, owner: { ...agentLoopProducer, installation: null } }]
 
-/** One question is one row: asking the same question id again updates it instead of stacking another. */
-export const questionAskedDedupeKey = (id: string): string => `questions.asked:${id}`.slice(0, 400)
+/** One question is one row per recipient: asking the same question id again updates that row instead of stacking another. */
+export const questionAskedDedupeKey = (id: string, participant: string): string => `question:${id}:${participant}`.slice(0, 400)
 
 /** What one asked question says, and the person it waits on. */
 export interface AskedQuestion {
@@ -51,7 +51,7 @@ export interface AskedQuestion {
  */
 export const publishQuestionAsked = (question: AskedQuestion): Effect.Effect<PublishReceipt, never, Kernel> =>
   Effect.gen(function* () {
-    const dedupeKey = questionAskedDedupeKey(question.questionId)
+    const dedupeKey = questionAskedDedupeKey(question.questionId, question.participant)
     const questionId = question.questionId.slice(0, 200)
     const subject = {
       kind: 'question',

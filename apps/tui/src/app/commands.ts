@@ -359,7 +359,7 @@ const body = (connection: Connection, command: Command, emit: Emit): Effect.Effe
         let question: QuestionCard | null = null
         const attempts = Math.max(1, command.attempts)
         for (let attempt = 0; attempt < attempts; attempt++) {
-          const output = yield* connection.invokeEncoded('questions.list', { threadId: command.thread, status: 'pending', limit: 1 })
+          const output = yield* connection.invokeEncoded('questions.list', { threadId: command.thread, status: 'open', limit: 1 })
           const pending = yield* Schema.decodeUnknownEffect(PendingQuestions)(output)
           const first = pending[0]
           if (first !== undefined) {

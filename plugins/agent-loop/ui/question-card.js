@@ -15,7 +15,7 @@ const shapes = api => {
     multiSelect: Schema.Boolean,
     allowCustom: Schema.Boolean,
     preview: Schema.NullOr(Schema.String),
-    status: Schema.Literals(['pending', 'answered', 'skipped', 'expired']),
+    status: Schema.Literals(['open', 'answered', 'skipped', 'withdrawn', 'expired']),
     answer: Schema.NullOr(Schema.Struct({ selected: Schema.Array(Schema.String), custom: Schema.NullOr(Schema.String) })),
   })
   const State = Schema.Struct({
@@ -121,7 +121,8 @@ const optionPreviewStyle = {
 const customStyle = { width: '100%', minHeight: '44px', marginTop: '4px', font: 'inherit', boxSizing: 'border-box' }
 
 const answered = question => {
-  if (question.status === 'pending') return null
+  if (question.status === 'open') return null
+  if (question.status === 'withdrawn') return 'Withdrawn without an answer'
   if (question.status !== 'answered') return question.status === 'skipped' ? 'Skipped' : 'Expired without an answer'
   const parts = [...(question.answer?.selected ?? []), ...(question.answer?.custom ? [`“${question.answer.custom}”`] : [])]
   return `Answered: ${parts.join(', ')}`

@@ -43,7 +43,7 @@
 {"kind":"call","seq":41,"offsetNanos":41000000,"source":"operation","call":"call:10","operation":"budgets.status","input":{"thread":"e42bdeb5-66a9-443e-ab22-35f276130060"}}
 {"kind":"fail","seq":42,"offsetNanos":42000000,"source":"operation","call":"call:10","error":{"_tag":"ResolutionError","operationId":"budgets.status","kind":"UnknownOperation","involved":[],"message":"budgets.status is not registered in this generation","hint":"Enable the plugin that defines budgets.status (plugins.list, plugins.enable), or check the id against tools.list."}}
 {"kind":"witness","seq":43,"offsetNanos":43000000,"source":"ui","message":"Unavailable"}
-{"kind":"call","seq":44,"offsetNanos":44000000,"source":"operation","call":"call:11","operation":"questions.list","input":{"threadId":"e42bdeb5-66a9-443e-ab22-35f276130060","status":"pending","limit":1}}
+{"kind":"call","seq":44,"offsetNanos":44000000,"source":"operation","call":"call:11","operation":"questions.list","input":{"threadId":"e42bdeb5-66a9-443e-ab22-35f276130060","status":"open","limit":1}}
 {"kind":"result","seq":45,"offsetNanos":45000000,"source":"operation","call":"call:11","output":[]}
 {"kind":"witness","seq":46,"offsetNanos":46000000,"source":"ui","message":"QuestionsLoaded"}
 {"kind":"call","seq":47,"offsetNanos":47000000,"source":"operation","call":"call:12","operation":"agent.context","input":{"threadId":"e42bdeb5-66a9-443e-ab22-35f276130060"}}
@@ -65,7 +65,7 @@
 {"kind":"call","seq":63,"offsetNanos":63000000,"source":"operation","call":"call:17","operation":"inbox.counts","input":{}}
 {"kind":"result","seq":64,"offsetNanos":64000000,"source":"operation","call":"call:17","output":{"unseen":0,"unread":0,"needsYou":0,"forYou":0,"needsAction":0,"agents":0,"byKind":[{"kind":"needsApproval","unread":0},{"kind":"failed","unread":0},{"kind":"mentioned","unread":0},{"kind":"finished","unread":0},{"kind":"notification","unread":0}]}}
 {"kind":"witness","seq":65,"offsetNanos":65000000,"source":"ui","message":"InboxLoaded"}
-{"kind":"call","seq":66,"offsetNanos":66000000,"source":"operation","call":"call:18","operation":"questions.list","input":{"threadId":"e42bdeb5-66a9-443e-ab22-35f276130060","status":"pending","limit":1}}
+{"kind":"call","seq":66,"offsetNanos":66000000,"source":"operation","call":"call:18","operation":"questions.list","input":{"threadId":"e42bdeb5-66a9-443e-ab22-35f276130060","status":"open","limit":1}}
 {"kind":"result","seq":67,"offsetNanos":67000000,"source":"operation","call":"call:18","output":[]}
 {"kind":"witness","seq":68,"offsetNanos":68000000,"source":"ui","message":"QuestionsLoaded"}
 {"kind":"call","seq":69,"offsetNanos":69000000,"source":"operation","call":"call:19","operation":"runs.watch","input":{"runId":"06aeeaab-ef77-4f17-ac86-b8d89eb3e8be"}}
@@ -133,7 +133,7 @@
 {"kind":"call","seq":131,"offsetNanos":131000000,"source":"operation","call":"call:25","operation":"inbox.counts","input":{}}
 {"kind":"result","seq":132,"offsetNanos":132000000,"source":"operation","call":"call:25","output":{"unseen":1,"unread":1,"needsYou":0,"forYou":0,"needsAction":0,"agents":1,"byKind":[{"kind":"needsApproval","unread":0},{"kind":"failed","unread":0},{"kind":"mentioned","unread":0},{"kind":"finished","unread":1},{"kind":"notification","unread":0}]}}
 {"kind":"witness","seq":133,"offsetNanos":133000000,"source":"ui","message":"InboxLoaded"}
-{"kind":"call","seq":134,"offsetNanos":134000000,"source":"operation","call":"call:26","operation":"questions.list","input":{"threadId":"e42bdeb5-66a9-443e-ab22-35f276130060","status":"pending","limit":1}}
+{"kind":"call","seq":134,"offsetNanos":134000000,"source":"operation","call":"call:26","operation":"questions.list","input":{"threadId":"e42bdeb5-66a9-443e-ab22-35f276130060","status":"open","limit":1}}
 {"kind":"result","seq":135,"offsetNanos":135000000,"source":"operation","call":"call:26","output":[]}
 {"kind":"witness","seq":136,"offsetNanos":136000000,"source":"ui","message":"QuestionsLoaded"}
 {"kind":"render","seq":137,"offsetNanos":137000000,"source":"scheduler","frame":15}

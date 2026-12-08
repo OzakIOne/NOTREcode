@@ -68,7 +68,7 @@ const body = Effect.gen(function* () {
     Effect.gen(function* () {
       const error = yield* Effect.flip(kernel.invoke(questionsAnswer, { id: pending.id, selected: ['Postgres'] }).pipe(as(caller)))
       assert.strictEqual(error._tag, 'QuestionRefused', `${caller.kind} ${caller.id} must not answer a question meant for a person`)
-      assert.strictEqual((yield* kernel.invoke(questionsGet, { id: pending.id }).pipe(as(person))).status, 'pending')
+      assert.strictEqual((yield* kernel.invoke(questionsGet, { id: pending.id }).pipe(as(person))).status, 'open')
     })
 
   // A caller the kernel knows is not a person at all.

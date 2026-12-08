@@ -19,7 +19,7 @@ const QuestionOption = Schema.Struct({
 })
 type QuestionOption = typeof QuestionOption.Type
 
-const QuestionStatus = Schema.Literals(['pending', 'answered', 'skipped', 'expired'])
+const QuestionStatus = Schema.Literals(['open', 'answered', 'skipped', 'withdrawn', 'expired'])
 type QuestionStatus = typeof QuestionStatus.Type
 
 const Answer = Schema.Struct({
@@ -28,8 +28,28 @@ const Answer = Schema.Struct({
   custom: Schema.NullOr(Schema.String),
   by: Schema.String,
   at: Schema.Int,
+  /**
+   * The person's own message this answer was confirmed from, when they answered from a chat reply instead of the choices.
+   * Set by `questions.answer` only after the agent proposed that message and the person confirmed it: a claim over a
+   * message is evidence, never an answer on its own.
+   */
+  fromMessageId: Schema.optionalKey(Schema.String),
 })
 type Answer = typeof Answer.Type
+
+/**
+ * The person's chat reply the agent reads as an answer, waiting for the person's confirmation: never terminal, never
+ * wakes a run. `questions.answer` with `fromMessageId` is what turns it into the answer.
+ */
+const AnswerProposal = Schema.Struct({
+  messageId: Schema.String,
+  selected: Schema.Array(Schema.String),
+  custom: Schema.NullOr(Schema.String),
+  /** Who proposed it (an agent's participant id) and when. */
+  by: Schema.String,
+  at: Schema.Int,
+})
+type AnswerProposal = typeof AnswerProposal.Type
 
 export const Question = Schema.Struct({
   id: Schema.String,
@@ -47,6 +67,8 @@ export const Question = Schema.Struct({
   preview: Schema.NullOr(Schema.String),
   status: QuestionStatus,
   answer: Schema.NullOr(Answer),
+  /** The agent's proposed reading of a chat reply; the question stays `open` until the person confirms it. */
+  proposal: Schema.optionalKey(AnswerProposal),
   createdAt: Schema.Int,
   expiresAt: Schema.Int,
 })
@@ -111,13 +133,49 @@ export const questionsAnswer = defineOperation({
   id: 'questions.answer',
   kind: 'mutation',
   description:
-    'Answer a pending question: `selected` option labels and/or a `custom` text; neither skips it. The waiting agent continues with the answer. An expired question can still be answered: the asking thread gets the answer as a message and its agent is woken. Only a person answers. Runs only when the user answers.',
+    'Answer an open question: `selected` option labels and/or a `custom` text; neither skips it. The waiting agent continues with the answer. An expired question can still be answered: the asking thread gets the answer as a message and its agent is woken. Only a person answers. `fromMessageId` confirms the person’s own chat reply the agent proposed for this question, instead of the choices. Runs only when the user answers.',
   input: Schema.Struct({
     id: Schema.NonEmptyString.annotate({
       description: 'The full question id, or any unique prefix of at least 8 characters that `mao questions list` prints.',
     }),
     selected: Schema.optionalKey(Schema.Array(Schema.String).check(Schema.isMaxLength(maxOptions))),
     custom: Schema.optionalKey(Schema.Trimmed.check(Schema.isMaxLength(4_000))),
+    fromMessageId: Schema.optionalKey(
+      Schema.String.annotate({
+        description: "The id of the person's own reply the agent proposed for this question: the answer is confirmed from that message.",
+      }),
+    ),
+  }),
+  output: Question,
+  error: QuestionError,
+})
+
+export const questionsProposeAnswer = defineOperation({
+  id: 'questions.proposeAnswer',
+  kind: 'mutation',
+  description:
+    'Propose one of the person’s own replies as the answer to an open question, with the choice it reads as. Nothing is answered: the person confirms it, or answers another way, and the question stays open until then. Refused when the message is not the person’s own, is in another thread, or predates the question. Runs only when a reply actually answers a question you asked.',
+  input: Schema.Struct({
+    id: Schema.NonEmptyString.annotate({
+      description: 'The full question id, or any unique prefix of at least 8 characters that `mao questions list` prints.',
+    }),
+    messageId: Schema.NonEmptyString.annotate({ description: 'The id of the person’s own message that reads as the answer.' }),
+    selected: Schema.optionalKey(Schema.Array(Schema.String).check(Schema.isMaxLength(maxOptions))),
+    custom: Schema.optionalKey(Schema.Trimmed.check(Schema.isMaxLength(4_000))),
+  }),
+  output: Question,
+  error: QuestionError,
+})
+
+export const questionsWithdraw = defineOperation({
+  id: 'questions.withdraw',
+  kind: 'mutation',
+  description:
+    'Withdraw your own open question when its answer is no longer needed (the turn was cancelled, the answer was found elsewhere): the record keeps the question and its status becomes `withdrawn`, and the waiting call returns without an answer. Refused once the question is answered, skipped or expired. Runs only when you cancel a question you asked.',
+  input: Schema.Struct({
+    id: Schema.NonEmptyString.annotate({
+      description: 'The full question id, or any unique prefix of at least 8 characters that `mao questions list` prints.',
+    }),
   }),
   output: Question,
   error: QuestionError,
@@ -142,9 +200,10 @@ export const questionsGet = defineOperation({
 export const questionsList = defineOperation({
   id: 'questions.list',
   kind: 'query',
-  description: 'Questions asked of the caller, newest first; `status: "pending"` (default) lists what still waits for an answer. Read-only.',
+  description:
+    'Questions asked of the caller, newest first; `status: "open"` (default) lists what still waits for an answer, and `status: "all"` every status including answered, withdrawn and expired. Read-only.',
   input: Schema.Struct({
-    status: Schema.optionalKey(Schema.Literals(['pending', 'all'])),
+    status: Schema.optionalKey(Schema.Literals(['open', 'all', 'answered', 'skipped', 'withdrawn', 'expired'])),
     threadId: Schema.optionalKey(Schema.String),
     limit: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 200 }))),
   }),
@@ -152,7 +211,7 @@ export const questionsList = defineOperation({
   error: QuestionError,
 })
 
-export const questionOperations = [questionsAsk, questionsAnswer, questionsGet, questionsList] as const
+export const questionOperations = [questionsAsk, questionsAnswer, questionsProposeAnswer, questionsWithdraw, questionsGet, questionsList] as const
 
 /** `plugins.builtin.agent-loop.config.questions`. */
 export const QuestionsOptions = Schema.Struct({
