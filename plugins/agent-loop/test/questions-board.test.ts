@@ -122,12 +122,13 @@ describe('questions.board: the questions list without the workstream', () => {
         )
         assert.strictEqual(flagged.counts.missingWorkLink, 1)
 
-        // The commit that did it clears the flag and joins the detail line.
+        // The commit that did it clears the flag; the row's link carries it, its detail is the answer alone.
         yield* kernel.invoke(questionsLink, { id: decision.question.id, kind: 'commit', value: '940b0ff3' }).pipe(withInvocation(alice))
         const linked = (yield* kernel.invoke(questionsBoard, { threadId: thread.id }).pipe(withInvocation(alice))).rows.find(
           row => row.text === 'Adopt the new API?',
         )
-        assert.deepStrictEqual([linked?.missingWorkLink, linked?.detail], [false, '→ yes · commit 940b0ff3'])
+        assert.deepStrictEqual([linked?.missingWorkLink, linked?.detail], [false, '→ yes'])
+        assert.deepStrictEqual([linked?.link?.kind, linked?.link?.value], ['commit', '940b0ff3'])
       }),
     ),
   )

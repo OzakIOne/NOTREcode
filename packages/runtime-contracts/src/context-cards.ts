@@ -13,7 +13,11 @@ import { FieldPath, fieldOf } from './status-items.ts'
 const JsonObject = Schema.Record(Schema.String, Schema.Json)
 type JsonObject = typeof JsonObject.Type
 
-/** Templates over a JSON answer (`{run.summary}`, `{count} running`): the first whose every field fills is drawn. */
+/**
+ * Templates over a JSON answer (`{run.summary}`, `{count} running`): the first whose every field fills is drawn. A path
+ * may carry `|plural:one|many` (`{counts.waiting|plural:question waits|questions wait}`), which writes the number and
+ * the form that agrees with it.
+ */
 const Templates = Schema.NonEmptyArray(Schema.NonEmptyString)
 
 const PageCommandId = Schema.String.check(Schema.isPattern(/^page(\.[a-z][a-z0-9]*){2,}$/))
@@ -77,6 +81,11 @@ export const ContextCard = Schema.TaggedStruct('ContextCard', {
       state: Schema.optionalKey(FieldPath),
       since: Schema.optionalKey(FieldPath),
       open: Schema.optionalKey(Schema.Struct({ command: PageCommandId, input: JsonObject })),
+      /**
+       * Links beside a row (a commit it was answered with): entries of the row's `list` field (one entry or a list),
+       * each drawn with `label` and pressed through `command` with the entry's fields in its `input`.
+       */
+      links: Schema.optionalKey(Schema.Struct({ list: FieldPath, label: Templates, command: PageCommandId, input: JsonObject })),
     }),
   ),
   actions: Schema.optionalKey(
@@ -129,6 +138,7 @@ export const ContextCardView = Schema.Struct({
       state: Schema.NullOr(Schema.String),
       since: Schema.NullOr(Schema.Number),
       open: Schema.NullOr(CardCommand),
+      links: Schema.Array(Schema.Struct({ label: Schema.String, ...CardCommand.fields })),
     }),
   ),
   actions: Schema.Array(
@@ -160,14 +170,17 @@ const passes = (check: Check | undefined, answer: Schema.Json): boolean => {
 
 const textOf = (value: Schema.Json | undefined): string => (typeof value === 'string' ? value : typeof value === 'number' ? String(value) : '')
 
+const templateToken = /\{([A-Za-z_][A-Za-z0-9_.]*)(?:\|plural:([^|{}]+)\|([^|{}]+))?\}/gu
+
 /** The first template whose every `{field}` fills from `values`, or null. */
 const filled = (templates: ReadonlyArray<string> | undefined, values: Schema.Json, count: number): string | null => {
   for (const template of templates ?? []) {
     let empty = false
-    const text = template.replace(/\{([A-Za-z_][A-Za-z0-9_.]*)\}/gu, (_, path: string) => {
+    const text = template.replace(templateToken, (_, path: string, one: string | undefined, many: string | undefined) => {
       const value = path === 'count' ? String(count) : textOf(at(values, path))
       if (value === '') empty = true
-      return value
+      if (one === undefined || many === undefined) return value
+      return `${value} ${Number(value) === 1 ? one : many}`
     })
     if (!empty && text.trim() !== '') return text
   }
@@ -250,6 +263,14 @@ const view = (options: {
   }
 }
 
+/** The entries of a row's link field: none, one, or the list it names. */
+const linkEntries = (rows: NonNullable<ContextCard['rows']>, row: Schema.Json): ReadonlyArray<Schema.Json> => {
+  if (rows.links === undefined) return []
+  const value = at(row, rows.links.list)
+  if (Array.isArray(value)) return value
+  return value === undefined ? [] : [value]
+}
+
 const rowOf = (rows: ContextCard['rows'], row: Schema.Json, threadId: string): ReadonlyArray<ContextCardView['rows'][number]> => {
   if (rows === undefined) return []
   const label = filled(rows.label, row, 0)
@@ -257,6 +278,8 @@ const rowOf = (rows: ContextCard['rows'], row: Schema.Json, threadId: string): R
   const state = rows.state === undefined ? '' : textOf(at(row, rows.state))
   const since = rows.since === undefined ? undefined : at(row, rows.since)
   const values: Schema.Json = Object.assign({ threadId }, isJsonObject(row) ? row : {})
+  const rowLinks = rows.links
+  const entries = linkEntries(rows, row)
   return [
     {
       label,
@@ -265,6 +288,14 @@ const rowOf = (rows: ContextCard['rows'], row: Schema.Json, threadId: string): R
       state: state === '' ? null : state,
       since: typeof since === 'number' ? since : null,
       open: rows.open === undefined ? null : { command: rows.open.command, input: inputOf(rows.open.input, values) },
+      links:
+        rowLinks === undefined
+          ? []
+          : entries.flatMap(entry => {
+              const text = filled(rowLinks.label, entry, 0)
+              if (text === null) return []
+              return [{ label: text, command: rowLinks.command, input: inputOf(rowLinks.input, Object.assign({ threadId }, isJsonObject(entry) ? entry : {})) }]
+            }),
     },
   ]
 }

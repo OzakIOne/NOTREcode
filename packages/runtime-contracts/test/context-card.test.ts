@@ -57,6 +57,50 @@ describe('ContextCard', () => {
     ])
   })
 
+  // r116 (council round 1): a count reads in the words that agree with it, and the work a row names is a link it presses.
+  it('writes a count with the form that agrees with it, and fills a row link from the row', () => {
+    const card = {
+      _tag: 'ContextCard',
+      plugin: 'agent-loop',
+      id: 'questions',
+      title: 'Questions',
+      query: { operation: 'questions.board', input: { threadId: '{threadId}' } },
+      needs: { field: 'counts.needsYou', reason: ['{counts.needsYou|plural:question waits|questions wait}'] },
+      summary: ['{counts.answered} answered'],
+      rows: {
+        list: 'card',
+        label: ['{text}'],
+        detail: ['{detail}'],
+        links: {
+          list: 'link',
+          label: ['{kind} {value}'],
+          command: 'page.panel.open',
+          input: { kind: 'vcs-history', params: { threadId: '{threadId}', revision: '{value}' } },
+        },
+      },
+    } as const
+    assert.strictEqual(decode(card)._tag, 'Success')
+    const board = (needsYou: number) => ({
+      counts: { needsYou, answered: 1 },
+      card: [
+        { text: 'Keep the old API?', detail: '→ no', link: { kind: 'commit', value: '940b0ff3' } },
+        { text: 'Rename the package?', detail: 'Withdrawn', link: null },
+      ],
+    })
+    const one = ContextCards.view({ card, answer: board(1), threadId: 't1' })
+    const two = ContextCards.view({ card, answer: board(2), threadId: 't1' })
+    assert.strictEqual(one?.needs, '1 question waits')
+    assert.strictEqual(two?.needs, '2 questions wait')
+    assert.deepStrictEqual(one?.rows[0]?.links, [
+      {
+        label: 'commit 940b0ff3',
+        command: 'page.panel.open',
+        input: { kind: 'vcs-history', params: { threadId: 't1', revision: '940b0ff3' } },
+      },
+    ])
+    assert.deepStrictEqual(one?.rows[1]?.links, [], 'a row with no link draws none')
+  })
+
   it('is a UI contribution any client decodes', () => {
     assert.deepStrictEqual(Schema.decodeUnknownSync(UiContribution)(checks), checks)
   })

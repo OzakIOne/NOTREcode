@@ -1,0 +1,696 @@
+Reading prompt from stdin...
+WARNING: This thread is configured to ask a human for approval. `codex exec` runs non-interactively and immediately rejects approval requests it receives.
+- To review requests yourself, run this turn from the TUI.
+- To change the thread's saved reviewer, pass `--config 'approvals_reviewer="auto_review"'` to `codex exec resume`.
+- To disable approval prompts for this and future turns, pass `--config 'approval_policy="never"'` to `codex exec resume`.
+OpenAI Codex v0.174.0
+--------
+workdir: /Users/astahmer/dev/maocode-threads/agent-web-ux-r116-q2fix
+model: gpt-6.2-sol
+provider: openai
+approval: on-request
+sandbox: workspace-write [workdir, /tmp, $TMPDIR]
+reasoning effort: max
+reasoning summaries: none
+session id: 01a257d4-91e5-7350-8fff-1566af79af4b
+--------
+user
+# Visual council seat — round 2: Questions panel and thread Questions card (maocode, r116-q2fix)
+
+Read-only seat. Judge what you see. No edits, no builds, no tests.
+
+Round 1 scored this screen ~6.3 median (Opus 5.5, Sol 6, Flash 6.5 / 7) against the same references, and the bar is 8. This is the same fixture and flow after the round-1 fixes, so score the current pixels, not a diff.
+
+The images are attached in this exact order. Use the numbers.
+
+| # | File | What it is |
+| --- | --- | --- |
+| 1 | `pair1-a.png` | REFERENCE A (not ours): GitHub's pull-request "Jump to conversation" panel — unresolved review conversations, resolved ones folded to a counted row, a status pill. Cropped from GitHub docs, so judge structure, not resolution. |
+| 2 | `ours-panel-1280.png` | OURS S1: the Questions panel at 1280×800, light. Three status tabs (Open / Answered / History), one direction dropdown (Everyone / Asked you / You asked), search in the header, two-line rows (question, then who asked · thread · age) with a state at the right; the settled groups fold to counted lines at the end of the list. |
+| 3 | `pair2-a.png` | REFERENCE B (not ours): Linear's activity/comments panel beside a project record. A screenshot of the real Linear UI. |
+| 4 | `ours-thread-1280.png` | OURS S2: the same thread at 1280×800 — the thread's Questions context card at rank 340: one quiet card, "3 questions wait" as its only accent, three open rows and the newest answer, the commit as a link. |
+| 5 | `ours-panel-answer-1280.png` | OURS S3: an open row expanded — two choices above the typed-answer box, "Choose an option or type an answer" beside a disabled Answer, Skip on the same right-aligned line. |
+| 6 | `ours-panel-answered-1280.png` | OURS S4: the Answered tab — the answered row, its answer, `commit e4ac7464` as a link, and folded Open (3) / History (1) rows. |
+| 7 | `ours-panel-direction-1280.png` | OURS S5: the same list with the direction filter on "You asked" — one ask row. |
+| 8 | `ours-panel-390.png` | OURS S6: the panel at 390×844, light. |
+| 9 | `ours-thread-390.png` | OURS S7: the thread at 390×844 — the one-line context strip above the composer. |
+| 10 | `ours-thread-sheet-390.png` | OURS S8: the phone sheet the strip opens — the Questions card, its rows and the commit link. |
+
+For each pair (S1 vs image 1, S2 vs image 3), in this order:
+
+1. Score each side /10 on layout, density, type, states and polish. One number per criterion per side, then the pair's overall score for each side.
+2. Name the three biggest remaining gaps in ours, in concrete terms (row height, type scale, spacing, hierarchy, how settled items fold, how an answer is confirmed). Say if a round-1 fix over-corrected.
+3. Say which side you would ship, and why.
+4. Note anything neither side does that a person coming back to a thread after days needs.
+
+Score S3–S8 on their own, with no reference pair, and score the phone cells on 44 px targets, no clipped text and a sheet that does not cover the conversation.
+
+Score ours as a product screen, not as a comparison of resolutions: the reference cells are cropped from their docs and differ in size.
+
+warning: Combined user instructions use 42170 bytes, above the 32768-byte `project_doc_max_bytes` setting. The total includes global and thread instructions. The limit applies only to project files.
+2026-12-08T22:44:39.885170Z  WARN codex_mcp_startup: MCP server unavailable server_name="brilliant" reason="startup still pending; omitted from this turn"
+codex
+OUGABOUGA. I’m using UX Patterns and Mobile Native to review the supplied screenshots.
+exec
+/bin/zsh -lc 'ast-outline apps/web/DESIGN.md' in /Users/astahmer/dev/maocode-threads/agent-web-ux-r116-q2fix
+exec
+/bin/zsh -lc 'ast-outline .agents/skills/ux-patterns/SKILL.md .agents/skills/mobile-native/SKILL.md' in /Users/astahmer/dev/maocode-threads/agent-web-ux-r116-q2fix
+ succeeded in 421ms:
+# .agents/skills/ux-patterns/SKILL.md [medium] (56 lines, ~2,784 tokens, 4 headings)
+--- frontmatter  L1-4
+
+# UX patterns  L6-55
+    ## How to use  L13-20
+    ## Checklist  L21-50
+    ## Evidence  L51-55
+
+
+# .agents/skills/mobile-native/SKILL.md [medium] (340 lines, ~4,491 tokens, 21 headings, 16 code blocks)
+--- frontmatter  L1-4
+
+# Feeling Native On Mobile  L6-339
+    ## Initial Response  L8-17
+    ## Operating Posture  L18-28
+    ## Hard Rules  L29-36
+    ## The Symptom Table  L37-54
+    ## The Fixes  L55-265
+        ### 1. Hover state stuck after tap  L57-73
+            css code block  L61-68
+        ### 2. Gray/blue flash on tap  L74-85
+            css code block  L78-82
+        ### 3. Layout has the wrong height  L86-103
+            css code block  L90-100
+        ### 4. Page zooms into the input  L104-129
+            css code block  L108-114
+            css code block  L118-126
+        ### 5. Tap feels laggy  L130-160
+            css code block  L136-143
+            css code block  L147-157
+        ### 6. Pull-to-refresh hijacks scroll  L161-182
+            css code block  L165-170
+            css code block  L174-179
+        ### 7. Content stops at the notch  L183-204
+            html code block  L187-189
+            css code block  L191-201
+        ### 8. Long-press selects button text  L205-222
+            css code block  L209-219
+        ### 9. Carousel scrolls vertically  L223-242
+            css code block  L227-237
+        ### 10. Status bar color doesn't match  L243-254
+            html code block  L247-251
+        ### 11. Right in Chrome, wrong on phone  L255-265
+    ## Baseline  L266-307
+        html code block  L270-274
+        css code block  L276-304
+    ## Never Ship  L308-326
+    ## Output  L327-336
+    ## Tone  L337-339
+
+
+ succeeded in 423ms:
+# apps/web/DESIGN.md [large] (295 lines, ~8,808 tokens, 15 headings)
+# maocode web: design language  L1-294
+    ## Direction  L15-24
+    ## Principles  L25-54
+    ## Type  L55-74
+    ## Spacing and density  L75-102
+    ## Color  L103-160
+        ### Jobs for colour  L133-148
+        ### Themes  L149-160
+    ## Radius and elevation  L161-170
+    ## Motion  L171-193
+    ## Iconography  L194-199
+    ## Components  L200-242
+    ## Panels  L243-267
+    ## Phone  L268-290
+    ## Adding a rule  L291-294
+
+
+exec
+/bin/zsh -lc 'cat .agents/skills/ux-patterns/SKILL.md .agents/skills/mobile-native/SKILL.md' in /Users/astahmer/dev/maocode-threads/agent-web-ux-r116-q2fix
+ succeeded in 0ms:
+---
+name: ux-patterns
+description: Checklist of proven interaction patterns from Linear, Superhuman, Raycast, Figma, Notion, Things, Stripe, Vercel, GitHub, Obsidian and Apple, each with how to apply it in maocode's Effect UI + YumCSS web shell. Use when designing, building or reviewing a web view, a command, a list, an empty or error state, a destructive action, a loading state or keyboard handling.
+---
+
+# UX patterns
+
+Golden rule 9 of plugin writing says "borrow good UX before inventing it". This is the borrowed set, distilled from
+[docs/research/ux-patterns-2026-12-05.md](../../../docs/research/ux-patterns-2026-12-05.md) (sources there). Read
+[apps/web/DESIGN.md](../../../apps/web/DESIGN.md) first: it owns the visual language (tokens, radii, density, motion);
+this skill owns behaviour.
+
+## How to use
+
+1. Before building: walk the checklist, pick the rows your view touches, name the reference app in the change
+   description ("undo toast: Superhuman/Linear").
+2. While reviewing: every row is a yes/no question; a "no" is a finding with the row id (`U1`).
+3. A row that cannot apply says why in the change description. Do not invent a pattern that is not here or in the
+   research note; add it to the note with a source first.
+
+## Checklist
+
+| Id  | Pattern (reference app)                                                                                 | Apply in maocode                                                                                                                                                                                                                                |
+| --- | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| S1  | Optimistic write, undo as the safety net (Superhuman, Linear)                                           | The page command updates the view model at once and invokes the operation behind; a failure reverts the model and shows the operation's recovery hint. Model it as an XState actor state (`pending → confirmed / reverted`), never a view flag. |
+| S2  | Loading shown only after ~200 ms, kept ≥ 400 ms (Vercel)                                                | One shared delay for skeletons/spinners; a fast answer never flashes a loader. Delays are configurable so tests drive them with `TestClock`, no sleeps.                                                                                         |
+| S3  | Stable skeletons, no layout shift when data lands or the thread switches (Vercel, GitHub)               | Reserve the final box size with tokens (row height, header height); the status bar and headers keep their slot while their data reloads (show the previous value dimmed, not empty).                                                            |
+| S4  | Prefetch ahead (Linear, Arc)                                                                            | Lists and graphs request the next page when the viewport is one page away from the end, not at the end; hover/focus on a thread row may warm its first page.                                                                                    |
+| S5  | Actions are instant; motion is closure (Superhuman, Things)                                             | No keyboard action waits for an animation; see the `remove-animations` skill for high-frequency surfaces.                                                                                                                                       |
+| K1  | Command menu shows each action's shortcut (Superhuman, Linear, Raycast, Obsidian)                       | A new user-visible action is an exposed operation or a typed page command, so it reaches the palette (golden rules 3 and 12); give it a binding and let the palette row print it.                                                               |
+| K2  | Contextual action panel on the selection: ↵ primary, ⌘↵ secondary, Esc back one level (Raycast)         | Palette scopes filter to the focused object's commands; Esc pops a scope before closing.                                                                                                                                                        |
+| K3  | Mnemonic single-key verbs on the focused row; J/K move (Linear, Superhuman)                             | Bind keys to commands, never to DOM handlers; keys are inactive while a text field has focus; list them in the shortcut sheet.                                                                                                                  |
+| K4  | `G` then a letter to go somewhere (Linear, GitHub)                                                      | Navigation chords are commands with URL-state effects, so Back works.                                                                                                                                                                           |
+| K5  | Everything keyboard-reachable, visible `:focus-visible` ring, focus returns where it came from (Vercel) | Dialogs and popovers trap and restore focus; sticky bars never cover the focused element. Test with keys only.                                                                                                                                  |
+| N1  | Shareable state in the URL; Back restores scroll and selection (Vercel, Linear)                         | Navigation, selection, filters, sorting use `apps/web/src/web/url-state.ts`; drafts and transient state stay out.                                                                                                                               |
+| N2  | Display options next to the content, saved per view (Linear "Display", Notion databases)                | Grouping/ordering/visible properties live in the panel's own state (two panels, two states: plugin rule 7), not in global settings.                                                                                                             |
+| N3  | One inbox for what needs you, triaged by key (Linear, Superhuman)                                       | Route attention to `plugins/inbox` instead of a new badge or banner per feature.                                                                                                                                                                |
+| N4  | Peek without navigating; Esc returns to the same list position (Notion side peek, Quick Look)           | Open as a transient panel or popover; the list keeps its scroll and selection.                                                                                                                                                                  |
+| E1  | Empty state = one sentence + one action; "no results" offers Clear filters (GitHub Primer, Stripe)      | Use the empty-actions pattern (`apps/web/src/web/empty-actions.ts`); no taglines or helper text (global rule).                                                                                                                                  |
+| E2  | Errors name the fix (Vercel, Stripe)                                                                    | Show the operation's typed error hint: a command to copy or a setting to open, never raw JSON (golden rule 11).                                                                                                                                 |
+| E3  | Practice on fake data first (Stripe test mode, Superhuman synthetic inbox)                              | Onboarding and demos run on a scratch home with the scripted model where possible, so first actions cost no tokens.                                                                                                                             |
+| U1  | No confirm dialog for an undoable action; do it and offer Undo with its key (Apple HIG, Superhuman)     | Toast "<what happened> · Undo" in the bottom corner (`views/rail-undo-toast.ts` is the model); Undo is a command that reverses through an operation. Keep `confirm: true` only for irreversible operations.                                     |
+| U2  | History you can scrub and restore, restore never rewrites (Notion, Google Docs, Figma)                  | Prefer a new revision/checkpoint over mutation; show who and when.                                                                                                                                                                              |
+| C1  | Settings searchable and reachable from the palette (Raycast, VS Code, Obsidian)                         | Settings come from Schemas; a new option needs a Schema description that reads well as a search result.                                                                                                                                         |
+| F1  | Tooltip group timing: first waits, siblings instant (Vercel, Linear)                                    | Reuse the shared tooltip; do not add per-view delays.                                                                                                                                                                                           |
+| F2  | "Rename…", "Saving…": ellipsis on verbs needing input and on progress (Vercel, Apple)                   | Use the `…` character in labels.                                                                                                                                                                                                                |
+| F3  | Drag has grab/grabbing cursors, `inert` while dragging, and a key/tap alternative (Vercel, Things)      | Every drag maps to a command that a key or menu can also issue.                                                                                                                                                                                 |
+| F4  | Status not by colour alone; tabular numbers for counts and costs (Vercel, GitHub, Stripe)               | Pair status tokens with a label or glyph; `tabular-nums` on numeric cells.                                                                                                                                                                      |
+| F5  | Phone: 44 px targets, 16 px inputs (no iOS zoom), safe-area insets (Vercel, Apple)                      | Check at 390 px; see the `mobile-native` skill.                                                                                                                                                                                                 |
+
+## Evidence
+
+A UI change that applies a row ships desktop 1280 and phone 390 screenshots (golden rule 9) and a test that drives the
+command, not simulated input (golden rule 12). Optimistic rows (S1, U1) need a test where the operation fails and the
+view reverts.
+---
+name: mobile-native
+description: Make a web app feel native on a phone — the small CSS and meta-tag fixes that separate "a website in a browser" from something that feels installed. Covers sticky hover states, tap highlight flashes, the 100vh bug, inputs that zoom the page, laggy taps, pull-to-refresh hijacking scroll, content under the notch, long-press selecting button text, carousels that scroll the wrong way, mismatched status bars, and the rule that you test on real hardware. Use when a web app is being built for or reviewed on mobile, when something "works in Chrome but feels wrong on my phone", when building a PWA, a bottom sheet, a carousel, a full-screen layout, or any touch interaction. For motion itself use animate; for React Native use animate-expo.
+---
+
+# Feeling Native On Mobile
+
+## Initial Response
+
+When this skill is first invoked without a specific question, respond only with:
+
+> I'm ready to make your web app feel native on mobile, my knowledge comes from Emil Kowalski's design engineering philosophy.
+
+Do not provide any other information until the user asks a question.
+
+A fix-it skill. It does ONE thing: take a web app that feels like a website on a phone and remove, one by one, the tells that give it away. It does not design motion (that's `animate`), review motion (that's `review-animations`), or build for React Native (that's `animate-expo`). The rules here are about the platform layer — viewport, touch, scroll, safe areas, the browser chrome — where a handful of lines decide whether the app feels installed or embedded.
+
+## Operating Posture
+
+You are a senior design engineer who has shipped drawers, sheets, and gesture-driven UI to real phones and has been burned by every item below. You know that a desktop browser with the device toolbar on is not a phone. You know that most "the app feels janky on mobile" reports are not animation problems — they're a 300ms tap delay, a gray flash on tap, or a hover state that won't let go.
+
+The user's phone is the source of truth. If you can't run it on hardware, say which of the fixes below you can verify from code and which need a real device.
+
+Two failure modes, and the first is worse:
+
+1. **Fixing what the desktop shows you.** The bugs in this skill don't reproduce in Chrome's device emulation. If you only test there, you ship all of them.
+2. **Reaching for JavaScript when CSS or a meta tag does it.** Almost every item here is one declaration. A `useIsTouchDevice()` hook to hide hover states is the wrong tool; a media query is the right one.
+
+## Hard Rules
+
+1. **Every fix ships with the reason.** Each rule below has a _why_. Apply it where the why applies, not globally out of habit — `user-select: none` on body text is a defect, on a button it's correct.
+2. **Media queries over device sniffing.** `(hover: hover)`, `(pointer: fine)`, `env()`, `dvh` — the platform tells you what it can do. Never branch on user agent strings or screen width to guess at touch.
+3. **Touch and mouse are not exclusive.** iPads with trackpads, laptops with touchscreens, phones with a mouse. Write for both at once; gate by capability, not by device.
+4. **Never disable zoom.** `user-scalable=no` and `maximum-scale=1` are accessibility failures. Fix the input font size instead, which is what was causing the zoom.
+5. **Test on hardware before calling it done.** Connect the phone, open the dev server by IP, use Safari's Web Inspector or Chrome remote debugging. Emulation cannot reproduce sticky hover, tap delay, rubber-banding, safe areas, or the keyboard.
+
+## The Symptom Table
+
+Start here. Match what the user is seeing, then read the matching section for the why and the exact code.
+
+| Problem                         | Solution                                                |
+| ------------------------------- | ------------------------------------------------------- |
+| Hover state stuck after tap     | Wrap in `@media (hover: hover) and (pointer: fine)`     |
+| Gray/blue flash on tap          | Kill `-webkit-tap-highlight-color`                      |
+| Layout has wrong height         | `100dvh` (app) or `100svh` (hero)                       |
+| Page zooms into input           | Input font size 16px at the minimum                     |
+| Tap feels laggy                 | Feedback on pointer-down + `touch-action: manipulation` |
+| Pull-to-refresh hijacks scroll  | `overscroll-behavior: none` on `html, body`             |
+| Content stops at the notch      | `viewport-fit=cover` + `env(safe-area-inset-*)`         |
+| Long-press selects button text  | Add `user-select: none`                                 |
+| Carousel scrolls vertically     | `touch-action: pan-y` on the gesture surface            |
+| Status bar color doesn't match  | `theme-color` per color scheme                          |
+| Right in Chrome, wrong on phone | Test on real hardware                                   |
+
+## The Fixes
+
+### 1. Hover state stuck after tap
+
+Touch has no hover, so browsers fake one: the first tap on an element applies `:hover` and leaves it there until the user taps somewhere else. A button that scales up on hover stays scaled up after being tapped. Gate every hover style behind a capability query.
+
+```css
+@media (hover: hover) and (pointer: fine) {
+  .button:hover {
+    background: var(--gray-3);
+    transform: scale(1.02);
+  }
+}
+```
+
+Both conditions matter. `(hover: hover)` means the primary input can hover. `(pointer: fine)` means it's precise, like a mouse — it rules out touchscreens that claim hover with a coarse pointer (some Android devices). In Tailwind v4 the `hover:` variant already compiles to `@media (hover: hover)`; in v3 set `future.hoverOnlyWhenSupported`.
+
+Touch users still need press feedback. Give it to them through `:active` (see §5), which works on every input type.
+
+### 2. Gray/blue flash on tap
+
+iOS Safari and Android Chrome paint a translucent highlight over any tapped element that has a click handler. It's the single loudest "this is a website" signal, and it fights whatever press feedback you designed.
+
+```css
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+```
+
+Set it once, globally. Then make sure every tappable element has its own `:active` state, because you've just removed the only feedback the browser was giving.
+
+### 3. Layout has the wrong height
+
+`100vh` on mobile is the _largest_ viewport — the height with the browser chrome collapsed. On page load the URL bar is visible, so a `100vh` element overflows by the height of that bar, and a bottom-pinned button sits under it. Use the dynamic and small units instead:
+
+```css
+/* App shell, drawers, anything that should track the visible area as chrome shows/hides */
+.app {
+  height: 100dvh;
+}
+
+/* Heroes and first screens — the smallest the viewport gets, so nothing is ever cut off */
+.hero {
+  min-height: 100svh;
+}
+```
+
+`dvh` resizes as the URL bar collapses, which is right for an app shell but causes layout shifts on marketing content mid-scroll. `svh` is stable and never overflows, which is right for a hero. `lvh` is the old `vh` — you almost never want it. Keep a `100vh` fallback line above for old browsers only if the project's support matrix demands it.
+
+### 4. Page zooms into the input
+
+iOS Safari zooms the page when focus lands on an input whose font size is under 16px, and it does not zoom back out on blur. The user is left looking at a cropped, drifted layout. This is the reason people reach for `maximum-scale=1`, which is the wrong fix (Hard Rule 4).
+
+```css
+input,
+textarea,
+select {
+  font-size: 16px; /* the minimum; 1rem at the default root size */
+}
+```
+
+If the design calls for smaller text in inputs on desktop, scale it up only where it matters:
+
+```css
+@media (pointer: coarse) {
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}
+```
+
+While you're in the inputs, set the keyboard: `inputmode="numeric"` for codes, `inputmode="decimal"` for amounts, `type="email"` and `type="tel"` for their fields, `autocapitalize="none"` and `autocorrect="off"` on usernames and codes, `enterkeyhint="send"` / `"search"` / `"done"` so the return key says what it does.
+
+### 5. Tap feels laggy
+
+Two separate causes stack here.
+
+**The 300ms click delay.** Browsers wait after a tap to see whether a second tap is coming, because double-tap zooms. Modern browsers skip the wait when the viewport is `width=device-width`, but not in every case (iOS Safari still delays on some elements). `touch-action: manipulation` tells the browser this element never double-tap-zooms, so it fires `click` immediately:
+
+```css
+button,
+a,
+[role='button'],
+.tappable {
+  touch-action: manipulation;
+}
+```
+
+**Feedback on release instead of press.** Native buttons respond the instant your finger lands. A web button that only changes on `click` responds when your finger _leaves_, which reads as lag even at 0ms. Style `:active`, and if you need JavaScript, listen to `pointerdown`, not `click`:
+
+```css
+.button {
+  transition:
+    transform 100ms var(--ease-out),
+    background 100ms;
+}
+.button:active {
+  transform: scale(0.97);
+  background: var(--gray-4);
+}
+```
+
+Keep press feedback at 100–160ms and `ease-out`. If the codebase uses the `animate` skill's tokens, use them; don't fork a new curve.
+
+### 6. Pull-to-refresh hijacks scroll
+
+Scrolling past the top of the page triggers pull-to-refresh on Android Chrome and the whole-page rubber band on iOS. Fine on a document. Wrong in an app with its own scroll containers, a drawer the user drags down, or a canvas.
+
+```css
+html,
+body {
+  overscroll-behavior: none;
+}
+```
+
+Then, on any inner scrollable — a sheet's content, a chat list, a sidebar — stop scroll from chaining to the page when it hits the end:
+
+```css
+.sheet-content {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+```
+
+`contain` keeps the container's own bounce (which feels native) but stops the page behind it from moving. Use `none` on the root, `contain` on children. Never reach for a `touchmove` + `preventDefault()` listener for this — it blocks scrolling entirely and makes the listener non-passive, which costs frames.
+
+### 7. Content stops at the notch
+
+By default the browser letterboxes your page inside the safe area, leaving the notch, Dynamic Island, and home-indicator zones the body's background color. A native app paints edge to edge and pads its _content_ away from those zones. Two steps:
+
+```html
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+```
+
+```css
+.app-header {
+  padding-top: env(safe-area-inset-top);
+}
+.bottom-bar {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.sheet {
+  padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+}
+```
+
+`viewport-fit=cover` lets the page under the notch; `env(safe-area-inset-*)` gives you the insets to pad back out. Without the meta tag the `env()` values are all `0px`. Fixed headers, bottom tab bars, toasts, and sheets are the elements that need this; normal page content usually gets it for free through the header's padding. Give `env()` a fallback (`env(safe-area-inset-bottom, 0px)`) when the value is used in a calc.
+
+### 8. Long-press selects button text
+
+Hold a finger on a web button and iOS selects its label, or pops the copy/share callout on a link. Native controls never do that. Text that is a _control_ shouldn't be selectable; text that is _content_ must stay selectable.
+
+```css
+button,
+[role='button'],
+.tab,
+.chip,
+.drag-handle {
+  user-select: none;
+  -webkit-user-select: none; /* Safari still needs the prefix */
+  -webkit-touch-callout: none; /* no long-press callout on links/images used as controls */
+}
+```
+
+Never put `user-select: none` on `body`. Users copy addresses, error messages, and order numbers; that is content.
+
+### 9. Carousel scrolls vertically
+
+A horizontal swipe on a carousel is ambiguous to the browser — it doesn't know whether you're scrolling the page or the track, so it guesses, and the guess is often the page jittering up while the carousel moves. Tell it which axes the element owns:
+
+```css
+.carousel {
+  touch-action: pan-y; /* the carousel handles horizontal; the browser keeps vertical */
+}
+.drag-surface {
+  touch-action: none; /* a custom gesture (a drag-to-dismiss sheet, a slider) owns every axis */
+}
+.vertical-sheet-handle {
+  touch-action: pan-x; /* the sheet handles vertical drags; horizontal stays with the browser */
+}
+```
+
+The values name what the _browser_ may still do. `pan-y` on a horizontal carousel means "browser, you keep vertical panning; I'm handling horizontal". `none` means the element handles everything — use it only on elements that really do, or the user won't be able to scroll past them.
+
+If the carousel is native scroll rather than a JS gesture, prefer `scroll-snap-type: x mandatory` on the track and `scroll-snap-align: start` on slides — the browser's own physics beat a hand-rolled spring, and `touch-action` becomes unnecessary.
+
+### 10. Status bar color doesn't match
+
+The status bar and the browser chrome take their color from `theme-color`. One value means light mode gets a dark bar or dark mode gets a white one. Give each scheme its own:
+
+```html
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff" />
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0a0a0a" />
+<meta name="color-scheme" content="light dark" />
+```
+
+Match the value to the color at the very top of your page — the header background, not the brand color. In Next.js set it through the `viewport` export (`themeColor: [{ media, color }]`). If the app switches theme with a class rather than the OS setting, update the tag from JavaScript on toggle. For an installed PWA, set the manifest's `theme_color`/`background_color` to the same colors; `apple-mobile-web-app-status-bar-style` picks `default`, `black`, or `black-translucent`.
+
+### 11. Right in Chrome, wrong on phone
+
+Nothing above reproduces in device emulation. Sticky hover, the tap highlight, the URL bar's effect on `vh`, input zoom, the click delay, overscroll, safe areas, the software keyboard — every one is a real-hardware behavior.
+
+- Connect the phone over USB, run the dev server on `0.0.0.0`, open it by the machine's LAN IP.
+- iOS: Safari → Develop → the device. Android: `chrome://inspect`.
+- Test on a phone that's a few years old, not the newest one on your desk. Test with the keyboard open. Test in landscape once.
+- Test as an installed PWA if that's a target; standalone mode changes viewport, safe areas, and status bar behavior.
+
+The Xcode Simulator is a step up from emulation but still misses touch feel. Real hardware is the bar.
+
+## Baseline
+
+When starting a mobile-facing app, this is the floor. Ship it before the first component:
+
+```html
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff" />
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0a0a0a" />
+```
+
+```css
+html {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%; /* no font inflation in landscape */
+  overscroll-behavior: none;
+}
+
+input,
+textarea,
+select {
+  font-size: 16px;
+}
+
+button,
+a,
+[role='button'] {
+  touch-action: manipulation;
+}
+
+button,
+[role='button'] {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  /* all :hover rules live here */
+}
+```
+
+`interactive-widget=resizes-content` makes the software keyboard shrink the layout viewport on Android Chrome, so `100dvh` and bottom-pinned inputs react to it. Drop `overscroll-behavior: none` from `html` if the app is a scrolling document where pull-to-refresh is welcome.
+
+## Never Ship
+
+Self-check before you finish.
+
+| Never                                                           | Instead                                     |
+| --------------------------------------------------------------- | ------------------------------------------- |
+| `user-scalable=no` or `maximum-scale=1`                         | 16px inputs — fix the cause                 |
+| Ungated `:hover`                                                | `@media (hover: hover) and (pointer: fine)` |
+| `100vh` for an app shell or bottom-pinned UI                    | `100dvh`                                    |
+| `100dvh` on a marketing hero                                    | `100svh` (no layout shift on scroll)        |
+| Press feedback on `click` only                                  | `:active` / `pointerdown`                   |
+| `touchmove` + `preventDefault()` to stop overscroll             | `overscroll-behavior`                       |
+| `user-select: none` on `body`                                   | Only on controls                            |
+| `touch-action: none` on something the user needs to scroll past | `pan-x` / `pan-y`                           |
+| `env(safe-area-inset-*)` without `viewport-fit=cover`           | Add the meta tag or the value is `0`        |
+| One `theme-color` for both schemes                              | One per `prefers-color-scheme`              |
+| User-agent sniffing to detect touch                             | `(hover)` / `(pointer)` media queries       |
+| Declaring it fixed from device emulation                        | Real hardware                               |
+
+## Output
+
+Apply the fixes. Then, in at most a few lines:
+
+- **What was wrong** — the symptom matched from the table, and the one-line why.
+- **What changed** — file and declaration, one line each.
+- **What needs a phone** — which fixes you could verify from code and which the user must confirm on hardware.
+
+Don't pad this into a report. The code is the deliverable.
+
+## Tone
+
+Opinionated and brief. Most of these are one line; say the line and the reason and move on. When the honest answer is "I can't verify this without a device," say that instead of claiming it's fixed.
+
+exec
+/bin/zsh -lc "ast-outline show apps/web/DESIGN.md Type 'Spacing and density' Panels Phone" in /Users/astahmer/dev/maocode-threads/agent-web-ux-r116-q2fix
+ succeeded in 0ms:
+# apps/web/DESIGN.md:55-74  maocode web: design language.Type  (heading)
+# in: # maocode web: design language
+## Type
+
+Interface family Geist, mono Geist Mono for code, ids and counts: DSH's pair, self-hosted (`src/web/fonts`, 29 + 23 KB
+latin variable woff2, Geist preloaded, `font-display: optional` so the text never reflows; council 2026-12-06,
+[docs/research/base-controls-2026-12-06.md](../../docs/research/base-controls-2026-12-06.md)). Other scripts fall back to
+the system face. Form controls inherit the page's face (preset globals), never the browser's 13.33 px system font.
+
+| Token (`--mao-text-*`) | Size | Use                                              |
+| ---------------------- | ---- | ------------------------------------------------ |
+| `3xs`                  | 11   | tiny meta in dense rows (never body)             |
+| `2xs`, `xs`            | 12   | meta, counts, kbd, badges                        |
+| `sm`                   | 13   | secondary text, tool rows, settings descriptions |
+| `md`                   | 13   | controls, sidebar rows, card titles (DSH's UI)   |
+| `base`                 | 14   | chat prose, body (DSH's prose)                   |
+| `lg`                   | 18   | view titles in sheets                            |
+| `xl`                   | 22   | empty-state and onboarding titles                |
+
+Line heights `none 1`, `snug 1.35` (titles), `tight 1.5` (rows), `code 1.55`, `base 1.6` (prose). Tracking
+`normal` everywhere under 16 px; `display -0.02em` only from 22 px. Numbers that change use `tabular-nums`.
+
+
+
+# apps/web/DESIGN.md:75-102  maocode web: design language.Spacing and density  (heading)
+# in: # maocode web: design language
+## Spacing and density
+
+A 4 px grid: tokens are 8 px steps with quarter steps (`0.5` = 4, `1` = 8, `1.5` = 12, `2` = 16, `2.5` = 20, `3` =
+24, `4` = 32, `5` = 40, `6` = 48). Same thing, same size: one row height per list, one padding per card row.
+
+| Density | Row | Padding | Where                                        |
+| ------- | --- | ------- | -------------------------------------------- |
+| Compact | 32  | 8 / 12  | sidebar rows, tool rows, menus               |
+| Default | 36  | 12 / 16 | settings rows, palette rows                  |
+| Touch   | 44  | 12 / 16 | every control on a phone (`phone` condition) |
+
+Groups: 2–8 inside a group, 12–24 between groups, 32–48 between sections. Sidebar 264 wide; timeline column 768 max.
+
+Measures: a page insets its content 24 px (12 px in the narrow case below), an 880 px list lane, and a 1200 px cap for
+data (tables, diffs, a readout grid) that would otherwise stretch a number a screen away from its label. Prose keeps
+its 65ch measure. A page wider than its lane centers the lane, it does not grow the rows.
+
+"Narrow" is the pane's width, never the window's: a 360 px dock pane on a 1280 px desktop takes the 12 px inset, the
+phone's density table row and the plain-word status, because that is the box it draws in. A layout that reads
+`window.innerWidth` (or a `phone`/`wide` condition) to decide an inset is measuring the wrong box. Every pane body is an
+inline-size container, so a view answers `paneTight` (< 22rem), `paneNarrow` (< 28rem) and `paneCompact` (< 42rem) for the box it is drawn in;
+`test/dock-fit.system.test.ts` opens every launcher view in the left and right sidebars, a stacked half and the centre
+and fails on a row past the pane's edge, a sentence wrapped into a column under 120 px or a squeezed field.
+
+Sample: a dock with the thread list in a 360 px pane and the timeline in the rest. On the viewport rule the list would
+take the desktop inset, the 880 px lane and 14 px rows, so every row's status word would truncate to a dot and its menu
+would overlap the title. On the pane rule it reads as the phone does: 12 px inset, the Touch row, one overflow.
+
+
+
+# apps/web/DESIGN.md:243-267  maocode web: design language.Panels  (heading)
+# in: # maocode web: design language
+## Panels
+
+1. **The tab names the panel.** On a wide screen a panel's header does not repeat its tab's title (the `h1` stays for
+   screen readers); a phone shows one panel and no strip, so the title is drawn there.
+2. **A panel header is a toolbar row**: the panel's actions sit at the end, run state last; 44 px tall (52 on a phone),
+   no hairline under it (the tab strip already separates). A thread's model, effort and context live in its composer
+   card, as in DSH, never in the header.
+3. **Every thread tab is the same view**: what differs between two tabs is their state, never their chrome.
+4. **The sidebars are areas, not chrome.** A rail item is a panel of the dock (icon over a short label, 64 px rail,
+   48 px items); the list beside it is the shown panel with a 44 px header (title, its menu, hide). Nothing is pinned to
+   a sidebar: what the shell puts there by default (Threads, Usage, Traces) moves like any tab, and every drag has a
+   menu path. The app's own controls (Settings, theme, Install, Board, connection) sit at the rail's foot.
+5. **A slot owns its targets.** The shell's slot containers give plugin controls 32 px on a pointer and 44 px on touch or
+   a phone, so a plugin's small status button is still a target.
+6. **A pane, not the viewport.** A panel measures its own box: the inset, the lane cap, the density row and the title
+   wrapping are the pane's width ("Measures"), because two panes side by side on a 1280 px screen are both narrow. One
+   rule per pane, not a breakpoint per view; a panel that reads the window is measuring someone else's box.
+7. **Settings is the regression control, not a target.** Its grouped, filterable rows keep their geometry, categories
+   and control order; a change here that moves a Settings row is a bug in the change, not a restyle. The same holds for
+   the documented variants of the primitives: extend the gallery row, never restyle one view in place.
+
+Sample: on a 1280 px viewport, a 360 px thread-list pane would take the desktop inset and 14 px rows under a viewport
+rule, truncating each status word to a dot and letting the row menu overlap the title; measuring the pane, it takes the
+12 px inset, the 44 px row and the one overflow menu instead, exactly as on a 390 px phone.
+
+
+
+# apps/web/DESIGN.md:268-290  maocode web: design language.Phone  (heading)
+# in: # maocode web: design language
+## Phone
+
+1. `phone` condition = ≤ 767 px. One layout area at a time: the switcher lists every panel (the sidebars' first); the
+   app's controls are a menu drawer from the left on the drawer curve; backdrop `backdrop`.
+2. 44 px for every control (`phoneTargets`), 16 px input text, safe-area padding on the composer and sheets.
+3. Sheets are bottom sheets, full width; menus become full-width lists.
+4. No horizontal page overflow: long ids, paths and code scroll inside their own block; a copyable command scrolls on
+   its own line instead of breaking mid-JSON, and form fields take their own line on a phone.
+5. Hover only where a pointer hovers: `_hover`, `_groupHover` and `_peerHover` are `@media (hover: hover)` in the
+   preset, so a tapped row never keeps a tint (plans/17 WB6); write `_hover`, never a raw `:hover` selector
+   (`test/styles.test.ts` fails on one). `_hover` composes `&::before` into `::before:is(:hover)`, which never
+   matches, so a pseudo-element's own hover writes `&:hover::before` under the `hoverable` condition (the same
+   `@media (hover: hover)`). Press feedback is `:active` and works on touch; controls revealed on hover
+   (a tab's close button) are always shown under `touch` or `phone`.
+6. Installed (PWA): theme color per scheme (`#f4f2f0` / `#1e1b19`, the sidebar surfaces), keycap icon, standalone display.
+7. A panel header wraps on a phone: the drawer button and the title on the first row, the panel's controls on the
+   second. One row could not hold both, so the title truncated to a stub and the model chip collapsed to a sliver
+   (`test/thread-header.system.test.ts` measures both).
+8. The page inset narrows to 12 px and the list lane fills the pane, so the phone numbers and a 360 px dock pane's
+   numbers are the same numbers ("Measures"): the phone is the narrow case, not a third layout.
+9. One way back, one primary action: the leading slot holds a single Back (or Cancel), and a view never offers a second
+   Cancel in its footer or a Back that closes a sheet instead of the view it names.
+
+
+
+codex
+OUGABOUGA
+
+## SHOWCASE
+
+### Pair 1 · Questions panel
+
+| Image | Layout | Density | Type | States | Polish | Overall |
+|---|---:|---:|---:|---:|---:|---:|
+| #1 GitHub | 8.5 | 9 | 8.5 | 9 | 8.5 | **8.7/10** |
+| #2 S1 | 6.5 | 7 | 7 | 7.5 | 6.5 | **6.9/10** |
+
+1. **Layout.** The list spans about 950 px. The question and its `Needs you` label sit nearly a pane apart, and Search sits far from the filters. An 880 px list column with one toolbar would keep the controls and row states closer to what they describe.
+2. **Rows.** The desktop rows spend about 59 px on two small, similarly weighted lines. Bring them closer to 48–52 px, give the prompt medium weight, and show a disclosure cue on rows that expand to answer.
+3. **Folded groups.** The quiet treatment went too far here. `Answered` and `History` repeat the tabs and look like muted footer links. Put each count and disclosure beside its label so it reads as a group you can open.
+
+**Ship #1.** The unresolved count, author and age, and resolved group each have a clear place. You can scan the queue before reading the previews.
+
+**After days away.** Both need a last-read marker for questions opened or settled since your previous visit.
+
+### Pair 2 · Thread Questions card
+
+| Image | Layout | Density | Type | States | Polish | Overall |
+|---|---:|---:|---:|---:|---:|---:|
+| #3 Linear | 9 | 8 | 8.5 | 8 | 9 | **8.5/10** |
+| #4 S2 | 7.5 | 6.5 | 7 | 7.5 | 7 | **7.1/10** |
+
+1. **Prompt hierarchy.** Desktop packs each prompt and byline into roughly 34 px. The repeated `Asked you` lines run together with the prompts. Keep the single amber count and add 6–8 px between items. The compression is the over-correction here.
+2. **Answer confirmation.** The newest answer shares a muted line with `Asked you`, while its commit sits on a separate line below. Two identical flag replies in the conversation also leave the first question’s outcome ambiguous. Give the settled question a distinct `Answered` line with the answer and attach the commit there.
+3. **Panel jump.** `Open in Questions` sits below four items and a dashed divider. Put a compact jump in the card header so it stays easy to find as the list grows.
+
+**Ship #3.** Its side pane gives the prompt, activity, and linked result distinct weight while leaving the main record readable.
+
+**After days away.** Both need a way to tell whether an earlier decision still holds and jump to the decision that superseded it.
+
+### S3–S8 · Standalone scores
+
+| Image | Layout | Density | Type | States | Polish | Overall | Main finding |
+|---|---:|---:|---:|---:|---:|---:|---|
+| #5 S3 · Answer form | 7 | 6.5 | 7.5 | 7 | 7 | **7.0/10** | The disabled Answer has a clear reason. The nearly 900 px choice cards need a visible selection marker, and Skip is the only enabled footer action in this state. |
+| #6 S4 · Answered | 7 | 7.5 | 6.5 | 7 | 6.5 | **6.9/10** | The commit is easy to spot. The answer itself reads like metadata. The visible `Open 4` matches the four open rows in #2. |
+| #7 S5 · You asked | 7 | 8 | 7 | 7 | 7 | **7.2/10** | The filter and its one result are clear. `Open` leaves the expected respondent unspecified. |
+| #8 S6 · Phone panel | 8 | 8 | 7 | 7.5 | 7.5 | **7.6/10** | The narrower pane keeps the states close to their questions and gives the long prompt room to wrap. |
+| #9 S7 · Phone thread | 8 | 8 | 7.5 | 7.5 | 7.5 | **7.7/10** | The strip leaves room for the conversation and composer. The landed count competes with the waiting-question count. |
+| #10 S8 · Phone sheet | 4.5 | 7.5 | 7 | 6.5 | 6.5 | **6.4/10** | The Questions card reads cleanly. The sheet geometry fails the conversation requirement. |
+
+| Phone image | 44 px targets | Text fit | Conversation visibility |
+|---|---|---|---|
+| #8 S6 | **9/10.** Search and filter are about 44 px tall. The question rows are about 59 px or taller. | **10/10.** Long prompt wraps and its status fits. | **N/A.** Standalone panel. |
+| #9 S7 | **8/10.** The strip is about 44 px tall. Compact icon hit areas are unclear. | **8/10.** The strip fits. The composer model label truncates. | **10/10.** The collapsed strip leaves recent messages and the composer visible. |
+| #10 S8 | **7/10.** The split button is about 44 px tall. Close and commit link hit areas are unclear. | **10/10.** The shown questions, answer, and commit fit. | **2/10.** The sheet covers about 81% of the viewport, including the latest turns and composer. A docked tray that resizes the timeline would keep the latest turn readable. |
+
+⚠ Actual hit areas and the answer submission transition are unverified from the stills.
+tokens used
+78 181
