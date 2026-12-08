@@ -1,0 +1,163 @@
+{
+  "model": "opencode-go/deepseek-v4.1-flash",
+  "at": "2026-12-08T14:05:02Z",
+  "spent": {
+    "prompt": 1350330,
+    "cached": 425728,
+    "output": 28168
+  },
+  "cases": [
+    {
+      "session": "session-ebb7c121-0775-416e-a6a3-001c784446db",
+      "gap_s": 15085.98,
+      "full": {
+        "prompt": 125029,
+        "cached": 0,
+        "output": 961
+      },
+      "compaction": {
+        "prompt": 124831,
+        "cached": 124672,
+        "output": 2009
+      },
+      "after": {
+        "prompt": 15818,
+        "cached": 0,
+        "output": 764
+      },
+      "judge": {
+        "prompt": 3602,
+        "cached": 0,
+        "output": 964
+      },
+      "kept_user_turns": 2,
+      "score": {
+        "full": 4,
+        "compacted": 2,
+        "full_wrong": 2,
+        "compacted_wrong": 3
+      }
+    },
+    {
+      "session": "session-dcf948cf-ef60-43d2-90d7-45554bbd4b30",
+      "gap_s": 5571.19,
+      "full": {
+        "prompt": 48305,
+        "cached": 0,
+        "output": 1500
+      },
+      "compaction": {
+        "prompt": 47843,
+        "cached": 47616,
+        "output": 3414
+      },
+      "after": {
+        "prompt": 42543,
+        "cached": 0,
+        "output": 1500
+      },
+      "judge": {
+        "prompt": 3164,
+        "cached": 0,
+        "output": 687
+      },
+      "kept_user_turns": 2,
+      "score": {
+        "full": 3,
+        "compacted": 4,
+        "full_wrong": 1,
+        "compacted_wrong": 0
+      }
+    },
+    {
+      "session": "session-4c3e40c1-dfa8-4ea3-919f-039c2fcb1351",
+      "gap_s": 5719.09,
+      "full": {
+        "prompt": 176535,
+        "cached": 0,
+        "output": 409
+      },
+      "compaction": {
+        "prompt": 176383,
+        "cached": 0,
+        "output": 2874
+      },
+      "after": {
+        "prompt": 25327,
+        "cached": 0,
+        "output": 604
+      },
+      "judge": {
+        "prompt": 1813,
+        "cached": 0,
+        "output": 1442
+      },
+      "kept_user_turns": 2,
+      "score": {
+        "full": 3,
+        "compacted": 4,
+        "full_wrong": 1,
+        "compacted_wrong": 0
+      }
+    },
+    {
+      "session": "session-88b836f9-9dfa-47a7-b132-b0ed58e183c2",
+      "gap_s": 3195.794,
+      "full": {
+        "prompt": 142189,
+        "cached": 0,
+        "output": 615
+      },
+      "compaction": {
+        "prompt": 142093,
+        "cached": 141952,
+        "output": 3278
+      },
+      "after": {
+        "prompt": 10297,
+        "cached": 0,
+        "output": 662
+      },
+      "judge": {
+        "prompt": 1930,
+        "cached": 0,
+        "output": 1434
+      },
+      "kept_user_turns": 2,
+      "score": {
+        "full": 3,
+        "compacted": 4,
+        "full_wrong": 1,
+        "compacted_wrong": 0
+      }
+    },
+    {
+      "session": "session-67051cdf-4433-4d46-a022-4957b88ce221",
+      "gap_s": 4206.476,
+      "full": {
+        "prompt": 111807,
+        "cached": 0,
+        "output": 460
+      },
+      "compaction": {
+        "prompt": 111673,
+        "cached": 111488,
+        "output": 2125
+      },
+      "after": {
+        "prompt": 37536,
+        "cached": 0,
+        "output": 466
+      },
+      "judge": {
+        "prompt": 1612,
+        "cached": 0,
+        "output": 2000
+      },
+      "kept_user_turns": 2,
+      "score": {
+        "unparsed": true
+      }
+    }
+  ]
+}

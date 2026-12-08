@@ -29,6 +29,25 @@ const PromptCacheSettings = Schema.Struct({
   enabled: Schema.optionalKey(Schema.Boolean),
   /** Anthropic breakpoint lifetime; default `5m`. `1h` pays off only when steps are minutes apart. */
   ttl: Schema.optionalKey(Schema.Literals(['5m', '1h'])),
+  /**
+   * Keep-warm: while a thread is idle, resend its last request with a one-token answer shortly before the provider's
+   * cache lifetime ends, so the user's next message reads the prefix instead of paying for all of it again. Off by
+   * default: each ping is a billed cache read (docs/research/cache-expiry-2026-12-08.md measures when it pays).
+   */
+  warm: Schema.optionalKey(
+    Schema.Struct({
+      enabled: Schema.optionalKey(Schema.Boolean),
+      /**
+       * Model id pattern → cache lifetime in seconds, first match wins; a model no pattern matches is never warmed.
+       * Default `{ 'anthropic/*': 300 }` (3600 with `ttl: '1h'`): the measured win is on 5-minute caches.
+       */
+      lifetimes: Schema.optionalKey(Schema.Record(Schema.String, PositiveCount)),
+      /** Stop warming this long (seconds) after the thread's last real request. Default 1800. */
+      duration: Schema.optionalKey(PositiveCount),
+      /** Prompts under this many tokens are not warmed: their miss costs little. Default 50000. */
+      minTokens: Schema.optionalKey(Count),
+    }),
+  ),
 })
 type PromptCacheSettings = typeof PromptCacheSettings.Type
 

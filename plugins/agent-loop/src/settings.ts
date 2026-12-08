@@ -115,6 +115,13 @@ export interface ResolvedAgent {
 interface ResolvedPromptCache {
   readonly enabled: boolean
   readonly ttl: '5m' | '1h' | undefined
+  /** `promptCache.warm.enabled` with caching on. */
+  readonly warmOn: boolean
+  /** The cache lifetime, in milliseconds, a thread on `model` is kept warm for; undefined when it is not warmed. */
+  readonly warmLifetime: (model: string) => number | undefined
+  /** How long after the last real request warming stops, in milliseconds. */
+  readonly warmDuration: number
+  readonly warmMinTokens: number
 }
 
 /** The edit tool each format drops: a patch model never sees `fs.edit`, an edit model never sees `fs.applyPatch`. */
@@ -251,7 +258,22 @@ export const resolveSettings = (settings: AgentLoopSettings) => {
     agent.editFormat ?? editFormats.find(([pattern]) => globMatches(pattern, model))?.[1] ?? 'both'
   /** Operation ids the model's edit format leaves out of the agent's tools. */
   const droppedTools = (agent: ResolvedAgent, model: string) => droppedByFormat[editFormatFor(agent, model)]
-  const promptCache: ResolvedPromptCache = { enabled: settings.promptCache?.enabled ?? true, ttl: settings.promptCache?.ttl }
+  const warm = settings.promptCache?.warm
+  const cacheEnabled = settings.promptCache?.enabled ?? true
+  const lifetimes = Object.entries(warm?.lifetimes ?? { 'anthropic/*': settings.promptCache?.ttl === '1h' ? 3600 : 300 })
+  const warmOn = cacheEnabled && warm?.enabled === true
+  const promptCache: ResolvedPromptCache = {
+    enabled: cacheEnabled,
+    ttl: settings.promptCache?.ttl,
+    warmOn,
+    warmLifetime: model => {
+      if (!warmOn) return undefined
+      const seconds = lifetimes.find(([pattern]) => globMatches(pattern, model))?.[1]
+      return seconds === undefined ? undefined : seconds * 1000
+    },
+    warmDuration: (warm?.duration ?? 1800) * 1000,
+    warmMinTokens: warm?.minTokens ?? 50_000,
+  }
 
   const maxStopContinues = settings.maxStopContinues ?? 3
   const modelRetry: ModelRetrySettings = {

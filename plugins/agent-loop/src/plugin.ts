@@ -58,6 +58,7 @@ import { makeSteering } from './steering.ts'
 import { agentStopCheck } from './seams.ts'
 import { AgentPresets } from './presets.ts'
 import { hasPending, RememberedApprovals, turnBody, TurnInput, TurnOutput } from './turn.ts'
+import { makeCacheWarmer } from './cache-warm.ts'
 import { followInterrupts } from './interrupt-notice.ts'
 import { forkTurn } from './turn-fork.ts'
 import { questionOperations } from './question-contracts.ts'
@@ -170,6 +171,8 @@ export const agentLoopPlugin = (options: AgentLoopSettings = {}) =>
           ),
         markEnded: runId => Effect.sync(() => ended.add(runId)),
         remembered: new RememberedApprovals(),
+        // Nothing is made while warming is off: an install that never turns it on pays no fiber map.
+        warmer: settings.promptCache.warmOn ? yield* makeCacheWarmer : undefined,
         settings,
         approvals,
         prefixes,

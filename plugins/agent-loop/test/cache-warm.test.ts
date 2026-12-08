@@ -1,0 +1,76 @@
+import * as NodeServices from '@effect/platform-node/NodeServices'
+import { assert, describe, it } from '@effect/vitest'
+import { Kernel } from '@maocode/kernel'
+import type { ModelRequest } from '@maocode/models/contracts'
+import { messagesSend, threadsCreate } from '@maocode/threads/contracts'
+import { Deferred, Effect, type Scope } from 'effect'
+import { nextPing } from '../src/cache-warm.ts'
+import { agentRun } from '../src/index.ts'
+import type { AgentLoopSettings } from '../src/settings-contracts.ts'
+import { resolveSettings } from '../src/settings.ts'
+import { scratch, session } from './harness.ts'
+
+const model = 'scripted/default'
+const usage = { inputTokens: 60_000, outputTokens: 10 }
+
+const live = <A, E>(name: string, test: () => Effect.Effect<A, E, NodeServices.NodeServices | Scope.Scope>, timeout?: number) =>
+  it.live(name, () => Effect.scoped(Effect.provide(test(), NodeServices.layer)), timeout)
+
+/** One turn, then whatever the warmer sends: the first request with purpose `cache-warm` completes `pinged`. */
+const turnThenIdle = (agentLoop: AgentLoopSettings) =>
+  Effect.gen(function* () {
+    const dirs = yield* scratch
+    const requests: Array<ModelRequest> = []
+    const pinged = Deferred.makeUnsafe<ModelRequest>()
+    const record = (request: ModelRequest) => {
+      requests.push(request)
+      if (request.purpose === 'cache-warm') Deferred.doneUnsafe(pinged, Effect.succeed(request))
+      return { text: ['ok'], usage }
+    }
+    yield* session(
+      { home: dirs.home, workspace: dirs.workspace, agentLoop: { defaultModel: model, ...agentLoop }, turns: [record, record, record] },
+      Effect.gen(function* () {
+        const kernel = yield* Kernel
+        const thread = yield* kernel.invoke(threadsCreate, { title: 'idle' })
+        yield* kernel.invoke(messagesSend, { thread: thread.id, parts: [{ _tag: 'Text', text: 'hello' }] })
+        assert.strictEqual((yield* kernel.invoke(agentRun, { threadId: thread.id, wait: true })).state, 'completed')
+        yield* Deferred.await(pinged)
+      }),
+    )
+    return { pinged, requests }
+  })
+
+describe('prompt cache keep-warm', () => {
+  it('pings at 90% of the lifetime until the window since the last real request ends', () => {
+    assert.strictEqual(nextPing({ armed: 0, sent: 0, lifetime: 300_000, duration: 1_800_000 }), 270_000)
+    assert.strictEqual(nextPing({ armed: 0, sent: 1_350_000, lifetime: 300_000, duration: 1_800_000 }), 1_620_000)
+    assert.isUndefined(nextPing({ armed: 0, sent: 1_620_000, lifetime: 300_000, duration: 1_800_000 }))
+  })
+
+  live('an idle thread resends its last request with a one-token answer before the cache expires', () =>
+    Effect.gen(function* () {
+      const { pinged, requests } = yield* turnThenIdle({
+        promptCache: { warm: { enabled: true, lifetimes: { 'scripted/*': 1 }, duration: 30, minTokens: 0 } },
+      })
+      assert.isTrue(Deferred.isDoneUnsafe(pinged), 'the idle thread was pinged')
+      const [turn, ping] = requests
+      assert.isDefined(turn)
+      assert.isDefined(ping)
+      assert.strictEqual(ping.purpose, 'cache-warm')
+      assert.strictEqual(ping.maxOutputTokens, 1)
+      const bytes = (request: ModelRequest) =>
+        JSON.stringify({ tools: request.tools, system: request.system, messages: request.messages, cache: request.cache })
+      assert.strictEqual(bytes(ping), bytes(turn), 'the ping sends the exact prefix the turn cached')
+    }),
+  )
+
+  it('is off by default, follows the provider lifetime, and never warms a model no pattern names', () => {
+    const lifetime = (settings: AgentLoopSettings, of: string) => resolveSettings(settings).promptCache.warmLifetime(of)
+    assert.isUndefined(lifetime({}, 'anthropic/claude-opus-5-5'))
+    assert.isUndefined(lifetime({ promptCache: { warm: { lifetimes: { 'scripted/*': 1 } } } }, model))
+    assert.strictEqual(lifetime({ promptCache: { warm: { enabled: true } } }, 'anthropic/claude-opus-5-5'), 300_000)
+    assert.strictEqual(lifetime({ promptCache: { ttl: '1h', warm: { enabled: true } } }, 'anthropic/claude-opus-5-5'), 3_600_000)
+    assert.isUndefined(lifetime({ promptCache: { warm: { enabled: true } } }, 'deepseek/deepseek-flash'))
+    assert.isUndefined(lifetime({ promptCache: { enabled: false, warm: { enabled: true } } }, 'anthropic/claude-opus-5-5'))
+  })
+})

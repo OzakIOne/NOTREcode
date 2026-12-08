@@ -1,0 +1,7 @@
+# Owner threads (DSH, opencode-go deepseek-v4.1-flash, root) that sat idle past the observed ~30 min cache lifetime
+# at 138k-246k prompt tokens and were then resumed by a user message. Picked by extract.py + the filter in README.md.
+session-ebb7c121-0775-416e-a6a3-001c784446db
+session-dcf948cf-ef60-43d2-90d7-45554bbd4b30
+session-4c3e40c1-dfa8-4ea3-919f-039c2fcb1351
+session-88b836f9-9dfa-47a7-b132-b0ed58e183c2
+session-67051cdf-4433-4d46-a022-4957b88ce221

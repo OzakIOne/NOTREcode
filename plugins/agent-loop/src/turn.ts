@@ -27,6 +27,7 @@ import { callModel, postOnce } from './engine.ts'
 import { ModelRecord } from './model-record.ts'
 import { LimitedStep, ModelRetry } from './model-retry.ts'
 import { CacheBreak } from './cache-break.ts'
+import type { CacheWarmer } from './cache-warm.ts'
 import { Conversation, partKinds, type StepMeta, type StepPrefix } from './history.ts'
 import { memoryForPrompt } from './memory.ts'
 import type { FrozenPrefixes } from './prompt-prefix.ts'
@@ -172,6 +173,8 @@ export interface TurnDeps {
   readonly markEnded: (runId: string) => Effect.Effect<void>
   /** "Allow for this thread": who approved a tool for a thread's turns started by one person, in this process. */
   readonly remembered: RememberedApprovals
+  /** Keep-warm pings for idle threads (`promptCache.warm`); undefined while warming is off. */
+  readonly warmer: CacheWarmer | undefined
 }
 
 /**
@@ -415,6 +418,7 @@ export const turnBody = (deps: TurnDeps) => (input: TurnInput) =>
     const modelStep = (step: number, key: string) =>
       Effect.gen(function* () {
         yield* deps.publish({ _tag: 'StepStarted', ...base, step })
+        if (deps.warmer !== undefined) yield* deps.warmer.disarm(input.threadId)
         const readMemory = yield* Effect.cached(
           memoryForPrompt({ threadId: input.threadId, project, role: memoryRole, maxBytes: deps.settings.memory.maxBytes }),
         )
@@ -519,6 +523,16 @@ export const turnBody = (deps: TurnDeps) => (input: TurnInput) =>
           Effect.ensuring(deps.steering.disarm({ threadId: input.threadId, cut })),
         )
         if (!answer.interrupted && !answer.steered) yield* deps.steering.applied({ ...base, step })
+        const warmLifetime = cache.warmLifetime(input.model)
+        if (
+          deps.warmer !== undefined &&
+          warmLifetime !== undefined &&
+          !replaying &&
+          !answer.interrupted &&
+          prompt.ancestors === 0 &&
+          (answer.finish?.usage.inputTokens ?? 0) >= cache.warmMinTokens
+        )
+          yield* deps.warmer.arm({ threadId: input.threadId, request: call.request, as, lifetime: warmLifetime, duration: cache.warmDuration })
         // A cut step keeps its partial text; its tool calls were never complete, so none of them runs.
         const toolCalls: Array<ToolCallRecord> =
           answer.interrupted || answer.steered

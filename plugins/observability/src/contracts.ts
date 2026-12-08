@@ -149,7 +149,7 @@ export const UsageRequestsQuery = Schema.Struct({
   /** Exclusive upper bound, epoch milliseconds. */
   to: Schema.optionalKey(Count),
   outcome: Schema.optionalKey(UsageOutcome.annotate({ description: 'Only calls that ended this way: succeeded, failed or aborted.' })),
-  purpose: Schema.optionalKey(UsagePurpose.annotate({ description: 'Only calls made for this: agent, compaction, summary or other.' })),
+  purpose: Schema.optionalKey(UsagePurpose.annotate({ description: 'Only calls made for this: agent, compaction, summary, cache-warm or other.' })),
   thread: Schema.optionalKey(Schema.String.annotate({ description: 'Only calls made in this thread (`mao threads list`).' })),
   search: Schema.optionalKey(
     Schema.String.check(Schema.isMaxLength(200)).annotate({ description: 'Only calls whose model, provider, account or project contains this text.' }),
@@ -193,7 +193,7 @@ export const UsageDashboardQuery = Schema.Struct({
   group: Schema.optionalKey(
     UsageDimension.annotate({ description: 'What the series and table split by: model (the default), provider, account, project or purpose.' }),
   ),
-  purpose: Schema.optionalKey(UsagePurpose.annotate({ description: 'Only calls made for this: agent, compaction, summary or other.' })),
+  purpose: Schema.optionalKey(UsagePurpose.annotate({ description: 'Only calls made for this: agent, compaction, summary, cache-warm or other.' })),
   utcOffsetMinutes: Schema.optionalKey(
     Schema.Int.check(Schema.isBetween({ minimum: -840, maximum: 840 })).annotate({
       description: 'Minutes the reader’s clock is ahead of UTC, so a day bar starts at their midnight. Default 0 (UTC).',

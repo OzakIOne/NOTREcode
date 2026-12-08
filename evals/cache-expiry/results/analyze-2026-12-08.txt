@@ -1,0 +1,83 @@
+requests 279381 sessions 2224
+by provider family/model (requests):
+   ('claude', 'claude-opus-5-5') 137360
+   ('opencode', 'deepseek-v4.1-flash') 90455
+   ('mistral', 'deepseek-v4-1-flash-1017') 22726
+   ('vibe', 'deepseek-v4-1-flash-1017') 11417
+   ('codex', 'gpt-6.2-sol') 9419
+   ('codex', 'gpt-6.1-terra') 6240
+   ('github', 'gpt-6.1-terra') 1285
+   ('codex', 'gpt-6-luna') 357
+   ('claude', 'claude-fable-5-2') 122
+
+retention: median cache-hit share of the previous prompt, prev_prompt>=20k, by family x gap bucket (n)
+bucket     claude           opencode         mistral          codex            vibe             github          
+0-1m       1.00 (129014)    1.00 (87019)     1.00 (21772)     1.00 (15228)     0.50 (8823)      1.00 (1140)     
+1-4m       1.00 (5840)      1.00 (2546)      1.00 (794)       1.00 (326)       0.50 (111)       1.00 (66)       
+4-5m       1.00 (665)       1.00 (201)       1.00 (70)        1.00 (14)        0.47 (10)        1.00 (3)        
+5-10m      1.00 (740)       1.00 (139)       1.00 (15)        1.00 (9)         0.39 (4)         -               
+10-30m     1.00 (1054)      1.00 (136)       0.00 (18)        1.00 (21)        0.78 (4)         -               
+30-60m     0.06 (117)       0.01 (15)        0.00 (2)         0.06 (1)         1.00 (1)         -               
+60-120m    0.05 (28)        0.00 (8)         0.00 (1)         1.00 (1)         -                0.00 (1)        
+120-360m   0.03 (9)         0.00 (1)         0.00 (3)         0.00 (2)         -                -               
+360-1440m  0.04 (9)         0.00 (2)         -                0.00 (2)         -                -               
+1440-infm  0.01 (2)         -                -                -                -                -               
+
+idle gaps (>=60s) by bucket: count, median prompt, p90 prompt, total prompt Mtok
+  1-4m       9714 292894 612502 3120.9
+  4-5m       963 346267 664711 355.7
+  5-10m      907 407506 726107 389.3
+  10-30m     1233 433536 728316 552.7
+  30-60m     136 471201 732110 66.3
+  60-120m    39 400387 715733 16.6
+  120-360m   15 399575 713976 6.2
+  360-1440m  13 374338 707332 5.7
+  1440-infm  2 715673 757504 1.4
+
+idle gaps >=60s with prev_prompt>=300k: 6935
+   1-4m 4720
+   4-5m 542
+   5-10m 638
+   10-30m 877
+   30-60m 110
+   60-120m 26
+   120-360m 10
+   360-1440m 10
+   1440-infm 2
+
+P(return | idle reached t)   [trailing idle counts as not-yet-returned]
+   t=4.0m reached=5523 returned=3308 p=0.60
+   t=4.5m reached=5145 returned=2931 p=0.57
+   t=27.0m reached=2439 returned=231 p=0.09
+   t=30.0m reached=2412 returned=205 p=0.08
+   t=55.0m reached=2274 returned=72 p=0.03
+   t=60.0m reached=2271 returned=69 p=0.03
+   t=120.0m reached=2223 returned=30 p=0.01
+   t=360.0m reached=2184 returned=15 p=0.01
+sessions root/sub: 284 1940
+
+retention fine: median hit share (n), prev>=20k
+10-20m    1.00/643of760    1.00/124of127    1.00/14of15      0.00/6of17      
+20-25m    1.00/66of96      1.00/4of4        1.00/5of5        -               
+25-30m    1.00/177of198    1.00/5of5        1.00/1of1        0.00/0of1       
+30-35m    1.00/26of44      0.10/1of3        0.06/0of1        0.00/0of1       
+35-40m    0.04/6of28       0.00/1of5        -                -               
+40-50m    0.06/12of36      0.01/1of5        -                0.00/0of1       
+50-60m    0.05/0of9        0.56/1of2        -                -               
+60-120m   0.05/7of28       0.00/0of8        1.00/1of1        0.00/0of1       
+
+root: requests 51211, idle>=60s gaps 4956, trailing 284
+   P(return|idle>=4.5m)=1947/2229=0.87
+   P(return|idle>=27.0m)=201/483=0.42
+   P(return|idle>=55.0m)=69/351=0.20
+   prompt at gaps>=30m: median 492258 p90 731022
+   final prompt of sessions: median 171768 p90 430345 share>=300k 0.19
+   idle>=60s gaps preceded by a user message: 0.68
+
+sub: requests 228170, idle>=60s gaps 8066, trailing 1940
+   P(return|idle>=4.5m)=984/2916=0.34
+   P(return|idle>=27.0m)=30/1956=0.02
+   P(return|idle>=55.0m)=3/1923=0.00
+   prompt at gaps>=30m: median 366846 p90 555318
+   final prompt of sessions: median 184151 p90 421082 share>=300k 0.24
+   idle>=60s gaps preceded by a user message: 0.28

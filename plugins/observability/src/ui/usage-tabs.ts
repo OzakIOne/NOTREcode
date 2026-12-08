@@ -153,6 +153,7 @@ const purposeOptions = [
   { value: 'agent', label: 'Agent' },
   { value: 'compaction', label: 'Compaction' },
   { value: 'summary', label: 'Turn summary' },
+  { value: 'cache-warm', label: 'Cache keep-warm' },
   { value: 'other', label: 'Other side calls' },
 ] as const
 

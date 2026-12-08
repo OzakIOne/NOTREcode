@@ -6,8 +6,9 @@ import { Schema } from 'effect'
  */
 
 /**
- * Why a model call was made: an agent's own step, a compaction summary, a one-line turn summary, or another side call
- * (a judge, a handoff, an advisor). Usage groups by it, so a person sees where tokens went beyond the agent's turns.
+ * Why a model call was made: an agent's own step, a compaction summary, a one-line turn summary, a keep-warm ping that
+ * refreshes an idle thread's prompt cache, or another side call (a judge, a handoff, an advisor). Usage groups by it, so
+ * a person sees where tokens went beyond the agent's turns.
  */
-export const UsagePurpose = Schema.Literals(['agent', 'compaction', 'summary', 'other'])
+export const UsagePurpose = Schema.Literals(['agent', 'compaction', 'summary', 'cache-warm', 'other'])
 export type UsagePurpose = typeof UsagePurpose.Type

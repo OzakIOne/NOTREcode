@@ -40,7 +40,7 @@ export const UsageFilters = Schema.Struct({
   /** `''` picks the grain the range draws best: hours for today, days otherwise. */
   grain: Schema.Literals(['', 'hour', 'day', 'week', 'month']),
   group: UsageDimension,
-  purpose: Schema.Literals(['', 'agent', 'compaction', 'summary', 'other']),
+  purpose: Schema.Literals(['', 'agent', 'compaction', 'summary', 'cache-warm', 'other']),
 })
 export type UsageFilters = typeof UsageFilters.Type
 
