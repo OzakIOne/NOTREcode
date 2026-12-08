@@ -11,13 +11,13 @@ before the design so a later critique cannot rewrite them.
 
 ## 1. What exists today, by inspection of the code
 
-| Record                                   | Direction      | Stored as                                                                                                                                                                                                      | States                                                                          | Links it carries                                       | Where a person sees it                                                                                                                                   |
-| ---------------------------------------- | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Ask (WH30, `workstream.asks.*`)          | person → agent | a typed line in `plans/work/asks.md` or any work file: `^id state: seen: answer: rev: owner: dupe: reason:`                                                                                                    | `open`, `answered`, `decided`, `built`, `landed`, `closed-by-owner`, `declined` | source message, answer message, commit (trunk-proofed) | the thread's **Work** context card; the Work panel's Asks section is deferred to [31](../31-deferred.md)                                                 |
-| Question (`agent-loop` `questions.*`)    | agent → person | `inbox_questions` in SQLite (whole record as JSON): id, `askedBy`, `recipient`, `threadId`, `relayThreadId`, question, options, preview, status, answer `{selected, custom, by, at}`, `createdAt`, `expiresAt` | `pending`, `answered`, `skipped`, `expired`                                     | none                                                   | a timeline card under the `questions.ask` tool row (`plugins/agent-loop/src/web-views.ts:89`), one inbox row while pending, `mao questions …`, MCP tools |
-| Run approval (`run.pendingApproval`)     | agent → person | the run's state                                                                                                                                                                                                | waiting, approved, rejected                                                     | the run                                                | the timeline's approval card and an inbox row                                                                                                            |
-| Prose questions (`FEEDBACK NEEDED` list) | agent → person | free text in the agent's final message                                                                                                                                                                         | none                                                                            | none                                                   | the message body                                                                                                                                         |
-| Annotation (`annotations` plugin)        | person → agent | draft quotes in SQLite, sent as quote parts with the next message                                                                                                                                              | draft, sent                                                                     | the quoted message and range                           | the composer chip, the quoted part in the timeline                                                                                                       |
+| Record                                   | Direction      | Stored as                                                                                                                                                                                                                                                                                      | States                                                                          | Links it carries                                                       | Where a person sees it                                                                                                                                |
+| ---------------------------------------- | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ask (WH30, `workstream.asks.*`)          | person → agent | a typed line in `plans/work/asks.md` or any work file: `^id state: seen: answer: rev: owner: dupe: reason:`                                                                                                                                                                                    | `open`, `answered`, `decided`, `built`, `landed`, `closed-by-owner`, `declined` | source message, answer message, commit (trunk-proofed), later `links:` | the thread's **Work** context card; the Work panel's asks, projected by `workstream.board` (`board.ts:42-46,99-103`), not deferred                    |
+| Question (`agent-loop` `questions.*`)    | agent → person | `inbox_questions` in SQLite (whole record as JSON): id, `askedBy`, `recipient`, `threadId`, `relayThreadId`, question, options, preview, status, answer `{selected, custom, by, at, fromMessageId?}`, `proposal`, `createdAt`, `expiresAt`, plus `inbox_question_anchors` (where it was asked) | `open`, `answered`, `skipped`, `withdrawn`, `expired`                           | the anchor message, and `links` once op 5 lands                        | a timeline card under the `questions.ask` tool row (`plugins/agent-loop/src/web-views.ts:89`), one inbox row while open, `mao questions …`, MCP tools |
+| Run approval (`run.pendingApproval`)     | agent → person | the run's state                                                                                                                                                                                                                                                                                | waiting, approved, rejected                                                     | the run                                                                | the timeline's approval card and an inbox row                                                                                                         |
+| Prose questions (`FEEDBACK NEEDED` list) | agent → person | free text in the agent's final message                                                                                                                                                                                                                                                         | none                                                                            | none                                                                   | the message body                                                                                                                                      |
+| Annotation (`annotations` plugin)        | person → agent | draft quotes in SQLite, sent as quote parts with the next message                                                                                                                                                                                                                              | draft, sent                                                                     | the quoted message and range                                           | the composer chip, the quoted part in the timeline                                                                                                    |
 
 The test for step 2 of the ask is: **does anything track what the agent asks the owner, with the answer?** Partly:
 `questions.*` stores the waiting question and the chosen answer, and the waiting run resumes with it. But the record is a
@@ -37,6 +37,9 @@ _wait_, not a _ledger_:
    not say one lifecycle (they do differ), it says one place to read it.
 5. **Three more pending surfaces are outside both records:** run approvals, the agent's prose `FEEDBACK NEEDED` blocks,
    and annotations. Each is a question waiting on the person that the two records never see.
+
+A fourth seat (**Claude Opus 5.5**, added by the lead) reviewed this note after §4 and scored the slice 7/10; its review
+and the lead's decisions are §5 below.
 
 ## 2. Round 1: the need, asked neutrally
 
@@ -368,7 +371,82 @@ OUGABOUGA
 
 6. **First test.** Open two questions for the same person, each blocking a different run. Have the person reply “yes” to the first, then have the agent submit that genuine reply as evidence for the second. The second question must stay open with zero resumptions. When the person confirms the reply on the first question, only the first run advances, once.
 
-## 5. What the three seats agreed on
+## 5. The Opus seat's review (7/10) and the lead's decisions
+
+After §4 the lead added one more seat: Claude Opus 5.5, read-only, on the design as written (option B, two records, one
+read model, the panel shape, the operations table). Its question back to the lead was whether `workstream` should
+contribute its ask rows instead of `questions.board` reading asks itself. Verbatim:
+
+```md
+OUGABOUGA
+
+**SHOWCASE**
+
+**(a) Is option B right?** ✓ Yes, but tighten it. The ask and the question have different write paths. The question
+blocks a run and lives in SQLite (`questions.ts:221-234`, `question-contracts.ts:22`). The ask is a checked line in a
+markdown file (`markdown.ts:44-57`). Rule 15 asks for one place to read, not one state machine, so two records are
+fine. Option A also breaks golden rule 1: `agent-loop` would have to depend on `workstream`, which is off by default
+(WH32, `work-hierarchy.md:86`).
+
+- ⚠ **Gap the note misses:** `workstream.board` already projects asks (`board.ts:42-46, 99-103`). The Work panel
+  `workstream.work` with `multiple: true` already ships (`ui-metadata.ts:4-19, 45`). So the note's "Asks section
+  deferred" (row at doc:16) is stale. A second ask projection inside `questions.board` would be a rule-15 duplicate.
+- **Fix:** `questions.board` (agent-loop) projects questions only. `workstream` contributes its ask rows through
+  `contribute(questions.board).impl/finalize`, built from its own `askStage`. The dependency then runs workstream →
+  agent-loop, and turning either plugin off degrades cleanly.
+
+**(b) What fails first?** ✓ The anchor and the provenance.
+
+1. `byCall` still finds the asking tool call by scanning the last 200 messages (`questions.ts:263`). That is also the
+   "already posted?" check for relayed questions. Store the anchor in slice 1 or old threads stay unlinkable.
+2. `questions.answer` checks only the caller ("Only a person answers", `question-contracts.ts:114`). A `fromMessageId`
+   has no check that the message is the person's own, in the right thread, for this question. Sol's two-question "yes"
+   test (doc:369) is the right first red test.
+3. The `pending` → `open` rename touches the SQL literals at `questions.ts:316, 374, 439`. Pre-release, so do it in
+   place.
+
+**(c) Own panel kind or a lens inside Work?** Own panel kind `questions.questions`. It must work with workstream off.
+A lens inside Work would vanish exactly when the questions still matter. The Work card (rank 350) and Work rows link
+into it. Do not copy the Questions list into Work.
+
+**(d) Reopen WH30?** No. WH30 is PREFERRED and built. The "rebase, amend, revert" objection is mostly answered
+already: `trailers.ts:5-10` handles `Work-Revert` and "This reverts commit", and squash repeats count once. Log the
+Flashes' "intent vs state" point as an OPEN note only. Never mark an ask `landed` from the file line alone; `check.ts`
+already requires proof that the commit is on trunk.
+
+**(e) Ready to build slice 1:** **7/10**. Slice 1 = ops 1–4 and 6 (anchor, provenance, withdraw, list). It is well
+specified with failing-first tests (doc:504-519). It loses points because:
+
+1. the duplicate ask projection above is not resolved;
+2. `about: WorkLink[]` in op 1 pulls in the link schema before op 5 defines it. Drop it from slice 1.
+3. the inbox dedupe key for a question is not given. `publishQuestionAsked` (`questions.ts:278`) passes no dedupe key.
+   Specify `question:<id>:<recipient>`.
+
+**FEEDBACK NEEDED**
+
+1. Should `workstream` contribute its ask rows into `questions.board`, instead of `questions.board` reading asks
+   itself? I recommend yes.
+
+Verified: `jj file show -r main@origin` and grep on the files cited above.
+Unverified: `check.ts` trunk proof (cited from the WH30 row text); inbox per-recipient grouping beyond `plugin.ts:378,
+906`.
+```
+
+**The lead's decisions (2026-12-08), folding this review in:**
+
+1. `questions.board` lives in `agent-loop` and projects **questions only**; `workstream` contributes its ask rows with
+   `contribute(questions.board)` from its own `askStage`. `workstream.board` already projects asks, so there is no
+   second ask projection and the "Asks section deferred" row in §1 is stale (fixed there).
+2. The panel kind is its own, `questions.questions`; the Work card and Work rows **link into it, never copy it**.
+3. WH30 stays exactly as it is. The Flashes' intent-vs-state point is recorded as an OPEN note in §8.6, not folded
+   into this design; no ask is ever marked `landed` from the file line alone.
+4. Slice 1 is ops 1–4 and 6 as §8.5 lists them, and op 1 drops `about: WorkLink[]` (op 5 defines the link schema later).
+5. The inbox dedupe key for a question is `question:<id>:<recipient>` (one row per open question per recipient).
+
+Readiness: 7/10 as reviewed; every point that lost it is now resolved here or deferred to the owner (WH30's state
+source, §8.6 point 1).
+
+## 6. What the seats agreed on
 
 | Point                                                  | Flash mathias                                                                           | Flash alex                                                                                               | Sol                                                                                                      | Folded in as                                                                                                             |
 | ------------------------------------------------------ | --------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
@@ -386,7 +464,7 @@ Dropped from round 1: the universal writable decision record and a separate deci
 request's source of truth" (both Flashes), commit trailers as the source of truth, and the 12 h/48 h clock for
 questions (the ask ledger's clocks are WH30's; questions get counts and a deadline, not nudges).
 
-## 6. The options
+## 7. The options
 
 **A. Extend the ask to both directions (one record, one file).** Add `direction: owner|agent` and a `kind:` to the WH30
 line; `questions.ask` writes an ask line and drops the SQLite record. One list, one lifecycle, one file, one check.
@@ -396,9 +474,12 @@ grammar; and the machine would write a repository file from inside a waiting too
 
 **B. Two records, one read model, two surfaces (picked).** Keep the ask (person → agent, work lifecycle, typed markdown,
 trunk proof) and the question (agent → person, decision with options, SQLite because the run blocks). Extend the
-question with the anchor, work links, `withdrawn`, answer history and a reply-confirmation path; add `links:` to the ask
-line; add one `questions.board` projection over both plus a thread **Questions** context card and one global
-**Questions** panel. Rows dispatch to the owning writer, so there is one write path per lifecycle and one place to read.
+question with the stored anchor, work links, `withdrawn`, answer history and a reply-confirmation path; add `links:` to
+the ask line; add one `questions.board` projection over both plus a thread **Questions** context card and one global
+**Questions** panel. `questions.board` lives in `agent-loop` and projects questions only; `workstream` contributes its
+ask rows with `contribute(questions.board)` from its own `askStage`, so the dependency runs workstream → agent-loop and
+there is no second ask projection. Rows dispatch to the owning writer, so there is one write path per lifecycle and one
+place to read.
 
 **C. A separate questions plugin with its own ledger and no merge.** Simplest build, but it leaves the owner with two
 lists (asks in Work, questions elsewhere) and a second place to come back to: rejected for golden rule 15, because the
@@ -406,29 +487,33 @@ read concern is the same even when the lifecycles are not.
 
 Pick **B**. It is the only option that satisfies both "one place to see everything asked" and "a plugin can be off".
 
-## 7. The design
+## 8. The design
 
-### 7.1 Records and the shared link
+### 8.1 Records and the shared link
 
 A question keeps its own lifecycle in `inbox_questions`; the JSON column already holds the whole record, so the new
-fields are additive (one migration for the new index and the anchor columns, no rewrite of the rows):
+fields are additive (one migration for the new tables and code, no rewrite of the rows):
 
-| Field                                | Shape                                                         | Rule                                                                                                                                                                                                 |
-| ------------------------------------ | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `anchor`                             | `{ messageId, partId, callId }`                               | written at ask time from the tool call; the card still resolves by `threadId + callId` for old rows, but the list and the "jump to it" never scan 200 messages                                       |
-| `scope`                              | `thread` \| `global`                                          | derived from `threadId`; a global question has none and appears only in the panel                                                                                                                    |
-| `status`                             | `open` \| `answered` \| `skipped` \| `withdrawn` \| `expired` | `pending` is renamed `open`; `withdrawn` is new (the agent cancelled the ask, the run no longer waits)                                                                                               |
-| `answer`                             | `{ selected, custom, by, at, fromMessageId? }` or null        | the person's choice; `fromMessageId` is set only when the person confirmed a chat reply                                                                                                              |
-| `answers`                            | the same shape, append-only                                   | a later answer supersedes the earlier one; the list shows the latest and "2 earlier" opens the history; no answer is ever rewritten                                                                  |
-| `proposal`                           | `{ messageId, selected?, custom?, at }` or null               | written by the agent from a reply; never terminal; the card offers "Use this reply" for the person to confirm                                                                                        |
-| `links`                              | `WorkLink[]`, append-only `{ kind, value, label?, at, by }`   | typed: `change`, `commit`, `revset`, `pr`, `plan`, `phase`, `check`, `ask`, `message`, `annotation`; `commit`/`change` are proven on trunk when the workstream ledger is loaded, otherwise shown `?` |
-| `askedAt`, `answeredAt`, `updatedAt` | epoch ms                                                      | the list's order and its "since you last looked" delta                                                                                                                                               |
+| Field                                | Shape                                                                                                                 | Rule                                                                                                                                                                                                                                    |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `anchor`                             | a row in `inbox_question_anchors`: `{ questionId, threadId, callId, messageId }`, one per asking or relayed tool call | written at ask time; `questions.get` by `threadId + callId` reads this indexed row, so neither a card nor a relay retry scans messages. Questions asked before the table fall back to the old lookup once, which then stores the anchor |
+| `scope`                              | `thread` \| `global`                                                                                                  | derived from `threadId`; a global question has none and appears only in the panel                                                                                                                                                       |
+| `status`                             | `open` \| `answered` \| `skipped` \| `withdrawn` \| `expired`                                                         | `pending` is renamed `open` in place (literals, SQL and the card); `withdrawn` is new (the agent cancelled the ask, the run no longer waits)                                                                                            |
+| `answer`                             | `{ selected, custom, by, at, fromMessageId? }` or null                                                                | the person's choice; `fromMessageId` is set only when the person confirmed a chat reply the agent proposed for this question                                                                                                            |
+| `answers`                            | the same shape, append-only                                                                                           | a later answer supersedes the earlier one; the list shows the latest and "2 earlier" opens the history; no answer is ever rewritten                                                                                                     |
+| `proposal`                           | `{ messageId, selected, custom, by, at }` or absent                                                                   | written by `questions.proposeAnswer` from one of the person's messages; never terminal, never wakes a run; the card offers "Use this reply" for the person to confirm                                                                   |
+| `links`                              | `WorkLink[]`, append-only `{ kind, value, label?, at, by }`                                                           | typed: `change`, `commit`, `revset`, `pr`, `plan`, `phase`, `check`, `ask`, `message`, `annotation`; `commit`/`change` are proven on trunk when the workstream ledger is loaded, otherwise shown `?`                                    |
+| `askedAt`, `answeredAt`, `updatedAt` | epoch ms                                                                                                              | the list's order and its "since you last looked" delta                                                                                                                                                                                  |
+
+One reply answers one question: the answer's `fromMessageId` is unique in the table (`inbox_questions_from_message`),
+so the same "yes" cannot settle two questions. Op 1 stores the anchor and nothing else: `about: WorkLink[]` waits for
+op 5, which defines the link schema (the lead's call on the Opus review).
 
 An ask line gains one field beside WH30's grammar: `links:` (space-separated `plan:<file>[/<row>]`,
 `phase:<id>`, `check:<^id>`, `pr:<number>`; a commit stays `rev:` because the check already proves that one).
 `workstream.check` validates the shape and, when the file is readable, that the plan row or checklist id exists.
 
-### 7.2 The projection
+### 8.2 The projection
 
 ```ts
 QuestionRow = {
@@ -436,7 +521,7 @@ QuestionRow = {
   source: 'question' | 'ask'
   direction: 'asked-me' | 'me-asked'   // rendered "Asked you" / "You asked"
   threadId: string | null
-  anchor: { messageId: string; partId?: string } | null
+  anchor: { messageId: string; callId: string } | null   // from inbox_question_anchors, never a message scan
   text: string
   options: Option[]          // questions only
   status: 'open'|'answered'|'skipped'|'withdrawn'|'expired'|'built'|'landed'|'closed'|'declined'
@@ -453,7 +538,7 @@ badge), and an ask never becomes `skipped`. The projection normalizes only for g
 lets one list answer "what is open" without pretending the two lifecycles are one. This is the seats' correction: one
 read model, not one state machine.
 
-### 7.3 Where it shows
+### 8.3 Where it shows
 
 1. **Thread context column: a `Questions` card** (`ContextCard`, rank 340, before Work at 350; `needs` = "N questions
    wait for your answer"). Open questions first, newest answer next, then older answers collapsed behind a count.
@@ -463,7 +548,8 @@ read model, not one state machine.
    This is the owner's "right-side floating cards": the context column, not floating overlays, because it is already
    the thread's at-a-glance column and it folds on narrow panes instead of covering the timeline.
 2. **The `Questions` panel** (`questions.questions`, `multiple: true`, params `thread`, `item`, `status`, `direction`;
-   filters and selection in the URL through the typed URL state). Groups: Open, Answered, History (skipped/withdrawn/
+   filters and selection in the URL through the typed URL state). It is its own panel kind because the record must work
+   with `workstream` off; the Work card and Work rows link into it and never copy the list. Groups: Open, Answered, History (skipped/withdrawn/
    expired/declined); rows expand to the full question, answer, history, links, "Open in thread" and "Jump to the
    reply". One panel can be pinned to a thread (`thread:` filter) and another global; two instances keep their own
    filters (rule 7). Opened from the palette ("Questions"), the context card, a rail entry, and any linked row.
@@ -481,7 +567,7 @@ read model, not one state machine.
 6. **Phone (390 px)**: the context column becomes the strip; pressing the Questions line opens a full-width sheet
    listing the same rows; the answer widget takes the full width, 44 px targets, the sheet keeps the filter in the URL.
 
-### 7.4 How an answer is captured
+### 8.4 How an answer is captured
 
 1. **Structured**: the person presses an option and Submit in the timeline card, the thread card, the panel row or the
    inbox row — one command, `questions.answer`, one validation path. Selected + optional typed text, `by` = the person,
@@ -490,39 +576,47 @@ read model, not one state machine.
    terminal, never wakes a run). The card and the panel show "Use your reply as the answer: B" — the person's click
    calls `questions.answer` with `fromMessageId` and records the reply as evidence. Without that click the question
    stays `open` and the list says "a reply is waiting to be confirmed". This is the seats' fix: an agent's claim over a
-   message is not a person's answer, and a "yes" cannot be borrowed for another question.
+   message is not a person's answer, and a "yes" cannot be borrowed for another question. Slice 1 enforces exactly
+   that: the message must be the person's own (`author.kind === 'human'`, the recipient, no `onBehalfOf`), in the
+   question's thread, posted after the question was asked, equal to the proposal stored on this question, and not
+   already the answer of another question.
 3. **Skip**: "Continue without" → `skipped`, a decision with no answer text, still a person's.
-4. **Withdraw**: the agent cancels its own unanswered question (cancelled turn, found the answer elsewhere) →
-   `withdrawn`; it never resumes a run. The person may undo a withdraw while editing (the state reopens only if the
-   asking run can still wait; otherwise the card says the run is gone).
+4. **Withdraw**: the agent cancels its own open question (cancelled turn, found the answer elsewhere) →
+   `withdrawn`; the waiting call returns at once with a note and nothing resumes. Only the agent that asked it, or the
+   person it waits on, withdraws; an answered, skipped or expired question refuses. The person may undo a withdraw while
+   editing (the state reopens only if the asking run can still wait; otherwise the card says the run is gone).
 5. **Expiry**: the TTL is a visible deadline on the card and in the list (`expiresAt`), not a reminder; `expired` is a
    terminal state with a reason and a late answer still wakes the thread as a message (today's `late` path).
 6. **Never**: no agent-written terminal state, no auto-close, no parse of arbitrary replies, no reminder.
 
-### 7.5 Operations and slices
+### 8.5 Operations and slices
 
-| #   | Operation                                                         | Kind                       | What                                                                                     | Failing-first test                                                                                                                                                 |
-| --- | ----------------------------------------------------------------- | -------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 1   | `questions.ask` (extend)                                          | mutation                   | stores the anchor and optional `about: WorkLink[]`                                       | the anchor survives 500 later messages; an ask with a plan link round-trips                                                                                        |
-| 2   | `questions.answer` (extend)                                       | mutation                   | `fromMessageId` only from a person, only the addressed message of this question          | an agent caller is refused; a message from another thread is refused; duplicate confirm is idempotent and resumes once                                             |
-| 3   | `questions.proposeAnswer`                                         | mutation                   | the agent's non-terminal proposal                                                        | the proposal never changes status, never wakes a run; a proposal on a question another run waits on leaves that run blocked                                        |
-| 4   | `questions.withdraw`                                              | mutation                   | the agent's own open question                                                            | withdrawing after the answer is refused; withdrawing leaves no waiter and no resume                                                                                |
-| 5   | `questions.link`                                                  | mutation                   | append a typed link, remove one's own                                                    | kinds validate; a plan/check id that does not exist is refused when readable; link does not claim trunk proof                                                      |
-| 6   | `questions.list` / `.get` (extend)                                | query                      | filters (status, thread, scope, direction, link, since), links and history in the answer | an old question resolves by id without scanning messages; `--status all` returns answered ones                                                                     |
-| 7   | `questions.board`                                                 | query                      | the projection over questions and asks                                                   | asks appear only when the workstream ledger is loaded; no id collides; filters partition by direction/state                                                        |
-| 8   | `workstream.asks.*` + `links:`                                    | mutation/check             | plan, phase, check and PR links on an ask line                                           | a malformed `links:` fails the check; a landed ask with a `plan:` row that does not exist fails                                                                    |
-| 9   | `questions.thread` card + `questions.questions` panel + inbox row | UI (islands, one composer) | card, panel, URL state, in-place answer, phone sheet                                     | two panels keep their own filters; keyboard-only walk; a question answered meanwhile is not a dead click; visual council (lead's Opus + Flash ×2 + Sol) median ≥ 8 |
+| #   | Operation                                                         | Kind                       | What                                                                                                                | Failing-first test                                                                                                                                                 |
+| --- | ----------------------------------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1   | `questions.ask` (extend)                                          | mutation                   | stores the anchor in `inbox_question_anchors` (no `about`, which waits for op 5)                                    | a card still finds the question after 500 later messages, so the 200-message scan is gone; a question whose call page rolled over falls back once                  |
+| 2   | `questions.answer` (extend)                                       | mutation                   | `fromMessageId` only from the person, in this thread, after the question, for this proposal, one question per reply | an agent caller is refused; another thread's message is refused; a reply from before the question is refused; duplicate confirm is idempotent and resumes once     |
+| 3   | `questions.proposeAnswer`                                         | mutation                   | the agent's non-terminal proposal                                                                                   | the proposal never changes status, never wakes a run; a genuine "yes" proposed for the wrong question leaves that run blocked                                      |
+| 4   | `questions.withdraw`                                              | mutation                   | the agent's own open question                                                                                       | withdrawing after the answer is refused; another agent is refused; the waiting call returns `withdrawn` with a note and nothing resumes                            |
+| 5   | `questions.link`                                                  | mutation                   | append a typed link, remove one's own                                                                               | kinds validate; a plan/check id that does not exist is refused when readable; link does not claim trunk proof                                                      |
+| 6   | `questions.list` / `.get` (extend)                                | query                      | status filters (default `open`, `all`, or one status), thread; the anchor resolves a call                           | an old question resolves by id without scanning messages; `--status all` returns answered ones                                                                     |
+| 7   | `questions.board`                                                 | query                      | the projection over questions and asks                                                                              | `agent-loop` projects questions only; the workstream contributes its ask rows; asks appear only when the workstream ledger is loaded; no id collides               |
+| 8   | `workstream.asks.*` + `links:`                                    | mutation/check             | plan, phase, check and PR links on an ask line                                                                      | a malformed `links:` fails the check; a landed ask with a `plan:` row that does not exist fails                                                                    |
+| 9   | `questions.thread` card + `questions.questions` panel + inbox row | UI (islands, one composer) | card, panel, URL state, in-place answer, phone sheet                                                                | two panels keep their own filters; keyboard-only walk; a question answered meanwhile is not a dead click; visual council (lead's Opus + Flash ×2 + Sol) median ≥ 8 |
 
 Order: 1, 2, 3, 4, 6 first (the record and its provenance), then 7 and 5 (the projection and the links), then 8 (the
 ask's links), then 9 (the surfaces, after the visual council). The first test to run is Sol's: two open questions on
 two runs, the person's "yes" to the first proposed for the second — the second stays open, zero resumptions — then the
-person's confirmation advances only the first run, once.
+person's confirmation advances only the first run, once. Slice 1 is ops 1, 2, 3, 4 and 6, and it is built
+(`plugins/agent-loop/test/questions-provenance.test.ts`). The inbox row's dedupe key is `question:<id>:<recipient>`.
 
-### 7.6 What this design does not solve, and the open questions
+### 8.6 What this design does not solve, and the open questions
 
 1. **WH30's state source.** Both Flashes argued a checked-in plan line cannot be the request's state source (rebase,
-   amend, revert). WH30 is already `PREFERRED` and built; this note does not reopen it. The seats' advice is recorded
-   here and in the plans row for a later decision, not silently folded into a question design.
+   amend, revert). WH30 is already `PREFERRED` and built and the lead keeps it as is: this note does not reopen it.
+   Opus's answer stands as the recorded evidence (`trailers.ts:5-10` already handles `Work-Revert` and "This reverts
+   commit", squash repeats count once, and `check.ts` proves the commit on trunk). **OPEN**: never mark an ask `landed`
+   from the file line alone — the trunk proof stays the only source of `landed`, and the Flashes' intent-vs-state point
+   waits for a later decision on the plans row, not silently folded into a question design.
 2. **Approvals and prose questions stay out** of the projection for now: an approval is a run's gate, and a
    `FEEDBACK NEEDED` block has no record. A later slice can project approvals (they already have a run, a card and an
    inbox row) and teach `workstream.asks.capture` to propose asks from the agent's prose; neither is needed for the
@@ -533,9 +627,10 @@ person's confirmation advances only the first run, once.
    unless the commit is proven on trunk; the list marks the difference (`?` vs a commit).
 5. **Questions do not get nudges.** The count on the card and the deadline are the reminder. If the owner wants one,
    it is the inbox's routing, not a second notifier.
-6. **Open for the owner/lead**: whether the Questions panel should be a lens inside the Work panel instead of its own
-   panel kind (this note picks its own kind because the record must work with `workstream` off), and whether
-   `direction` should read "You asked / Asked you" or name the participant.
+6. **Settled by the lead**: the panel is its own kind `questions.questions` (it must work with `workstream` off); the
+   Work card and Work rows link into it and never copy the list; `workstream` contributes its ask rows into
+   `questions.board`; `direction` reads "You asked / Asked you" and names the other participant on rows they did not
+   write.
 
 ## Sources
 
@@ -544,7 +639,8 @@ Round 1 and round 2 answers were produced 2026-12-08 through `lead-tools/briefs/
 prompt above; the answer files are kept under `.tmp/r108/` in this workspace until the note is committed, and the text
 above is copied verbatim. Sol's answers open with `OUGABOUGA` because it inherits the global caveman instruction; left
 as delivered. Sol's round-1 answer sits in a fenced block only because its own `##` headings would otherwise break this
-note's outline; the text inside is unchanged. The lead adds the Opus seat.
+note's outline; the text inside is unchanged. The lead added the Opus seat (§5), read-only as a DSH subagent on the
+Claude R route, and its answer is quoted verbatim there too.
 
 Reference pages fetched 2026-12-08: Linear's comment docs and 2023-11-08 changelog; GitHub's "Resolving reviews" and
 "Commenting on a pull request"; Notion's comments help; Figma's "View and manage comments"; Slack's "Save messages and
@@ -558,7 +654,10 @@ Code read for §1: `plugins/agent-loop/src/questions.ts`, `question-contracts.ts
 
 ## Decision row
 
-Recorded as an `OPEN` row in [plans/31-deferred.md](../../plans/31-deferred.md) (Web UI) until the lead's Opus seat and
-the owner's word; the `WH33` row in `plans/work/work-hierarchy.md` is the lead's to add once the owner picks the panel
-shape. Adopt / adapt / reject verdicts for the references above belong in [plans/15-inspiration.md](../../plans/15-inspiration.md)
-with this note as the source.
+Recorded as an `OPEN` row in [plans/31-deferred.md](../../plans/31-deferred.md) (Web UI) until the owner's word. The
+lead folded the Opus review (§5) and fixed the five decisions above; **slice 1 is built** — the anchor, the answer
+provenance, the proposal, the withdraw and the list filters — in
+`plugins/agent-loop/test/questions-provenance.test.ts`, with the `pending` → `open` rename and the
+`question:<id>:<recipient>` inbox key in the same change. The `WH33` row in `plans/work/work-hierarchy.md` is the lead's
+to add once the owner picks the panel shape. Adopt / adapt / reject verdicts for the references above belong in
+[plans/15-inspiration.md](../../plans/15-inspiration.md) with this note as the source.
