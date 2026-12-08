@@ -1,6 +1,6 @@
 import { CurrentInvocation, invoke, type Invocation } from '@maocode/kernel'
 import { modelsLimits } from '@maocode/models'
-import type { ModelMessage } from '@maocode/models/contracts'
+import type { ModelMessage, ModelRequest, PromptCache, ToolSpec } from '@maocode/models/contracts'
 import { Effect } from 'effect'
 import { assemblePrompt, threadMessages } from './context.ts'
 import type { AgentMode, CompactResult } from './contracts.ts'
@@ -9,11 +9,34 @@ import { type CompactionMarker, Conversation, partKinds, type PruneKeep, type Th
 import type { FrozenPrefixes } from './prompt-prefix.ts'
 import type { ResolvedAgent, ResolvedCompaction, ResolvedMemory } from './settings.ts'
 
-const summarizerSystem = [
+const summarizerBrief = [
   'You summarize the earlier part of a conversation between a user and a coding agent so the agent can continue without it.',
   'Keep: the goal and constraints the user stated, decisions made, files and commands involved, what was done and verified, and open problems.',
   'Drop: chit-chat, repeated tool output, and anything already superseded. Write plain prose and short lists, no preamble.',
 ].join(' ')
+
+const instructionHead = 'Summarize this conversation:'
+
+/**
+ * The summary request: the thread's prefix and cache key first, then the instruction as its last user turn. The cache
+ * field is left off entirely when caching is off: an absent breakpoint is not an `undefined` one.
+ */
+const compactionRequest = (input: {
+  readonly model: string
+  readonly system: string
+  readonly tools: ReadonlyArray<ToolSpec>
+  readonly content: string
+  readonly cache: PromptCache | undefined
+}): ModelRequest => {
+  const request = {
+    model: input.model,
+    system: input.system,
+    tools: input.tools,
+    messages: [{ role: 'user' as const, content: input.content }],
+    purpose: 'compaction' as const,
+  }
+  return input.cache === undefined ? request : { ...request, cache: input.cache }
+}
 
 export interface CompactInput {
   readonly threadId: string
@@ -29,6 +52,8 @@ export interface CompactInput {
   readonly role?: string | undefined
   readonly dropTools: ReadonlyArray<string>
   readonly frozen: FrozenPrefixes | undefined
+  /** The thread's prompt-cache request, so the summary reads the prefix the turn cached; undefined keeps caching off. */
+  readonly cache: PromptCache | undefined
 }
 
 const refusalOf = (input: { readonly keptTokens: number; readonly limit: number; readonly model: string }) =>
@@ -36,8 +61,8 @@ const refusalOf = (input: { readonly keptTokens: number; readonly limit: number;
 
 type HistoryEntry = ThreadHistory['entries'][number]
 
-/** What one summarizer request may carry, in characters: 4 per token, less the system prompt and a little headroom. */
-const charsFor = (tokens: number) => Math.max(2_000, tokens * 4 - summarizerSystem.length - 200)
+/** What one summarizer request may carry, in characters: 4 per token, less the instruction it appends and a little headroom. */
+const charsFor = (tokens: number) => Math.max(2_000, tokens * 4 - summarizerBrief.length - instructionHead.length - 64 - 200)
 
 /**
  * A piece of transcript that has to fit `budget` characters: text that does not fit keeps its start and its end around a
@@ -84,23 +109,33 @@ const continuation = (previous: string, transcript: string) =>
 
 /**
  * Answers the summary of a head that may be larger than the summarizer's window: one model call per chunk, each request
- * bounded, the later ones carrying the answer so far. The last answer is the summary the marker keeps.
+ * bounded, the later ones carrying the answer so far. The last answer is the summary the marker keeps. Every request
+ * sends the thread's own system prompt and tools first, then the instruction as its last user turn, so a provider serves
+ * that prefix from the cache the thread's last step wrote instead of billing the summarizer for it again.
  */
 const summarize = Effect.fn('context compact summarize')(function* (input: {
   readonly chunks: ReadonlyArray<string>
   readonly budgetChars: number
   readonly model: string
   readonly as: Invocation
+  readonly prefix: { readonly system: string; readonly tools: ReadonlyArray<ToolSpec> }
+  readonly cache: PromptCache | undefined
 }) {
   yield* Effect.annotateCurrentSpan({ chunks: input.chunks.length })
   let previous: string | undefined
   for (const chunk of input.chunks) {
     const content =
       previous === undefined
-        ? `Summarize this conversation:\n\n${chunk}`
-        : continuation(previous, clipped(chunk, Math.max(1_000, input.budgetChars - previous.length)))
+        ? `${summarizerBrief}\n\n${instructionHead}\n\n${chunk}`
+        : `${summarizerBrief}\n\n${continuation(previous, clipped(chunk, Math.max(1_000, input.budgetChars - previous.length)))}`
     const answer = yield* callModel({
-      request: { model: input.model, system: summarizerSystem, messages: [{ role: 'user', content }], purpose: 'compaction' },
+      request: compactionRequest({
+        model: input.model,
+        system: input.prefix.system,
+        tools: input.prefix.tools,
+        content,
+        cache: input.cache,
+      }),
       as: input.as,
     })
     previous = answer.text
@@ -208,7 +243,14 @@ export const compactThread = (input: CompactInput) =>
     )
     const budgetChars = charsFor(budgetTokens)
     const chunks = summaryChunks({ entries: head, first: { summary: history.summary }, pruned, budgetChars })
-    const answer = yield* summarize({ chunks, budgetChars, model: summaryModel, as })
+    const answer = yield* summarize({
+      chunks,
+      budgetChars,
+      model: summaryModel,
+      as,
+      prefix: { system: prompt.system, tools: prompt.tools },
+      cache: input.cache,
+    })
     const throughSeq = head.reduce((max, entry) => Math.max(max, entry.seq), 0)
     const summarized = {
       ...history,

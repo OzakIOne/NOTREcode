@@ -679,6 +679,7 @@ export const agentLoopPlugin = (options: AgentLoopSettings = {}) =>
               const preset = yield* AgentPresets.presetFor(input.threadId, named.presetId)
               const agent = AgentPresets.withPreset(named, preset)
               const model = yield* modelFor(agent, input.model ?? Option.getOrUndefined(overrides.model) ?? preset?.model ?? undefined)
+              const cache = settings.promptCache.ttl === undefined ? { key: input.threadId } : { key: input.threadId, ttl: settings.promptCache.ttl }
               return yield* compactThread({
                 threadId: input.threadId,
                 agent,
@@ -691,6 +692,8 @@ export const agentLoopPlugin = (options: AgentLoopSettings = {}) =>
                 mode: ThreadSettings.modeFor(settings, overrides),
                 dropTools: settings.droppedTools(agent, model),
                 frozen: settings.promptCache.enabled ? prefixes : undefined,
+                // The summary sends the thread's prefix, so it reads the cache the thread's last step wrote.
+                cache: settings.promptCache.enabled ? cache : undefined,
               })
             }).pipe(Effect.catchTag(['InstructionsError', 'ModelError'], dependencyFailure('the compaction model call'))),
         }),

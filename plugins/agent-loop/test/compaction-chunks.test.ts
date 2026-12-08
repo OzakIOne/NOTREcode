@@ -78,7 +78,8 @@ describe('summary chunks', () => {
       const dirs = yield* scratch
       const summarizerRequests: Array<ModelRequest> = []
       const answer = (request: ModelRequest) => {
-        if (request.system?.startsWith('You summarize') !== true) return { text: ['answer'] }
+        // The summary now carries the thread's own system prompt, so the purpose names it instead.
+        if (request.purpose !== 'compaction') return { text: ['answer'] }
         summarizerRequests.push(request)
         return { text: [`SUMMARY-${summarizerRequests.length}`] }
       }
