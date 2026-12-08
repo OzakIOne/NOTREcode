@@ -47,10 +47,9 @@ const harnessTail: ReadonlyArray<OnboardingStep> = [
   {
     id: 'user-instructions',
     title: 'Read your own global instructions',
-    hint: 'maocode reads AGENTS.md under its own config directory. A contract kept for another harness (~/.agents/AGENTS.md, or $CODEX_HOME/AGENTS.md) is read only once you name it, in order, here.',
+    hint: 'maocode reads AGENTS.md under its own config directory. A contract kept for another harness (~/.agents/AGENTS.md, or $CODEX_HOME/AGENTS.md) is read only once you name it in instructions.userFiles; the step adds it there, in order, and no value is copied.',
     check: chosen('instructions.userFiles'),
     action: { operation: 'config.set', input: { key: 'instructions.userFiles', value: ['~/.agents/AGENTS.md'] }, label: 'Read ~/.agents/AGENTS.md' },
-    command: 'mao config set instructions.userFiles \'["~/.agents/AGENTS.md"]\'',
     optional: true,
   },
   {

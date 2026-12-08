@@ -4,6 +4,7 @@ import { Effect, Queue, Stream } from 'effect'
 // oxlint-disable-next-line no-restricted-imports -- listNetworkAddresses, totalMemory and hostname have no Effect equivalent; Bun and Node both expose node:os
 import { hostname, networkInterfaces, totalmem } from 'node:os'
 import { type HostAddress, type HostShape, type HostSignal, HostSignalFailed } from './contracts.ts'
+import { runtimePlatform } from './platform.ts'
 
 /**
  * The Node adapter, and the single place in maocode source that touches `globalThis.process`: Effect has no service
@@ -50,7 +51,7 @@ export const nodeHost: HostShape = {
     return current()?.argv[1]
   },
   get platform() {
-    return current()?.platform ?? 'unknown'
+    return runtimePlatform()
   },
   get arch() {
     return current()?.arch ?? 'unknown'

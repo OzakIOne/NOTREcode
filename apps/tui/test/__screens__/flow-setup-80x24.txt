@@ -1,19 +1,19 @@
 ┌─ threads 0 ──────────┐┌─ new thread ─────────────────────────────────────────┐
 │/ search              ││                                                      │
 │ no threads yet       ││                                                      │
-│ ┌─ Setup · installation · 8 ───────────────────────────────────────────────┐ │
+│ ┌─ Setup · installation · 9 ───────────────────────────────────────────────┐ │
 │ │ › ! needs setup Trust this project      harness · mao trust              │ │
 │ │   ! needs setup Connect a model         harness · mao accounts adopt     │ │
 │ │   · unavailable Choose what agents may… harness · mao config set approv… │ │
 │ │   ! needs setup Recommended plugins     harness · optional · Enable wit… │ │
 │ │   ! needs setup Explain this repo       harness · optional · mao onboar… │ │
+│ │   · unavailable Read your own global i… harness · optional · follow the… │ │
 │ │   ✓ done Network for isolated plugins   harness · mao plugins enable <i… │ │
 │ │   ! needs setup Add an API-key model a… harness · optional · mao accoun… │ │
 │ │   · unavailable Serve this installatio… harness · optional · mao serve   │ │
 │ │                                                                          │ │
 │ │ [⏎] Run the step twice  [s] Skip  [o] Offer again  [esc] close           │ │
 │ └──────────────────────────────────────────────────────────────────────────┘ │
-│                      ││                                                      │
 │                      ││                                                      │
 │                      ││                                                      │
 │                      ││                                                      │

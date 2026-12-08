@@ -139,10 +139,26 @@ describe('the setup screen', () => {
         yield* term.press('return', 'return')
         const left = yield* frameMatching(frames, seen => shows(seen, 'tools.call') && seen.text.includes('steps left'), 'what is left')
         yield* snapshot(dirs.root, 'setup-left', left)
-        // The picked step's own command is in that list: `first-thread` is the sixth of eight, so read to the end.
+        // The picked step's own command is in that list: from the tail, walk up until its row is on screen. The
+        // checklist gained a step since the row was last but one, so the offset is read from the frame, never guessed.
         yield* term.press('end')
+        const scrolled = yield* frameMatching(frames, seen => seen.model.overlay._tag === 'OpResult', 'the step list')
+        const scrollOf = (seen: Seen) => (seen.model.overlay._tag === 'OpResult' ? seen.model.overlay.scroll : 0)
+        const end = yield* Effect.gen(function* () {
+          let shown = scrolled
+          for (let step = 0; step < 12 && !shown.text.includes('next: mao onboarding explain-repo'); step += 1) {
+            const before = scrollOf(shown)
+            yield* term.press('up')
+            shown = yield* frameMatching(
+              frames,
+              seen => scrollOf(seen) !== before || seen.text.includes('next: mao onboarding explain-repo'),
+              'the list scrolled up',
+            )
+          }
+          return shown
+        })
         // The first task's command runs it from a terminal: Explain this repo (owner round 37).
-        const end = yield* frameMatching(frames, seen => seen.text.includes('next: mao onboarding explain-repo'), "the picked step's command")
+        assert.include(end.text, 'next: mao onboarding explain-repo', "the picked step's own command is in the list")
         assert.include(end.text, 'changes nothing', 'the hint says the first task is read-only')
 
         // The same checklist at a wider terminal: both sizes are the recorded evidence.

@@ -1,6 +1,6 @@
 /* oxlint-disable antislop/no-export-bag -- the one home rule: pre-boot surfaces (the CLI before its runtime, tooling) call resolveHome, userHomeOf and platformDirectory as plain functions, and Home is the Reference over the same rule; a class to nest through would hide that none of them reads more than its arguments. */
 import { Config, Context, Effect, Option, Path, Schema } from 'effect'
-import { Host } from './host.ts'
+import { runtimePlatform } from './platform.ts'
 
 /**
  * Where maocode keeps its data, and the per-user directories a machine already defines. One rule for the whole
@@ -14,8 +14,9 @@ import { Host } from './host.ts'
  * macOS `~/Library/Application Support` (and `~/Library/Caches`) instead of the XDG defaults. They name the base a
  * person's session already knows; a program's own subdirectory (`maocode`) is the caller's to add.
  *
- * The default reference reads `MAOCODE_HOME`, `HOME` and the `XDG_*` directories through `Config` and the platform
- * through `Host`, so a plugin setup needs no new layer and this module never touches the process; a test provides
+ * The default reference reads `MAOCODE_HOME`, `HOME` and the `XDG_*` directories through `Config`, and the platform
+ * from the runtime itself (`runtimePlatform`), so a plugin setup needs no new layer and this module imports no `node:*`:
+ * a worker or browser bundle that reads only the home rule keeps the Node adapter out of its graph. A test provides
  * `makeHome({ env, platform, directory })` instead of the real one.
  */
 
@@ -155,10 +156,9 @@ const variable = (name: string) =>
 
 /**
  * The process's home: `MAOCODE_HOME`, `HOME` (`USERPROFILE` on Windows) and the `XDG_*` directories from `Config`, the
- * platform from `Host`.
+ * platform from the runtime the module runs in.
  */
 const current = Effect.gen(function* () {
-  const host = yield* Host
   return makeHome({
     env: {
       MAOCODE_HOME: yield* variable('MAOCODE_HOME'),
@@ -168,7 +168,7 @@ const current = Effect.gen(function* () {
       XDG_DATA_HOME: yield* variable('XDG_DATA_HOME'),
       XDG_CACHE_HOME: yield* variable('XDG_CACHE_HOME'),
     },
-    platform: host.platform,
+    platform: runtimePlatform(),
   })
 })
 

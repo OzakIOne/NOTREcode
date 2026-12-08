@@ -1,6 +1,6 @@
 ┌─ threads 0 ──────────┐┌─ new thread ─────────────────────────────────────────┐
 │/┌─ tools.call ─────────────────────────────────────────────────────────────┐ │
-│ │ 6 steps left                                                             │ │
+│ │ 7 steps left                                                             │ │
 │ │                                                                          │ │
 │ │ ! needs setup Connect a model                                            │ │
 │ │   Adopt a Claude Code or Codex login (mao accounts adopt) or add an API  │ │
