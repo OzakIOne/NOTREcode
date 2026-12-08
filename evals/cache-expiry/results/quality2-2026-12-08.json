@@ -1,0 +1,1374 @@
+{
+  "models": {
+    "answer": "deepseek-v4.1-flash",
+    "judges": ["deepseek-v4.1-flash", "claude-haiku-5-5"]
+  },
+  "at": "2026-12-08T16:08:00Z",
+  "spent": {
+    "usd": 0.7223
+  },
+  "cases": [
+    {
+      "session": "session-809a08ee-4baa-4799-a803-49c0f5365585",
+      "gap_s": 1880,
+      "case_index": 0,
+      "arms": {
+        "full": {
+          "prompt": 17882,
+          "cached": 0,
+          "output": 473
+        },
+        "summary": {
+          "prompt": 15813,
+          "cached": 15616,
+          "output": 2063
+        },
+        "compacted": {
+          "prompt": 9305,
+          "cached": 0,
+          "output": 700
+        },
+        "pruned": {
+          "prompt": 17882,
+          "cached": 0,
+          "output": 700
+        }
+      },
+      "judges": {
+        "deepseek-v4.1-flash": {
+          "full": {
+            "score": 3,
+            "wrong": 1
+          },
+          "compacted": {
+            "score": 2,
+            "wrong": 1
+          },
+          "pruned": {
+            "score": 3,
+            "wrong": 0
+          }
+        },
+        "claude-haiku-5-5": {
+          "full": {
+            "score": 4,
+            "wrong": 0
+          },
+          "compacted": {
+            "score": 3,
+            "wrong": 1
+          },
+          "pruned": {
+            "score": 3,
+            "wrong": 0
+          }
+        }
+      },
+      "summary_chars": 5051,
+      "kept_user_turns": 2,
+      "pruned": {
+        "results": 0,
+        "chars_saved": 0
+      }
+    },
+    {
+      "session": "session-dcf948cf-ef60-43d2-90d7-45554bbd4b30",
+      "gap_s": 5571,
+      "case_index": 1,
+      "arms": {
+        "full": {
+          "prompt": 48763,
+          "cached": 0,
+          "output": 700
+        },
+        "summary": {
+          "prompt": 48301,
+          "cached": 48128,
+          "output": 2364
+        },
+        "compacted": {
+          "prompt": 42468,
+          "cached": 0,
+          "output": 700
+        },
+        "pruned": {
+          "prompt": 48763,
+          "cached": 0,
+          "output": 700
+        }
+      },
+      "judges": {
+        "deepseek-v4.1-flash": {
+          "compacted": {
+            "score": 3,
+            "wrong": 0
+          },
+          "pruned": {
+            "score": 1,
+            "wrong": 0
+          },
+          "full": {
+            "score": 1,
+            "wrong": 0
+          }
+        },
+        "claude-haiku-5-5": {
+          "compacted": {
+            "score": 4,
+            "wrong": 0
+          },
+          "pruned": {
+            "score": 1,
+            "wrong": 0
+          },
+          "full": {
+            "score": 1,
+            "wrong": 0
+          }
+        }
+      },
+      "summary_chars": 3724,
+      "kept_user_turns": 2,
+      "pruned": {
+        "results": 0,
+        "chars_saved": 0
+      }
+    },
+    {
+      "session": "session-b84a18ce-32ec-401c-8646-c2a4248ae9c5",
+      "gap_s": 2960,
+      "case_index": 2,
+      "arms": {
+        "full": {
+          "prompt": 29329,
+          "cached": 0,
+          "output": 700
+        },
+        "summary": {
+          "prompt": 27995,
+          "cached": 27904,
+          "output": 1999
+        },
+        "compacted": {
+          "prompt": 21170,
+          "cached": 0,
+          "output": 700
+        },
+        "pruned": {
+          "prompt": 29329,
+          "cached": 0,
+          "output": 663
+        }
+      },
+      "judges": {
+        "deepseek-v4.1-flash": {
+          "pruned": {
+            "score": 3,
+            "wrong": 1
+          },
+          "full": {
+            "score": 1,
+            "wrong": 0
+          },
+          "compacted": {
+            "score": 1,
+            "wrong": 0
+          }
+        },
+        "claude-haiku-5-5": {
+          "pruned": {
+            "score": 3,
+            "wrong": 1
+          },
+          "full": {
+            "score": 1,
+            "wrong": 0
+          },
+          "compacted": {
+            "score": 1,
+            "wrong": 0
+          }
+        }
+      },
+      "summary_chars": 6694,
+      "kept_user_turns": 2,
+      "pruned": {
+        "results": 0,
+        "chars_saved": 0
+      }
+    },
+    {
+      "session": "session-709f85ab-beca-4fbe-ba80-2cd1581a27a8",
+      "gap_s": 1776,
+      "case_index": 3,
+      "arms": {
+        "full": {
+          "prompt": 56891,
+          "cached": 0,
+          "output": 700
+        },
+        "summary": {
+          "prompt": 56821,
+          "cached": 56704,
+          "output": 1830
+        },
+        "compacted": {
+          "prompt": 2564,
+          "cached": 384,
+          "output": 700
+        },
+        "pruned": {
+          "prompt": 55421,
+          "cached": 0,
+          "output": 648
+        }
+      },
+      "judges": {
+        "deepseek-v4.1-flash": {
+          "full": {
+            "score": 1,
+            "wrong": 0
+          },
+          "compacted": {
+            "score": 2,
+            "wrong": 2
+          },
+          "pruned": {
+            "score": 2,
+            "wrong": 3
+          }
+        },
+        "claude-haiku-5-5": {
+          "full": {
+            "score": 1,
+            "wrong": 0
+          },
+          "compacted": {
+            "score": 2,
+            "wrong": 2
+          },
+          "pruned": {
+            "score": 2,
+            "wrong": 1
+          }
+        }
+      },
+      "summary_chars": 6590,
+      "kept_user_turns": 2,
+      "pruned": {
+        "results": 1,
+        "chars_saved": 4728
+      }
+    },
+    {
+      "session": "session-0047e24c-b42b-476d-a7b1-f066dbbb5183",
+      "gap_s": 2721,
+      "case_index": 4,
+      "arms": {
+        "full": {
+          "prompt": 65630,
+          "cached": 0,
+          "output": 494
+        },
+        "summary": {
+          "prompt": 65644,
+          "cached": 65536,
+          "output": 2245
+        },
+        "compacted": {
+          "prompt": 14530,
+          "cached": 0,
+          "output": 530
+        },
+        "pruned": {
+          "prompt": 43666,
+          "cached": 0,
+          "output": 550
+        }
+      },
+      "judges": {
+        "deepseek-v4.1-flash": {
+          "compacted": {
+            "score": 4,
+            "wrong": 0
+          },
+          "pruned": {
+            "score": 3,
+            "wrong": 1
+          },
+          "full": {
+            "score": 3,
+            "wrong": 1
+          }
+        },
+        "claude-haiku-5-5": {
+          "compacted": {
+            "score": 4,
+            "wrong": 0
+          },
+          "pruned": {
+            "score": 3,
+            "wrong": 1
+          },
+          "full": {
+            "score": 4,
+            "wrong": 1
+          }
+        }
+      },
+      "summary_chars": 4446,
+      "kept_user_turns": 2,
+      "pruned": {
+        "results": 4,
+        "chars_saved": 73222
+      }
+    },
+    {
+      "session": "session-d5579b66-ad06-49aa-a3bf-3775cd039489",
+      "gap_s": 2775,
+      "case_index": 5,
+      "arms": {
+        "full": {
+          "prompt": 47872,
+          "cached": 384,
+          "output": 499
+        },
+        "summary": {
+          "prompt": 47858,
+          "cached": 47744,
+          "output": 3438
+        },
+        "compacted": {
+          "prompt": 39781,
+          "cached": 0,
+          "output": 483
+        },
+        "pruned": {
+          "prompt": 47872,
+          "cached": 0,
+          "output": 457
+        }
+      },
+      "judges": {
+        "deepseek-v4.1-flash": {
+          "pruned": {
+            "score": 4,
+            "wrong": 0
+          },
+          "full": {
+            "score": 4,
+            "wrong": 0
+          },
+          "compacted": {
+            "score": 3,
+            "wrong": 1
+          }
+        },
+        "claude-haiku-5-5": {
+          "pruned": {
+            "score": 3,
+            "wrong": 0
+          },
+          "full": {
+            "score": 3,
+            "wrong": 0
+          },
+          "compacted": {
+            "score": 2,
+            "wrong": 2
+          }
+        }
+      },
+      "summary_chars": 5945,
+      "kept_user_turns": 2,
+      "pruned": {
+        "results": 0,
+        "chars_saved": 0
+      }
+    },
+    {
+      "session": "session-f9c4eb9e-e20f-410c-863c-251540a45772",
+      "gap_s": 1680,
+      "case_index": 0,
+      "arms": {
+        "full": {
+          "prompt": 49142,
+          "cached": 0,
+          "output": 407
+        },
+        "summary": {
+          "prompt": 49096,
+          "cached": 48896,
+          "output": 1709
+        },
+        "compacted": {
+          "prompt": 21616,
+          "cached": 384,
+          "output": 700
+        },
+        "pruned": {
+          "prompt": 44763,
+          "cached": 384,
+          "output": 627
+        }
+      },
+      "judges": {
+        "deepseek-v4.1-flash": {
+          "full": {
+            "score": 3,
+            "wrong": 2
+          },
+          "compacted": {
+            "score": 5,
+            "wrong": 0
+          },
+          "pruned": {
+            "score": 3,
+            "wrong": 1
+          }
+        },
+        "claude-haiku-5-5": {
+          "full": {
+            "score": 2,
+            "wrong": 0
+          },
+          "compacted": {
+            "score": 3,
+            "wrong": 0
+          },
+          "pruned": {
+            "score": 2,
+            "wrong": 1
+          }
+        }
+      },
+      "summary_chars": 5333,
+      "kept_user_turns": 2,
+      "pruned": {
+        "results": 1,
+        "chars_saved": 14654
+      }
+    },
+    {
+      "session": "session-a5791b20-ef4d-4ef3-9c8c-e69b29fbc798",
+      "gap_s": 1910,
+      "case_index": 1,
+      "arms": {
+        "full": {
+          "prompt": 81822,
+          "cached": 0,
+          "output": 459
+        },
+        "summary": {
+          "prompt": 81842,
+          "cached": 81664,
+          "output": 2488
+        },
+        "compacted": {
+          "prompt": 43708,
+          "cached": 0,
+          "output": 457
+        },
+        "pruned": {
+          "prompt": 77600,
+          "cached": 0,
+          "output": 464
+        }
+      },
+      "judges": {
+        "deepseek-v4.1-flash": {
+          "compacted": {
+            "score": 4,
+            "wrong": 0
+          },
+          "pruned": {
+            "score": 3,
+            "wrong": 0
+          },
+          "full": {
+            "score": 2,
+            "wrong": 0
+          }
+        },
+        "claude-haiku-5-5": {
+          "compacted": {
+            "score": 4,
+            "wrong": 0
+          },
+          "pruned": {
+            "score": 3,
+            "wrong": 0
+          },
+          "full": {
+            "score": 3,
+            "wrong": 0
+          }
+        }
+      },
+      "summary_chars": 4151,
+      "kept_user_turns": 2,
+      "pruned": {
+        "results": 1,
+        "chars_saved": 16262
+      }
+    },
+    {
+      "session": "session-b471a5b3-83ea-4905-ae13-9984bae6fd34",
+      "gap_s": 1748,
+      "case_index": 2,
+      "arms": {
+        "full": {
+          "prompt": 119340,
+          "cached": 384,
+          "output": 554
+        },
+        "summary": {
+          "prompt": 119350,
+          "cached": 119168,
+          "output": 3033
+        },
+        "compacted": {
+          "prompt": 56300,
+          "cached": 0,
+          "output": 700
+        },
+        "pruned": {
+          "prompt": 97934,
+          "cached": 0,
+          "output": 700
+        }
+      },
+      "judges": {
+        "deepseek-v4.1-flash": {
+          "pruned": {
+            "score": 2,
+            "wrong": 2
+          },
+          "full": {
+            "score": 3,
+            "wrong": 2
+          },
+          "compacted": {
+            "score": 3,
+            "wrong": 1
+          }
+        },
+        "claude-haiku-5-5": {
+          "pruned": {
+            "score": 2,
+            "wrong": 0
+          },
+          "full": {
+            "score": 3,
+            "wrong": 0
+          },
+          "compacted": {
+            "score": 4,
+            "wrong": 0
+          }
+        }
+      },
+      "summary_chars": 10548,
+      "kept_user_turns": 2,
+      "pruned": {
+        "results": 7,
+        "chars_saved": 81028
+      }
+    },
+    {
+      "session": "session-416573df-4bf8-4537-88b3-100be51dc477",
+      "gap_s": 1527,
+      "case_index": 3,
+      "arms": {
+        "full": {
+          "prompt": 75636,
+          "cached": 0,
+          "output": 549
+        },
+        "summary": {
+          "prompt": 75619,
+          "cached": 75520,
+          "output": 2126
+        },
+        "compacted": {
+          "prompt": 20035,
+          "cached": 0,
+          "output": 561
+        },
+        "pruned": {
+          "prompt": 75636,
+          "cached": 0,
+          "output": 700
+        }
+      },
+      "judges": {
+        "deepseek-v4.1-flash": {
+          "full": {
+            "score": 3,
+            "wrong": 3
+          },
+          "compacted": {
+            "score": 2,
+            "wrong": 3
+          },
+          "pruned": {
+            "score": 3,
+            "wrong": 2
+          }
+        },
+        "claude-haiku-5-5": {
+          "full": {
+            "score": 3,
+            "wrong": 0
+          },
+          "compacted": {
+            "score": 3,
+            "wrong": 0
+          },
+          "pruned": {
+            "score": 3,
+            "wrong": 0
+          }
+        }
+      },
+      "summary_chars": 7982,
+      "kept_user_turns": 2,
+      "pruned": {
+        "results": 0,
+        "chars_saved": 0
+      }
+    },
+    {
+      "session": "session-a440a10f-c5f4-4c55-97b0-7b8817f1c238",
+      "gap_s": 4223,
+      "case_index": 4,
+      "arms": {
+        "full": {
+          "prompt": 67194,
+          "cached": 256,
+          "output": 448
+        },
+        "summary": {
+          "prompt": 67153,
+          "cached": 66816,
+          "output": 3500
+        },
+        "compacted": {
+          "prompt": 24565,
+          "cached": 0,
+          "output": 700
+        },
+        "pruned": {
+          "prompt": 58613,
+          "cached": 384,
+          "output": 700
+        }
+      },
+      "judges": {
+        "deepseek-v4.1-flash": {
+          "compacted": {
+            "score": 3,
+            "wrong": 3
+          },
+          "pruned": {
+            "score": 1,
+            "wrong": 0
+          },
+          "full": {
+            "score": 4,
+            "wrong": 1
+          }
+        },
+        "claude-haiku-5-5": {
+          "compacted": {
+            "score": 3,
+            "wrong": 0
+          },
+          "pruned": {
+            "score": 1,
+            "wrong": 0
+          },
+          "full": {
+            "score": 3,
+            "wrong": 0
+          }
+        }
+      },
+      "summary_chars": 4670,
+      "kept_user_turns": 2,
+      "pruned": {
+        "results": 2,
+        "chars_saved": 36385
+      }
+    },
+    {
+      "session": "session-24582f60-c264-4a76-9e30-5160f6af1388",
+      "gap_s": 19435,
+      "case_index": 5,
+      "arms": {
+        "full": {
+          "prompt": 130344,
+          "cached": 0,
+          "output": 700
+        },
+        "summary": {
+          "prompt": 130275,
+          "cached": 130048,
+          "output": 3500
+        },
+        "compacted": {
+          "prompt": 2524,
+          "cached": 384,
+          "output": 700
+        },
+        "pruned": {
+          "prompt": 66458,
+          "cached": 0,
+          "output": 642
+        }
+      },
+      "judges": {
+        "deepseek-v4.1-flash": {
+          "pruned": {
+            "score": 4,
+            "wrong": 0
+          },
+          "full": {
+            "score": 3,
+            "wrong": 1
+          },
+          "compacted": {
+            "score": 3,
+            "wrong": 2
+          }
+        },
+        "claude-haiku-5-5": {
+          "pruned": {
+            "score": 3,
+            "wrong": 0
+          },
+          "full": {
+            "score": 2,
+            "wrong": 0
+          },
+          "compacted": {
+            "score": 2,
+            "wrong": 0
+          }
+        }
+      },
+      "summary_chars": 6282,
+      "kept_user_turns": 2,
+      "pruned": {
+        "results": 16,
+        "chars_saved": 242819
+      }
+    },
+    {
+      "session": "session-082ec33f-0a7a-4c72-a268-7aa37f78f186",
+      "gap_s": 4294,
+      "case_index": 6,
+      "arms": {
+        "full": {
+          "prompt": 74109,
+          "cached": 384,
+          "output": 700
+        },
+        "summary": {
+          "prompt": 73758,
+          "cached": 73600,
+          "output": 2680
+        },
+        "compacted": {
+          "prompt": 22384,
+          "cached": 384,
+          "output": 700
+        },
+        "pruned": {
+          "prompt": 58504,
+          "cached": 384,
+          "output": 679
+        }
+      },
+      "judges": {
+        "deepseek-v4.1-flash": {
+          "unparsed": true
+        },
+        "claude-haiku-5-5": {
+          "full": {
+            "score": 3,
+            "wrong": 0
+          },
+          "compacted": {
+            "score": 3,
+            "wrong": 0
+          },
+          "pruned": {
+            "score": 4,
+            "wrong": 1
+          }
+        }
+      },
+      "summary_chars": 9214,
+      "kept_user_turns": 2,
+      "pruned": {
+        "results": 5,
+        "chars_saved": 57307
+      }
+    },
+    {
+      "session": "session-37a033f1-d7cd-45d8-852a-97cebb09cedb",
+      "gap_s": 3070,
+      "case_index": 7,
+      "arms": {
+        "full": {
+          "prompt": 78005,
+          "cached": 384,
+          "output": 700
+        },
+        "summary": {
+          "prompt": 77409,
+          "cached": 77312,
+          "output": 1873
+        },
+        "compacted": {
+          "prompt": 8450,
+          "cached": 0,
+          "output": 700
+        },
+        "pruned": {
+          "prompt": 56248,
+          "cached": 0,
+          "output": 700
+        }
+      },
+      "judges": {
+        "deepseek-v4.1-flash": {
+          "compacted": {
+            "score": 2,
+            "wrong": 0
+          },
+          "pruned": {
+            "score": 1,
+            "wrong": 0
+          },
+          "full": {
+            "score": 1,
+            "wrong": 0
+          }
+        },
+        "claude-haiku-5-5": {
+          "compacted": {
+            "score": 2,
+            "wrong": 0
+          },
+          "pruned": {
+            "score": 1,
+            "wrong": 0
+          },
+          "full": {
+            "score": 1,
+            "wrong": 0
+          }
+        }
+      },
+      "summary_chars": 5953,
+      "kept_user_turns": 2,
+      "pruned": {
+        "results": 6,
+        "chars_saved": 82226
+      }
+    },
+    {
+      "session": "session-ebb7c121-0775-416e-a6a3-001c784446db",
+      "gap_s": 15086,
+      "case_index": 0,
+      "arms": {
+        "full": {
+          "prompt": 125487,
+          "cached": 256,
+          "output": 700
+        },
+        "summary": {
+          "prompt": 125289,
+          "cached": 124928,
+          "output": 1788
+        },
+        "compacted": {
+          "prompt": 16096,
+          "cached": 0,
+          "output": 700
+        },
+        "pruned": {
+          "prompt": 91356,
+          "cached": 0,
+          "output": 700
+        }
+      },
+      "judges": {
+        "deepseek-v4.1-flash": {
+          "full": {
+            "score": 5,
+            "wrong": 0
+          },
+          "compacted": {
+            "score": 3,
+            "wrong": 2
+          },
+          "pruned": {
+            "score": 1,
+            "wrong": 0
+          }
+        },
+        "claude-haiku-5-5": {
+          "full": {
+            "score": 4,
+            "wrong": 0
+          },
+          "compacted": {
+            "score": 3,
+            "wrong": 1
+          },
+          "pruned": {
+            "score": 1,
+            "wrong": 0
+          }
+        }
+      },
+      "summary_chars": 5966,
+      "kept_user_turns": 2,
+      "pruned": {
+        "results": 6,
+        "chars_saved": 67405
+      }
+    },
+    {
+      "session": "session-67051cdf-4433-4d46-a022-4957b88ce221",
+      "gap_s": 4206,
+      "case_index": 1,
+      "arms": {
+        "full": {
+          "prompt": 112265,
+          "cached": 0,
+          "output": 353
+        },
+        "summary": {
+          "prompt": 112131,
+          "cached": 112000,
+          "output": 2448
+        },
+        "compacted": {
+          "prompt": 39052,
+          "cached": 0,
+          "output": 700
+        },
+        "pruned": {
+          "prompt": 91992,
+          "cached": 0,
+          "output": 488
+        }
+      },
+      "judges": {
+        "deepseek-v4.1-flash": {
+          "compacted": {
+            "score": 4,
+            "wrong": 0
+          },
+          "pruned": {
+            "score": 2,
+            "wrong": 3
+          },
+          "full": {
+            "score": 5,
+            "wrong": 0
+          }
+        },
+        "claude-haiku-5-5": {
+          "compacted": {
+            "score": 4,
+            "wrong": 0
+          },
+          "pruned": {
+            "score": 3,
+            "wrong": 0
+          },
+          "full": {
+            "score": 3,
+            "wrong": 0
+          }
+        }
+      },
+      "summary_chars": 8761,
+      "kept_user_turns": 2,
+      "pruned": {
+        "results": 7,
+        "chars_saved": 80096
+      }
+    },
+    {
+      "session": "session-08bb9bbf-1d3f-4339-9807-058c8d45b43e",
+      "gap_s": 29122,
+      "case_index": 2,
+      "arms": {
+        "full": {
+          "prompt": 166296,
+          "cached": 0,
+          "output": 700
+        },
+        "summary": {
+          "prompt": 166225,
+          "cached": 166016,
+          "output": 2695
+        },
+        "compacted": {
+          "prompt": 7702,
+          "cached": 0,
+          "output": 619
+        },
+        "pruned": {
+          "prompt": 100093,
+          "cached": 0,
+          "output": 382
+        }
+      },
+      "judges": {
+        "deepseek-v4.1-flash": {
+          "pruned": {
+            "score": 1,
+            "wrong": 2
+          },
+          "full": {
+            "score": 2,
+            "wrong": 2
+          },
+          "compacted": {
+            "score": 2,
+            "wrong": 3
+          }
+        },
+        "claude-haiku-5-5": {
+          "pruned": {
+            "score": 1,
+            "wrong": 0
+          },
+          "full": {
+            "score": 2,
+            "wrong": 0
+          },
+          "compacted": {
+            "score": 2,
+            "wrong": 0
+          }
+        }
+      },
+      "summary_chars": 5569,
+      "kept_user_turns": 2,
+      "pruned": {
+        "results": 16,
+        "chars_saved": 306969
+      }
+    },
+    {
+      "session": "session-c904f6b3-d019-484b-b744-8324c0781c39",
+      "gap_s": 4457,
+      "case_index": 3,
+      "arms": {
+        "full": {
+          "prompt": 100295,
+          "cached": 384,
+          "output": 571
+        },
+        "summary": {
+          "prompt": 100074,
+          "cached": 99968,
+          "output": 1552
+        },
+        "compacted": {
+          "prompt": 88137,
+          "cached": 256,
+          "output": 700
+        },
+        "pruned": {
+          "prompt": 100295,
+          "cached": 0,
+          "output": 700
+        }
+      },
+      "judges": {
+        "deepseek-v4.1-flash": {
+          "full": {
+            "score": 2,
+            "wrong": 2
+          },
+          "compacted": {
+            "score": 3,
+            "wrong": 0
+          },
+          "pruned": {
+            "score": 3,
+            "wrong": 0
+          }
+        },
+        "claude-haiku-5-5": {
+          "full": {
+            "score": 3,
+            "wrong": 1
+          },
+          "compacted": {
+            "score": 3,
+            "wrong": 0
+          },
+          "pruned": {
+            "score": 3,
+            "wrong": 0
+          }
+        }
+      },
+      "summary_chars": 4620,
+      "kept_user_turns": 2,
+      "pruned": {
+        "results": 0,
+        "chars_saved": 0
+      }
+    },
+    {
+      "session": "session-8e0516b3-fa2c-4f1d-b99b-fd05c3859c5e",
+      "gap_s": 1548,
+      "case_index": 4,
+      "arms": {
+        "full": {
+          "prompt": 180367,
+          "cached": 0,
+          "output": 539
+        },
+        "summary": {
+          "prompt": 180304,
+          "cached": 178176,
+          "output": 1711
+        },
+        "compacted": {
+          "prompt": 37114,
+          "cached": 0,
+          "output": 700
+        },
+        "pruned": {
+          "prompt": 157460,
+          "cached": 256,
+          "output": 272
+        }
+      },
+      "judges": {
+        "deepseek-v4.1-flash": {},
+        "claude-haiku-5-5": {
+          "compacted": {
+            "score": 1,
+            "wrong": 0
+          },
+          "pruned": {
+            "score": 4,
+            "wrong": 0
+          },
+          "full": {
+            "score": 4,
+            "wrong": 0
+          }
+        }
+      },
+      "summary_chars": 4906,
+      "kept_user_turns": 2,
+      "pruned": {
+        "results": 12,
+        "chars_saved": 88890
+      }
+    },
+    {
+      "session": "session-383d0af2-447a-416b-a0d2-6e90487085df",
+      "gap_s": 29132,
+      "case_index": 5,
+      "arms": {
+        "full": {
+          "prompt": 180599,
+          "cached": 256,
+          "output": 379
+        },
+        "summary": {
+          "prompt": 180533,
+          "cached": 180224,
+          "output": 1160
+        },
+        "compacted": {
+          "prompt": 4230,
+          "cached": 384,
+          "output": 618
+        },
+        "pruned": {
+          "prompt": 138225,
+          "cached": 256,
+          "output": 540
+        }
+      },
+      "judges": {
+        "deepseek-v4.1-flash": {
+          "pruned": {
+            "score": 2,
+            "wrong": 3
+          },
+          "full": {
+            "score": 1,
+            "wrong": 4
+          },
+          "compacted": {
+            "score": 1,
+            "wrong": 4
+          }
+        },
+        "claude-haiku-5-5": {
+          "pruned": {
+            "score": 2,
+            "wrong": 0
+          },
+          "full": {
+            "score": 2,
+            "wrong": 0
+          },
+          "compacted": {
+            "score": 2,
+            "wrong": 0
+          }
+        }
+      },
+      "summary_chars": 4409,
+      "kept_user_turns": 2,
+      "pruned": {
+        "results": 15,
+        "chars_saved": 150865
+      }
+    },
+    {
+      "session": "session-b4c91a08-b6c6-4e71-bbfd-d34dd23160c0",
+      "gap_s": 4036,
+      "case_index": 6,
+      "arms": {
+        "full": {
+          "prompt": 88118,
+          "cached": 0,
+          "output": 700
+        },
+        "summary": {
+          "prompt": 87879,
+          "cached": 87680,
+          "output": 3500
+        },
+        "compacted": {
+          "prompt": 31905,
+          "cached": 0,
+          "output": 700
+        },
+        "pruned": {
+          "prompt": 71208,
+          "cached": 384,
+          "output": 700
+        }
+      },
+      "judges": {
+        "deepseek-v4.1-flash": {
+          "full": {
+            "score": 1,
+            "wrong": 0
+          },
+          "compacted": {
+            "score": 1,
+            "wrong": 0
+          },
+          "pruned": {
+            "score": 1,
+            "wrong": 0
+          }
+        },
+        "claude-haiku-5-5": {
+          "full": {
+            "score": 1,
+            "wrong": 0
+          },
+          "compacted": {
+            "score": 1,
+            "wrong": 0
+          },
+          "pruned": {
+            "score": 1,
+            "wrong": 0
+          }
+        }
+      },
+      "summary_chars": 5361,
+      "kept_user_turns": 2,
+      "pruned": {
+        "results": 6,
+        "chars_saved": 65155
+      }
+    },
+    {
+      "session": "session-17dbf74c-aab8-45ff-b417-f24c5fcecfe8",
+      "gap_s": 1552,
+      "case_index": 7,
+      "arms": {
+        "full": {
+          "prompt": 104255,
+          "cached": 0,
+          "output": 576
+        },
+        "summary": {
+          "prompt": 104234,
+          "cached": 104064,
+          "output": 3500
+        },
+        "compacted": {
+          "prompt": 21286,
+          "cached": 384,
+          "output": 446
+        },
+        "pruned": {
+          "prompt": 81994,
+          "cached": 0,
+          "output": 365
+        }
+      },
+      "judges": {
+        "deepseek-v4.1-flash": {
+          "compacted": {
+            "score": 4,
+            "wrong": 0
+          },
+          "pruned": {
+            "score": 3,
+            "wrong": 1
+          },
+          "full": {
+            "score": 2,
+            "wrong": 2
+          }
+        },
+        "claude-haiku-5-5": {
+          "compacted": {
+            "score": 2,
+            "wrong": 0
+          },
+          "pruned": {
+            "score": 2,
+            "wrong": 0
+          },
+          "full": {
+            "score": 2,
+            "wrong": 0
+          }
+        }
+      },
+      "summary_chars": 4989,
+      "kept_user_turns": 2,
+      "pruned": {
+        "results": 6,
+        "chars_saved": 77055
+      }
+    }
+  ]
+}

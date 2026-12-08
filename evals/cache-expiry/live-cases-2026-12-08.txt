@@ -1,0 +1,7 @@
+# Owner root threads (OpenCode Go, deepseek-v4.1-flash) with real transcripts, for live-cache.py: prefix-reusing
+# summary, keep-warm ping and the two falsifying controls. Smallest four, so the first calls stay cheap; the last two
+# also give the summary hit at 114k-128k prompts. The 25-minute ping uses session-ebb7c121 alone (live-late.txt).
+session-0047e24c-b42b-476d-a7b1-f066dbbb5183
+session-a5791b20-ef4d-4ef3-9c8c-e69b29fbc798
+session-ebb7c121-0775-416e-a6a3-001c784446db
+session-67051cdf-4433-4d46-a022-4957b88ce221

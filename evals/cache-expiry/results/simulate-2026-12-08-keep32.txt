@@ -1,0 +1,76 @@
+
+=== root threads: 5271 idle events (>=60s), 4987 returned
+  anthropic-api-5m: window spend 2,684M eq; policy extra cost vs perfect cache (M eq, % of spend):
+     e warm≤30m then compact          328.9M   12.3%   -26.6% vs nothing  compactions=368
+     e warm≤20m then compact          354.5M   13.2%   -25.6% vs nothing  compactions=660
+     b warm ≤30m                      362.5M   13.5%   -25.3% vs nothing  
+     b warm ≤60m                      386.6M   14.4%   -24.4% vs nothing  
+     c compact@L-0m C≥100k            426.8M   15.9%   -22.9% vs nothing  compactions=2100
+     c compact@L-0m C≥0k              426.9M   15.9%   -22.9% vs nothing  compactions=2247
+     c compact@L-0m C≥300k            454.4M   16.9%   -21.9% vs nothing  compactions=1688
+     d extended TTL                   646.8M   24.1%   -14.7% vs nothing  
+     b warm ≤240m                     651.0M   24.3%   -14.6% vs nothing  
+     a nothing                       1042.5M   38.8%   (baseline)  
+  observed-30m (claude cli / gpt-5.6 30m): window spend 2,684M eq; policy extra cost vs perfect cache (M eq, % of spend):
+     b warm ≤60m                       46.5M    1.7%   -1.9% vs nothing  
+     c compact@L-3m C≥300k             48.3M    1.8%   -1.8% vs nothing  compactions=211
+     c compact@L-3m C≥100k             49.4M    1.8%   -1.8% vs nothing  compactions=389
+     b warm ≤30m                       50.5M    1.9%   -1.7% vs nothing  
+     c compact@L-3m C≥0k               50.8M    1.9%   -1.7% vs nothing  compactions=483
+     b warm ≤240m                      76.1M    2.8%   -0.8% vs nothing  
+     a nothing                         97.3M    3.6%   (baseline)  
+     d extended TTL                   992.0M   37.0%   +33.3% vs nothing  
+  deepseek-flash direct (disk, ~hours): window spend 1,216M eq; policy extra cost vs perfect cache (M eq, % of spend):
+     c compact@L-3m C≥300k              3.8M    0.3%   -0.2% vs nothing  compactions=64
+     c compact@L-3m C≥100k              5.6M    0.5%   -0.1% vs nothing  compactions=213
+     c compact@L-3m C≥0k                6.6M    0.5%   -0.0% vs nothing  compactions=297
+     a nothing                          6.8M    0.6%   (baseline)  
+     b warm ≤30m                        6.8M    0.6%   +0.0% vs nothing  
+     b warm ≤60m                        6.8M    0.6%   +0.0% vs nothing  
+     b warm ≤240m                       6.8M    0.6%   +0.0% vs nothing  
+  deepseek-flash via gateway (observed 30m): window spend 1,216M eq; policy extra cost vs perfect cache (M eq, % of spend):
+     b warm ≤240m                      20.9M    1.7%   -5.1% vs nothing  
+     b warm ≤60m                       23.6M    1.9%   -4.9% vs nothing  
+     b warm ≤30m                       33.0M    2.7%   -4.1% vs nothing  
+     c compact@L-3m C≥100k             36.3M    3.0%   -3.8% vs nothing  compactions=389
+     c compact@L-3m C≥0k               37.1M    3.0%   -3.8% vs nothing  compactions=483
+     c compact@L-3m C≥300k             37.4M    3.1%   -3.7% vs nothing  compactions=211
+     a nothing                         82.9M    6.8%   (baseline)  
+
+=== subagent threads: 10183 idle events (>=60s), 8234 returned
+  anthropic-api-5m: window spend 7,033M eq; policy extra cost vs perfect cache (M eq, % of spend):
+     c compact@L-0m C≥100k            187.8M    2.7%   -1.2% vs nothing  compactions=2371
+     c compact@L-0m C≥0k              192.1M    2.7%   -1.1% vs nothing  compactions=2942
+     c compact@L-0m C≥300k            204.5M    2.9%   -1.0% vs nothing  compactions=842
+     a nothing                        272.6M    3.9%   (baseline)  
+     e warm≤20m then compact          279.3M    4.0%   +0.1% vs nothing  compactions=1541
+     b warm ≤30m                      309.0M    4.4%   +0.5% vs nothing  
+     e warm≤30m then compact          364.9M    5.2%   +1.3% vs nothing  compactions=1526
+     b warm ≤60m                      600.9M    8.5%   +4.7% vs nothing  
+     d extended TTL                   994.9M   14.1%   +10.3% vs nothing  
+     b warm ≤240m                    2284.5M   32.5%   +28.6% vs nothing  
+  observed-30m (claude cli / gpt-5.6 30m): window spend 7,033M eq; policy extra cost vs perfect cache (M eq, % of spend):
+     a nothing                         10.4M    0.1%   (baseline)  
+     c compact@L-3m C≥300k             32.7M    0.5%   +0.3% vs nothing  compactions=488
+     b warm ≤30m                       44.3M    0.6%   +0.5% vs nothing  
+     c compact@L-3m C≥100k             64.8M    0.9%   +0.8% vs nothing  compactions=1530
+     c compact@L-3m C≥0k               73.2M    1.0%   +0.9% vs nothing  compactions=1973
+     b warm ≤60m                       86.2M    1.2%   +1.1% vs nothing  
+     b warm ≤240m                     338.8M    4.8%   +4.7% vs nothing  
+     d extended TTL                  1657.2M   23.6%   +23.4% vs nothing  
+  deepseek-flash direct (disk, ~hours): window spend 2,813M eq; policy extra cost vs perfect cache (M eq, % of spend):
+     a nothing                          0.0M    0.0%   (baseline)  
+     b warm ≤30m                        0.0M    0.0%   +0.0% vs nothing  
+     b warm ≤60m                        0.0M    0.0%   +0.0% vs nothing  
+     b warm ≤240m                       0.0M    0.0%   +0.0% vs nothing  
+     c compact@L-3m C≥300k              8.9M    0.3%   +0.3% vs nothing  compactions=454
+     c compact@L-3m C≥100k             23.5M    0.8%   +0.8% vs nothing  compactions=1451
+     c compact@L-3m C≥0k               28.6M    1.0%   +1.0% vs nothing  compactions=1886
+  deepseek-flash via gateway (observed 30m): window spend 2,813M eq; policy extra cost vs perfect cache (M eq, % of spend):
+     a nothing                          8.9M    0.3%   (baseline)  
+     b warm ≤30m                        9.3M    0.3%   +0.0% vs nothing  
+     c compact@L-3m C≥300k             13.7M    0.5%   +0.2% vs nothing  compactions=488
+     b warm ≤60m                       17.2M    0.6%   +0.3% vs nothing  
+     c compact@L-3m C≥100k             27.8M    1.0%   +0.7% vs nothing  compactions=1530
+     c compact@L-3m C≥0k               33.0M    1.2%   +0.9% vs nothing  compactions=1973
+     b warm ≤240m                      67.8M    2.4%   +2.1% vs nothing  

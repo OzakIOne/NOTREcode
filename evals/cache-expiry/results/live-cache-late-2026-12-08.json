@@ -1,0 +1,37 @@
+{
+  "model": "deepseek-v4.1-flash",
+  "at": "2026-12-08T16:11:09Z",
+  "spent": {
+    "prompt": 255734,
+    "cached": 127488,
+    "output": 201,
+    "usd": 0.019739964
+  },
+  "cases": [
+    {
+      "session": "session-ebb7c121-0775-416e-a6a3-001c784446db",
+      "idle_gap_s": 15086,
+      "prompt_tokens": 127867,
+      "calls": {
+        "full": {
+          "usage": {
+            "prompt": 127867,
+            "cached": 0,
+            "output": 200
+          },
+          "hit": 0.0,
+          "usd": 0.0193
+        },
+        "ping": {
+          "usage": {
+            "prompt": 127867,
+            "cached": 127488,
+            "output": 1
+          },
+          "hit": 0.997,
+          "usd": 0.00044
+        }
+      }
+    }
+  ]
+}

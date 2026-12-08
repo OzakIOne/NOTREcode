@@ -1,0 +1,174 @@
+{
+  "model": "deepseek-v4.1-flash",
+  "at": "2026-12-08T15:54:54Z",
+  "spent": {
+    "prompt": 1317071,
+    "cached": 849920,
+    "output": 6805,
+    "usd": 0.07670540999999999
+  },
+  "cases": [
+    {
+      "session": "session-0047e24c-b42b-476d-a7b1-f066dbbb5183",
+      "idle_gap_s": 2721,
+      "prompt_tokens": 68010,
+      "calls": {
+        "full": {
+          "usage": {
+            "prompt": 68010,
+            "cached": 0,
+            "output": 200
+          },
+          "hit": 0.0,
+          "usd": 0.01032
+        },
+        "summary": {
+          "usage": {
+            "prompt": 68024,
+            "cached": 67840,
+            "output": 1200
+          },
+          "hit": 0.997,
+          "usd": 0.00095
+        },
+        "own_summarizer": {
+          "usage": {
+            "prompt": 65186,
+            "cached": 0,
+            "output": 1200
+          },
+          "hit": 0.0,
+          "usd": 0.0105
+        },
+        "altered_ping": {
+          "usage": {
+            "prompt": 68011,
+            "cached": 0,
+            "output": 1
+          },
+          "hit": 0.0,
+          "usd": 0.0102
+        },
+        "ping": {
+          "usage": {
+            "prompt": 68010,
+            "cached": 0,
+            "output": 1
+          },
+          "hit": 0.0,
+          "usd": 0.0102
+        }
+      },
+      "summary_tokens": 1,
+      "summary_chars": 1453
+    },
+    {
+      "session": "session-a5791b20-ef4d-4ef3-9c8c-e69b29fbc798",
+      "idle_gap_s": 1910,
+      "prompt_tokens": 84202,
+      "calls": {
+        "full": {
+          "usage": {
+            "prompt": 84202,
+            "cached": 2816,
+            "output": 200
+          },
+          "hit": 0.033,
+          "usd": 0.01234
+        },
+        "summary": {
+          "usage": {
+            "prompt": 84222,
+            "cached": 83968,
+            "output": 1200
+          },
+          "hit": 0.997,
+          "usd": 0.00101
+        },
+        "ping": {
+          "usage": {
+            "prompt": 84202,
+            "cached": 83968,
+            "output": 1
+          },
+          "hit": 0.997,
+          "usd": 0.00029
+        }
+      },
+      "summary_tokens": 1,
+      "summary_chars": 80
+    },
+    {
+      "session": "session-ebb7c121-0775-416e-a6a3-001c784446db",
+      "idle_gap_s": 15086,
+      "prompt_tokens": 127867,
+      "calls": {
+        "full": {
+          "usage": {
+            "prompt": 127867,
+            "cached": 127488,
+            "output": 200
+          },
+          "hit": 0.997,
+          "usd": 0.00056
+        },
+        "summary": {
+          "usage": {
+            "prompt": 127669,
+            "cached": 127488,
+            "output": 1200
+          },
+          "hit": 0.999,
+          "usd": 0.00113
+        },
+        "ping": {
+          "usage": {
+            "prompt": 127867,
+            "cached": 127488,
+            "output": 1
+          },
+          "hit": 0.997,
+          "usd": 0.00044
+        }
+      },
+      "summary_tokens": 1,
+      "summary_chars": 0
+    },
+    {
+      "session": "session-67051cdf-4433-4d46-a022-4957b88ce221",
+      "idle_gap_s": 4206,
+      "prompt_tokens": 114645,
+      "calls": {
+        "full": {
+          "usage": {
+            "prompt": 114645,
+            "cached": 0,
+            "output": 200
+          },
+          "hit": 0.0,
+          "usd": 0.01732
+        },
+        "summary": {
+          "usage": {
+            "prompt": 114511,
+            "cached": 114304,
+            "output": 1200
+          },
+          "hit": 0.998,
+          "usd": 0.00109
+        },
+        "ping": {
+          "usage": {
+            "prompt": 114645,
+            "cached": 114560,
+            "output": 1
+          },
+          "hit": 0.999,
+          "usd": 0.00036
+        }
+      },
+      "summary_tokens": 1,
+      "summary_chars": 3024
+    }
+  ]
+}

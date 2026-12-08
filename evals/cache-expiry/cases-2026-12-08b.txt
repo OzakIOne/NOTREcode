@@ -1,0 +1,25 @@
+# Owner root threads (any provider) that sat idle >=25 min and were resumed by a user message, previous prompt
+# 40k-190k tokens, one idle event per session, 20 cheapest sessions. Picked from gaps.csv 2026-12-08.
+# Live cache numbers come from the opencode-go sessions; the summary runs on deepseek-v4.1-flash for all.
+session-809a08ee-4baa-4799-a803-49c0f5365585
+session-dcf948cf-ef60-43d2-90d7-45554bbd4b30
+session-b84a18ce-32ec-401c-8646-c2a4248ae9c5
+session-709f85ab-beca-4fbe-ba80-2cd1581a27a8
+session-0047e24c-b42b-476d-a7b1-f066dbbb5183
+session-d5579b66-ad06-49aa-a3bf-3775cd039489
+session-f9c4eb9e-e20f-410c-863c-251540a45772
+session-a5791b20-ef4d-4ef3-9c8c-e69b29fbc798
+session-b471a5b3-83ea-4905-ae13-9984bae6fd34
+session-416573df-4bf8-4537-88b3-100be51dc477
+session-a440a10f-c5f4-4c55-97b0-7b8817f1c238
+session-24582f60-c264-4a76-9e30-5160f6af1388
+session-082ec33f-0a7a-4c72-a268-7aa37f78f186
+session-37a033f1-d7cd-45d8-852a-97cebb09cedb
+session-ebb7c121-0775-416e-a6a3-001c784446db
+session-67051cdf-4433-4d46-a022-4957b88ce221
+session-08bb9bbf-1d3f-4339-9807-058c8d45b43e
+session-c904f6b3-d019-484b-b744-8324c0781c39
+session-8e0516b3-fa2c-4f1d-b99b-fd05c3859c5e
+session-383d0af2-447a-416b-a0d2-6e90487085df
+session-b4c91a08-b6c6-4e71-bbfd-d34dd23160c0
+session-17dbf74c-aab8-45ff-b417-f24c5fcecfe8
