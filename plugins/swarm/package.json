@@ -16,9 +16,12 @@
     "@maocode/kernel": "workspace:*",
     "@maocode/mcp": "workspace:*",
     "@maocode/observability": "workspace:*",
+    "@maocode/reviews": "workspace:*",
     "@maocode/runs": "workspace:*",
     "@maocode/runtime-contracts": "workspace:*",
+    "@maocode/storage": "workspace:*",
     "@maocode/task-graph": "workspace:*",
+    "@maocode/threads": "workspace:*",
     "@maocode/workspace-jj": "workspace:*",
     "@maocode/workstream": "workspace:*",
     "effect": "catalog:"

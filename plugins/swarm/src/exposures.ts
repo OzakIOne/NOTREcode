@@ -1,5 +1,5 @@
 import { exposeTools, type ToolExposure } from '@maocode/mcp/contracts'
-import { SwarmStart, SwarmStatusQuery, swarmPlan } from './contracts.ts'
+import { SwarmLand, SwarmStart, SwarmStatusQuery, swarmPlan } from './contracts.ts'
 
 const taskLine = '  {key}  {own|count} files[[  deps {dependsOn|join:,}]]'
 
@@ -35,6 +35,22 @@ const entries: ReadonlyArray<ToolExposure> = [
     render: {
       _tag: 'Text',
       lines: ['swarm {runId}  {tasks|count} tasks  digest {digest|head:12}', { each: 'tasks', lines: ['  {key}  {workspace}  run {runId}'] }, '{note}'],
+    },
+  },
+  {
+    _tag: 'Tool',
+    operation: SwarmLand.id,
+    title: 'Accept, join and land a swarm',
+    cli: { path: ['swarm', 'land'] },
+    render: {
+      _tag: 'Text',
+      lines: [
+        'swarm {runId}  {stage}',
+        { each: 'layers', lines: ['  layer {index}  accepted {accepted}  {bookmark}[[  {topCommit|head:12}]]'] },
+        { each: 'started', lines: ['  started {key}  {workspace}'] },
+        'landing {landing.state}[[  {landing.landedCommit|head:12}]][[  review {review.id}]]',
+        '{note}',
+      ],
     },
   },
   {

@@ -13,6 +13,7 @@
     "@maocode/kernel": "workspace:*",
     "@maocode/kernel-test": "workspace:*",
     "@maocode/models": "workspace:*",
+    "@maocode/reviews": "workspace:*",
     "@maocode/runs": "workspace:*",
     "@maocode/runtime": "workspace:*",
     "@maocode/swarm": "workspace:*",

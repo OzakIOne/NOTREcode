@@ -204,9 +204,60 @@ const SwarmTaskStarted = Schema.Struct({
   threadId: Schema.String,
   runId: Schema.String,
   workspace: Schema.NullOr(Schema.String),
-  /** The commit its workspace branched from: the packet's base in S2, its input revision once a layer stacks (S3). */
+  /** The revision its workspace branched from: the packet's base for the first layer, the previous layer's stacked tip after. */
   base: Schema.NullOr(Schema.String),
 })
+
+/**
+ * One layer of a packet, as `swarm.land` accepted it: a layer is **accepted** once every task's changed paths were inside
+ * its `own` and `workspaces.stack` put its revisions on the run's scratch bookmark (D11) — stacked, never landed. Its
+ * units are the task threads, in packet order; a dependent layer's input is the previous layer's stacked tip.
+ */
+export const SwarmLayer = Schema.Struct({
+  index: Schema.Int,
+  /** The task keys of this layer, in packet order: they start together, and they stack in this order. */
+  keys: Schema.Array(Schema.String),
+  /** Claim-checked and stacked on the scratch bookmark, or landed once the swarm landed. */
+  accepted: Schema.Boolean,
+  /** The scratch bookmark this layer stacks on: `swarm/staging-<run>/l<index>`, local and dropped after the landing. */
+  bookmark: Schema.String,
+  /** The commit every task of this layer stacked from: the packet's base for layer 0, the previous layer's tip after. */
+  inputRevision: Schema.NullOr(Schema.String),
+  /** The stacked tip's commit and change id; null until the layer is accepted. */
+  topCommit: Schema.NullOr(Schema.String),
+  topChangeId: Schema.NullOr(Schema.String),
+  /** Conflicts `workspaces.stack` reported, as `thread changeId: description`; non-empty means the layer was refused. */
+  conflicts: Schema.Array(Schema.String),
+})
+export type SwarmLayer = typeof SwarmLayer.Type
+
+/** Where the swarm's one landing stands: open while a layer or the join is not accepted, landed after the single move. */
+export const SwarmLanding = Schema.Struct({
+  state: Schema.Literals(['open', 'landed']),
+  /** The bookmark the swarm lands on (the packet's `landing`), and the commit it pointed at when the packet was planned. */
+  base: Schema.String,
+  baseCommit: Schema.String,
+  /** The commit the landing bookmark points at after the single move; null while open. */
+  landedCommit: Schema.NullOr(Schema.String),
+  /** The one review gate opened on everything that landed, or null when the reviews plugin is off or absent. */
+  reviewId: Schema.NullOr(Schema.String),
+  /** The read-only join's run, started after the landing; null when the packet has none. */
+  readOnlyJoinRunId: Schema.NullOr(Schema.String),
+})
+export type SwarmLanding = typeof SwarmLanding.Type
+
+/**
+ * A task wrote outside its `own` claim, so nothing is stacked or landed: the check is after the fact (a claim is not a
+ * sandbox, §6.1), and the refusal names the task and the exact paths that escaped. A dependent's diff is taken against
+ * its own input revision, so a predecessor's file is never read as its escape.
+ */
+export class SwarmClaimEscaped extends Schema.TaggedError<SwarmClaimEscaped>()('SwarmClaimEscaped', {
+  runId: Schema.String,
+  layer: Schema.Int,
+  tasks: Schema.Array(Schema.Struct({ key: Schema.String, paths: Schema.Array(Schema.String) })),
+  message: Schema.String,
+  hint: Schema.String,
+}) {}
 
 /** What `swarm.start` answered: the swarm run and each task's thread, run and workspace, started together. */
 const SwarmStarted = Schema.Struct({
@@ -216,16 +267,16 @@ const SwarmStarted = Schema.Struct({
   layers: Schema.Array(Schema.Array(Schema.String)),
   startOrder: Schema.Array(Schema.String),
   tasks: Schema.Array(SwarmTaskStarted),
-  /** What happens next, in the user's words: follow with `swarm.status`, nothing lands yet. */
+  /** What happens next, in the user's words: follow with `swarm.status`, then `swarm.land` to accept and land. */
   note: Schema.String,
 })
 
-/** The packet, the one layer S2 starts, and the agent every task that names none runs. */
+/** The packet, its first layer, and the agent every task that names none runs. */
 export const SwarmStart = defineOperation({
   id: 'swarm.start',
   kind: 'mutation',
   description:
-    'Starts a planned swarm: every task of the first layer gets its own thread and its own JJ workspace from the packet’s base, and its own agent turn whose first message is the packet’s `spec` byte for byte followed by `task <key>: <prompt>`. Each task’s run is journaled as a child of one `swarm.run` run (`runs.children`), so the whole fan-out is one tree. Spaced on each previous task’s first model response, so the provider has cached the prefix they share. S2 starts one layer only: a packet with a dependency is refused until S3 stacks layers. Refuses everything `swarm.plan` refuses, and starts nothing when it refuses. Spends one model turn per task: runs only when the user asked.',
+    'Starts a planned swarm: every task of the first layer gets its own thread and its own JJ workspace branched from the packet’s `landing` bookmark (its `base` commit), and its own agent turn whose first message is the packet’s `spec` byte for byte followed by `task <key>: <prompt>`. Each task’s run is journaled as a child of one `swarm.run` run (`runs.children`), so the whole fan-out is one tree. Spaced on each previous task’s completed first call, so the provider has cached the prefix they share. A dependent task starts only once its predecessors are accepted, on their stacked tip, which `swarm.land` does. Refuses everything `swarm.plan` refuses, and starts nothing when it refuses. Spends one model turn per task: runs only when the user asked.',
   input: Schema.Struct({
     ...SwarmPacket.fields,
     threadId: Schema.optionalKey(Schema.String).annotate({ description: 'The coordinator thread the pack is started from; defaults to the calling thread.' }),
@@ -249,10 +300,14 @@ export const SwarmTaskState = Schema.Struct({
   runId: Schema.NullOr(Schema.String),
   /** The run’s state (`runs.get`): queued, running, waiting, paused, completed, failed or cancelled; unknown without a run. */
   state: Schema.String,
-  /** 1 in S2: a retry is a new attempt and lands in S4. */
+  /** The task's layer index and the revision its claim diff is taken against: its input revision (D11). */
+  layer: Schema.Int,
+  accepted: Schema.Boolean,
+  inputRevision: Schema.NullOr(Schema.String),
+  /** 1: a retry is a new attempt and lands in S4. */
   attempt: Schema.Int,
   workspace: Schema.NullOr(Schema.String),
-  /** The commit the workspace branched from. */
+  /** The revision the workspace branched from: its input revision. */
   base: Schema.NullOr(Schema.String),
   /** Every path the task actually changed against its input revision, a rename’s two endpoints kept apart (G10). */
   changedPaths: Schema.Array(Schema.Struct({ path: Schema.String, previousPath: Schema.NullOr(Schema.String), status: Schema.String })),
@@ -321,18 +376,74 @@ const SwarmStatus = Schema.Struct({
   ),
   /** What actually ran at once: the peak overlap of the tasks’ recorded run lifetimes, and how many run now. */
   concurrency: Schema.Struct({ running: Schema.Int, peak: Schema.Int }),
-  /** The landing is S3: nothing is stacked or landed by S2. */
-  landing: Schema.Null,
+  /** Every layer with its acceptance and stacked tip: what `swarm.land` stacks, one `workspaces.stack` call per layer. */
+  layerStates: Schema.Array(SwarmLayer),
+  /** The optional join as its own claimed task: a writing one before the landing, a read-only one after it. */
+  join: Schema.NullOr(
+    Schema.Struct({
+      /** A writing join declares `own` and runs on the assembled candidate before the landing; a read-only one reports after. */
+      writing: Schema.Boolean,
+      threadId: Schema.NullOr(Schema.String),
+      runId: Schema.NullOr(Schema.String),
+      state: Schema.String,
+      /** The revision its claim diff is taken against: the assembled candidate it was started on. */
+      inputRevision: Schema.NullOr(Schema.String),
+      changedPaths: Schema.Array(Schema.String),
+      escaped: Schema.Array(Schema.String),
+      accepted: Schema.Boolean,
+    }),
+  ),
+  /** The one landing: open until every layer and the writing join are accepted, landed after the single base move. */
+  landing: SwarmLanding,
 })
 
 export const SwarmStatusQuery = defineOperation({
   id: 'swarm.status',
   kind: 'query',
   description:
-    'The swarm of one `swarm.run` run, read from what it left: each task’s thread, run state and attempt, its workspace and the paths it actually changed against its input revision, the paths outside its `own` claim, its tokens and cost, its frozen prefix hash and its first model call’s cached tokens, plus the prefix proof (every hash equal, and the second task’s first call cached at least system + tools + spec) and the observed concurrency. Read-only.',
+    'The swarm of one `swarm.run` run, read from what it left: each task’s thread, run state and attempt, its layer and the revision its claim diff is taken against, its workspace and the paths it actually changed, the paths outside its `own` claim, its tokens and cost, its frozen prefix hash and its first model call’s cached tokens, plus the prefix proof (every hash equal, and the second task’s first call cached from the shared prefix), the observed concurrency, each layer’s acceptance and stacked tip, the join’s state and the landing’s review gate. Read-only.',
   input: Schema.Struct({ runId: Schema.String.annotate({ description: 'The `swarm.run` run `swarm.start` answered.' }) }),
   output: SwarmStatus,
   error: SwarmRefused,
 })
 
-export const operations = [swarmPlan, SwarmStart, SwarmStatusQuery]
+/** What one `swarm.land` call advanced: it accepts at most one layer per call, then the join, then the one landing. */
+const SwarmLandOutput = Schema.Struct({
+  runId: Schema.String,
+  /**
+   * `awaiting`: a task or the join has not settled, nothing changed. `layer-accepted`: the layer was claim-checked and
+   * stacked. `layer-started`: the next layer's tasks now run on the stacked tip. `join-started`: the writing join runs on
+   * the assembled candidate. `landed`/`already-landed`: the base moved once, the review gate opened and the bookmarks
+   * dropped. `up-to-date`: nothing left to do.
+   */
+  stage: Schema.Literals(['awaiting', 'layer-accepted', 'layer-started', 'join-started', 'landed', 'already-landed', 'up-to-date']),
+  layers: Schema.Array(SwarmLayer),
+  /** The tasks this call started (a dependent layer or the join); empty when it stacked or landed. */
+  started: Schema.Array(SwarmTaskStarted),
+  landing: SwarmLanding,
+  review: Schema.NullOr(Schema.Struct({ id: Schema.String, threadId: Schema.String, files: Schema.Int })),
+  note: Schema.String,
+})
+
+/**
+ * Accept the next layer, start the next one, then land once.
+ *
+ * Acceptance is D11: a layer's tasks are accepted only once their changed paths are inside `own` **and** their revisions
+ * sit on the run's scratch bookmark (`workspaces.stack`, one call per layer because the stack refuses mixed bases). A
+ * dependent's claim diff is taken against its **input revision** — the previous layer's stacked tip — so a predecessor's
+ * file is never read as its escape. An escape fails the call with `SwarmClaimEscaped` naming the task and paths, and
+ * nothing is stacked or landed. The writing join, when the packet has one, is its own claimed task on the assembled
+ * candidate before the single landing; a read-only join starts after it. One review gate opens on everything that landed.
+ * Idempotent and resumable: a second call continues where the first stopped.
+ */
+export const SwarmLand = defineOperation({
+  id: 'swarm.land',
+  kind: 'mutation',
+  description:
+    'Advances a started swarm by one step: accepts the current layer (claim check against each task’s input revision, then one `workspaces.stack` call onto the run’s scratch bookmark), starts the next layer on the stacked tip, starts the writing join as its own claimed task on the assembled candidate, then lands the whole chain once on the packet’s landing bookmark and opens one review gate on what landed. Refuses with `SwarmClaimEscaped` — naming the task and the paths outside its `own` — and with `SwarmRefused` for a layer still running, a failed task, a stack conflict, a moved base or one the review gate could not open; a refusal stacks or lands nothing. Idempotent: a resumed call continues, and a landed run answers `already-landed` without moving the base twice. Runs only when the user asked.',
+  input: Schema.Struct({ runId: Schema.String.annotate({ description: 'The `swarm.run` run `swarm.start` answered.' }) }),
+  output: SwarmLandOutput,
+  error: Schema.Union([SwarmRefused, SwarmClaimEscaped]),
+})
+
+export const operations = [swarmPlan, SwarmStart, SwarmLand, SwarmStatusQuery]
