@@ -298,6 +298,134 @@ export const questionsList = defineOperation({
   error: QuestionError,
 })
 
+/**
+ * What the two records read as in one list (`docs/research/thread-questions-2026-12-08.md` §8.2): a question keeps its
+ * own statuses and an ask its work stages, so the row normalizes only for grouping and filters. `direction` is the
+ * person's side of the exchange, rendered "Asked you" or "You asked". `detail` is the one line the thread card and the
+ * panel show, and `mark` its glyph state: computed here, never in a view.
+ */
+const QuestionRowStatus = Schema.Literals([
+  'open',
+  'answered',
+  'skipped',
+  'withdrawn',
+  'expired',
+  'decided',
+  'built',
+  'landed',
+  'closed',
+  'declined',
+])
+
+const RowAnswer = Schema.Struct({
+  /** What the person gave: the choices, their own words, or nothing (a skip). */
+  kind: Schema.Literals(['choice', 'text', 'none']),
+  text: Schema.String,
+  selected: Schema.Array(Schema.String),
+  custom: Schema.NullOr(Schema.String),
+  by: Schema.String,
+  at: Schema.Int,
+  /** The person's own chat reply the answer was confirmed from, when it was. */
+  messageId: Schema.NullOr(Schema.String),
+})
+
+export const QuestionRow = Schema.Struct({
+  /** Stable across reads: `q:<question id>` for a question, `a:<ask id>` for a work item the person asks for. */
+  id: Schema.NonEmptyString,
+  source: Schema.Literals(['question', 'ask']),
+  direction: Schema.Literals(['asked-me', 'me-asked']),
+  /** "Asked you" or "You asked": the same direction, in the words the list shows. */
+  directionText: Schema.String,
+  /** Who asked it: the agent's participant id for a question, the person's for an ask. */
+  participant: Schema.NullOr(Schema.String),
+  threadId: Schema.NullOr(Schema.String),
+  /** Where it was asked, from the anchor stored at ask time: never a message scan. */
+  anchor: Schema.NullOr(Schema.Struct({ messageId: Schema.String, callId: Schema.String })),
+  text: Schema.String,
+  /** One line for the card and the list row: the answer, or where it stands. */
+  detail: Schema.String,
+  mark: Schema.Literals(['waiting', 'running', 'done', 'failed', 'idle']),
+  status: QuestionRowStatus,
+  options: Schema.Array(Schema.Struct({ label: Schema.String, description: Schema.NullOr(Schema.String) })),
+  multiSelect: Schema.Boolean,
+  allowCustom: Schema.Boolean,
+  answer: Schema.NullOr(RowAnswer),
+  /** The agent's reading of the person's own reply, waiting for their confirmation: never the answer. */
+  proposal: Schema.NullOr(Schema.Struct({ messageId: Schema.String, selected: Schema.Array(Schema.String), custom: Schema.NullOr(Schema.String), by: Schema.String, at: Schema.Int })),
+  links: Schema.Array(WorkLink),
+  askedAt: Schema.NullOr(Schema.Int),
+  answeredAt: Schema.NullOr(Schema.Int),
+  updatedAt: Schema.NullOr(Schema.Int),
+  expiresAt: Schema.NullOr(Schema.Int),
+  /** This row waits on the person now: an open question, or an ask whose close or decision is theirs. */
+  needsPerson: Schema.Boolean,
+  /** The answer created follow-up work (an ask, plan, phase or checklist item is linked): only then a missing work link matters. */
+  followUp: Schema.Boolean,
+  /** `followUp` and no change, commit, revset or change request linked yet: the one case the list flags. */
+  missingWorkLink: Schema.Boolean,
+  /** The ask's work file, for a row that comes from the workstream ledger. */
+  path: Schema.NullOr(Schema.String),
+  line: Schema.NullOr(Schema.Int),
+})
+export type QuestionRow = typeof QuestionRow.Type
+
+export const QuestionBoardCounts = Schema.Struct({
+  total: Schema.Int,
+  needsYou: Schema.Int,
+  open: Schema.Int,
+  answered: Schema.Int,
+  history: Schema.Int,
+  landed: Schema.Int,
+  withdrawn: Schema.Int,
+  missingWorkLink: Schema.Int,
+})
+export type QuestionBoardCounts = typeof QuestionBoardCounts.Type
+
+/**
+ * The one list every surface reads: every row, open first, the thread card's short list, and the counts the card and the
+ * panel group by. `questions.board` answers with its own questions and the workstream plugin appends its ask rows, so a
+ * projection is the same list whether or not that plugin is loaded.
+ */
+export const QuestionBoard = Schema.Struct({
+  rows: Schema.Array(QuestionRow),
+  card: Schema.Array(QuestionRow),
+  counts: QuestionBoardCounts,
+})
+export type QuestionBoard = typeof QuestionBoard.Type
+
+const BoardStatus = Schema.Literals([
+  'all',
+  'open',
+  'answered',
+  'skipped',
+  'withdrawn',
+  'expired',
+  'decided',
+  'built',
+  'landed',
+  'closed',
+  'declined',
+])
+
+export const questionsBoard = defineOperation({
+  id: 'questions.board',
+  kind: 'query',
+  description:
+    'Every question and work item of one thread in one list, or the caller’s own across threads: each with its direction (“Asked you” / “You asked”), status, answer, proposed reply, links to the work that resolved it, where it was asked and whether it waits on the person. The workstream plugin appends the work items the person asked for when it is loaded; without it the list is the questions alone. Read-only.',
+  input: Schema.Struct({
+    threadId: Schema.optionalKey(Schema.String.annotate({ description: 'One thread’s list; without it, the caller’s questions across threads.' })),
+    status: Schema.optionalKey(
+      BoardStatus.annotate({ description: 'One status, or `all` (default): the panel filters in its own URL, the card reads the short list.' }),
+    ),
+    direction: Schema.optionalKey(
+      Schema.Literals(['all', 'asked-me', 'me-asked']).annotate({ description: '`asked-me` reads what the agent asked you; `me-asked` what you asked for.' }),
+    ),
+    limit: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 200 }))),
+  }),
+  output: QuestionBoard,
+  error: QuestionError,
+})
+
 export const questionOperations = [
   questionsAsk,
   questionsAnswer,
@@ -307,6 +435,7 @@ export const questionOperations = [
   questionsUnlink,
   questionsGet,
   questionsList,
+  questionsBoard,
 ] as const
 
 /** `plugins.builtin.agent-loop.config.questions`. */

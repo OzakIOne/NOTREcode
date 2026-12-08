@@ -1,0 +1,124 @@
+import type { Question, QuestionBoard, QuestionBoardCounts, QuestionRow } from './question-contracts.ts'
+
+/**
+ * The one list the Questions card and panel read (`docs/research/thread-questions-2026-12-08.md` §8.2): a pure
+ * projection over questions and, when the workstream plugin is loaded, the work items the person asked for. Rows keep
+ * their own lifecycle's words; only grouping, ordering and the card's short list are normalized here, so the same rows
+ * give the same list whatever wrote them.
+ */
+
+/** The kinds that point at the change itself, once it exists. */
+const workKinds: ReadonlySet<string> = new Set(['change', 'commit', 'revset', 'pr'])
+/** The kinds that mean the answer created follow-up work: only then a missing work link is worth flagging. */
+const followUpKinds: ReadonlySet<string> = new Set(['ask', 'plan', 'phase', 'check'])
+
+const answered = (question: Question): string => {
+  const said = [...(question.answer?.selected ?? []), ...(question.answer?.custom === null || question.answer?.custom === undefined ? [] : [`“${question.answer.custom}”`])]
+  return `→ ${said.join(', ')}`
+}
+
+/** The card's one line for a question: its answer, its state, or the reply waiting for the person to confirm it. */
+const questionDetail = (question: Question): string => {
+  if (question.status === 'open')
+    return question.proposal === undefined ? 'Open' : `Open · reply ready: ${[...question.proposal.selected, ...(question.proposal.custom === null ? [] : [`“${question.proposal.custom}”`])].join(', ')}`
+  if (question.status === 'answered') return answered(question)
+  if (question.status === 'skipped') return 'Skipped'
+  if (question.status === 'withdrawn') return 'Withdrawn'
+  return 'Expired · no answer'
+}
+
+/** Where the question's answer points, when a change, revision or change request is linked. */
+const workChip = (question: Question): string => {
+  const work = question.links.find(link => workKinds.has(link.kind))
+  return work === undefined ? '' : ` · ${work.kind} ${work.value}`
+}
+
+const questionMark = (question: Question): QuestionRow['mark'] =>
+  question.status === 'open' ? 'waiting' : question.status === 'answered' ? 'done' : 'idle'
+
+/** One question as a row of the list. */
+export const questionRowOf = (question: Question): QuestionRow => {
+  const followUp = question.links.some(link => followUpKinds.has(link.kind))
+  const hasWork = question.links.some(link => workKinds.has(link.kind))
+  const updatedAt = Math.max(question.createdAt, question.answer?.at ?? 0, question.proposal?.at ?? 0)
+  return {
+    id: `q:${question.id}`,
+    source: 'question',
+    direction: 'asked-me',
+    directionText: 'Asked you',
+    participant: question.askedBy,
+    threadId: question.threadId,
+    anchor: null,
+    text: question.question,
+    detail: `${questionDetail(question)}${workChip(question)}`,
+    mark: questionMark(question),
+    status: question.status,
+    options: question.options.map(option => ({ label: option.label, description: option.description ?? null })),
+    multiSelect: question.multiSelect,
+    allowCustom: question.allowCustom,
+    answer:
+      question.answer === null
+        ? null
+        : {
+            kind: question.answer.selected.length === 0 && question.answer.custom === null ? 'none' : question.answer.selected.length === 0 ? 'text' : 'choice',
+            text: [...question.answer.selected, ...(question.answer.custom === null ? [] : [question.answer.custom])].join(', '),
+            selected: question.answer.selected,
+            custom: question.answer.custom,
+            by: question.answer.by,
+            at: question.answer.at,
+            messageId: question.answer.fromMessageId ?? null,
+          },
+    proposal:
+      question.proposal === undefined
+        ? null
+        : { messageId: question.proposal.messageId, selected: question.proposal.selected, custom: question.proposal.custom, by: question.proposal.by, at: question.proposal.at },
+    links: question.links,
+    askedAt: question.createdAt,
+    answeredAt: question.answer?.at ?? null,
+    updatedAt,
+    expiresAt: question.expiresAt,
+    needsPerson: question.status === 'open',
+    followUp,
+    missingWorkLink: followUp && !hasWork,
+    path: null,
+    line: null,
+  }
+}
+
+const historyOf: ReadonlySet<string> = new Set(['skipped', 'withdrawn', 'expired', 'closed', 'declined'])
+
+/** What waits on the person first, then work in flight, then what is answered; history last, each newest first. */
+const rankOf = (row: QuestionRow): number =>
+  row.needsPerson ? 0 : historyOf.has(row.status) ? 3 : row.status === 'open' || row.status === 'built' || row.status === 'decided' ? 1 : 2
+
+const ordered = (rows: ReadonlyArray<QuestionRow>): ReadonlyArray<QuestionRow> =>
+  rows.toSorted(
+    (left, right) =>
+      rankOf(left) - rankOf(right) ||
+      (right.updatedAt ?? 0) - (left.updatedAt ?? 0) ||
+      (left.text < right.text ? -1 : left.text > right.text ? 1 : 0),
+  )
+
+/** The thread card's short list: what the person must answer, then the newest answer; the rest folds into the counts. */
+const cardOf = (rows: ReadonlyArray<QuestionRow>): ReadonlyArray<QuestionRow> => {
+  const waiting = rows.filter(row => row.needsPerson).slice(0, 3)
+  const newest = rows.find(row => !row.needsPerson && row.status !== 'open' && !historyOf.has(row.status))
+  return newest === undefined || waiting.includes(newest) ? waiting : [...waiting, newest]
+}
+
+const countsOf = (rows: ReadonlyArray<QuestionRow>): QuestionBoardCounts => ({
+  total: rows.length,
+  needsYou: rows.filter(row => row.needsPerson).length,
+  open: rows.filter(row => row.status === 'open').length,
+  answered: rows.filter(row => row.status === 'answered').length,
+  history: rows.filter(row => historyOf.has(row.status)).length,
+  landed: rows.filter(row => row.status === 'landed').length,
+  withdrawn: rows.filter(row => row.status === 'withdrawn').length,
+  missingWorkLink: rows.filter(row => row.missingWorkLink).length,
+})
+
+/** A list of rows as the board reads: ordering, the card's short list and the counts, from the rows alone. */
+export const questionBoardOf = (rows: ReadonlyArray<QuestionRow>): QuestionBoard => {
+  const sorted = ordered(rows)
+  return { rows: sorted, card: cardOf(sorted), counts: countsOf(sorted) }
+}

@@ -15,6 +15,7 @@ import {
   QuestionRefused,
   questionsAnswer,
   questionsAsk,
+  questionsBoard,
   questionsGet,
   questionsLink,
   questionsList,
@@ -26,6 +27,7 @@ import {
   linkValueProblem,
   type WorkLink,
 } from './question-contracts.ts'
+import { questionBoardOf, questionRowOf } from './question-board.ts'
 
 const migrations: ReadonlyArray<Migration> = [
   {
@@ -86,6 +88,7 @@ const QuestionJson = Schema.fromJsonString(Question)
 /** The column rows these queries read, decoded once: a schema built in a function body compiles on every call. */
 const QuestionIdRows = Schema.Array(Schema.Struct({ id: Schema.String }))
 const AnchorRows = Schema.Array(Schema.Struct({ question_id: Schema.String }))
+const AnchorPlaceRows = Schema.Array(Schema.Struct({ question_id: Schema.String, message_id: Schema.String, call_id: Schema.String }))
 const AnchorTotalRows = Schema.Array(Schema.Struct({ total: Schema.Number }))
 const decodeQuestion = Schema.decodeUnknownEffect(QuestionJson)
 const encodeQuestion = Schema.encodeEffect(QuestionJson)
@@ -163,6 +166,21 @@ const exposures = exposeTools({
             each: '',
             lines: ['{id|head:8}\t{status}\t{question|firstLine|head:80}', { each: 'options', lines: ['    - {label}[[: {description}]]'] }],
             empty: 'no open questions.',
+          },
+        ],
+      },
+    },
+    {
+      _tag: 'Tool',
+      operation: questionsBoard.id,
+      cli: { flags: { threadId: 'thread', status: 'status', direction: 'direction', limit: 'limit' } },
+      render: {
+        _tag: 'Text',
+        lines: [
+          {
+            each: 'rows',
+            lines: ['{directionText|lower}	{status}	{text|firstLine|head:80}[[ · {detail}]]'],
+            empty: 'nothing asked in this thread, and nothing waiting for you.',
           },
         ],
       },
@@ -262,6 +280,14 @@ export const questionContributions = (options: QuestionsOptions = {}) =>
           WHERE thread_id = ${threadId} AND call_id = ${callId} LIMIT 1`.pipe(
         Effect.flatMap(found => Schema.decodeUnknownEffect(AnchorRows)(found)),
         Effect.map(found => Option.fromUndefinedOr(found[0]?.question_id)),
+        Effect.mapError(storageFailure),
+      )
+    /** Where each question of one thread was asked: one query for the list, never a message scan per row. */
+    const anchorsOfThread = (threadId: string) =>
+      sql<{ readonly question_id: string; readonly message_id: string; readonly call_id: string }>`SELECT question_id, message_id, call_id
+          FROM inbox_question_anchors WHERE thread_id = ${threadId}`.pipe(
+        Effect.flatMap(found => Schema.decodeUnknownEffect(AnchorPlaceRows)(found)),
+        Effect.map(found => new Map(found.map(row => [row.question_id, { messageId: row.message_id, callId: row.call_id }]))),
         Effect.mapError(storageFailure),
       )
     const anchorCount = (questionId: string) =>
@@ -837,6 +863,31 @@ export const questionContributions = (options: QuestionsOptions = {}) =>
         return Option.none<Question>()
       })
 
+    /**
+     * The one list (`docs/research/thread-questions-2026-12-08.md` op 7): this plugin's questions only, because the
+     * workstream plugin appends its ask rows through `contribute(questions.board)` — its own ledger, one place to read,
+     * and the list is the questions alone when that plugin is off.
+     */
+    const board = (input: typeof questionsBoard.input.Type) =>
+      Effect.gen(function* () {
+        const invocation = yield* CurrentInvocation
+        const recipient = humanBehind(invocation.participant)
+        const status = input.status ?? 'all'
+        const limit = input.limit ?? 100
+        const threadId = input.threadId ?? null
+        const found = yield* rows(
+          sql<{ readonly question: string }>`SELECT question FROM inbox_questions
+            WHERE (${threadId} IS NULL OR thread_id = ${threadId} OR relay_thread_id = ${threadId})
+              AND (${status} = 'all' OR status = ${status})
+              AND (${threadId} IS NOT NULL OR recipient = ${recipient})
+            ORDER BY created_at DESC, rowid DESC LIMIT ${limit}`,
+        )
+        const places = threadId === null ? new Map<string, { readonly messageId: string; readonly callId: string }>() : yield* anchorsOfThread(threadId)
+        const direction = input.direction ?? 'all'
+        const asked = direction === 'me-asked' ? [] : found.map(question => ({ ...questionRowOf(question), anchor: places.get(question.id) ?? null }))
+        return questionBoardOf(asked)
+      })
+
     const get = (input: typeof questionsGet.input.Type) =>
       Effect.gen(function* () {
         if (input.id !== undefined) {
@@ -879,6 +930,7 @@ export const questionContributions = (options: QuestionsOptions = {}) =>
       contribute(questionsUnlink).impl({ name: 'sqlite', strength: 'default', run: unlink }),
       contribute(questionsGet).impl({ name: 'sqlite', strength: 'default', run: get }),
       contribute(questionsList).impl({ name: 'sqlite', strength: 'default', run: list }),
+      contribute(questionsBoard).impl({ name: 'sqlite', strength: 'default', run: board }),
       whenLoaded(pendingHold),
       whenLoaded(exposures),
     ]

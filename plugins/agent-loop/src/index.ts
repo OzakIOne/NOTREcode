@@ -23,6 +23,7 @@ export { agentContextInject, ContextInjection } from './context-injection-contra
 export { agentMode, agentPlanApprove } from './mode-contracts.ts'
 export { agentEventsTopic, agentLoopPlugin } from './plugin.ts'
 export { webUiPlugin } from './web-views.ts'
+export { questionContributions } from './questions.ts'
 export { ThreadSettings } from './thread-settings.ts'
 export { toolNameOf } from './tools.ts'
 export { agentStopCheck, ToolFeedback } from './seams.ts'

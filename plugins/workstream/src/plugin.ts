@@ -24,6 +24,9 @@ import {
   workstreamThread,
   workstreamUnlink,
 } from './contracts.ts'
+import { questionBoardOf } from '@maocode/agent-loop/question-board'
+import { questionsBoard } from '@maocode/agent-loop/questions'
+import { askRowsOf } from './question-rows.ts'
 import { WorkstreamBoard } from './board.ts'
 import { type AskLine, claimedOf, type WorkFile, WorkstreamMarkdown } from './markdown.ts'
 import { proposeCaptures } from './asks.ts'
@@ -393,6 +396,27 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
                 since,
               }
             }).pipe(Effect.provideContext(services), Effect.withSpan('workstream board')),
+        }),
+        /**
+         * The workstream's ask rows in the Questions list (`docs/research/thread-questions-2026-12-08.md` §8.1, decision
+         * 1): its own ledger and stages, appended to `questions.board` instead of a second ask projection. With this
+         * plugin off the list is the questions alone; a ledger this read cannot answer leaves those rows untouched.
+         */
+        contribute(questionsBoard).finalize({
+          name: 'asks',
+          map: (output, input) =>
+            Effect.gen(function* () {
+              if (input.direction === 'asked-me') return output
+              const kernel = yield* Kernel
+              const read = yield* kernel
+                .invoke(workstreamBoard, { threadId: input.threadId })
+                .pipe(Effect.orElseSucceed(() => ({ rows: [], changelog: [], projects: [], counts: WorkstreamBoard.counts([]), since: 0 })))
+              const status = input.status ?? 'all'
+              const asks = askRowsOf(read.rows).filter(row => status === 'all' || row.status === status)
+              const rows = input.direction === 'me-asked' ? asks : asks.length === 0 ? output.rows : [...output.rows, ...asks]
+              const board = questionBoardOf(rows)
+              return { ...board, rows: board.rows.slice(0, input.limit ?? 100) }
+            }).pipe(Effect.withSpan('questions board asks')),
         }),
         contribute(workstreamRecap).impl({
           name: 'jj',

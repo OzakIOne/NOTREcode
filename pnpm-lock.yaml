@@ -2576,6 +2576,9 @@ importers:
       '@maocode/workspace-jj':
         specifier: workspace:*
         version: link:../../workspace-jj
+      '@maocode/workstream':
+        specifier: workspace:*
+        version: link:../../workstream
 
   plugins/agent-mail:
     dependencies:
@@ -9165,6 +9168,9 @@ importers:
       '@effect/ui-kit':
         specifier: 'catalog:'
         version: https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@4d6d7ec(@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@4d6d7ec(effect@4.1.7))(effect@4.1.7)
+      '@maocode/agent-loop':
+        specifier: workspace:*
+        version: link:../agent-loop
       '@maocode/design':
         specifier: workspace:*
         version: link:../../packages/design
@@ -9195,12 +9201,21 @@ importers:
       '@effect/vitest':
         specifier: 'catalog:'
         version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@24.19.2)(happy-dom@21.0.4)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
+      '@maocode/agent-loop':
+        specifier: workspace:*
+        version: link:../../agent-loop
       '@maocode/docklayout':
         specifier: workspace:*
         version: link:../../../packages/docklayout
+      '@maocode/events-bus':
+        specifier: workspace:*
+        version: link:../../events-bus
       '@maocode/kernel':
         specifier: workspace:*
         version: link:../../../packages/kernel
+      '@maocode/kernel-test':
+        specifier: workspace:*
+        version: link:../../../packages/kernel/test
       '@maocode/mcp':
         specifier: workspace:*
         version: link:../../mcp
@@ -9210,6 +9225,9 @@ importers:
       '@maocode/storage-sqlite':
         specifier: workspace:*
         version: link:../../storage-sqlite
+      '@maocode/threads':
+        specifier: workspace:*
+        version: link:../../threads
       '@maocode/workstream':
         specifier: workspace:*
         version: link:..
