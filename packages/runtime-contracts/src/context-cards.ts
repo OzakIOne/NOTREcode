@@ -1,4 +1,5 @@
 import { Effect, Option, Schema } from 'effect'
+import { TextKit } from './text.ts'
 import { FieldPath, fieldOf } from './status-items.ts'
 
 /**
@@ -78,6 +79,11 @@ export const ContextCard = Schema.TaggedStruct('ContextCard', {
       label: Templates,
       detail: Schema.optionalKey(Templates),
       value: Schema.optionalKey(Templates),
+      /**
+       * A thin rule with a label before the rows where `field` holds (the newest answer under "Latest answer"): it groups
+       * the card's rows into sections instead of one flat list.
+       */
+      divider: Schema.optionalKey(Schema.Struct({ field: FieldPath, label: Templates })),
       state: Schema.optionalKey(FieldPath),
       since: Schema.optionalKey(FieldPath),
       open: Schema.optionalKey(Schema.Struct({ command: PageCommandId, input: JsonObject })),
@@ -137,6 +143,7 @@ export const ContextCardView = Schema.Struct({
       value: Schema.NullOr(Schema.String),
       state: Schema.NullOr(Schema.String),
       since: Schema.NullOr(Schema.Number),
+      divider: Schema.NullOr(Schema.String),
       open: Schema.NullOr(CardCommand),
       links: Schema.Array(Schema.Struct({ label: Schema.String, ...CardCommand.fields })),
     }),
@@ -229,6 +236,11 @@ const view = (options: {
   const listed = Array.isArray(rowsAt) ? rowsAt : []
   const rows = card.rows === undefined ? [] : listed.flatMap(row => rowOf(card.rows, row, options.threadId))
   const count = rows.length
+  // A delta label may name when this viewer last read it (`New since {sinceDay}`), the card's one day marker.
+  const deltaValues =
+    options.since === null || options.since === undefined
+      ? answer
+      : Object.assign({}, isJsonObject(answer) ? answer : {}, { sinceDay: TextKit.day({ at: options.since, now: Date.now() }) })
   return {
     id: `${card.plugin}.${card.id}`,
     plugin: card.plugin,
@@ -236,7 +248,7 @@ const view = (options: {
     icon: card.icon ?? null,
     needs: card.needs !== undefined && passes(card.needs, answer) ? (filled(card.needs.reason, answer, count) ?? card.title) : null,
     summary: filled(card.summary, answer, count),
-    delta: card.delta === undefined || changed === 0 ? null : filled(card.delta.label, answer, changed),
+    delta: card.delta === undefined || changed === 0 ? null : filled(card.delta.label, deltaValues, changed),
     facts: (card.facts ?? []).flatMap(fact => {
       const value = filled(fact.value, answer, count)
       if (value === null) return []
@@ -277,6 +289,7 @@ const rowOf = (rows: ContextCard['rows'], row: Schema.Json, threadId: string): R
   if (label === null) return []
   const state = rows.state === undefined ? '' : textOf(at(row, rows.state))
   const since = rows.since === undefined ? undefined : at(row, rows.since)
+  const divided = rows.divider === undefined || !holds(at(row, rows.divider.field)) ? null : filled(rows.divider.label, row, 0)
   const values: Schema.Json = Object.assign({ threadId }, isJsonObject(row) ? row : {})
   const rowLinks = rows.links
   const entries = linkEntries(rows, row)
@@ -284,6 +297,7 @@ const rowOf = (rows: ContextCard['rows'], row: Schema.Json, threadId: string): R
     {
       label,
       detail: filled(rows.detail, row, 0),
+      divider: divided,
       value: filled(rows.value, row, 0),
       state: state === '' ? null : state,
       since: typeof since === 'number' ? since : null,

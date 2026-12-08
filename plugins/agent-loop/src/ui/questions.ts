@@ -83,6 +83,8 @@ export const QuestionsMessage = UiSchema.TaggedEnum({
   UseReply: { id: Schema.String, messageId: Schema.String },
   OpenedLink: { threadId: Schema.String, revision: Schema.String },
   Answered: { id: Schema.String },
+  /** This device's last look at the list: what the "New since" marker counts from. */
+  Saw: { at: Schema.Number },
 })
 
 const historyOf: ReadonlySet<string> = new Set(['skipped', 'withdrawn', 'expired', 'closed', 'declined'])
@@ -192,6 +194,20 @@ export class UseReplyCommand extends Command.Service<UseReplyCommand>()('questio
   )
 }
 
+/** This device's last look at the list, read then moved to now: the next open marks what changed since. */
+const seenKey = 'maocode.questions.seen'
+export const ReadSeen = Command.make('ReadSeen', { args: {} }, () =>
+  Effect.sync(() => {
+    const previous = Number(globalThis.localStorage?.getItem(seenKey) ?? 0) || 0
+    try {
+      globalThis.localStorage?.setItem(seenKey, String(Date.now()))
+    } catch {
+      // A browser that refuses storage (private mode) simply never draws the marker.
+    }
+    return QuestionsMessage.Saw({ at: previous })
+  }),
+)
+
 const styles = {
   panel: css.class({ display: 'flex', flexDirection: 'column', gap: 2, minHeight: 0, height: '100%', padding: 2 }),
   header: css.class({ display: 'flex', alignItems: 'baseline', gap: 2, minWidth: 0 }),
@@ -215,9 +231,11 @@ const styles = {
     fontSize: 'sm',
     _placeholder: { color: 'fg-subtle' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent', outlineOffset: '-1px' },
-    phone: { height: '44px', fontSize: 'base' },
+    phone: { height: '44px', fontSize: 'field' },
   }),
   filters: css.class({ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'nowrap', minWidth: 0 }),
+  /** The filters sit in the list's lane, not across the panel: a control lines up with the rows it filters. */
+  lane: css.class({ display: 'flex', width: '100%', maxWidth: '720px', marginInline: 'auto', minWidth: 0 }),
   /** Direction is one small dropdown (Everyone / Asked you / You asked), never a second row of chips. */
   direction: css.class({
     boxSizing: 'border-box',
@@ -235,18 +253,20 @@ const styles = {
     fontSize: 'xs',
     cursor: 'pointer',
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent' },
-    phone: { height: '44px', fontSize: 'sm' },
+    phone: { height: '44px', fontSize: 'field' },
   }),
-  list: css.class({ display: 'flex', flexDirection: 'column', margin: 0, padding: 0, listStyle: 'none', overflowY: 'auto' }),
+  // GitHub's list rhythm: one 720 px lane, a 44-48 px row, the state in one fixed column, sections that fold.
+  frame: css.class({ display: 'flex', flexDirection: 'column', width: '100%', maxWidth: '720px', marginInline: 'auto', minWidth: 0, overflowY: 'auto' }),
+  list: css.class({ display: 'flex', flexDirection: 'column', margin: 0, padding: 0, listStyle: 'none' }),
   row: css.class({ borderBottomWidth: '1px', borderBottomStyle: 'solid', borderBottomColor: 'border' }),
-  // Two lines, 44-56 px: the question, then who asked, where and when, with the state at the far right.
+  // Two lines, 44-48 px: the question, then who asked, where and when, with the state in its own column.
   rowHead: css.class({
     display: 'flex',
     alignItems: 'center',
     gap: 1.5,
     width: '100%',
-    minHeight: '44px',
-    paddingBlock: 1,
+    minHeight: '48px',
+    paddingBlock: 0.5,
     border: 'none',
     backgroundColor: 'transparent',
     color: 'inherit',
@@ -256,26 +276,37 @@ const styles = {
     _hover: { backgroundColor: 'bg-hover' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent', outlineOffset: '-2px' },
   }),
-  rowText: css.class({ flex: '1 1 0px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 0.25 }),
-  question: css.class({ fontSize: 'sm', color: 'fg', overflowWrap: 'anywhere' }),
-  meta: css.class({ fontSize: '2xs', color: 'fg-muted', overflowWrap: 'anywhere' }),
+  rowText: css.class({ flex: '1 1 0px', minWidth: 0, display: 'flex', flexDirection: 'column' }),
+  question: css.class({
+    fontSize: 'sm',
+    color: 'fg',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+    // The head trims a long question to keep the row rhythm; the open row shows every word in place.
+    '&[data-open="true"]': { whiteSpace: 'normal', overflow: 'visible', textOverflow: 'clip', overflowWrap: 'anywhere' },
+  }),
+  meta: css.class({ fontSize: '2xs', color: 'fg-muted', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }),
   status: css.class({
-    flex: 'none',
+    flex: '0 0 110px',
     fontSize: '2xs',
     color: 'fg-muted',
+    textAlign: 'right',
     whiteSpace: 'nowrap',
     fontVariantNumeric: 'tabular-nums',
     '&[data-tone="waiting"]': { color: 'warning' },
     '&[data-tone="history"]': { color: 'fg-subtle' },
+    // A phone gives the question the column's spare width: the state is one short word.
+    phone: { flexBasis: '84px' },
   }),
-  // GitHub's resolved conversations: a settled group folds to one counted line at the end of the list.
-  fold: css.class({
+  /** A section: the open group's header, and each settled group folded to the same shape (GitHub's resolved row). */
+  section: css.class({ display: 'flex', alignItems: 'center', gap: 0.75, minHeight: '36px', paddingInline: 1, color: 'fg-muted', fontSize: 'xs' }),
+  sectionButton: css.class({
     display: 'flex',
     alignItems: 'center',
-    gap: 1,
+    gap: 0.75,
     width: '100%',
     minHeight: '36px',
-    marginTop: 0.5,
     paddingInline: 1,
     border: 'none',
     borderRadius: 'sm',
@@ -283,13 +314,15 @@ const styles = {
     color: 'fg-muted',
     fontSize: 'xs',
     font: 'inherit',
+    textAlign: 'left',
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover', color: 'fg' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent', outlineOffset: '-2px' },
     phone: { minHeight: '44px' },
   }),
-  foldTitle: css.class({ flex: '1 1 0px', minWidth: 0, textAlign: 'left' }),
-  foldCount: css.class({ flex: 'none', color: 'fg-subtle', fontVariantNumeric: 'tabular-nums' }),
+  sectionLabel: css.class({ flex: 'none' }),
+  sectionCount: css.class({ flex: 'none', color: 'fg-subtle', fontVariantNumeric: 'tabular-nums' }),
+  sectionNew: css.class({ marginInlineStart: 'auto', color: 'fg-subtle', fontSize: '2xs' }),
   body: css.class({ display: 'flex', flexDirection: 'column', gap: 1, paddingInline: 1.5, paddingBottom: 1.5 }),
   detail: css.class({ margin: 0, fontSize: 'xs', color: 'fg-muted', overflowWrap: 'anywhere' }),
   links: css.class({ display: 'flex', flexWrap: 'wrap', gap: 1, margin: 0, padding: 0, listStyle: 'none' }),
@@ -309,7 +342,7 @@ const styles = {
   choice: css.class({
     display: 'block',
     width: '100%',
-    minHeight: '36px',
+    minHeight: '40px',
     paddingInline: 2,
     paddingBlock: 1,
     textAlign: 'left',
@@ -411,6 +444,8 @@ const QuestionsModel = Schema.Struct({
   error: Schema.String,
   /** When the list was read: the clock the rows' relative times count from. */
   now: Schema.Number,
+  /** When this device last opened the panel: the day the "New since" marker counts from, 0 on a first visit. */
+  lastSeen: Schema.Number,
 })
 type QuestionsModel = typeof QuestionsModel.Type
 
@@ -478,7 +513,9 @@ export const QuestionsNoDeps = QuestionsDef.make({
       loaded: false,
       error: '',
       now: 0,
+      lastSeen: 0,
     }).run(
+      ReadSeen.make(),
       ReadOpening.make(),
       LoadBoard.make({ thread: '' }),
       questionsUrl.load(values => QuestionsMessage.ReadUrl(values)),
@@ -530,6 +567,7 @@ export const QuestionsNoDeps = QuestionsDef.make({
       $.emit(IslandEvents.OpenPanel({ kind: 'vcs-history', params: threadId === '' ? { revision } : { threadId, revision } })),
     Answered: ($, { id }) =>
       $.evolve({ drafts: { ...$.model.drafts, [id]: { selected: [], custom: '' } } }).run(LoadBoard.make({ thread: $.model.url.thread })),
+    Saw: ($, { at }) => $.evolve({ lastSeen: at }),
   },
   subscriptions: () => [Subscription.make('questionsUrl', questionsUrl.changes.pipe(Stream.map(values => QuestionsMessage.ReadUrl(values))))],
   view: (h, model) => {
@@ -538,6 +576,10 @@ export const QuestionsNoDeps = QuestionsDef.make({
     const shown = matches.filter(row => groupOf(row) === model.url.status)
     const countOf = (group: Group) => matches.filter(row => groupOf(row) === group).length
     const active = groups.find(group => group.id === model.url.status) ?? { id: 'open', title: 'Open', empty: 'No open questions.' }
+    const newSince =
+      model.lastSeen === 0 || !shown.some(row => (row.updatedAt ?? 0) > model.lastSeen)
+        ? ''
+        : `New since ${TextKit.day({ at: model.lastSeen, now: model.now })}`
     const rowView = (row: QuestionRow) => {
       const expanded = model.open.includes(row.id)
       const draft = draftOf(model, row.id)
@@ -560,12 +602,13 @@ export const QuestionsNoDeps = QuestionsDef.make({
             .attr('aria-expanded', expanded ? 'true' : 'false')
             .on('click', () => QuestionsMessage.ToggledRow({ id: row.id }))
             .children(
-              h.span
-                .class(styles.rowText)
-                .children(
-                  h.span.class(styles.question).children(row.text),
-                  h.span.class(styles.meta).attr('data-question-meta', '').children(metaOf(model, row)),
-                ),
+              h.span.class(styles.rowText).children(
+                h.span
+                  .class(styles.question)
+                  .attr('data-open', expanded ? 'true' : 'false')
+                  .children(row.text),
+                h.span.class(styles.meta).attr('data-question-meta', '').children(metaOf(model, row)),
+              ),
               h.span.class(styles.status).attr('data-tone', state.tone).attr('data-question-state', '').children(state.text),
             ),
           expanded
@@ -654,12 +697,25 @@ export const QuestionsNoDeps = QuestionsDef.make({
         .key(`fold:${group.id}`)
         .attr('type', 'button')
         .attr('data-questions-fold', group.id)
-        .class(styles.fold)
+        .attr('aria-expanded', 'false')
+        .class(styles.sectionButton)
         .on('click', () => QuestionsMessage.Filtered({ status: group.id }))
         .children(
-          h.span.class(styles.foldTitle).children(group.title),
-          h.span.class(styles.foldCount).children(String(countOf(group.id))),
           h.span.class(iconMasks.chevron).attr('aria-hidden', 'true'),
+          h.span.class(styles.sectionLabel).children(group.title),
+          h.span.class(styles.sectionCount).children(`(${countOf(group.id)})`),
+        )
+    /** The open group's own header: the same shape as the folds, so the settled groups read as sections of one list. */
+    const sectionView = (group: (typeof groups)[number], count: number) =>
+      h.div
+        .key(`section:${group.id}`)
+        .attr('data-questions-section', group.id)
+        .class(styles.section)
+        .children(
+          h.span.class(iconMasks.chevron).style({ transform: 'rotate(90deg)' }).attr('aria-hidden', 'true'),
+          h.span.class(styles.sectionLabel).children(group.title),
+          h.span.class(styles.sectionCount).children(`(${count})`),
+          newSince === '' ? null : h.span.class(styles.sectionNew).attr('data-questions-new', '').children(newSince),
         )
     const body = () => {
       if (!model.loaded) return h.p.class(styles.notice).children('Reading the questions…')
@@ -686,11 +742,13 @@ export const QuestionsNoDeps = QuestionsDef.make({
               : null,
           )
       return h.div
-        .class(styles.list)
+        .class(styles.frame)
         .attr('data-questions-list', '')
         .children(
-          shown.length === 0 ? h.p.class(styles.notice).children(filtered ? 'No question matches these filters.' : active.empty) : null,
-          shown.length === 0 ? null : h.ul.class(styles.list).children(...shown.map(rowView)),
+          sectionView(active, countOf(active.id)),
+          shown.length === 0
+            ? h.p.class(styles.notice).children(filtered ? 'No question matches these filters.' : active.empty)
+            : h.ul.class(styles.list).children(...shown.map(rowView)),
           ...folds.map(foldView),
         )
     }
@@ -709,34 +767,36 @@ export const QuestionsNoDeps = QuestionsDef.make({
             .value(model.url.q)
             .on('input', ({ value }) => QuestionsMessage.Searched({ value })),
         ),
-        h.div.class(styles.filters).children(
-          PanelParts.segmented(h, {
-            label: 'Status',
-            value: model.url.status,
-            options: groups.map(group => ({ value: group.id, label: group.title })),
-            onPick: status => QuestionsMessage.Filtered({ status: groupOfPick(status) }),
-            marker: 'data-questions-status',
-          }),
-          h.select
-            .attr('aria-label', 'Direction')
-            .attr('data-questions-direction', model.url.direction)
-            .class(styles.direction)
-            .value(model.url.direction)
-            .on('change', ({ value }) => QuestionsMessage.Directed({ direction: directionOf(value) }))
-            .children(
-              h.option
-                .attr('value', 'all')
-                .selected(model.url.direction === 'all')
-                .children('Everyone'),
-              h.option
-                .attr('value', 'asked-me')
-                .selected(model.url.direction === 'asked-me')
-                .children('Asked you'),
-              h.option
-                .attr('value', 'me-asked')
-                .selected(model.url.direction === 'me-asked')
-                .children('You asked'),
-            ),
+        h.div.class(styles.lane).children(
+          h.div.class(styles.filters).children(
+            PanelParts.segmented(h, {
+              label: 'Status',
+              value: model.url.status,
+              options: groups.map(group => ({ value: group.id, label: group.title })),
+              onPick: status => QuestionsMessage.Filtered({ status: groupOfPick(status) }),
+              marker: 'data-questions-status',
+            }),
+            h.select
+              .attr('aria-label', 'Direction')
+              .attr('data-questions-direction', model.url.direction)
+              .class(styles.direction)
+              .value(model.url.direction)
+              .on('change', ({ value }) => QuestionsMessage.Directed({ direction: directionOf(value) }))
+              .children(
+                h.option
+                  .attr('value', 'all')
+                  .selected(model.url.direction === 'all')
+                  .children('Everyone'),
+                h.option
+                  .attr('value', 'asked-me')
+                  .selected(model.url.direction === 'asked-me')
+                  .children('Asked you'),
+                h.option
+                  .attr('value', 'me-asked')
+                  .selected(model.url.direction === 'me-asked')
+                  .children('You asked'),
+              ),
+          ),
         ),
         model.error === '' ? [] : h.p.attr('role', 'alert').attr('data-questions-error', '').class(styles.error).children(model.error),
         body(),
