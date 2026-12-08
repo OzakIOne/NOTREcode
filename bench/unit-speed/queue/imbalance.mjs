@@ -5,9 +5,8 @@
 // reference-second per worker, not the configured 4.8, but the plan still sends it 80 % of the work.
 import * as NodeRuntime from '@effect/platform-node/NodeRuntime'
 import * as NodeServices from '@effect/platform-node/NodeServices'
-import { Console, Effect, FileSystem } from 'effect'
+import { Console, Effect, FileSystem, Stdio } from 'effect'
 
-const [gatesPath, resultsPath] = process.argv.slice(2)
 const SPEED = { m1: 4.8, emi: 1.2, cachyos: 1.0 }
 
 const replay = (resultsText, gatesText) => {
@@ -64,6 +63,12 @@ const replay = (resultsText, gatesText) => {
 
 Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem
+  const usage = 'Usage: node bench/unit-speed/queue/imbalance.mjs <gates.jsonl> <results.json>'
+  const [gatesPath, resultsPath] = yield* (yield* Stdio.Stdio).args
+  if (gatesPath === undefined || resultsPath === undefined) {
+    yield* Console.log(usage)
+    return 2
+  }
   const report = replay(yield* fs.readFileString(resultsPath), yield* fs.readFileString(gatesPath))
   yield* Console.log(JSON.stringify(report, null, 2))
 }).pipe(Effect.provide(NodeServices.layer), NodeRuntime.runMain)
