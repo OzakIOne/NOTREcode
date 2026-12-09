@@ -14,13 +14,6 @@ import { Schema } from 'effect'
  */
 export const hotSinceVariable = 'MAOCODE_HOT_SINCE'
 
-/**
- * Set by a `mao serve --hot` on the successor it starts: when that successor was started, in epoch milliseconds. A core
- * file saved since then reached neither server (the old one already handed over, the new one not yet watching), so the
- * successor hands over once more when it finds one.
- */
-export const hotSinceVariable = 'MAOCODE_HOT_SINCE'
-
 export class ServeRestartFailed extends Schema.TaggedError<ServeRestartFailed>()('ServeRestartFailed', {
   message: Schema.String,
   hint: Schema.String,

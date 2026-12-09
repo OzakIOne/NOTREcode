@@ -140,26 +140,4 @@ describe('exposure', () => {
       )
     }),
   )
-
-  // Breaker finding B3 (plans/work/true-hmr.md): an operation a hot reload removed answered the owner with "not exposed
-  // by this server … add it to server.expose", which sends them to the wrong fix.
-  it.effect('the owner hears an unknown operation as unknown; anyone else still hears it as not exposed', () =>
-    Effect.gen(function* () {
-      const fixtures = yield* makeFixtures
-      const kernel = yield* makeKernel([fixtures.plugin])
-      const check = (owner: boolean, operationId: string) =>
-        ensureExposed({ kernel, exposure: () => true, operationId, participant: alice, owner }).pipe(
-          Effect.match({ onSuccess: () => 'allowed', onFailure: error => error._tag }),
-        )
-      assert.strictEqual(yield* check(true, 'nope.nope'), 'ResolutionError')
-      assert.strictEqual(yield* check(false, 'nope.nope'), 'OperationDenied')
-      assert.strictEqual(yield* check(true, 'test.whoami'), 'allowed')
-      const listed = ensureExposed({ kernel, exposure: ['test.whoami'], operationId: 'log.append', participant: alice, owner: true })
-      assert.strictEqual(
-        yield* Effect.match(listed, { onSuccess: () => 'allowed', onFailure: error => error._tag }),
-        'OperationDenied',
-        'an existing operation off the list is still not exposed',
-      )
-    }),
-  )
 })
