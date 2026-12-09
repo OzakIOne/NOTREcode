@@ -7,7 +7,7 @@ import { uiContextCards } from '@maocode/runtime-contracts/ui'
 import { copyText } from '@maocode/web-plugin/clipboard'
 import { iconMasks } from '@maocode/web-plugin/icons'
 import { Clock, Effect, Schema, Stream } from 'effect'
-import { classes, phoneTargets, srOnly, truncate } from '../design/common.ts'
+import { classes, Identity, phoneTargets, srOnly, truncate } from '../design/common.ts'
 import { css } from '../design/css.ts'
 import { makePanelChannels } from '../effect-ui/panel-channel.ts'
 import { KernelClient } from '../kernel-client.ts'
@@ -367,7 +367,8 @@ const styles = {
   }),
   // A settled row's answer is the content, in the body colour, and the question above an answer steps back; other details stay quiet.
   rowLabel: css.class({ '[data-state="done"] &': { color: 'fg-muted' } }),
-  rowDetail: css.class({ color: 'fg-subtle', '[data-state="done"] &': { color: 'fg' } }),
+  // Under "Latest answer" the quoted answer is the strongest line: the body ink, one step larger than the question above it.
+  rowDetail: css.class({ color: 'fg-subtle', '[data-state="done"] &': { color: 'fg', fontSize: 'sm' } }),
   markCell: css.class({ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flex: 'none', width: '12px' }),
   /** The work a row points at (the commit it was answered with), under its words: an id reads as a link and is one. */
   // Under the row's words, aligned with them past the dot's gutter: one more meta line, not a second control row.
@@ -379,6 +380,8 @@ const styles = {
     margin: 0,
     paddingInlineStart: '28px',
     paddingInlineEnd: '8px',
+    // Past the identity tile too, when the row has one: the meta line keeps the row's text edge.
+    '&[data-avatar]': { paddingInlineStart: '56px' },
     listStyle: 'none',
     color: 'fg-subtle',
     fontSize: 'xs',
@@ -398,7 +401,7 @@ const styles = {
     _hover: { textDecorationLine: 'underline' },
     '&:focus-visible': { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent', outlineOffset: '2px' },
     // The 44 px target reaches over its neighbours without spacing the line: it sits tight under the answer.
-    phone: { minHeight: '44px', minWidth: '44px', marginBlock: '-12px' },
+    phone: { minHeight: '44px', minWidth: '44px', marginTop: '-1.5', marginBottom: '-1.5' },
   }),
   // A narrow right column (`40m`, `2d`): the words keep the width and show whole in their tip when cut.
   rowValue: css.class({ flex: 'none', minWidth: '24px', textAlign: 'right', color: 'fg-muted', fontVariantNumeric: 'tabular-nums' }),
@@ -587,6 +590,16 @@ type Props = typeof ContextColumnProps.Type
 
 const timerOf = (since: number | null, now: number) => (since === null || now === 0 || now < since ? null : TextKit.duration({ millis: now - since }))
 
+/** Whose a row is: the shared identity tile (the Questions panel draws the same one), its name for a screen reader. */
+const avatarView = (h: H, avatar: { readonly id: string; readonly name: string }) => {
+  const identity = Identity.of(avatar.id === '' ? avatar.name : avatar.id)
+  return h.span
+    .class(identity.className)
+    .attr('data-part', 'context-row-avatar')
+    .attr('data-agent', identity.agent ? 'true' : undefined)
+    .children(h.span.attr('aria-hidden', 'true').children(avatar.name.slice(0, 1)), h.span.class(srOnly).children(avatar.name))
+}
+
 /** One row of a card: its mark, its words, a live timer or its value, and a press when the card names one. */
 const rowView = (h: H, row: Cards[number]['rows'][number], now: number) => {
   const tone = markTone(row.state)
@@ -606,9 +619,14 @@ const rowView = (h: H, row: Cards[number]['rows'][number], now: number) => {
           : h.span.class(marks[tone]).attr('data-part', 'context-row-mark'),
       ),
     ...(row.state === null ? [] : [h.span.class(srOnly).children(row.state)]),
+    row.avatar === null ? null : avatarView(h, row.avatar),
     h.span.class(styles.rowText).children(
       // One line each, cut with an ellipsis and whole in the tip, so the value column stays one straight edge.
-      h.span.class(row.detail === null ? truncate : classes(styles.rowLabel, truncate)).attr('data-tip', row.label).attr('data-tip-when', 'cut').children(row.label),
+      h.span
+        .class(row.detail === null ? truncate : classes(styles.rowLabel, truncate))
+        .attr('data-tip', row.label)
+        .attr('data-tip-when', 'cut')
+        .children(row.label),
       row.detail === null
         ? null
         : h.span.class(classes(styles.rowDetail, truncate)).attr('data-tip', row.detail).attr('data-tip-when', 'cut').children(row.detail),
@@ -640,20 +658,23 @@ const rowView = (h: H, row: Cards[number]['rows'][number], now: number) => {
     // The work a row names, under its words and outside its press: a commit id reads as a link and is one.
     row.links.length === 0
       ? null
-      : h.ul.class(styles.rowLinks).children(
-          value === '' ? null : h.li.class(styles.rowValueInline).attr('data-part', 'context-row-value').children(value),
-          value === '' ? null : h.li.attr('aria-hidden', 'true').children('·'),
-          ...row.links.map((link, index) =>
-            h.li.key(`${link.command}:${link.label}:${String(index)}`).children(
-              h.button
-                .attr('type', 'button')
-                .class(styles.rowLink)
-                .attr('data-part', 'context-row-link')
-                .on('click', ContextColumnMessage.PressedRow({ command: link.command, input: link.input }))
-                .children(link.label),
+      : h.ul
+          .class(styles.rowLinks)
+          .attr('data-avatar', row.avatar === null ? undefined : '')
+          .children(
+            value === '' ? null : h.li.class(styles.rowValueInline).attr('data-part', 'context-row-value').children(value),
+            value === '' ? null : h.li.attr('aria-hidden', 'true').children('·'),
+            ...row.links.map((link, index) =>
+              h.li.key(`${link.command}:${link.label}:${String(index)}`).children(
+                h.button
+                  .attr('type', 'button')
+                  .class(styles.rowLink)
+                  .attr('data-part', 'context-row-link')
+                  .on('click', ContextColumnMessage.PressedRow({ command: link.command, input: link.input }))
+                  .children(link.label),
+              ),
             ),
           ),
-        ),
   )
 }
 
@@ -671,9 +692,43 @@ const cardView = (
     readonly copied: string
     readonly phone: boolean
     readonly pinned: string
+    readonly single: boolean
   },
 ) => {
   const icon = iconOf(card.icon)
+  const headWords = [
+    icon === undefined ? null : h.span.class(classes(styles.icon, icon)).attr('aria-hidden', 'true'),
+    h.span.class(styles.cardTitle).children(card.title),
+    card.needs === null ? null : h.span.class(styles.headDot).attr('aria-hidden', 'true').children('·'),
+    h.span
+      .class(card.needs === null ? classes(styles.cardSummary, truncate) : styles.cardNeeds)
+      .attr('data-part', 'context-card-summary')
+      .attr('data-tip', card.needs ?? card.summary ?? undefined)
+      .attr('data-tip-when', 'cut')
+      // The count that needs the person is the card's one accent; its other line takes the quiet spot.
+      .children(card.needs ?? (options.folded || card.rows.length > 0 ? (card.summary ?? '') : '')),
+    ...(card.delta === null
+      ? []
+      : [
+          h.span.class(styles.headDot).attr('aria-hidden', 'true').children('·'),
+          h.span.class(styles.delta).attr('data-part', 'context-card-delta').children(card.delta),
+        ]),
+  ]
+  // The only card of a phone's sheet is the sheet: the grabber folds it, so its head draws no second chevron.
+  if (options.single)
+    return h.section
+      .key(card.id)
+      .attr('id', `${options.id}-${card.id.replace(/[^a-z0-9-]/giu, '-')}`)
+      .class(styles.card)
+      .attr('data-context-card', card.id)
+      .attr('aria-label', card.title)
+      .children(
+        h.div
+          .class(classes(styles.cardHead, phoneTargets))
+          .attr('data-part', 'context-card-head')
+          .children(...headWords),
+        bodyView(h, card, options),
+      )
   return h.section
     .key(card.id)
     .attr('id', `${options.id}-${card.id.replace(/[^a-z0-9-]/giu, '-')}`)
@@ -687,25 +742,7 @@ const cardView = (
         .attr('aria-expanded', options.folded ? 'false' : 'true')
         .attr('data-part', 'context-card-head')
         .on('click', ContextColumnMessage.PressedFold({ card: card.id, folded: !options.folded }))
-        .children(
-          h.span.class(classes(styles.chevron, iconMasks.chevronDown)).attr('aria-hidden', 'true'),
-          icon === undefined ? null : h.span.class(classes(styles.icon, icon)).attr('aria-hidden', 'true'),
-          h.span.class(styles.cardTitle).children(card.title),
-          card.needs === null ? null : h.span.class(styles.headDot).attr('aria-hidden', 'true').children('·'),
-          h.span
-            .class(card.needs === null ? classes(styles.cardSummary, truncate) : styles.cardNeeds)
-            .attr('data-part', 'context-card-summary')
-            .attr('data-tip', card.needs ?? card.summary ?? undefined)
-            .attr('data-tip-when', 'cut')
-            // The count that needs the person is the card's one accent; its other line takes the quiet spot.
-            .children(card.needs ?? (options.folded || card.rows.length > 0 ? (card.summary ?? '') : '')),
-          ...(card.delta === null
-            ? []
-            : [
-                h.span.class(styles.headDot).attr('aria-hidden', 'true').children('·'),
-                h.span.class(styles.delta).attr('data-part', 'context-card-delta').children(card.delta),
-              ]),
-        ),
+        .children(h.span.class(classes(styles.chevron, iconMasks.chevronDown)).attr('aria-hidden', 'true'), ...headWords),
       options.folded ? null : bodyView(h, card, options),
     )
 }
@@ -854,7 +891,7 @@ const stripText = (cards: Cards, phone: boolean): string => {
 const cardsView = (
   h: H,
   model: ContextColumnModel,
-  options: { readonly id: string; readonly folded: ReadonlyArray<string>; readonly phone: boolean; readonly pinned?: string },
+  options: { readonly id: string; readonly folded: ReadonlyArray<string>; readonly phone: boolean; readonly pinned?: string; readonly single?: boolean },
 ) => {
   const cards = ordered(model)
   return cards.map(card =>
@@ -866,6 +903,7 @@ const cardsView = (
       copied: model.copied,
       phone: options.phone,
       pinned: options.pinned ?? '',
+      single: options.single ?? false,
     }),
   )
 }
@@ -994,7 +1032,15 @@ const stripView = (h: H, model: ContextColumnModel, props: Props) => {
               h.div
                 .class(styles.sheetColumn)
                 .attr('data-part', 'context-sheet-cards')
-                .children(...cardsView(h, model, { id: `context-sheet-${props.panel}`, folded: props.folded, phone: props.phone, pinned: pinned?.id ?? '' })),
+                .children(
+                  ...cardsView(h, model, {
+                    id: `context-sheet-${props.panel}`,
+                    folded: props.folded,
+                    phone: props.phone,
+                    pinned: pinned?.id ?? '',
+                    single: cards.length === 1,
+                  }),
+                ),
               // The first card's actions (what the strip named) sit in the sheet's footer: never cut by the first stop.
               pinned === undefined || pinned.actions.length === 0
                 ? null

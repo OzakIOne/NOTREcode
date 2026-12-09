@@ -8,16 +8,7 @@ import { ContextCards } from '@maocode/runtime-contracts/context-cards'
 import { questionBoardOf } from '../src/question-board.ts'
 import type { QuestionBoard, QuestionRow } from '../src/question-contracts.ts'
 import { questionsCard, questionsPanel } from '../src/ui-metadata.ts'
-import {
-  AnswerQuestion,
-  LoadBoard,
-  Questions,
-  QuestionsMessage,
-  ReadOpening,
-  ReadThreadsSeen,
-  UseReplyCommand,
-  questionsUrl,
-} from '../src/ui/questions.ts'
+import { AnswerQuestion, LoadBoard, Questions, QuestionsMessage, ReadOpening, ReadThreadsSeen, UseReplyCommand, questionsUrl } from '../src/ui/questions.ts'
 
 /**
  * The Questions panel (`docs/research/thread-questions-2026-12-08.md` §8.3): one list of "Asked you" and "You asked",
@@ -51,6 +42,8 @@ const row = (over: Partial<QuestionRow> & Pick<QuestionRow, 'id' | 'text' | 'sta
   line: null,
   cardDetail: '',
   cardValue: '',
+  cardWho: '',
+  cardWhoName: '',
   cardMark: '',
   cardNewAt: null,
   age: '',
@@ -169,7 +162,8 @@ describe('the card and the panel agree on what is new', () => {
       const cardNew = (card?.rows ?? []).filter(each => each.new).map(each => each.label)
       assert.deepStrictEqual(cardNew, ['Ship the composer behind a flag?'], 'the answer under "Latest answer" shows its check, not a dot')
       // The card counts exactly the dots it draws: the panel's open "1 new"; the answer is told apart by its check.
-      assert.strictEqual(card?.delta, '1 new')
+      // Anchored on the viewer's last read, as the panel's header says it: "1 new since …".
+      assert.match(card?.delta ?? '', /^1 new since /u)
       const pinned = (status: 'open' | 'answered', item = '') =>
         Effect.gen(function* () {
           const scene = yield* HtmlScene.make(Questions, {})
@@ -274,8 +268,9 @@ describe('Questions panel', () => {
     Effect.gen(function* () {
       const s = yield* opened({}, board, 5)
       // Each row has its own thread's baseline, so across threads the header names no single moment.
+      // Across threads the header anchors on the earliest last read among the new rows' threads.
       s.expect(Locator.attr('data-questions-new', 'needs'))
-        .toHaveText('· 1 new')
+        .toHaveText(/^· 1 new since /u)
         .expect(Locator.inside(Locator.attr('data-question-row', 'q:bbbbbbbb'), Locator.attr('data-question-new', 'true')))
         .toExist()
         .expect(Locator.inside(Locator.attr('data-question-row', 'a:ak000001'), Locator.attr('data-question-new', 'true')))
@@ -325,7 +320,17 @@ describe('Questions panel', () => {
         .expectHas(LoadBoard.make({ thread: 't-1' }))
         // An older read across threads may still answer: the pinned panel shows only its own thread's rows.
         .resolve(LoadBoard, QuestionsMessage.Loaded({ board: across, threads, now }))
-        .resolve(ReadThreadsSeen, QuestionsMessage.SawThreads({ seen: [{ thread: 't-1', at: readAt }, { thread: 't-2', at: null }] }))
+        // The tab names its thread, as the header's chip does.
+        .emitted(IslandEvents.TitleChanged({ title: 'Questions · Questions check' }))
+        .resolve(
+          ReadThreadsSeen,
+          QuestionsMessage.SawThreads({
+            seen: [
+              { thread: 't-1', at: readAt },
+              { thread: 't-2', at: null },
+            ],
+          }),
+        )
         .expect(Locator.attr('data-question-row', 'q:else0001'))
         .toBeAbsent()
         .expect(Locator.inside(Locator.attr('data-question-row', 'q:here0001'), Locator.attr('data-question-new', 'true')))
@@ -334,8 +339,11 @@ describe('Questions panel', () => {
         .toExist()
         .expect(Locator.attr('data-questions-new', 'needs'))
         .toHaveText(/^· 1 new since Today \d/u)
-        .expect(Locator.text('Questions check'))
-        .toBeAbsent()
+        // The scope is said once, in the header's chip; no row repeats its thread.
+        .expect(Locator.attr('data-questions-scope', 't-1'))
+        .toHaveText('Questions check')
+        .expect(Locator.inside(Locator.attr('data-question-row', 'q:here0001'), Locator.attr('data-question-meta')))
+        .toHaveText('coder · waiting 1m')
     }),
   )
 

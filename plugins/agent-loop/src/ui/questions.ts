@@ -8,7 +8,7 @@ import { threadsSeenMany } from '@maocode/threads/seen'
 import { IslandEvents, type IslandModule, IslandParams } from '@maocode/web-plugin'
 import { KernelClient } from '@maocode/web-plugin/client'
 import { describeError } from '@maocode/web-plugin/errors'
-import { srOnly } from '@maocode/web-plugin/design'
+import { Identity, srOnly } from '@maocode/web-plugin/design'
 import { iconMasks } from '@maocode/web-plugin/icons'
 import { PanelParts } from '@maocode/web-plugin/panel'
 import { SelectField } from '@maocode/web-plugin/select-field'
@@ -80,6 +80,8 @@ export const QuestionsMessage = UiSchema.TaggedEnum({
   Filtered: { status: Group },
   Directed: { direction: DirectionSchema },
   Cleared: {},
+  /** The scope chip's ×: the panel lists every thread again. */
+  Unscoped: {},
   ToggledRow: { id: Schema.String },
   Choice: { id: Schema.String, label: Schema.String },
   Typed: { id: Schema.String, text: Schema.String },
@@ -244,6 +246,42 @@ const styles = {
   }),
   header: css.class({ display: 'flex', alignItems: 'center', gap: 2, minWidth: 0 }),
   title: css.class({ margin: 0, fontSize: 'lg', fontWeight: 'semibold', flex: 'none' }),
+  /** The thread a panel is scoped to, beside its title (GitHub's filter token): its name and an × that lists every thread. */
+  scope: css.class({
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 0.25,
+    minWidth: 0,
+    height: '24px',
+    paddingInlineStart: '8px',
+    borderWidth: '1px',
+    borderStyle: 'solid',
+    borderColor: 'border',
+    borderRadius: 'sm',
+    backgroundColor: 'bg-muted',
+    color: 'fg',
+    fontSize: 'xs',
+    phone: { height: '44px' },
+  }),
+  scopeName: css.class({ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '200px' }),
+  scopeClear: css.class({
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flex: 'none',
+    width: '22px',
+    height: '22px',
+    padding: 0,
+    border: 'none',
+    borderRadius: 'sm',
+    backgroundColor: 'transparent',
+    color: 'fg-subtle',
+    cursor: 'pointer',
+    _hover: { backgroundColor: 'bg-hover', color: 'fg' },
+    _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent', outlineOffset: '-2px' },
+    phone: { width: '44px', height: '44px' },
+  }),
+  scopeClearIcon: css.class({ width: '12px', height: '12px' }),
   // The search sits beside the title, so the filter bar stays one row on a phone.
   search: css.class({
     boxSizing: 'border-box',
@@ -284,10 +322,11 @@ const styles = {
   list: css.class({ display: 'flex', flexDirection: 'column', margin: 0, padding: 0, listStyle: 'none' }),
   /** A group's header ("Needs you (3)"): the state said once, not on every row under it. */
   // "◆ Needs you 3 · 1 new since Mon 12:44": its state glyph in the rows' 16 px mark column, then the words, tight.
+  // No gap after the mark column: every header's words start on the avatars' left edge, "Earlier" included.
   group: css.class({
     display: 'flex',
     alignItems: 'center',
-    gap: 0.5,
+    gap: 0,
     margin: 0,
     paddingTop: 2,
     paddingBottom: 0.5,
@@ -296,8 +335,8 @@ const styles = {
     color: 'fg',
     '&:first-child': { paddingTop: 0 },
   }),
-  groupCount: css.class({ color: 'fg-muted', fontWeight: 'medium', fontVariantNumeric: 'tabular-nums' }),
-  groupNew: css.class({ color: 'fg-subtle', fontWeight: 'normal' }),
+  groupCount: css.class({ marginInlineStart: '4px', color: 'fg-muted', fontWeight: 'medium', fontVariantNumeric: 'tabular-nums' }),
+  groupNew: css.class({ marginInlineStart: '4px', color: 'fg-subtle', fontWeight: 'normal' }),
   /** The rows' mark column: 16 px, the group's state glyph or a row's new dot centred in it. */
   markCell: css.class({ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flex: 'none', width: '16px', alignSelf: 'stretch' }),
   // DESIGN's state marks, one per group: a diamond waits on you, a check is done, a ring is everything else.
@@ -339,24 +378,8 @@ const styles = {
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent', outlineOffset: '-2px' },
     '[data-open="true"] > &': { _hover: { backgroundColor: 'transparent' } },
   }),
-  /** Who asked, at a glance: their initial in an 18 px mark (DESIGN identity: a mark, no hue), an agent's dashed. */
-  avatar: css.class({
-    display: 'inline-flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    flex: 'none',
-    width: '18px',
-    height: '18px',
-    marginInlineEnd: '8px',
-    borderRadius: 'sm',
-    backgroundColor: 'bg-muted',
-    color: 'fg-muted',
-    fontSize: '3xs',
-    fontWeight: 'semibold',
-    lineHeight: 'none',
-    textTransform: 'uppercase',
-    '&[data-agent="true"]': { borderWidth: '1px', borderStyle: 'dashed', borderColor: 'border-strong', backgroundColor: 'transparent' },
-  }),
+  /** Who asked, at a glance: the shared identity tile (`Identity`), its gap to the words. */
+  avatar: css.class({ marginInlineEnd: '8px' }),
   author: css.class({ color: 'fg', fontWeight: 'semibold' }),
   /** A 6 px dot hanging in the gutter left of a new row: the row's words keep the header's text edge. */
   newDot: css.class({
@@ -396,7 +419,20 @@ const styles = {
   // The open row's body starts on the question's text edge, past the 16 px mark column.
   body: css.class({ display: 'flex', flexDirection: 'column', gap: 0.5, paddingInlineStart: '42px', paddingInlineEnd: '12px', paddingBottom: 1.5 }),
   answerArea: css.class({ display: 'flex', flexDirection: 'column', gap: 1 }),
-  answeredBy: css.class({ margin: 0, fontSize: '2xs', color: 'fg-muted' }),
+  /** The radios, one 32 px row each on a pointer (44 on touch), with no gap: a list, not separate buttons. */
+  choices: css.class({ display: 'flex', flexDirection: 'column', gap: 0 }),
+  answeredBy: css.class({ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: 0.75, margin: 0, fontSize: '2xs', color: 'fg-muted' }),
+  /** The answer, set off by a quote rule (GitHub's blockquote), not an arrow: the strongest line of a settled row. */
+  quote: css.class({
+    margin: 0,
+    paddingInlineStart: '8px',
+    borderInlineStartWidth: '2px',
+    borderInlineStartStyle: 'solid',
+    borderInlineStartColor: 'border-strong',
+    fontSize: 'sm',
+    color: 'fg',
+    overflowWrap: 'anywhere',
+  }),
   detail: css.class({ margin: 0, fontSize: 'xs', color: 'fg-muted', overflowWrap: 'anywhere' }),
   links: css.class({ display: 'flex', flexWrap: 'wrap', gap: 1, margin: 0, padding: 0, listStyle: 'none' }),
   // A linked revision is a link, as on the card: the link colour, underlined on hover.
@@ -483,8 +519,10 @@ const styles = {
     color: 'fg',
     font: 'inherit',
     fontSize: 'sm',
+    _placeholder: { color: 'fg-subtle', fontSize: 'sm' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent', outlineOffset: '-1px' },
     touch: { resize: 'none' },
+    phone: { fontSize: 'field', _placeholder: { fontSize: 'field' } },
   }),
   // Answer and Skip share one right-aligned line, 28-32 px on a pointer and 44 on touch.
   actions: css.class({ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 1, minHeight: '28px', phone: { minHeight: '44px' } }),
@@ -521,8 +559,8 @@ const styles = {
     fontSize: 'xs',
     cursor: 'pointer',
     _hover: { opacity: 0.9 },
-    // Nothing to send yet: still the filled primary, faded, so it never reads as a second Skip.
-    '&[disabled]': { opacity: 0.45, cursor: 'default', _hover: { opacity: 0.45 } },
+    // Nothing to send yet: a muted fill and muted ink, clearly off, never a faded accent that still reads as a press.
+    '&[disabled]': { borderColor: 'border', backgroundColor: 'bg-muted', color: 'fg-subtle', cursor: 'default', _hover: { opacity: 1 } },
     '&:focus-visible': { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent' },
     phone: { minHeight: '44px', minWidth: '44px', fontSize: 'sm' },
   }),
@@ -547,6 +585,8 @@ const QuestionsModel = Schema.Struct({
   opening: Schema.String,
   /** The viewer's last read of each thread read so far (`threads.seen`, null when never read), by thread id. */
   seen: Schema.Record(Schema.String, Schema.NullOr(Schema.Number)),
+  /** The tab title last handed to the page: a read that keeps it sends nothing. */
+  tabTitle: Schema.String,
 })
 type QuestionsModel = typeof QuestionsModel.Type
 
@@ -571,18 +611,30 @@ const titleOf = (model: QuestionsModel, threadId: string | null): string =>
  * When a row moved, as its meta line ends: an open question says how long it has waited ("waiting 2d"), an answered one
  * when it was answered, as the card's column does.
  */
-const whenOf = (row: QuestionRow): string => {
-  if (row.age === '') return ''
+const whenOf = (row: QuestionRow, expanded: boolean): string => {
+  // An open answered row says when on its own answer line ("You answered · now"), never twice.
+  if (row.age === '' || (expanded && row.answer !== null)) return ''
   if (row.answer !== null) return `answered ${row.age}`
   return row.source === 'question' && row.status === 'open' ? `waiting ${row.age}` : row.age
 }
 
 /** The rest of the row's one meta line after its author: where and when, never an eyebrow above the question. */
-const metaRestOf = (model: QuestionsModel, row: QuestionRow): string =>
-  [titleOf(model, row.threadId), whenOf(row)]
+const metaRestOf = (model: QuestionsModel, row: QuestionRow, expanded: boolean): string =>
+  [titleOf(model, row.threadId), whenOf(row, expanded)]
     .filter(piece => piece !== '')
     .map(piece => ` · ${piece}`)
     .join('')
+
+/** The answer's own words, as the quote under the question reads them: the choices, then what was typed. */
+const answerWordsOf = (answer: NonNullable<QuestionRow['answer']>): string =>
+  [...answer.selected, ...(answer.custom === null ? [] : [`“${answer.custom}”`])].join(', ')
+
+/** The tab title a panel scoped to one thread wears ("Questions · Release notes"); '' gives the kind's own back. */
+const tabTitleOf = (model: { readonly url: { readonly thread: string }; readonly threads: ReadonlyArray<ThreadRef> }): string => {
+  if (model.url.thread === '') return ''
+  const title = model.threads.find(thread => thread.id === model.url.thread)?.title ?? ''
+  return title === '' ? '' : `Questions · ${title}`
+}
 
 /** Who settled an answered row, and when: "You answered · 12m", a date past a day. */
 const answeredByOf = (model: QuestionsModel, row: QuestionRow): string => {
@@ -646,6 +698,7 @@ export const QuestionsNoDeps = QuestionsDef.make({
       now: 0,
       opening: '',
       seen: {},
+      tabTitle: '',
     }).run(
       ReadOpening.make(),
       LoadBoard.make({ thread: '' }),
@@ -670,8 +723,17 @@ export const QuestionsNoDeps = QuestionsDef.make({
         open: item === '' ? $.model.open : [...$.model.open.filter(each => each !== item), item],
       }).run(questionsUrl.save(url), LoadBoard.make({ thread: opened }))
     },
-    Loaded: ($, { board, threads, now }) =>
-      $.evolve({ board, threads: threads ?? [], now: now ?? 0, loaded: true, error: '' }).run(...seenRead($.model, board.rows)),
+    // A panel scoped to one thread names it on its tab ("Questions · Release notes"), as the header chip does.
+    Loaded: ($, { board, threads, now }) => {
+      const tabTitle = tabTitleOf({ url: $.model.url, threads: threads ?? [] })
+      const next = $.evolve({ board, threads: threads ?? [], now: now ?? 0, loaded: true, error: '', tabTitle }).run(...seenRead($.model, board.rows))
+      return tabTitle === $.model.tabTitle ? next : next.emit(IslandEvents.TitleChanged({ title: tabTitle }))
+    },
+    Unscoped: $ => {
+      const url = { ...$.model.url, thread: '', item: '' }
+      const next = $.evolve({ url, opening: '', tabTitle: '' }).run(questionsUrl.save(url), LoadBoard.make({ thread: '' }))
+      return $.model.tabTitle === '' ? next : next.emit(IslandEvents.TitleChanged({ title: '' }))
+    },
     Failed: ($, { message }) => $.evolve({ error: message, loaded: true }),
     Searched: ($, { value }) => $.evolve({ url: { ...$.model.url, q: value } }).run(questionsUrl.save({ ...$.model.url, q: value })),
     Filtered: ($, { status }) => $.evolve({ url: { ...$.model.url, status } }).run(questionsUrl.save({ ...$.model.url, status })),
@@ -707,6 +769,7 @@ export const QuestionsNoDeps = QuestionsDef.make({
   subscriptions: () => [Subscription.make('questionsUrl', questionsUrl.changes.pipe(Stream.map(values => QuestionsMessage.ReadUrl(values))))],
   view: (h, model) => {
     const rows = scoped(model.board?.rows ?? [], model.url.thread)
+    const scopeTitle = model.url.thread === '' ? '' : (model.threads.find(thread => thread.id === model.url.thread)?.title ?? 'This thread')
     const matches = matching(rows, model.url)
     const shown = matches.filter(row => groupOf(row) === model.url.status)
     const countOf = (group: Group) => matches.filter(row => groupOf(row) === group).length
@@ -716,19 +779,18 @@ export const QuestionsNoDeps = QuestionsDef.make({
     const baselineOf = (threadId: string | null): number | null => (threadId === null ? null : (model.seen[threadId] ?? null))
     const isNew = (row: QuestionRow): boolean => ContextCards.isNew({ at: row.updatedAt, since: baselineOf(row.threadId) })
     // One baseline to name only when the list is one thread's: across threads each row has its own.
-    const pinnedSeen = model.url.thread === '' ? null : baselineOf(model.url.thread)
-    const since = pinnedSeen === null ? '' : ` since ${TextKit.moment({ at: pinnedSeen, now: model.now })}`
+    // Across threads, the earliest last read among the new rows' threads: every row it counts is new since that moment.
+    const sinceOf = (fresh: ReadonlyArray<QuestionRow>): string => {
+      const reads = (model.url.thread === '' ? fresh.map(row => baselineOf(row.threadId)) : [baselineOf(model.url.thread)]).filter(at => at !== null)
+      return reads.length === 0 ? '' : ` since ${TextKit.moment({ at: Math.min(...reads), now: model.now })}`
+    }
     // "Earlier" reads as the groups' own headers do: the mark column, the word and its count.
     const dividerView = (label: string, marker: string, count: number) =>
       h.li
         .key(`divider:${marker}`)
         .class(styles.group)
         .attr('data-questions-divider', marker)
-        .children(
-          h.span.class(styles.markCell).attr('aria-hidden', 'true'),
-          label,
-          h.span.class(styles.groupCount).children(String(count)),
-        )
+        .children(h.span.class(styles.markCell).attr('aria-hidden', 'true'), label, h.span.class(styles.groupCount).children(String(count)))
     const rowView = (row: QuestionRow, section: string) => {
       const expanded = model.open.includes(row.id)
       const draft = draftOf(model, row.id)
@@ -740,6 +802,7 @@ export const QuestionsNoDeps = QuestionsDef.make({
       const stated = statedBy(section, state.text)
       const fresh = isNew(row)
       const asker = QuestionNames.asker(row, model.board?.viewer ?? '')
+      const identity = Identity.of(row.direction === 'me-asked' ? (model.board?.viewer ?? '') : (row.participant ?? asker))
       return h.li
         .key(row.id)
         .class(styles.row)
@@ -761,80 +824,89 @@ export const QuestionsNoDeps = QuestionsDef.make({
                 .children(h.span.class(styles.newDot).attr('data-question-new', fresh ? 'true' : 'false')),
               fresh ? h.span.class(srOnly).children('New') : null,
               h.span
-                .class(styles.avatar)
+                .class(`${identity.className} ${styles.avatar}`)
                 .attr('aria-hidden', 'true')
                 .attr('data-question-avatar', '')
-                .attr('data-agent', row.participant?.startsWith('agent:') === true && row.direction === 'asked-me' ? 'true' : undefined)
+                .attr('data-agent', identity.agent ? 'true' : undefined)
                 .children(asker.slice(0, 1)),
               h.span.class(styles.rowText).children(
                 h.span
                   .class(styles.question)
                   .attr('data-open', expanded ? 'true' : 'false')
                   .children(row.text),
-                h.span
-                  .class(styles.metaLine)
-                  .children(
-                    h.span
-                      .class(styles.meta)
-                      .attr('data-question-meta', '')
-                      .children(h.span.class(styles.author).children(asker), metaRestOf(model, row)),
-                    ...(stated
-                      ? []
-                      : [
-                          h.span.class(styles.metaDot).attr('aria-hidden', 'true').children('·'),
-                          h.span.class(styles.status).attr('data-tone', state.tone).attr('data-question-state', '').children(state.text),
-                        ]),
-                  ),
+                h.span.class(styles.metaLine).children(
+                  h.span
+                    .class(styles.meta)
+                    .attr('data-question-meta', '')
+                    .children(h.span.class(styles.author).children(asker), metaRestOf(model, row, expanded)),
+                  ...(stated
+                    ? []
+                    : [
+                        h.span.class(styles.metaDot).attr('aria-hidden', 'true').children('·'),
+                        h.span.class(styles.status).attr('data-tone', state.tone).attr('data-question-state', '').children(state.text),
+                      ]),
+                ),
               ),
             ),
           expanded
             ? h.div.class(styles.body).children(
-                row.detail === '' ? null : h.p.class(styles.detail).children(row.detail),
-                row.answer === null ? null : h.p.class(styles.answeredBy).attr('data-question-answered-by', '').children(answeredByOf(model, row)),
-                row.links.length === 0
+                row.answer === null
+                  ? row.detail === ''
+                    ? null
+                    : h.p.class(styles.detail).children(row.detail)
+                  : h.p.class(styles.quote).attr('data-question-quote', '').children(answerWordsOf(row.answer)),
+                // One line under an answer: who answered, when, and the work it points at ("You answered · now · commit 373bd54b").
+                row.answer === null && row.links.length === 0
                   ? null
-                  : h.ul
-                      .class(styles.links)
-                      .attr('aria-label', 'Linked work')
+                  : h.p
+                      .class(row.answer === null ? styles.links : styles.answeredBy)
+                      .attr('data-question-answered-by', row.answer === null ? undefined : '')
+                      .attr('aria-label', row.links.length === 0 ? undefined : 'Linked work')
                       .children(
-                        ...row.links.map((link, index) =>
-                          h.li.key(`${link.kind}:${link.value}:${String(index)}`).children(
-                            row.link !== null && revisionLink(row) && link.kind === row.link.kind && link.value === row.link.value
-                              ? h.button
-                                  .attr('type', 'button')
-                                  .attr('data-question-link', link.value)
-                                  .class(styles.link)
-                                  .on('click', () => QuestionsMessage.OpenedLink({ threadId: row.threadId ?? model.url.thread, revision: link.value }))
-                                  .children(`${link.kind} ${row.link.label ?? link.value}`)
-                              : h.span.class(styles.link).children(`${link.kind} ${link.value}${link.label === undefined ? '' : ` · ${link.label}`}`),
-                          ),
-                        ),
+                        row.answer === null ? null : h.span.children(answeredByOf(model, row)),
+                        ...row.links.flatMap((link, index) => [
+                          row.answer === null && index === 0 ? null : h.span.attr('aria-hidden', 'true').children('·'),
+                          row.link !== null && revisionLink(row) && link.kind === row.link.kind && link.value === row.link.value
+                            ? h.button
+                                .attr('type', 'button')
+                                .attr('data-question-link', link.value)
+                                .class(styles.link)
+                                .on('click', () => QuestionsMessage.OpenedLink({ threadId: row.threadId ?? model.url.thread, revision: link.value }))
+                                .children(`${link.kind} ${row.link.label ?? link.value}`)
+                            : h.span.class(styles.link).children(`${link.kind} ${link.value}${link.label === undefined ? '' : ` · ${link.label}`}`),
+                        ]),
                       ),
                 answerable
                   ? h.div
                       .class(styles.answerArea)
                       .attr('data-question-answer', row.id)
                       .children(
-                        ...row.options.map(option =>
-                          h.button
-                            .key(option.label)
-                            .attr('type', 'button')
-                            .attr('aria-pressed', draft.selected.includes(option.label) ? 'true' : 'false')
-                            .attr('data-question-choice', option.label)
-                            .class(styles.choice)
-                            .on('click', () => QuestionsMessage.Choice({ id: row.id, label: option.label }))
-                            .children(
-                              h.span
-                                .class(draft.selected.includes(option.label) ? `${styles.choiceDot} ${styles.choiceDotOn}` : styles.choiceDot)
-                                .attr('aria-hidden', 'true'),
-                              h.span
-                                .class(styles.choiceBody)
+                        h.div
+                          .class(styles.choices)
+                          .attr('role', 'group')
+                          .attr('aria-label', 'Choices')
+                          .children(
+                            ...row.options.map(option =>
+                              h.button
+                                .key(option.label)
+                                .attr('type', 'button')
+                                .attr('aria-pressed', draft.selected.includes(option.label) ? 'true' : 'false')
+                                .attr('data-question-choice', option.label)
+                                .class(styles.choice)
+                                .on('click', () => QuestionsMessage.Choice({ id: row.id, label: option.label }))
                                 .children(
-                                  h.span.class(styles.choiceLabel).children(option.label),
-                                  ...(option.description === null ? [] : [h.span.class(styles.choiceText).children(option.description)]),
+                                  h.span
+                                    .class(draft.selected.includes(option.label) ? `${styles.choiceDot} ${styles.choiceDotOn}` : styles.choiceDot)
+                                    .attr('aria-hidden', 'true'),
+                                  h.span
+                                    .class(styles.choiceBody)
+                                    .children(
+                                      h.span.class(styles.choiceLabel).children(option.label),
+                                      ...(option.description === null ? [] : [h.span.class(styles.choiceText).children(option.description)]),
+                                    ),
                                 ),
                             ),
-                        ),
+                          ),
                         proposal === null
                           ? null
                           : h.div.class(styles.proposal).children(
@@ -941,7 +1013,7 @@ export const QuestionsNoDeps = QuestionsDef.make({
                           h.span
                             .class(styles.groupNew)
                             .attr('data-questions-new', section.id)
-                            .children(`· ${String(fresh.length)} new${since}`),
+                            .children(`· ${String(fresh.length)} new${sinceOf(fresh)}`),
                         ]),
                   ),
                 h.ul
@@ -963,6 +1035,22 @@ export const QuestionsNoDeps = QuestionsDef.make({
         h.div.class(styles.column).children(
           h.div.class(styles.header).children(
             h.h2.class(styles.title).children('Questions'),
+            scopeTitle === ''
+              ? null
+              : h.span
+                  .class(styles.scope)
+                  .attr('data-questions-scope', model.url.thread)
+                  .children(
+                    h.span.class(styles.scopeName).children(scopeTitle),
+                    h.button
+                      .attr('type', 'button')
+                      .class(styles.scopeClear)
+                      .attr('data-questions-unscope', '')
+                      .attr('aria-label', `Show every thread's questions, not only ${scopeTitle}`)
+                      .attr('data-tip', 'Every thread')
+                      .on('click', () => QuestionsMessage.Unscoped())
+                      .children(h.span.class(`${styles.scopeClearIcon} ${iconMasks.close}`).attr('aria-hidden', 'true')),
+                  ),
             h.input
               .attr('type', 'search')
               .attr('aria-label', 'Search questions')
@@ -982,23 +1070,26 @@ export const QuestionsNoDeps = QuestionsDef.make({
               }),
             ),
             // Direction is one small dropdown (Everyone / Asked you / You asked), the page's own select, never a native one.
-            h.span.class(styles.direction).attr('data-questions-direction', model.url.direction).children(
-              h.span.class(`${styles.directionIcon} ${iconMasks.users}`).attr('aria-hidden', 'true'),
-              SelectField(h, {
-                key: 'direction',
-                props: {
-                  id: 'questions-direction',
-                  label: 'Direction',
-                  value: model.url.direction,
-                  options: [
-                    { value: 'all', label: 'Everyone' },
-                    { value: 'asked-me', label: 'Asked you' },
-                    { value: 'me-asked', label: 'You asked' },
-                  ],
-                },
-                onEmit: ({ value }) => QuestionsMessage.Directed({ direction: directionOf(value) }),
-              }),
-            ),
+            h.span
+              .class(styles.direction)
+              .attr('data-questions-direction', model.url.direction)
+              .children(
+                h.span.class(`${styles.directionIcon} ${iconMasks.users}`).attr('aria-hidden', 'true'),
+                SelectField(h, {
+                  key: 'direction',
+                  props: {
+                    id: 'questions-direction',
+                    label: 'Direction',
+                    value: model.url.direction,
+                    options: [
+                      { value: 'all', label: 'Everyone' },
+                      { value: 'asked-me', label: 'Asked you' },
+                      { value: 'me-asked', label: 'You asked' },
+                    ],
+                  },
+                  onEmit: ({ value }) => QuestionsMessage.Directed({ direction: directionOf(value) }),
+                }),
+              ),
           ),
           model.error === '' ? [] : h.p.attr('role', 'alert').attr('data-questions-error', '').class(styles.error).children(model.error),
           body(),
