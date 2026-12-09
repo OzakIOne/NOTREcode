@@ -354,7 +354,7 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
       const boardOf = (input: {
         readonly root: string
         readonly jj: boolean
-        readonly threads: ReadonlyMap<string, ReadonlyArray<{ readonly id: string; readonly title: string }>>
+        readonly threads: ReadonlyMap<string, ReadonlyArray<{ readonly id: string; readonly title: string; readonly at?: number }>>
         readonly queue: ReadonlyMap<string, { readonly position: number; readonly status: string }>
         readonly now: number
         readonly since: number
@@ -418,11 +418,11 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
           )
           /** A project's thread links: the ones resolved in it, and older ones that name no repository. */
           const threadsIn = (project: string) => {
-            const threads = new Map<string, Array<{ id: string; title: string }>>()
+            const threads = new Map<string, Array<{ id: string; title: string; at?: number }>>()
             for (const link of links) {
               if (link.root !== '' && canonicalLinkRoots.get(link.root) !== project) continue
               const list = threads.get(link.nodeId) ?? []
-              list.push({ id: link.threadId, title: known.get(link.threadId)?.title ?? 'Untitled thread' })
+              list.push({ id: link.threadId, title: known.get(link.threadId)?.title ?? 'Untitled thread', at: link.linkedAt })
               threads.set(link.nodeId, list)
             }
             return threads

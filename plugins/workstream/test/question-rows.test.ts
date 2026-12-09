@@ -44,6 +44,7 @@ describe('workstream ask rows', () => {
           state: 'built',
           plan: { id: 'pn000001', title: 'Questions' },
           commits: [{ id: '940b0ff3', onTrunk: false }],
+          threads: [{ id: 't-9', title: 'Questions check', at: 1234 }],
         }),
       ])
       assert.strictEqual(built?.id, 'a:ak000001')
@@ -57,7 +58,8 @@ describe('workstream ask rows', () => {
         ],
       )
       assert.deepStrictEqual([built?.followUp, built?.missingWorkLink], [true, false], 'a commit is linked: nothing is flagged')
-      assert.deepStrictEqual([built?.path, built?.line, built?.threadId], ['plans/work/asks.md', 9, null])
+      assert.deepStrictEqual([built?.path, built?.line, built?.threadId], ['plans/work/asks.md', 9, 't-9'])
+      assert.strictEqual(built?.askedAt, 1234, 'the thread link stamps the ask with when it was linked, so the row has an age')
     }),
   )
 

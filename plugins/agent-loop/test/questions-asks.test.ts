@@ -96,6 +96,7 @@ describe('questions.board: the asks the workstream contributes', () => {
         )
         const built = board.rows.find(row => row.text === 'Show the Questions card on a phone')
         assert.deepStrictEqual([built?.mark, built?.detail], ['waiting', 'Built'], 'an ask shows its stage')
+        assert.strictEqual(built?.cardDetail, 'You asked · Built', 'the card names the same state word as the panel')
         assert.deepStrictEqual(
           built?.links.map(link => `${link.kind}:${link.value}`),
           ['commit:940b0ff3'],
@@ -104,6 +105,7 @@ describe('questions.board: the asks the workstream contributes', () => {
         assert.strictEqual(built?.missingWorkLink, false, 'a commit is linked, so nothing is flagged')
         const open = board.rows.find(row => row.text === 'Close the question once its commit lands')
         assert.deepStrictEqual([open?.needsPerson, open?.missingWorkLink], [true, true], 'an ask the person owns with no commit is flagged')
+        assert.strictEqual(open?.cardDetail, 'You asked · Needs you', 'one state word, the panel’s own')
         assert.strictEqual(question.question, 'Ship on Friday?', 'the question the agent asked is the row that reads “Asked you”')
         assert.deepStrictEqual(board.rows.find(row => row.source === 'question')?.directionText, 'Asked you')
 
