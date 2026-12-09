@@ -13,10 +13,10 @@
 │                      ││                                                      │
 │                      ││                                                      │
 │                      ││                                                      │
-│                      ││                                                      │
-│                      │┌─ commands 2 ─────────────────────────────────────────┐
-│                      ││› /team      Team · team.list                         │
-│                      ││  /team.feed The threads of every teammate this insta…│
+│                      │┌─ commands 3 ─────────────────────────────────────────┐
+│                      ││› /team       Team · team.list                        │
+│                      ││  /team.feed  The threads of every teammate this inst…│
+│                      ││  /workstream Workstream · workstream.board           │
 │                      │└──────────────────────────────────────────────────────┘
 │                      │┌─ message · enter sends · ctrl+j newline ─────────────┐
 │                      ││ /team                                                │
