@@ -6,7 +6,7 @@ import { type Migration, migrate } from '@maocode/storage'
 import { type MessagePart, messagesList, messagesSend, threadsArchiveHolds, threadsTree } from '@maocode/threads/contracts'
 import { Clock, Deferred, Duration, Effect, Option, Result, Schema } from 'effect'
 import { agentRun } from './contracts.ts'
-import { publishQuestionAsked } from './notification.ts'
+import { QuestionNotices } from './notification.ts'
 import { questionsCard, questionsPanel } from './ui-metadata.ts'
 import { SqlClient } from 'effect/sql'
 import {
@@ -422,7 +422,7 @@ export const questionContributions = (options: QuestionsOptions = {}) =>
         const kernel = yield* Kernel
         const choices = question.options.map(option => `- ${option.label}${option.description === undefined ? '' : `: ${option.description}`}`)
         const thread = question.relayThreadId ?? question.threadId
-        yield* publishQuestionAsked({
+        yield* QuestionNotices.publish({
           participant: question.recipient,
           questionId: question.id,
           choices: question.options.map(option => option.label),
@@ -438,6 +438,10 @@ export const questionContributions = (options: QuestionsOptions = {}) =>
           thread,
         }).pipe(Effect.provideService(Kernel, kernel))
       }).pipe(Effect.catchCause(cause => Effect.logDebug(`question ${question.id}: no inbox row (the inbox plugin is not loaded)`, cause)))
+
+    /** The question settled: its inbox row closes, wherever it was answered. */
+    const closeNotice = (question: Question) =>
+      Effect.asVoid(QuestionNotices.resolve({ participant: question.recipient, questionId: question.id, thread: question.relayThreadId ?? question.threadId }))
 
     /**
      * Where the asking thread's tool call for this question is, recorded while its page is still recent: a card, a
@@ -470,6 +474,7 @@ export const questionContributions = (options: QuestionsOptions = {}) =>
         const known = yield* byKey(key)
         if (Option.isSome(known)) {
           const outcome = yield* wait(known.value)
+          yield* closeNotice(known.value)
           yield* closeRelay(known.value, outcome)
           return outcome
         }
@@ -515,6 +520,7 @@ export const questionContributions = (options: QuestionsOptions = {}) =>
           )
         yield* notify(question)
         const outcome = yield* wait(question)
+        yield* closeNotice(question)
         yield* closeRelay(question, outcome)
         return outcome
       }).pipe(Effect.withSpan('question ask', { attributes: { options: input.options?.length ?? 0 } }))

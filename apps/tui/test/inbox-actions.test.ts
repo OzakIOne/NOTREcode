@@ -143,3 +143,17 @@ describe('the confirmed-action contract', () => {
     assert.strictEqual(InboxActions.callConfirmed(updateNotice({ resolvedAt: 1, resolution: 'resolved' }), 'update', 0), undefined)
   })
 })
+
+describe('the inbox row of a question an agent asked', () => {
+  it('says who asks before the body, as the web row does', () => {
+    const item = accessRequest({
+      kind: 'needsApproval',
+      title: 'Which style?',
+      body: 'Which style?',
+      reason: 'codex asked you',
+      notification: null,
+      expiresAt: null,
+    })
+    assert.include(Canvas.toPlainText(view(inbox(item), darkTheme).screen), 'codex asked you · Which style?')
+  })
+})

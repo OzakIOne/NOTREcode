@@ -11,7 +11,8 @@ import {
   withInvocation,
 } from '@maocode/kernel'
 import { reportHealth } from '@maocode/observability/health'
-import { ApprovalViews, contributeUi, type UiContribution, uiContributions } from '@maocode/runtime-contracts/ui'
+import { ApprovalQuestions } from '@maocode/runtime-contracts/approval-buttons'
+import { type ApprovalView, ApprovalViews, contributeUi, type UiContribution, uiContributions } from '@maocode/runtime-contracts/ui'
 import { threadFactsContribution } from './thread-facts.ts'
 import { notificationsLauncher, notificationsPanel, rowBadge } from './ui-metadata.ts'
 import { migrate } from '@maocode/storage'
@@ -25,7 +26,19 @@ import {
   type PublishReceipt,
   type RouteRequest,
 } from '@maocode/runtime-contracts/notifications'
-import { runsApprove, runsCancel, runsPause, runsRecover, runsReject, runsResume, runsRetry, runsStart, type RunState, type RunSummary } from '@maocode/runs'
+import {
+  runsApprove,
+  runsCancel,
+  runsPause,
+  runsRecover,
+  runsReject,
+  runsList,
+  runsResume,
+  runsRetry,
+  runsStart,
+  type RunState,
+  type RunSummary,
+} from '@maocode/runs'
 import { type Message, messagesList, messagesSend, ParticipantRef, presenceGet, type Thread, threadsGet } from '@maocode/threads/contracts'
 import { EventBus, type EventBusShape, EventTopic } from '@maocode/events-bus'
 import { Clock, Effect, Option, Result, Schema, Semaphore, Stream } from 'effect'
@@ -466,6 +479,54 @@ export const makeInboxPlugin = (options: InboxOptions = {}) =>
           return [...recipients.values()] satisfies ReadonlyArray<RunRecipient>
         })
 
+      /** How the tools a run can wait on are answered, as plugins declare them; none without the layout plugin. */
+      const approvalViews = invoke(uiContributions, {}).pipe(
+        Effect.map(ApprovalViews.of),
+        Effect.orElseSucceed((): ReadonlyArray<ApprovalView> => []),
+      )
+
+      /**
+       * One ask, one row: a run waiting on a tool that declares its answers writes no row for a recipient who already
+       * holds an open notice about a subject of that tool's name in the same thread (the `question` it asks). That notice
+       * is the row, and `inbox.list` hands it the run's answers.
+       */
+      const notAskedElsewhere = (input: {
+        readonly recipients: ReadonlyArray<RunRecipient>
+        readonly thread: string
+        readonly tool: string
+        readonly now: number
+      }) =>
+        Effect.gen(function* () {
+          const held = yield* Effect.forEach(input.recipients, recipient =>
+            store.holdsOpenNotice({ participant: recipient.participant, thread: input.thread, subjectKind: input.tool, now: input.now }),
+          )
+          if (!held.includes(true)) return input.recipients
+          if (!(yield* approvalViews).some(view => view.tool === input.tool)) return input.recipients
+          return input.recipients.filter((_recipient, index) => held[index] !== true)
+        })
+
+      /** The tool an open notice in a thread asks through (`question`): its subject's kind, which names that tool. */
+      const askedThrough = (item: InboxItem) =>
+        item.notification === null || item.thread === null || item.resolvedAt !== null ? undefined : item.notification.subject.kind
+
+      /**
+       * The other half of one row per ask: a notice that lands after its run already parked removes that run's row for
+       * the same recipient, when the tool it waits on declares its answers.
+       */
+      const foldRunRows = (change: InboxChange) =>
+        Effect.gen(function* () {
+          const tool = askedThrough(change.item)
+          if (tool === undefined || change.item.thread === null) return
+          const rows = yield* store.runRowsWaitingOn({ participant: change.item.participant, thread: change.item.thread, tool })
+          if (rows.length === 0 || !(yield* approvalViews).some(view => view.tool === tool)) return
+          const participant = recipientKey(change.item.participant)
+          yield* Effect.forEach(
+            rows,
+            row => Effect.flatMap(store.remove(row.id), removal => (removal === undefined ? Effect.void : publishRemoval({ ...removal, participant }))),
+            { discard: true },
+          )
+        })
+
       /**
        * One run, one row per recipient: the row follows the run's state (`needsApproval` → `failed` → `finished`), and
        * leaving those states removes it. Re-observing the same state keeps a read row read instead of resurrecting it.
@@ -475,9 +536,12 @@ export const makeInboxPlugin = (options: InboxOptions = {}) =>
           const invocation = yield* CurrentInvocation
           const kind = attentionKindFor(run.state)
           const existing = yield* store.itemsForRun(run.runId)
-          const wanted: ReadonlyArray<RunRecipient> = kind === undefined ? [] : yield* recipientsFor(run, kind, invocation)
-          const keep = new Map(wanted.map(recipient => [recipientKey(recipient.participant), recipient]))
           const at = yield* Clock.currentTimeMillis
+          const recipients: ReadonlyArray<RunRecipient> = kind === undefined ? [] : yield* recipientsFor(run, kind, invocation)
+          const tool = kind === 'needsApproval' ? run.pendingApproval?.request?.tool : undefined
+          const wanted =
+            tool === undefined || run.threadId === null ? recipients : yield* notAskedElsewhere({ recipients, thread: run.threadId, tool, now: at })
+          const keep = new Map(wanted.map(recipient => [recipientKey(recipient.participant), recipient]))
           const stale = existing.filter(item => !keep.has(recipientKey(item.participant)))
           const removals = yield* Effect.forEach(stale, item =>
             Effect.map(store.remove(item.id), (removal): (InboxRemoval & { readonly participant: string }) | undefined =>
@@ -488,7 +552,7 @@ export const makeInboxPlugin = (options: InboxOptions = {}) =>
           yield* Effect.forEach(wanted, recipient => {
             const prior = existing.find(item => recipientKey(item.participant) === recipientKey(recipient.participant))
             // Same ask, observed again (a redelivered approval, a repeated start): keep the row, and keep it read.
-            const waitingOn = recipient.kind === 'needsApproval' ? run.pendingApproval?.request?.tool : undefined
+            const waitingOn = recipient.kind === 'needsApproval' ? tool : undefined
             if (
               prior !== undefined &&
               prior.kind === recipient.kind &&
@@ -618,23 +682,61 @@ export const makeInboxPlugin = (options: InboxOptions = {}) =>
 
       /**
        * The rows waiting on a tool whose plugin declares how it is answered (`ApprovalView`) carry those answers, filled
-       * from the row's run: one `ui.contributions` read per page that has such a row, none without, and none at all
-       * without the layout plugin (the rows then keep no answers, as an undeclared tool's do).
+       * from the row's run: a run row from its own run, an open notice about a subject of that tool's name (the question
+       * a run asks, the one row for that ask) from the run of its thread waiting on that tool, with the reason that run
+       * gives (`codex asked you`). One `ui.contributions` read per page that has such a row, one `runs.list` per thread
+       * with such a notice, none without; without the layout plugin the rows keep no answers, as an undeclared tool's do.
        */
       const withAnswers = (items: ReadonlyArray<InboxItem>) =>
         Effect.gen(function* () {
-          if (!items.some(item => item.waitingOn !== undefined && item.runId !== null)) return items
-          const views = ApprovalViews.of(yield* invoke(uiContributions, {}).pipe(Effect.orElseSucceed((): ReadonlyArray<UiContribution> => [])))
+          const asking = items.filter(item => askedThrough(item) !== undefined)
+          if (asking.length === 0 && !items.some(item => item.waitingOn !== undefined && item.runId !== null)) return items
+          const views = yield* approvalViews
+          const waitKey = (thread: string, tool: string) => JSON.stringify([thread, tool])
+          const lookups = new Map(
+            asking.flatMap(item => {
+              const tool = askedThrough(item)
+              return item.thread === null || tool === undefined || !views.some(view => view.tool === tool)
+                ? []
+                : [[waitKey(item.thread, tool), { thread: item.thread, tool }] as const]
+            }),
+          )
+          const waiting = new Map<string, { readonly runId: string; readonly agent: string | undefined }>()
+          yield* Effect.forEach(
+            lookups,
+            ([key, lookup]) =>
+              invoke(runsList, { threadId: lookup.thread, states: ['waitingApproval'] }).pipe(
+                Effect.map(runs => runs.find(run => run.pendingApproval?.request?.tool === lookup.tool)),
+                Effect.orElseSucceed(() => undefined),
+                Effect.map(run =>
+                  run === undefined ? undefined : waiting.set(key, { runId: run.runId, agent: run.pendingApproval?.request?.agent ?? undefined }),
+                ),
+              ),
+            { concurrency: 4, discard: true },
+          )
           return items.map(item => {
-            if (item.runId === null || item.kind !== 'needsApproval') return item
-            const answers = ApprovalViews.buttons({ views, tool: item.waitingOn, runId: item.runId, threadId: item.thread ?? '' })
+            const asked = askedThrough(item)
+            const wait = asked === undefined || item.thread === null ? undefined : waiting.get(waitKey(item.thread, asked))
+            const tool = asked ?? (item.kind === 'needsApproval' ? item.waitingOn : undefined)
+            const runId = asked === undefined ? item.runId : wait?.runId
+            if (runId === null || runId === undefined || tool === undefined) return item
+            const answers = ApprovalViews.buttons({ views, tool, runId, threadId: item.thread ?? '' })
             if (answers === undefined) return item
-            return {
+            const answered = {
               ...item,
               answers: answers.map((answer): InboxAnswer => {
                 const drawn = { label: answer.label, command: answer.command, input: answer.input, primary: answer.primary, quiet: answer.quiet }
                 return answer.cli === undefined ? drawn : { ...drawn, cli: answer.cli }
               }),
+            }
+            if (wait?.agent === undefined || wait.agent === '') return answered
+            // The reason says who asks, so the row reads the question itself, without the asker's stored prefix.
+            const agent = wait.agent
+            return {
+              ...answered,
+              title: ApprovalQuestions.text({ text: item.title, agent }),
+              body: ApprovalQuestions.text({ text: item.body, agent }),
+              reason: `${agent} asked you`,
             }
           })
         })
@@ -875,6 +977,7 @@ export const makeInboxPlugin = (options: InboxOptions = {}) =>
                     now,
                   })
                   yield* Effect.forEach(accepted, publish, { discard: true })
+                  yield* Effect.forEach(accepted, foldRunRows, { discard: true })
                   return accepted
                 }),
               )

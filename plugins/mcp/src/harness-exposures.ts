@@ -544,7 +544,8 @@ export const harnessExposures: ReadonlyArray<Exposure> = [
       columns: [
         { label: 'ID', value: '{id}' },
         { label: 'KIND', value: '{kind|map:needsApproval=needs approval}' },
-        { label: 'TITLE', value: '{title}' },
+        // Who asks leads the row, as the web row's reason does (`codex asked you: Which style?`).
+        { label: 'TITLE', value: '[[{reason}: ]]{title}' },
       ],
       empty: 'nothing unread; `mao inbox --status all` shows the items already read.',
       after: [

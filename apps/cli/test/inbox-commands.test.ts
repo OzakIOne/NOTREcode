@@ -182,4 +182,17 @@ describe('mao inbox prints a row’s declared answers as commands to copy', () =
       ],
     )
   })
+
+  it('a row that says who asks leads its title with that reason, as the web row does', () => {
+    const rendered = renderOutput({
+      spec,
+      output: {
+        items: [{ ...row('0f5c2a9e-row-one', []), title: 'Which style?', reason: 'codex asked you' }, row('7d1e33b0-row-two', [])],
+      },
+    })
+    assert.deepStrictEqual(
+      rendered?.table?.rows.map(cells => cells[2]),
+      ['codex asked you: Which style?', 'Approval needed: codex'],
+    )
+  })
 })
