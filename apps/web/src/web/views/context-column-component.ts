@@ -185,7 +185,8 @@ const markBase = { flex: 'none', width: '8px', height: '8px', borderRadius: 'rou
 const marks = {
   // DESIGN's state marks: a ring is working, a diamond waits on you, and a filled accent dot only ever means new.
   running: css.class(markBase, { borderWidth: '2px', borderStyle: 'solid', borderColor: 'accent', animation: 'pulse 1.4s ease-in-out infinite' }),
-  done: css.class(markBase, { backgroundColor: 'success' }),
+  // DESIGN's check for done: the answered glyph, never a dot.
+  done: classes(iconMasks.check, css.class({ color: 'success' })),
   failed: css.class(markBase, { backgroundColor: 'danger' }),
   waiting: css.class(markBase, { width: '7px', height: '7px', borderRadius: 'px', backgroundColor: 'warning', transform: 'rotate(45deg)' }),
   idle: css.class(markBase, { borderWidth: '1px', borderStyle: 'solid', borderColor: 'border-strong' }),
@@ -362,7 +363,9 @@ const styles = {
     backgroundColor: 'accent',
     '&[data-new="false"]': { visibility: 'hidden' },
   }),
-  rowDetail: css.class({ color: 'fg-subtle' }),
+  // A settled row's answer is the content, in the body colour; other details stay quiet.
+  rowDetail: css.class({ color: 'fg-subtle', '[data-state="done"] &': { color: 'fg' } }),
+  markCell: css.class({ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flex: 'none', width: '12px' }),
   /** The work a row points at (the commit it was answered with), under its words: an id reads as a link and is one. */
   // Under the row's words, aligned with them past the dot's gutter: one more meta line, not a second control row.
   rowLinks: css.class({ display: 'flex', flexWrap: 'wrap', gap: 1, margin: 0, paddingInlineStart: '22px', paddingInlineEnd: '8px', listStyle: 'none' }),
@@ -491,7 +494,12 @@ const styles = {
     borderTopColor: 'border',
   }),
   sheetColumn: css.class({
+    // It shrinks to the room the sheet leaves above its pinned footer and scrolls there: the last row ends above it.
+    flex: '1 1 auto',
+    minHeight: 0,
     paddingBottom: 1,
+    // The sheet is the container: its cards drop their own box, so there is one edge, not two.
+    '& > [data-context-card]': { borderWidth: 0, borderRadius: 0, backgroundColor: 'transparent' },
     // Its own 24 px after the last card at the end of the scroll; stuck over the cards' bottom edge before that.
     '&::after': {
       content: '""',
@@ -560,13 +568,20 @@ const timerOf = (since: number | null, now: number) => (since === null || now ==
 /** One row of a card: its mark, its words, a live timer or its value, and a press when the card names one. */
 const rowView = (h: H, row: Cards[number]['rows'][number], now: number) => {
   const tone = markTone(row.state)
+  // One fixed 12 px column before the words: a row's state glyph when it has one, else the dot that only means new.
   const children = [
     h.span
-      .class(styles.rowNew)
-      .attr('data-new', row.new ? 'true' : 'false')
-      .attr('data-part', 'context-row-new')
-      .attr('aria-hidden', 'true'),
-    ...(row.state === null ? [] : [h.span.class(marks[tone]).attr('aria-hidden', 'true'), h.span.class(srOnly).children(row.state)]),
+      .class(styles.markCell)
+      .attr('aria-hidden', 'true')
+      .children(
+        row.state === null
+          ? h.span
+              .class(styles.rowNew)
+              .attr('data-new', row.new ? 'true' : 'false')
+              .attr('data-part', 'context-row-new')
+          : h.span.class(marks[tone]).attr('data-part', 'context-row-mark'),
+      ),
+    ...(row.state === null ? [] : [h.span.class(srOnly).children(row.state)]),
     h.span.class(styles.rowText).children(
       // One line each, cut with an ellipsis and whole in the tip, so the value column stays one straight edge.
       h.span.class(truncate).attr('data-tip', row.label).attr('data-tip-when', 'cut').children(row.label),
@@ -580,7 +595,7 @@ const rowView = (h: H, row: Cards[number]['rows'][number], now: number) => {
       .children(timerOf(row.since, now) ?? row.value ?? ''),
   ]
   const open = row.open
-  return h.li.children(
+  return h.li.attr('data-state', tone).children(
     row.divider === null
       ? null
       : h.div
@@ -935,7 +950,11 @@ const stripView = (h: H, model: ContextColumnModel, props: Props) => {
                 .on('click', ContextColumnMessage.ToggledSheet())
                 .children(h.span.class(styles.grabberBar).attr('aria-hidden', 'true')),
               h.div.class(styles.sheetHead).children(
-                h.span.class(styles.headTitle).children('Context'),
+                // One card: the sheet is that card, titled by it.
+                h.span
+                  .class(styles.headTitle)
+                  .attr('data-part', 'context-sheet-title')
+                  .children(cards.length === 1 ? (cards[0]?.title ?? 'Context') : 'Context'),
                 h.button
                   .attr('type', 'button')
                   .class(classes(styles.iconButton, phoneTargets))

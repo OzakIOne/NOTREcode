@@ -1,6 +1,7 @@
 import { Command, Component, Subscription, UiSchema } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import { css } from '@maocode/design/css'
+import { ContextCards } from '@maocode/runtime-contracts/context-cards'
 import { TextKit } from '@maocode/runtime-contracts/text'
 import { threadsList } from '@maocode/threads/contracts'
 import { threadsSeen } from '@maocode/threads/seen'
@@ -160,7 +161,22 @@ export class LoadBoard extends Command.Service<LoadBoard>()('questions-island/Lo
 }
 
 /** The question a row stands for: a row id is `q:<question id>`, and `questions.answer` takes the bare id. */
-export const questionIdOf = (rowId: string): string => (rowId.startsWith('q:') ? rowId.slice('q:'.length) : rowId)
+const questionIdOf = (rowId: string): string => (rowId.startsWith('q:') ? rowId.slice('q:'.length) : rowId)
+
+/** One row's answer over the page's connection: the message the panel reads back, answered or failed with why. */
+export const answerRow = (
+  client: (typeof KernelClient)['Service'],
+  row: { readonly id: string; readonly selected: ReadonlyArray<string>; readonly custom: string },
+) => {
+  const text = row.custom.trim()
+  const input = text === '' ? { id: questionIdOf(row.id), selected: row.selected } : { id: questionIdOf(row.id), selected: row.selected, custom: text }
+  return client.invoke(questionsAnswer, input).pipe(
+    Effect.match({
+      onSuccess: () => QuestionsMessage.Answered({ id: row.id }),
+      onFailure: error => QuestionsMessage.Failed({ message: describeError(error) }),
+    }),
+  )
+}
 
 /** `questions.answer`: the person's choice, or a skip with nothing chosen. */
 export class AnswerQuestion extends Command.Service<AnswerQuestion>()('questions-island/Answer', {
@@ -170,16 +186,7 @@ export class AnswerQuestion extends Command.Service<AnswerQuestion>()('questions
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* KernelClient
-      return ({ id, selected, custom }) => {
-        const text = custom.trim()
-        const input = text === '' ? { id: questionIdOf(id), selected } : { id: questionIdOf(id), selected, custom: text }
-        return client.invoke(questionsAnswer, input).pipe(
-          Effect.match({
-            onSuccess: () => QuestionsMessage.Answered({ id }),
-            onFailure: error => QuestionsMessage.Failed({ message: describeError(error) }),
-          }),
-        )
-      }
+      return row => answerRow(client, row)
     }),
   )
 }
@@ -283,57 +290,53 @@ const styles = {
     },
   }),
   // GitHub's list rhythm: one 720 px lane, a 44-48 px row, the state in one fixed column, sections that fold.
-  // The list scrolls, so it reaches 16 px into the gutter left of the column: the new dots hang there, unclipped.
-  frame: css.class({
-    display: 'flex',
-    flexDirection: 'column',
-    minWidth: 0,
-    marginInlineStart: '-16px',
-    marginInlineEnd: '-16px',
-    paddingInlineStart: '16px',
-    paddingInlineEnd: '16px',
-    overflowY: 'auto',
-  }),
+  frame: css.class({ display: 'flex', flexDirection: 'column', minWidth: 0, overflowY: 'auto' }),
   list: css.class({ display: 'flex', flexDirection: 'column', margin: 0, padding: 0, listStyle: 'none' }),
   /** A group's header ("Needs you (3)"): the state said once, not on every row under it. */
+  // "◆ Needs you 3 · 1 new since Mon 12:44": its state glyph in the rows' 16 px mark column, then the words, tight.
   group: css.class({
     display: 'flex',
-    alignItems: 'baseline',
-    gap: 0.75,
-    paddingTop: 1.5,
+    alignItems: 'center',
+    gap: 0.5,
+    margin: 0,
+    paddingTop: 2,
     paddingBottom: 0.5,
     fontSize: 'xs',
-    fontWeight: 'medium',
-    color: 'fg-muted',
+    fontWeight: 'semibold',
+    color: 'fg',
     '&:first-child': { paddingTop: 0 },
   }),
-  groupCount: css.class({ color: 'fg-subtle', fontWeight: 'normal' }),
+  groupCount: css.class({ color: 'fg-muted', fontWeight: 'medium', fontVariantNumeric: 'tabular-nums' }),
+  groupNew: css.class({ color: 'fg-subtle', fontWeight: 'normal' }),
+  /** The rows' mark column: 16 px, the group's state glyph or a row's new dot centred in it. */
+  markCell: css.class({ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flex: 'none', width: '16px', alignSelf: 'stretch' }),
+  // DESIGN's state marks, one per group: a diamond waits on you, a check is done, a ring is everything else.
+  groupMark: css.class({
+    flex: 'none',
+    width: '8px',
+    height: '8px',
+    borderRadius: 'full',
+    borderWidth: '1px',
+    borderStyle: 'solid',
+    borderColor: 'border-strong',
+  }),
+  groupMarkNeeds: css.class({ width: '7px', height: '7px', borderWidth: 0, borderRadius: 'px', backgroundColor: 'warning', transform: 'rotate(45deg)' }),
+  groupMarkDone: css.class({ borderColor: 'success', backgroundColor: 'success' }),
   /** "3 new since Dec 7", then "Earlier": a thin labelled rule inside a group, never a caption floating above it. */
-  divider: css.class({ display: 'flex', alignItems: 'center', gap: 1, paddingBlock: 0.75, fontSize: '2xs', color: 'fg-subtle' }),
+  divider: css.class({ display: 'flex', alignItems: 'center', gap: 1, paddingBlock: 0.75, paddingInlineStart: '16px', fontSize: '2xs', color: 'fg-subtle' }),
   dividerLine: css.class({ flex: 1, height: '1px', backgroundColor: 'border' }),
   row: css.class({
     borderBottomWidth: '1px',
     borderBottomStyle: 'solid',
     borderBottomColor: 'border',
-    // The open row is one bounded block: its question, its answer area and its actions inside one hairline.
-    // Its box reaches 8 px past the text edge on each side, so the words inside stay on the column's one edge.
-    '&[data-open="true"]': {
-      borderWidth: '1px',
-      borderStyle: 'solid',
-      borderColor: 'border',
-      borderRadius: 'md',
-      marginBlock: 0.5,
-      marginInlineStart: '-9px',
-      marginInlineEnd: '-9px',
-      paddingInline: 1,
-    },
+    // The open row is one bounded block on the rows' own edges: its question, answer area and actions in one hairline.
+    '&[data-open="true"]': { borderWidth: '1px', borderStyle: 'solid', borderColor: 'border', borderRadius: 'md', marginBlock: 0.5 },
   }),
   // Two lines, 44-48 px: the question, then who asked, where, when and the state, one short text block.
   rowHead: css.class({
-    position: 'relative',
     display: 'flex',
     alignItems: 'center',
-    gap: 1.5,
+    gap: 0,
     width: '100%',
     minHeight: '48px',
     paddingBlock: 0.5,
@@ -360,10 +363,7 @@ const styles = {
   }),
   /** A 6 px dot hanging in the gutter left of a new row: the row's words keep the header's text edge. */
   newDot: css.class({
-    position: 'absolute',
-    left: '-12px',
-    top: '50%',
-    transform: 'translateY(-50%)',
+    flex: 'none',
     width: '6px',
     height: '6px',
     borderRadius: 'full',
@@ -396,24 +396,25 @@ const styles = {
     '&[data-tone="history"]': { color: 'fg-subtle' },
   }),
   // The open row's body starts at the question's own text edge.
-  body: css.class({ display: 'flex', flexDirection: 'column', gap: 0.5, paddingBottom: 1.5 }),
+  // The open row's body starts on the question's text edge, past the 16 px mark column.
+  body: css.class({ display: 'flex', flexDirection: 'column', gap: 0.5, paddingInlineStart: '16px', paddingInlineEnd: '12px', paddingBottom: 1.5 }),
   answerArea: css.class({ display: 'flex', flexDirection: 'column', gap: 1 }),
   answeredBy: css.class({ margin: 0, fontSize: '2xs', color: 'fg-muted' }),
   detail: css.class({ margin: 0, fontSize: 'xs', color: 'fg-muted', overflowWrap: 'anywhere' }),
   links: css.class({ display: 'flex', flexWrap: 'wrap', gap: 1, margin: 0, padding: 0, listStyle: 'none' }),
-  // A linked id reads as one more meta line ("→ 373bd54b"), muted, in the row's own type.
+  // A linked revision is a link, as on the card: the link colour, underlined on hover.
   link: css.class({
     padding: 0,
     border: 'none',
     backgroundColor: 'transparent',
-    color: 'fg-muted',
+    color: 'accent',
     font: 'inherit',
-    fontSize: '2xs',
+    fontSize: 'xs',
     fontVariantNumeric: 'tabular-nums',
     textDecorationLine: 'none',
     textUnderlineOffset: '2px',
     cursor: 'pointer',
-    _hover: { color: 'fg', textDecorationLine: 'underline' },
+    _hover: { textDecorationLine: 'underline' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent', outlineOffset: '2px' },
   }),
   choice: css.class({
@@ -594,8 +595,8 @@ const sectionOf = (row: QuestionRow): { readonly id: string; readonly title: str
 const sectionsOf = (
   rows: ReadonlyArray<QuestionRow>,
   status: Group,
-): ReadonlyArray<{ readonly id: string; readonly title: string | null; readonly rows: ReadonlyArray<QuestionRow> }> => {
-  if (status !== 'open') return [{ id: status, title: null, rows }]
+): ReadonlyArray<{ readonly id: string; readonly title: string; readonly rows: ReadonlyArray<QuestionRow> }> => {
+  if (status !== 'open') return [{ id: status, title: status === 'answered' ? 'Answered' : 'History', rows }]
   const order = ['needs', 'asked', 'waiting']
   return order.flatMap(id => {
     const members = rows.filter(row => sectionOf(row).id === id)
@@ -693,8 +694,9 @@ export const QuestionsNoDeps = QuestionsDef.make({
     // One baseline: a panel pinned to a thread counts from the viewer's last read of it, as the thread's card does; the
     // list across threads counts from this device's last look at the panel.
     const baseline = model.url.thread === '' ? model.lastSeen : (model.threadSeen ?? 0)
-    const isNew = (row: QuestionRow): boolean => baseline !== 0 && (row.updatedAt ?? 0) > baseline
-    const since = baseline === 0 ? '' : TextKit.clock({ at: baseline, now: model.now })
+    // The card's own rule (ContextCards.isNew), so the panel and the card count the same rows as new.
+    const isNew = (row: QuestionRow): boolean => ContextCards.isNew({ at: row.updatedAt, since: baseline === 0 ? null : baseline })
+    const since = baseline === 0 ? '' : TextKit.moment({ at: baseline, now: model.now })
     const dividerView = (label: string, marker: string) =>
       h.li
         .key(`divider:${marker}`)
@@ -727,9 +729,9 @@ export const QuestionsNoDeps = QuestionsDef.make({
             .on('click', () => QuestionsMessage.ToggledRow({ id: row.id }))
             .children(
               h.span
-                .class(styles.newDot)
-                .attr('data-question-new', fresh ? 'true' : 'false')
-                .attr('aria-hidden', 'true'),
+                .class(styles.markCell)
+                .attr('aria-hidden', 'true')
+                .children(h.span.class(styles.newDot).attr('data-question-new', fresh ? 'true' : 'false')),
               fresh ? h.span.class(srOnly).children('New') : null,
               h.span.class(styles.rowText).children(
                 h.span
@@ -874,31 +876,40 @@ export const QuestionsNoDeps = QuestionsDef.make({
             return h.section
               .key(section.id)
               .attr('data-questions-group', section.id)
-              .attr('aria-label', section.title ?? active.title)
+              .attr('aria-label', section.title)
               .children(
-                // A titled group says its new count in its own header ("Needs you (3) · 1 new since 13:02"); a tab
-                // that is one group says it on the divider above its new rows. Either way "Earlier" is the one rule.
-                section.title === null
-                  ? null
-                  : h.h3
-                      .class(styles.group)
-                      .attr('data-questions-group-head', section.id)
+                // Every group, on every tab, says its state, its count and what is new once, in its own header
+                // ("◆ Needs you 3 · 1 new since Mon 12:44"); "Earlier" is the one rule inside it.
+                h.h3
+                  .class(styles.group)
+                  .attr('data-questions-group-head', section.id)
+                  .children(
+                    h.span
+                      .class(styles.markCell)
+                      .attr('aria-hidden', 'true')
                       .children(
-                        section.title,
-                        h.span.class(styles.groupCount).children(`(${String(section.rows.length)})`),
-                        ...(fresh.length === 0
-                          ? []
-                          : [
-                              h.span
-                                .class(styles.groupCount)
-                                .attr('data-questions-new', section.id)
-                                .children(`· ${String(fresh.length)} new since ${since}`),
-                            ]),
+                        h.span.class(
+                          section.id === 'needs'
+                            ? `${styles.groupMark} ${styles.groupMarkNeeds}`
+                            : section.id === 'answered'
+                              ? `${styles.groupMark} ${styles.groupMarkDone}`
+                              : styles.groupMark,
+                        ),
                       ),
+                    section.title,
+                    h.span.class(styles.groupCount).children(String(section.rows.length)),
+                    ...(fresh.length === 0
+                      ? []
+                      : [
+                          h.span
+                            .class(styles.groupNew)
+                            .attr('data-questions-new', section.id)
+                            .children(`· ${String(fresh.length)} new since ${since}`),
+                        ]),
+                  ),
                 h.ul
                   .class(styles.list)
                   .children(
-                    ...(fresh.length === 0 || section.title !== null ? [] : [dividerView(`${String(fresh.length)} new since ${since}`, `${section.id}-new`)]),
                     ...fresh.map(row => rowView(row, section.id)),
                     ...(fresh.length === 0 || earlier.length === 0 ? [] : [dividerView('Earlier', `${section.id}-earlier`)]),
                     ...earlier.map(row => rowView(row, section.id)),

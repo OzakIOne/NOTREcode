@@ -46,6 +46,8 @@ const askRowOf = (row: BoardRow): QuestionRow => {
     text: row.text,
     detail: row.stageText,
     cardDetail: '',
+    cardValue: '',
+    cardMark: '',
     age: '',
     latestAnswer: false,
     mark: row.mark,
