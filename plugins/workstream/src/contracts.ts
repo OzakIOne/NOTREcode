@@ -359,7 +359,8 @@ export const workstreamAsksGet = defineOperation({
 export const BoardStage = Schema.Literals(WorkstreamFilters.stages)
 export type BoardStage = typeof BoardStage.Type
 
-const NodeRef = Schema.Struct({ id: WorkId, title: Schema.String })
+/** A workstream or plan a row sits in; `short` is the plan's declared one-word label, absent when it declares none. */
+const NodeRef = Schema.Struct({ id: WorkId, title: Schema.String, short: Schema.optionalKey(Schema.String) })
 
 export const BoardRow = Schema.Struct({
   /** `<project>:<id>`: unique across projects, what a link or a selection names. */
@@ -376,6 +377,8 @@ export const BoardRow = Schema.Struct({
   note: Schema.String,
   /** The author's own status, the leading bold word in sentence case (`**IN FLIGHT**` → `In flight`); null when none. It stages the row, never shows beside the stage. */
   label: Schema.NullOr(Schema.String),
+  /** The indented prose under the checklist line, the item's description; absent when the line has none. */
+  body: Schema.optionalKey(Schema.String),
   stage: BoardStage,
   /** The stage in words with what it waits on (`Landed · needs your close`, `Built · #2 to land`): what a card or a CLI line prints. */
   stageText: Schema.String,

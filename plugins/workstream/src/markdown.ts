@@ -20,11 +20,23 @@ export type Audience = typeof Audience.Type
 
 const Phases = Schema.Array(WorkId).check(Schema.isMaxLength(20))
 
+/** A plan's short label (`short: Ledger`): one word a row or a card prints where the full title does not fit. */
+const ShortLabel = Schema.String.check(
+  Schema.isPattern(/^[\p{L}\p{N}][\p{L}\p{N}-]{0,15}$/u, { message: 'a short label is one word of at most 16 letters or digits' }),
+)
+
 /** Each kind's own keys: only a plan names phases, and only a workstream names no workstream. Unknown keys are refused. */
 const FrontMatter = Schema.Union([
   Schema.Struct({ work: Schema.Literal('workstream'), id: WorkId, audience: Schema.optionalKey(Audience) }),
   Schema.Struct({ work: Schema.Literal('phase'), id: WorkId, workstream: WorkId, audience: Schema.optionalKey(Audience) }),
-  Schema.Struct({ work: Schema.Literal('plan'), id: WorkId, workstream: WorkId, phases: Schema.optionalKey(Phases), audience: Schema.optionalKey(Audience) }),
+  Schema.Struct({
+    work: Schema.Literal('plan'),
+    id: WorkId,
+    workstream: WorkId,
+    phases: Schema.optionalKey(Phases),
+    short: Schema.optionalKey(ShortLabel),
+    audience: Schema.optionalKey(Audience),
+  }),
 ])
 
 /** The seven ask states (WH30): a machine writes up to `landed`; only a person writes the last two. */
@@ -136,6 +148,8 @@ export const WorkItem = Schema.Struct({
   audience: Schema.NullOr(Audience),
   /** 1-based line in the file. */
   line: Schema.Int,
+  /** The indented prose lines under the checklist line, joined: the item's description. Absent when it has none. */
+  body: Schema.optionalKey(Schema.String),
 })
 export type WorkItem = typeof WorkItem.Type
 
@@ -149,6 +163,8 @@ export const WorkFile = Schema.Struct({
   phases: Schema.Array(WorkId),
   audience: Schema.NullOr(Audience),
   title: Schema.String,
+  /** A plan's declared short label (`short:` in its front matter); absent when it declares none. */
+  short: Schema.optionalKey(Schema.String),
   items: Schema.Array(WorkItem),
   /** The ask lines of the file; an ask is never counted as a checklist item. */
   asks: Schema.Array(AskLine),
@@ -448,8 +464,16 @@ const read = (input: { readonly path: string; readonly text: string }): Markdown
       continue
     }
     if (read.success._tag === 'Item') {
-      items.push(read.success.item)
-      index += 1
+      const bodyLines: Array<string> = []
+      let cursor = index + 1
+      while (cursor < body.length) {
+        const raw = body[cursor] ?? ''
+        if (checklistMark.test(raw) || !/^\s{2,}\S/u.test(raw)) break
+        bodyLines.push(raw.trim().replace(/^[-*+]\s+/u, ''))
+        cursor += 1
+      }
+      items.push(bodyLines.length === 0 ? read.success.item : { ...read.success.item, body: bodyLines.join('\n') })
+      index = cursor
       continue
     }
     const ask = read.success.ask
@@ -475,20 +499,18 @@ const read = (input: { readonly path: string; readonly text: string }): Markdown
   }
   if (issues.length > 0) return { _tag: 'Malformed', path: input.path, issues }
   const heading = body.find(line => /^#\s+/u.test(line))
-  return {
-    _tag: 'Work',
-    file: {
-      path: input.path,
-      kind: meta.work,
-      id: meta.id,
-      workstream: meta.work === 'workstream' ? meta.id : meta.workstream,
-      phases: meta.work === 'plan' ? [...new Set(meta.phases ?? [])].sort() : [],
-      audience: meta.audience ?? null,
-      title: heading === undefined ? input.path : heading.replace(/^#\s+/u, '').trim(),
-      items,
-      asks,
-    },
+  const file: WorkFile = {
+    path: input.path,
+    kind: meta.work,
+    id: meta.id,
+    workstream: meta.work === 'workstream' ? meta.id : meta.workstream,
+    phases: meta.work === 'plan' ? [...new Set(meta.phases ?? [])].sort() : [],
+    audience: meta.audience ?? null,
+    title: heading === undefined ? input.path : heading.replace(/^#\s+/u, '').trim(),
+    items,
+    asks,
   }
+  return { _tag: 'Work', file: meta.work === 'plan' && meta.short !== undefined ? { ...file, short: meta.short } : file }
 }
 
 /** The work file in `text`, or undefined when it is not one or is malformed (`read` says which). */

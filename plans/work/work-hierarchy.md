@@ -93,6 +93,7 @@ work: plan
 id: k7f2m9qa
 workstream: ws4c9d2e     # the one mandatory layer
 phases: [ph3x8a1c]      # zero, one or many
+short: Files            # optional one-word label a row or card prints; omit to derive one
 audience: user          # inherited by every item; omit for internal
 ---
 
