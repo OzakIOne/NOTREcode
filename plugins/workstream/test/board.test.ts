@@ -32,9 +32,10 @@ const plan = parse(
     '- [ ] Landed line ^tm000001',
     '- [ ] Built line ^tm000002',
     '- [ ] Advanced line ^tm000003',
-    '- [ ] Untouched line ^tm000004',
+    '- [ ] **NOT STARTED** Untouched `line` — queue C ^tm000004',
     '- [ ] Threaded line ^tm000005',
     '- [x] Ticked line ^tm000006',
+    '- [ ] **IN FLIGHT** `mao chat --permission-mode` — `typwxyuu` in agent-web-ux ^tm000007',
     '',
   ].join('\n'),
 )
@@ -104,14 +105,15 @@ const stageOf = (id: string) => {
 }
 
 describe('WorkstreamBoard', () => {
-  it('stages items from trailers on and off trunk, and from threads', () => {
-    assert.deepStrictEqual(['tm000001', 'tm000002', 'tm000003', 'tm000004', 'tm000005', 'tm000006'].map(stageOf), [
+  it('stages items from trailers on and off trunk, from threads, and from the author’s own IN FLIGHT', () => {
+    assert.deepStrictEqual(['tm000001', 'tm000002', 'tm000003', 'tm000004', 'tm000005', 'tm000006', 'tm000007'].map(stageOf), [
       'landed/done',
       'built/open',
       'in-progress/partial',
       'queued/open',
       'in-progress/open',
       'queued/claimed',
+      'in-progress/open',
     ])
   })
 
@@ -150,11 +152,18 @@ describe('WorkstreamBoard', () => {
     assert.deepStrictEqual(built?.queue, { position: 2, status: 'queued' })
     assert.deepStrictEqual(built?.threads, [{ id: 't-2', title: 'Finder' }])
     assert.deepStrictEqual(built?.stalled, { kind: 'built-not-landed', since: now - 26 * hour })
-    assert.deepStrictEqual(built?.commits, [{ id: 'bbbbbbbb', onTrunk: false }])
+    assert.deepStrictEqual(built?.commits, [{ id: 'bbbbbbbb', onTrunk: false, at: now - 26 * hour }])
     const item = rows.find(row => row.id === 'tm000001')
     assert.deepStrictEqual(item?.workstream, { id: 'ws000001', title: 'Files panel' })
     assert.deepStrictEqual(item?.plan, { id: 'pn000001', title: 'Highlighting' })
-    assert.deepStrictEqual(item?.commits, [{ id: 'aaaaaaaa1111', onTrunk: true }])
+    assert.deepStrictEqual(item?.commits, [{ id: 'aaaaaaaa1111', onTrunk: true, at: now - 30 * hour }])
+  })
+
+  it('gives a row its title, the author status it stages by, and the line as the sheet note', () => {
+    const row = compute().rows.find(each => each.id === 'tm000004')
+    assert.deepStrictEqual([row?.title, row?.label], ['Untouched line', 'Not started'])
+    assert.strictEqual(row?.text, '**NOT STARTED** Untouched `line` — queue C', 'the written line stays for search')
+    assert.strictEqual(row?.note, 'Untouched line — queue C', 'the sheet reads the line’s own words, not its marks')
   })
 
   it('lists one changelog entry per landed commit in the window, without none', () => {
@@ -165,7 +174,7 @@ describe('WorkstreamBoard', () => {
   })
 
   it('counts each stage and the rows that need the person', () => {
-    assert.deepStrictEqual(WorkstreamBoard.counts(compute().rows), { queued: 3, inProgress: 5, built: 2, landed: 2, closed: 1, needsYou: 2 })
+    assert.deepStrictEqual(WorkstreamBoard.counts(compute().rows), { queued: 3, inProgress: 6, built: 2, landed: 2, closed: 1, needsYou: 2 })
   })
 })
 

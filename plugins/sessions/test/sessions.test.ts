@@ -5,8 +5,8 @@ import { type KernelShape, withInvocation } from '@maocode/kernel'
 import { human } from '@maocode/kernel-test/invocation'
 import { SqlitePlatform } from '@maocode/storage-sqlite'
 import { threadsPlugin } from '@maocode/threads'
-import { type MessagePart, messagesList, messagesSend, threadsCreate } from '@maocode/threads/contracts'
-import { Deferred, Effect, Fiber, FileSystem, Logger, Path, Ref } from 'effect'
+import { type MessagePart, messagesList, messagesSend, threadsArchive, threadsCreate, threadsPurge, threadsRename } from '@maocode/threads/contracts'
+import { Deferred, Duration, Effect, Fiber, FileSystem, Logger, Path, Ref, Schedule } from 'effect'
 import { sessionsEnable, sessionsImport, sessionsImportRecent, sessionsIndex, sessionsSearch, sessionsShow, sessionsSources } from '../src/contracts.ts'
 import type { ImportTurn } from '../src/formats.ts'
 import { makeLanes, rankSessions, SessionFormats, sessionsPlugin } from '../src/index.ts'
@@ -179,6 +179,41 @@ describe('session archive', () => {
           [`maocode:${thread.id}`],
           'only the maocode thread: the Claude Code file was never read',
         )
+      }),
+    ),
+  )
+
+  // `it.live`: the search waits for the rename's observer through a real schedule, and `it.effect`'s TestClock would
+  // never step it.
+  it.live('finds a thread by its title with no index command, and a rename is found at once', () =>
+    archive(({ kernel }) =>
+      Effect.gen(function* () {
+        const thread = yield* kernel.invoke(threadsCreate, { title: 'Sticky scroll headers' })
+        // No `sessions.index`: a thread created a moment ago is searchable, by the words of its title.
+        const found = yield* kernel.invoke(sessionsSearch, { query: 'sticky scroll' })
+        assert.deepStrictEqual(
+          found.hits.map(hit => hit.session.id),
+          [`maocode:${thread.id}`],
+        )
+        assert.deepInclude(found.hits[0]?.session, { title: 'Sticky scroll headers', source: 'maocode', messages: 0 })
+        // A rename reaches the archive through an observer, which runs after the call returns: the search waits for it
+        // rather than assuming it landed (no fixed sleep, the condition is the one that matters).
+        yield* kernel.invoke(threadsRename, { thread: thread.id, title: 'Sticky headers in long files' })
+        const renamed = yield* kernel
+          .invoke(sessionsSearch, { query: 'long files' })
+          .pipe(Effect.repeat({ until: answer => answer.hits.length > 0, schedule: Schedule.spaced(Duration.millis(10)) }))
+        assert.deepStrictEqual(
+          renamed.hits.map(hit => hit.session.id),
+          [`maocode:${thread.id}`],
+        )
+        // A purged thread leaves the archive with its messages: no hit that no longer opens.
+        yield* kernel.invoke(threadsArchive, { thread: thread.id })
+        yield* kernel.invoke(threadsPurge, { threads: [thread.id], confirm: true })
+        // The purge's observer runs after the call returns too: wait for the archive to drop the thread.
+        const purged = yield* kernel
+          .invoke(sessionsSearch, { query: 'sticky headers' })
+          .pipe(Effect.repeat({ until: answer => answer.hits.length === 0, schedule: Schedule.spaced(Duration.millis(10)) }))
+        assert.deepStrictEqual(purged.hits, [])
       }),
     ),
   )

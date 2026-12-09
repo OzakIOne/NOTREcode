@@ -29,6 +29,8 @@ const row = (over: Partial<BoardRow> & Pick<BoardRow, 'id' | 'text' | 'stage' | 
   line: 9,
   ...over,
   title: over.title ?? over.text,
+  note: over.note ?? '',
+  label: over.label ?? null,
 })
 
 describe('workstream ask rows', () => {
@@ -43,7 +45,7 @@ describe('workstream ask rows', () => {
           mark: 'waiting',
           state: 'built',
           plan: { id: 'pn000001', title: 'Questions' },
-          commits: [{ id: '940b0ff3', onTrunk: false }],
+          commits: [{ id: '940b0ff3', onTrunk: false, at: null }],
           threads: [{ id: 't-9', title: 'Questions check', at: 1234 }],
         }),
       ])
