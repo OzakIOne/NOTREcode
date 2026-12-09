@@ -104,6 +104,38 @@ const unknownAccountPlugin = definePlugin({
   ]),
 })
 
+/** `models.recommend` for a subscription-only installation: no model id, and the route that does answer, as data. */
+const recommendFixture = defineOperation({
+  id: 'models.recommend',
+  kind: 'query',
+  description: 'A fixture model recommendation. Read-only.',
+  input: Schema.Struct({ vision: Schema.optionalKey(Schema.Boolean) }),
+  output: Schema.Struct({
+    recommended: Schema.NullOr(Schema.String),
+    fallback: Schema.Boolean,
+    usable: Schema.Boolean,
+    answering: Schema.Array(Schema.String),
+  }),
+})
+
+const subscriptionOnlyPlugin = definePlugin({
+  id: 'fixture-subscription-only',
+  version: '1.0.0',
+  operations: [recommendFixture],
+  setup: Effect.succeed([
+    contribute(recommendFixture).impl({
+      name: 'subscription',
+      run: () =>
+        Effect.succeed({
+          recommended: null,
+          fallback: false,
+          usable: true,
+          answering: ['codex-default (codex) answers via the Codex CLI'],
+        }),
+    }),
+  ]),
+})
+
 /** The built-in checks a plugin may only append to; `secrets` is what secret-stores appends, `inhibitor` keep-awake. */
 const builtinChecks = [
   'home',
@@ -473,6 +505,29 @@ describe('installation.doctor', () => {
             const model = report.findings.find(finding => finding.check === 'model')
             assert.strictEqual(model?.status, 'ok')
             assert.strictEqual(model?.summary, 'agent codex answers turns')
+          }),
+        })
+      }).pipe(Effect.provide(platform)),
+    // Boots the local runtime (SQLite, every built-in): ~0.4 s idle, over 2 s at load 30.
+    15_000,
+  )
+
+  it.live(
+    'the model check counts a subscription-only installation as answered, naming the CLI it answers through',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* scratch
+        yield* session({
+          home: dirs.home,
+          profile: { project: dirs.project, pluginLoad: 'off', plugins: [subscriptionOnlyPlugin] },
+          use: Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const report = Schema.decodeUnknownSync(DoctorReport)(yield* kernel.invokeEncoded('installation.doctor', {}))
+            const model = report.findings.find(finding => finding.check === 'model')
+            // `recommended` is null because a subscription is not a model: the check used to read that alone and warn
+            // `no model account` while `mao -p` answered through Codex (QA 2026-12-09, finding 3).
+            assert.strictEqual(model?.status, 'ok')
+            assert.strictEqual(model?.summary, 'codex-default (codex) answers via the Codex CLI')
           }),
         })
       }).pipe(Effect.provide(platform)),

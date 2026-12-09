@@ -1,3 +1,4 @@
+import { RenderFormatterOutput } from '@maocode/runtime-contracts/render'
 import { secretReferenceFormat } from '@maocode/runtime-contracts/secret-reference'
 /* oxlint-disable antislop/no-export-bag -- this module is the models contract seam: every consumer (the agent loop, budgets, codemode, the SDK) reads the operation contracts and the pure `providerOf`/`modelNameOf`/`toTurn` mappers from it, and a boot must read the settings Schema and the scripted-turn format from here rather than from the plugin package whose root carries the whole runtime. */
 import { defineOperation } from '@maocode/kernel'
@@ -316,6 +317,20 @@ export const ModelInfo = Schema.Struct({
 })
 export type ModelInfo = typeof ModelInfo.Type
 
+/**
+ * One rendered line for `models.list`'s declared Formatter render. The CLI, the TUI and the MCP tool surface call it
+ * wherever the call ran, so its human text is written once: the model rows, then the subscriptions that answer without
+ * an API model, each named with its account and CLI. `models.list`'s own output stays the models a provider lists.
+ */
+export const modelsListRender = defineOperation({
+  id: 'models.list.render',
+  kind: 'query',
+  description:
+    'The human rendering of models.list: its model rows, then each signed-in subscription that answers a turn through its official CLI. Reads models.recommend too.',
+  input: Schema.Struct({ operation: Schema.String, input: Schema.Json, output: Schema.Json }),
+  output: RenderFormatterOutput,
+})
+
 export const modelsList = defineOperation({
   id: 'models.list',
   kind: 'query',
@@ -365,6 +380,13 @@ export const ModelRecommendation = Schema.Struct({
   usable: Schema.Boolean,
   /** Why this one, with the next step when it is a fallback. */
   reason: Schema.String,
+  /**
+   * One sentence per signed-in subscription that answers a turn through its official CLI
+   * (`codex-default (codex) answers via the Codex CLI`), filled by an account plugin. `recommended` names a model and
+   * stays `null` on a subscription-only installation, so a screen that prints only it would say nothing answers while
+   * `mao -p` answers: this is the fact those screens read instead, as data, rather than repeating the sentence.
+   */
+  answering: Schema.optionalKey(Schema.Array(Schema.String)),
   /**
    * Agents that run turns on a signed-in subscription through its official CLI (`codex`, `claude-code`), filled by an
    * account plugin when one is usable and is not the default agent yet. A subscription costs nothing per call, so it is
@@ -445,4 +467,4 @@ export const modelsCatalogRefresh = defineOperation({
 })
 
 /** The model operations a CLI may call, in one list: what `mao ops list` shows for this plugin. */
-export const operations = [modelsList, modelsInvoke] as const
+export const operations = [modelsList, modelsListRender, modelsInvoke] as const

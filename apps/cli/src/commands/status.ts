@@ -36,13 +36,14 @@ const approvalValue = (mode: string) =>
  */
 const modelValue = (model: ModelState | null) => {
   if (model === null) return null
-  if (model.id === null) return 'none — nothing answers yet'
-  if (model.usable) return model.id
-  return model.fallback ? `${model.id} — the offline demo answers` : `${model.id} — nothing answers yet`
+  if (model.id !== null) return model.usable ? model.id : model.fallback ? `${model.id} — the offline demo answers` : `${model.id} — nothing answers yet`
+  // A subscription is not a model: `recommended` names a model and stays `null` while Codex answers through its CLI.
+  return model.answering.length > 0 ? model.answering.join('; ') : 'none — nothing answers yet'
 }
 
 /** The same fact as `--json` carries it, unchanged since before the block was redesigned: the id, and the next step. */
-const modelJson = (model: ModelState | null) => (model === null ? null : model.usable ? model.id : `${model.id ?? 'none'} (nothing answers yet: mao setup)`)
+const modelJson = (model: ModelState | null) =>
+  model === null ? null : model.usable ? (model.id ?? model.answering.join('; ')) : `${model.id ?? 'none'} (nothing answers yet: mao setup)`
 
 /** `~/x` for a path under the user's home, so the block fits a narrow terminal and reads like the shell beside it. */
 const tildify = (value: string, home: string | undefined) => {
@@ -64,7 +65,13 @@ type InboxCounts = typeof InboxCounts.Type
  * What `models.recommend` answers, in the facts the verdict and the model row read: read by id, like the inbox.
  * `fallback` says the recommended id is a demo that answers without an account, which is what a fresh install has.
  */
-const Recommendation = Schema.Struct({ recommended: Schema.NullOr(Schema.String), usable: Schema.Boolean, fallback: Schema.Boolean })
+const Recommendation = Schema.Struct({
+  recommended: Schema.NullOr(Schema.String),
+  usable: Schema.Boolean,
+  fallback: Schema.Boolean,
+  /** One sentence per signed-in subscription that answers through its CLI (`codex-default (codex) answers via the Codex CLI`). */
+  answering: Schema.optionalKey(Schema.Array(Schema.String)),
+})
 
 /**
  * What `onboarding.status` answers in the one fact the verdict reads: whether a required step is still `todo`. A step
@@ -81,6 +88,8 @@ interface ModelState {
   readonly id: string | null
   readonly usable: boolean
   readonly fallback: boolean
+  /** The subscriptions that answer a turn, in `models.recommend`'s words: empty unless one is signed in and loaded. */
+  readonly answering: ReadonlyArray<string>
 }
 
 /**
@@ -115,6 +124,16 @@ const verdictLine = (options: {
   }
   if (options.untrusted) return `${label('warning', 'needs you')} — run mao trust to load this project`
   return label('ok', 'ready')
+}
+
+/**
+ * What `mao status` says a turn can reach, as one namespace the test reads: the model row, its `--json` twin and the
+ * verdict share one `ModelState`, so a rendering cannot disagree with the data it prints.
+ */
+export class StatusModel {
+  static readonly value = modelValue
+  static readonly json = modelJson
+  static readonly verdict = verdictLine
 }
 
 /** What a project's trust state means for a reader: the word, and the plugin's own sentence when something is due. */
@@ -474,7 +493,12 @@ export const runStatus = (target: RemoteTarget, probe: boolean) =>
       const model: ModelState | null =
         recommendation === null
           ? null
-          : { id: recommendation.decoded.recommended, usable: recommendation.decoded.usable, fallback: recommendation.decoded.fallback }
+          : {
+              id: recommendation.decoded.recommended,
+              usable: recommendation.decoded.usable,
+              fallback: recommendation.decoded.fallback,
+              answering: recommendation.decoded.answering ?? [],
+            }
       // The steps setup still owes a required answer for; `null` when onboarding answered nothing.
       const blocking = onboarding === null ? null : onboarding.decoded.steps.filter(step => !step.optional && step.status === 'todo').length
       const now = yield* Clock.currentTimeMillis

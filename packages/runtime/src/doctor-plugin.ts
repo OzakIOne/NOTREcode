@@ -94,6 +94,8 @@ const ModelView = Schema.Struct({
   fallback: Schema.Boolean,
   /** Absent from an older models plugin: a non-fallback recommendation answers either way. */
   usable: Schema.optionalKey(Schema.Boolean),
+  /** One sentence per signed-in subscription that answers through its official CLI, as `models.recommend` words it. */
+  answering: Schema.optionalKey(Schema.Array(Schema.String)),
 })
 type ModelView = typeof ModelView.Type
 
@@ -398,8 +400,12 @@ export const doctorPlugin = definePlugin({
           'Run `mao models list`; if that fails too, fix the models plugin config with `mao plugins configure models`, then run `mao doctor` again.',
         )
       const usable = picked.value.usable ?? !picked.value.fallback
-      if (!usable || picked.value.recommended === null)
+      const answering = picked.value.answering ?? []
+      // A subscription is not a model: `recommended` stays `null` while an adopted login answers through its CLI, so the
+      // check reads `answering` instead of calling every subscription-only installation "no model account".
+      if (!usable || (picked.value.recommended === null && answering.length === 0))
         return warn('model', 'no model account: nothing answers a turn yet', 'mao setup (adopt a login) or mao accounts adopt')
+      if (picked.value.recommended === null) return ok('model', answering.join('; '))
       // A fallback answers without a provider, so no account is behind it: naming a signed-in subscription would claim a
       // sign-in the accounts check can see does not exist (a scripted provider in a test, a demo build in a fixture).
       return ok(

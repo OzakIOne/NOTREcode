@@ -87,7 +87,7 @@ export const subscriptionRoute = <ListFailure extends { readonly _tag: string },
           })
           const current = yield* defaultAgent
           // A scripted replay is the whole point of the run: a subscription would answer instead of it.
-          if (yield* scriptedOnly) return { ...recommendation, agents: [], runtimesMissing: [] }
+          if (yield* scriptedOnly) return { ...recommendation, agents: [], runtimesMissing: [], answering: [] }
           const candidates = Object.entries(options.agents).flatMap(([agent, kind]) => {
             const account = signedIn.find(view => view.account.kind === kind)
             return account === undefined ? [] : [{ agent, kind, priority: account.account.priority }]
@@ -95,6 +95,17 @@ export const subscriptionRoute = <ListFailure extends { readonly _tag: string },
           const loaded = yield* Effect.filter(candidates, candidate => isLoaded(candidate.agent))
           const runtimesMissing = candidates.filter(candidate => !loaded.includes(candidate)).map(candidate => candidate.agent)
           const ordered = loaded.toSorted((left, right) => left.priority - right.priority)
+          /**
+           * One sentence per loaded subscription, in the words a status screen, doctor or `mao models list` prints:
+           * `codex-default (codex) answers via the Codex CLI`. It is built here, where the account and the agent are
+           * known, so no rendering has to guess who answers once `recommended` (a model id) is `null`.
+           */
+          const answering = ordered.flatMap(candidate => {
+            const [account] = signedIn.filter(view => view.account.kind === candidate.kind)
+            if (account === undefined) return []
+            const cli = agentNames.get(candidate.agent) ?? candidate.agent
+            return [`${account.account.id} (${candidate.agent}) answers via the ${cli} CLI`]
+          })
           // Every loaded subscription is a start, whichever agent is the default now: an account imported after Codex was
           // picked must still be offered (owner round 37), and the agent runs it on its CLI's own model.
           const starts = [
@@ -120,15 +131,52 @@ export const subscriptionRoute = <ListFailure extends { readonly _tag: string },
                 ? `your ${missing.kind} subscription is not a model: it runs turns through its official CLI as agent ${missing.agent} once \`mao plugins enable agent-runtimes\` loads it`
                 : undefined
           if (why === undefined || loaded.some(candidate => candidate.agent === current))
-            return { ...recommendation, starts, usable: recommendation.usable || loaded.length > 0, agents: [], runtimesMissing: [] }
+            return { ...recommendation, starts, usable: recommendation.usable || loaded.length > 0, agents: [], runtimesMissing: [], answering }
           return {
             ...recommendation,
             starts,
             usable: recommendation.usable || loaded.length > 0,
             agents: ordered.map(candidate => candidate.agent),
             runtimesMissing,
+            answering,
             reason: recommendation.fallback ? `${recommendation.reason}; or ${why}` : `${recommendation.reason}; ${why}`,
           }
         }),
     }),
   )
+
+/**
+ * The next step when one agent's own logins are spent or signed out but another adopted login is healthy: a turn on that
+ * agent, or a default agent that makes every later turn use it. QA 2026-12-09 (finding 4): the first turn after setup
+ * died on the spent Claude plan while Codex was signed in and answering, and the error named only sign-in, enable, wait
+ * and add-account — never the route that already worked on that machine. Returns `null` when no other route is both
+ * signed in and served by a loaded runtime, so nothing is offered that could not answer.
+ */
+export const healthyAlternative = (options: {
+  readonly agents: Readonly<Record<string, Exclude<AccountKind, 'api'>>>
+  /** Every account the store holds, local ones included: the same list `accounts.list` reads. */
+  readonly list: Effect.Effect<ReadonlyArray<AccountView>, unknown>
+  /** The kind whose accounts refused the turn: a route of that same kind is not an alternative. */
+  readonly refused: Exclude<AccountKind, 'api'>
+}): Effect.Effect<string | null> =>
+  Effect.gen(function* () {
+    const views = yield* Effect.orElseSucceed(options.list, () => [])
+    const enabled = views.filter(view => view.account.enabled)
+    const candidates = Object.entries(options.agents).filter(
+      ([, kind]) =>
+        kind !== options.refused &&
+        enabled.some(
+          view =>
+            view.account.kind === kind &&
+            view.auth !== null &&
+            (view.auth.state === 'authenticated' || (view.auth.state === 'unknown' && answersNoStatus(kind))),
+        ),
+    )
+    for (const [agent] of candidates) {
+      // Only a runtime that is loaded can run the turn: naming an agent `mao chat --agent` refuses is a dead end.
+      if (!(yield* isLoaded(agent))) continue
+      // The sentence the next step prints, verbatim: the brief's words, so the QA case and the test agree.
+      return `${agentNames.get(agent) ?? agent} is signed in: \`mao chat --agent ${agent} …\` or \`mao config set agent-loop.defaultAgent ${agent}\`.`
+    }
+    return null
+  })

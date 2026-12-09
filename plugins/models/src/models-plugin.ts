@@ -3,7 +3,7 @@ import { modelsSettingsSection } from './ui-metadata.ts'
 import { contribute, definePlugin, invoke, type InvokeError, Kernel } from '@maocode/kernel'
 import { usageRecord } from '@maocode/runtime-contracts/usage'
 import { reportHealth } from '@maocode/observability/health'
-import { Cause, Clock, Context, Duration, Effect, ExecutionPlan, Exit, Stream } from 'effect'
+import { Cause, Clock, Context, Duration, Effect, ExecutionPlan, Exit, Option, Schema, Stream } from 'effect'
 import { HttpClient } from 'effect/http'
 import { SqlClient } from 'effect/sql'
 import { ModelCatalog } from './catalog.ts'
@@ -12,7 +12,7 @@ import {
   fallbackProviders,
   type Finish,
   ModelError,
-  type ModelInfo,
+  ModelInfo,
   type ModelPart,
   type ModelRecommendation,
   type ModelRequest,
@@ -23,10 +23,12 @@ import {
   modelsInvoke,
   modelsLimits,
   modelsList,
+  modelsListRender,
   modelsRecommend,
   providerOf,
   type RouteAttempt,
 } from './contracts.ts'
+import { renderOutput } from '@maocode/runtime-contracts/render'
 import { planRoutes } from './routes.ts'
 import { modelsPayers, modelsRoutes, type RouteAttemptPlan } from './routes-contracts.ts'
 import { type ModelProvider, modelsProviders } from './providers-contracts.ts'
@@ -125,6 +127,7 @@ const recordUnfinished = (request: ModelRequest, exit: Exit.Exit<unknown, unknow
   })
 }
 
+const decodeModelList = Schema.decodeUnknownOption(Schema.Array(ModelInfo))
 const isFallback = (model: ModelInfo) => fallbackProviders.some(provider => provider === model.provider)
 const priceOf = (model: ModelInfo) => (model.price === null ? Number.POSITIVE_INFINITY : model.price.inputPerMillion + model.price.outputPerMillion)
 
@@ -139,6 +142,23 @@ const providerLabels = new Map<string, string>([
   ['openrouter', 'OpenRouter'],
   ['scripted', 'Scripted'],
 ])
+
+/** One row of `models.list` as a person reads it: whether a provider answers it, then its id, provider and price. */
+const modelListRow =
+  '{available|yes:ready}{available|no:no account}\t{id}\t{provider}\t{price|missing:price unknown}[[{price.inputPerMillion|dollars}/M in · {price.outputPerMillion|dollars}/M out[[ · cached {price.cachedInputPerMillion|dollars}]]]]'
+
+/** `models.list`'s declared text, kept as data here and rendered by the `models.list.render` Formatter. */
+const modelListSpec = {
+  _tag: 'Text' as const,
+  lines: [
+    {
+      each: '',
+      lines: [modelListRow],
+      empty:
+        '[[no model from provider {@input.provider}; `mao models list` shows every provider.]]{@input.provider|missing:no models; configure plugins.builtin.models.config.accounts, or set MAOCODE_SCRIPTED_MODEL for a scripted model.}',
+    },
+  ],
+}
 
 /** One row per provider `models.list` names, in the order it first appears. */
 const providersOf = (models: ReadonlyArray<ModelInfo>): ReadonlyArray<ModelProvider> => {
@@ -228,7 +248,18 @@ export const modelsPlugin = (options: { readonly usage?: boolean } = {}) =>
   definePlugin({
     id: 'models',
     version: '1.0.0',
-    operations: [modelsList, modelsInvoke, modelsAccount, modelsPayers, modelsRoutes, modelsRecommend, modelsLimits, modelsCatalogRefresh, modelsProviders],
+    operations: [
+      modelsList,
+      modelsListRender,
+      modelsInvoke,
+      modelsAccount,
+      modelsPayers,
+      modelsRoutes,
+      modelsRecommend,
+      modelsLimits,
+      modelsCatalogRefresh,
+      modelsProviders,
+    ],
     setup: Effect.gen(function* () {
       const settings = yield* currentSettings
       const chains = new Map((settings.fallbacks ?? []).map(chain => [routeOf(chain[0]).model, chain.map(routeOf)]))
@@ -486,6 +517,27 @@ export const modelsPlugin = (options: { readonly usage?: boolean } = {}) =>
       return [
         contributeUi({ plugin: 'models', entries: [modelsSettingsSection] }),
         contribute(modelsList).impl({ name: 'catalog', strength: 'default', run: () => Effect.succeed([]) }),
+        contribute(modelsListRender).impl({
+          name: 'text',
+          // The human text `models.list` declares as its Formatter render: the model rows, then each signed-in
+          // subscription that answers a turn its CLI runs, so a subscription-only installation never reads
+          // `no account` on every row and nothing that answers.
+          run: input =>
+            Effect.gen(function* () {
+              const kernel = yield* Kernel
+              const lines = renderOutput({ spec: modelListSpec, output: input.output, input: input.input })?.lines ?? []
+              const rows = Option.getOrElse(decodeModelList(input.output), () => [])
+              // Only when no provider lists a callable model: an API model already answers, and the rows say so.
+              if (rows.some(model => model.available)) return { lines }
+              const recommendation = yield* kernel.invoke(modelsRecommend, {}).pipe(Effect.orElseSucceed(() => undefined))
+              return {
+                lines: [
+                  ...lines,
+                  ...(recommendation?.answering ?? []).map((sentence): (typeof lines)[number] => ({ status: false, text: `ready\t${sentence}` })),
+                ],
+              }
+            }),
+        }),
         contribute(modelsRecommend).impl({
           name: 'cheapest',
           strength: 'default',

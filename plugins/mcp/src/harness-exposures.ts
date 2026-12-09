@@ -1083,19 +1083,9 @@ export const harnessExposures: ReadonlyArray<Exposure> = [
   {
     _tag: 'Tool',
     operation: 'models.list',
-    render: {
-      _tag: 'Text',
-      lines: [
-        {
-          each: '',
-          lines: [
-            '{available|yes:ready}{available|no:no account}\t{id}\t{provider}\t{price|missing:price unknown}[[{price.inputPerMillion|dollars}/M in · {price.outputPerMillion|dollars}/M out[[ · cached {price.cachedInputPerMillion|dollars}]]]]',
-          ],
-          empty:
-            '[[no model from provider {@input.provider}; `mao models list` shows every provider.]]{@input.provider|missing:no models; configure plugins.builtin.models.config.accounts, or set MAOCODE_SCRIPTED_MODEL for a scripted model.}',
-        },
-      ],
-    },
+    // Its text is written once, by the models plugin's Formatter: the model rows, then each signed-in subscription that
+    // answers a turn through its official CLI. The rows alone would say `no account` on a machine where Codex answers.
+    render: { _tag: 'Formatter', operation: 'models.list.render' },
   },
   { _tag: 'Tool', operation: 'models.recommend' },
   // The providers models.list groups, with their model counts: the AI accounts panel's provider rows, and a read.

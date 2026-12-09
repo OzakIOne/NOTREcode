@@ -240,6 +240,7 @@ messages.send
 messages.watch
 models.invoke
 models.list
+models.list.render
 notifications.categories
 notifications.deliver
 notifications.route

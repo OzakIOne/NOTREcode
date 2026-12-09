@@ -18,6 +18,7 @@ export {
   modelsInvoke,
   modelsLimits,
   modelsList,
+  modelsListRender,
   ModelRecommendation,
   modelsRecommend,
   fallbackProviders,
