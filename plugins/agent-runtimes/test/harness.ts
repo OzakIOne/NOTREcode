@@ -6,7 +6,7 @@ import { runsGet } from '@maocode/runs'
 import { builtin, builtinPlugins, local, type Runtime, type RuntimeServices } from '@maocode/runtime'
 import { messagesList, messagesSend, threadsCreate, type Message, type MessagePart } from '@maocode/threads/contracts'
 import { workspaceRoot } from '@maocode/tools-core/contracts'
-import { ConfigProvider, Effect, FileSystem, Layer, Path, Schema, type Scope } from 'effect'
+import { ConfigProvider, Effect, FileSystem, Layer, Option, Path, Schema, type Scope } from 'effect'
 import { fakeProtocolCli } from '@maocode/agent-runtime-contracts/testing'
 import {
   agentExternalAccount,
@@ -268,3 +268,24 @@ export const accountIn = (options: {
       }),
     ]),
   })
+
+/** A 1×1 PNG: 70 bytes the artifact store recognizes by their signature. */
+const pixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
+
+const decodeStored = Schema.decodeUnknownOption(Schema.Struct({ uri: Schema.String, size: Schema.Number }))
+
+/** A thread whose person pasted a screenshot: stored as an artifact, attached by reference, as the composer does. */
+export const threadWithScreenshot = Effect.gen(function* () {
+  const kernel = yield* Kernel
+  const thread = yield* kernel.invoke(threadsCreate, { title: 'screenshot' })
+  const stored = decodeStored(yield* kernel.invokeEncoded('artifacts.put', { base64: pixel, name: 'shot.png', thread: thread.id }))
+  if (Option.isNone(stored)) return yield* Effect.die('artifacts.put answered an unexpected shape')
+  yield* kernel.invoke(messagesSend, {
+    thread: thread.id,
+    parts: [
+      { _tag: 'Text', text: 'what is wrong here?' },
+      { _tag: 'AttachmentRef', uri: stored.value.uri, mediaType: 'image/png', name: 'shot.png', size: stored.value.size },
+    ],
+  })
+  return thread.id
+})

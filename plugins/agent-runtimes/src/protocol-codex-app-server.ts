@@ -1,4 +1,4 @@
-import { codexProtocolId, ExternalAgentFailure, type ExternalEvent, type ExternalProtocol } from '@maocode/agent-runtime-contracts'
+import { codexProtocolId, ExternalAgentFailure, type ExternalEvent, type ExternalImage, type ExternalProtocol } from '@maocode/agent-runtime-contracts'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import { Cause, Effect, Option, Queue, Ref, Schema, type Scope, Stream } from 'effect'
 import type { PermissionRequest, ProcessRequest, StartedCli } from './process.ts'
@@ -16,7 +16,7 @@ import { codexToolViews } from './tool-views.ts'
  * `item/started|completed`, `turn/completed`, `error`, with camelCase items: `agentMessage`, `reasoning`,
  * `commandExecution`, `fileChange`, `mcpToolCall`, `webSearch`) mapped from t3code's `packages/effect-codex-app-server`
  * in `plugins/agent-runtimes/README.md`. `codex exec --json` stays the default protocol of the `codex`
- * runtime, which runs a local text turn whose mode asks here instead (exec cannot ask mid-turn); a profile chooses this
+ * runtime, which runs a local turn whose mode asks here instead (exec cannot ask mid-turn); a profile chooses this
  * one for every turn by naming `codex-app-server`, which resolves it from `builtinProtocols`.
  *
  * A turn of this protocol runs through `codexAppServerThread`, which owns one process per thread (an app-server outlives
@@ -273,6 +273,7 @@ export const codexAppServerProtocol: ExternalProtocol = {
   defaultModel: 'codex',
   args: () => ['app-server'],
   stdin: () => null,
+  images: true,
   promptOnSession: true,
   parseLine: line =>
     Option.flatMap(jsonOf(line), json => Option.flatMap(decodeServerMessage(json), message => Option.fromNullishOr(notificationEvents(message)))),
@@ -312,7 +313,7 @@ export interface CodexAppServerOptions {
 export interface CodexAppServerSession {
   readonly threadId: string
   /** One turn's events, which fail when the server died before it completed the turn. */
-  readonly turn: (prompt: string) => Stream.Stream<ExternalEvent, ExternalAgentFailure>
+  readonly turn: (prompt: string, images?: ReadonlyArray<ExternalImage>) => Stream.Stream<ExternalEvent, ExternalAgentFailure>
   /** Stops the server: the process goes when the thread does. */
   readonly stop: Effect.Effect<void>
 }
@@ -479,11 +480,13 @@ export const codexAppServerThread = (options: CodexAppServerOptions): Effect.Eff
 
       const nextId = yield* Ref.make(2)
 
-      const turn = (prompt: string): Stream.Stream<ExternalEvent, ExternalAgentFailure> =>
+      const turn = (prompt: string, images: ReadonlyArray<ExternalImage> = []): Stream.Stream<ExternalEvent, ExternalAgentFailure> =>
         Stream.unwrap(
           Effect.gen(function* () {
             const id = yield* Ref.updateAndGet(nextId, current => current + 1)
-            yield* ask(id, 'turn/start', { threadId, input: [{ type: 'text', text: prompt }] })
+            // Each picture as the file the turn wrote into the workspace, the way `codex exec --image` takes it.
+            const pictures = images.map(image => ({ type: 'localImage', path: image.path }))
+            yield* ask(id, 'turn/start', { threadId, input: [{ type: 'text', text: prompt }, ...pictures] })
             const end = yield* Ref.make<'completed' | 'reported' | null>(null)
             const answered = Stream.fromQueue(messages).pipe(
               Stream.tap(message =>
@@ -544,7 +547,7 @@ export const runCodexAppServerTurn = <E>(
           register: started => request.register({ kill: Effect.andThen(Ref.set(killed, true), started.kill), pid: started.pid }),
           unregister: request.unregister,
         })
-        yield* Stream.runForEach(server.turn(request.prompt), event =>
+        yield* Stream.runForEach(server.turn(request.prompt, request.images ?? []), event =>
           Effect.andThen(
             Ref.update(events, count => count + 1),
             request.onEvents([event]),

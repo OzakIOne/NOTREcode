@@ -42,8 +42,12 @@ const rememberPolicy = params => {
   seen.sandbox = params?.sandbox ?? 'unset'
 }
 
+/** The pictures the last `turn/start` carried as `localImage` parts, and how many of those files exist. */
+const pictures = { sent: 0, present: 0 }
+const fs = process.getBuiltinModule('fs')
+
 const report = (threadId, prompt) =>
-  `prompt:${prompt} thread:${threadId} threads:${seen.threads} resumes:${seen.resumes} turn:${seen.turns} approval:${seen.approval} sandbox:${seen.sandbox} pid:${process.pid} config:${overrides.join(';')}`
+  `images:${pictures.sent}/${pictures.present} prompt:${prompt} thread:${threadId} threads:${seen.threads} resumes:${seen.resumes} turn:${seen.turns} approval:${seen.approval} sandbox:${seen.sandbox} pid:${process.pid} config:${overrides.join(';')}`
 
 const finishTurn = (threadId, turnId, prompt, decision) => {
   completedItem(threadId, turnId, { id: `item_${seen.turns}_1`, type: 'agentMessage', text: `${report(threadId, prompt)} decision:${decision}` })
@@ -65,6 +69,9 @@ const runTurn = (id, params) => {
   seen.turns += 1
   const threadId = String(params.threadId)
   const turnId = `turn_${seen.turns}`
+  const images = (params.input ?? []).filter(part => part.type === 'localImage')
+  pictures.sent = images.length
+  pictures.present = images.filter(part => fs.existsSync(part.path)).length
   const prompt = (params.input ?? [])
     .filter(part => part.type === 'text')
     .map(part => part.text)

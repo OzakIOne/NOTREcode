@@ -105,7 +105,8 @@ choose browser sign-in.
      `agent.model`;
    - a Claude Code turn (`--permission-prompt-tool stdio`, stdin kept open until the turn's last result) and a Codex
      app-server turn on a thread that is not full-access ask (the `codex` runtime runs a local text turn whose mode asks on
-     the app-server, because `codex exec` cannot ask mid-turn; a turn with images or on a worker stays on read-only exec) the person about each call the CLI asks about, on the run's own approval card (`awaitApproval(…, { live: true })` in `@maocode/runs`): the run
+     the app-server, pictures as `localImage` parts, because `codex exec` cannot ask mid-turn; such a turn on a worker is
+     refused before it starts, naming a local account as the way out) the person about each call the CLI asks about, on the run's own approval card (`awaitApproval(…, { live: true })` in `@maocode/runs`): the run
      shows `waitingApproval`, the server waits, and `runs.approve` / `runs.reject` answers that process; `ask` mode opens
      the thread `untrusted` and read-only, `auto-edit` `on-request` and writable (t3code's mapping);
    - a Claude Code subagent (its `Agent` tool, run in the background): the subagent's tool calls become rows, its

@@ -15,7 +15,7 @@ import {
   type CodexAppServerSession,
   type PermissionRequest,
 } from '../src/protocols.ts'
-import { messagesOf, scratch, session, sessionMarkers, textOf, threadWith } from './harness.ts'
+import { messagesOf, scratch, session, sessionMarkers, textOf, threadWith, threadWithScreenshot } from './harness.ts'
 
 /**
  * The recorded shapes of `codex app-server` (`plugins/ai-accounts/src/drivers.ts:328`,
@@ -393,6 +393,31 @@ describe('codex app-server: a runtime that names the protocol', () => {
             assert.match(text, /approval:untrusted sandbox:read-only[^]*decision:accept/)
             // The turn's effort still reaches the CLI, as `codex exec` took it.
             assert.match(text, /config:model_reasoning_effort="high"/)
+          }),
+        )
+      }),
+    ),
+  )
+
+  live('a codex turn with a pasted picture in ask mode hands the file to the app-server, not to a read-only exec', () =>
+    Effect.flatMap(scratch, dirs =>
+      Effect.gen(function* () {
+        const path = yield* Path.Path
+        const fixture = yield* fixtureOf(path)
+        return yield* session(
+          {
+            ...dirs,
+            mode: 'protocols',
+            plugins: [approvalsPlugin({ defaultMode: 'ask' })],
+            providers: [{ definition: { id: 'codex', description: 'Codex.', protocol: 'codex', binary: process.execPath, args: [fixture] }, protocols: [] }],
+          },
+          Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const threadId = yield* threadWithScreenshot
+            const run = yield* kernel.invoke(agentRun, { threadId, agent: 'codex', wait: true })
+            assert.strictEqual(run.state, 'completed')
+            // One `localImage` part, whose file existed in the workspace while the server read it.
+            assert.match(textOf(yield* messagesOf(threadId)), /images:1\/1 prompt:[^]*approval:untrusted sandbox:read-only/)
           }),
         )
       }),

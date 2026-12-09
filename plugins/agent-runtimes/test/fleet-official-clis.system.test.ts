@@ -8,6 +8,7 @@ import { contribute, definePlugin, Kernel, type Plugin } from '@maocode/kernel'
 import { usageReport } from '@maocode/observability'
 import { runsGet } from '@maocode/runs'
 import { messagesList, messagesSend, threadsCreate } from '@maocode/threads/contracts'
+import { approvalsPlugin } from '@maocode/tools-core'
 import { Deferred, Effect, Fiber, FileSystem, Layer, Path, type Scope, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import { agentExternalAccount, vibeDefaultModel, type ExternalAgentDefinition } from '../src/index.ts'
@@ -89,6 +90,8 @@ interface WorkerOptions {
    * definition can point at the scripted CLI written beside it.
    */
   readonly providers?: (dirs: Scratch) => ReadonlyArray<{ readonly definition: ExternalAgentDefinition }>
+  /** The approval mode every thread starts in; absent loads no approvals plugin, so nothing asks. */
+  readonly approvals?: 'ask'
 }
 
 type SessionUse = (dirs: Scratch) => Effect.Effect<void, unknown, Kernel | NodeServices.NodeServices>
@@ -101,7 +104,11 @@ const withWorker = (options: WorkerOptions, use: SessionUse) =>
     const boot = {
       ...dirs,
       mode: options.mode,
-      plugins: [withSpawner(hostedTestFleetPlugin({ listen: { host: '127.0.0.1', port: 0 } }), NodeServices.layer), accountOnWorker(workerAlias)],
+      plugins: [
+        withSpawner(hostedTestFleetPlugin({ listen: { host: '127.0.0.1', port: 0 } }), NodeServices.layer),
+        accountOnWorker(workerAlias),
+        ...(options.approvals === undefined ? [] : [approvalsPlugin({ defaultMode: options.approvals })]),
+      ],
     }
     yield* session(providers === undefined ? boot : { ...boot, providers }, use(dirs))
   })
@@ -480,6 +487,39 @@ describe.concurrent('the official CLI lanes a fleet worker qualifies', () => {
               assert.include(reason, 'lives on w1')
               assert.include(reason, 'codex exec', 'the recovery path names the runtime that can run there')
               assert.isFalse(yield* fs.exists(record), 'no app-server process started for the remote turn')
+            }).pipe(Effect.ensuring(Fiber.interrupt(worker.fiber)))
+          }),
+      ),
+    deadline,
+  )
+
+  live(
+    'a codex turn whose mode asks is refused on a worker, where nothing could ask: the recovery names a local account',
+    () =>
+      withWorker(
+        {
+          mode: 'protocols',
+          approvals: 'ask',
+          providers: dirs => [{ definition: codexLane(`${dirs.home}/codex-exec.mjs`) }],
+        },
+        dirs =>
+          Effect.gen(function* () {
+            const fs = yield* FileSystem.FileSystem
+            const path = yield* Path.Path
+            const record = path.join(dirs.home, 'codex-started')
+            // A `codex exec` that records it started and exits, as a read-only exec that asked nobody would.
+            yield* writeFixture(dirs, 'codex-exec.mjs', `process.getBuiltinModule("fs").writeFileSync(${JSON.stringify(record)}, "started\\n")\n`)
+            const worker = yield* joinWorker(dirs.home)
+            yield* fs.writeFileString(`${dirs.workspace}/README.md`, '# fixture\n')
+            yield* Effect.gen(function* () {
+              const turn = yield* runTurn('codex', 'make greet() trim its input')
+              // Quality session 2026-12-09 #2: a read-only exec settled `completed` with nothing to approve.
+              assert.strictEqual(turn.started.state, 'failed')
+              const reason = turn.detail.reason ?? ''
+              assert.include(reason, 'cannot ask you about a call from a worker')
+              assert.include(reason, 'lives on w1')
+              assert.include(reason, 'mao accounts', 'the recovery path names the command that adds a local account')
+              assert.isFalse(yield* fs.exists(record), 'no codex process started for the refused turn')
             }).pipe(Effect.ensuring(Fiber.interrupt(worker.fiber)))
           }),
       ),

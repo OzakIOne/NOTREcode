@@ -685,12 +685,11 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
      * Whether this attempt runs on the thread's Codex app-server: a profile that names it, or a `codex exec` turn whose
      * mode asks. `codex exec` has no channel to ask mid-turn, so in `ask` and `auto-edit` its sandbox refusals and
      * escalation asks died inside the CLI and the run completed with nothing to approve (quality session 2026-12-09 #2);
-     * the app-server parks each ask on this run's approval card. Only on this machine, and only for a text turn: the
-     * app-server runner keeps a process per thread and sends no images.
+     * the app-server parks each ask on this run's approval card. Only on this machine: the app-server runner keeps a
+     * process per thread, and a worker turn whose mode asks is refused before it starts.
      */
-    const runsOnAppServer = (options: { readonly local: boolean; readonly images: ReadonlyArray<ExternalImage> }) =>
-      deps.protocol.promptOnSession === true ||
-      (deps.protocol.id === codexProtocolId && askPermission !== undefined && options.local && options.images.length === 0)
+    const runsOnAppServer = (options: { readonly local: boolean }) =>
+      deps.protocol.promptOnSession === true || (deps.protocol.id === codexProtocolId && askPermission !== undefined && options.local)
 
     /**
      * The keeper a local CLI turn runs under (plans/03-harness.md, zero-downtime restart): its CLI then outlives this
@@ -831,7 +830,14 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
                 message: `${deps.protocol.id} keeps a server per thread, which a worker cannot run for this turn (account ${leased.account ?? 'none'} lives on ${host})`,
                 hint: 'Run this account on the machine that serves maocode, or name the codex runtime (codex exec) for an account that lives on a worker.',
               })
-            const run = runsOnAppServer({ local, images }) ? runCodexAppServerTurn : runExternalProcess
+            // `codex exec` on a worker has no way to ask either: under a mode that asks it would refuse every write and settle
+            // the turn `completed` with nothing to approve, so nothing starts there.
+            if (!local && deps.protocol.id === codexProtocolId && askPermission !== undefined)
+              return yield* new ExternalAgentFailure({
+                message: `${input.agent} cannot ask you about a call from a worker, so this ${mode} turn was not started (account ${leased.account ?? 'none'} lives on ${host})`,
+                hint: 'Sign a Codex account in on the machine that serves maocode (`mao accounts add`, then `mao accounts login <account>`) or pin the turn to one that lives here: a local turn asks on its approval card.',
+              })
+            const run = runsOnAppServer({ local }) ? runCodexAppServerTurn : runExternalProcess
             // Nothing starts behind a drive that cannot prove it is the one dispatching: the intent is journaled here,
             // after every pre-dispatch refusal and before the process exists.
             yield* dispatch

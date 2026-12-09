@@ -1,30 +1,8 @@
 import { assert, describe } from '@effect/vitest'
 import { agentRun } from '@maocode/agent-loop'
 import { Kernel } from '@maocode/kernel'
-import { messagesSend, threadsCreate } from '@maocode/threads/contracts'
-import { Effect, FileSystem, Option, Path, Schema } from 'effect'
-import { live, messagesOf, spawns, textOf, withSession } from './harness.ts'
-
-/** A 1×1 PNG: 70 bytes the artifact store recognizes by their signature. */
-const pixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
-
-const decodeStored = Schema.decodeUnknownOption(Schema.Struct({ uri: Schema.String, size: Schema.Number }))
-
-/** A thread whose person pasted a screenshot: stored as an artifact, attached by reference, as the composer does. */
-const threadWithScreenshot = Effect.gen(function* () {
-  const kernel = yield* Kernel
-  const thread = yield* kernel.invoke(threadsCreate, { title: 'screenshot' })
-  const stored = decodeStored(yield* kernel.invokeEncoded('artifacts.put', { base64: pixel, name: 'shot.png', thread: thread.id }))
-  if (Option.isNone(stored)) return yield* Effect.die('artifacts.put answered an unexpected shape')
-  yield* kernel.invoke(messagesSend, {
-    thread: thread.id,
-    parts: [
-      { _tag: 'Text', text: 'what is wrong here?' },
-      { _tag: 'AttachmentRef', uri: stored.value.uri, mediaType: 'image/png', name: 'shot.png', size: stored.value.size },
-    ],
-  })
-  return thread.id
-})
+import { Effect, FileSystem, Path } from 'effect'
+import { live, messagesOf, spawns, textOf, threadWithScreenshot, withSession } from './harness.ts'
 
 describe('pictures in an external turn', () => {
   live(
