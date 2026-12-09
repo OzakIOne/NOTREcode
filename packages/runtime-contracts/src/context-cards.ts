@@ -109,6 +109,8 @@ export const ContextCard = Schema.TaggedStruct('ContextCard', {
         primary: Schema.optionalKey(Schema.Boolean),
         /** `false`: a panel action that is one plain button, with no menu of the dock's places beside it. */
         places: Schema.optionalKey(Schema.Boolean),
+        /** `true`: a quiet text button with no box, for a way into a fuller view rather than a verb on this card. */
+        quiet: Schema.optionalKey(Schema.Boolean),
       }),
     ).check(Schema.isMaxLength(4)),
   ),
@@ -162,6 +164,7 @@ export const ContextCardView = Schema.Struct({
       ...CardCommand.fields,
       primary: Schema.Boolean,
       places: Schema.Boolean,
+      quiet: Schema.Boolean,
     }),
   ),
   island: Schema.NullOr(Schema.String),
@@ -283,6 +286,7 @@ const view = (options: {
               input: inputOf(action.input, { threadId: options.threadId }),
               primary: action.primary ?? false,
               places: action.places ?? true,
+              quiet: action.quiet ?? false,
             },
           ]
         : [],

@@ -51,8 +51,8 @@ const changes = card('workspace-jj.changes', {
   needs: 'A revision has conflicts: resolve them before landing',
   summary: 'main · 2 to land',
   actions: [
-    { id: 'land', title: 'Land', icon: null, command: 'page.workspacejj.land', input: {}, primary: true, places: true },
-    { id: 'review', title: 'Review', icon: null, command: 'page.panel.open', input: {}, primary: false, places: true },
+    { id: 'land', title: 'Land', icon: null, command: 'page.workspacejj.land', input: {}, primary: true, places: true, quiet: false },
+    { id: 'review', title: 'Review', icon: null, command: 'page.panel.open', input: {}, primary: false, places: true, quiet: false },
   ],
 })
 const subagents = card('delegation.subagents', {
@@ -231,10 +231,10 @@ it.effect('draws the work a row names under it, so a commit id reads as a link a
 describe("a phone's context strip", () => {
   it.effect('names the card of a need that starts with a count, and leaves a need that names its subject as it is', () =>
     Effect.gen(function* () {
-      const questions = card('agent-loop.questions', { title: 'Questions', needs: '3 wait' })
+      const questions = card('agent-loop.questions', { title: 'Questions', needs: '3 waiting on you' })
       const strip = yield* HtmlScene.make(ContextColumnNoDeps, { ...props, part: 'strip', phone: true })
       strip.subscription(Subscription.keyOf('cards'), ContextColumnMessage.Received({ cards: [questions] }))
-      strip.expect(Locator.attr('data-part', 'context-strip-text')).toHaveText('Questions · 3 wait')
+      strip.expect(Locator.attr('data-part', 'context-strip-text')).toHaveText('Questions · 3 waiting on you')
     }),
   )
 
@@ -340,11 +340,13 @@ describe("a phone's context strip", () => {
             input: { kind: 'questions.questions', params: { thread: 't1' } },
             primary: false,
             places: false,
+            quiet: true,
           },
         ],
       })
       const scene = yield* loaded([questions])
-      scene.expect(Locator.attr('data-context-action', 'open-questions')).toExist()
+      // A way into a fuller view is a quiet text button, never a box beside the rows.
+      scene.expect(Locator.attr('data-context-action', 'open-questions')).toHaveAttribute('data-quiet', '')
       scene.expect(Locator.attr('data-context-place')).toBeAbsent()
     }),
   )
@@ -362,6 +364,7 @@ describe("a phone's context strip", () => {
             input: { kind: 'vcs-history', params: { threadId: 't1' } },
             primary: false,
             places: true,
+            quiet: false,
           },
         ],
       })

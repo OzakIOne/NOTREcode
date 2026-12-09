@@ -188,12 +188,17 @@ describe('the card and the panel agree on what is new', () => {
         ).toExist()
       // The open tab: one new row counted in the group's header, the two old ones after the one "Earlier" rule.
       s.expect(Locator.attr('data-questions-new', 'needs')).toHaveText(/^· 1 new since /u)
-      s.expect(Locator.attr('data-questions-divider', 'needs-earlier')).toHaveText('Earlier')
+      // "Earlier" is a header like the groups': its word and its count.
+      s.expect(Locator.attr('data-questions-divider', 'needs-earlier')).toHaveText('Earlier2')
       s.expect(Locator.attr('data-question-new', 'true')).toHaveCount(1)
+      // An open row's meta line ends with its state: how long it has waited.
+      s.expect(Locator.inside(Locator.attr('data-question-row', 'q:old00001'), Locator.attr('data-question-meta'))).toHaveText(/ · waiting \S+$/u)
       // The Answered tab dots its answer as the card's "Latest answer" row does.
       const answered = yield* pinned('answered', 'q:ans00001')
       answered.expect(Locator.inside(Locator.attr('data-question-row', 'q:ans00001'), Locator.attr('data-question-new', 'true'))).toExist()
       answered.expect(Locator.attr('data-questions-new', 'answered')).toHaveText(/^· 1 new since /u)
+      // Its header carries the card's check for done, never a filled dot (a dot only means new).
+      answered.expect(Locator.inside(Locator.attr('data-questions-group-head', 'answered'), Locator.attr('data-questions-mark', 'check'))).toExist()
       // The reader answered it: "You answered", never their own participant name.
       answered.expect(Locator.attr('data-question-answered-by')).toHaveText(/^You answered · /u)
     }),
@@ -242,8 +247,11 @@ describe('Questions panel', () => {
         // "Needs you" is said once, in the group's header, never again on each row under it.
         .expect(Locator.attr('data-questions-group', 'needs'))
         .toHaveText(/^Needs you1/u)
+        // The row leads with its asker's initial (an agent's mark is dashed) and no chevron: the whole row opens.
         .expect(Locator.attr('data-question-row', 'q:bbbbbbbb'))
-        .toHaveText('Ship on Friday?coder')
+        .toHaveText('cShip on Friday?coder')
+        .expect(Locator.inside(Locator.attr('data-question-row', 'q:bbbbbbbb'), Locator.attr('data-question-avatar')))
+        .toHaveAttribute('data-agent', 'true')
         .expect(Locator.attr('data-question-meta'))
         .toHaveText('coder')
         // The tabs are the one control: nothing folds inside a tab, and no second header repeats the tab.
@@ -256,7 +264,7 @@ describe('Questions panel', () => {
         .resolve(questionsUrl.writing, undefined)
         // The Answered tab already says it: the row names who asked, not its state again.
         .expect(Locator.attr('data-question-row', 'q:aaaaaaaa'))
-        .toHaveText('Keep the old API?coder')
+        .toHaveText('cKeep the old API?coder')
         .expect(Locator.attr('data-question-row', 'a:ak000001'))
         .toHaveText(/Show the Questions card on a phone.*You.*Built/u)
     }),
