@@ -140,7 +140,23 @@ const shoot = (options: { readonly fs: FileSystem.FileSystem; readonly path: Pat
     yield* options.fs.makeDirectory(options.directory, { recursive: true })
     // The pointer rests off the content, so no row shows a hover it was never given.
     yield* Effect.promise(() => page.mouse.move(0, 0))
+    // No focus ring at rest: the capture shows the screen as it reads, then the focus goes back for the next key.
+    yield* Effect.promise(() =>
+      page.evaluate(() => {
+        const active = document.activeElement
+        if (!(active instanceof HTMLElement) || active.closest('[role="dialog"], [role="menu"]') !== null) return
+        active.setAttribute('data-work-refocus', '')
+        active.blur()
+      }),
+    )
     const bytes = yield* Effect.promise(() => page.screenshot({ fullPage: true, animations: 'disabled', style: '#foldkit-devtools { display: none }' }))
+    yield* Effect.promise(() =>
+      page.evaluate(() => {
+        const held = document.querySelector('[data-work-refocus]')
+        held?.removeAttribute('data-work-refocus')
+        if (held instanceof HTMLElement) held.focus({ preventScroll: true })
+      }),
+    )
     yield* writeScreenshotReported({ file: options.path.join(options.directory, name), bytes })
   })
 
@@ -207,19 +223,33 @@ describe('web: the Workstreams panel and the thread Workstream card', () => {
                 'a row on the shared plan does not repeat its name',
               )
               yield* seeText(page, '[data-work-row="ak000004"] [data-work-source]', 'Asks')
-              // The chips are packed right after the title, so no empty track opens between them (council round 12).
-              const gap = yield* Effect.promise(() =>
+              // Status leads, then the title, its quiet id and its chips packed after it (council rounds 12, 13).
+              const gaps = yield* Effect.promise(() =>
                 page.locator('[data-work-row="ak000004"]').evaluate(row => {
-                  const title = row.querySelector('[data-work-text]')
-                  const meta = row.querySelector('[data-work-row-meta]')
-                  return title === null || meta === null ? -1 : meta.getBoundingClientRect().left - title.getBoundingClientRect().right
+                  const status = row.querySelector('[data-work-status]')?.getBoundingClientRect()
+                  const title = row.querySelector('[data-work-text]')?.getBoundingClientRect()
+                  const id = row.querySelector('[data-work-row-id]')?.getBoundingClientRect()
+                  const chips = row.querySelector('[data-work-row-chips]')?.getBoundingClientRect()
+                  return status === undefined || title === undefined || id === undefined || chips === undefined
+                    ? [-1, -1, -1]
+                    : [title.left - status.right, id.left - title.right, chips.left - id.right]
                 }),
               )
-              assert.ok(gap >= 0 && gap <= 16, `the chips follow the title (${String(gap)} px after it)`)
+              assert.ok(
+                gaps.every(gap => gap >= 0 && gap <= 16),
+                `glyph, title, id and chips follow each other (${gaps.join(', ')} px apart)`,
+              )
+              // Every row's meta column (owner, age) ends on one right edge: one scan line down the list.
+              const metaEdges = yield* Effect.promise(() =>
+                page
+                  .locator('[data-work-row-meta]')
+                  .evaluateAll(nodes => [...new Set(nodes.map(node => Math.round(node.getBoundingClientRect().right)).filter(right => right > 0))]),
+              )
+              assert.strictEqual(metaEdges.length, 1, `every meta column ends on one edge (${metaEdges.join(', ')})`)
               // The mono id is smaller than the title, so the title anchors the row.
               const sizes = yield* Effect.promise(() =>
                 page.locator('[data-work-row="ak000004"]').evaluate(row => {
-                  const id = row.firstElementChild
+                  const id = row.querySelector('[data-work-row-id]')
                   const title = row.querySelector('[data-work-text]')
                   return id === null || title === null ? [0, 0] : [parseFloat(getComputedStyle(id).fontSize), parseFloat(getComputedStyle(title).fontSize)]
                 }),
@@ -297,13 +327,21 @@ describe('web: the Workstreams panel and the thread Workstream card', () => {
               3,
               'three related rows of the same plan',
             )
-            // A Related row reads like a list row: one line, its title ellipsized before the stage (council round 10).
+            // A Related title wraps to two lines at most, its stage chip at the row's right (council round 13).
             const tall = yield* Effect.promise(() =>
               page
                 .locator('[data-work-detail="n3khr430"] [data-work-related-title]')
-                .evaluateAll(nodes => nodes.filter(node => node.getBoundingClientRect().height > 24).length),
+                .evaluateAll(nodes => nodes.filter(node => node.getBoundingClientRect().height > 44).length),
             )
-            assert.strictEqual(tall, 0, 'every related title keeps to one line')
+            assert.strictEqual(tall, 0, 'every related title keeps to two lines')
+            // The sheet is a docked pane the body's full height, never a card that stops partway (council round 13).
+            const sheetGap = yield* Effect.promise(() =>
+              page.locator('[data-work-sheet="true"]').evaluate(sheet => {
+                const body = sheet.parentElement?.parentElement?.getBoundingClientRect()
+                return body === undefined ? -1 : Math.round(body.bottom - sheet.getBoundingClientRect().bottom)
+              }),
+            )
+            assert.ok(sheetGap >= 0 && sheetGap <= 1, `the sheet runs to the body's foot (${String(sheetGap)} px short)`)
             // No property value is cut (council round 12): each is whole, wrapping when long, after its icon.
             const cutProps = yield* Effect.promise(() =>
               page
@@ -398,6 +436,8 @@ describe('web: the Workstreams panel and the thread Workstream card', () => {
             yield* waitStep({ page, step: 'the related sheet closed', locator: page.locator('[data-work-detail]'), state: 'detached' })
 
             if (viewport.width < 768) {
+              // The list reads from its top behind the scrim: Queued's rows show under its header.
+              yield* Effect.promise(() => page.locator('[data-work-list]').evaluate(list => list.parentElement?.scrollTo({ top: 0 })))
               yield* click(page, '[data-work-filters]')
               yield* seeAttached(page, '[data-work-filters-sheet="true"] [data-work-needs-filter]')
               yield* workShot(page, `work-${viewport.name}-07-filters.png`)
@@ -450,11 +490,45 @@ describe('web: the Workstreams panel and the thread Workstream card', () => {
               // A lane the right edge cuts fades out over 24 px, instead of ending as a clipped card.
               yield* seeAttached(page, '[data-work-board-fade]')
               assert.strictEqual(yield* Effect.promise(() => page.locator('[data-work-board-fade]').evaluate(node => getComputedStyle(node).width)), '24px')
-              // One card anatomy, the same rows on every card, so every card is as tall (council round 12).
-              const heights = yield* Effect.promise(() =>
-                page.locator('[data-work-card]').evaluateAll(nodes => nodes.map(node => Math.round(node.getBoundingClientRect().height))),
+              // One card anatomy in one order, top line, title, then a chip row only when the card has a chip, so a
+              // card's height follows its content (council round 13).
+              const anatomy = yield* Effect.promise(() =>
+                page
+                  .locator('[data-work-card]')
+                  .evaluateAll(nodes =>
+                    nodes
+                      .map(node =>
+                        [...node.children]
+                          .map(child =>
+                            child.hasAttribute('data-work-card-top')
+                              ? 'top'
+                              : child.hasAttribute('data-work-text')
+                                ? 'title'
+                                : child.hasAttribute('data-work-card-meta')
+                                  ? 'chips'
+                                  : '?',
+                          )
+                          .join(' '),
+                      )
+                      .filter(order => order !== 'top title chips' && order !== 'top title'),
+                  ),
               )
-              assert.strictEqual(new Set(heights).size, 1, `every card is as tall (${[...new Set(heights)].join(', ')})`)
+              assert.deepStrictEqual(anatomy, [], 'every card reads top line, title, then its chips')
+              const emptyChipRows = yield* Effect.promise(() =>
+                page.locator('[data-work-card-meta]').evaluateAll(nodes => nodes.filter(node => node.childElementCount === 0).length),
+              )
+              assert.strictEqual(emptyChipRows, 0, 'no card draws an empty chip row')
+              // The last lane (Closed's strip) ends clear of the 24 px edge fade once the board is scrolled to its end.
+              const closedClear = yield* Effect.promise(() =>
+                page.locator('[data-work-board]').evaluate(board => {
+                  board.scrollLeft = board.scrollWidth
+                  const closed = board.querySelector('[data-work-column="closed"]')?.getBoundingClientRect()
+                  const frame = board.getBoundingClientRect()
+                  return closed === undefined ? -1 : Math.round(frame.right - closed.right)
+                }),
+              )
+              assert.ok(closedClear >= 16, `the Closed strip ends clear of the edge fade (${String(closedClear)} px)`)
+              yield* Effect.promise(() => page.locator('[data-work-board]').evaluate(board => board.scrollTo({ left: 0 })))
               // No card's id is cut.
               const cutIds = yield* Effect.promise(() =>
                 page.locator('[data-work-card-id]').evaluateAll(nodes => nodes.filter(node => node.scrollWidth > node.clientWidth + 1).length),
