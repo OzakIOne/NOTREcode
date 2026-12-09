@@ -64,6 +64,8 @@ export const ContextCard = Schema.TaggedStruct('ContextCard', {
       label: Templates,
       /** The whole anchor behind a short count ("since today 18:06, your last visit"): its tip, and a quiet line where it fits. */
       tip: Schema.optionalKey(Templates),
+      /** The anchor in the fewest words ("since Sun"), for a phone's one-line strip that has no room for the tip. */
+      short: Schema.optionalKey(Templates),
       /** A second count of the same baseline, said after the first ("2 new · 1 answered"): its own list, stamp and words. */
       also: Schema.optionalKey(Schema.Struct({ list: Schema.optionalKey(FieldPath), at: FieldPath, label: Templates })),
     }),
@@ -146,6 +148,8 @@ export const ContextCardView = Schema.Struct({
   delta: Schema.NullOr(Schema.String),
   /** The delta's whole anchor, when the card names one: the header's tip and the quiet line under it. */
   deltaTip: Schema.NullOr(Schema.String),
+  /** The same anchor in the fewest words ("since Sun"): what a phone's strip shows after its count. */
+  deltaShort: Schema.NullOr(Schema.String),
   facts: Schema.Array(
     Schema.Struct({
       label: Schema.String,
@@ -286,7 +290,10 @@ const view = (options: {
   const deltaValues =
     options.since === null || options.since === undefined
       ? answer
-      : Object.assign({}, isJsonObject(answer) ? answer : {}, { sinceDay: TextKit.moment({ at: options.since, now: Date.now() }) })
+      : Object.assign({}, isJsonObject(answer) ? answer : {}, {
+          sinceDay: TextKit.moment({ at: options.since, now: Date.now() }),
+          sinceDayShort: TextKit.shortMoment({ at: options.since, now: Date.now() }),
+        })
   return {
     id: `${card.plugin}.${card.id}`,
     plugin: card.plugin,
@@ -296,6 +303,7 @@ const view = (options: {
     summary: filled(card.summary, answer, count),
     delta: deltaOf({ card, values: deltaValues, changed, alsoChanged }),
     deltaTip: card.delta?.tip === undefined || changed + alsoChanged === 0 ? null : filled(card.delta.tip, deltaValues, changed),
+    deltaShort: card.delta?.short === undefined || changed + alsoChanged === 0 ? null : filled(card.delta.short, deltaValues, changed),
     facts: (card.facts ?? []).flatMap(fact => {
       const value = filled(fact.value, answer, count)
       if (value === null) return []

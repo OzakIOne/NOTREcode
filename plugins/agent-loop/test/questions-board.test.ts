@@ -124,10 +124,10 @@ describe('questions.board: the questions list without the workstream', () => {
         assert.deepStrictEqual(
           board.card.map(row => [row.cardDetail, row.cardValue, row.cardMark]),
           [
-            ['', 'now', ''],
+            ['', 'coder · now', ''],
             ['yes', 'You · now', 'done'],
           ],
-          'one line per open row; one asker on the card is never repeated; the answer carries the answered glyph and who gave it',
+          'each open row names who asked and when, as the panel does; the answer carries the answered glyph and who gave it',
         )
         assert.deepStrictEqual(board.rows[0]?.anchor, { messageId: first.messageId, callId: first.callId }, 'where it was asked, from the anchor')
         assert.strictEqual(board.rows[0]?.participant, 'agent:coder')

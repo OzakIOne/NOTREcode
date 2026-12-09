@@ -31,6 +31,7 @@ const card = (id: string, patch: Partial<ContextCardView> = {}): ContextCardView
   summary: `${id} summary`,
   delta: null,
   deltaTip: null,
+  deltaShort: null,
   facts: [],
   rows: [],
   actions: [],
@@ -61,6 +62,7 @@ const subagents = card('delegation.subagents', {
   summary: '1 running',
   delta: '1 started since you looked',
   deltaTip: null,
+  deltaShort: null,
   rows: [
     {
       label: 'Share link docs',
@@ -233,6 +235,24 @@ it.effect('draws the work a row names under it, so a commit id reads as a link a
   }),
 )
 
+it.effect('a row with an avatar has one leading marker and says who and when under its words, as the panel does', () =>
+  Effect.gen(function* () {
+    const row = { detail: null, since: null, new: false, divider: null, open: null, links: [] }
+    const questions = card('agent-loop.questions', {
+      title: 'Questions',
+      rows: [
+        { ...row, label: 'Ship the composer behind a flag?', value: 'coder · 40m', state: null, avatar: { id: 'agent:coder', name: 'coder' } },
+        { ...row, label: 'Keep the old API?', detail: 'No', value: 'You · now', state: 'done', avatar: { id: 'person:me', name: 'You' } },
+      ],
+    })
+    const column = yield* loaded([questions])
+    column.expect(Locator.attr('data-part', 'context-row-meta')).toHaveCount(2)
+    // The avatar is the answered row's marker: no check glyph beside it, and no right-hand value column.
+    column.expect(Locator.attr('data-part', 'context-row-mark')).toBeAbsent()
+    column.expect(Locator.attr('data-part', 'context-row-value')).toBeAbsent()
+  }),
+)
+
 describe("a phone's context strip", () => {
   it.effect('names the card of a need that starts with a count, and leaves a need that names its subject as it is', () =>
     Effect.gen(function* () {
@@ -243,18 +263,21 @@ describe("a phone's context strip", () => {
     }),
   )
 
-  it.effect('says what is new as a short count and keeps its anchor out of the strip, in the header tip and a quiet line', () =>
+  it.effect('says what is new as a short count with its short anchor beside it, the whole anchor in the header tip and a quiet line', () =>
     Effect.gen(function* () {
       const questions = card('agent-loop.questions', {
         title: 'Questions',
         needs: '3 waiting',
         delta: '1 new',
         deltaTip: 'since today 18:06, your last visit',
+        deltaShort: 'since 18:06',
       })
       const strip = yield* HtmlScene.make(ContextColumnNoDeps, { ...props, part: 'strip', phone: true })
       strip.subscription(Subscription.keyOf('cards'), ContextColumnMessage.Received({ cards: [questions] }))
-      strip.expect(Locator.attr('data-part', 'context-strip-text')).toHaveText('Questions · 3 waiting · 1 new')
-      // The strip's text stays short; its accessible name and its tip carry the anchor its "new" counts from.
+      strip.expect(Locator.attr('data-part', 'context-strip-text')).toHaveText('3 waiting · 1 new')
+      // The short anchor shows on the line, apart from the count, so the line cuts it before the count.
+      strip.expect(Locator.attr('data-part', 'context-strip-anchor')).toHaveText('since 18:06')
+      // Its accessible name and its tip carry the whole anchor its "new" counts from.
       const named = 'Thread context: Questions · 3 waiting · 1 new, since today 18:06, your last visit'
       strip.expect(Locator.attr('data-context-strip')).toHaveAttribute('aria-label', named)
       strip.expect(Locator.attr('data-context-strip')).toHaveAttribute('data-tip', 'Questions · 3 waiting · 1 new, since today 18:06, your last visit')

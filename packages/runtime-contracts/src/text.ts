@@ -70,6 +70,17 @@ export class TextKit {
     return TextKit.date({ at: options.at, now: options.now })
   }
 
+  /**
+   * The same moment in the fewest words, for a line that has no room for the time ("since Sun"): the time alone today
+   * (`12:44`), the weekday within six days (`Mon`), else the date.
+   */
+  static readonly shortMoment = (options: { readonly at: number; readonly now: number }): string => {
+    const date = new Date(options.at)
+    if (date.toDateString() === new Date(options.now).toDateString()) return hourMinute().format(date)
+    if (options.now - options.at < 6 * 86_400_000) return weekday().format(date)
+    return TextKit.date({ at: options.at, now: options.now })
+  }
+
   /** The absolute moment a tooltip shows beside an age: `2026-11-22 14:05 UTC`. */
   static readonly timestamp = (options: { readonly at: number | null | undefined }): string =>
     missing(options.at) ? 'unknown' : `${new Date(options.at).toISOString().slice(0, 16).replace('T', ' ')} UTC`

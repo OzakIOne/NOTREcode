@@ -45,6 +45,7 @@ export const questionsCard = {
     at: 'cardNewAt',
     label: ['{count} new'],
     tip: ['since {sinceDay}, your last visit'],
+    short: ['since {sinceDayShort}'],
     also: { list: 'rows', at: 'othersAnsweredAt', label: ['{count} answered'] },
   },
   rows: {

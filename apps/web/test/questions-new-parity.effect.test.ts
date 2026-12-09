@@ -168,11 +168,14 @@ describe('the Questions card and the panel across threads dot the same rows', ()
       })
       column.subscription(Subscription.keyOf('read', ['t-1', null]), ContextColumnMessage.Refresh())
       column.resolve(LoadCards, ContextColumnMessage.Loaded({ threadId: 't-1', cards: card === null ? [] : [card] }))
-      // The header says who it waits on; an open row's narrow column says how long.
+      // The header says who it waits on; an open row's meta line says who asked and how long ago, the answer who and when.
       column.expect(Locator.attr('data-part', 'context-card-summary')).toHaveText('1 waiting')
+      const texts = (part: string) => Locator.all(column.root, Locator.attr('data-part', part)).map(node => Locator.textOf(node))
+      assert.lengthOf(texts('context-row-meta'), 1)
+      assert.match(texts('context-row-meta')[0] ?? '', /^\S+·2d$/u)
       assert.deepStrictEqual(
-        Locator.all(column.root, Locator.attr('data-part', 'context-row-value')).map(node => Locator.textOf(node)),
-        ['2d', 'You·5m'],
+        texts('context-row-value'),
+        ['You·5m'],
       )
       // The latest answer is three lines (after its screen-reader state): the question, the answer's words, then when · the commit.
       const latest = Locator.all(column.root, Locator.attr('data-state', 'done'))[0]

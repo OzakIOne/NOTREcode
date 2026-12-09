@@ -300,10 +300,18 @@ const styles = {
     phone: { '&::after': { content: '""', position: 'absolute', inset: '-11px' } },
   }),
   scopeClearIcon: css.class({ width: '12px', height: '12px' }),
-  // The search sits beside the title, so the filter bar stays one row on a phone.
-  search: css.class({
+  // The search sits beside the title, so the filter bar stays one row on a phone. On a phone the field is the title's
+  // 36 px and its label's 4 px above and below make the 44 px press, so the row reads as one line, not a tall field.
+  searchBox: css.class({
     gridArea: 'search',
     justifySelf: 'end',
+    display: 'flex',
+    width: '100%',
+    minWidth: 0,
+    maxWidth: '260px',
+    phone: { maxWidth: 'none', paddingBlock: 0.5 },
+  }),
+  search: css.class({
     boxSizing: 'border-box',
     width: '100%',
     minWidth: 0,
@@ -320,7 +328,7 @@ const styles = {
     fontSize: 'sm',
     _placeholder: { color: 'fg-subtle' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent', outlineOffset: '-1px' },
-    phone: { height: '44px', fontSize: 'field' },
+    phone: { height: '36px', fontSize: 'field' },
   }),
   /** The direction select led by a people glyph: it filters by who asked, not a second set of tabs. */
   direction: css.class({ display: 'inline-flex', alignItems: 'center', gap: 0.5, flex: 'none', minWidth: 0 }),
@@ -342,7 +350,7 @@ const styles = {
   frame: css.class({ display: 'flex', flexDirection: 'column', minWidth: 0, overflowY: 'auto' }),
   list: css.class({ display: 'flex', flexDirection: 'column', margin: 0, padding: 0, listStyle: 'none' }),
   /** A group's header ("Needs you 3"): the state said once, not on every row under it. */
-  // "◆ Needs you 3 · 1 new since Mon 12:44": the new-dot gutter stays empty, the glyph sits in the avatars' column and the
+  // "○ Needs you 3 · 1 new since Mon 12:44": the new-dot gutter stays empty, the glyph sits in the avatars' column and the
   // words start on the questions' text edge, so a dot in the gutter never makes a header look pushed in.
   group: css.class({
     display: 'flex',
@@ -387,7 +395,7 @@ const styles = {
     // The open row's box starts at the gutter's end: its dot steps back over the 16 px and the hairline, outside the box.
     '[data-open="true"] > button > &': { marginInlineStart: '-17px' },
   }),
-  // DESIGN's state marks, one per group: a diamond waits on you, a check is done, a ring is everything else.
+  // DESIGN's state marks, one per group: a check is done, a ring is everything else; the new dot is the header's only colour.
   groupMark: css.class({
     flex: 'none',
     width: '8px',
@@ -397,7 +405,6 @@ const styles = {
     borderStyle: 'solid',
     borderColor: 'border-strong',
   }),
-  groupMarkNeeds: css.class({ width: '7px', height: '7px', borderWidth: 0, borderRadius: 'px', backgroundColor: 'warning', transform: 'rotate(45deg)' }),
   // The card's own check for done, not a filled dot: a dot only ever means new.
   groupMarkDone: css.class({ flex: 'none', width: '12px', height: '12px', color: 'success' }),
   row: css.class({
@@ -621,18 +628,34 @@ const styles = {
   notice: css.class({ fontSize: '2xs', color: 'fg-muted' }),
   /** The list's last line: how many rows it showed and what the other tabs hold, so a short tab ends instead of trailing off. */
   tally: css.class({ margin: 0, paddingTop: 1.5, paddingInlineStart: '44px', fontSize: '2xs', color: 'fg-subtle', fontVariantNumeric: 'tabular-nums' }),
+  /** Another tab's count in the tally: a quiet link to that tab, underlined on hover. */
+  tallyLink: css.class({
+    padding: 0,
+    border: 'none',
+    backgroundColor: 'transparent',
+    color: 'fg-muted',
+    font: 'inherit',
+    cursor: 'pointer',
+    textUnderlineOffset: '2px',
+    _hover: { color: 'fg', textDecorationLine: 'underline' },
+    _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent', outlineOffset: '2px' },
+    position: 'relative',
+    // The 44 px press area reaches over the line without spacing it.
+    phone: { '&::after': { content: '""', position: 'absolute', insetInline: '-4px', insetBlock: '-14px' } },
+  }),
   error: css.class({ fontSize: 'xs', color: 'danger' }),
   empty: css.class({ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 1, padding: 2, fontSize: 'sm', color: 'fg-muted' }),
 }
 
-/** The list's closing line: this tab's rows, then what the other tabs hold ("4 open · 1 answered · 1 in History"). */
-const tallyOf = (status: Group, countOf: (group: Group) => number): string => {
+/**
+ * The list's closing line, in the tabs' own order on every tab ("4 open · 1 answered · 1 in History"): this tab's count,
+ * then each other tab that holds rows, whose words switch to it.
+ */
+const tallyOf = (status: Group, countOf: (group: Group) => number): ReadonlyArray<{ readonly group: Group; readonly text: string }> => {
   const words = { open: 'open', answered: 'answered', history: 'in History' } satisfies Record<Group, string>
-  const order = [status, ...groups.map(group => group.id).filter(group => group !== status)]
-  return order
-    .filter((group, index) => index === 0 || countOf(group) > 0)
-    .map(group => `${String(countOf(group))} ${words[group]}`)
-    .join(' · ')
+  return groups
+    .filter(group => group.id === status || countOf(group.id) > 0)
+    .map(group => ({ group: group.id, text: `${String(countOf(group.id))} ${words[group.id]}` }))
 }
 
 const groupOfPick = (value: string): Group => (value === 'answered' || value === 'history' ? value : 'open')
@@ -696,11 +719,11 @@ const ageOf = (row: QuestionRow, expanded: boolean): { readonly text: string; re
 const answerWordsOf = (answer: NonNullable<QuestionRow['answer']>): string =>
   [...answer.selected, ...(answer.custom === null ? [] : [`“${answer.custom}”`])].join(', ')
 
-/** The tab title a panel scoped to one thread wears ("Questions · Release notes"); '' gives the kind's own back. */
+/** The tab title a panel scoped to one thread wears: its name alone ("Release notes"), so a phone tab never cuts it; '' gives the kind's own back. */
 const tabTitleOf = (model: { readonly url: { readonly thread: string }; readonly threads: ReadonlyArray<ThreadRef> }): string => {
   if (model.url.thread === '') return ''
   const title = model.threads.find(thread => thread.id === model.url.thread)?.title ?? ''
-  return title === '' ? '' : `Questions · ${title}`
+  return title
 }
 
 /** Who settled an answered row, and when: "You answered", "12m" (a date past a day), joined by the line's one separator. */
@@ -790,7 +813,7 @@ export const QuestionsNoDeps = QuestionsDef.make({
         open: item === '' ? $.model.open : [...$.model.open.filter(each => each !== item), item],
       }).run(questionsUrl.save(url), LoadBoard.make({ thread: opened }))
     },
-    // A panel scoped to one thread names it on its tab ("Questions · Release notes"), as the header chip does.
+    // A panel scoped to one thread names it on its tab ("Release notes"), as the header chip does.
     Loaded: ($, { board, threads, now }) => {
       const tabTitle = tabTitleOf({ url: $.model.url, threads: threads ?? [] })
       const next = $.evolve({ board, threads: threads ?? [], now: now ?? 0, loaded: true, error: '', tabTitle }).run(...seenRead($.model, board.rows))
@@ -857,7 +880,7 @@ export const QuestionsNoDeps = QuestionsDef.make({
       return reads.length === 0 ? '' : ` since ${TextKit.moment({ at: Math.min(...reads), now: model.now })}`
     }
     // A group's or a subgroup's glyph, in the avatars' column: the dot gutter before it stays empty, as on the rows.
-    const glyphView = (mark: 'diamond' | 'check' | 'ring', className: string) => [
+    const glyphView = (mark: 'check' | 'ring', className: string) => [
       h.span.class(styles.markCell).attr('aria-hidden', 'true'),
       h.span.class(styles.glyphCell).attr('aria-hidden', 'true').children(h.span.class(className).attr('data-questions-mark', mark)),
     ]
@@ -936,7 +959,8 @@ export const QuestionsNoDeps = QuestionsDef.make({
                               .attr('data-question-age', '')
                               .attr('data-tip', age.tip)
                               .children(h.span.class(srOnly).children(age.waiting ? 'waiting ' : row.answer === null ? '' : 'answered '), age.text),
-                        stated ? null : h.span.class(styles.status).attr('data-tone', state.tone).attr('data-question-state', '').children(state.text),
+                        // Open, an answered row says who answered once, on its line under the quote.
+                        stated || (expanded && row.answer !== null) ? null : h.span.class(styles.status).attr('data-tone', state.tone).attr('data-question-state', '').children(state.text),
                       ],
                       sep,
                     ),
@@ -1090,18 +1114,14 @@ export const QuestionsNoDeps = QuestionsDef.make({
               .attr('aria-label', section.title)
               .children(
                 // Every group, on every tab, says its state, its count and what is new once, in its own header
-                // ("◆ Needs you 3 · 1 new since Mon 12:44"); its count is every row under it, "Earlier" a subgroup inside.
+                // ("○ Needs you 3 · 1 new since Mon 12:44"); its count is every row under it, "Earlier" a subgroup inside.
                 h.h3
                   .class(styles.group)
                   .attr('data-questions-group-head', section.id)
                   .children(
                     ...glyphView(
-                      section.id === 'answered' ? 'check' : section.id === 'needs' ? 'diamond' : 'ring',
-                      section.id === 'needs'
-                        ? `${styles.groupMark} ${styles.groupMarkNeeds}`
-                        : section.id === 'answered'
-                          ? `${styles.groupMarkDone} ${iconMasks.check}`
-                          : styles.groupMark,
+                      section.id === 'answered' ? 'check' : 'ring',
+                      section.id === 'answered' ? `${styles.groupMarkDone} ${iconMasks.check}` : styles.groupMark,
                     ),
                     section.title,
                     h.span.class(styles.groupCount).children(String(section.rows.length)),
@@ -1122,7 +1142,21 @@ export const QuestionsNoDeps = QuestionsDef.make({
                   ),
               )
           }),
-          h.p.class(styles.tally).attr('data-questions-tally', '').children(tallyOf(model.url.status, countOf)),
+          h.p.class(styles.tally).attr('data-questions-tally', '').children(
+            ...Meta.join(
+              tallyOf(model.url.status, countOf).map(term =>
+                term.group === model.url.status
+                  ? h.span.attr('data-questions-tally-term', term.group).children(term.text)
+                  : h.button
+                      .attr('type', 'button')
+                      .class(styles.tallyLink)
+                      .attr('data-questions-tally-term', term.group)
+                      .on('click', () => QuestionsMessage.Filtered({ status: term.group }))
+                      .children(term.text),
+              ),
+              sep,
+            ),
+          ),
         )
     }
     return h.section
@@ -1149,13 +1183,17 @@ export const QuestionsNoDeps = QuestionsDef.make({
                       .on('click', () => QuestionsMessage.Unscoped())
                       .children(h.span.class(`${styles.scopeClearIcon} ${iconMasks.close}`).attr('aria-hidden', 'true')),
                   ),
-            h.input
-              .attr('type', 'search')
-              .attr('aria-label', 'Search questions')
-              .attr('placeholder', 'Search')
-              .class(styles.search)
-              .value(model.url.q)
-              .on('input', ({ value }) => QuestionsMessage.Searched({ value })),
+            h.label
+              .class(styles.searchBox)
+              .children(
+                h.input
+                  .attr('type', 'search')
+                  .attr('aria-label', 'Search questions')
+                  .attr('placeholder', 'Search')
+                  .class(styles.search)
+                  .value(model.url.q)
+                  .on('input', ({ value }) => QuestionsMessage.Searched({ value })),
+              ),
           ),
           h.div.class(styles.filters).children(
             h.div.class(styles.tabs).children(
