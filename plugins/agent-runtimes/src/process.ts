@@ -199,10 +199,13 @@ export const runExternalProcess = <E>(
         if (Option.isNone(yield* Effect.option(kernel.value.operation(shellEnvironment.id)))) return undefined
         return (yield* kernel.value.invoke(shellEnvironment, {}).pipe(Effect.mapError(environmentUnresolved))).env
       })
+      // With no terminal environment the base is this process's own, spelled out rather than extended at spawn: a profile's
+      // cleared variable (an inherited API key) must leave the child's environment, and `extendEnv` would hand it back.
+      const base = terminal ?? inherited(yield* (yield* Host).env)
       const profile = yield* resolveProfile(request.environment)
       const gateway =
         request.mcpGateway == null || request.protocol.gatewayEnvironment === undefined ? {} : request.protocol.gatewayEnvironment(request.mcpGateway)
-      const environment = spawnEnvironment({ environment: request.environment, profile, terminal, gateway })
+      const environment = spawnEnvironment({ environment: request.environment, profile, terminal: base, gateway })
       const encoder = new TextEncoder()
       const answers = yield* Queue.unbounded<string, Cause.Done>()
       const turnEnded = prompt?.turnEnds()
@@ -269,7 +272,7 @@ export const runExternalProcess = <E>(
               stdin: stdin === null ? 'ignore' : 'pipe',
               stdout: 'pipe',
               stderr: 'pipe',
-              extendEnv: terminal === undefined,
+              extendEnv: false,
               forceKillAfter: '1 second',
             }),
           )
@@ -327,8 +330,6 @@ export const runExternalProcess = <E>(
       const kept = (keeper: KeeperOptions) =>
         Effect.gen(function* () {
           const host = yield* Host
-          // A keeper does not inherit this process: the variables a direct spawn would have extended go along explicitly.
-          const base = terminal === undefined ? inherited(yield* host.env) : {}
           const record =
             keeper.existing ??
             (yield* KeeperClient.start(spawner, {
@@ -337,7 +338,7 @@ export const runExternalProcess = <E>(
               binary: request.binary,
               args: [...request.extraArgs, ...args],
               cwd: request.cwd,
-              env: { ...base, ...environment, PWD: request.cwd },
+              env: { ...environment, PWD: request.cwd },
               stdin,
               owner: { home: keeper.home, pid: host.pid },
               attachTimeoutMs: keeper.attachTimeoutMs,
