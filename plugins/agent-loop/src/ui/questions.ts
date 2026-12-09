@@ -1007,7 +1007,11 @@ export const QuestionsNoDeps = QuestionsDef.make({
   },
 })
 
-/** The panel on Effect UI: the read and the answer go through the page's own connection. */
+/**
+ * The panel on Effect UI: the read and the answer go through the page's own connection. Built per instance: a shared
+ * build would hand a second panel the first one's params (`ReadOpening`), so "Open in Questions" beside an open
+ * unscoped panel would open unscoped too.
+ */
 export const Questions = QuestionsNoDeps.pipe(
   Component.provide([ReadOpening.layer, LoadBoard.layer, AnswerQuestion.layer, UseReplyCommand.layer, ReadThreadsSeen.layer], { local: true }),
 )
