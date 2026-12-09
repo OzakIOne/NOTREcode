@@ -15,6 +15,7 @@ import { iconMasks } from '@maocode/web-plugin/icons'
 import { describeError } from '@maocode/web-plugin/errors'
 import { PanelParts, panelClasses, panelIcons } from '@maocode/web-plugin/panel'
 import { SelectField } from '@maocode/web-plugin/select-field'
+import { switchControl } from '@maocode/web-plugin/switch'
 import { PanelUrl } from '@maocode/web-plugin/url-state'
 import { Clock, Effect, Option, Schema, Stream } from 'effect'
 import { type BoardRow, BoardStage, BoardView, workstreamAsksClose, workstreamBoard } from '../contracts.ts'
@@ -96,8 +97,12 @@ export const WorkMessage = UiSchema.TaggedEnum({
   Collapsed: { stage: BoardStage },
   /** Open or close the phone's Filters sheet. */
   ToggledFilters: {},
-  /** Open or close one board lane's menu. */
+  /** Open or close one board lane's menu, or one list group's `…` menu. */
   ToggledLaneMenu: { stage: BoardStage },
+  /** Open or close one row's `…` menu. */
+  ToggledRowMenu: { key: Schema.String },
+  /** Copy the link that reopens the panel on the open item. */
+  ClickedCopyLink: {},
   Focused: {},
   ClosedDetail: {},
   OpenedThread: { threadId: Schema.String },
@@ -176,6 +181,23 @@ export class CopyValue extends Command.Service<CopyValue>()('work-island/CopyVal
   )
 }
 
+/** The page's own address, read when the person asks for it: the panel's URL state already names the open item. */
+export class CopyLink extends Command.Service<CopyLink>()('work-island/CopyLink', {
+  args: {},
+  success: WorkMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.succeed(() =>
+      Effect.suspend(() => {
+        const href = typeof globalThis.location === 'undefined' ? '' : globalThis.location.href
+        return href === ''
+          ? Effect.succeed(WorkMessage.Copied({ what: 'link', ok: false }))
+          : Effect.map(copyText(href), ok => WorkMessage.Copied({ what: 'link', ok }))
+      }),
+    ),
+  )
+}
+
 const WorkModel = Schema.Struct({
   ...workUrlFields,
   board: Schema.NullOr(BoardView),
@@ -192,8 +214,10 @@ const WorkModel = Schema.Struct({
   collapsed: Schema.Array(BoardStage),
   /** The phone's Filters sheet is open. Transient. */
   filtersOpen: Schema.Boolean,
-  /** The board lane whose menu is open, `''` when none. Transient. */
+  /** The board lane or list group whose menu is open, `''` when none. Transient. */
   laneMenu: Schema.Literals(['', ...BoardStage.literals]),
+  /** The row whose `…` menu is open, `''` when none. Transient. */
+  rowMenu: Schema.String,
   /** The close or decline being worded for the selected ask, `''` when none. */
   resolving: Schema.Literals(['', 'closed-by-owner', 'declined']),
   words: Schema.String,
@@ -341,9 +365,10 @@ const stageGlyphs = {
     color: 'success-ink',
     maskImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='m8.5 12.5 2.5 2.5 4.5-5'/%3E%3C/svg%3E")`,
   }),
+  // Closed is settled, not cancelled: a filled disc with its check knocked out (Linear's Done), never a cross.
   closed: css.class(glyph, {
     color: 'fg-subtle',
-    maskImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='m9.5 9.5 5 5'/%3E%3Cpath d='m14.5 9.5-5 5'/%3E%3C/svg%3E")`,
+    maskImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cmask id='m'%3E%3Crect width='24' height='24' fill='white'/%3E%3Cpath d='m8 12.5 2.8 2.8 5.2-5.6' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/mask%3E%3Ccircle cx='12' cy='12' r='10' fill='black' mask='url(%23m)'/%3E%3C/svg%3E")`,
   }),
 } as const satisfies Record<BoardStage, string>
 
@@ -358,7 +383,9 @@ const rowFrame = {
   width: '100%',
   minWidth: 0,
   minHeight: '36px',
-  paddingInline: 2,
+  // The end keeps 40 px for the row's hover overflow, so the meta column never sits under it.
+  paddingInlineStart: '16px',
+  paddingInlineEnd: '40px',
   border: 'none',
   borderBottomWidth: '1px',
   borderBottomStyle: 'solid',
@@ -374,8 +401,15 @@ const rowFrame = {
   '&[data-caret="true"]': { backgroundColor: 'bg-hover' },
   '&[aria-current="true"]': { backgroundColor: 'bg-active', $raw: { boxShadow: 'inset 2px 0 0 var(--mao-color-accent)' } },
   // A narrow pane or a phone: the glyph, then the title over a line of its status and plan (Linear's mobile rows).
-  paneCompact: { gridTemplateColumns: '14px minmax(0, 1fr) auto', alignItems: 'start', paddingInline: 1.5, paddingBlock: 1 },
-  phone: { gridTemplateColumns: '14px minmax(0, 1fr) auto', alignItems: 'start', minHeight: '44px', paddingInline: 1.5, paddingBlock: 1 },
+  paneCompact: { gridTemplateColumns: '14px minmax(0, 1fr) auto', alignItems: 'start', paddingInlineStart: '12px', paddingInlineEnd: '12px', paddingBlock: 1 },
+  phone: {
+    gridTemplateColumns: '14px minmax(0, 1fr) auto',
+    alignItems: 'start',
+    minHeight: '44px',
+    paddingInlineStart: '12px',
+    paddingInlineEnd: '12px',
+    paddingBlock: 1,
+  },
 } as const
 
 const styles = {
@@ -476,6 +510,8 @@ const styles = {
     fontSize: 'xs',
     fontWeight: 'medium',
     color: 'fg-muted',
+    '&:not(:hover):not(:focus-within) > [data-work-group-more]:not([aria-expanded="true"])': { opacity: 0 },
+    paneCompact: { paddingInline: 1.5 },
     phone: { paddingInline: 1.5, backgroundColor: 'bg' },
   }),
   /** The header's whole line folds its group: Linear's group header, its chevron always drawn so the fold is visible. */
@@ -494,9 +530,11 @@ const styles = {
     _hover: { color: 'fg' },
     _focusVisible: focusRing,
     '&[aria-expanded="false"] > [data-work-chevron]': { transform: 'rotate(-90deg)' },
-    phone: { minHeight: '44px' },
+    // The chevron starts where the rows' glyph does, so the header and its rows share one glyph column.
+    paneCompact: { paddingInline: 0 },
+    phone: { minHeight: '44px', paddingInline: 0 },
   }),
-  groupChevron: css.class({ width: '12px', height: '12px', color: 'fg-subtle' }),
+  groupChevron: css.class({ width: '14px', height: '14px', color: 'fg-subtle' }),
   /** A group's or a lane's count: a quiet badge, so the number reads as a count and not as part of the name. */
   groupCount: css.class({
     display: 'inline-flex',
@@ -514,15 +552,32 @@ const styles = {
     fontVariantNumeric: 'tabular-nums',
     lineHeight: 'none',
   }),
-  /** One row: the quiet id, the stage's glyph, then the title with its chips packed right after it (council round 12). */
+  /**
+   * One row reads status → title (council round 13): the stage's glyph leads, the title and its chips follow, and a
+   * right-aligned meta column (owner, age) ends every row on one scan line.
+   */
   row: css.class({
     ...rowFrame,
-    gridTemplateColumns: '52px auto minmax(0, 1fr)',
+    gridTemplateColumns: '14px minmax(0, 1fr) auto',
   }),
-  /** The mono id stays quieter and smaller than the title, so the title anchors the row. */
-  rowId: css.class({
+  /** The li holds the row and its hover overflow, which sits over the row's reserved end. */
+  rowItem: css.class({
+    position: 'relative',
+    '&:not(:hover):not(:focus-within) > [data-work-row-more]:not([aria-expanded="true"])': { opacity: 0 },
+  }),
+  /** The row's overflow `…`: shown on hover or focus, at the row's right end; a narrow pane or a phone opens the sheet instead. */
+  rowMore: css.class({
+    position: 'absolute',
+    top: '4px',
+    right: '8px',
     color: 'fg-subtle',
-    opacity: 0.55,
+    paneCompact: { display: 'none' },
+    phone: { display: 'none' },
+  }),
+  /** The quiet mono id after the title, quieter and smaller than it, so the title anchors the row. */
+  rowId: css.class({
+    flex: 'none',
+    color: 'fg-subtle',
     fontFamily: 'mono',
     fontSize: '3xs',
     fontVariantNumeric: 'tabular-nums',
@@ -530,20 +585,56 @@ const styles = {
     paneCompact: { display: 'none' },
     phone: { display: 'none' },
   }),
-  /** The stage's glyph, alone: the stage band names the stage, so no row repeats an author's word beside it. */
+  /** The stage's glyph, leading the row: the stage band names the stage, so no row repeats an author's word beside it. */
   status: css.class({
     display: 'inline-flex',
     alignItems: 'center',
-    gap: 0.75,
-    justifySelf: 'start',
     minWidth: 0,
     color: 'fg-muted',
-    fontSize: 'xs',
-    paneCompact: { display: 'none' },
+    paneCompact: { marginTop: 0.5 },
+    phone: { marginTop: 0.5 },
+  }),
+  /** The row's right meta column, the same order on every row: the owner's tile, then the age, right-aligned. */
+  rowMeta: css.class({
+    display: 'inline-grid',
+    gridTemplateColumns: 'auto 56px',
+    alignItems: 'center',
+    justifyItems: 'end',
+    columnGap: 1,
+    paneCompact: { gridTemplateColumns: 'auto auto' },
+    phone: { gridTemplateColumns: 'auto auto' },
+  }),
+  rowMetaOwner: css.class({ gridColumn: '1' }),
+  rowMetaAge: css.class({ gridColumn: '2', textAlign: 'end' }),
+  /** A folded group says so in a row of its own, with the way back: never a bare header over nothing. */
+  folded: css.class({ color: 'fg-subtle', fontStyle: 'normal' }),
+  /** The results' quiet end under a filter: how many items it kept. */
+  resultsFoot: css.class({ margin: 0, paddingBlock: 1.5, paddingInline: 2, color: 'fg-subtle', fontSize: 'xs', phone: { paddingInline: 1.5 } }),
+  /** A group header's hover menu button, after the fold. */
+  groupMore: css.class({
+    marginInlineStart: 'auto',
+    color: 'fg-subtle',
     phone: { display: 'none' },
   }),
-  /** A narrow pane or a phone keeps the glyph alone in the first column. */
-  compactGlyph: css.class({ display: 'none', paneCompact: { display: 'inline-flex', marginTop: 0.5 }, phone: { display: 'inline-flex', marginTop: 0.5 } }),
+  /** A menu under a row's or a group's `…`, the lane menu's own surface. */
+  popMenu: css.class({
+    position: 'absolute',
+    top: '100%',
+    right: '8px',
+    zIndex: 4,
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 'px',
+    minWidth: '200px',
+    padding: 0.5,
+    borderWidth: '1px',
+    borderStyle: 'solid',
+    borderColor: 'border',
+    borderRadius: 'lg',
+    backgroundColor: 'bg-raised',
+    boxShadow: 'popover',
+    fontWeight: 'normal',
+  }),
   title: css.class({ display: 'flex', flexDirection: 'column', gap: 0.25, minWidth: 0 }),
   /** The title and its chips on one line; a phone wraps the chips under a full-width title. */
   titleLine: css.class({
@@ -607,16 +698,16 @@ const styles = {
   /** The row's chips, right after its title: never shrinking, so the title gives way before a chip does. */
   metaCell: css.class({ display: 'inline-flex', alignItems: 'center', flex: 'none', gap: 1, minWidth: 0 }),
   owner: css.class({ display: 'inline-flex', alignItems: 'center', flex: 'none' }),
-  /** A thread's identity tile: its initial on its identity colour (`AgentTones`), 18 px with the page's small radius. */
+  /** A thread's identity tile: its initial on its identity colour (`AgentTones`), 20 px as on Questions, with the small radius. */
   avatar: css.class({
     display: 'inline-flex',
     alignItems: 'center',
     justifyContent: 'center',
     flex: 'none',
-    width: '18px',
-    height: '18px',
+    width: '20px',
+    height: '20px',
     borderRadius: 'sm',
-    fontSize: '2xs',
+    fontSize: 'xs',
     fontWeight: 'semibold',
     lineHeight: 'none',
   }),
@@ -672,8 +763,11 @@ const styles = {
     padding: 1,
     boxSizing: 'border-box',
     overflowX: 'auto',
+    // The board ends on a 16 px spacer that, with its 8 px padding, sits under the 24 px edge fade: the last lane
+    // (Closed's strip) is never cut by it.
+    '&::after': { content: '""', flex: '0 0 16px' },
     // A phone snaps one lane to the viewport at a time, so a card's state (`decided`) is never cut at the edge.
-    phone: { $raw: { scrollSnapType: 'x mandatory', scrollPaddingInline: '8px' } },
+    phone: { gap: 1.5, paddingInline: 1.5, $raw: { scrollSnapType: 'x mandatory', scrollPaddingInline: '12px' } },
   }),
   /**
    * The board's frame: the sideways scroll, and a mask over the last 24 px of the visible box (not of the scrolled
@@ -832,12 +926,12 @@ const styles = {
     '&[aria-current="true"]': { borderColor: 'accent' },
     overflow: 'hidden',
   }),
-  /** The title always holds two lines' height, so a one-line title keeps every card the same height. */
+  /** The title, two lines at most: a card's height follows its content (council round 13). */
   cardTitle: css.class({
     display: '-webkit-box',
     overflow: 'hidden',
     lineHeight: 'snug',
-    $raw: { WebkitLineClamp: '2', WebkitBoxOrient: 'vertical', overflowWrap: 'anywhere', minHeight: 'calc(2lh)' },
+    $raw: { WebkitLineClamp: '2', WebkitBoxOrient: 'vertical', overflowWrap: 'anywhere' },
   }),
   /** The card's top line: its whole id, then the plan it comes from, which is what gives way. */
   cardTop: css.class({ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, minHeight: '16px' }),
@@ -866,14 +960,9 @@ const styles = {
     position: 'absolute',
     top: 0,
     right: 0,
+    // A docked pane the panel's full height (council round 13): never a card that stops partway down the list.
+    bottom: 0,
     zIndex: 3,
-    // On a desktop the sheet ends at its content (council round 10), up to the body's height; a phone keeps it whole.
-    maxHeight: '100%',
-    borderBottomWidth: '1px',
-    borderBottomStyle: 'solid',
-    borderBottomColor: 'border',
-    borderBottomLeftRadius: 'md',
-    $raw: { boxShadow: '0 8px 24px -12px rgb(0 0 0 / 0.25)' },
     display: 'flex',
     flexDirection: 'column',
     width: 'min(460px, max(360px, 40%))',
@@ -883,8 +972,8 @@ const styles = {
     borderLeftStyle: 'solid',
     borderLeftColor: 'border',
     backgroundColor: 'bg-raised',
-    paneCompact: { left: 0, bottom: 0, width: 'auto', borderLeftWidth: 0, borderBottomWidth: 0, borderBottomLeftRadius: 0, $raw: { boxShadow: 'none' } },
-    phone: { left: 0, bottom: 0, width: 'auto', borderLeftWidth: 0, borderBottomWidth: 0, borderBottomLeftRadius: 0, $raw: { boxShadow: 'none' } },
+    paneCompact: { left: 0, width: 'auto', borderLeftWidth: 0 },
+    phone: { left: 0, width: 'auto', borderLeftWidth: 0 },
   }),
   /** The peek's title bar: fixed at the top, the body scrolls under it. */
   peekBar: css.class({
@@ -960,7 +1049,7 @@ const styles = {
   }),
   relatedOpen: css.class({
     display: 'flex',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     flex: '1 1 auto',
     gap: 0.75,
     minWidth: 0,
@@ -976,10 +1065,26 @@ const styles = {
     _focusVisible: focusRing,
     phone: { minHeight: '44px' },
   }),
-  relatedGlyph: css.class({ flex: 'none', width: '12px', height: '12px' }),
-  relatedId: css.class({ flex: 'none', width: '64px', color: 'fg-subtle', fontFamily: 'mono', fontSize: '2xs', whiteSpace: 'nowrap' }),
-  relatedTitle: css.class({ flex: '1 1 auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }),
-  relatedStage: css.class({ flex: 'none', color: 'fg-subtle', fontSize: 'xs', whiteSpace: 'nowrap' }),
+  relatedGlyph: css.class({ flex: 'none', width: '12px', height: '12px', marginTop: 0.5 }),
+  relatedId: css.class({
+    flex: 'none',
+    width: '64px',
+    color: 'fg-subtle',
+    fontFamily: 'mono',
+    fontSize: '2xs',
+    whiteSpace: 'nowrap',
+    $raw: { lineHeight: '20px' },
+    phone: { display: 'none' },
+  }),
+  /** A Related title wraps to two lines rather than cutting the words that tell it apart (council round 13). */
+  relatedTitle: css.class({
+    flex: '1 1 auto',
+    minWidth: 0,
+    display: '-webkit-box',
+    overflow: 'hidden',
+    $raw: { WebkitLineClamp: '2', WebkitBoxOrient: 'vertical', overflowWrap: 'anywhere', lineHeight: '20px' },
+  }),
+  relatedStage: css.class({ flex: 'none', marginInlineStart: 'auto', whiteSpace: 'nowrap' }),
   back: css.class({ display: 'none', phone: { display: 'inline-flex' } }),
   backGlyph: css.class({ width: '16px', height: '16px' }),
   /**
@@ -988,14 +1093,16 @@ const styles = {
    * one too. A phone gives each property its own label/value row.
    */
   props: css.class({
-    display: 'flex',
-    flexWrap: 'wrap',
-    alignItems: 'baseline',
+    display: 'grid',
+    gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+    alignItems: 'start',
     columnGap: 3,
     rowGap: 1.5,
     margin: 0,
     minWidth: 0,
-    phone: { flexDirection: 'column', alignItems: 'stretch', rowGap: 1 },
+    // An odd last property spans both columns, so the grid never ends on an orphan beside a hole (council round 13).
+    '& > :last-child:nth-child(odd)': { gridColumn: '1 / -1' },
+    phone: { display: 'flex', flexDirection: 'column', alignItems: 'stretch', rowGap: 1 },
   }),
   prop: css.class({
     display: 'flex',
@@ -1108,6 +1215,10 @@ const styles = {
   entryLines: css.class({ margin: 0, paddingInlineStart: '20px', fontSize: 'sm' }),
   entryMeta: css.class({ display: 'flex', alignItems: 'center', gap: 1, color: 'fg-subtle', fontSize: 'xs', minWidth: 0 }),
   hideOnPhone: css.class({ phone: { display: 'none' } }),
+  /** A phone's header keeps its title line: the ledger's subtitle steps aside (council round 13). */
+  headerFrame: css.class({ phone: { '& [data-panel-header] p': { display: 'none' } } }),
+  /** The Filters sheet's Needs you: its words at the start, a real switch at the end, the whole row one target. */
+  switchRow: css.class({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, fontSize: 'sm', color: 'fg' }),
   /** The view switch: three icon segments, 44 px wide targets on a phone. */
   views: css.class({ display: 'inline-flex', flex: 'none' }),
   viewSegment: css.class({ minWidth: '32px', paddingInline: 0.75, phone: { minWidth: '44px', minHeight: '44px' } }),
@@ -1366,24 +1477,34 @@ const whenCell = (h: Html.H<typeof WorkMessage.Type>, model: WorkModel, row: Boa
 }
 
 /**
- * The row's meta as compact chips packed right after the title (council round 12): its kind and state, the plan it comes
- * from when the header does not name it, its queue place, its owner's tile and its age (or its place in the plan). A row
- * draws only the chips it has, so no reserved track sits empty beside a title, and the title gives way first when the
- * row narrows, so an open sheet never covers a chip.
+ * The row's chips right after its title: its kind and state, the plan it comes from when the header does not name it, its
+ * queue place, and a queued row's place in its plan when it has no date. A row draws only the chips it has.
  */
 const rowChips = (h: Html.H<typeof WorkMessage.Type>, model: WorkModel, row: BoardRow, shared: string | null) => {
   const showsSource = shared === null || sourceTitle(row) !== shared
   return h.span
-    .attr('data-work-row-meta', '')
+    .attr('data-work-row-chips', '')
     .class(styles.metaCell)
     .children(
       ...kindChip(h, row),
       showsSource ? h.span.attr('data-work-source', '').attr('data-tip', sourceTitle(row)).class(styles.source).children(sourceName(row)) : [],
       ...queueOf(h, row),
-      ...ownerCellOf(h, row),
-      ...whenCell(h, model, row, styles.when, showsSource),
+      ...(rowDate(row) === null ? whenCell(h, model, row, styles.when, showsSource) : []),
     )
 }
+
+/**
+ * The row's right meta column (council round 13): the owner's tile, then the age whenever the row has any date, in that
+ * fixed order and right-aligned, so every row ends on one scan line. A row without one of them leaves its track bare.
+ */
+const rowMeta = (h: Html.H<typeof WorkMessage.Type>, model: WorkModel, row: BoardRow) =>
+  h.span
+    .attr('data-work-row-meta', '')
+    .class(styles.rowMeta)
+    .children(
+      h.span.class(styles.rowMetaOwner).children(...ownerCellOf(h, row)),
+      ...(rowDate(row) === null ? [] : whenCell(h, model, row, `${styles.when} ${styles.rowMetaAge}`)),
+    )
 
 /**
  * A card's chip row (council round 12: one card anatomy, source/id line, title, chip row, on every card): its kind and
@@ -1430,37 +1551,75 @@ const moreButton = (h: Html.H<typeof WorkMessage.Type>, stage: BoardStage, hidde
 
 /** The plans a stage's rows come from are not repeated in its band: it names the stage and its count alone. */
 
+/** A `…` menu's item: a plain menu row that runs one message. */
+const menuItem = (h: Html.H<typeof WorkMessage.Type>, input: { readonly action: string; readonly label: string; readonly onPress: typeof WorkMessage.Type }) =>
+  h.button
+    .attr('type', 'button')
+    .attr('role', 'menuitem')
+    .attr('data-work-menu-action', input.action)
+    .class(styles.laneMenuItem)
+    .on('click', input.onPress)
+    .children(input.label)
+
 const rowView = WorkDef.fragment((h, model: WorkModel, row: BoardRow, shared: string | null) => {
   const key = keyOf(row)
-  return h.li.key(key).children(
-    h.button
-      .attr('type', 'button')
-      .attr('data-work-row', row.id)
-      .attr('data-work-stage', row.stage)
-      .attr('data-caret', String(model.caret === key))
-      .attr('aria-current', String(model.item === key))
-      .attr('aria-controls', model.item === key ? 'work-detail' : undefined)
-      .ref(rowRef(key))
-      .class(styles.row)
-      .on('click', WorkMessage.Selected({ key }))
-      .on('focus', WorkMessage.FocusedRow({ key }))
-      .children(
-        h.span.class(styles.rowId).children(row.id),
-        h.span.attr('aria-hidden', 'true').class(styles.compactGlyph).children(h.span.class(stageGlyphs[row.stage])),
-        h.span.attr('data-work-status', statusOf(row)).class(styles.status).children(h.span.attr('aria-hidden', 'true').class(stageGlyphs[row.stage])),
-        h.span
-          .class(styles.title)
-          .children(
-            h.span
-              .class(styles.titleLine)
-              .children(
-                h.span.class(srOnly).children(`${stageWords[row.stage]}:`),
-                h.span.attr('data-work-text', '').class(styles.titleText).children(row.title),
-                rowChips(h, model, row, shared),
-              ),
-          ),
-      ),
-  )
+  const menuOpen = model.rowMenu === key
+  const threadId = row.threads[0]?.id
+  return h.li
+    .key(key)
+    .class(styles.rowItem)
+    .children(
+      h.button
+        .attr('type', 'button')
+        .attr('data-work-row', row.id)
+        .attr('data-work-stage', row.stage)
+        .attr('data-caret', String(model.caret === key))
+        .attr('aria-current', String(model.item === key))
+        .attr('aria-controls', model.item === key ? 'work-detail' : undefined)
+        .ref(rowRef(key))
+        .class(styles.row)
+        .on('click', WorkMessage.Selected({ key }))
+        .on('focus', WorkMessage.FocusedRow({ key }))
+        .children(
+          // Status leads, then the title (council round 13): the glyph, the title, its quiet id, its chips; the meta at the end.
+          h.span.attr('data-work-status', statusOf(row)).class(styles.status).children(h.span.attr('aria-hidden', 'true').class(stageGlyphs[row.stage])),
+          h.span
+            .class(styles.title)
+            .children(
+              h.span
+                .class(styles.titleLine)
+                .children(
+                  h.span.class(srOnly).children(`${stageWords[row.stage]}:`),
+                  h.span.attr('data-work-text', '').class(styles.titleText).children(row.title),
+                  h.span.attr('data-work-row-id', '').class(styles.rowId).children(row.id),
+                  rowChips(h, model, row, shared),
+                ),
+            ),
+          rowMeta(h, model, row),
+        ),
+      // The row's overflow, on hover or focus (Linear's row `…`): the row's own verbs without opening it.
+      h.button
+        .attr('type', 'button')
+        .attr('data-work-row-more', row.id)
+        .attr('aria-label', `More for ${row.id}`)
+        .attr('aria-haspopup', 'menu')
+        .attr('aria-expanded', String(menuOpen))
+        .attr('data-tip', 'More')
+        .class(`${buttonClasses.iconSm} ${styles.rowMore}`)
+        .on('click', WorkMessage.ToggledRowMenu({ key }))
+        .children(h.span.attr('aria-hidden', 'true').class(iconMasks.dots)),
+      menuOpen
+        ? h.div
+            .attr('role', 'menu')
+            .attr('aria-label', `${row.id} menu`)
+            .attr('data-work-row-menu', row.id)
+            .class(styles.popMenu)
+            .children(
+              menuItem(h, { action: 'copy-id', label: 'Copy id', onPress: WorkMessage.ClickedCopy({ text: row.id, what: 'id' }) }),
+              threadId === undefined ? [] : menuItem(h, { action: 'open-thread', label: 'Open in thread', onPress: WorkMessage.OpenedThread({ threadId }) }),
+            )
+        : [],
+    )
 })
 
 const listView = WorkDef.fragment((h, model: WorkModel, rows: ReadonlyArray<BoardRow>, shared: string | null) =>
@@ -1481,27 +1640,66 @@ const listView = WorkDef.fragment((h, model: WorkModel, rows: ReadonlyArray<Boar
             .attr('data-work-group', stage)
             .class(styles.groupSection)
             .children(
-              h.h2.class(styles.groupHead).children(
-                // Linear's group header: a visible fold chevron, the stage, and its count as a badge.
-                h.button
-                  .attr('type', 'button')
-                  .attr('data-work-collapse', stage)
-                  .attr('aria-expanded', String(open))
-                  .class(styles.groupToggle)
-                  .on('click', WorkMessage.Collapsed({ stage }))
-                  .attr('aria-label', `${open ? 'Fold' : 'Unfold'} ${stageWords[stage]}, ${TextKit.plural({ count: inStage.length, one: 'row' })}`)
-                  .children(
-                    h.span.attr('aria-hidden', 'true').attr('data-work-chevron', '').class(`${iconMasks.chevronDown} ${styles.groupChevron}`),
-                    h.span.attr('aria-hidden', 'true').class(stageGlyphs[stage]),
-                    stageWords[stage],
-                    h.span.attr('data-work-group-count', String(inStage.length)).class(styles.groupCount).children(String(inStage.length)),
-                  ),
-              ),
-              open ? h.ul.class(styles.group).children(...drawn.map(row => rowView(h, model, row, shared))) : [],
+              h.h2
+                .attr('data-work-group-head', stage)
+                .class(styles.groupHead)
+                .children(
+                  // Linear's group header: a visible fold chevron, the stage, and its count as a badge.
+                  h.button
+                    .attr('type', 'button')
+                    .attr('data-work-collapse', stage)
+                    .attr('aria-expanded', String(open))
+                    .class(styles.groupToggle)
+                    .on('click', WorkMessage.Collapsed({ stage }))
+                    .attr('aria-label', `${open ? 'Fold' : 'Unfold'} ${stageWords[stage]}, ${TextKit.plural({ count: inStage.length, one: 'row' })}`)
+                    .children(
+                      h.span.attr('aria-hidden', 'true').attr('data-work-chevron', '').class(`${iconMasks.chevronDown} ${styles.groupChevron}`),
+                      h.span.attr('aria-hidden', 'true').class(stageGlyphs[stage]),
+                      stageWords[stage],
+                      h.span.attr('data-work-group-count', String(inStage.length)).class(styles.groupCount).children(String(inStage.length)),
+                    ),
+                  // The header's hover `…` (Linear's group menu): fold, and the stage on its own. No add: no operation adds work.
+                  h.button
+                    .attr('type', 'button')
+                    .attr('data-work-group-more', stage)
+                    .attr('aria-label', `${stageWords[stage]} group menu`)
+                    .attr('aria-haspopup', 'menu')
+                    .attr('aria-expanded', String(model.laneMenu === stage))
+                    .attr('data-tip', 'More')
+                    .class(`${buttonClasses.iconSm} ${styles.groupMore}`)
+                    .on('click', WorkMessage.ToggledLaneMenu({ stage }))
+                    .children(h.span.attr('aria-hidden', 'true').class(iconMasks.dots)),
+                  model.laneMenu === stage
+                    ? h.div
+                        .attr('role', 'menu')
+                        .attr('aria-label', `${stageWords[stage]} group`)
+                        .attr('data-work-group-menu', stage)
+                        .class(styles.popMenu)
+                        .children(
+                          menuItem(h, { action: 'fold', label: open ? 'Fold' : 'Unfold', onPress: WorkMessage.Collapsed({ stage }) }),
+                          menuItem(h, { action: 'only', label: `List ${stageWords[stage]} only`, onPress: WorkMessage.Picked({ patch: { stage } }) }),
+                        )
+                    : [],
+                ),
+              open
+                ? h.ul.class(styles.group).children(...drawn.map(row => rowView(h, model, row, shared)))
+                : // A folded group says what it holds and how to get it back, never a bare header over nothing.
+                  h.button
+                    .attr('type', 'button')
+                    .attr('data-work-folded', stage)
+                    .class(`${styles.more} ${styles.folded}`)
+                    .on('click', WorkMessage.Collapsed({ stage }))
+                    .children(`${TextKit.plural({ count: inStage.length, one: 'row' })} folded · Show`),
               open ? moreButton(h, stage, inStage.length - drawn.length) : [],
             ),
         ]
       }),
+      filtersSet(model) > 0 || model.q !== ''
+        ? h.p
+            .attr('data-work-results', String(rows.length))
+            .class(styles.resultsFoot)
+            .children(TextKit.plural({ count: rows.length, one: 'item' }))
+        : [],
     ),
 )
 
@@ -1598,6 +1796,7 @@ const boardView = WorkDef.fragment((h, model: WorkModel, rows: ReadonlyArray<Boa
                 .children(
                   ...drawn.map(row => {
                     const key = keyOf(row)
+                    const chips = cardChips(h, model, row).flat()
                     return h.button
                       .key(key)
                       .attr('type', 'button')
@@ -1609,8 +1808,8 @@ const boardView = WorkDef.fragment((h, model: WorkModel, rows: ReadonlyArray<Boa
                       .on('click', WorkMessage.Selected({ key }))
                       .on('focus', WorkMessage.FocusedRow({ key }))
                       .children(
-                        // One anatomy on every card, the same three rows so the heights match: the id whole and the plan
-                        // it comes from, the title in two lines, the chip row.
+                        // One anatomy on every card, in one order: the id whole and the plan it comes from, the title in
+                        // two lines, then the chip row only when the card has a chip, so its height follows its content.
                         h.span
                           .attr('data-work-card-top', '')
                           .class(styles.cardTop)
@@ -1623,10 +1822,12 @@ const boardView = WorkDef.fragment((h, model: WorkModel, rows: ReadonlyArray<Boa
                               .children(sourceName(row)),
                           ),
                         h.span.attr('data-work-text', '').class(styles.cardTitle).children(row.title),
-                        h.span
-                          .attr('data-work-card-meta', '')
-                          .class(styles.cardMeta)
-                          .children(...cardChips(h, model, row)),
+                        chips.length === 0
+                          ? []
+                          : h.span
+                              .attr('data-work-card-meta', '')
+                              .class(styles.cardMeta)
+                              .children(...chips),
                       )
                   }),
                   // The lane's rest comes after its last card, in the cards' own flow: it never sits over one.
@@ -1716,7 +1917,8 @@ const detailView = WorkDef.fragment((h, model: WorkModel, row: BoardRow) => {
       .on('click', input.onPress)
       .children(h.span.attr('aria-hidden', 'true').class(input.icon))
   const threadId = row.threads[0]?.id ?? ''
-  // The header keeps two icons, Copy id and Open in thread (council round 11): the person's verbs live in the footer only.
+  // The header keeps its icons, Copy id, Copy link and Open in thread (council rounds 11, 13): the person's verbs live in
+  // the footer only.
   const barThread =
     row.threads.length === 0
       ? []
@@ -1779,6 +1981,15 @@ const detailView = WorkDef.fragment((h, model: WorkModel, row: BoardRow) => {
           .class(`${buttonClasses.iconSm} ${styles.copyId}`)
           .on('click', WorkMessage.ClickedCopy({ text: row.id, what: 'id' }))
           .children(h.span.attr('aria-hidden', 'true').class(iconMasks.copy)),
+        // Copy link reopens the panel on this item: the panel's URL already names it.
+        h.button
+          .attr('type', 'button')
+          .attr('data-work-action', 'copy-link')
+          .attr('aria-label', 'Copy link')
+          .attr('data-tip', 'Copy link')
+          .class(buttonClasses.iconSm)
+          .on('click', WorkMessage.ClickedCopyLink())
+          .children(h.span.attr('aria-hidden', 'true').class(iconMasks.link)),
         barThread,
         // Previous and next step through the rows without closing the sheet: the same move as k and j.
         h.span
@@ -1905,7 +2116,10 @@ const detailView = WorkDef.fragment((h, model: WorkModel, row: BoardRow) => {
                           h.span.attr('aria-hidden', 'true').class(`${stageGlyphs[each.stage]} ${styles.relatedGlyph}`),
                           h.span.class(styles.relatedId).children(each.id),
                           h.span.attr('data-work-related-title', '').attr('data-tip', each.title).class(styles.relatedTitle).children(each.title),
-                          h.span.class(styles.relatedStage).children(stageWords[each.stage]),
+                          h.span
+                            .attr('data-work-related-stage', each.stage)
+                            .class(`${panelClasses.chip} ${styles.relatedStage}`)
+                            .children(stageWords[each.stage]),
                         ),
                       each.threads.length === 0
                         ? []
@@ -2048,16 +2262,37 @@ const toolbarView = WorkDef.fragment((h, model: WorkModel) => {
           }),
         ]
       : [
-          h.button
-            .attr('type', 'button')
-            .attr('data-work-needs-filter', '')
-            .attr('aria-pressed', String(model.needs === 'yes'))
-            .class(`${buttonClasses.secondarySm} ${styles.needsToggle}`)
-            .on('click', WorkMessage.Picked({ patch: { needs: model.needs === 'yes' ? '' : 'yes' } }))
-            .children(
-              'Needs you',
-              needsYou === 0 ? [] : h.span.attr('data-work-needs-count', String(needsYou)).class(CountBadge.pill).children(CountBadge.text(needsYou)),
-            ),
+          wide
+            ? // The Filters sheet's Needs you is a real switch (council round 13): its words and count, then the settings switch.
+              h.div
+                .attr('data-work-needs-row', '')
+                .class(styles.switchRow)
+                .children(
+                  h.label
+                    .attr('for', 'work-needs')
+                    .class(styles.needsToggle)
+                    .children(
+                      'Needs you',
+                      needsYou === 0 ? [] : h.span.attr('data-work-needs-count', String(needsYou)).class(CountBadge.pill).children(CountBadge.text(needsYou)),
+                    ),
+                  switchControl(h, {
+                    id: 'work-needs',
+                    label: 'Needs you',
+                    checked: model.needs === 'yes',
+                    showLabel: false,
+                    onToggle: WorkMessage.Picked({ patch: { needs: model.needs === 'yes' ? '' : 'yes' } }),
+                  }).attr('data-work-needs-filter', ''),
+                )
+            : h.button
+                .attr('type', 'button')
+                .attr('data-work-needs-filter', '')
+                .attr('aria-pressed', String(model.needs === 'yes'))
+                .class(`${buttonClasses.secondarySm} ${styles.needsToggle}`)
+                .on('click', WorkMessage.Picked({ patch: { needs: model.needs === 'yes' ? '' : 'yes' } }))
+                .children(
+                  'Needs you',
+                  needsYou === 0 ? [] : h.span.attr('data-work-needs-count', String(needsYou)).class(CountBadge.pill).children(CountBadge.text(needsYou)),
+                ),
           SelectField(h, {
             key: 'stage',
             props: {
@@ -2178,7 +2413,18 @@ const toolbarView = WorkDef.fragment((h, model: WorkModel) => {
                       .on('click', WorkMessage.ToggledFilters())
                       .children('Done'),
                   ),
-                  h.div.class(styles.filtersBody).children(...filters(true), ...extras),
+                  h.div.class(styles.filtersBody).children(
+                    ...filters(true),
+                    ...extras,
+                    // A phone's header has no Refresh icon: the sheet holds it as a row (lead decision, round 13).
+                    h.button
+                      .attr('type', 'button')
+                      .attr('data-work-filters-refresh', '')
+                      .attr('disabled', model.busy ? '' : undefined)
+                      .class(`${buttonClasses.ghostSm} ${styles.switchRow}`)
+                      .on('click', WorkMessage.ClickedRefresh())
+                      .children(model.busy ? 'Reading…' : 'Refresh', h.span.attr('aria-hidden', 'true').class(iconMasks.refresh)),
+                  ),
                 ),
             )
         : h.div
@@ -2227,7 +2473,7 @@ const bodyView = WorkDef.fragment((h, model: WorkModel) => {
       action: { label: 'Clear filters', onPress: WorkMessage.Picked({ patch: { q: '', stage: 'all', kind: 'all', needs: '', thread: '', project: '' } }) },
     })
   const selected = model.board.rows.find(row => keyOf(row) === model.item)
-  const shared = sharedSource(rows)
+  const shared = sharedSource(model.board.rows)
   return h.div.class(styles.body).children(
     model.view === 'board'
       ? h.div
@@ -2255,7 +2501,7 @@ const keyHandler =
   ({ key, editable, ctrl, meta, alt }: Html.KeyPayload): typeof WorkMessage.Type | undefined => {
     if (!answered.has(key) || ctrl || meta || alt) return undefined
     if (editable && key !== 'Escape') return undefined
-    if (key === 'Escape' && model.item === '' && model.resolving === '' && !model.filtersOpen && model.laneMenu === '') return undefined
+    if (key === 'Escape' && model.item === '' && model.resolving === '' && !model.filtersOpen && model.laneMenu === '' && model.rowMenu === '') return undefined
     if (key === 'Enter' && model.caret === '') return undefined
     return WorkMessage.Keyed({ key })
   }
@@ -2277,6 +2523,7 @@ export const WorkNoDeps = WorkDef.make({
       collapsed: [],
       filtersOpen: false,
       laneMenu: '',
+      rowMenu: '',
       resolving: '',
       words: '',
     }).run(
@@ -2300,7 +2547,7 @@ export const WorkNoDeps = WorkDef.make({
       const decoded = Schema.decodeUnknownOption(WorkUrlValues)({ ...workUrlValues($.model), ...patch })
       if (Option.isNone(decoded)) return $
       const values = decoded.value
-      const next = $.evolve({ ...values, laneMenu: '' }).run(workUrl.save(values))
+      const next = $.evolve({ ...values, laneMenu: '', rowMenu: '' }).run(workUrl.save(values))
       return values.window === $.model.window ? next : next.evolve({ busy: true }).run(LoadBoard.make({ window: values.window }))
     },
     ClickedRefresh: $ => $.evolve({ busy: true, error: '' }).run(LoadBoard.make({ window: $.model.window })),
@@ -2312,13 +2559,19 @@ export const WorkNoDeps = WorkDef.make({
     Focused: $ => $,
     Expanded: ($, { stage }) => $.evolve({ laneMenu: '', expanded: $.model.expanded.includes(stage) ? $.model.expanded : [...$.model.expanded, stage] }),
     Collapsed: ($, { stage }) =>
-      $.evolve({ collapsed: $.model.collapsed.includes(stage) ? $.model.collapsed.filter(each => each !== stage) : [...$.model.collapsed, stage] }),
+      $.evolve({
+        laneMenu: '',
+        collapsed: $.model.collapsed.includes(stage) ? $.model.collapsed.filter(each => each !== stage) : [...$.model.collapsed, stage],
+      }),
     ToggledFilters: $ => $.evolve({ filtersOpen: !$.model.filtersOpen }),
-    ToggledLaneMenu: ($, { stage }) => $.evolve({ laneMenu: $.model.laneMenu === stage ? '' : stage }),
+    ToggledLaneMenu: ($, { stage }) => $.evolve({ rowMenu: '', laneMenu: $.model.laneMenu === stage ? '' : stage }),
+    ToggledRowMenu: ($, { key }) => $.evolve({ laneMenu: '', rowMenu: $.model.rowMenu === key ? '' : key }),
+    ClickedCopyLink: $ => $.run(CopyLink.make({})),
     Keyed: ($, { key }) => {
       if (key === 'Escape') {
         if ($.model.filtersOpen) return $.evolve({ filtersOpen: false })
         if ($.model.laneMenu !== '') return $.evolve({ laneMenu: '' })
+        if ($.model.rowMenu !== '') return $.evolve({ rowMenu: '' })
         if ($.model.resolving !== '') return $.evolve({ resolving: '', words: '' })
         const back = $.model.item
         const closed = $.evolve({ item: '', resolving: '', words: '' }).run(workUrl.save({ ...workUrlValues($.model), item: '' }))
@@ -2342,8 +2595,8 @@ export const WorkNoDeps = WorkDef.make({
       const closed = $.evolve({ item: '', resolving: '', words: '' }).run(workUrl.save({ ...workUrlValues($.model), item: '' }))
       return back === '' ? closed : closed.run(focusRow(back))
     },
-    OpenedThread: ($, { threadId }) => $.emit(IslandEvents.RunCommand({ command: 'thread.open', input: { threadId, newTab: true } })),
-    ClickedCopy: ($, { text, what }) => $.run(CopyValue.make({ text, what })),
+    OpenedThread: ($, { threadId }) => $.evolve({ rowMenu: '' }).emit(IslandEvents.RunCommand({ command: 'thread.open', input: { threadId, newTab: true } })),
+    ClickedCopy: ($, { text, what }) => $.evolve({ rowMenu: '' }).run(CopyValue.make({ text, what })),
     Copied: ($, { what, ok }) => $.evolve({ notice: ok ? `Copied the ${what}.` : `Copy the ${what} by hand: the clipboard is not available here.` }),
     ClickedResolve: ($, { state }) => $.evolve({ resolving: state, words: '' }),
     TypedWords: ($, { value }) => $.evolve({ words: value }),
@@ -2360,7 +2613,8 @@ export const WorkNoDeps = WorkDef.make({
   },
   view: (h, model) => {
     const shown = model.board === null || model.view === 'changelog' ? [] : visible(model.board.rows, model)
-    const shared = sharedSource(shown)
+    // The subtitle names the plan most of the panel's rows share, so a filter never rewrites it (council round 13).
+    const shared = model.view === 'changelog' ? null : sharedSource(model.board?.rows ?? [])
     return h.section
       .attr('id', 'work-panel')
       .attr('data-panel-page', '')
@@ -2368,7 +2622,7 @@ export const WorkNoDeps = WorkDef.make({
       .class(`${panelClasses.page} ${styles.fill}`)
       .on('keydown', keyHandler(model), { preventDefault: true })
       .children(
-        h.div.class(model.item === '' ? '' : styles.hideOnPhone).children(
+        h.div.class(`${styles.headerFrame} ${model.item === '' ? '' : styles.hideOnPhone}`).children(
           PanelParts.header(h, {
             title: 'Workstreams',
             count: model.board === null || model.view === 'changelog' ? undefined : shown.length,
@@ -2429,6 +2683,6 @@ export class WorkRows {
 
 export const WorkEvents = IslandEvents
 
-export const Work = WorkNoDeps.pipe(Component.provide([ReadOpening.layer, LoadBoard.layer, ResolveAsk.layer, CopyValue.layer], { local: true }))
+export const Work = WorkNoDeps.pipe(Component.provide([ReadOpening.layer, LoadBoard.layer, ResolveAsk.layer, CopyValue.layer, CopyLink.layer], { local: true }))
 
 export default { component: Work, events: WorkEvents } satisfies IslandModule
