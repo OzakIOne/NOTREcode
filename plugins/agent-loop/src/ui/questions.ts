@@ -6,7 +6,9 @@ import { threadsList } from '@maocode/threads/contracts'
 import { IslandEvents, type IslandModule, IslandParams } from '@maocode/web-plugin'
 import { KernelClient } from '@maocode/web-plugin/client'
 import { describeError } from '@maocode/web-plugin/errors'
+import { srOnly } from '@maocode/web-plugin/design'
 import { PanelParts } from '@maocode/web-plugin/panel'
+import { SelectField } from '@maocode/web-plugin/select-field'
 import { PanelUrl } from '@maocode/web-plugin/url-state'
 import { Effect, Schema, Stream } from 'effect'
 import { QuestionState } from '../question-board.ts'
@@ -236,25 +238,6 @@ const styles = {
   filters: css.class({ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'nowrap', minWidth: 0, phone: { flexWrap: 'wrap' } }),
   /** The filters sit in the list's lane, not across the panel: a control lines up with the rows it filters. */
   lane: css.class({ display: 'flex', width: '100%', maxWidth: '720px', marginInline: 'auto', minWidth: 0 }),
-  /** Direction is one small dropdown (Everyone / Asked you / You asked), never a second row of chips. */
-  direction: css.class({
-    boxSizing: 'border-box',
-    flex: 'none',
-    maxWidth: '150px',
-    height: '32px',
-    paddingInline: 1,
-    borderWidth: '1px',
-    borderStyle: 'solid',
-    borderColor: 'border',
-    borderRadius: 'sm',
-    backgroundColor: 'bg',
-    color: 'fg',
-    font: 'inherit',
-    fontSize: 'xs',
-    cursor: 'pointer',
-    _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent' },
-    phone: { height: '44px', fontSize: 'field' },
-  }),
   // GitHub's list rhythm: one 720 px lane, a 44-48 px row, the state in one fixed column, sections that fold.
   frame: css.class({ display: 'flex', flexDirection: 'column', width: '100%', maxWidth: '720px', marginInline: 'auto', minWidth: 0, overflowY: 'auto' }),
   list: css.class({ display: 'flex', flexDirection: 'column', margin: 0, padding: 0, listStyle: 'none' }),
@@ -315,13 +298,15 @@ const styles = {
   body: css.class({ display: 'flex', flexDirection: 'column', gap: 1, paddingInline: 1.5, paddingBottom: 1.5 }),
   detail: css.class({ margin: 0, fontSize: 'xs', color: 'fg-muted', overflowWrap: 'anywhere' }),
   links: css.class({ display: 'flex', flexWrap: 'wrap', gap: 1, margin: 0, padding: 0, listStyle: 'none' }),
+  // A linked id reads as one more meta line ("→ 373bd54b"), muted, in the row's own type.
   link: css.class({
     padding: 0,
     border: 'none',
     backgroundColor: 'transparent',
-    color: 'fg-subtle',
-    fontFamily: 'mono',
+    color: 'fg-muted',
+    font: 'inherit',
     fontSize: '2xs',
+    fontVariantNumeric: 'tabular-nums',
     textDecorationLine: 'none',
     textUnderlineOffset: '2px',
     cursor: 'pointer',
@@ -600,6 +585,7 @@ export const QuestionsNoDeps = QuestionsDef.make({
                 .class(styles.newDot)
                 .attr('data-question-new', isNew(row) ? 'true' : 'false')
                 .attr('aria-hidden', 'true'),
+              isNew(row) ? h.span.class(srOnly).children('New') : null,
               h.span.class(styles.rowText).children(
                 h.span
                   .class(styles.question)
@@ -631,7 +617,7 @@ export const QuestionsNoDeps = QuestionsDef.make({
                                   .attr('data-question-link', link.value)
                                   .class(styles.link)
                                   .on('click', () => QuestionsMessage.OpenedLink({ threadId: row.threadId ?? model.url.thread, revision: link.value }))
-                                  .children(`${link.kind} ${link.value}`)
+                                  .children(`→ ${row.link.label ?? link.value}`)
                               : h.span.class(styles.link).children(`${link.kind} ${link.value}${link.label === undefined ? '' : ` · ${link.label}`}`),
                           ),
                         ),
@@ -759,26 +745,23 @@ export const QuestionsNoDeps = QuestionsDef.make({
               onPick: status => QuestionsMessage.Filtered({ status: groupOfPick(status) }),
               marker: 'data-questions-status',
             }),
-            h.select
-              .attr('aria-label', 'Direction')
-              .attr('data-questions-direction', model.url.direction)
-              .class(styles.direction)
-              .value(model.url.direction)
-              .on('change', ({ value }) => QuestionsMessage.Directed({ direction: directionOf(value) }))
-              .children(
-                h.option
-                  .attr('value', 'all')
-                  .selected(model.url.direction === 'all')
-                  .children('Everyone'),
-                h.option
-                  .attr('value', 'asked-me')
-                  .selected(model.url.direction === 'asked-me')
-                  .children('Asked you'),
-                h.option
-                  .attr('value', 'me-asked')
-                  .selected(model.url.direction === 'me-asked')
-                  .children('You asked'),
-              ),
+            // Direction is one small dropdown (Everyone / Asked you / You asked), the page's own select, never a native one.
+            h.span.attr('data-questions-direction', model.url.direction).children(
+              SelectField(h, {
+                key: 'direction',
+                props: {
+                  id: 'questions-direction',
+                  label: 'Direction',
+                  value: model.url.direction,
+                  options: [
+                    { value: 'all', label: 'Everyone' },
+                    { value: 'asked-me', label: 'Asked you' },
+                    { value: 'me-asked', label: 'You asked' },
+                  ],
+                },
+                onEmit: ({ value }) => QuestionsMessage.Directed({ direction: directionOf(value) }),
+              }),
+            ),
           ),
         ),
         model.error === '' ? [] : h.p.attr('role', 'alert').attr('data-questions-error', '').class(styles.error).children(model.error),

@@ -86,6 +86,11 @@ describe('questions.board: the questions list without the workstream', () => {
           ['open', 'answered'],
           'the card shows the open question, then the newest answer',
         )
+        assert.deepStrictEqual(
+          board.card.map(row => row.cardDetail),
+          ['Needs you', '→ yes'],
+          'an open question says the state word on the card, so the dot is left to mean new',
+        )
         assert.deepStrictEqual(board.rows[0]?.anchor, { messageId: first.messageId, callId: first.callId }, 'where it was asked, from the anchor')
         assert.strictEqual(board.rows[0]?.participant, 'agent:coder')
         assert.strictEqual(board.rows[0]?.threadId, thread.id)
@@ -123,12 +128,16 @@ describe('questions.board: the questions list without the workstream', () => {
         assert.strictEqual(flagged.counts.missingWorkLink, 1)
 
         // The commit that did it clears the flag; the row's link carries it, its detail is the answer alone.
-        yield* kernel.invoke(questionsLink, { id: decision.question.id, kind: 'commit', value: '940b0ff3' }).pipe(withInvocation(alice))
+        yield* kernel.invoke(questionsLink, { id: decision.question.id, kind: 'commit', value: '940b0ff3c2a1' }).pipe(withInvocation(alice))
         const linked = (yield* kernel.invoke(questionsBoard, { threadId: thread.id }).pipe(withInvocation(alice))).rows.find(
           row => row.text === 'Adopt the new API?',
         )
         assert.deepStrictEqual([linked?.missingWorkLink, linked?.detail], [false, '→ yes'])
-        assert.deepStrictEqual([linked?.link?.kind, linked?.link?.value], ['commit', '940b0ff3'])
+        assert.deepStrictEqual(
+          [linked?.link?.kind, linked?.link?.value, linked?.link?.label],
+          ['commit', '940b0ff3c2a1', '940b0ff3'],
+          'the link keeps the whole id and reads short',
+        )
       }),
     ),
   )

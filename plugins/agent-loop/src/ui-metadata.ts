@@ -46,11 +46,13 @@ export const questionsCard = {
     value: ['{age}'],
     // The answered row sits under a thin rule, apart from what still waits.
     divider: { field: 'latestAnswer', label: ['Latest answer'] },
+    // An open question says "Needs you" on its own line, in the attention tone: the dot only ever means new.
+    needs: 'needsPerson',
     // A row that changed since this viewer last looked carries the panel's one dot.
     newer: 'updatedAt',
     links: {
       list: 'link',
-      label: ['{kind} {value}'],
+      label: ['→ {label}', '→ {value}'],
       command: 'page.panel.open',
       input: { kind: 'vcs-history', params: { threadId: '{threadId}', revision: '{value}' } },
     },

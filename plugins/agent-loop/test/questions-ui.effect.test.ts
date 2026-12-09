@@ -2,6 +2,7 @@ import { HtmlScene } from '@effect/ui/html/testing'
 import { Locator } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
 import { IslandEvents } from '@maocode/web-plugin'
+import { SelectField, SelectFieldEvents } from '@maocode/web-plugin/select-field'
 import { Effect } from 'effect'
 import type { QuestionBoard, QuestionRow } from '../src/question-contracts.ts'
 import { questionsCard, questionsPanel } from '../src/ui-metadata.ts'
@@ -70,7 +71,7 @@ const rows: ReadonlyArray<QuestionRow> = [
     updatedAt: 20,
     followUp: true,
     links: [{ kind: 'commit', value: '940b0ff3' }],
-    link: { kind: 'commit', value: '940b0ff3' },
+    link: { kind: 'commit', value: '940b0ff3', label: '940b0ff3' },
   }),
   row({
     id: 'a:ak000001',
@@ -198,7 +199,7 @@ describe('Questions panel', () => {
   it.effect('scene: the direction dropdown keeps only what you asked, on the tab already shown', () =>
     Effect.gen(function* () {
       const s = yield* opened({ status: 'answered' })
-      s.fire(Locator.attr('aria-label', 'Direction'), 'change', { value: 'me-asked' })
+      s.childEmit(SelectField, 'direction', SelectFieldEvents.Changed({ value: 'me-asked' }))
         .expectHas(questionsUrl.save({ ...questionsUrl.defaults, status: 'answered', direction: 'me-asked' }))
         .resolve(questionsUrl.writing, undefined)
         .expect(Locator.attr('data-question-row', 'a:ak000001'))
@@ -273,6 +274,8 @@ describe('Questions panel', () => {
       s.click(Locator.attr('data-question-row', 'q:aaaaaaaa'))
         .expectHas(questionsUrl.save({ ...questionsUrl.defaults, status: 'answered', item: 'q:aaaaaaaa' }))
         .resolve(questionsUrl.writing, undefined)
+        .expect(Locator.attr('data-question-link', '940b0ff3'))
+        .toHaveText('→ 940b0ff3')
         .click(Locator.attr('data-question-link', '940b0ff3'))
         .emitted(IslandEvents.OpenPanel({ kind: 'vcs-history', params: { threadId: 't-1', revision: '940b0ff3' } }))
       s.type(Locator.attr('aria-label', 'Search questions'), 'ship')
