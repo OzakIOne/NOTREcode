@@ -17,7 +17,6 @@ import {
   ReadSeen,
   ReadThreadSeen,
   UseReplyCommand,
-  questionIdOf,
   questionsUrl,
 } from '../src/ui/questions.ts'
 
@@ -52,6 +51,8 @@ const row = (over: Partial<QuestionRow> & Pick<QuestionRow, 'id' | 'text' | 'sta
   path: null,
   line: null,
   cardDetail: '',
+  cardValue: '',
+  cardMark: '',
   age: '',
   latestAnswer: false,
   ...over,
@@ -137,11 +138,6 @@ const opened = (url: Partial<typeof questionsUrl.defaults> = {}, boardValue: Que
       .resolve(LoadBoard, QuestionsMessage.Loaded({ board: boardValue }))
   })
 
-it('answers the question a row stands for: a row id is q:<id>, questions.answer takes the bare id', () => {
-  assert.strictEqual(questionIdOf('q:1e4c58b3-0014-431d-8e30-8656e9f43bd4'), '1e4c58b3-0014-431d-8e30-8656e9f43bd4')
-  assert.strictEqual(questionIdOf('1e4c58b3'), '1e4c58b3')
-})
-
 describe('the card and the panel agree on what is new', () => {
   // One fixture, both surfaces: three open questions (one asked after the viewer's last read at 100, two before) and an
   // answer given after it. The card (ContextCards.view with since 100) and the panel pinned to the thread (threads.seen
@@ -171,6 +167,8 @@ describe('the card and the panel agree on what is new', () => {
       const card = ContextCards.view({ card: questionsCard, answer: fixture, threadId: 't-1', since: seen })
       const cardNew = (card?.rows ?? []).filter(each => each.new).map(each => each.label)
       assert.deepStrictEqual(cardNew, ['Ship the composer behind a flag?', 'Keep the old API?'])
+      // One rule counts new on both: the card's "2 new" is the panel's open "1 new" plus its answered "1 new".
+      assert.strictEqual(card?.delta, '2 new')
       const pinned = (status: 'open' | 'answered', item = '') =>
         Effect.gen(function* () {
           const scene = yield* HtmlScene.make(Questions, {})
@@ -195,6 +193,7 @@ describe('the card and the panel agree on what is new', () => {
       // The Answered tab dots its answer as the card's "Latest answer" row does.
       const answered = yield* pinned('answered', 'q:ans00001')
       answered.expect(Locator.inside(Locator.attr('data-question-row', 'q:ans00001'), Locator.attr('data-question-new', 'true'))).toExist()
+      answered.expect(Locator.attr('data-questions-new', 'answered')).toHaveText(/^· 1 new since /u)
       // The reader answered it: "You answered", never their own participant name.
       answered.expect(Locator.attr('data-question-answered-by')).toHaveText(/^You answered · /u)
     }),
@@ -242,7 +241,7 @@ describe('Questions panel', () => {
         .toHaveText('History (1)')
         // "Needs you" is said once, in the group's header, never again on each row under it.
         .expect(Locator.attr('data-questions-group', 'needs'))
-        .toHaveText(/^Needs you\(1\)/u)
+        .toHaveText(/^Needs you1/u)
         .expect(Locator.attr('data-question-row', 'q:bbbbbbbb'))
         .toHaveText('Ship on Friday?coder')
         .expect(Locator.attr('data-question-meta'))

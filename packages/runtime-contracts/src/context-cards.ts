@@ -225,14 +225,17 @@ const inputOf = (template: Schema.Json, values: Schema.Json): JsonObject => {
 const input = (options: { readonly card: ContextCard; readonly threadId: string; readonly since: number | null }): JsonObject =>
   inputOf(options.card.query.input ?? {}, options.since === null ? { threadId: options.threadId } : { threadId: options.threadId, since: options.since })
 
+/**
+ * Whether a stamp is new to a reader whose last read was `since`: later than it, never on a first visit (`since` null).
+ * The one rule a card's dots, its delta count and a panel that marks the same rows all read.
+ */
+const isNew = (options: { readonly at: unknown; readonly since: number | null }): boolean =>
+  options.since !== null && typeof options.at === 'number' && options.at > options.since
+
 /** How many entries of the delta's list changed after `since`: none on a first visit. */
 const newer = (delta: NonNullable<ContextCard['delta']>, answer: Schema.Json, since: number | null): number => {
-  if (since === null) return 0
   const listed = delta.list === undefined ? answer : at(answer, delta.list)
-  return (Array.isArray(listed) ? listed : listed === undefined ? [] : [listed]).filter(entry => {
-    const when = at(entry, delta.at)
-    return typeof when === 'number' && when > since
-  }).length
+  return (Array.isArray(listed) ? listed : listed === undefined ? [] : [listed]).filter(entry => isNew({ at: at(entry, delta.at), since })).length
 }
 
 /** One card from its query's answer, or null while it has nothing to say (by default, while the answer holds nothing). */
@@ -253,7 +256,7 @@ const view = (options: {
   const deltaValues =
     options.since === null || options.since === undefined
       ? answer
-      : Object.assign({}, isJsonObject(answer) ? answer : {}, { sinceDay: TextKit.clock({ at: options.since, now: Date.now() }) })
+      : Object.assign({}, isJsonObject(answer) ? answer : {}, { sinceDay: TextKit.moment({ at: options.since, now: Date.now() }) })
   return {
     id: `${card.plugin}.${card.id}`,
     plugin: card.plugin,
@@ -316,7 +319,7 @@ const rowOf = (rows: ContextCard['rows'], row: Schema.Json, threadId: string, vi
       value: filled(rows.value, row, 0),
       state: state === '' ? null : state,
       since: typeof since === 'number' ? since : null,
-      new: viewerSince !== null && typeof newerAt === 'number' && newerAt > viewerSince,
+      new: isNew({ at: newerAt, since: viewerSince }),
       open: rows.open === undefined ? null : { command: rows.open.command, input: inputOf(rows.open.input, values) },
       links:
         rowLinks === undefined
@@ -376,4 +379,5 @@ export class ContextCards {
   static readonly view = view
   static readonly of = of
   static readonly read = read
+  static readonly isNew = isNew
 }

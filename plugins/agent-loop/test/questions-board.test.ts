@@ -6,7 +6,10 @@ import { agent, human } from '@maocode/kernel-test/invocation'
 import { temporaryDatabase } from '@maocode/kernel-test/database'
 import { messagesSend, threadsCreate } from '@maocode/threads/contracts'
 import { threadsPlugin } from '@maocode/threads'
-import { Effect, Fiber, type Scope } from 'effect'
+import { CurrentInvocation } from '@maocode/kernel'
+import { KernelClient } from '@maocode/web-plugin/client'
+import { Effect, Fiber, type Scope, Stream } from 'effect'
+import { answerRow, QuestionsMessage } from '../src/ui/questions.ts'
 import {
   questionOperations,
   questionsAsk,
@@ -61,6 +64,38 @@ const asked = (kernel: KernelShape, thread: string, question: string, runId: str
     }
   })
 
+/** The page's connection over the real kernel, as the reader: what the panel's commands call. */
+const connectionAs = (kernel: KernelShape, reader: Invocation) =>
+  KernelClient.of({
+    participant: reader.participant,
+    invoke: (operation, input) => kernel.invoke(operation, input).pipe(withInvocation(reader)),
+    invokeById: (operation, input) => kernel.invokeEncoded(operation, input).pipe(withInvocation(reader)),
+    stream: (operation, input) => kernel.stream(operation, input).pipe(Stream.provideService(CurrentInvocation, reader)),
+    generations: Stream.empty,
+    status: Stream.empty,
+    nextAttempt: Stream.empty,
+    retryNow: Effect.void,
+    protocol: Effect.succeed(2),
+    backlog: Effect.succeed({ streams: 0, queued: 0 }),
+  })
+
+describe("the panel's answer command", () => {
+  it.live('answers the question a row stands for: the row id is q:<id>, questions.answer gets the bare id', () =>
+    withQuestions({}, kernel =>
+      Effect.gen(function* () {
+        const thread = yield* createThread(kernel)
+        const ship = yield* asked(kernel, thread.id, 'Ship on Friday?', 'run-ship')
+        // The panel's answer command calls exactly this over the page's connection (AnswerQuestion.layer).
+        const message = yield* answerRow(connectionAs(kernel, alice), { id: `q:${ship.question.id}`, selected: ['yes'], custom: '' })
+        assert.deepStrictEqual(message, QuestionsMessage.Answered({ id: `q:${ship.question.id}` }), 'the panel row reads as answered')
+        yield* Fiber.join(ship.asking)
+        const board = yield* kernel.invoke(questionsBoard, { threadId: thread.id }).pipe(withInvocation(alice))
+        assert.strictEqual(board.rows[0]?.status, 'answered')
+      }),
+    ),
+  )
+})
+
 describe('questions.board: the questions list without the workstream', () => {
   it.live('reads the direction, the answer, the anchor and the counts, open first', () =>
     withQuestions({}, kernel =>
@@ -87,9 +122,12 @@ describe('questions.board: the questions list without the workstream', () => {
           'the card shows the open question, then the newest answer',
         )
         assert.deepStrictEqual(
-          board.card.map(row => row.cardDetail),
-          ['coder', 'coder · → yes'],
-          'the card names who asked, as the panel does; its header already says how many wait',
+          board.card.map(row => [row.cardDetail, row.cardValue, row.cardMark]),
+          [
+            ['', 'now', ''],
+            ['→ yes', 'now', 'done'],
+          ],
+          'one line per open row; one asker on the card is never repeated; the answer carries the answered glyph',
         )
         assert.deepStrictEqual(board.rows[0]?.anchor, { messageId: first.messageId, callId: first.callId }, 'where it was asked, from the anchor')
         assert.strictEqual(board.rows[0]?.participant, 'agent:coder')
