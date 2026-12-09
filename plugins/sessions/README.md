@@ -6,6 +6,10 @@ files stay the source of truth: the index is derived, incremental by modificatio
 time. Adapted from joelclaw's run archive ([plans/15-inspiration.md](../../plans/15-inspiration.md), JC1–JC4): blob store
 authoritative, index rebuildable, interactive queries ahead of bulk work. Local only; nothing leaves the machine.
 
+A maocode thread is in the archive the moment it is created: its title is searchable at once, and its conversation
+arrives with the next `sessions.index` (the row it leaves behind says no pass computed it, so that pass reads the thread
+in rather than skipping it). An empty `mao sessions search` names that command.
+
 ## Operations (`@maocode/sessions/contracts`)
 
 | Operation               | Kind     | What                                                                                                                                                                                                                                                                                                                                                                                         |
@@ -57,11 +61,17 @@ optional onboarding step (`session-sources`) that enables a source.
 5. **Interactive before bulk.** Two lanes (`lanes.ts`, a `SubscriptionRef` per lane): indexing writes batches of
    `batchSize` (20) sessions, and each batch starts only while no search is in flight; a search never waits for an index
    pass and reports `indexing: true` while one runs.
-6. **Redaction before output.** Titles, snippets and shown messages go through `@maocode/memory/redaction` (credential
+6. **Search fills in maocode's own threads on a miss.** A query answers from the index; when it matches nothing and a
+   maocode thread changed after the archive's last pass over them, that pass runs (those threads only: no other tool's
+   files, no rebuild) and the query answers again. A thread made a minute ago is found without knowing `sessions.index`,
+   and the second miss costs nothing. Another tool's sources still need the pass the empty state names.
+7. **Redaction before output.** Titles, snippets and shown messages go through `@maocode/memory/redaction` (credential
    shapes, bearer tokens, `key=value` secrets, tokenized URLs). The local index itself stores the raw text.
-7. **Ranking.** FTS5 `bm25()` over every message (LIKE fallback when the build lacks FTS5); sessions are ordered by how many
-   distinct query words they contain, then summed relevance, then recency (`rank.ts`, pure and unit-tested).
-8. **Import reuses the thread format.** `sessions.import` builds a `maocode.threads.export` v1 document and calls
+8. **Ranking.** FTS5 `bm25()` over every message (LIKE fallback when the build lacks FTS5), plus the session's title
+   as searchable text: a thread created a minute ago is found by the words of its title, before it has a message to index.
+   Sessions are ordered by the distinct query words they contain, then summed relevance, then recency (`rank.ts`, pure and
+   unit-tested).
+9. **Import reuses the thread format.** `sessions.import` builds a `maocode.threads.export` v1 document and calls
    `threads.import { asNew: true }`, so provenance (`importedFrom`) and new ids follow the threads plugin's rules. Tool
    traffic stays typed (`ToolCall`/`ToolResult` with their call ids) instead of being flattened into notes, so a thread
    shows what the agent ran and what came back. Every part is redacted before it is stored and every tool output is

@@ -1,9 +1,10 @@
 import { defineScenes } from '../../../tooling/ui-scenes/contracts.ts'
 import { WorkstreamBoard } from '../src/board.ts'
 import type { BoardRow, BoardView } from '../src/contracts.ts'
+import { WorkstreamHeadline } from '../src/headline.ts'
 
 /**
- * The Work panel (`plugins/workstream/src/ui/work.ts`): no work file yet, the read in flight, a repository jj cannot read,
+ * The Workstreams panel (`plugins/workstream/src/ui/work.ts`): no work file yet, the read in flight, a repository jj cannot read,
  * and two projects' items and asks across the five stages with one ask waiting for the person's close and one for a
  * decision, on a desktop and on a phone.
  */
@@ -11,11 +12,10 @@ import type { BoardRow, BoardView } from '../src/contracts.ts'
 const at = 1_796_490_000_000
 const hour = 3_600_000
 
-const row = (over: Partial<BoardRow> & Pick<BoardRow, 'id' | 'text' | 'stage' | 'stageText' | 'mark'>): BoardRow => ({
+const row = (over: Partial<Omit<BoardRow, 'title' | 'label' | 'note'>> & Pick<BoardRow, 'id' | 'text' | 'stage' | 'stageText' | 'mark'>): BoardRow => ({
   key: `/dev/maocode:${over.id}`,
   project: '/dev/maocode',
   kind: 'item',
-  title: over.title ?? over.text,
   state: 'open',
   workstream: { id: 'ws000001', title: 'Files panel' },
   plan: { id: 'pn000001', title: 'Highlighting' },
@@ -29,6 +29,7 @@ const row = (over: Partial<BoardRow> & Pick<BoardRow, 'id' | 'text' | 'stage' | 
   queue: null,
   path: 'plans/work/files-highlight.md',
   line: 9,
+  ...WorkstreamHeadline.of(over.text),
   ...over,
 })
 
@@ -62,7 +63,7 @@ const rows: ReadonlyArray<BoardRow> = [
     stage: 'built',
     stageText: 'Built · #2 to land',
     mark: 'waiting',
-    commits: [{ id: 'bbbbbbbb1111', onTrunk: false }],
+    commits: [{ id: 'bbbbbbbb1111', onTrunk: false, at: at - 30 * hour }],
     queue: { position: 2, status: 'queued' },
     stalled: { kind: 'built-not-landed', since: at - 30 * hour },
   }),
@@ -76,7 +77,7 @@ const rows: ReadonlyArray<BoardRow> = [
     state: 'landed',
     workstream: { id: 'ws000003', title: 'Asks' },
     plan: null,
-    commits: [{ id: 'cccccccc1111', onTrunk: true }],
+    commits: [{ id: 'cccccccc1111', onTrunk: true, at: at - 50 * hour }],
     attention: { action: 'close', since: at - 50 * hour },
     next: 'close',
     command: 'mao workstream asks close ak000001 --words "…" --apply',
@@ -88,7 +89,7 @@ const rows: ReadonlyArray<BoardRow> = [
     stageText: 'Landed',
     mark: 'done',
     state: 'done',
-    commits: [{ id: 'aaaaaaaa1111', onTrunk: true }],
+    commits: [{ id: 'aaaaaaaa1111', onTrunk: true, at: at - 80 * hour }],
   }),
   row({
     id: 'ak000005',

@@ -62,6 +62,32 @@ describe('mao sessions', () => {
   )
 
   live(
+    'a thread made now is searchable by its title, and an empty search names the index command',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* scratch
+        const mao = (args: ReadonlyArray<string>) => runCliIn({ home: dirs.home, project: dirs.project, args })
+        const replace = [
+          [dirs.home, '<home>'],
+          [dirs.project, '<project>'],
+        ] as const
+        // Nothing is indexed here: the empty state says what to run, in the words the person types.
+        const empty = yield* mao(['sessions', 'search', 'nothing-ever-indexed'])
+        assert.isTrue(empty.success, empty.output)
+        assert.include(empty.stdout, 'mao sessions index')
+        // A thread created a moment ago is in the archive: its title is searchable with no index pass.
+        const created = yield* mao(['threads', 'new', 'Sticky scroll headers', '--json'])
+        assert.isTrue(created.success, created.output)
+        const found = yield* mao(['sessions', 'search', 'sticky scroll'])
+        assert.match(found.stdout, /^maocode:\S+\t.*\tSticky scroll headers$/m)
+        yield* recordOutput({ name: 'sessions-search-empty', command: "mao sessions search 'nothing-ever-indexed'", text: empty.output, replace })
+        yield* recordOutput({ name: 'sessions-search-new-thread', command: "mao sessions search 'sticky scroll'", text: found.output, replace })
+      }),
+    // Three CLI calls, each booting its own kernel, on a host other suites share: 20 s is tight under load.
+    60_000,
+  )
+
+  live(
     'dsh-list and dsh-get read DSH’s own sessions once sessions.dshLive is on, and name the setting while it is off',
     () =>
       Effect.gen(function* () {

@@ -1,9 +1,11 @@
+import { HtmlCommand } from '@effect/ui/html'
 import { HtmlScene } from '@effect/ui/html/testing'
 import { Locator } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
 import { IslandEvents } from '@maocode/web-plugin'
 import { Effect } from 'effect'
 import type { BoardRow, BoardView } from '../src/contracts.ts'
+import { WorkstreamHeadline } from '../src/headline.ts'
 import { workCard, workPanel } from '../src/ui-metadata.ts'
 import workIsland, { CopyValue, LoadBoard, ReadOpening, ResolveAsk, WorkMessage, WorkNoDeps, WorkRows, workUrl } from '../src/ui/work.ts'
 
@@ -16,13 +18,12 @@ import workIsland, { CopyValue, LoadBoard, ReadOpening, ResolveAsk, WorkMessage,
 const now = Date.UTC(2026, 11, 7, 12, 0, 0)
 const hour = 3_600_000
 
-const row = (over: Partial<BoardRow> & Pick<BoardRow, 'id' | 'text' | 'stage'>): BoardRow => ({
+const row = (over: Partial<Omit<BoardRow, 'title' | 'label' | 'note'>> & Pick<BoardRow, 'id' | 'text' | 'stage'>): BoardRow => ({
   key: `${over.project ?? '/dev/maocode'}:${over.id}`,
   mark: 'idle',
   stageText: over.stage === 'in-progress' ? 'In progress' : `${over.stage.slice(0, 1).toUpperCase()}${over.stage.slice(1)}`,
   project: '/dev/maocode',
   kind: 'item',
-  title: over.title ?? over.text,
   state: 'open',
   workstream: { id: 'ws000001', title: 'Files panel' },
   plan: { id: 'pn000001', title: 'Highlighting' },
@@ -36,13 +37,20 @@ const row = (over: Partial<BoardRow> & Pick<BoardRow, 'id' | 'text' | 'stage'>):
   queue: null,
   path: 'plans/work/files.md',
   line: 3,
+  ...WorkstreamHeadline.of(over.text),
   ...over,
 })
 
 const rows: ReadonlyArray<BoardRow> = [
-  row({ id: 'tm000001', text: 'Highlighted lines stay lit', stage: 'landed', state: 'done', commits: [{ id: 'aaaaaaaa1111', onTrunk: true }] }),
+  row({
+    id: 'tm000001',
+    text: 'Highlighted lines stay lit',
+    stage: 'landed',
+    state: 'done',
+    commits: [{ id: 'aaaaaaaa1111', onTrunk: true, at: now - 30 * hour }],
+  }),
   row({ id: 'tm000002', text: 'Wrap long lines', stage: 'in-progress', threads: [{ id: 't-1', title: 'Wrap lines' }] }),
-  row({ id: 'tm000003', text: 'Minimap', stage: 'queued' }),
+  row({ id: 'tm000003', text: '**IN FLIGHT** `Minimap` — queue C; in agent-web-ux', stage: 'queued' }),
   row({
     id: 'ak000001',
     kind: 'ask',
@@ -51,9 +59,19 @@ const rows: ReadonlyArray<BoardRow> = [
     state: 'landed',
     workstream: { id: 'ws000002', title: 'Asks' },
     plan: null,
-    commits: [{ id: 'cccccccc', onTrunk: true }],
+    commits: [{ id: 'cccccccc', onTrunk: true, at: now - 50 * hour }],
     attention: { action: 'close', since: now - 50 * hour },
     stalled: { kind: 'landed-not-closed', since: now - 50 * hour },
+  }),
+  row({
+    id: 'ak000003',
+    kind: 'ask',
+    text: 'Waiting on the land',
+    stage: 'built',
+    state: 'built',
+    plan: null,
+    stalled: { kind: 'built-not-landed', since: now - 50 * hour },
+    threads: [{ id: 't-3', title: 'Wait for the land' }],
   }),
   row({
     id: 'ak000002',
@@ -92,7 +110,7 @@ const opened = (url: Partial<typeof workUrl.defaults> = {}, opening = WorkMessag
       .resolve(LoadBoard, WorkMessage.Loaded({ board, now }))
   })
 
-describe('Work panel', () => {
+describe('Workstreams panel', () => {
   it.effect('is a panel kind any number of times, drawn by its own island, opened by the thread card on a thread and a row', () =>
     Effect.sync(() => {
       assert.deepStrictEqual(workPanel.source, { _tag: 'Island', module: '@maocode/workstream/ui/work' })
@@ -157,12 +175,215 @@ describe('Work panel', () => {
         .expect(Locator.attr('data-work-group', 'queued'))
         .toHaveText(/Queued\s*1.*Minimap/u)
         .expect(Locator.attr('data-work-needs', 'close'))
-        .toHaveText('Needs your close')
-        .expect(Locator.attr('data-work-stalled', 'landed-not-closed'))
+        .toHaveText('You')
+        .expect(Locator.attr('data-work-commits', '1'))
         .toExist()
+        .expect(Locator.inside(Locator.attr('data-work-row', 'ak000001'), Locator.attr('data-work-age')))
+        .toHaveText('2d')
+        .expect(Locator.inside(Locator.attr('data-work-row', 'ak000003'), Locator.attr('data-work-age')))
+        .toHaveText('waiting 2d')
+        .expect(Locator.inside(Locator.attr('data-work-row', 'ak000002'), Locator.attr('data-work-threads')))
+        .toHaveText('1')
         .expect(Locator.attr('data-work-queue', '2'))
         .toHaveText('#2 to land')
+        .expect(Locator.attr('data-work-stalled'))
+        .toBeAbsent()
         .expect(Locator.attr('data-work-board'))
+        .toBeAbsent()
+    }),
+  )
+
+  it.effect('the source label leaves the rows when most visible rows share one plan, and the sheet drops the title it repeats', () =>
+    Effect.sync(() => {
+      const samePlan = rows.map(each => ({ ...each, plan: { id: 'pn000001', title: 'Highlighting' } }))
+      assert.strictEqual(WorkRows.sharedSource(samePlan), 'Highlighting', 'one plan for every row: named once')
+      const mixed = [
+        row({ id: 'tm000020', text: 'One', stage: 'queued' }),
+        row({ id: 'tm000021', text: 'Two', stage: 'queued' }),
+        row({ id: 'tm000022', text: 'Three', stage: 'queued', plan: { id: 'pn000002', title: 'Other' } }),
+      ]
+      assert.strictEqual(WorkRows.sharedSource(mixed), 'Highlighting', 'two of three rows share one plan: named once')
+      const three = [...mixed, row({ id: 'tm000023', text: 'Four', stage: 'queued', plan: null, workstream: { id: 'ws000002', title: 'Asks' } })]
+      assert.strictEqual(WorkRows.sharedSource(three), null, 'half the rows, not most: every row keeps its source')
+      assert.strictEqual(WorkRows.sharedSource([]), null)
+
+      assert.strictEqual(
+        WorkRows.sheetNote({ title: 'Minimap', note: 'Minimap \u2014 queue C; in agent-web-ux' }),
+        'queue C; in agent-web-ux',
+        'the sheet already says the title above the note',
+      )
+      assert.strictEqual(WorkRows.sheetNote({ title: 'Wrap long lines', note: 'Wrap long lines' }), '', 'a note that only repeats the title is dropped')
+      assert.strictEqual(WorkRows.sheetNote({ title: 'Plain', note: 'a note with no title' }), 'a note with no title')
+
+      const rowById = (id: string): BoardRow => {
+        const found = rows.find(each => each.id === id)
+        assert.ok(found !== undefined)
+        return found
+      }
+      const waiting = rowById('tm000002')
+      assert.deepStrictEqual(
+        WorkRows.sheetFacts(waiting, { now }).map(fact => fact.key),
+        ['stage', 'plan', 'threads', 'file'],
+        'a property with no value draws no row',
+      )
+      const landed = rowById('tm000001')
+      assert.deepStrictEqual(
+        WorkRows.sheetFacts(landed, { now }).map(fact => fact.key),
+        ['stage', 'plan', 'commits', 'age', 'file'],
+      )
+    }),
+  )
+
+  it.effect('scene: a row shows its clean title, never its author status or the Markdown it was written in', () =>
+    Effect.gen(function* () {
+      const s = yield* opened()
+      s.expect(Locator.inside(Locator.attr('data-work-row', 'tm000003'), Locator.attr('data-work-text')))
+        .toHaveText('Minimap')
+        .expect(Locator.inside(Locator.attr('data-work-row', 'tm000003'), Locator.attr('data-work-status')))
+        .toHaveText('')
+        .click(Locator.attr('data-work-row', 'tm000003'))
+        .resolve(workUrl.writing, undefined)
+        .expect(Locator.attr('data-work-detail-title'))
+        .toHaveText('Minimap')
+        // The note drops the title the sheet already shows above it; the rest is the line's own words.
+        .expect(Locator.attr('data-work-detail-note'))
+        .toHaveText('queue C; in agent-web-ux')
+    }),
+  )
+
+  it.effect('scene: a shared plan is named once in the page header, not in every row’s meta column', () =>
+    Effect.gen(function* () {
+      const same: BoardView = { ...board, rows: rows.map(each => ({ ...each, plan: { id: 'pn000001', title: 'Highlighting' } })) }
+      const s = yield* HtmlScene.make(WorkNoDeps, {})
+      s.resolve(workUrl.reading, workUrl.defaults)
+        .resolve(ReadOpening, WorkMessage.Opened({ thread: '', item: '' }))
+        .resolve(LoadBoard, WorkMessage.Loaded({ board: same, now }))
+        .expect(Locator.inside(Locator.attr('data-panel-header', ''), Locator.text('Highlighting')))
+        .toExist()
+        .expect(Locator.attr('data-work-source'))
+        .toBeAbsent()
+        .expect(Locator.attr('data-work-row-meta'))
+        .toExist()
+        .expect(Locator.inside(Locator.attr('data-work-row', 'tm000001'), Locator.attr('data-work-age')))
+        .toHaveText('1d')
+    }),
+  )
+
+  it.effect('scene: the detail is a full-height sheet whose property grid keeps only what has a value', () =>
+    Effect.gen(function* () {
+      const s = yield* opened()
+      s.click(Locator.attr('data-work-row', 'tm000002'))
+        .resolve(workUrl.writing, undefined)
+        .expect(Locator.attr('data-work-detail', 'tm000002'))
+        .toHaveAttribute('data-work-sheet', 'true')
+      for (const fact of ['stage', 'plan', 'threads', 'file'])
+        s.expect(Locator.attr('data-work-fact', fact)).toHaveText(fact === 'file' ? /files\.md:3/u : /./u)
+      s.expect(Locator.attr('data-work-fact', 'stage')).toHaveText('In progress')
+      // An empty property draws no row at all: no em dash line in the sheet.
+      s.expect(Locator.attr('data-work-fact', 'commits')).toBeAbsent()
+      s.expect(Locator.attr('data-work-fact', 'age')).toBeAbsent()
+      s.expect(Locator.attr('data-work-detail-stage')).toBeAbsent()
+      // A note that only repeats the title is not drawn either: no empty description block.
+      s.expect(Locator.attr('data-work-detail-note')).toBeAbsent()
+      // An open sheet takes its width from the rows: their titles ellipsize before its edge instead of running under it.
+      s.expect(Locator.attr('data-work-under-sheet', 'true')).toExist()
+      // The sheet already names the plan, so the rows fold their whole meta column and their titles run to its edge.
+      s.expect(Locator.inside(Locator.attr('data-work-row', 'tm000002'), Locator.attr('data-work-row-meta'))).toBeAbsent()
+    }),
+  )
+
+  it.effect('scene: the meta column stays on a row that keeps its own source and age', () =>
+    Effect.gen(function* () {
+      const bare = { ...board, rows: [row({ id: 'tm000010', text: 'Bare line', stage: 'queued' })] }
+      const s = yield* HtmlScene.make(WorkNoDeps, {})
+      s.resolve(workUrl.reading, workUrl.defaults)
+        .resolve(ReadOpening, WorkMessage.Opened({ thread: '', item: '' }))
+        .resolve(LoadBoard, WorkMessage.Loaded({ board: bare, now }))
+        .expect(Locator.attr('data-work-row', 'tm000010'))
+        .toExist()
+        .expect(Locator.inside(Locator.attr('data-work-row', 'tm000010'), Locator.attr('data-work-row-meta')))
+        .toExist()
+        // One row on one plan: the header names it, the row keeps only what differs per row.
+        .expect(Locator.inside(Locator.attr('data-work-row', 'tm000010'), Locator.attr('data-work-source')))
+        .toBeAbsent()
+        .expect(Locator.inside(Locator.attr('data-work-row', 'tm000010'), Locator.attr('data-work-age')))
+        .toHaveText('')
+        .expect(Locator.inside(Locator.attr('data-work-row', 'tm000010'), Locator.attr('data-work-activity')))
+        .toBeAbsent()
+        .expect(Locator.inside(Locator.attr('data-work-row', 'tm000010'), Locator.attr('data-work-text')))
+        .toHaveText('Bare line')
+    }),
+  )
+
+  it.effect('scene: a lane keeps its +N footer outside its scrolling cards, so it never covers one', () =>
+    Effect.gen(function* () {
+      const many = Array.from({ length: 35 }, (_, index) =>
+        row({ id: `nw0000${String(index).padStart(2, '0')}`, text: `Queued line ${String(index)}`, stage: 'queued' }),
+      )
+      const long: BoardView = { ...board, rows: many, counts: { ...board.counts, queued: 35 } }
+      const s = yield* HtmlScene.make(WorkNoDeps, {})
+      s.resolve(workUrl.reading, { ...workUrl.defaults, view: 'board' })
+        .resolve(ReadOpening, WorkMessage.Opened({ thread: '', item: '' }))
+        .resolve(LoadBoard, WorkMessage.Loaded({ board: long, now }))
+        .expect(Locator.inside(Locator.attr('data-work-cards'), Locator.attr('data-work-more')))
+        .toBeAbsent()
+        .expect(Locator.inside(Locator.attr('data-work-column', 'queued'), Locator.attr('data-work-more')))
+        .toHaveText('+15')
+    }),
+  )
+
+  it.effect('scene: j and k walk the rows in drawn order, Enter peeks, the peek follows the caret and Escape closes it', () =>
+    Effect.gen(function* () {
+      const s = yield* opened()
+      const page = Locator.attr('id', 'work-panel')
+      s.keydown(page, 'j')
+        .resolve(HtmlCommand.Focus, { found: true })
+        .expect(Locator.attr('data-work-row', 'tm000003'))
+        .toHaveAttribute('data-caret', 'true')
+        .keydown(page, 'j')
+        .resolve(HtmlCommand.Focus, { found: true })
+        .expect(Locator.attr('data-work-row', 'tm000002'))
+        .toHaveAttribute('data-caret', 'true')
+        .keydown(page, 'Enter')
+        .expectHas(workUrl.save({ ...workUrl.defaults, item: '/dev/maocode:tm000002' }))
+        .resolve(workUrl.writing, undefined)
+        .expect(Locator.attr('data-work-detail', 'tm000002'))
+        .toExist()
+        .keydown(page, 'k')
+        .resolve(workUrl.writing, undefined)
+        .resolve(HtmlCommand.Focus, { found: true })
+        .expect(Locator.attr('data-work-detail', 'tm000003'))
+        .toExist()
+        .keydown(page, 'Escape')
+        .resolve(workUrl.writing, undefined)
+        .resolve(HtmlCommand.Focus, { found: true })
+        .expect(Locator.attr('data-work-detail'))
+        .toBeAbsent()
+        .expect(Locator.attr('data-work-row', 'tm000003'))
+        .toHaveAttribute('data-caret', 'true')
+    }),
+  )
+
+  it.effect('scene: Queued draws its 20 newest rows and a +N row for the rest, and j/k never walk into the hidden ones', () =>
+    Effect.gen(function* () {
+      const many = Array.from({ length: 35 }, (_, index) =>
+        row({ id: `nw0000${String(index).padStart(2, '0')}`, text: `Queued line ${String(index)}`, stage: 'queued' }),
+      )
+      const long: BoardView = { ...board, rows: many, counts: { ...board.counts, queued: 35 } }
+      assert.strictEqual(WorkRows.drawnOrder(many, { expanded: [], item: '' }).length, 20)
+      assert.strictEqual(WorkRows.drawnOrder(many, { expanded: [], item: '/dev/maocode:nw000033' }).length, 34, 'the open row stays drawn')
+      const s = yield* HtmlScene.make(WorkNoDeps, {})
+      s.resolve(workUrl.reading, workUrl.defaults)
+        .resolve(ReadOpening, WorkMessage.Opened({ thread: '', item: '' }))
+        .resolve(LoadBoard, WorkMessage.Loaded({ board: long, now }))
+        .expect(Locator.attr('data-work-row', 'nw000034'))
+        .toBeAbsent()
+        .expect(Locator.attr('data-work-more', 'queued'))
+        .toHaveText('+15')
+        .click(Locator.attr('data-work-more', 'queued'))
+        .expect(Locator.attr('data-work-row', 'nw000034'))
+        .toExist()
+        .expect(Locator.attr('data-work-more', 'queued'))
         .toBeAbsent()
     }),
   )
@@ -186,9 +407,11 @@ describe('Work panel', () => {
     Effect.gen(function* () {
       const s = yield* opened({ view: 'board' })
       s.expect(Locator.attr('data-work-column', 'built'))
-        .toHaveText(/Built\s*1.*Diff tree or flat list/u)
+        .toHaveText(/Built\s*2.*Waiting on the land.*Diff tree or flat list/u)
         .expect(Locator.attr('data-work-column', 'closed'))
         .toHaveText(/Closed\s*0/u)
+        .expect(Locator.attr('data-work-board-fade'))
+        .toExist()
       const c = yield* opened({ view: 'changelog' })
       c.expect(Locator.attr('data-work-entry', 'aaaaaaaa1111'))
         .toHaveText(/Highlighted lines stay lit/u)
@@ -209,11 +432,11 @@ describe('Work panel', () => {
       const s = yield* opened()
       s.click(Locator.attr('data-work-row', 'ak000001'))
         .resolve(workUrl.writing, undefined)
-        .expect(Locator.attr('data-work-detail-stage', 'landed'))
+        .expect(Locator.attr('data-work-fact', 'stage'))
         .toHaveText(/^Landed/u)
         .expect(Locator.attr('data-work-on-trunk', 'true'))
         .toHaveText('on trunk')
-        .click(Locator.attr('data-work-action', 'close-ask'))
+        .click(Locator.inside(Locator.attr('data-work-actions', 'bar'), Locator.attr('data-work-action', 'close-ask')))
         .type(Locator.attr('data-work-words'), 'Works in Finder now')
         .click(Locator.attr('data-work-action', 'confirm-resolve'))
         .expectHas(ResolveAsk.make({ root: '/dev/maocode', id: 'ak000001', state: 'closed-by-owner', words: 'Works in Finder now' }))
@@ -248,7 +471,7 @@ describe('Work panel', () => {
     }),
   )
 
-  it.effect('scene: two Work panels keep their own filters, in the URL and on screen (writing plugins, rule 7)', () =>
+  it.effect('scene: two Workstreams panels keep their own filters, in the URL and on screen (writing plugins, rule 7)', () =>
     Effect.gen(function* () {
       const one = yield* opened()
       const two = yield* opened()
