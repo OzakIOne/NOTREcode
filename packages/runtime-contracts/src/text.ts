@@ -14,6 +14,7 @@ const formatter = (options: Intl.DateTimeFormatOptions) => {
   let made: Intl.DateTimeFormat | undefined
   return () => (made ??= new Intl.DateTimeFormat(undefined, options))
 }
+const weekday = formatter({ weekday: 'short' })
 const hourMinute = formatter({ hour: '2-digit', minute: '2-digit' })
 const monthDay = formatter({ month: 'short', day: 'numeric' })
 const monthDayYear = formatter({ month: 'short', day: 'numeric', year: 'numeric' })
@@ -56,6 +57,18 @@ export class TextKit {
     missing(options.at) || options.now - options.at < 86_400_000
       ? TextKit.age({ ...options, style: 'row' })
       : TextKit.date({ at: options.at, now: options.now })
+
+  /**
+   * The moment a "new since" baseline names, with its day: `12:44` today, `Mon 12:44` within the week and
+   * `Dec 6 12:44` before (with the year when it is not this year's).
+   */
+  static readonly moment = (options: { readonly at: number; readonly now: number }): string => {
+    const date = new Date(options.at)
+    const time = hourMinute().format(date)
+    if (date.toDateString() === new Date(options.now).toDateString()) return time
+    if (options.now - options.at < 6 * 86_400_000) return `${weekday().format(date)} ${time}`
+    return `${TextKit.date({ at: options.at, now: options.now })} ${time}`
+  }
 
   /** The absolute moment a tooltip shows beside an age: `2026-11-22 14:05 UTC`. */
   static readonly timestamp = (options: { readonly at: number | null | undefined }): string =>

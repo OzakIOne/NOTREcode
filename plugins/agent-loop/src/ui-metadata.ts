@@ -43,7 +43,9 @@ export const questionsCard = {
     list: 'card',
     label: ['{text}'],
     detail: ['{cardDetail}'],
-    value: ['{age}'],
+    value: ['{cardValue}'],
+    // The answer under "Latest answer" carries the answered glyph instead of a dot.
+    state: 'cardMark',
     // The answered row sits under a thin rule, apart from what still waits.
     divider: { field: 'latestAnswer', label: ['Latest answer'] },
     // A row that changed since this viewer last looked carries the panel's one dot.

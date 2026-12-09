@@ -90,11 +90,10 @@ export class QuestionNames {
     row.direction === 'me-asked' ? 'You' : QuestionNames.of(row.participant ?? '', viewer)
 }
 
-/** The card's one line, as the panel's: who asked, then the answer or the state when it is not the open default. */
-const cardDetailOf = (row: QuestionRow, viewer: string): string => {
-  const who = QuestionNames.asker(row, viewer)
-  if (row.direction === 'me-asked') return row.status === 'open' && !row.needsPerson ? who : `${who} · ${QuestionState.text(row)}`
-  return [who, row.detail].filter(piece => piece !== '').join(' · ')
+/** The card's second line: an open question has none (its header says how many wait), a settled one its answer. */
+const cardDetailOf = (row: QuestionRow): string => {
+  if (row.direction === 'me-asked') return row.status === 'open' && !row.needsPerson ? '' : QuestionState.text(row)
+  return row.status === 'open' ? '' : row.detail
 }
 
 const ageOfRow = (row: QuestionRow, now: number): string => {
@@ -118,6 +117,8 @@ export const questionRowOf = (question: Question): QuestionRow => {
     text: question.question,
     detail: questionDetail(question),
     cardDetail: '',
+    cardValue: '',
+    cardMark: '',
     age: '',
     latestAnswer: false,
     mark: questionMark(question),
@@ -202,15 +203,13 @@ const countsOf = (rows: ReadonlyArray<QuestionRow>): QuestionBoardCounts => ({
 export const questionBoardOf = (rows: ReadonlyArray<QuestionRow>, options: { readonly now?: number; readonly viewer: string }): QuestionBoard => {
   const now = options.now ?? Date.now()
   const viewer = options.viewer
-  const sorted = ordered(rows).map(row => ({
-    ...row,
-    updatedAt: row.updatedAt ?? row.askedAt,
-    cardDetail: cardDetailOf(row, viewer),
-    age: ageOfRow(row, now),
-  }))
+  const aged = ordered(rows).map(row => ({ ...row, updatedAt: row.updatedAt ?? row.askedAt, cardDetail: cardDetailOf(row), age: ageOfRow(row, now) }))
+  // The asker earns its place in the card's narrow column only when the card shows more than one.
+  const shownAskers = new Set(cardOf(aged).map(row => QuestionNames.asker(row, viewer)))
+  const sorted = aged.map(row => ({ ...row, cardValue: shownAskers.size > 1 ? `${QuestionNames.asker(row, viewer)} · ${row.age}` : row.age }))
   const card = cardOf(sorted)
   const latest = card.find(row => !row.needsPerson && row.status !== 'open' && !historyOf.has(row.status))
-  const marked = latest === undefined ? sorted : sorted.map(row => (row.id === latest.id ? { ...row, latestAnswer: true } : row))
+  const marked = latest === undefined ? sorted : sorted.map(row => (row.id === latest.id ? { ...row, latestAnswer: true, cardMark: 'done' } : row))
   return {
     viewer,
     rows: marked,
