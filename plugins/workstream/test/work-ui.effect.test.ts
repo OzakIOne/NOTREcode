@@ -223,19 +223,14 @@ describe('Workstreams panel', () => {
       const waiting = rowById('tm000002')
       assert.deepStrictEqual(
         WorkRows.sheetFacts(waiting, { now }).map(fact => fact.key),
-        ['stage', 'owner', 'age', 'source', 'file'],
-        'every sheet lines up on the same five properties (council round 14)',
-      )
-      assert.deepStrictEqual(
-        WorkRows.sheetFacts(waiting, { now }).find(fact => fact.key === 'age'),
-        { key: 'age', label: 'Age', value: '—', tip: 'No date yet', empty: true },
-        'an unknown age is a muted dash, never an invented one',
+        ['stage', 'owner', 'source', 'file'],
+        'an unknown age is left out of the strip, never a dash or an invented one (council round 16)',
       )
       const landed = rowById('tm000001')
       assert.deepStrictEqual(
-        WorkRows.sheetFacts(landed, { now }).find(fact => fact.key === 'owner'),
-        { key: 'owner', label: 'Owner', value: '—', tip: 'Nobody holds it yet', empty: true },
-        'no owner is invented when no thread holds it and it waits on nobody',
+        WorkRows.sheetFacts(landed, { now }).map(fact => fact.key),
+        ['stage', 'age', 'source', 'file'],
+        'no owner is invented when no thread holds it and it waits on nobody: the strip drops it',
       )
       assert.strictEqual(WorkRows.sheetFacts(rowById('ak000001'), { now }).find(fact => fact.key === 'owner')?.value, 'You')
     }),
@@ -274,6 +269,11 @@ describe('Workstreams panel', () => {
         // The note drops the title the sheet already shows above it; the rest is the line's own words.
         .expect(Locator.attr('data-work-detail-note'))
         .toHaveText('queue C; in agent-web-ux')
+        // Raw ledger shorthand reads as one muted mono line, not as prose under a Note heading (council round 16).
+        .expect(Locator.attr('data-work-detail-note'))
+        .toHaveAttribute('data-work-detail-note', 'ledger')
+        .expect(Locator.text('Note'))
+        .toBeAbsent()
     }),
   )
 
@@ -295,7 +295,7 @@ describe('Workstreams panel', () => {
     }),
   )
 
-  it.effect('scene: the detail is a full-height sheet whose property grid dashes what nobody knows', () =>
+  it.effect('scene: the detail is a full-height sheet whose property strip leaves out what nobody knows', () =>
     Effect.gen(function* () {
       const s = yield* opened()
       s.click(Locator.attr('data-work-row', 'tm000002'))
@@ -306,15 +306,15 @@ describe('Workstreams panel', () => {
         s.expect(Locator.attr('data-work-fact', fact)).toHaveText(fact === 'file' ? /files\.md:3/u : /./u)
       s.expect(Locator.attr('data-work-fact', 'stage')).toHaveText('In progress')
       s.expect(Locator.attr('data-work-fact', 'owner')).toHaveText(/Wrap lines/u)
-      // The properties are labelled pairs near the top (council round 11): each value under its label.
+      // One strip of properties near the top (council round 16): each label is for screen readers and in the value's tip.
       s.expect(Locator.inside(Locator.attr('data-work-props'), Locator.attr('data-work-prop', 'stage'))).toHaveText(/^Stage/u)
+      s.expect(Locator.attr('data-work-fact', 'source')).toHaveAttribute('data-tip', 'Source')
       s.expect(Locator.attr('data-work-action', 'copy-id')).toExist()
       s.expect(Locator.attr('data-work-action', 'open-thread')).toExist()
       // Related fills the sheet with the plan's other rows, each one a way to open it.
       s.expect(Locator.attr('data-work-related')).toExist()
-      // An unknown Age keeps its pair as a muted dash, so every sheet lines up (council round 14).
-      s.expect(Locator.attr('data-work-fact', 'age')).toHaveAttribute('data-work-fact-empty', '')
-      s.expect(Locator.attr('data-work-fact', 'age')).toHaveText('—')
+      // An unknown Age is left out of the strip, no dash and no clock (council round 16).
+      s.expect(Locator.attr('data-work-fact', 'age')).toBeAbsent()
       s.expect(Locator.attr('data-work-detail-stage')).toBeAbsent()
       // A note that only repeats the title is not drawn either: no empty description block.
       s.expect(Locator.attr('data-work-detail-note')).toBeAbsent()
@@ -327,15 +327,20 @@ describe('Workstreams panel', () => {
       s.expect(Locator.inside(Locator.attr('data-work-fact', 'owner'), Locator.attr('data-work-avatar'))).toExist()
       // Under Related, the item's activity: the thread on it.
       s.expect(Locator.inside(Locator.attr('data-work-activity-section'), Locator.attr('data-work-thread', 't-1'))).toExist()
-      // An unheld item says so once (council round 15): the quiet dash, with no empty tile beside it.
+      // Related and Activity fold from their heads, which carry their counts (council round 16); the fold is kept.
+      s.expect(Locator.attr('data-work-section-toggle', 'activity'))
+        .toHaveText('Activity1')
+        .click(Locator.attr('data-work-section-toggle', 'activity'))
+        .expect(Locator.attr('data-work-thread', 't-1'))
+        .toBeAbsent()
+        .expect(Locator.attr('data-work-section-toggle', 'activity'))
+        .toHaveAttribute('aria-expanded', 'false')
+        .click(Locator.attr('data-work-section-toggle', 'activity'))
+        .expect(Locator.attr('data-work-thread', 't-1'))
+        .toExist()
+      // An unheld item has no Owner in its strip at all (council round 16): no dash, no empty tile.
       const unheld = yield* opened({ item: '/dev/maocode:tm000003' })
-      unheld
-        .expect(Locator.attr('data-work-fact', 'owner'))
-        .toHaveText('—')
-        .expect(Locator.inside(Locator.attr('data-work-fact', 'owner'), Locator.attr('data-work-owner-empty')))
-        .toBeAbsent()
-        .expect(Locator.inside(Locator.attr('data-work-fact', 'owner'), Locator.attr('data-work-avatar')))
-        .toBeAbsent()
+      unheld.expect(Locator.attr('data-work-fact', 'owner')).toBeAbsent().expect(Locator.attr('data-work-owner-empty')).toBeAbsent()
     }),
   )
 
@@ -353,11 +358,11 @@ describe('Workstreams panel', () => {
         // One row on one plan: the header names it, the row keeps only what differs per row.
         .expect(Locator.inside(Locator.attr('data-work-row', 'tm000010'), Locator.attr('data-work-source')))
         .toBeAbsent()
-        // With no date the row draws no age cell at all: the right cell is the line's place in its plan, never an invented age.
+        // With no date the right column holds the line's bare place in its plan (council round 16), never an invented age.
         .expect(Locator.inside(Locator.attr('data-work-row', 'tm000010'), Locator.attr('data-work-age')))
         .toBeAbsent()
-        .expect(Locator.inside(Locator.attr('data-work-row', 'tm000010'), Locator.attr('data-work-place')))
-        .toHaveText('#1 in plan')
+        .expect(Locator.inside(Locator.inside(Locator.attr('data-work-row', 'tm000010'), Locator.attr('data-work-meta-age')), Locator.attr('data-work-place')))
+        .toHaveText('#1')
         .expect(Locator.inside(Locator.attr('data-work-row', 'tm000010'), Locator.attr('data-work-activity')))
         .toBeAbsent()
         .expect(Locator.inside(Locator.attr('data-work-row', 'tm000010'), Locator.attr('data-work-text')))
@@ -376,7 +381,7 @@ describe('Workstreams panel', () => {
         .resolve(ReadOpening, WorkMessage.Opened({ thread: '', item: '' }))
         .resolve(LoadBoard, WorkMessage.Loaded({ board: long, now }))
         .expect(Locator.inside(Locator.attr('data-work-cards'), Locator.attr('data-work-more', 'queued')))
-        .toHaveText('Show 15 more')
+        .toHaveText('Show 23 more')
     }),
   )
 
@@ -412,13 +417,13 @@ describe('Workstreams panel', () => {
     }),
   )
 
-  it.effect('scene: Queued draws its 20 newest rows and a Show N more row for the rest, and j/k never walk into the hidden ones', () =>
+  it.effect('scene: Queued draws its 12 newest rows and a Show N more last row for the rest, and j/k never walk into the hidden ones', () =>
     Effect.gen(function* () {
       const many = Array.from({ length: 35 }, (_, index) =>
         row({ id: `nw0000${String(index).padStart(2, '0')}`, text: `Queued line ${String(index)}`, stage: 'queued' }),
       )
       const long: BoardView = { ...board, rows: many, counts: { ...board.counts, queued: 35 } }
-      assert.strictEqual(WorkRows.drawnOrder(many, { expanded: [], item: '' }).length, 20)
+      assert.strictEqual(WorkRows.drawnOrder(many, { expanded: [], item: '' }).length, 12)
       assert.strictEqual(WorkRows.drawnOrder(many, { expanded: [], item: '/dev/maocode:nw000033' }).length, 34, 'the open row stays drawn')
       const s = yield* HtmlScene.make(WorkNoDeps, {})
       s.resolve(workUrl.reading, workUrl.defaults)
@@ -427,21 +432,35 @@ describe('Workstreams panel', () => {
         .expect(Locator.attr('data-work-row', 'nw000034'))
         .toBeAbsent()
         .expect(Locator.attr('data-work-more', 'queued'))
-        .toHaveText('Show 15 more')
+        .toHaveText('Show 23 more')
+        // The Show N more is the group's last row, inside its group (council round 16).
+        .expect(Locator.inside(Locator.attr('data-work-group', 'queued'), Locator.attr('data-work-more', 'queued')))
+        .toExist()
         .click(Locator.attr('data-work-more', 'queued'))
         .expect(Locator.attr('data-work-row', 'nw000034'))
         .toExist()
         .expect(Locator.attr('data-work-more', 'queued'))
         .toBeAbsent()
+      // A filter's foot counts the matches only while the list hides some of them (council round 16).
+      const filtered = yield* HtmlScene.make(WorkNoDeps, {})
+      filtered
+        .resolve(workUrl.reading, { ...workUrl.defaults, q: 'Queued' })
+        .resolve(ReadOpening, WorkMessage.Opened({ thread: '', item: '' }))
+        .resolve(LoadBoard, WorkMessage.Loaded({ board: long, now }))
+        .expect(Locator.attr('data-work-results', '35'))
+        .toHaveText('35 items')
+        .click(Locator.attr('data-work-more', 'queued'))
+        .expect(Locator.attr('data-work-results'))
+        .toBeAbsent()
     }),
   )
 
-  it.effect('scene: every stage caps at 20 rows, and a group header folds its group out of the list and out of j/k', () =>
+  it.effect('scene: every stage caps at 12 rows, and a group header folds its group out of the list and out of j/k', () =>
     Effect.gen(function* () {
       const many = Array.from({ length: 25 }, (_, index) =>
         row({ id: `bt0000${String(index).padStart(2, '0')}`, text: `Built line ${String(index)}`, stage: 'built' }),
       )
-      assert.strictEqual(WorkRows.drawnOrder(many, { expanded: [], item: '' }).length, 20, 'a built group caps like the queue')
+      assert.strictEqual(WorkRows.drawnOrder(many, { expanded: [], item: '' }).length, 12, 'a built group caps like the queue')
       assert.strictEqual(WorkRows.drawnOrder(many, { expanded: [], item: '', collapsed: ['built'] }).length, 0, 'a folded group walks no row')
       const long: BoardView = { ...board, rows: many, counts: { ...board.counts, built: 25 } }
       const s = yield* HtmlScene.make(WorkNoDeps, {})
@@ -449,7 +468,7 @@ describe('Workstreams panel', () => {
         .resolve(ReadOpening, WorkMessage.Opened({ thread: '', item: '' }))
         .resolve(LoadBoard, WorkMessage.Loaded({ board: long, now }))
         .expect(Locator.attr('data-work-more', 'built'))
-        .toHaveText('Show 5 more')
+        .toHaveText('Show 13 more')
         .expect(Locator.attr('data-work-collapse', 'built'))
         .toHaveText('Built25')
         .click(Locator.attr('data-work-collapse', 'built'))
@@ -496,7 +515,7 @@ describe('Workstreams panel', () => {
     }),
   )
 
-  it.effect('scene: a row ends on only the meta cells its group fills, owner then age, and its id leads the title', () =>
+  it.effect('scene: a row ends on one right-aligned column, its age or bare rank, and its id leads the title', () =>
     Effect.gen(function* () {
       const s = yield* opened()
       // The landed ask waits on the person: the meta column holds You, then its age.
@@ -507,28 +526,21 @@ describe('Workstreams panel', () => {
         // A row with a date never puts its age among the chips after the title.
         .expect(Locator.inside(Locator.inside(Locator.attr('data-work-row', 'ak000001'), Locator.attr('data-work-row-chips')), Locator.attr('data-work-age')))
         .toBeAbsent()
-        // A queued row with no date keeps its place in the plan as a chip, and its meta column has no age.
+        // A queued row with no date ends on its bare rank in the same right column (council round 16), never among the chips.
         .expect(Locator.inside(Locator.inside(Locator.attr('data-work-row', 'tm000003'), Locator.attr('data-work-row-chips')), Locator.attr('data-work-place')))
-        .toExist()
-        .expect(Locator.inside(Locator.inside(Locator.attr('data-work-row', 'tm000003'), Locator.attr('data-work-row-meta')), Locator.attr('data-work-age')))
         .toBeAbsent()
-        // A group nobody holds and nothing dates draws neither cell (council round 15): no empty tile, no column of dashes.
+        .expect(Locator.inside(Locator.inside(Locator.attr('data-work-row', 'tm000003'), Locator.attr('data-work-meta-age')), Locator.attr('data-work-place')))
+        .toHaveText('#4')
+        // A group nobody holds draws no owner cell (council round 15): no empty tile.
         .expect(Locator.inside(Locator.attr('data-work-group', 'queued'), Locator.attr('data-work-meta-owner')))
-        .toBeAbsent()
-        .expect(Locator.inside(Locator.attr('data-work-group', 'queued'), Locator.attr('data-work-meta-age')))
         .toBeAbsent()
         .expect(Locator.attr('data-work-owner-empty'))
         .toBeAbsent()
-        // A phone ends that row on its bare plan rank instead, right-aligned where an age would sit.
-        .expect(Locator.inside(Locator.inside(Locator.attr('data-work-row', 'tm000003'), Locator.attr('data-work-row-meta')), Locator.attr('data-work-rank')))
-        .toHaveText('#4')
-        // Built has an age on one row: the column stays for the group, and its undated row says a quiet dash there.
+        // Built has an age on one row: the column stays for the group, and its undated row leaves it blank, no dash.
         .expect(Locator.inside(Locator.attr('data-work-group', 'built'), Locator.attr('data-work-meta-age')))
         .toHaveCount(2)
-        .expect(
-          Locator.inside(Locator.inside(Locator.attr('data-work-row', 'ak000002'), Locator.attr('data-work-meta-age')), Locator.attr('data-work-age-empty')),
-        )
-        .toHaveText('—')
+        .expect(Locator.inside(Locator.attr('data-work-row', 'ak000002'), Locator.attr('data-work-meta-age')))
+        .toHaveText('')
         .expect(Locator.attr('data-work-row-meta'))
         .toHaveCount(board.rows.length)
         // The id sits in its own column after the glyph, never inside the title's line.
@@ -588,7 +600,7 @@ describe('Workstreams panel', () => {
     }),
   )
 
-  it.effect('scene: the sheet’s header copies a link to the item; a filter keeps the subtitle and ends on N items', () =>
+  it.effect('scene: the sheet’s header copies a link to the item; a filter keeps the subtitle and drops a count the rows show', () =>
     Effect.gen(function* () {
       const s = yield* opened()
       s.expect(Locator.attr('data-work-results'))
@@ -602,7 +614,8 @@ describe('Workstreams panel', () => {
         .toHaveText('Copied the link.')
       const f = yield* opened({ kind: 'ask' })
       // Most of the panel's rows share Highlighting; the asks alone do not, and the subtitle stays.
-      f.expect(Locator.text('Highlighting')).toExist().expect(Locator.attr('data-work-results', '3')).toHaveText('3 items')
+      // Every match is drawn, so no `3 items` foot repeats what the rows and the header already say (council round 16).
+      f.expect(Locator.text('Highlighting')).toExist().expect(Locator.attr('data-work-results')).toBeAbsent()
     }),
   )
 
@@ -705,8 +718,11 @@ describe('Workstreams panel', () => {
       // One anatomy on every card: the id line, the title, the chip row (council round 12).
       s.expect(Locator.attr('data-work-card-top'))
         .toHaveCount(board.rows.length)
+        // The queued card's only chip was its rank, now on its meta line: it draws no chip row (council round 16).
         .expect(Locator.attr('data-work-card-meta'))
-        .toHaveCount(board.rows.length)
+        .toHaveCount(board.rows.length - 1)
+        .expect(Locator.inside(Locator.attr('data-work-card', 'tm000003'), Locator.attr('data-work-card-meta')))
+        .toBeAbsent()
         .expect(Locator.inside(Locator.attr('data-work-card', 'tm000002'), Locator.attr('data-work-card-id')))
         .toHaveText('tm000002')
         // The owner is a real identity tile, or nothing at all.
@@ -727,18 +743,19 @@ describe('Workstreams panel', () => {
         .toHaveCount(board.rows.length)
         .expect(Locator.attr('data-work-card', 'tm000002'))
         .toHaveText(/Highlighting\s*·\s*tm000002\s*W\s*Wrap long lines/u)
-        // The rank is bare (`#4`): the meta line already names the plan.
-        .expect(Locator.inside(Locator.attr('data-work-card', 'tm000003'), Locator.attr('data-work-place')))
+        // The rank is bare (`#4`) and folds into the meta line (council round 16): `Highlighting · tm000003 · #4`.
+        .expect(Locator.inside(Locator.inside(Locator.attr('data-work-card', 'tm000003'), Locator.attr('data-work-card-top')), Locator.attr('data-work-place')))
         .toHaveText('#4')
-        // Every chip-row item wears one chip, the plan rank included.
-        .expect(Locator.inside(Locator.attr('data-work-card', 'tm000003'), Locator.attr('data-work-place')))
+        // Counts are plain text with icons, never a boxed chip (council round 16).
+        .expect(Locator.inside(Locator.attr('data-work-card', 'tm000002'), Locator.attr('data-work-threads')))
+        // Atomic classes share tokens, so the check is that the chip's whole set is not there.
         .toHaveAttribute(
           'class',
           new RegExp(
-            panelClasses.chip
+            `^(?!${panelClasses.chip
               .split(' ')
               .map(token => `(?=.*\\b${token}\\b)`)
-              .join(''),
+              .join('')})`,
             'u',
           ),
         )
