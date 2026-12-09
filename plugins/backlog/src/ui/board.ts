@@ -111,6 +111,9 @@ export const BacklogMessage = UiSchema.TaggedEnum({
   Reconciled: {},
   /** The display options or a filter changed: the whole next view, written to the URL. */
   Viewed: { view: BoardView },
+  /** The view the address bar named as the panel opened: it may answer after the person already picked one. */
+  UrlViewOpened: { view: BoardView },
+  /** Back or Forward moved the address bar under the panel. */
   UrlViewChanged: { view: BoardView },
   AcceptConfirmed: {},
   AcceptCancelled: {},
@@ -1319,6 +1322,8 @@ const BacklogModel = Schema.Struct({
   readAt: Schema.Number,
   /** Layout, grouping, ordering, display properties and filters. The URL is its home (`boardUrl`). */
   view: BoardView,
+  /** The person changed the view since the panel opened, so the opening URL read, if it answers later, keeps theirs. */
+  viewPicked: Schema.Boolean,
   /** The item the keyboard is on ('' before the first move). */
   caret: Schema.String,
   /** The items a property menu or a drag acts on, in the order they were picked. */
@@ -1509,7 +1514,16 @@ const toEdge = (board: BacklogModel, edge: 'top' | 'bottom'): BoardStep => {
   return writeAll(board, [], { ids, after: BoardViews.anchorBefore(group, edge === 'top' ? 0 : group.items.length, ids) })
 }
 
-const writeView = (board: BacklogModel, view: BoardView): BoardStep => ({ model: { ...board, view }, commands: [boardUrl.save(BoardViews.toParams(view))] })
+/** The view the address bar names: a board already read into the feed asks triage, as a pick of Feed does. */
+const showUrlView = (board: BacklogModel, view: BoardView): BoardStep => ({
+  model: { ...board, view },
+  commands: view.layout === 'feed' && board.view.layout !== 'feed' && board.available === 'on' ? [SuggestTriage.make()] : [],
+})
+
+const writeView = (board: BacklogModel, view: BoardView): BoardStep => ({
+  model: { ...board, view, viewPicked: true },
+  commands: [boardUrl.save(BoardViews.toParams(view))],
+})
 
 const vertical = new Map<string, 'up' | 'down'>([
   ['ArrowDown', 'down'],
@@ -2957,6 +2971,7 @@ export const BacklogNoDeps = BacklogDef.make({
       items: [],
       readAt: 0,
       view: BoardViews.fromParams({}),
+      viewPicked: false,
       caret: '',
       picked: [],
       selected: '',
@@ -2979,7 +2994,7 @@ export const BacklogNoDeps = BacklogDef.make({
       suggestions: [],
     }).run(
       LoadBoard.make(),
-      boardUrl.load(values => BacklogMessage.UrlViewChanged({ view: viewFromUrl(values) })),
+      boardUrl.load(values => BacklogMessage.UrlViewOpened({ view: viewFromUrl(values) })),
     ),
   update: {
     Refresh: $ => ($.model.busy ? $ : $.run(LoadBoard.make(), ...($.model.selected === '' ? [] : [LoadItem.make({ id: $.model.selected })]))),
@@ -3024,7 +3039,8 @@ export const BacklogNoDeps = BacklogDef.make({
     CaptureClosed: $ => $.evolve({ capture: null }).run(focusNew),
     CardMenu: ($, { id }) => $.evolve({ caret: id, picked: [id], menu: null, menuText: '' }),
     OverflowToggled: $ => $.evolve({ overflow: !$.model.overflow, display: false }),
-    UrlViewChanged: ($, { view }) => $.evolve({ view }),
+    UrlViewOpened: ($, { view }) => ($.model.viewPicked ? $ : step($, showUrlView($.model, view))),
+    UrlViewChanged: ($, { view }) => step($, showUrlView($.model, view)),
     ClosedSheet: $ => $.evolve({ selected: '', detail: null }),
     Expanded: $ => $.evolve({ open: 'page' }),
     Browsed: ($, { menuId }) => $.run(BrowseComposer.make({ menuId })),

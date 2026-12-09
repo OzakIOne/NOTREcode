@@ -462,6 +462,31 @@ describe('the board as Linear does it', () => {
     }),
   )
 
+  it.effect('a layout picked before the opening URL read answers stays picked, and a link read late into the feed asks triage', () =>
+    Effect.gen(function* () {
+      const picked = yield* HtmlScene.make(BacklogNoDeps, {})
+      picked
+        .resolve(LoadBoard, loaded({ columns: [todo, doing], items: three }))
+        .keepPending(boardUrl.reading)
+        .click(Locator.attr('id', 'backlog-layout-feed'))
+        .resolve(boardUrl.writing, undefined)
+        .resolve(SuggestTriage, BacklogMessage.Suggested({ entries: [] }))
+        .expectMount(PluginComposer.Completion({}))
+        .resolve(boardUrl.reading, boardUrl.defaults)
+        .expect(Locator.attr('id', 'backlog-layout-feed'))
+        .toHaveAttribute('aria-pressed', 'true')
+      const linked = yield* HtmlScene.make(BacklogNoDeps, {})
+      linked
+        .resolve(LoadBoard, loaded({ columns: [todo, doing], items: three }))
+        .resolve(boardUrl.reading, { ...boardUrl.defaults, layout: 'feed' })
+        .expectExact(SuggestTriage.make())
+        .resolve(SuggestTriage, BacklogMessage.Suggested({ entries: [] }))
+        .expectMount(PluginComposer.Completion({}))
+        .expect(Locator.attr('id', 'backlog-layout-feed'))
+        .toHaveAttribute('aria-pressed', 'true')
+    }),
+  )
+
   it.effect('Cmd+B switches to the list, Space peeks the caret item and Space again closes it', () =>
     Effect.gen(function* () {
       const shown = item({ id: 'b2', title: 'Second', status: 'todo', estimate: 3, dueOn: '2026-12-24' })
