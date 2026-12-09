@@ -35,10 +35,11 @@ export const questionsCard = {
   rank: 340,
   query: { operation: 'questions.board', input: { threadId: '{threadId}' } },
   has: { field: 'rows' },
-  needs: { field: 'counts.needsYou', reason: ['{counts.needsYou} waiting on you'] },
+  // "Questions · 3 waiting · 1 new": one line that never wraps; the anchor of "new" rides in the tip and a quiet line.
+  needs: { field: 'counts.needsYou', reason: ['{counts.needsYou} waiting'] },
   summary: ['{counts.answered} answered of {counts.total}'],
   // What changed since this viewer last read the thread, dated: the card's one marker for a person coming back.
-  delta: { list: 'card', at: 'cardNewAt', label: ['{count} new since {sinceDay}', '{count} new'] },
+  delta: { list: 'card', at: 'cardNewAt', label: ['{count} new'], tip: ['since {sinceDay}, your last visit'] },
   rows: {
     list: 'card',
     label: ['{text}'],
