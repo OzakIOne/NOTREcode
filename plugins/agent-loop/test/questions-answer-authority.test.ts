@@ -1,7 +1,7 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { Kernel, type KernelShape, type Participant, withInvocation } from '@maocode/kernel'
-import { threadsCreate } from '@maocode/threads/contracts'
+import { messagesList, threadsCreate } from '@maocode/threads/contracts'
 import { Effect, Fiber } from 'effect'
 import { questionsAnswer, questionsAsk, questionsGet, questionsList } from '../src/question-contracts.ts'
 import { scratch, session } from './harness.ts'
@@ -85,5 +85,9 @@ const body = Effect.gen(function* () {
   const answered = yield* kernel.invoke(questionsAnswer, { id: pending.id, selected: ['Postgres'] }).pipe(as(person))
   assert.strictEqual(answered.status, 'answered')
   assert.strictEqual(answered.answer?.by, 'local')
+  // The answer is the record and the choice, never a chat message: a thread must not grow a second copy of the person's
+  // words (the r2 captures showed the same reply twice; that was two fixture sends, and this pins the real invariant).
+  const shown = yield* kernel.invoke(messagesList, { thread: thread.id }).pipe(as(person))
+  assert.strictEqual(shown.messages.length, 0, 'answering a question posts nothing into the thread')
   assert.deepStrictEqual((yield* Fiber.join(asking)).selected, ['Postgres'])
 })

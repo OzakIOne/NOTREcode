@@ -32,6 +32,8 @@ const tokens = define.tokens({
     /** DSH's density steps (dshfiles plugin-ui `--dshx-density-text-*`): UI 13, prose 14, meta 12, minimum 11. */
     md: '13px',
     base: '14px',
+    /** A phone's form control text: 16 px keeps iOS from zooming the page when a field takes focus. */
+    field: '16px',
     lg: '18px',
     xl: '22px',
     code: '0.9em',
