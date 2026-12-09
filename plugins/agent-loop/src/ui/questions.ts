@@ -3,10 +3,12 @@ import { Html } from '@effect/ui/html'
 import { css } from '@maocode/design/css'
 import { TextKit } from '@maocode/runtime-contracts/text'
 import { threadsList } from '@maocode/threads/contracts'
+import { threadsSeen } from '@maocode/threads/seen'
 import { IslandEvents, type IslandModule, IslandParams } from '@maocode/web-plugin'
 import { KernelClient } from '@maocode/web-plugin/client'
 import { describeError } from '@maocode/web-plugin/errors'
 import { srOnly } from '@maocode/web-plugin/design'
+import { iconMasks } from '@maocode/web-plugin/icons'
 import { PanelParts } from '@maocode/web-plugin/panel'
 import { SelectField } from '@maocode/web-plugin/select-field'
 import { PanelUrl } from '@maocode/web-plugin/url-state'
@@ -85,8 +87,10 @@ export const QuestionsMessage = UiSchema.TaggedEnum({
   UseReply: { id: Schema.String, messageId: Schema.String },
   OpenedLink: { threadId: Schema.String, revision: Schema.String },
   Answered: { id: Schema.String },
-  /** This device's last look at the list: what the "New since" marker counts from. */
+  /** This device's last look at the list: what the "new since" divider counts from when no thread is pinned. */
   Saw: { at: Schema.Number },
+  /** The viewer's last read of the pinned thread (`threads.seen`): the same baseline the thread's card counts from. */
+  SawThread: { thread: Schema.String, at: Schema.NullOr(Schema.Number) },
 })
 
 const historyOf: ReadonlySet<string> = new Set(['skipped', 'withdrawn', 'expired', 'closed', 'declined'])
@@ -196,6 +200,23 @@ export class UseReplyCommand extends Command.Service<UseReplyCommand>()('questio
   )
 }
 
+/** Where the viewer last read the pinned thread: the card's own baseline, so both name the same rows as new. */
+export class ReadThreadSeen extends Command.Service<ReadThreadSeen>()('questions-island/ReadThreadSeen', {
+  args: { thread: Schema.String },
+  success: QuestionsMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* KernelClient
+      return ({ thread }) =>
+        client.invoke(threadsSeen, { thread }).pipe(
+          Effect.map(seen => QuestionsMessage.SawThread({ thread, at: seen.at })),
+          Effect.orElseSucceed(() => QuestionsMessage.SawThread({ thread, at: null })),
+        )
+    }),
+  )
+}
+
 /** This device's last look at the list, read then moved to now: the next open marks what changed since. */
 const seenKey = 'maocode.questions.seen'
 export const ReadSeen = Command.make('ReadSeen', { args: {} }, () =>
@@ -211,8 +232,20 @@ export const ReadSeen = Command.make('ReadSeen', { args: {} }, () =>
 )
 
 const styles = {
-  panel: css.class({ display: 'flex', flexDirection: 'column', gap: 2, minHeight: 0, height: '100%', padding: 2 }),
-  header: css.class({ display: 'flex', alignItems: 'baseline', gap: 2, minWidth: 0 }),
+  panel: css.class({ display: 'flex', flexDirection: 'column', minHeight: 0, height: '100%', padding: 2 }),
+  /** One left edge: the title, the filters and the list share the 720 px column, nothing sits at the page's edge. */
+  column: css.class({
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 2,
+    width: '100%',
+    maxWidth: '720px',
+    marginInline: 'auto',
+    minWidth: 0,
+    minHeight: 0,
+    flex: '1 1 auto',
+  }),
+  header: css.class({ display: 'flex', alignItems: 'center', gap: 2, minWidth: 0 }),
   title: css.class({ margin: 0, fontSize: 'sm', fontWeight: 'medium', flex: 'none' }),
   // The search sits beside the title, so the filter bar stays one row on a phone.
   search: css.class({
@@ -235,13 +268,43 @@ const styles = {
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent', outlineOffset: '-1px' },
     phone: { height: '44px', fontSize: 'field' },
   }),
-  filters: css.class({ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'nowrap', minWidth: 0, phone: { flexWrap: 'wrap' } }),
-  /** The filters sit in the list's lane, not across the panel: a control lines up with the rows it filters. */
-  lane: css.class({ display: 'flex', width: '100%', maxWidth: '720px', marginInline: 'auto', minWidth: 0 }),
+  filters: css.class({ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'nowrap', minWidth: 0 }),
+  /** On a phone the tabs take the row's width and the direction select keeps its own size beside them. */
+  tabs: css.class({
+    flex: 'none',
+    minWidth: 0,
+    phone: {
+      flex: '1 1 auto',
+      '& > [role="group"]': { width: '100%', flexWrap: 'nowrap' },
+      '& > [role="group"] > button': { flex: '1 1 auto', paddingInline: 0.5 },
+    },
+  }),
   // GitHub's list rhythm: one 720 px lane, a 44-48 px row, the state in one fixed column, sections that fold.
-  frame: css.class({ display: 'flex', flexDirection: 'column', width: '100%', maxWidth: '720px', marginInline: 'auto', minWidth: 0, overflowY: 'auto' }),
+  frame: css.class({ display: 'flex', flexDirection: 'column', width: '100%', minWidth: 0, overflowY: 'auto' }),
   list: css.class({ display: 'flex', flexDirection: 'column', margin: 0, padding: 0, listStyle: 'none' }),
-  row: css.class({ borderBottomWidth: '1px', borderBottomStyle: 'solid', borderBottomColor: 'border' }),
+  /** A group's header ("Needs you (3)"): the state said once, not on every row under it. */
+  group: css.class({
+    display: 'flex',
+    alignItems: 'baseline',
+    gap: 0.75,
+    paddingTop: 1.5,
+    paddingBottom: 0.5,
+    fontSize: 'xs',
+    fontWeight: 'medium',
+    color: 'fg-muted',
+    '&:first-child': { paddingTop: 0 },
+  }),
+  groupCount: css.class({ color: 'fg-subtle', fontWeight: 'normal' }),
+  /** "3 new since Dec 7", then "Earlier": a thin labelled rule inside a group, never a caption floating above it. */
+  divider: css.class({ display: 'flex', alignItems: 'center', gap: 1, paddingBlock: 0.75, fontSize: '2xs', color: 'fg-subtle' }),
+  dividerLine: css.class({ flex: 1, height: '1px', backgroundColor: 'border' }),
+  row: css.class({
+    borderBottomWidth: '1px',
+    borderBottomStyle: 'solid',
+    borderBottomColor: 'border',
+    // The open row is one bounded block: its question, its answer area and its actions inside one hairline.
+    '&[data-open="true"]': { borderWidth: '1px', borderStyle: 'solid', borderColor: 'border', borderRadius: 'md', marginBlock: 0.5 },
+  }),
   // Two lines, 44-48 px: the question, then who asked, where, when and the state, one short text block.
   rowHead: css.class({
     display: 'flex',
@@ -258,6 +321,17 @@ const styles = {
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent', outlineOffset: '-2px' },
+    '[data-open="true"] > &': { _hover: { backgroundColor: 'transparent' } },
+  }),
+  /** Closed rows point right, the open one down: a row reads as something that opens. */
+  chevron: css.class({
+    flex: 'none',
+    width: '14px',
+    height: '14px',
+    marginInlineEnd: '8px',
+    color: 'fg-subtle',
+    transform: 'rotate(-90deg)',
+    '[aria-expanded="true"] > &': { transform: 'none' },
   }),
   /** A 6 px dot before a row that changed since this device last looked: the same gutter on every row keeps titles aligned. */
   newDot: css.class({
@@ -293,9 +367,10 @@ const styles = {
     '&[data-tone="waiting"]': { color: 'warning' },
     '&[data-tone="history"]': { color: 'fg-subtle' },
   }),
-  /** The day this device last looked, under the tabs: the card's one wording, in the same muted text. */
-  listNew: css.class({ display: 'flex', justifyContent: 'flex-end', paddingInline: 1, paddingBlock: 0.25, color: 'fg-subtle', fontSize: '2xs' }),
-  body: css.class({ display: 'flex', flexDirection: 'column', gap: 1, paddingInline: 1.5, paddingBottom: 1.5 }),
+  // The open row's body starts at the question's own text edge: past the 6 px dot and the head's gap (24 px measured).
+  body: css.class({ display: 'flex', flexDirection: 'column', gap: 0.5, paddingInlineStart: '24px', paddingInlineEnd: '12px', paddingBottom: 1.5 }),
+  answerArea: css.class({ display: 'flex', flexDirection: 'column', gap: 1 }),
+  answeredBy: css.class({ margin: 0, fontSize: '2xs', color: 'fg-muted' }),
   detail: css.class({ margin: 0, fontSize: 'xs', color: 'fg-muted', overflowWrap: 'anywhere' }),
   links: css.class({ display: 'flex', flexWrap: 'wrap', gap: 1, margin: 0, padding: 0, listStyle: 'none' }),
   // A linked id reads as one more meta line ("→ 373bd54b"), muted, in the row's own type.
@@ -318,9 +393,10 @@ const styles = {
     alignItems: 'flex-start',
     gap: 1.5,
     width: '100%',
-    minHeight: '40px',
-    paddingInline: 1.5,
-    paddingBlock: 1,
+    minHeight: '32px',
+    // The ring sits on the textarea's text edge: both indent 8 px inside their own border.
+    paddingInline: 1,
+    paddingBlock: 0.5,
     textAlign: 'left',
     font: 'inherit',
     fontSize: 'sm',
@@ -381,6 +457,7 @@ const styles = {
     font: 'inherit',
     fontSize: 'sm',
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent', outlineOffset: '-1px' },
+    touch: { resize: 'none' },
   }),
   // Answer and Skip share one right-aligned line, 28-32 px on a pointer and 44 on touch.
   actions: css.class({ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 1, minHeight: '28px', phone: { minHeight: '44px' } }),
@@ -416,7 +493,8 @@ const styles = {
     fontSize: 'xs',
     cursor: 'pointer',
     _hover: { opacity: 0.9 },
-    '&[disabled]': { opacity: 0.5, cursor: 'default' },
+    // Nothing to send yet: quieter than Skip, a hairline and muted words rather than a greyed fill.
+    '&[disabled]': { backgroundColor: 'transparent', borderColor: 'border', color: 'fg-subtle', opacity: 1, cursor: 'default' },
     '&:focus-visible': { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent' },
     phone: { minHeight: '44px', minWidth: '44px', fontSize: 'sm' },
   }),
@@ -437,8 +515,11 @@ const QuestionsModel = Schema.Struct({
   error: Schema.String,
   /** When the list was read: the clock the rows' relative times count from. */
   now: Schema.Number,
-  /** When this device last opened the panel: the day the "New since" marker counts from, 0 on a first visit. */
+  /** When this device last opened the panel: the baseline for the list across threads, 0 on a first visit. */
   lastSeen: Schema.Number,
+  /** The pinned thread whose last read was asked for, and that read (`threads.seen`, null when never read). */
+  seenThread: Schema.String,
+  threadSeen: Schema.NullOr(Schema.Number),
 })
 type QuestionsModel = typeof QuestionsModel.Type
 
@@ -464,20 +545,47 @@ const askerOf = (row: QuestionRow): string => {
   return who
 }
 
+/** Where a row was asked, only when the list spans threads: a panel pinned to one thread never repeats its title. */
 const titleOf = (model: QuestionsModel, threadId: string | null): string =>
-  threadId === null ? '' : (model.threads.find(thread => thread.id === threadId)?.title ?? '')
-
-const ageOf = (row: QuestionRow, now: number): string => {
-  const at = row.askedAt ?? row.updatedAt
-  return at === null || now <= 0 ? '' : TextKit.age({ now, at, style: 'row' })
-}
+  threadId === null || model.url.thread !== '' ? '' : (model.threads.find(thread => thread.id === threadId)?.title ?? '')
 
 /** The row's one meta line: who asked, where and when, never an eyebrow above the question. */
 const metaOf = (model: QuestionsModel, row: QuestionRow): string =>
-  [askerOf(row), titleOf(model, row.threadId), ageOf(row, model.now)].filter(piece => piece !== '').join(' · ')
+  [askerOf(row), titleOf(model, row.threadId), row.age].filter(piece => piece !== '').join(' · ')
+
+/** Who settled an answered row, and when: "You answered · 12m", a date past a day. */
+const answeredByOf = (model: QuestionsModel, row: QuestionRow): string => {
+  if (row.answer === null) return ''
+  const by = row.answer.by
+  const who = by.startsWith('agent:') ? by.slice('agent:'.length) : by.startsWith('person:') || by === '' ? 'You' : by
+  return `${who} answered · ${TextKit.recent({ now: model.now, at: row.answer.at })}`
+}
+
+/**
+ * The open tab's groups: what waits on the person, what they asked for, and the rest, each said once in its header
+ * ("Needs you (3)") instead of on every row. The other tabs are one group the tab already names.
+ */
+const sectionOf = (row: QuestionRow): { readonly id: string; readonly title: string } =>
+  row.needsPerson ? { id: 'needs', title: 'Needs you' } : row.direction === 'me-asked' ? { id: 'asked', title: 'You asked' } : { id: 'waiting', title: 'Waiting' }
+
+const sectionsOf = (rows: ReadonlyArray<QuestionRow>, status: Group): ReadonlyArray<{ readonly id: string; readonly title: string | null; readonly rows: ReadonlyArray<QuestionRow> }> => {
+  if (status !== 'open') return [{ id: status, title: null, rows }]
+  const order = ['needs', 'asked', 'waiting']
+  return order.flatMap(id => {
+    const members = rows.filter(row => sectionOf(row).id === id)
+    const first = members[0]
+    return first === undefined ? [] : [{ id, title: sectionOf(first).title, rows: members }]
+  })
+}
+
+/** A row's state word, unless its group or tab already says it: "Needs you" under its header, "Answered" on its tab. */
+const statedBy = (section: string, text: string): boolean => (section === 'needs' && text === 'Needs you') || (section === 'answered' && text === 'Answered')
 
 /** The link a row presses: a revision the graph opens on, never a plan or a change request. */
 const revisionLink = (row: QuestionRow): boolean => row.link !== null && ['change', 'commit', 'revset'].includes(row.link.kind)
+
+/** Read the pinned thread's last read once per thread: a later read must not move the baseline under the person. */
+const seenRead = (model: QuestionsModel, thread: string) => (thread === '' || thread === model.seenThread ? [] : [ReadThreadSeen.make({ thread })])
 
 export const QuestionsNoDeps = QuestionsDef.make({
   init: $ =>
@@ -491,6 +599,8 @@ export const QuestionsNoDeps = QuestionsDef.make({
       error: '',
       now: 0,
       lastSeen: 0,
+      seenThread: '',
+      threadSeen: null,
     }).run(
       ReadSeen.make(),
       ReadOpening.make(),
@@ -503,7 +613,7 @@ export const QuestionsNoDeps = QuestionsDef.make({
       // The thread the panel was opened on is the panel's own state until the URL names another: a read never drops it.
       const thread = values.thread === '' ? $.model.url.thread : values.thread
       const url = { ...values, thread, item: values.item === '' ? $.model.url.item : values.item }
-      return $.evolve({ url }).run(LoadBoard.make({ thread }))
+      return $.evolve({ url }).run(LoadBoard.make({ thread }), ...seenRead($.model, thread))
     },
     Opened: ($, { thread, item }) => {
       const opened = $.model.url.thread === '' ? thread : $.model.url.thread
@@ -511,7 +621,7 @@ export const QuestionsNoDeps = QuestionsDef.make({
       return $.evolve({
         url,
         open: item === '' ? $.model.open : [...$.model.open.filter(each => each !== item), item],
-      }).run(questionsUrl.save(url), LoadBoard.make({ thread: opened }))
+      }).run(questionsUrl.save(url), LoadBoard.make({ thread: opened }), ...seenRead($.model, opened))
     },
     Loaded: ($, { board, threads, now }) => $.evolve({ board, threads: threads ?? [], now: now ?? 0, loaded: true, error: '' }),
     Failed: ($, { message }) => $.evolve({ error: message, loaded: true }),
@@ -545,6 +655,7 @@ export const QuestionsNoDeps = QuestionsDef.make({
     Answered: ($, { id }) =>
       $.evolve({ drafts: { ...$.model.drafts, [id]: { selected: [], custom: '' } } }).run(LoadBoard.make({ thread: $.model.url.thread })),
     Saw: ($, { at }) => $.evolve({ lastSeen: at }),
+    SawThread: ($, { thread, at }) => $.evolve({ seenThread: thread, threadSeen: at }),
   },
   subscriptions: () => [Subscription.make('questionsUrl', questionsUrl.changes.pipe(Stream.map(values => QuestionsMessage.ReadUrl(values))))],
   view: (h, model) => {
@@ -553,13 +664,18 @@ export const QuestionsNoDeps = QuestionsDef.make({
     const shown = matches.filter(row => groupOf(row) === model.url.status)
     const countOf = (group: Group) => matches.filter(row => groupOf(row) === group).length
     const active = groups.find(group => group.id === model.url.status) ?? { id: 'open', title: 'Open', empty: 'No open questions.' }
-    // One freshness line under the tabs: a day, the same muted words the card's marker uses, and a dot on every row it names.
-    const newSince =
-      model.lastSeen === 0 || !matches.some(row => (row.updatedAt ?? 0) > model.lastSeen)
-        ? ''
-        : `New since ${TextKit.day({ at: model.lastSeen, now: model.now })}`
-    const isNew = (row: QuestionRow): boolean => model.lastSeen !== 0 && (row.updatedAt ?? 0) > model.lastSeen
-    const rowView = (row: QuestionRow) => {
+    // One baseline: a panel pinned to a thread counts from the viewer's last read of it, as the thread's card does; the
+    // list across threads counts from this device's last look at the panel.
+    const baseline = model.url.thread === '' ? model.lastSeen : (model.threadSeen ?? 0)
+    const isNew = (row: QuestionRow): boolean => baseline !== 0 && (row.updatedAt ?? 0) > baseline
+    const since = baseline === 0 ? '' : TextKit.since({ at: baseline, now: model.now })
+    const dividerView = (label: string, marker: string) =>
+      h.li
+        .key(`divider:${marker}`)
+        .class(styles.divider)
+        .attr('data-questions-divider', marker)
+        .children(h.span.children(label), h.span.class(styles.dividerLine).attr('aria-hidden', 'true'))
+    const rowView = (row: QuestionRow, section: string) => {
       const expanded = model.open.includes(row.id)
       const draft = draftOf(model, row.id)
       const canSubmit = draft.selected.length > 0 || draft.custom.trim() !== ''
@@ -567,10 +683,14 @@ export const QuestionsNoDeps = QuestionsDef.make({
       const proposal =
         row.proposal === null ? null : [...row.proposal.selected, ...(row.proposal.custom === null ? [] : [`“${row.proposal.custom}”`])].join(', ')
       const answerable = row.source === 'question' && row.status === 'open'
+      const stated = statedBy(section, state.text)
+      // The row the person has open is being read: it carries no "new" dot.
+      const fresh = isNew(row) && !expanded
       return h.li
         .key(row.id)
         .class(styles.row)
         .attr('data-question-item', row.id)
+        .attr('data-open', expanded ? 'true' : 'false')
         .children(
           h.button
             .attr('type', 'button')
@@ -583,9 +703,9 @@ export const QuestionsNoDeps = QuestionsDef.make({
             .children(
               h.span
                 .class(styles.newDot)
-                .attr('data-question-new', isNew(row) ? 'true' : 'false')
+                .attr('data-question-new', fresh ? 'true' : 'false')
                 .attr('aria-hidden', 'true'),
-              isNew(row) ? h.span.class(srOnly).children('New') : null,
+              fresh ? h.span.class(srOnly).children('New') : null,
               h.span.class(styles.rowText).children(
                 h.span
                   .class(styles.question)
@@ -595,14 +715,20 @@ export const QuestionsNoDeps = QuestionsDef.make({
                   .class(styles.metaLine)
                   .children(
                     h.span.class(styles.meta).attr('data-question-meta', '').children(metaOf(model, row)),
-                    h.span.class(styles.metaDot).attr('aria-hidden', 'true').children('·'),
-                    h.span.class(styles.status).attr('data-tone', state.tone).attr('data-question-state', '').children(state.text),
+                    ...(stated
+                      ? []
+                      : [
+                          h.span.class(styles.metaDot).attr('aria-hidden', 'true').children('·'),
+                          h.span.class(styles.status).attr('data-tone', state.tone).attr('data-question-state', '').children(state.text),
+                        ]),
                   ),
               ),
+              h.span.class(`${styles.chevron} ${iconMasks.chevronDown}`).attr('aria-hidden', 'true'),
             ),
           expanded
             ? h.div.class(styles.body).children(
                 row.detail === '' ? null : h.p.class(styles.detail).children(row.detail),
+                row.answer === null ? null : h.p.class(styles.answeredBy).attr('data-question-answered-by', '').children(answeredByOf(model, row)),
                 row.links.length === 0
                   ? null
                   : h.ul
@@ -617,14 +743,14 @@ export const QuestionsNoDeps = QuestionsDef.make({
                                   .attr('data-question-link', link.value)
                                   .class(styles.link)
                                   .on('click', () => QuestionsMessage.OpenedLink({ threadId: row.threadId ?? model.url.thread, revision: link.value }))
-                                  .children(`→ ${row.link.label ?? link.value}`)
+                                  .children(`${link.kind} ${row.link.label ?? link.value}`)
                               : h.span.class(styles.link).children(`${link.kind} ${link.value}${link.label === undefined ? '' : ` · ${link.label}`}`),
                           ),
                         ),
                       ),
                 answerable
                   ? h.div
-                      .class(styles.body)
+                      .class(styles.answerArea)
                       .attr('data-question-answer', row.id)
                       .children(
                         ...row.options.map(option =>
@@ -717,8 +843,29 @@ export const QuestionsNoDeps = QuestionsDef.make({
         .class(styles.frame)
         .attr('data-questions-list', '')
         .children(
-          newSince === '' ? null : h.div.class(styles.listNew).attr('data-questions-new', '').children(newSince),
-          h.ul.class(styles.list).children(...shown.map(rowView)),
+          ...sectionsOf(shown, model.url.status).map(section => {
+            const fresh = section.rows.filter(isNew)
+            const earlier = section.rows.filter(row => !isNew(row))
+            return h.section
+              .key(section.id)
+              .attr('data-questions-group', section.id)
+              .attr('aria-label', section.title ?? active.title)
+              .children(
+                section.title === null
+                  ? null
+                  : h.h3
+                      .class(styles.group)
+                      .children(section.title, h.span.class(styles.groupCount).children(`(${String(section.rows.length)})`)),
+                h.ul
+                  .class(styles.list)
+                  .children(
+                    ...(fresh.length === 0 ? [] : [dividerView(`${String(fresh.length)} new since ${since}`, `${section.id}-new`)]),
+                    ...fresh.map(row => rowView(row, section.id)),
+                    ...(fresh.length === 0 || earlier.length === 0 ? [] : [dividerView('Earlier', `${section.id}-earlier`)]),
+                    ...earlier.map(row => rowView(row, section.id)),
+                  ),
+              )
+          }),
         )
     }
     return h.section
@@ -726,6 +873,7 @@ export const QuestionsNoDeps = QuestionsDef.make({
       .attr('aria-label', 'Questions')
       .class(styles.panel)
       .children(
+        h.div.class(styles.column).children(
         h.div.class(styles.header).children(
           h.h2.class(styles.title).children('Questions'),
           h.input
@@ -736,15 +884,16 @@ export const QuestionsNoDeps = QuestionsDef.make({
             .value(model.url.q)
             .on('input', ({ value }) => QuestionsMessage.Searched({ value })),
         ),
-        h.div.class(styles.lane).children(
           h.div.class(styles.filters).children(
-            PanelParts.segmented(h, {
-              label: 'Status',
-              value: model.url.status,
-              options: groups.map(group => ({ value: group.id, label: `${group.title} (${countOf(group.id)})` })),
-              onPick: status => QuestionsMessage.Filtered({ status: groupOfPick(status) }),
-              marker: 'data-questions-status',
-            }),
+            h.div.class(styles.tabs).children(
+              PanelParts.segmented(h, {
+                label: 'Status',
+                value: model.url.status,
+                options: groups.map(group => ({ value: group.id, label: `${group.title} (${countOf(group.id)})` })),
+                onPick: status => QuestionsMessage.Filtered({ status: groupOfPick(status) }),
+                marker: 'data-questions-status',
+              }),
+            ),
             // Direction is one small dropdown (Everyone / Asked you / You asked), the page's own select, never a native one.
             h.span.attr('data-questions-direction', model.url.direction).children(
               SelectField(h, {
@@ -763,16 +912,16 @@ export const QuestionsNoDeps = QuestionsDef.make({
               }),
             ),
           ),
-        ),
         model.error === '' ? [] : h.p.attr('role', 'alert').attr('data-questions-error', '').class(styles.error).children(model.error),
         body(),
+        ),
       )
   },
 })
 
 /** The panel on Effect UI: the read and the answer go through the page's own connection. */
 export const Questions = QuestionsNoDeps.pipe(
-  Component.provide([ReadOpening.layer, LoadBoard.layer, AnswerQuestion.layer, UseReplyCommand.layer], { local: true }),
+  Component.provide([ReadOpening.layer, LoadBoard.layer, AnswerQuestion.layer, UseReplyCommand.layer, ReadThreadSeen.layer], { local: true }),
 )
 
 export default { component: Questions, events: IslandEvents } satisfies IslandModule

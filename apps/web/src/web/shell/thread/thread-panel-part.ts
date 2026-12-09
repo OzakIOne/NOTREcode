@@ -752,8 +752,10 @@ const styles = {
     '[data-thread-empty="true"] &': { flex: '0 1 auto', flexDirection: 'column', marginTop: 'auto' },
     // The phone's context sheet is a docked tray: while it is open the timeline reserves the height the tray covers,
     // so the newest turn stays above it instead of behind it.
-    'body:has([data-part="context-sheet"]) &': { $raw: { paddingBottom: '46dvh' } },
-    'body:has([data-part="context-sheet"][data-tall]) &': { $raw: { paddingBottom: '92dvh' } },
+    // The sheet's stop (50dvh) less what already sits under the timeline (the strip, the composer and the bar, ~240 px
+    // on a phone, measured at 390 × 844): the newest turn's text ends just above the tray, not behind it or far above it.
+    'body:has([data-part="context-sheet"]) &': { $raw: { paddingBottom: 'max(0px, calc(50dvh - 240px))' } },
+    'body:has([data-part="context-sheet"][data-tall]) &': { $raw: { paddingBottom: 'max(0px, calc(92dvh - 240px))' } },
   }),
   timelineColumn: css.class(columnBase, { paddingTop: 2, paddingBottom: 2, phone: { paddingTop: 2, paddingBottom: 1.5 } }),
   composerColumn: css.class(columnBase, {

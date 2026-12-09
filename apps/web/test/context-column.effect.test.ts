@@ -51,8 +51,8 @@ const changes = card('workspace-jj.changes', {
   needs: 'A revision has conflicts: resolve them before landing',
   summary: 'main · 2 to land',
   actions: [
-    { id: 'land', title: 'Land', icon: null, command: 'page.workspacejj.land', input: {}, primary: true },
-    { id: 'review', title: 'Review', icon: null, command: 'page.panel.open', input: {}, primary: false },
+    { id: 'land', title: 'Land', icon: null, command: 'page.workspacejj.land', input: {}, primary: true, places: true },
+    { id: 'review', title: 'Review', icon: null, command: 'page.panel.open', input: {}, primary: false, places: true },
   ],
 })
 const subagents = card('delegation.subagents', {
@@ -204,7 +204,7 @@ it.effect('draws the work a row names under it, so a commit id reads as a link a
           needs: false,
           divider: null,
           open: { command: 'page.panel.open', input: { kind: 'questions.questions', params: { thread: 't1', item: 'q:1' } } },
-          links: [{ label: '→ 940b0ff3', command: 'page.panel.open', input: { kind: 'vcs-history', params: { threadId: 't1', revision: '940b0ff3' } } }],
+          links: [{ label: 'commit 940b0ff3', command: 'page.panel.open', input: { kind: 'vcs-history', params: { threadId: 't1', revision: '940b0ff3' } } }],
         },
         {
           label: 'Ship on Friday?',
@@ -224,7 +224,7 @@ it.effect('draws the work a row names under it, so a commit id reads as a link a
     scene
       .expect(Locator.inside(Locator.attr('data-context-card', 'agent-loop.questions'), Locator.attr('data-part', 'context-card-summary')))
       .toHaveText('2 questions wait')
-    scene.expect(Locator.attr('data-part', 'context-row-link')).toHaveText('→ 940b0ff3')
+    scene.expect(Locator.attr('data-part', 'context-row-link')).toHaveText('commit 940b0ff3')
     // The state word carries "needs you" in the attention tone; the answered row's detail stays quiet.
     scene.expect(Locator.attr('data-needs', 'true')).toHaveText('Needs you')
     scene.expect(Locator.attr('data-needs', 'false')).toHaveText('Asked you · → no')
@@ -256,7 +256,7 @@ describe("a phone's context strip", () => {
       const scene = yield* HtmlScene.make(ContextColumnNoDeps, { ...props, part: 'strip' })
       scene.subscription(Subscription.keyOf('cards'), ContextColumnMessage.Received({ cards: [changes, where, subagents] }))
       // Where the thread runs stays out of the line (`strip: false`); the sheet still shows it.
-      scene.expect(Locator.attr('data-part', 'context-strip-text')).toHaveText('A revision has conflicts: resolve them before landing · 1 running')
+      scene.expect(Locator.attr('data-part', 'context-strip-text')).toHaveText('Changes · A revision has conflicts: resolve them before landing · 1 running')
       // The sheet takes the focus as it opens and gives it back to the strip as it closes.
       scene
         .click(Locator.inside(Locator.attr('data-part', 'context-strip'), Locator.tag('button')))
@@ -306,6 +306,28 @@ describe("a phone's context strip", () => {
     }),
   )
 
+  it.effect('a panel action that declares no places is one plain button, with no caret beside it', () =>
+    Effect.gen(function* () {
+      const questions = card('agent-loop.questions', {
+        title: 'Questions',
+        actions: [
+          {
+            id: 'open-questions',
+            title: 'Open in Questions',
+            icon: 'chat',
+            command: 'page.panel.open',
+            input: { kind: 'questions.questions', params: { thread: 't1' } },
+            primary: false,
+            places: false,
+          },
+        ],
+      })
+      const scene = yield* loaded([questions])
+      scene.expect(Locator.attr('data-context-action', 'open-questions')).toExist()
+      scene.expect(Locator.attr('data-context-place')).toBeAbsent()
+    }),
+  )
+
   it.effect('a panel action opens where its view goes by default, and its chevron offers every place the dock has', () =>
     Effect.gen(function* () {
       const graph = card('workspace-jj.changes', {
@@ -318,6 +340,7 @@ describe("a phone's context strip", () => {
             command: 'page.panel.open',
             input: { kind: 'vcs-history', params: { threadId: 't1' } },
             primary: false,
+            places: true,
           },
         ],
       })

@@ -42,9 +42,24 @@ export class TextKit {
     if (hours < 24) return `${hours}h${suffix}`
     const days = Math.floor(hours / 24)
     if (days < 7) return `${days}d${suffix}`
-    const date = new Date(at)
+    return TextKit.date({ at, now: options.now })
+  }
+
+  /** A calendar date as a list cell reads it: `Nov 27`, with the year when it is not this year's. */
+  static readonly date = (options: { readonly at: number; readonly now: number }): string => {
+    const date = new Date(options.at)
     const year = date.getUTCFullYear() === new Date(options.now).getUTCFullYear() ? '' : `, ${date.getUTCFullYear()}`
     return `${months[date.getUTCMonth()]} ${date.getUTCDate()}${year}`
+  }
+
+  /** An age within the last day (`now`, `5m`, `3h`), the date past it (`Nov 27`): a row that never says `3d`. */
+  static readonly recent = (options: { readonly now: number; readonly at: number | null | undefined }): string =>
+    missing(options.at) || options.now - options.at < 86_400_000 ? TextKit.age({ ...options, style: 'row' }) : TextKit.date({ at: options.at, now: options.now })
+
+  /** The day a "new since" baseline names: `today` while it is today, the date before (`Nov 27`), never a weekday. */
+  static readonly since = (options: { readonly at: number | null | undefined; readonly now: number }): string => {
+    if (missing(options.at)) return 'unknown'
+    return new Date(options.at).toDateString() === new Date(options.now).toDateString() ? 'today' : TextKit.date({ at: options.at, now: options.now })
   }
 
   /** The absolute moment a tooltip shows beside an age: `2026-11-22 14:05 UTC`. */

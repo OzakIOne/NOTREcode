@@ -55,7 +55,7 @@ export const ContextColumnMessage = UiSchema.TaggedEnum({
   PressedFold: { card: Schema.String, folded: Schema.Boolean },
   PressedRow: { command: Schema.String, input: Schema.Record(Schema.String, Schema.Json) },
   OpenedSheet: { open: Schema.Boolean },
-  /** The sheet's second stop: a phone's context sheet is a 60% fold until the person asks for more. */
+  /** The sheet's second stop: a phone's context sheet is a 50% fold until the person asks for more. */
   ToggledSheet: {},
   PressedKey: { key: Schema.String },
   Focused: {},
@@ -80,7 +80,7 @@ const ContextColumnModel = Schema.Struct({
   order: Schema.Array(Schema.String),
   now: Schema.Number,
   sheet: Schema.Boolean,
-  /** The sheet dragged to its second stop (92%): the conversation stays visible at the first (60%). */
+  /** The sheet dragged to its second stop (92%): the conversation stays visible at the first (50%). */
   sheetTall: Schema.Boolean,
   /** The panel action whose places menu is open (`<card>:<action>`), `''` for none. */
   placing: Schema.String,
@@ -278,8 +278,10 @@ const styles = {
   cardSummary: css.class({ flex: 1, minWidth: 0, color: 'fg-muted', fontSize: 'xs', fontWeight: 'normal' }),
   /** A card that needs the person says so in its own header, once: the count is its only accent. */
   // Never cut: a narrow pane moves the day marker under it instead ("3 question…" hid the one number that mattered).
-  cardNeeds: css.class({ flex: '1 0 auto', color: 'warning', fontSize: 'xs', fontWeight: 'normal', whiteSpace: 'nowrap' }),
-  delta: css.class({ flex: 'none', marginInlineStart: 'auto', color: 'fg-subtle', fontSize: 'xs', fontWeight: 'normal' }),
+  cardNeeds: css.class({ flex: 'none', color: 'warning', fontSize: 'xs', fontWeight: 'normal', whiteSpace: 'nowrap' }),
+  delta: css.class({ flex: 'none', color: 'fg-subtle', fontSize: 'xs', fontWeight: 'normal', whiteSpace: 'nowrap' }),
+  /** The quiet `·` between a card's title, what it needs and what is new: one line, read left to right. */
+  headDot: css.class({ flex: 'none', color: 'fg-subtle', fontSize: 'xs', fontWeight: 'normal' }),
   body: css.class({ display: 'flex', flexDirection: 'column', paddingBottom: 1 }),
   // Linear's property row: a muted label column, the value in the page's text, its copy on hover.
   fact: css.class({
@@ -484,7 +486,7 @@ const styles = {
     flexDirection: 'column',
     boxSizing: 'border-box',
     // The first stop leaves the newest turn in view; the grabber takes it to 92% when the person wants the whole list.
-    maxHeight: '60dvh',
+    maxHeight: '50dvh',
     borderTopWidth: '1px',
     borderTopStyle: 'solid',
     borderTopColor: 'border',
@@ -615,6 +617,7 @@ const cardView = (
           h.span.class(classes(styles.chevron, iconMasks.chevronDown)).attr('aria-hidden', 'true'),
           icon === undefined ? null : h.span.class(classes(styles.icon, icon)).attr('aria-hidden', 'true'),
           h.span.class(styles.cardTitle).children(card.title),
+          card.needs === null ? null : h.span.class(styles.headDot).attr('aria-hidden', 'true').children('·'),
           h.span
             .class(card.needs === null ? classes(styles.cardSummary, truncate) : styles.cardNeeds)
             .attr('data-part', 'context-card-summary')
@@ -622,7 +625,12 @@ const cardView = (
             .attr('data-tip-when', 'cut')
             // The count that needs the person is the card's one accent; its other line takes the quiet spot.
             .children(card.needs ?? (options.folded || card.rows.length > 0 ? (card.summary ?? '') : '')),
-          card.delta === null ? null : h.span.class(styles.delta).attr('data-part', 'context-card-delta').children(card.delta),
+          ...(card.delta === null
+            ? []
+            : [
+                h.span.class(styles.headDot).attr('aria-hidden', 'true').children('·'),
+                h.span.class(styles.delta).attr('data-part', 'context-card-delta').children(card.delta),
+              ]),
         ),
       options.folded ? null : bodyView(h, card, options),
     )
@@ -689,7 +697,7 @@ const actionView = (h: H, card: Cards[number], action: Cards[number]['actions'][
     .attr('data-primary', action.primary ? '' : undefined)
     .on('click', ContextColumnMessage.PressedRow({ command: action.command, input: action.input }))
     .children(icon === undefined ? null : h.span.class(classes(styles.icon, icon)).attr('aria-hidden', 'true'), action.title)
-  if (!opensPanel(action.command)) return button
+  if (!opensPanel(action.command) || !action.places) return button
   const kind = typeof action.input['kind'] === 'string' ? action.input['kind'] : ''
   const open = placing === key
   const menu = open
@@ -748,7 +756,8 @@ const bodyView = (h: H, card: Cards[number], options: { readonly now: number; re
 
 /** The one line a phone shows above the composer: what needs you first, then the first card's line. */
 const stripText = (cards: Cards, phone: boolean): string => {
-  const needing = cards.filter(card => card.needs !== null).map(card => card.needs ?? '')
+  // A need reads with its card's name ("Questions · 3 wait"): the strip has no header to say whose it is.
+  const needing = cards.filter(card => card.needs !== null).map(card => `${card.title} · ${card.needs ?? ''}`)
   const inStrip = (card: Cards[number]) => card.strip === 'always' || (card.strip === 'phone' && phone)
   const lines = cards.filter(card => card.needs === null && inStrip(card) && card.summary !== null).map(card => card.summary ?? '')
   const said = [...needing, ...lines].slice(0, 2)
