@@ -175,8 +175,11 @@ describe('web: the Workstreams panel and the thread Workstream card', () => {
 
           const sticky = (yield* decodeThread(yield* mao({ ...at, args: ['threads', 'new', 'Sticky scroll headers', '--json'] }))).id
           const highlight = (yield* decodeThread(yield* mao({ ...at, args: ['threads', 'new', 'Highlighting pass', '--json'] }))).id
+          const wrap = (yield* decodeThread(yield* mao({ ...at, args: ['threads', 'new', 'Wrap long lines', '--json'] }))).id
           yield* mao({ ...at, args: ['workstream', 'link', '--thread', sticky, '--nodes', '["tm000004"]', '--root', project] })
           yield* mao({ ...at, args: ['workstream', 'link', '--thread', highlight, '--nodes', '["pn000001"]', '--root', project] })
+          // A second item with a thread, so a sheet's Related rows can show the way into one (council round 8).
+          yield* mao({ ...at, args: ['workstream', 'link', '--thread', wrap, '--nodes', '["tm000002"]', '--root', project] })
 
           for (const viewport of viewports) {
             const page = yield* open(viewport)
@@ -192,6 +195,15 @@ describe('web: the Workstreams panel and the thread Workstream card', () => {
                 'a row on the shared plan does not repeat its name',
               )
               yield* seeText(page, '[data-work-row="ak000004"] [data-work-source]', 'Asks')
+              // The plan label sits in its own column beside the title, not ~600 px away on the right (council round 8).
+              const near = yield* Effect.promise(() =>
+                page.locator('[data-work-row="ak000004"]').evaluate(row => {
+                  const label = row.querySelector('[data-work-source]')
+                  const box = row.getBoundingClientRect()
+                  return label === null ? -1 : label.getBoundingClientRect().left - box.left
+                }),
+              )
+              assert.ok(near >= 0 && near < 560, `the plan label sits beside the title (${String(near)} px into the row)`)
               yield* seeText(page, '[data-work-row="tm000004"] [data-work-threads]', '1')
               yield* seeAttached(page, '[data-work-row="tm000001"] [data-work-commits="1"]')
             }
@@ -234,12 +246,19 @@ describe('web: the Workstreams panel and the thread Workstream card', () => {
               yield* Effect.promise(() => page.locator('[data-work-detail="n3khr430"] [data-work-action="copy-id"]').isVisible()),
               viewport.width >= 768,
             )
-            // Related rows fill the sheet with the plan it belongs to, at most three.
+            // Related rows fill the sheet with the plan it belongs to, at most three, each title given the row's full width
+            // (council round 8: a 370 px sheet cut every title) and a way into the item's thread when it has one.
             assert.strictEqual(
               yield* Effect.promise(() => page.locator('[data-work-detail="n3khr430"] [data-work-related]').count()),
               3,
               'three related rows of the same plan',
             )
+            const cut = yield* Effect.promise(() =>
+              page.locator('[data-work-detail="n3khr430"] [data-work-related-title]').evaluateAll(nodes =>
+                nodes.filter(node => node.scrollWidth > node.clientWidth + 1).length,
+              ),
+            )
+            assert.strictEqual(cut, 0, 'no related title is cut by the sheet')
             assert.strictEqual(
               yield* Effect.promise(() => page.locator('[data-work-detail="n3khr430"] [data-work-fact="commits"]').count()),
               0,
@@ -277,6 +296,13 @@ describe('web: the Workstreams panel and the thread Workstream card', () => {
             yield* waitStep({ page, step: 'the peek closed', locator: page.locator('[data-work-row="p5b6ng1z"][data-caret="true"]') })
             assert.strictEqual(yield* Effect.promise(() => page.locator('[data-work-detail]').count()), 0)
 
+            // A Related row whose item has a thread offers the way into it, beside the stage it sits at.
+            yield* click(page, '[data-work-row="tm000004"]')
+            yield* seeAttached(page, '[data-work-detail="tm000004"] [data-work-related-thread]')
+            yield* seeText(page, '[data-work-detail="tm000004"] [data-work-related-thread]', 'Open in thread')
+            yield* pressKey(page, 'Escape')
+            yield* waitStep({ page, step: 'the related sheet closed', locator: page.locator('[data-work-detail]'), state: 'detached' })
+
             yield* click(page, '[data-work-needs-filter]')
             yield* seeAttached(page, '[data-work-row="ak000002"]')
             yield* click(page, '[data-work-row="ak000001"]')
@@ -312,11 +338,23 @@ describe('web: the Workstreams panel and the thread Workstream card', () => {
               // A lane the right edge cuts fades out over 24 px, instead of ending as a clipped card.
               yield* seeAttached(page, '[data-work-board-fade]')
               assert.strictEqual(yield* Effect.promise(() => page.locator('[data-work-board-fade]').evaluate(node => getComputedStyle(node).width)), '24px')
-              // Every card is the same height: two lines are reserved for the title, one for the foot.
+              // A card's own title sets its height inside one clamp, so no card ends on a blank foot (council round 8):
+              // the heights differ with the title's one or two lines instead of every card padding an empty strip.
               const heights = yield* Effect.promise(() =>
                 page.locator('[data-work-card]').evaluateAll(nodes => nodes.map(node => Math.round(node.getBoundingClientRect().height))),
               )
-              assert.deepStrictEqual([...new Set(heights)], heights.length === 0 ? [] : [heights[0]], `one card height (${heights.join(', ')})`)
+              assert.ok(heights.every(height => height > 0 && height <= 112), `every card inside the clamp (${heights.join(', ')})`)
+              assert.ok(new Set(heights).size > 1, `a short card draws shorter than a two-line one (${heights.join(', ')})`)
+              const emptyFeet = yield* Effect.promise(() =>
+                page.locator('[data-work-card-meta]').evaluateAll(nodes => nodes.filter(node => (node.textContent ?? '').trim() === '').length),
+              )
+              assert.strictEqual(emptyFeet, 0, 'no card ends on an empty foot line')
+              // A state (`decided`, `answered`) is a dot and a word, never a chip: no chip class, a dot inside it.
+              assert.strictEqual(
+                yield* Effect.promise(() => page.locator('[data-work-card="ak000002"] [data-work-status] span[aria-hidden="true"]').count()),
+                1,
+                'the state carries its own dot',
+              )
               // A lane with no item folds to a narrow header strip that keeps its name and count.
               yield* seeAttached(page, '[data-work-column="closed"][data-work-column-empty="true"]')
               yield* workShot(page, `work-${viewport.name}-04-board.png`)

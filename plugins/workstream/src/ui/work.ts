@@ -22,14 +22,15 @@ import { type BoardRow, BoardStage, BoardView, workstreamAsksClose, workstreamBo
  * work item and ask of every project by where it is on its way to the main line.
  *
  * - List (default): Linear's list grouped by stage (36 px rows, a quiet band per stage with its count), each row the
- *   stage's glyph, the clean title and a fixed meta column on the right that every row carries: the plan it comes from,
- *   its threads and commits as small icons, its queue place, "You" when it needs the person, its age when any date is
- *   known (a commit, what the person owes, a missed handoff), and otherwise the line's place in its plan (`#12 in plan`),
- *   so the right column is never blank in the 143-row queue. The author's own `Not started` / `In flight` is never
- *   repeated here: it stages the row.
- * - Board: Linear's and Plane's board, one column per stage, cards of one height (two lines reserved for the title, one
- *   for the foot) that scroll inside their column, an empty lane folded to a narrow header strip with its count, each
- *   column's `+N` footer outside that scroll so it never covers a card, and a fade where the right edge cuts a lane.
+ *   stage's glyph, the clean title, then its plan (or workstream) in its own muted column right beside the title (council
+ *   round 8: the label sat ~600 px away on the right), its threads and commits as small icons, its queue place and
+ *   "You" right after it, and one right column that every row carries: its age when any date is known (a commit, what the
+ *   person owes, a missed handoff), otherwise the line's place in its plan (`#12 in plan`), so that column is never blank
+ *   in the 143-row queue. The author's own `Not started` / `In flight` is never repeated here: it stages the row.
+ * - Board: Linear's and Plane's board, one column per stage, cards whose height follows their title (one or two lines,
+ *   clamped) so a short card never ends on a blank foot, that scroll inside their column, an empty lane folded to a
+ *   narrow header strip with its count, each column's `+N` footer outside that scroll so it never covers a card, and a
+ *   fade where the right edge cuts a lane. A card's state (`decided`, `answered`) is a dot and a word, not a tag.
  * - Changelog: the landed `Changelog:` lines by day, then project.
  *
  * A row opens a docked side sheet at the panel's right edge, full height: the list keeps its scroll and gives the sheet
@@ -420,12 +421,13 @@ const styles = {
   }),
   groupCount: css.class({ color: 'fg-subtle', fontWeight: 'normal', fontVariantNumeric: 'tabular-nums' }),
   /**
-   * One row: id, the stage's glyph, the title, then a fixed meta column (its source, its activity, what the person owes,
-   * its age) that every row carries, so a queued line never leaves the right half of the list blank.
+   * One row: id, the stage's glyph, the title, the plan (or workstream) in its own muted column beside the title, the rest
+   * of its meta, then the one right column (its age, else its place in the plan). The title column is a share of the width,
+   * not the whole leftover, so the plan label starts where the title ends instead of ~600 px away (council round 8).
    */
   row: css.class({
     ...rowFrame,
-    gridTemplateColumns: '64px auto minmax(8rem, 1fr) minmax(0, 18rem)',
+    gridTemplateColumns: '64px auto 40% minmax(0, 1fr) auto',
   }),
   /** Under an open sheet the rows fold their whole meta column, so a title runs to the sheet's edge (council round 6). */
   rowUnderSheet: css.class({
@@ -494,11 +496,31 @@ const styles = {
     borderTopStyle: 'solid',
     borderTopColor: 'border',
   }),
-  /** A phone or a narrow pane puts the meta rail under the title, Linear's mobile row: the plan, "You" and the age. */
-  rowMeta: css.class({
-    paneCompact: { $raw: { gridColumn: '2 / 4', gridRow: '2' }, justifyContent: 'flex-start', gap: 1, paddingBlock: 0.25 },
-    phone: { $raw: { gridColumn: '2 / 4', gridRow: '2' }, justifyContent: 'flex-start', gap: 1, paddingBlock: 0.25 },
+  /**
+   * The row's meta: `display: contents` on a desktop, so its plan column and its right column take the row's own grid
+   * tracks; one wrapped line under the title on a phone, as Linear's mobile row.
+   */
+  metaCell: css.class({
+    display: 'contents',
+    paneCompact: {
+      $raw: { gridColumn: '2 / 4', gridRow: '2' },
+      display: 'flex',
+      alignItems: 'center',
+      flexWrap: 'wrap',
+      gap: 1,
+      paddingBlock: 0.25,
+    },
+    phone: {
+      $raw: { gridColumn: '2 / 4', gridRow: '2' },
+      display: 'flex',
+      alignItems: 'center',
+      flexWrap: 'wrap',
+      gap: 1,
+      paddingBlock: 0.25,
+    },
   }),
+  /** The plan (or workstream) a row comes from and the row's other quiet marks, in the column right beside its title. */
+  middle: css.class({ display: 'flex', alignItems: 'center', gap: 1.5, minWidth: 0, overflow: 'hidden' }),
   /** The row's right fields: quiet, one line, aligned on the right edge. */
   fields: css.class({ display: 'inline-flex', alignItems: 'center', gap: 1.5, minWidth: 0, justifyContent: 'flex-end', flex: 'none', overflow: 'hidden' }),
   /** The row's source: the plan (or workstream) it comes from, one word or two, never wider than its cell. */
@@ -655,7 +677,7 @@ const styles = {
     paddingInline: 0.75,
     paddingBottom: 0.75,
   }),
-  /** Plane's and Linear's card: two lines of title, then the status and what it waits on; the plan under it. */
+  /** Plane's and Linear's card: two lines of title at most, then the status and what it waits on; the plan under it. */
   card: css.class({
     display: 'flex',
     flexDirection: 'column',
@@ -669,8 +691,8 @@ const styles = {
     borderColor: 'border',
     borderRadius: 'md',
     backgroundColor: 'bg-raised',
-    // One height for every card: the council compared cards of 103–108 px and read the uneven lane as noise.
-    height: '108px',
+    // Its own title decides the height inside one clamp (council round 8): a short card never ends on a blank foot.
+    maxHeight: '112px',
     color: 'fg',
     font: 'inherit',
     fontSize: 'sm',
@@ -682,17 +704,19 @@ const styles = {
     '&[aria-current="true"]': { borderColor: 'accent' },
     overflow: 'hidden',
   }),
-  /** Two lines are always reserved, so a one-line title never draws a shorter card than its neighbour (council round 7). */
+  /** Two lines are the most a card's title takes, so a long title never pushes the foot out of the clamp. */
   cardTitle: css.class({
     display: '-webkit-box',
     overflow: 'hidden',
     lineHeight: 'snug',
-    minHeight: '2.6em',
-    $raw: { WebkitLineClamp: '2', WebkitBoxOrient: 'vertical' },
+    $raw: { WebkitLineClamp: '2', WebkitBoxOrient: 'vertical', overflowWrap: 'anywhere' },
   }),
   /** The card's top line: its id, which truncates, and its state, which never collides with it. */
   cardTop: css.class({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, minWidth: 0, minHeight: '18px' }),
-  /** The card's foot keeps its line even with nothing in it, so every card ends at the same height. */
+  /** A card's state (`decided`, `answered`) is a word with a dot, like a stage: a state, never a tag (council round 8). */
+  state: css.class({ display: 'inline-flex', alignItems: 'center', gap: 0.5, flex: 'none', color: 'fg-muted', fontSize: '2xs' }),
+  stateDot: css.class({ flex: 'none', width: '6px', height: '6px', borderRadius: 'full', backgroundColor: 'currentColor' }),
+  /** The card's foot line: only the marks the card has, so an empty one draws no strip at its bottom. */
   cardMeta: css.class({
     display: 'flex',
     alignItems: 'center',
@@ -701,7 +725,6 @@ const styles = {
     color: 'fg-subtle',
     fontSize: 'xs',
     minWidth: 0,
-    minHeight: '16px',
   }),
   cardId: css.class({
     display: 'block',
@@ -787,10 +810,47 @@ const styles = {
     phone: { display: 'flex' },
   }),
   linkMono: css.class({ fontFamily: 'mono' }),
-  /** A Related row: the stage's glyph, the title, then the stage in a word, so the sheet shows more than properties. */
-  relatedGlyph: css.class({ flex: 'none', width: '12px', height: '12px' }),
-  relatedStage: css.class({ flex: 'none', marginInlineStart: 'auto', color: 'fg-subtle', fontSize: 'xs' }),
-  relatedTitle: css.class({ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }),
+  /**
+   * A Related row: its stage's glyph and the item's full title (two lines, never cut in the 370 px sheet), then a meta line
+   * with the stage and, when the item has a thread, the way into it (council round 8).
+   */
+  relatedGlyph: css.class({ flex: 'none', width: '12px', height: '12px', marginTop: 0.5 }),
+  relatedItem: css.class({ display: 'flex', flexDirection: 'column', gap: 0.25, minWidth: 0 }),
+  relatedOpen: css.class({
+    display: 'flex',
+    alignItems: 'flex-start',
+    gap: 0.75,
+    width: '100%',
+    minHeight: '24px',
+    padding: 0,
+    border: 'none',
+    background: 'none',
+    color: 'fg',
+    font: 'inherit',
+    fontSize: 'sm',
+    textAlign: 'start',
+    cursor: 'pointer',
+    _hover: { color: 'fg-muted' },
+    _focusVisible: focusRing,
+    phone: { minHeight: '44px' },
+  }),
+  relatedTitle: css.class({
+    display: '-webkit-box',
+    minWidth: 0,
+    overflow: 'hidden',
+    lineHeight: 'snug',
+    $raw: { WebkitLineClamp: '2', WebkitBoxOrient: 'vertical', overflowWrap: 'anywhere' },
+  }),
+  /** The stage in a word under the title, and the action into the item's thread at the row's other edge. */
+  relatedMeta: css.class({
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 1,
+    paddingInlineStart: '18px',
+    paddingBottom: 0.5,
+  }),
+  relatedStage: css.class({ flex: 'none', color: 'fg-subtle', fontSize: 'xs' }),
   back: css.class({ display: 'none', phone: { display: 'inline-flex' } }),
   backGlyph: css.class({ width: '16px', height: '16px' }),
   /** Linear's properties: a muted name column, the value beside it. */
@@ -1064,46 +1124,56 @@ const ageCell = (h: Html.H<typeof WorkMessage.Type>, model: WorkModel, row: Boar
     .children(date === null ? '' : date.waiting ? `waiting ${ageOf(model, date.at)}` : ageOf(model, date.at))
 }
 
-/** A card always keeps its foot line, even empty, so every card ends at the same height. */
+/** A row's place in its plan, when it has no date to say instead: not a made-up age, a position. */
+const placeCell = (h: Html.H<typeof WorkMessage.Type>, model: WorkModel, row: BoardRow, labelShown = false) => {
+  if (row.stage !== 'queued' || rowDate(row) !== null) return []
+  const place = placeOf(model.board?.rows ?? [row], row)
+  if (place === null) return []
+  // The plan's name already sits beside the title, so that column keeps the bare position instead of repeating it.
+  const text = labelShown && place.label !== 'plan' ? `#${String(place.position)}` : `#${String(place.position)} in ${place.label}`
+  return [
+    h.span
+      .attr('data-work-place', '')
+      .attr('data-tip', `#${String(place.position)} in the ${place.label}`)
+      .class(styles.place)
+      .children(text),
+  ]
+}
 
 /**
- * The row's right column, drawn on every row that keeps it: its source (unless the header already names the shared plan),
- * its activity, its queue place, the person, its age. A row with no date and nothing else there gets its place in the plan
- * (`#12 in plan`) instead of a blank column. An open sheet folds the whole column, so the title runs to its edge.
+ * The row's meta, in two grid columns on a desktop and on one wrapped line under the title on a phone: the plan (or
+ * workstream) it comes from and the rest of its quiet marks right beside the title (council round 8), then the one right
+ * column every row carries, its age or its place in the plan (`#12 in plan`), never blank. An open sheet folds it, so the
+ * title runs to its edge.
  */
 const rowFields = (h: Html.H<typeof WorkMessage.Type>, model: WorkModel, row: BoardRow, shared: string | null) => {
-  const date = rowDate(row)
   const showsSource = shared === null || sourceTitle(row) !== shared
-  const hasActivity = row.threads.length > 0 || row.commits.length > 0
-  const place =
-    row.stage === 'queued' && date === null && !showsSource && !hasActivity && row.queue === null && row.attention === null
-      ? placeOf(model.board?.rows ?? [row], row)
-      : null
   return h.span
     .attr('data-work-row-meta', '')
-    .class(`${styles.fields} ${styles.rowMeta}`)
+    .class(styles.metaCell)
     .children(
-      showsSource ? h.span.attr('data-work-source', '').attr('data-tip', sourceTitle(row)).class(styles.source).children(sourceName(row)) : [],
-      ...activityOf(h, row),
-      ...queueOf(h, row),
-      ...youOf(h, row),
-      ageCell(h, model, row),
-      place === null
-        ? []
-        : h.span
-            .attr('data-work-place', '')
-            .attr('data-tip', `#${String(place.position)} in the ${place.label}`)
-            .class(styles.place)
-            .children(`#${String(place.position)} in ${place.label}`),
+      h.span
+        .class(styles.middle)
+        .children(
+          showsSource ? h.span.attr('data-work-source', '').attr('data-tip', sourceTitle(row)).class(styles.source).children(sourceName(row)) : [],
+          ...activityOf(h, row),
+          ...queueOf(h, row),
+          ...youOf(h, row),
+        ),
+      h.span.class(styles.fields).children(ageCell(h, model, row), ...placeCell(h, model, row, showsSource)),
     )
 }
 
-/** A card's foot: its activity, its queue place, the person and its age, never the source its lane header implies. */
+/** A card's foot: its activity, its queue place, the person, its age or its place in the plan; never the source its lane implies. */
 const cardFields = (h: Html.H<typeof WorkMessage.Type>, model: WorkModel, row: BoardRow) =>
   h.span
     .attr('data-work-card-meta', '')
     .class(styles.fields)
-    .children(...activityOf(h, row), ...queueOf(h, row), ...youOf(h, row), ageCell(h, model, row))
+    .children(...activityOf(h, row), ...queueOf(h, row), ...youOf(h, row), ageCell(h, model, row), ...placeCell(h, model, row))
+
+/** A card draws its foot only when it has something to say there: no reserved empty strip (council round 8). */
+const cardHasFoot = (row: BoardRow): boolean =>
+  row.threads.length > 0 || row.commits.length > 0 || row.queue !== null || row.attention !== null || rowDate(row) !== null || row.stage === 'queued'
 
 /** What a stage's rows wait on, under its name (GitHub's board descriptions, the council's round 3 note). */
 const columnWaits = {
@@ -1249,10 +1319,15 @@ const boardView = WorkDef.fragment((h, model: WorkModel, rows: ReadonlyArray<Boa
                           .class(styles.cardTop)
                           .children(
                             h.span.class(styles.cardId).children(row.id),
-                            statusWord(row) === '' ? [] : h.span.attr('data-work-status', statusWord(row)).class(panelClasses.chip).children(statusWord(row)),
+                            statusWord(row) === ''
+                              ? []
+                              : h.span
+                                  .attr('data-work-status', statusWord(row))
+                                  .class(styles.state)
+                                  .children(h.span.attr('aria-hidden', 'true').class(styles.stateDot), h.span.children(statusWord(row))),
                           ),
                         h.span.attr('data-work-text', '').class(styles.cardTitle).children(row.title),
-                        h.span.class(styles.cardMeta).children(cardFields(h, model, row)),
+                        cardHasFoot(row) ? h.span.class(styles.cardMeta).children(cardFields(h, model, row)) : [],
                       )
                   }),
                 ),
@@ -1454,16 +1529,26 @@ const detailView = WorkDef.fragment((h, model: WorkModel, row: BoardRow, shared:
               h.ul.class(styles.peekList).children(
                 ...related.map(each =>
                   h.li.key(each.key).children(
-                    h.button
-                      .attr('type', 'button')
-                      .attr('data-work-related', each.id)
-                      .class(styles.linkRow)
-                      .on('click', WorkMessage.Selected({ key: each.key }))
-                      .children(
-                        h.span.attr('aria-hidden', 'true').class(`${stageGlyphs[each.stage]} ${styles.relatedGlyph}`),
-                        h.span.class(styles.relatedTitle).children(each.title),
+                    h.div.class(styles.relatedItem).children(
+                      h.button
+                        .attr('type', 'button')
+                        .attr('data-work-related', each.id)
+                        .class(styles.relatedOpen)
+                        .on('click', WorkMessage.Selected({ key: each.key }))
+                        .children(
+                          h.span.attr('aria-hidden', 'true').class(`${stageGlyphs[each.stage]} ${styles.relatedGlyph}`),
+                          h.span.attr('data-work-related-title', '').class(styles.relatedTitle).children(each.title),
+                        ),
+                      h.div.class(styles.relatedMeta).children(
                         h.span.class(styles.relatedStage).children(stageWords[each.stage]),
+                        each.threads.length === 0
+                          ? []
+                          : Button(h, { props: { type: 'button' }, onPress: WorkMessage.OpenedThread({ threadId: each.threads[0]?.id ?? '' }) })
+                              .attr('data-work-related-thread', each.id)
+                              .class(buttonClasses.ghostSm)
+                              .children('Open in thread'),
                       ),
+                    ),
                   ),
                 ),
               ),
