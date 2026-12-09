@@ -549,19 +549,29 @@ const ApprovalAction = Schema.Struct({
   primary: Schema.optionalKey(Schema.Boolean),
   quiet: Schema.optionalKey(Schema.Boolean),
   cli: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^mao /u))),
+  /** What the press does next, in the person's words: the button's tooltip and its accessible description. */
+  hint: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(120))),
+  /**
+   * The label when the card answers the question in place (`question`): the action then draws as a secondary link
+   * beside the choices instead of the card's main button.
+   */
+  formLabel: Schema.optionalKey(Schema.NonEmptyString),
 })
 
 /**
  * How a run waiting on one tool's approval is answered when the answer is not a yes or a no (a question the agent
  * asks): the waiting card, the TUI's card and the inbox row draw these `actions` in place of Approve, Allow for this
  * thread and Reject (`decide: false`). The plugin that parks the run on `tool` declares it; a tool nobody declares keeps
- * the approval buttons.
+ * the approval buttons. `question: true` says the wait is a question asked with `questions.ask` on the run's thread: the
+ * card reads it (`questions.list`) and answers it in place (`questions.answer`), every surface says "Needs your answer"
+ * instead of "Needs approval", and the inbox keeps the question's own row instead of a second one for the run.
  */
 const ApprovalView = Schema.TaggedStruct('ApprovalView', {
   plugin: Schema.NonEmptyString,
   id: Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9.-]{0,63}$/u)),
   tool: Schema.NonEmptyString,
   decide: Schema.Literal(false),
+  question: Schema.optionalKey(Schema.Literal(true)),
   actions: Schema.NonEmptyArray(ApprovalAction).check(Schema.isMaxLength(3)),
 }).check(
   Schema.makeFilter(view => {
