@@ -2,6 +2,7 @@ import { codexProtocolId, ExternalAgentFailure, type ExternalEvent, type Externa
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import { Cause, Effect, Option, Queue, Ref, Schema, type Scope, Stream } from 'effect'
 import type { PermissionRequest, ProcessRequest, StartedCli } from './process.ts'
+import { codexConfigArgs } from './codex-config.ts'
 import { codexFailureMessage } from './codex-failure.ts'
 import { jsonOf, short } from './protocol-lines.ts'
 import { codexToolViews } from './tool-views.ts'
@@ -15,7 +16,8 @@ import { codexToolViews } from './tool-views.ts'
  * `item/started|completed`, `turn/completed`, `error`, with camelCase items: `agentMessage`, `reasoning`,
  * `commandExecution`, `fileChange`, `mcpToolCall`, `webSearch`) mapped from t3code's `packages/effect-codex-app-server`
  * in `plugins/agent-runtimes/README.md`. `codex exec --json` stays the default protocol of the `codex`
- * runtime; a profile chooses this one by naming `codex-app-server`, which resolves it from `builtinProtocols`.
+ * runtime, which runs a local text turn whose mode asks here instead (exec cannot ask mid-turn); a profile chooses this
+ * one for every turn by naming `codex-app-server`, which resolves it from `builtinProtocols`.
  *
  * A turn of this protocol runs through `codexAppServerThread`, which owns one process per thread (an app-server outlives
  * the turn it ran, and `runExternalProcess` waits for its process to exit), while the descriptor below names the CLI and
@@ -532,7 +534,7 @@ export const runCodexAppServerTurn = <E>(
         const server = yield* codexAppServerThread({
           spawner,
           binary: request.binary,
-          extraArgs: request.extraArgs,
+          extraArgs: [...request.extraArgs, ...codexConfigArgs({ gateway: request.mcpGateway, effort: request.effort })],
           cwd: request.cwd,
           environment: request.environment,
           model: request.model,

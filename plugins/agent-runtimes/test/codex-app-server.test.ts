@@ -350,6 +350,55 @@ describe('codex app-server: a runtime that names the protocol', () => {
     ),
   )
 
+  live('the built-in codex runtime parks the call Codex asks about in ask mode, instead of a read-only exec that cannot ask', () =>
+    Effect.flatMap(scratch, dirs =>
+      Effect.gen(function* () {
+        const path = yield* Path.Path
+        const fixture = yield* fixtureOf(path)
+        return yield* session(
+          {
+            ...dirs,
+            mode: 'protocols',
+            plugins: [approvalsPlugin({ defaultMode: 'ask' })],
+            providers: [
+              {
+                // The `codex` protocol every installation's codex runtime names (`codex exec`), not the opt-in app-server one.
+                definition: { id: 'codex', description: 'Codex.', protocol: 'codex', binary: process.execPath, args: [fixture, '--fake-approval'] },
+                protocols: [],
+              },
+            ],
+          },
+          Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const threadId = yield* threadWith('make greet() trim its input')
+            const started = yield* kernel.invoke(agentRun, { threadId, agent: 'codex', reasoningEffort: 'high' })
+            // The first state the run settles in or parks on: quality session 2026-12-09 #2 saw `completed`, with the
+            // CLI's own "I need approval" text and nothing `runs approve` could answer.
+            const [first] = yield* kernel.stream(runsWatch, { runId: started.runId }).pipe(
+              Stream.map(entry => (entry.event._tag === 'Lifecycle' ? entry.event.state : null)),
+              Stream.filter(state => state === 'waitingApproval' || state === 'completed' || state === 'failed' || state === 'cancelled'),
+              Stream.take(1),
+              Stream.runCollect,
+            )
+            assert.strictEqual(first, 'waitingApproval')
+            const parked = yield* kernel.invoke(runsGet, { runId: started.runId })
+            assert.strictEqual(parked.pendingApproval?.request?.tool, 'shell')
+            yield* kernel.invoke(runsApprove, { runId: started.runId })
+            yield* kernel.stream(runsWatch, { runId: started.runId }).pipe(
+              Stream.filter(entry => entry.event._tag === 'Lifecycle' && entry.event.state === 'completed'),
+              Stream.take(1),
+              Stream.runDrain,
+            )
+            const text = textOf(yield* messagesOf(threadId))
+            assert.match(text, /approval:untrusted sandbox:read-only[^]*decision:accept/)
+            // The turn's effort still reaches the CLI, as `codex exec` took it.
+            assert.match(text, /config:model_reasoning_effort="high"/)
+          }),
+        )
+      }),
+    ),
+  )
+
   live('a call the server asks about waits on the run’s approval card, and the approval reaches the same process', () =>
     Effect.flatMap(scratch, dirs =>
       Effect.gen(function* () {

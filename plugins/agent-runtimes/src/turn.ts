@@ -28,6 +28,7 @@ import {
   sessionSpentKind,
   type ExternalSpent,
   vibeProtocolId,
+  codexProtocolId,
 } from '@maocode/agent-runtime-contracts'
 import { externalStep, ExternalReceipt, ExternalTurnReceipt, type ExternalTurnIntent, intentStep } from './external-receipt.ts'
 import { ExternalThreadHistory } from './history.ts'
@@ -681,9 +682,20 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
     }
 
     /**
+     * Whether this attempt runs on the thread's Codex app-server: a profile that names it, or a `codex exec` turn whose
+     * mode asks. `codex exec` has no channel to ask mid-turn, so in `ask` and `auto-edit` its sandbox refusals and
+     * escalation asks died inside the CLI and the run completed with nothing to approve (quality session 2026-12-09 #2);
+     * the app-server parks each ask on this run's approval card. Only on this machine, and only for a text turn: the
+     * app-server runner keeps a process per thread and sends no images.
+     */
+    const runsOnAppServer = (options: { readonly local: boolean; readonly images: ReadonlyArray<ExternalImage> }) =>
+      deps.protocol.promptOnSession === true ||
+      (deps.protocol.id === codexProtocolId && askPermission !== undefined && options.local && options.images.length === 0)
+
+    /**
      * The keeper a local CLI turn runs under (plans/03-harness.md, zero-downtime restart): its CLI then outlives this
      * server when the server hands its port over. Not for a CLI that writes a report file (the file is read from a
-     * directory this attempt owns), one that keeps a session server (`promptOnSession`), or one that asks before a call:
+     * directory this attempt owns), one that runs on an app-server (`runsOnAppServer`), or one that asks before a call:
      * the keeper takes the CLI's whole stdin up front and has no way to carry a later answer.
      */
     const keeperFor = (options: {
@@ -692,7 +704,7 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
       readonly images: ReadonlyArray<ExternalImage>
       readonly instructionsDirectory: string | null
     }): KeeperOptions | undefined => {
-      if (deps.keeperHome === null || !options.local || report !== undefined || deps.protocol.promptOnSession === true) return undefined
+      if (deps.keeperHome === null || !options.local || report !== undefined || runsOnAppServer(options)) return undefined
       if (askPermission !== undefined && deps.protocol.permissionPrompt !== undefined) return undefined
       const cleanup = [
         ...(options.images.length === 0 ? [] : [deps.path.join(root.root, '.tmp', 'maocode-images', runId)]),
@@ -819,7 +831,7 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
                 message: `${deps.protocol.id} keeps a server per thread, which a worker cannot run for this turn (account ${leased.account ?? 'none'} lives on ${host})`,
                 hint: 'Run this account on the machine that serves maocode, or name the codex runtime (codex exec) for an account that lives on a worker.',
               })
-            const run = deps.protocol.promptOnSession === true ? runCodexAppServerTurn : runExternalProcess
+            const run = runsOnAppServer({ local, images }) ? runCodexAppServerTurn : runExternalProcess
             // Nothing starts behind a drive that cannot prove it is the one dispatching: the intent is journaled here,
             // after every pre-dispatch refusal and before the process exists.
             yield* dispatch

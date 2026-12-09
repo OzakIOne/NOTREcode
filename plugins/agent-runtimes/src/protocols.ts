@@ -16,6 +16,7 @@ import {
   vibeAgentId,
 } from '@maocode/agent-runtime-contracts'
 import { codexAppServerProtocol } from './protocol-codex-app-server.ts'
+import { codexConfigArgs } from './codex-config.ts'
 import { copilotProtocol } from './protocol-copilot.ts'
 import { opencodeProtocol } from './protocol-opencode.ts'
 import { piProtocol } from './protocol-pi.ts'
@@ -514,30 +515,12 @@ const codexSandboxArgs = (input: ExternalProtocolArgs): ReadonlyArray<string> =>
   return ['--sandbox', 'read-only']
 }
 
-/** A TOML key or a TOML basic string: a JSON string literal is both, quoting only what needs it. */
-const tomlKey = (key: string) => (/^[A-Za-z0-9_-]+$/u.test(key) ? key : JSON.stringify(key))
-
-/** Codex's `-c mcp_servers.<name>.…` overrides, TOML values: the server for this run only, never the user's config.toml. */
-const codexGatewayArgs = (gateway: McpGatewayServer | null | undefined) => {
-  if (gateway == null) return []
-  const prefix = `mcp_servers.${gateway.name}`
-  const env = Object.entries(gateway.env).map(([key, value]) => `${tomlKey(key)} = ${JSON.stringify(value)}`)
-  return [
-    '-c',
-    `${prefix}.command=${JSON.stringify(gateway.command)}`,
-    '-c',
-    `${prefix}.args=${JSON.stringify(gateway.args)}`,
-    ...(env.length === 0 ? [] : ['-c', `${prefix}.env={ ${env.join(', ')} }`]),
-  ]
-}
-
 const codexArgs = (input: ExternalProtocolArgs) => [
   'exec',
   '--json',
   '--skip-git-repo-check',
   ...codexSandboxArgs(input),
-  ...codexGatewayArgs(input.mcpGateway),
-  ...(input.effort == null ? [] : ['-c', `model_reasoning_effort=${JSON.stringify(input.effort)}`]),
+  ...codexConfigArgs({ gateway: input.mcpGateway, effort: input.effort }),
   // `codex exec` takes its model before the `resume` subcommand and the prompt, which are the turn's positionals.
   ...(input.model == null ? [] : ['--model', input.model]),
   ...(input.sessionId === null ? [] : ['resume', input.sessionId]),

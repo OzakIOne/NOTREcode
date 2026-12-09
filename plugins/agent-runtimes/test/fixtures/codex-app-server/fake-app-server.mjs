@@ -6,14 +6,20 @@
 //
 // Every answer carries what the server actually received: `threads` is how many `thread/start` requests it saw,
 // `resumes` the `thread/resume` ones, `turn` the turn number, `approval`/`sandbox` the policy the thread was opened
-// with and `pid` this process, so a test proves from the events the runtime posts that two turns shared one process and
-// one thread. `--fake-crash` exits 1 after the first item of a turn, the way a sandbox or a state directory stops the
+// with, `pid` this process and `config` the `-c` overrides it started with, so a test proves from the events the
+// runtime posts that two turns shared one process and one thread. `--fake-crash` exits 1 after the first item of a turn, the way a sandbox or a state directory stops the
 // real server mid-turn. `--fake-approval` asks `item/commandExecution/requestApproval` mid-turn and finishes the turn
 // only once the client answers, the way the real server under an approval policy does.
 const argv = process.argv.slice(2)
 
 const crashes = argv.includes('--fake-crash')
 const asksApproval = argv.includes('--fake-approval')
+// Started as `codex exec` instead of `app-server`: a headless turn with no channel to ask, whose escalation asks fail
+// inside the CLI, so it ends having asked maocode nothing (quality session 2026-12-09 #2).
+if (argv.includes('exec')) process.exit(0)
+
+/** The `-c key=value` overrides it was started with: the config a turn handed the server. */
+const overrides = argv.flatMap((arg, index) => (argv[index - 1] === '-c' ? [arg] : []))
 
 /** The log of what this process was asked, as the answers below report it. */
 const seen = { threads: 0, resumes: 0, turns: 0, approval: 'unset', sandbox: 'unset' }
@@ -37,7 +43,7 @@ const rememberPolicy = params => {
 }
 
 const report = (threadId, prompt) =>
-  `prompt:${prompt} thread:${threadId} threads:${seen.threads} resumes:${seen.resumes} turn:${seen.turns} approval:${seen.approval} sandbox:${seen.sandbox} pid:${process.pid}`
+  `prompt:${prompt} thread:${threadId} threads:${seen.threads} resumes:${seen.resumes} turn:${seen.turns} approval:${seen.approval} sandbox:${seen.sandbox} pid:${process.pid} config:${overrides.join(';')}`
 
 const finishTurn = (threadId, turnId, prompt, decision) => {
   completedItem(threadId, turnId, { id: `item_${seen.turns}_1`, type: 'agentMessage', text: `${report(threadId, prompt)} decision:${decision}` })
