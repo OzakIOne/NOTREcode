@@ -14,8 +14,7 @@ import {
   Questions,
   QuestionsMessage,
   ReadOpening,
-  ReadSeen,
-  ReadThreadSeen,
+  ReadThreadsSeen,
   UseReplyCommand,
   questionsUrl,
 } from '../src/ui/questions.ts'
@@ -128,15 +127,16 @@ const empty: QuestionBoard = {
   counts: { total: 0, needsYou: 0, open: 0, answered: 0, history: 0, landed: 0, withdrawn: 0, missingWorkLink: 0 },
 }
 
-const opened = (url: Partial<typeof questionsUrl.defaults> = {}, boardValue: QuestionBoard = board, seenAt = 0) =>
+/** The panel across threads, with the viewer's last read of `t-1` (`null`: never read, nothing is new). */
+const opened = (url: Partial<typeof questionsUrl.defaults> = {}, boardValue: QuestionBoard = board, seenAt: number | null = null) =>
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(Questions, {})
-    return s
-      .resolve(ReadSeen, QuestionsMessage.Saw({ at: seenAt }))
-      .resolve(questionsUrl.reading, { ...questionsUrl.defaults, ...url })
+    s.resolve(questionsUrl.reading, { ...questionsUrl.defaults, ...url })
       .resolve(ReadOpening, QuestionsMessage.Opened({ thread: '', item: '' }))
       .resolve(questionsUrl.writing, undefined)
       .resolve(LoadBoard, QuestionsMessage.Loaded({ board: boardValue }))
+    if (boardValue.rows.some(each => each.threadId !== null)) s.resolve(ReadThreadsSeen, QuestionsMessage.SawThreads({ seen: [{ thread: 't-1', at: seenAt }] }))
+    return s
   })
 
 describe('the card and the panel agree on what is new', () => {
@@ -174,12 +174,11 @@ describe('the card and the panel agree on what is new', () => {
         Effect.gen(function* () {
           const scene = yield* HtmlScene.make(Questions, {})
           return scene
-            .resolve(ReadSeen, QuestionsMessage.Saw({ at: 0 }))
             .resolve(questionsUrl.reading, { ...questionsUrl.defaults, status })
             .resolve(ReadOpening, QuestionsMessage.Opened({ thread: 't-1', item }))
             .resolve(questionsUrl.writing, undefined)
             .resolve(LoadBoard, QuestionsMessage.Loaded({ board: fixture }))
-            .resolve(ReadThreadSeen, QuestionsMessage.SawThread({ thread: 't-1', at: seen }))
+            .resolve(ReadThreadsSeen, QuestionsMessage.SawThreads({ seen: [{ thread: 't-1', at: seen }] }))
         })
       const s = yield* pinned('open')
       // The open tab draws the card's open rows; the answered one is checked on its own tab below.
@@ -263,32 +262,72 @@ describe('Questions panel', () => {
     }),
   )
 
-  it.effect('scene: a row changed since the last look carries the day marker and its own dot', () =>
+  it.effect("scene: across threads a row read before its thread's last read is old, one after it new, and the header counts", () =>
     Effect.gen(function* () {
       const s = yield* opened({}, board, 5)
+      // Each row has its own thread's baseline, so across threads the header names no single moment.
       s.expect(Locator.attr('data-questions-new', 'needs'))
-        .toHaveText(/^· 1 new since /u)
+        .toHaveText('· 1 new')
         .expect(Locator.inside(Locator.attr('data-question-row', 'q:bbbbbbbb'), Locator.attr('data-question-new', 'true')))
         .toExist()
         .expect(Locator.inside(Locator.attr('data-question-row', 'a:ak000001'), Locator.attr('data-question-new', 'true')))
         .toBeAbsent()
-      // A first visit marks nothing: the day text and the dots both stay away.
+      // A thread never read marks nothing: the count and the dots both stay away.
       const first = yield* opened()
       first.expect(Locator.attr('data-questions-divider')).toBeAbsent()
+      first.expect(Locator.attr('data-question-new', 'true')).toBeAbsent()
     }),
   )
 
   it.effect("scene: a panel pinned to a thread counts new from the viewer's last read of it, the card's own baseline", () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(Questions, {})
-      s.resolve(ReadSeen, QuestionsMessage.Saw({ at: 0 }))
-        .resolve(questionsUrl.reading, { ...questionsUrl.defaults })
+      s.resolve(questionsUrl.reading, { ...questionsUrl.defaults })
         .resolve(ReadOpening, QuestionsMessage.Opened({ thread: 't-1', item: '' }))
         .resolve(questionsUrl.writing, undefined)
         .resolve(LoadBoard, QuestionsMessage.Loaded({ board }))
-        .resolve(ReadThreadSeen, QuestionsMessage.SawThread({ thread: 't-1', at: 5 }))
+        .resolve(ReadThreadsSeen, QuestionsMessage.SawThreads({ seen: [{ thread: 't-1', at: 5 }] }))
         .expect(Locator.inside(Locator.attr('data-question-row', 'q:bbbbbbbb'), Locator.attr('data-question-new', 'true')))
         .toExist()
+    }),
+  )
+
+  it.effect('scene: "Open in Questions" re-scopes a panel to its thread: its rows, its dots and its baseline, no "where"', () =>
+    Effect.gen(function* () {
+      const now = new Date(2026, 11, 9, 14, 0).getTime()
+      const readAt = new Date(2026, 11, 9, 12, 44).getTime()
+      const across = questionBoardOf(
+        [
+          row({ id: 'q:here0001', text: 'Ship the composer?', status: 'open', detail: '', needsPerson: true, askedAt: now - 60_000, updatedAt: now - 60_000 }),
+          row({ id: 'q:here0002', text: 'Which mockup?', status: 'open', detail: '', needsPerson: true, askedAt: readAt - 60_000, updatedAt: readAt - 60_000 }),
+          row({ id: 'q:else0001', text: 'Publish on Friday?', status: 'open', detail: '', needsPerson: true, threadId: 't-2', askedAt: now, updatedAt: now }),
+        ],
+        { now, viewer: 'person:alice' },
+      )
+      const threads = [
+        { id: 't-1', title: 'Questions check' },
+        { id: 't-2', title: 'Release notes' },
+      ]
+      const s = yield* HtmlScene.make(Questions, {})
+      // The panel's URL still names another thread (it was across threads, then on t-2): the card's thread wins.
+      s.resolve(questionsUrl.reading, { ...questionsUrl.defaults, thread: 't-2' })
+        .resolve(ReadOpening, QuestionsMessage.Opened({ thread: 't-1', item: '' }))
+        .expectHas(questionsUrl.save({ ...questionsUrl.defaults, thread: 't-1' }))
+        .resolve(questionsUrl.writing, undefined)
+        .expectHas(LoadBoard.make({ thread: 't-1' }))
+        // An older read across threads may still answer: the pinned panel shows only its own thread's rows.
+        .resolve(LoadBoard, QuestionsMessage.Loaded({ board: across, threads, now }))
+        .resolve(ReadThreadsSeen, QuestionsMessage.SawThreads({ seen: [{ thread: 't-1', at: readAt }, { thread: 't-2', at: null }] }))
+        .expect(Locator.attr('data-question-row', 'q:else0001'))
+        .toBeAbsent()
+        .expect(Locator.inside(Locator.attr('data-question-row', 'q:here0001'), Locator.attr('data-question-new', 'true')))
+        .toExist()
+        .expect(Locator.inside(Locator.attr('data-question-row', 'q:here0002'), Locator.attr('data-question-new', 'false')))
+        .toExist()
+        .expect(Locator.attr('data-questions-new', 'needs'))
+        .toHaveText(/^· 1 new since Today \d/u)
+        .expect(Locator.text('Questions check'))
+        .toBeAbsent()
     }),
   )
 
