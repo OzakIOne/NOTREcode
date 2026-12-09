@@ -1,5 +1,6 @@
 import { Host } from '@maocode/host'
 import type { AgentEvent } from '@maocode/agent-loop'
+import { questionsAsk } from '@maocode/agent-loop/questions'
 import { type Invocation, type InvokeError, Kernel, withInvocation } from '@maocode/kernel'
 import type { TerminalNotification } from '@maocode/inbox/osc'
 import { usageRecord } from '@maocode/runtime-contracts/usage'
@@ -35,7 +36,7 @@ import { ExternalThreadHistory } from './history.ts'
 import { McpGatewayServers } from './mcp-gateway.ts'
 import { publishAgentOsc } from './notification.ts'
 import { KeeperClient } from './keeper/client.ts'
-import { type KeeperOptions, type PermissionRequest, runExternalProcess, type StartedCli } from './process.ts'
+import { type CliAnswer, type CliQuestion, type KeeperOptions, type PermissionRequest, runExternalProcess, type StartedCli } from './process.ts'
 import { cliModel } from './protocols.ts'
 import { runCodexAppServerTurn } from './protocol-codex-app-server.ts'
 import { vibeSubscriptionEnvironment } from './protocol-vibe.ts'
@@ -262,6 +263,27 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
               Effect.catch(() => Effect.succeed(false)),
             )
           }
+    /**
+     * A question the CLI asks mid-turn (Codex's `request_user_input`, an MCP server's one-field form) is a maocode question
+     * on this thread, which waits for the person like the native agent's. Without the questions plugin nothing answers,
+     * and the CLI gets an empty answer instead of waiting.
+     */
+    const questionsLoaded = Option.isSome(yield* Effect.option(kernel.operation(questionsAsk.id)))
+    const askQuestion = questionsLoaded
+      ? (question: CliQuestion) =>
+          kernel
+            .invoke(questionsAsk, {
+              question: `${input.agent} asks: ${question.question}`,
+              options: question.options,
+              allowCustom: question.allowCustom,
+              threadId: input.threadId,
+            })
+            .pipe(
+              withInvocation(as),
+              Effect.map((outcome): CliAnswer => ({ selected: outcome.selected, custom: outcome.custom })),
+              Effect.catch(() => Effect.succeed<CliAnswer>({ selected: [], custom: null })),
+            )
+      : undefined
     const sessionId = yield* Ref.make<string | null>(input.sessionId)
     /**
      * What the session marker stores: the account the session was opened under, and the model it was opened with, which a
@@ -817,6 +839,7 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
               model: runModel,
               effort: input.reasoningEffort ?? null,
               askPermission,
+              askQuestion,
               editsAllowed: mode === 'auto-edit',
               exportDir,
               register: (started: StartedCli) => deps.register({ runId, thread: input.threadId, started }),

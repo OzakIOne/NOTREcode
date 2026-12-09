@@ -1,7 +1,8 @@
 import { codexProtocolId, ExternalAgentFailure, type ExternalEvent, type ExternalImage, type ExternalProtocol } from '@maocode/agent-runtime-contracts'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import { Cause, Effect, Option, Queue, Ref, Schema, type Scope, Stream } from 'effect'
-import type { PermissionRequest, ProcessRequest, StartedCli } from './process.ts'
+import type { CliAnswer, CliQuestion, PermissionRequest, ProcessRequest, StartedCli } from './process.ts'
+import { answerServerRequest } from './codex-server-requests.ts'
 import { codexConfigArgs } from './codex-config.ts'
 import { codexFailureMessage } from './codex-failure.ts'
 import { jsonOf, short } from './protocol-lines.ts'
@@ -50,14 +51,11 @@ const approvalPolicy = 'never'
  */
 const sandbox = (fullAccess: boolean) => (fullAccess ? 'danger-full-access' : 'read-only')
 
-/** The decision an approval ask is answered with: the one answer that runs nothing and keeps the turn moving. */
-const declineDecision = 'decline'
-
 const JsonRpcError = Schema.Struct({ code: Schema.optionalKey(Schema.Number), message: Schema.String })
 
 /**
  * One line the server wrote: a reply (`id` and `result` or `error`), a notification (a `method`), or a server-initiated
- * request (an `id` and a `method`), which on this protocol is an approval ask — answered below with a decline.
+ * request (an `id` and a `method`): an approval, a question or a form, each answered below (`answerServerRequest`).
  */
 const ServerMessage = Schema.Struct({
   id: Schema.optionalKey(Schema.Union([Schema.Number, Schema.String])),
@@ -236,31 +234,6 @@ const notificationEvents = (message: ServerMessage): ReadonlyArray<ExternalEvent
 const endsTurn = (message: ServerMessage) => message.method === 'turn/completed' || message.method === 'error'
 
 /**
- * Whether the line is a request the server is waiting on — an approval ask (`item/commandExecution/requestApproval`,
- * `item/fileChange/requestApproval`, `applyPatchApproval`): it carries both an `id` and a `method`, which a notification
- * never does. An answer is the only way the server's turn continues.
- */
-const isApprovalRequest = (message: ServerMessage) => message.id !== undefined && message.method !== undefined && message.method.endsWith('/requestApproval')
-
-const ApprovalParams = Schema.Record(Schema.String, Schema.Json)
-const noParams: typeof ApprovalParams.Type = {}
-
-/**
- * The call an approval ask is about, named like its row (`shell`, `file_change`): the request's own fields but the ids,
- * which the row already carries.
- */
-const permissionOf = (message: ServerMessage): PermissionRequest => {
-  const fields: typeof ApprovalParams.Type = Option.getOrElse(Schema.decodeUnknownOption(ApprovalParams)(message.params), () => noParams)
-  const input = Object.fromEntries(Object.entries(fields).filter(([name]) => name !== 'threadId' && name !== 'turnId' && name !== 'itemId'))
-  const itemId = fields['itemId']
-  return {
-    callId: typeof itemId === 'string' ? itemId : String(message.id),
-    tool: message.method?.startsWith('item/fileChange') === true ? 'file_change' : 'shell',
-    input,
-  }
-}
-
-/**
  * The protocol descriptor: the id a profile names, the CLI it launches and the decoding of its notifications. Its
  * `args` are the server's own command line; a turn is a `turn/start` on the running process, which is what
  * `codexAppServerThread` writes, so `stdin` carries nothing (`runExternalProcess` starts one process per turn and
@@ -304,6 +277,11 @@ export interface CodexAppServerOptions {
    * one that never does. Absent keeps the never-asking, read-only thread.
    */
   readonly permissions?: { readonly ask: (request: PermissionRequest) => Effect.Effect<boolean>; readonly edits: boolean } | undefined
+  /**
+   * The person answers what the server asks that is not a call (`request_user_input`, an MCP server's form) as a maocode
+   * question. Absent answers nothing, and the server gets an empty answer instead of waiting.
+   */
+  readonly question?: ((question: CliQuestion) => Effect.Effect<CliAnswer>) | undefined
   /** Registers the way to stop the server (an interrupt); the release below drops it. */
   readonly register?: (started: StartedCli) => void
   readonly unregister?: () => void
@@ -384,11 +362,17 @@ export const codexAppServerThread = (options: CodexAppServerOptions): Effect.Eff
               // A line this protocol cannot decode is a diagnostic, not a failure: a newer server may add methods.
               if (Option.isNone(decoded)) return
               const message = decoded.value
-              // Answered before it is queued: the server's turn waits on the decision.
-              if (isApprovalRequest(message)) {
-                const allowed = options.permissions === undefined ? false : yield* options.permissions.ask(permissionOf(message))
-                yield* write({ id: message.id, result: { decision: allowed ? 'accept' : declineDecision } })
-              }
+              // A request (an `id` and a `method`) is answered before it is queued: the server's turn waits on the reply.
+              if (message.id !== undefined && message.method !== undefined)
+                yield* write({
+                  id: message.id,
+                  ...(yield* answerServerRequest(
+                    { permission: options.permissions?.ask, question: options.question },
+                    message.id,
+                    message.method,
+                    message.params,
+                  )),
+                })
               yield* Queue.offer(messages, message)
             }),
           ),
@@ -544,6 +528,7 @@ export const runCodexAppServerTurn = <E>(
           threadId: request.sessionId,
           fullAccess: request.fullAccess,
           permissions: request.askPermission === undefined ? undefined : { ask: request.askPermission, edits: request.editsAllowed === true },
+          question: request.askQuestion,
           register: started => request.register({ kill: Effect.andThen(Ref.set(killed, true), started.kill), pid: started.pid }),
           unregister: request.unregister,
         })

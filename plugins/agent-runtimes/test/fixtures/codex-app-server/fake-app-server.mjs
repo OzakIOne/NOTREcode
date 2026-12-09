@@ -14,6 +14,49 @@ const argv = process.argv.slice(2)
 
 const crashes = argv.includes('--fake-crash')
 const asksApproval = argv.includes('--fake-approval')
+/**
+ * The other requests the real server sends mid-turn, one per flag, each with the reply the turn's report prints:
+ * `--fake-permissions` a sandbox escalation (`item/permissions/requestApproval`), `--fake-user-input` a
+ * `request_user_input` question, `--fake-elicitation` an MCP server's one-field form, `--fake-unknown-request` a
+ * method no client implements.
+ */
+const otherRequests = {
+  '--fake-permissions': {
+    method: 'item/permissions/requestApproval',
+    params: { cwd: '/work', reason: 'write outside the sandbox', permissions: { fileSystem: { write: ['/work/out'] } } },
+  },
+  '--fake-user-input': {
+    method: 'item/tool/requestUserInput',
+    params: {
+      isBlocking: true,
+      questions: [
+        {
+          id: 'q1',
+          header: 'Style',
+          question: 'Trim both ends?',
+          isOther: false,
+          isSecret: false,
+          options: [
+            { label: 'both', description: 'trim()' },
+            { label: 'start', description: 'trimStart()' },
+          ],
+        },
+        { id: 'q2', header: 'Token', question: 'Paste the token', isOther: true, isSecret: true, options: null },
+      ],
+    },
+  },
+  '--fake-elicitation': {
+    method: 'mcpServer/elicitation/request',
+    params: {
+      serverName: 'tracker',
+      mode: 'form',
+      message: 'Which issue?',
+      requestedSchema: { type: 'object', properties: { issue: { type: 'integer', title: 'Issue number' } }, required: ['issue'] },
+    },
+  },
+  '--fake-unknown-request': { method: 'item/tool/call', params: { tool: 'nothing', arguments: {} } },
+}
+const otherRequest = Object.entries(otherRequests).find(([flag]) => argv.includes(flag))?.[1]
 // Started as `codex exec` instead of `app-server`: a headless turn with no channel to ask, whose escalation asks fail
 // inside the CLI, so it ends having asked maocode nothing (quality session 2026-12-09 #2).
 if (argv.includes('exec')) process.exit(0)
@@ -78,6 +121,14 @@ const runTurn = (id, params) => {
     .join('\n')
   write({ id, result: { turn: { id: turnId, status: 'inProgress' } } })
   notify('item/started', { threadId, turnId, item: { id: `item_${seen.turns}_0`, type: 'agentMessage', text: '' } })
+  if (otherRequest !== undefined) {
+    // The reply as JSON, whatever its shape: the test reads the exact answer the client wrote.
+    pending.set(approvalRequestId, (_decision, message) =>
+      finishTurn(threadId, turnId, prompt, JSON.stringify(message.result ?? { error: message.error ?? null })),
+    )
+    write({ id: approvalRequestId, method: otherRequest.method, params: { threadId, turnId, itemId: `item_${seen.turns}_2`, ...otherRequest.params } })
+    return
+  }
   if (asksApproval) {
     // The turn stops here until the client decides: a server that waits for an approval nobody answers hangs the turn.
     pending.set(approvalRequestId, answer => finishTurn(threadId, turnId, prompt, answer))
@@ -103,7 +154,7 @@ const handle = line => {
     // An answer to a request this process sent: `{ decision }` for an approval, whatever else it said spelled out.
     const settle = pending.get(message.id)
     pending.delete(message.id)
-    settle(message.result?.decision ?? `unreadable:${JSON.stringify(message)}`)
+    settle(message.result?.decision ?? `unreadable:${JSON.stringify(message)}`, message)
     return
   }
   if (message.method === 'initialize') {

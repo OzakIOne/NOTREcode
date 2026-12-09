@@ -69,6 +69,8 @@ export interface ProcessRequest<E> {
    * Absent on a full-access thread, and for a CLI with no way to ask mid-turn.
    */
   readonly askPermission?: ((request: PermissionRequest) => Effect.Effect<boolean>) | undefined
+  /** The person answers a question the CLI asks mid-turn (Codex's app-server); absent when no questions plugin is loaded. */
+  readonly askQuestion?: ((question: CliQuestion) => Effect.Effect<CliAnswer>) | undefined
   /** With `askPermission`: the thread's mode lets file edits run unasked (`auto-edit`), so only commands ask. */
   readonly editsAllowed?: boolean
   /** The reasoning effort the turn asks for (`ExternalProtocolArgs.effort`); the CLI's own default when null or absent. */
@@ -145,6 +147,19 @@ export const spawnEnvironment = (input: {
   return Object.fromEntries(
     layers.flatMap(layer => Object.entries(layer)).flatMap(([name, value]) => (value === undefined || cleared.has(name) ? [] : [[name, value] as const])),
   )
+}
+
+/** Something a CLI asks the person mid-turn that is not a call: the question, its choices and whether a typed answer fits. */
+export interface CliQuestion {
+  readonly question: string
+  readonly options: ReadonlyArray<{ readonly label: string; readonly description?: string }>
+  readonly allowCustom: boolean
+}
+
+/** The person's answer: the chosen labels and a typed answer; both empty when they skipped it or nobody answered. */
+export interface CliAnswer {
+  readonly selected: ReadonlyArray<string>
+  readonly custom: string | null
 }
 
 /** One call a CLI asks permission for mid-turn: the row's call id, tool name and what the call would do. */

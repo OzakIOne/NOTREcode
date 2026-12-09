@@ -1,11 +1,12 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { agentRun } from '@maocode/agent-loop'
+import { questionsAnswer, questionsList } from '@maocode/agent-loop/questions'
 import type { ExternalEvent } from '@maocode/agent-runtime-contracts'
 import { Kernel } from '@maocode/kernel'
 import { runsApprove, runsGet, runsWatch } from '@maocode/runs'
 import { approvalsPlugin } from '@maocode/tools-core'
-import { Effect, FileSystem, Option, Path, Schema, type Scope, Stream } from 'effect'
+import { Effect, Fiber, FileSystem, Option, Path, Schema, type Scope, Stream } from 'effect'
 import { ChildProcessSpawner } from 'effect/process'
 import {
   builtinProtocols,
@@ -15,6 +16,7 @@ import {
   type CodexAppServerSession,
   type PermissionRequest,
 } from '../src/protocols.ts'
+import type { CliQuestion } from '../src/process.ts'
 import { messagesOf, scratch, session, sessionMarkers, textOf, threadWith, threadWithScreenshot } from './harness.ts'
 
 /**
@@ -34,6 +36,7 @@ const serverOf = (
     readonly threadId?: string | null
     readonly fullAccess?: boolean
     readonly permissions?: CodexAppServerOptions['permissions']
+    readonly question?: CodexAppServerOptions['question']
   } = {},
 ) =>
   Effect.gen(function* () {
@@ -49,6 +52,7 @@ const serverOf = (
       threadId: options.threadId ?? null,
       fullAccess: options.fullAccess ?? false,
       permissions: options.permissions,
+      question: options.question,
     })
   })
 
@@ -176,6 +180,77 @@ describe('codex app-server: one process per thread', () => {
       const text = textsOf(yield* eventsOfTurn(session, 'listed')).join('\n')
       assert.match(text, /approval:on-request sandbox:workspace-write/)
       assert.match(text, /decision:decline/)
+    }),
+  )
+
+  live('grants a sandbox escalation in the shape Codex reads, and grants nothing when the person refuses', () =>
+    Effect.gen(function* () {
+      const asked: Array<PermissionRequest> = []
+      const granted = yield* serverOf({
+        mode: ['--fake-permissions'],
+        permissions: { edits: false, ask: request => Effect.sync(() => asked.push(request)).pipe(Effect.as(true)) },
+      })
+      // codex-cli 0.174 `PermissionsRequestApprovalResponse`: the permissions granted and their scope, not `{ decision }`.
+      assert.include(
+        textsOf(yield* eventsOfTurn(granted, 'escalate')).join('\n'),
+        'decision:{"permissions":{"fileSystem":{"write":["/work/out"]}},"scope":"turn"}',
+      )
+      assert.strictEqual(asked[0]?.tool, 'permissions')
+      assert.deepInclude(asked[0]?.input ?? {}, { reason: 'write outside the sandbox' })
+      const refused = yield* Effect.scoped(
+        Effect.flatMap(serverOf({ mode: ['--fake-permissions'], permissions: { edits: false, ask: () => Effect.succeed(false) } }), session =>
+          eventsOfTurn(session, 'escalate'),
+        ),
+      )
+      assert.include(textsOf(refused).join('\n'), 'decision:{"permissions":{},"scope":"turn"}')
+    }),
+  )
+
+  live('asks request_user_input as a question per prompt, never a secret one, and answers by question id', () =>
+    Effect.gen(function* () {
+      const asked: Array<CliQuestion> = []
+      const session = yield* serverOf({
+        mode: ['--fake-user-input'],
+        question: question => Effect.sync(() => asked.push(question)).pipe(Effect.as({ selected: ['both'], custom: null })),
+      })
+      assert.include(textsOf(yield* eventsOfTurn(session, 'style')).join('\n'), 'decision:{"answers":{"q1":{"answers":["both"]}}}')
+      assert.deepStrictEqual(asked, [
+        {
+          question: 'Style: Trim both ends?',
+          options: [
+            { label: 'both', description: 'trim()' },
+            { label: 'start', description: 'trimStart()' },
+          ],
+          allowCustom: false,
+        },
+      ])
+      // Nobody to ask: an empty answer, so the turn goes on instead of waiting.
+      const unanswered = yield* Effect.scoped(Effect.flatMap(serverOf({ mode: ['--fake-user-input'] }), again => eventsOfTurn(again, 'style')))
+      assert.include(textsOf(unanswered).join('\n'), 'decision:{"answers":{}}')
+    }),
+  )
+
+  live('fills an MCP server’s one-field form from a question, typed as the field asks', () =>
+    Effect.gen(function* () {
+      const asked: Array<CliQuestion> = []
+      const session = yield* serverOf({
+        mode: ['--fake-elicitation'],
+        question: question => Effect.sync(() => asked.push(question)).pipe(Effect.as({ selected: [], custom: '42' })),
+      })
+      assert.include(textsOf(yield* eventsOfTurn(session, 'issue')).join('\n'), 'decision:{"action":"accept","content":{"issue":42}}')
+      assert.deepStrictEqual(asked, [{ question: 'tracker asks: Which issue?', options: [], allowCustom: true }])
+      const unanswered = yield* Effect.scoped(Effect.flatMap(serverOf({ mode: ['--fake-elicitation'] }), again => eventsOfTurn(again, 'issue')))
+      assert.include(textsOf(unanswered).join('\n'), 'decision:{"action":"cancel","content":null}')
+    }),
+  )
+
+  live('answers a request it does not know with a JSON-RPC error, so the turn never waits on it', () =>
+    Effect.gen(function* () {
+      const session = yield* serverOf({ mode: ['--fake-unknown-request'] })
+      assert.include(
+        textsOf(yield* eventsOfTurn(session, 'call')).join('\n'),
+        'decision:{"error":{"code":-32601,"message":"maocode cannot answer item/tool/call"}}',
+      )
     }),
   )
 
@@ -418,6 +493,39 @@ describe('codex app-server: a runtime that names the protocol', () => {
             assert.strictEqual(run.state, 'completed')
             // One `localImage` part, whose file existed in the workspace while the server read it.
             assert.match(textOf(yield* messagesOf(threadId)), /images:1\/1 prompt:[^]*approval:untrusted sandbox:read-only/)
+          }),
+        )
+      }),
+    ),
+  )
+
+  live('a question Codex asks mid-turn is a maocode question on the thread, and the person’s answer reaches the server', () =>
+    Effect.flatMap(scratch, dirs =>
+      Effect.gen(function* () {
+        const path = yield* Path.Path
+        const fixture = yield* fixtureOf(path)
+        return yield* session(
+          {
+            ...dirs,
+            mode: 'protocols',
+            plugins: [approvalsPlugin({ defaultMode: 'ask' })],
+            providers: [
+              {
+                definition: { id: 'codex', description: 'Codex.', protocol: 'codex', binary: process.execPath, args: [fixture, '--fake-user-input'] },
+                protocols: [],
+              },
+            ],
+          },
+          Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const threadId = yield* threadWith('tidy greet()')
+            const running = yield* kernel.invoke(agentRun, { threadId, agent: 'codex', wait: true }).pipe(Effect.forkChild)
+            const [open] = yield* kernel.invoke(questionsList, { threadId }).pipe(Effect.repeat({ until: questions => questions.length > 0 }))
+            assert.strictEqual(open?.question, 'codex asks: Style: Trim both ends?')
+            yield* kernel.invoke(questionsAnswer, { id: open?.id ?? '', selected: ['start'] })
+            const run = yield* Fiber.join(running)
+            assert.strictEqual(run.state, 'completed')
+            assert.include(textOf(yield* messagesOf(threadId)), 'decision:{"answers":{"q1":{"answers":["start"]}}}')
           }),
         )
       }),
