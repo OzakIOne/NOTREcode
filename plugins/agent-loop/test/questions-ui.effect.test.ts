@@ -6,7 +6,17 @@ import { SelectField, SelectFieldEvents } from '@maocode/web-plugin/select-field
 import { Effect } from 'effect'
 import type { QuestionBoard, QuestionRow } from '../src/question-contracts.ts'
 import { questionsCard, questionsPanel } from '../src/ui-metadata.ts'
-import { AnswerQuestion, LoadBoard, Questions, QuestionsMessage, ReadOpening, ReadSeen, UseReplyCommand, questionsUrl } from '../src/ui/questions.ts'
+import {
+  AnswerQuestion,
+  LoadBoard,
+  Questions,
+  QuestionsMessage,
+  ReadOpening,
+  ReadSeen,
+  ReadThreadSeen,
+  UseReplyCommand,
+  questionsUrl,
+} from '../src/ui/questions.ts'
 
 /**
  * The Questions panel (`docs/research/thread-questions-2026-12-08.md` §8.3): one list of "Asked you" and "You asked",
@@ -161,9 +171,11 @@ describe('Questions panel', () => {
         .toHaveText('Answered (2)')
         .expect(Locator.attr('data-questions-status', 'history'))
         .toHaveText('History (1)')
-        // Two lines, no eyebrow and no dot: the question, then who asked it and its state in one text block.
+        // "Needs you" is said once, in the group's header, never again on each row under it.
+        .expect(Locator.attr('data-questions-group', 'needs'))
+        .toHaveText(/^Needs you\(1\)/u)
         .expect(Locator.attr('data-question-row', 'q:bbbbbbbb'))
-        .toHaveText(/Ship on Friday\?.*coder.*Needs you/u)
+        .toHaveText('Ship on Friday?coder')
         .expect(Locator.attr('data-question-meta'))
         .toHaveText('coder')
         // The tabs are the one control: nothing folds inside a tab, and no second header repeats the tab.
@@ -174,8 +186,9 @@ describe('Questions panel', () => {
       s.click(Locator.attr('data-questions-status', 'answered'))
         .expectHas(questionsUrl.save({ ...questionsUrl.defaults, status: 'answered' }))
         .resolve(questionsUrl.writing, undefined)
+        // The Answered tab already says it: the row names who asked, not its state again.
         .expect(Locator.attr('data-question-row', 'q:aaaaaaaa'))
-        .toHaveText(/Keep the old API\?.*Answered/u)
+        .toHaveText('Keep the old API?coder')
         .expect(Locator.attr('data-question-row', 'a:ak000001'))
         .toHaveText(/Show the Questions card on a phone.*You.*Built/u)
     }),
@@ -184,15 +197,29 @@ describe('Questions panel', () => {
   it.effect('scene: a row changed since the last look carries the day marker and its own dot', () =>
     Effect.gen(function* () {
       const s = yield* opened({}, board, 5)
-      s.expect(Locator.attr('data-questions-new'))
-        .toHaveText(/^New since /u)
+      s.expect(Locator.attr('data-questions-divider', 'needs-new'))
+        .toHaveText(/^1 new since /u)
         .expect(Locator.inside(Locator.attr('data-question-row', 'q:bbbbbbbb'), Locator.attr('data-question-new', 'true')))
         .toExist()
         .expect(Locator.inside(Locator.attr('data-question-row', 'a:ak000001'), Locator.attr('data-question-new', 'true')))
         .toBeAbsent()
       // A first visit marks nothing: the day text and the dots both stay away.
       const first = yield* opened()
-      first.expect(Locator.attr('data-questions-new')).toBeAbsent()
+      first.expect(Locator.attr('data-questions-divider')).toBeAbsent()
+    }),
+  )
+
+  it.effect("scene: a panel pinned to a thread counts new from the viewer's last read of it, the card's own baseline", () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(Questions, {})
+      s.resolve(ReadSeen, QuestionsMessage.Saw({ at: 0 }))
+        .resolve(questionsUrl.reading, { ...questionsUrl.defaults })
+        .resolve(ReadOpening, QuestionsMessage.Opened({ thread: 't-1', item: '' }))
+        .resolve(questionsUrl.writing, undefined)
+        .resolve(LoadBoard, QuestionsMessage.Loaded({ board }))
+        .resolve(ReadThreadSeen, QuestionsMessage.SawThread({ thread: 't-1', at: 5 }))
+        .expect(Locator.inside(Locator.attr('data-question-row', 'q:bbbbbbbb'), Locator.attr('data-question-new', 'true')))
+        .toExist()
     }),
   )
 
@@ -275,7 +302,7 @@ describe('Questions panel', () => {
         .expectHas(questionsUrl.save({ ...questionsUrl.defaults, status: 'answered', item: 'q:aaaaaaaa' }))
         .resolve(questionsUrl.writing, undefined)
         .expect(Locator.attr('data-question-link', '940b0ff3'))
-        .toHaveText('→ 940b0ff3')
+        .toHaveText('commit 940b0ff3')
         .click(Locator.attr('data-question-link', '940b0ff3'))
         .emitted(IslandEvents.OpenPanel({ kind: 'vcs-history', params: { threadId: 't-1', revision: '940b0ff3' } }))
       s.type(Locator.attr('aria-label', 'Search questions'), 'ship')

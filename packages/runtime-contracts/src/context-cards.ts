@@ -109,6 +109,8 @@ export const ContextCard = Schema.TaggedStruct('ContextCard', {
         when: Schema.optionalKey(Check),
         /** The card's main verb (Land on Changes), drawn filled; the rest stay quiet. At most one reads as primary. */
         primary: Schema.optionalKey(Schema.Boolean),
+        /** `false`: a panel action that is one plain button, with no menu of the dock's places beside it. */
+        places: Schema.optionalKey(Schema.Boolean),
       }),
     ).check(Schema.isMaxLength(4)),
   ),
@@ -157,7 +159,14 @@ export const ContextCardView = Schema.Struct({
     }),
   ),
   actions: Schema.Array(
-    Schema.Struct({ id: Schema.String, title: Schema.String, icon: Schema.NullOr(Schema.String), ...CardCommand.fields, primary: Schema.Boolean }),
+    Schema.Struct({
+      id: Schema.String,
+      title: Schema.String,
+      icon: Schema.NullOr(Schema.String),
+      ...CardCommand.fields,
+      primary: Schema.Boolean,
+      places: Schema.Boolean,
+    }),
   ),
   island: Schema.NullOr(Schema.String),
   /** Where its line belongs in the one-line strip: always, only on a phone, or never. */
@@ -248,7 +257,7 @@ const view = (options: {
   const deltaValues =
     options.since === null || options.since === undefined
       ? answer
-      : Object.assign({}, isJsonObject(answer) ? answer : {}, { sinceDay: TextKit.day({ at: options.since, now: Date.now() }) })
+      : Object.assign({}, isJsonObject(answer) ? answer : {}, { sinceDay: TextKit.since({ at: options.since, now: Date.now() }) })
   return {
     id: `${card.plugin}.${card.id}`,
     plugin: card.plugin,
@@ -274,6 +283,7 @@ const view = (options: {
               command: action.command,
               input: inputOf(action.input, { threadId: options.threadId }),
               primary: action.primary ?? false,
+              places: action.places ?? true,
             },
           ]
         : [],
