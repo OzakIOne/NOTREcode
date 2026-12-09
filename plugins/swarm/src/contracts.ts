@@ -129,7 +129,7 @@ export const SwarmEstimate = Schema.Struct({
 })
 export type SwarmEstimate = typeof SwarmEstimate.Type
 
-/** One node of a work file, as `workstream.nodes` answers it: what a packet's `workItems` resolve to. */
+/** One row of a work file, as `workstream.board` answers it: what a packet's `workItems` resolve to. */
 const ResolvedWork = Schema.Struct({ id: Schema.String, kind: Schema.String, title: Schema.String, path: Schema.String })
 type ResolvedWork = typeof ResolvedWork.Type
 

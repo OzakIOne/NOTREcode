@@ -168,7 +168,7 @@ export const swarmPlugin = (options: SwarmOptions = {}) =>
               return Effect.fail(
                 new SwarmRefused({
                   message: `no work file of ${repository} holds ${missing.join(', ')}`,
-                  hint: 'Check each id (`^id` on a checklist line, `id:` in front matter): `mao workstream board` lists what the work files hold.',
+                  hint: 'Check each id (`^id` on a checklist line or an ask): `mao workstream board` lists the rows the work files hold.',
                 }),
               )
             return Effect.succeed(

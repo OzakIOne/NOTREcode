@@ -33,7 +33,10 @@ const repository = Effect.gen(function* () {
   yield* fs.writeFileString(path.join(root, 'README.md'), 'base\n')
   yield* fs.writeFileString(path.join(root, 'src', 'one.ts'), 'export const one = 1\n')
   yield* fs.writeFileString(path.join(root, 'src', 'two.ts'), 'export const two = 2\n')
-  yield* fs.writeFileString(path.join(root, 'plans', 'work', 'demo.md'), '---\nwork: workstream\nid: swrmtest\n---\n\n# Demo\n')
+  yield* fs.writeFileString(
+    path.join(root, 'plans', 'work', 'demo.md'),
+    '---\nwork: workstream\nid: swrm0001\n---\n\n# Demo\n\n- [ ] Fan out the executor work ^swrmtest\n',
+  )
   yield* jj.text(['describe', '-m', 'base'], { cwd: root })
   yield* jj.text(['bookmark', 'create', 'main', '-r', '@'], { cwd: root })
   const base = (yield* jj.text(['log', '-r', '@', '--no-graph', '-T', 'commit_id'], { cwd: root })).trim()
