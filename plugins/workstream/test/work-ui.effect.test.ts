@@ -313,10 +313,13 @@ describe('Workstreams panel', () => {
       s.expect(Locator.attr('data-work-detail-note')).toBeAbsent()
       // An open sheet takes its width from the rows: their titles ellipsize before its edge instead of running under it.
       s.expect(Locator.attr('data-work-under-sheet', 'true')).toExist()
-      // The sheet never covers the meta: the rows keep a narrow one, the owner's mark and the age (council round 11).
-      s.expect(Locator.inside(Locator.attr('data-work-row', 'tm000002'), Locator.attr('data-work-row-meta'))).toHaveAttribute('data-work-meta-narrow', 'true')
+      // The rows keep their chips under an open sheet: the title gives way, never a chip (council round 12).
       s.expect(Locator.inside(Locator.attr('data-work-row', 'tm000002'), Locator.attr('data-work-owner'))).toExist()
-      s.expect(Locator.attr('data-work-cell', 'source')).toBeAbsent()
+      // Every value is whole, after its icon: the source is its full title, never a clipped one (council round 12).
+      s.expect(Locator.inside(Locator.attr('data-work-fact', 'source'), Locator.attr('data-work-fact-text'))).toHaveText('Highlighting')
+      s.expect(Locator.inside(Locator.attr('data-work-fact', 'owner'), Locator.attr('data-work-avatar'))).toExist()
+      // Under Related, the item's activity: the thread on it.
+      s.expect(Locator.inside(Locator.attr('data-work-activity-section'), Locator.attr('data-work-thread', 't-1'))).toExist()
     }),
   )
 
@@ -444,7 +447,7 @@ describe('Workstreams panel', () => {
     }),
   )
 
-  it.effect('scene: a group draws only the meta columns its rows fill, never a dash, and only an ask or a stated row a kind chip', () =>
+  it.effect('scene: a row packs only the chips it has right after its title, never a reserved cell or a dash, and a visible fold', () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(WorkNoDeps, {})
       s.resolve(workUrl.reading, workUrl.defaults)
@@ -454,17 +457,26 @@ describe('Workstreams panel', () => {
         .toHaveCount(board.rows.length)
         .expect(Locator.text('–'))
         .toBeAbsent()
-        // Built holds a queue place; Landed holds none, so only Built draws that column.
-        .expect(Locator.inside(Locator.attr('data-work-group', 'built'), Locator.attr('data-work-cell', 'queue')))
-        .toHaveCount(2)
-        .expect(Locator.inside(Locator.attr('data-work-group', 'landed'), Locator.attr('data-work-cell', 'queue')))
+        // No blank cell holds a column open for a value the row lacks (council round 12).
+        .expect(Locator.attr('data-work-cell-empty'))
         .toBeAbsent()
-        .expect(Locator.inside(Locator.attr('data-work-group', 'queued'), Locator.attr('data-work-cell', 'owner')))
+        // Only the built row with a queue place carries that chip; its neighbour draws nothing in its place.
+        .expect(Locator.inside(Locator.attr('data-work-group', 'built'), Locator.attr('data-work-queue')))
+        .toHaveCount(1)
+        .expect(Locator.inside(Locator.attr('data-work-group', 'queued'), Locator.attr('data-work-owner')))
         .toBeAbsent()
         .expect(Locator.inside(Locator.attr('data-work-row', 'tm000003'), Locator.attr('data-work-kind')))
         .toBeAbsent()
+        // The kind chip follows the title, inside the chips.
+        .expect(Locator.inside(Locator.attr('data-work-row-meta'), Locator.attr('data-work-kind', 'ask')))
+        .toExist()
         .expect(Locator.inside(Locator.attr('data-work-row', 'ak000001'), Locator.attr('data-work-kind')))
         .toHaveText('Ask')
+        // The group header's fold is a labelled control with its count as a badge.
+        .expect(Locator.attr('data-work-collapse', 'built'))
+        .toHaveAttribute('aria-label', 'Fold Built, 2 rows')
+        .expect(Locator.inside(Locator.attr('data-work-collapse', 'built'), Locator.attr('data-work-group-count', '2')))
+        .toExist()
     }),
   )
 
@@ -491,16 +503,32 @@ describe('Workstreams panel', () => {
   it.effect('scene: Filters opens a sheet with its controls and counts the filters set; its close button shuts it', () =>
     Effect.gen(function* () {
       const s = yield* opened({ kind: 'ask' })
-      s.expect(Locator.attr('data-work-filters'))
-        .toHaveText('Filters 1')
+      s.expect(Locator.attr('data-work-filters-count'))
+        .toHaveText('1')
+        .expect(Locator.attr('data-work-filters', '1'))
+        .toHaveAttribute('aria-label', 'Filters, 1 set')
         .expect(Locator.attr('data-work-filters-layer'))
         .toBeAbsent()
-        .click(Locator.attr('data-work-filters'))
+        .click(Locator.attr('data-work-filters', '1'))
         .expect(Locator.inside(Locator.attr('data-work-filters-sheet', 'true'), Locator.attr('data-work-needs-filter')))
+        .toExist()
+        .expect(Locator.inside(Locator.attr('data-work-filters-sheet', 'true'), Locator.attr('data-work-sheet-handle')))
+        .toExist()
+        // The sheet holds filters only (council round 12): the view switch stays in the toolbar, no refresh in it.
+        .expect(Locator.inside(Locator.attr('data-work-filters-sheet', 'true'), Locator.attr('data-work-view')))
+        .toBeAbsent()
+        .expect(Locator.inside(Locator.attr('data-work-filters-sheet', 'true'), Locator.attr('data-work-action', 'refresh')))
+        .toBeAbsent()
+        .expect(Locator.attr('data-work-view', 'list'))
         .toExist()
         .expect(Locator.attr('data-work-filters-sheet', 'false'))
         .toBeAbsent()
-        .click(Locator.inside(Locator.attr('data-work-filters-sheet', 'true'), Locator.attr('aria-label', 'Close filters')))
+        .click(Locator.attr('data-work-filters-reset'))
+        .expectHas(workUrl.save({ ...workUrl.defaults }))
+        .resolve(workUrl.writing, undefined)
+        .expect(Locator.attr('data-work-filters-count'))
+        .toBeAbsent()
+        .click(Locator.attr('data-work-filters-done'))
         .expect(Locator.attr('data-work-filters-layer'))
         .toBeAbsent()
     }),
@@ -509,14 +537,25 @@ describe('Workstreams panel', () => {
   it.effect('scene: every card has an owner slot in its corner, blank when nobody holds it, and one kind chip', () =>
     Effect.gen(function* () {
       const s = yield* opened({ view: 'board' })
-      s.expect(Locator.attr('data-work-card-owner'))
+      // One anatomy on every card: the id line, the title, the chip row (council round 12).
+      s.expect(Locator.attr('data-work-card-top'))
         .toHaveCount(board.rows.length)
+        .expect(Locator.attr('data-work-card-meta'))
+        .toHaveCount(board.rows.length)
+        .expect(Locator.inside(Locator.attr('data-work-card', 'tm000002'), Locator.attr('data-work-card-id')))
+        .toHaveText('tm000002')
+        // The owner is a real identity tile, or nothing at all.
         .expect(Locator.inside(Locator.attr('data-work-card', 'tm000002'), Locator.attr('data-work-card-owner')))
         .toHaveAttribute('data-work-card-owner', 'Wrap lines')
+        .expect(Locator.inside(Locator.attr('data-work-card', 'tm000002'), Locator.attr('data-work-avatar')))
+        .toHaveText('W')
         .expect(Locator.inside(Locator.attr('data-work-card', 'tm000003'), Locator.attr('data-work-card-owner')))
-        .toHaveAttribute('data-work-card-owner', '')
-        .expect(Locator.inside(Locator.attr('data-work-card', 'ak000001'), Locator.attr('data-work-kind')))
-        .toHaveText('Ask')
+        .toBeAbsent()
+        // The kind chip sits in the chip row, never beside the id.
+        .expect(Locator.inside(Locator.attr('data-work-card-meta'), Locator.attr('data-work-kind', 'ask')))
+        .toExist()
+        .expect(Locator.inside(Locator.attr('data-work-card-top'), Locator.attr('data-work-kind')))
+        .toBeAbsent()
     }),
   )
 
@@ -538,12 +577,25 @@ describe('Workstreams panel', () => {
   it.effect('scene: the board draws one column per stage, and the changelog view reads the window it names', () =>
     Effect.gen(function* () {
       const s = yield* opened({ view: 'board' })
-      s.expect(Locator.attr('data-work-column', 'built')).toHaveText(/Built\s*2.*Waiting on the land.*Diff tree or flat list/u)
-      // A lane with no row folds to a narrow strip that keeps its name and its count.
-      s.expect(Locator.attr('data-work-column', 'closed')).toHaveAttribute('data-work-column-empty', 'true')
-      s.expect(Locator.attr('data-work-column', 'closed')).toHaveText(/Closed\s*0/u)
-      s.expect(Locator.inside(Locator.attr('data-work-column', 'closed'), Locator.attr('data-work-cards'))).toBeAbsent()
-      s.expect(Locator.attr('data-work-board-fade')).toExist()
+      s.expect(Locator.attr('data-work-column', 'built')).toHaveText(/Built\s*2.*Diff tree or flat list/u)
+      // A lane says its count and keeps what it waits on in its menu, not in a subtitle (council round 12).
+      s.expect(Locator.text('waits on the land')).toBeAbsent()
+      s.expect(Locator.attr('data-work-lane-menu-button', 'built')).toHaveAttribute('data-tip', 'waits on the land')
+      s.click(Locator.attr('data-work-lane-menu-button', 'built'))
+        .expect(Locator.attr('data-work-lane-hint', 'built'))
+        .toHaveText('waits on the land')
+        .click(Locator.attr('data-work-lane-action', 'only'))
+        .expectHas(workUrl.save({ ...workUrl.defaults, view: 'list', stage: 'built' }))
+        .resolve(workUrl.writing, undefined)
+        .expect(Locator.attr('data-work-lane-menu'))
+        .toBeAbsent()
+      const b = yield* opened({ view: 'board' })
+      // A lane with no row folds to a strip that keeps its count and its name, turned on its side.
+      b.expect(Locator.attr('data-work-column', 'closed')).toHaveAttribute('data-work-column-empty', 'true')
+      b.expect(Locator.attr('data-work-column', 'closed')).toHaveText(/0\s*Closed/u)
+      b.expect(Locator.attr('data-work-column', 'closed')).toHaveAttribute('aria-label', 'Closed, 0 cards')
+      b.expect(Locator.inside(Locator.attr('data-work-column', 'closed'), Locator.attr('data-work-cards'))).toBeAbsent()
+      b.expect(Locator.attr('data-work-board-fade')).toExist()
       const c = yield* opened({ view: 'changelog' })
       c.expect(Locator.attr('data-work-entry', 'aaaaaaaa1111'))
         .toHaveText(/Highlighted lines stay lit/u)
