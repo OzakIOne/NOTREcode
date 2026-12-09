@@ -5,6 +5,7 @@
   "license": "MIT",
   "type": "module",
   "exports": {
+    "./approval-buttons": "./src/approval-buttons.ts",
     "./approvals": "./src/approvals.ts",
     "./backup": "./src/backup.ts",
     "./cache-key": "./src/cache-key.ts",
