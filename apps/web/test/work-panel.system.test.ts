@@ -549,7 +549,9 @@ describe('web: the Workstreams panel and the thread Workstream card', () => {
               yield* seeAttached(page, '[data-work-filters-sheet="true"] [data-work-needs-filter]')
             }
             yield* pick(page, '[data-work-needs-filter]')
-            yield* seeAttached(page, '[data-work-row="ak000002"]')
+            // A decided ask waits on its build, not on the person: Needs you keeps the landed ask owing its close.
+            yield* waitStep({ page, step: 'the decided ask left Needs you', locator: page.locator('[data-work-row="ak000002"]'), state: 'detached' })
+            yield* seeAttached(page, '[data-work-row="ak000001"]')
             // An active filter: the Needs you toggle pressed on a desktop, the Filters button's count on a phone.
             if (viewport.width < 768) yield* seeText(page, '[data-work-filters-count]', '1')
             yield* workShot(page, `work-${viewport.name}-09-filtered.png`)
