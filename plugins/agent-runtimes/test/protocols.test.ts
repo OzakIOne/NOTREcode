@@ -7,7 +7,7 @@ import { contribute, definePlugin, Kernel, type Plugin } from '@maocode/kernel'
 import { Effect, Layer, Option, Schema } from 'effect'
 import { claudeCodeProtocol, codexProtocol, externalAgentPlugin, McpGatewayServers, withProtocols } from '../src/index.ts'
 import { cliModel } from '../src/protocols.ts'
-import { scratch, session } from './harness.ts'
+import { scratch, session, spawns } from './harness.ts'
 
 const eventsOf = (protocol: typeof claudeCodeProtocol, line: typeof Schema.Json.Type) => {
   const parsed = protocol.parseLine(JSON.stringify(line))
@@ -457,41 +457,46 @@ const isUnknownProtocol = (
   typeof value === 'object' && value !== null && '_tag' in value && value._tag === 'UnknownProtocol'
 
 describe('the protocols a boot resolves', () => {
-  it.effect('a provider adds a protocol through the layer, and an unknown id still fails by name', () =>
-    Effect.gen(function* () {
-      const dirs = yield* scratch
-      const runtime = externalAgentPlugin({ id: 'fake-cli', description: 'A CLI this repository does not ship.', protocol: 'fake-cli' })
-      const targets = yield* session(
-        {
-          ...dirs,
-          mode: 'claude',
-          plugins: [withServices(runtime, Layer.merge(NodeServices.layer, withProtocols([fakeProtocol]))), versionTargetsPlugin],
-        },
-        Effect.gen(function* () {
-          const kernel = yield* Kernel
-          return yield* kernel.invoke(harnessVersionTargets, {})
-        }),
-      )
-      assert.deepStrictEqual(
-        targets.find(target => target.agent === 'fake-cli'),
-        {
-          agent: 'fake-cli',
-          protocol: 'fake-cli',
-          binary: 'fake-cli',
-          args: [],
-        },
-      )
-      // Only the one protocol came through the layer: the built-ins the provider never mentioned still resolve.
-      assert.isTrue(targets.some(target => target.agent === 'claude-code'))
+  it.effect(
+    'a provider adds a protocol through the layer, and an unknown id still fails by name',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* scratch
+        const runtime = externalAgentPlugin({ id: 'fake-cli', description: 'A CLI this repository does not ship.', protocol: 'fake-cli' })
+        const targets = yield* session(
+          {
+            ...dirs,
+            mode: 'claude',
+            plugins: [withServices(runtime, Layer.merge(NodeServices.layer, withProtocols([fakeProtocol]))), versionTargetsPlugin],
+          },
+          Effect.gen(function* () {
+            const kernel = yield* Kernel
+            return yield* kernel.invoke(harnessVersionTargets, {})
+          }),
+        )
+        assert.deepStrictEqual(
+          targets.find(target => target.agent === 'fake-cli'),
+          {
+            agent: 'fake-cli',
+            protocol: 'fake-cli',
+            binary: 'fake-cli',
+            args: [],
+          },
+        )
+        // Only the one protocol came through the layer: the built-ins the provider never mentioned still resolve.
+        assert.isTrue(targets.some(target => target.agent === 'claude-code'))
 
-      const unknown = externalAgentPlugin({ id: 'nope-cli', description: 'Names a protocol no boot resolves.', protocol: 'nope' })
-      const failure = yield* Effect.flip(Effect.scoped(unknown.setup).pipe(Effect.provideServiceEffect(EventBus, EventBuses.inProcess())))
-      assert.isTrue(isUnknownProtocol(failure), `expected an UnknownProtocol, got ${String(failure)}`)
-      if (!isUnknownProtocol(failure)) return
-      assert.strictEqual(failure.protocol, 'nope')
-      // The alternatives it names are the built-ins, so a provider that adds none keeps today's ids and its hint.
-      assert.deepStrictEqual(failure.known, ['claude-code', 'codex', 'codex-app-server', 'opencode', 'copilot', 'vibe', 'pi'])
-      assert.include(failure.hint, 'claude-code')
-    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+        const unknown = externalAgentPlugin({ id: 'nope-cli', description: 'Names a protocol no boot resolves.', protocol: 'nope' })
+        const failure = yield* Effect.flip(Effect.scoped(unknown.setup).pipe(Effect.provideServiceEffect(EventBus, EventBuses.inProcess())))
+        assert.isTrue(isUnknownProtocol(failure), `expected an UnknownProtocol, got ${String(failure)}`)
+        if (!isUnknownProtocol(failure)) return
+        assert.strictEqual(failure.protocol, 'nope')
+        // The alternatives it names are the built-ins, so a provider that adds none keeps today's ids and its hint.
+        assert.deepStrictEqual(failure.known, ['claude-code', 'codex', 'codex-app-server', 'opencode', 'copilot', 'vibe', 'pi'])
+        assert.include(failure.hint, 'claude-code')
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+    // It boots a whole kernel and its SQLite database: 4.6 s on cachyos at load 24 (2026-12-09), past the 5 s unit
+    // default under any more load, so it takes the harness's boot budget, not a hang's.
+    spawns(0),
   )
 })
