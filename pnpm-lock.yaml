@@ -9375,6 +9375,9 @@ importers:
       '@maocode/agent-loop':
         specifier: workspace:*
         version: link:../agent-loop
+      '@maocode/agents':
+        specifier: workspace:*
+        version: link:../agents
       '@maocode/cli-plugin':
         specifier: workspace:*
         version: link:../../packages/cli-plugin
