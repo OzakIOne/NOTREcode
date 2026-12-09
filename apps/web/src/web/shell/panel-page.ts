@@ -2,6 +2,7 @@ import { Component, type View } from '@effect/ui'
 import type { Html } from '@effect/ui/html'
 import { documentColumnFallback, pageColumnOf, type PageColumn } from '@maocode/web-plugin/document-column'
 import { panelClasses } from '@maocode/web-plugin/panel'
+import { css } from '../design/css.ts'
 
 /**
  * A panel's page as the shell draws it (golden rule 16): the kind declares how wide its page is (`PanelKind.pageColumn`,
@@ -18,11 +19,14 @@ interface PageKind {
 
 const fallbackClass = (column: PageColumn) => (column === 'lane' ? panelClasses.columnLane : panelClasses.column)
 
+/** The pane's height passes through the page's wrappers, so a view that fills its pane (`height: 100%`) still can. */
+const paneHeight = css.class({ height: '100%' })
+
 const PageColumnView = <M, R>(h: Html.H<M>, options: PagePanelOptions<M, R>) => {
   const column = pageColumnOf(options.kind ?? {})
-  if (column === null) return h.div.children(...options.children)
+  if (column === null) return h.div.class(paneHeight).children(...options.children)
   return h.div
-    .class(fallbackClass(column))
+    .class(`${fallbackClass(column)} ${paneHeight}`)
     .attr(documentColumnFallback, '')
     .children(...options.children)
 }
@@ -37,9 +41,11 @@ interface PagePanelOptions<M, R> {
 }
 
 export const PanelPage = <M, R>(h: Html.H<M>, options: PagePanelOptions<M, R>) => {
-  if (pageColumnOf(options.kind ?? {}) === null) return h.div.children(...options.children)
-  return h.div.children(
-    PageColumnView(h, options),
-    DocumentColumnChild(h, { key: `document-column:${options.panel}`, props: { panel: options.panel, kind: options.kindId } }),
-  )
+  if (pageColumnOf(options.kind ?? {}) === null) return h.div.class(paneHeight).children(...options.children)
+  return h.div
+    .class(paneHeight)
+    .children(
+      PageColumnView(h, options),
+      DocumentColumnChild(h, { key: `document-column:${options.panel}`, props: { panel: options.panel, kind: options.kindId } }),
+    )
 }
