@@ -2,6 +2,7 @@ export {
   classes,
   Identity,
   inlineError,
+  Meta,
   phoneTargets,
   popupHeight,
   popupMaxHeight,

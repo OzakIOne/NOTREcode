@@ -49,6 +49,20 @@ export const settingsPanel = css.class({ display: 'flex', flexDirection: 'column
 
 export const settingsNote = css.class({ margin: 0, color: 'fg-muted', fontSize: 'sm' })
 
+const metaSep = css.class({ flex: 'none', marginInline: 0.5, color: 'fg-subtle' })
+
+/**
+ * A meta line's one joiner ("You · now · commit 373bd54b"): `Meta.sep` is the `·`'s class, the same 4 px on each side
+ * wherever it sits, so no line spaces one joint wider than the next; its line sets no gap of its own.
+ */
+export class Meta {
+  static readonly sep: string = metaSep
+
+  /** Interleaves a line's pieces with a separator the caller draws (with `Meta.sep`), dropping the empty ones. */
+  static readonly join = <A, B>(pieces: ReadonlyArray<A | null>, separator: (index: number) => B): Array<A | B> =>
+    pieces.filter((piece): piece is A => piece !== null).flatMap((piece, index): Array<A | B> => (index === 0 ? [piece] : [separator(index), piece]))
+}
+
 /** Joins class strings; a `false` entry is a style that does not apply. Joined classes must not set the same property. */
 export const classes = (...names: ReadonlyArray<string | false>): string => names.filter(name => name !== false).join(' ')
 

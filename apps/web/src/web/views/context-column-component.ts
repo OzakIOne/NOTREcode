@@ -7,7 +7,7 @@ import { uiContextCards } from '@maocode/runtime-contracts/ui'
 import { copyText } from '@maocode/web-plugin/clipboard'
 import { iconMasks } from '@maocode/web-plugin/icons'
 import { Clock, Effect, Schema, Stream } from 'effect'
-import { classes, Identity, phoneTargets, srOnly, truncate } from '../design/common.ts'
+import { classes, Identity, Meta, phoneTargets, srOnly, truncate } from '../design/common.ts'
 import { css } from '../design/css.ts'
 import { makePanelChannels } from '../effect-ui/panel-channel.ts'
 import { KernelClient } from '../kernel-client.ts'
@@ -248,6 +248,7 @@ const styles = {
   card: css.class({
     display: 'flex',
     flexDirection: 'column',
+    containerType: 'inline-size',
     paddingBlock: 0.5,
     borderWidth: '1px',
     borderStyle: 'solid',
@@ -257,7 +258,7 @@ const styles = {
   }),
   cardHead: css.class({
     display: 'flex',
-    flexWrap: 'wrap',
+    flexWrap: 'nowrap',
     alignItems: 'center',
     columnGap: 1,
     rowGap: 0.25,
@@ -284,8 +285,27 @@ const styles = {
   // Never cut: a narrow pane moves the day marker under it instead ("3 question…" hid the one number that mattered).
   cardNeeds: css.class({ flex: 'none', color: 'warning', fontSize: 'xs', fontWeight: 'normal', whiteSpace: 'nowrap' }),
   delta: css.class({ flex: 'none', color: 'fg-subtle', fontSize: 'xs', fontWeight: 'normal', whiteSpace: 'nowrap' }),
-  /** The quiet `·` between a card's title, what it needs and what is new: one line, read left to right. */
-  headDot: css.class({ flex: 'none', color: 'fg-subtle', fontSize: 'xs', fontWeight: 'normal' }),
+  /**
+   * The title, what it needs and what is new, as one line that never wraps ("Questions · 3 waiting · 1 new"): a wrapped
+   * header left a "·" dangling at a line's end.
+   */
+  headLine: css.class({ display: 'flex', alignItems: 'baseline', flex: '1 1 auto', minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden' }),
+  /**
+   * The delta's whole anchor ("since today 18:06, your last visit"), quiet under the header, drawn only where it fits
+   * whole: a card narrower than its words drops it (the header's tip still has it) rather than cut or wrap it.
+   */
+  anchor: css.class({
+    margin: 0,
+    // On the title's text edge: past the chevron and the icon, or past the icon alone on a sheet's only card.
+    paddingInlineStart: '56px',
+    '&[data-single]': { paddingInlineStart: '34px' },
+    paddingInlineEnd: '8px',
+    paddingBottom: 0.5,
+    color: 'fg-subtle',
+    fontSize: '2xs',
+    whiteSpace: 'nowrap',
+    '@container (inline-size < 16rem)': { display: 'none' },
+  }),
   body: css.class({ display: 'flex', flexDirection: 'column', paddingBottom: 1 }),
   // Linear's property row: a muted label column, the value in the page's text, its copy on hover.
   fact: css.class({
@@ -368,7 +388,19 @@ const styles = {
   // A settled row's answer is the content, in the body colour, and the question above an answer steps back; other details stay quiet.
   rowLabel: css.class({ '[data-state="done"] &': { color: 'fg-muted' } }),
   // Under "Latest answer" the quoted answer is the strongest line: the body ink, one step larger than the question above it.
-  rowDetail: css.class({ color: 'fg-subtle', '[data-state="done"] &': { color: 'fg', fontSize: 'sm' } }),
+  // The answer under a quote rule, the Answered tab's own: a 2 px rule and 8 px to the words.
+  rowDetail: css.class({
+    color: 'fg-subtle',
+    '[data-state="done"] &': {
+      color: 'fg',
+      fontSize: 'sm',
+      marginBlock: 0.25,
+      paddingInlineStart: '8px',
+      borderInlineStartWidth: '2px',
+      borderInlineStartStyle: 'solid',
+      borderInlineStartColor: 'border-strong',
+    },
+  }),
   markCell: css.class({ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flex: 'none', width: '12px' }),
   /** The work a row points at (the commit it was answered with), under its words: an id reads as a link and is one. */
   // Under the row's words, aligned with them past the dot's gutter: one more meta line, not a second control row.
@@ -376,7 +408,6 @@ const styles = {
     display: 'flex',
     flexWrap: 'wrap',
     alignItems: 'baseline',
-    gap: 0.75,
     margin: 0,
     paddingInlineStart: '28px',
     paddingInlineEnd: '8px',
@@ -407,7 +438,7 @@ const styles = {
   rowValue: css.class({ flex: 'none', minWidth: '24px', textAlign: 'right', color: 'fg-muted', fontVariantNumeric: 'tabular-nums' }),
   rowValueInline: css.class({ fontVariantNumeric: 'tabular-nums' }),
   /** A thin rule with a label, before the rows a card groups apart (the newest answer). */
-  divider: css.class({ display: 'flex', alignItems: 'center', gap: 1, marginTop: 0.75, paddingInline: 1 }),
+  divider: css.class({ display: 'flex', alignItems: 'center', gap: 1, marginTop: 1.5, marginBottom: 0.25, paddingInline: 1 }),
   dividerLabel: css.class({ flex: 'none', color: 'fg-subtle', fontSize: '2xs' }),
   dividerLine: css.class({ flex: 1, height: '1px', backgroundColor: 'border' }),
   more: css.class({ paddingInline: 1, color: 'fg-subtle', fontSize: 'xs' }),
@@ -422,6 +453,8 @@ const styles = {
     borderTopWidth: '1px',
     borderTopStyle: 'solid',
     borderTopColor: 'border',
+    // Only a way into a fuller view (Open in Questions): a quiet row of the card, no rule closing it off as a footer.
+    '&[data-quiet]': { marginTop: 1, paddingTop: 0, borderTopWidth: 0 },
   }),
   actionGroup: css.class({ position: 'relative', display: 'inline-flex', alignItems: 'stretch' }),
   action: css.class({
@@ -590,6 +623,9 @@ type Props = typeof ContextColumnProps.Type
 
 const timerOf = (since: number | null, now: number) => (since === null || now === 0 || now < since ? null : TextKit.duration({ millis: now - since }))
 
+/** The one `·` of a meta line, inline: the same spacing as between the line's own items. */
+const sepOf = (h: H) => () => h.span.class(Meta.sep).attr('aria-hidden', 'true').children('·')
+
 /** Whose a row is: the shared identity tile (the Questions panel draws the same one), its name for a screen reader. */
 const avatarView = (h: H, avatar: { readonly id: string; readonly name: string }) => {
   const identity = Identity.of(avatar.id === '' ? avatar.name : avatar.id)
@@ -662,17 +698,26 @@ const rowView = (h: H, row: Cards[number]['rows'][number], now: number) => {
           .class(styles.rowLinks)
           .attr('data-avatar', row.avatar === null ? undefined : '')
           .children(
-            value === '' ? null : h.li.class(styles.rowValueInline).attr('data-part', 'context-row-value').children(value),
-            value === '' ? null : h.li.attr('aria-hidden', 'true').children('·'),
-            ...row.links.map((link, index) =>
-              h.li.key(`${link.command}:${link.label}:${String(index)}`).children(
-                h.button
-                  .attr('type', 'button')
-                  .class(styles.rowLink)
-                  .attr('data-part', 'context-row-link')
-                  .on('click', ContextColumnMessage.PressedRow({ command: link.command, input: link.input }))
-                  .children(link.label),
-              ),
+            ...Meta.join(
+              [
+                value === ''
+                  ? null
+                  : h.li
+                      .class(styles.rowValueInline)
+                      .attr('data-part', 'context-row-value')
+                      .children(...Meta.join(value.split(' · '), sepOf(h))),
+                ...row.links.map((link, index) =>
+                  h.li.key(`${link.command}:${link.label}:${String(index)}`).children(
+                    h.button
+                      .attr('type', 'button')
+                      .class(styles.rowLink)
+                      .attr('data-part', 'context-row-link')
+                      .on('click', ContextColumnMessage.PressedRow({ command: link.command, input: link.input }))
+                      .children(link.label),
+                  ),
+                ),
+              ],
+              () => h.li.class(Meta.sep).attr('aria-hidden', 'true').children('·'),
             ),
           ),
   )
@@ -696,24 +741,43 @@ const cardView = (
   },
 ) => {
   const icon = iconOf(card.icon)
+  const summary = card.needs ?? (options.folded || card.rows.length > 0 ? (card.summary ?? '') : '')
   const headWords = [
     icon === undefined ? null : h.span.class(classes(styles.icon, icon)).attr('aria-hidden', 'true'),
-    h.span.class(styles.cardTitle).children(card.title),
-    card.needs === null ? null : h.span.class(styles.headDot).attr('aria-hidden', 'true').children('·'),
-    h.span
-      .class(card.needs === null ? classes(styles.cardSummary, truncate) : styles.cardNeeds)
-      .attr('data-part', 'context-card-summary')
-      .attr('data-tip', card.needs ?? card.summary ?? undefined)
-      .attr('data-tip-when', 'cut')
-      // The count that needs the person is the card's one accent; its other line takes the quiet spot.
-      .children(card.needs ?? (options.folded || card.rows.length > 0 ? (card.summary ?? '') : '')),
-    ...(card.delta === null
-      ? []
-      : [
-          h.span.class(styles.headDot).attr('aria-hidden', 'true').children('·'),
-          h.span.class(styles.delta).attr('data-part', 'context-card-delta').children(card.delta),
-        ]),
+    h.span.class(styles.headLine).children(
+      ...Meta.join(
+        [
+          h.span.class(styles.cardTitle).children(card.title),
+          card.needs === null && summary === ''
+            ? null
+            : h.span
+                .class(card.needs === null ? classes(styles.cardSummary, truncate) : styles.cardNeeds)
+                .attr('data-part', 'context-card-summary')
+                .attr('data-tip', card.needs ?? card.summary ?? undefined)
+                .attr('data-tip-when', 'cut')
+                // The count that needs the person is the card's one accent; its other line takes the quiet spot.
+                .children(summary),
+          card.delta === null
+            ? null
+            : h.span
+                .class(styles.delta)
+                .attr('data-part', 'context-card-delta')
+                .attr('data-tip', card.deltaTip ?? undefined)
+                .children(card.delta),
+        ],
+        sepOf(h),
+      ),
+    ),
   ]
+  // "since today 18:06, your last visit": the anchor of "new", quiet under the header, only while the card is open.
+  const anchor =
+    card.deltaTip === null
+      ? null
+      : h.p
+          .class(styles.anchor)
+          .attr('data-part', 'context-card-anchor')
+          .attr('data-single', options.single ? '' : undefined)
+          .children(card.deltaTip)
   // The only card of a phone's sheet is the sheet: the grabber folds it, so its head draws no second chevron.
   if (options.single)
     return h.section
@@ -727,6 +791,7 @@ const cardView = (
           .class(classes(styles.cardHead, phoneTargets))
           .attr('data-part', 'context-card-head')
           .children(...headWords),
+        anchor,
         bodyView(h, card, options),
       )
   return h.section
@@ -743,6 +808,7 @@ const cardView = (
         .attr('data-part', 'context-card-head')
         .on('click', ContextColumnMessage.PressedFold({ card: card.id, folded: !options.folded }))
         .children(h.span.class(classes(styles.chevron, iconMasks.chevronDown)).attr('aria-hidden', 'true'), ...headWords),
+      options.folded ? null : anchor,
       options.folded ? null : bodyView(h, card, options),
     )
 }
@@ -867,7 +933,10 @@ const bodyView = (
       // A card whose actions the phone sheet pins in its footer does not draw them a second time.
       card.actions.length === 0 || options.pinned === card.id
         ? null
-        : h.div.class(styles.actions).children(...card.actions.map(action => actionView(h, card, action, options.placing, options.phone))),
+        : h.div
+            .class(styles.actions)
+            .attr('data-quiet', card.actions.every(action => action.quiet) ? '' : undefined)
+            .children(...card.actions.map(action => actionView(h, card, action, options.placing, options.phone))),
     )
 }
 

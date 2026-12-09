@@ -57,7 +57,15 @@ export const ContextCard = Schema.TaggedStruct('ContextCard', {
   has: Schema.optionalKey(Check),
   needs: Schema.optionalKey(Schema.Struct({ ...Check.fields, reason: Templates })),
   summary: Templates,
-  delta: Schema.optionalKey(Schema.Struct({ list: Schema.optionalKey(FieldPath), at: FieldPath, label: Templates })),
+  delta: Schema.optionalKey(
+    Schema.Struct({
+      list: Schema.optionalKey(FieldPath),
+      at: FieldPath,
+      label: Templates,
+      /** The whole anchor behind a short count ("since today 18:06, your last visit"): its tip, and a quiet line where it fits. */
+      tip: Schema.optionalKey(Templates),
+    }),
+  ),
   facts: Schema.optionalKey(
     Schema.Array(
       Schema.Struct({
@@ -134,6 +142,8 @@ export const ContextCardView = Schema.Struct({
   needs: Schema.NullOr(Schema.String),
   summary: Schema.NullOr(Schema.String),
   delta: Schema.NullOr(Schema.String),
+  /** The delta's whole anchor, when the card names one: the header's tip and the quiet line under it. */
+  deltaTip: Schema.NullOr(Schema.String),
   facts: Schema.Array(
     Schema.Struct({
       label: Schema.String,
@@ -271,6 +281,7 @@ const view = (options: {
     needs: card.needs !== undefined && passes(card.needs, answer) ? (filled(card.needs.reason, answer, count) ?? card.title) : null,
     summary: filled(card.summary, answer, count),
     delta: card.delta === undefined || changed === 0 ? null : filled(card.delta.label, deltaValues, changed),
+    deltaTip: card.delta?.tip === undefined || changed === 0 ? null : filled(card.delta.tip, deltaValues, changed),
     facts: (card.facts ?? []).flatMap(fact => {
       const value = filled(fact.value, answer, count)
       if (value === null) return []

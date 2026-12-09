@@ -30,6 +30,7 @@ const card = (id: string, patch: Partial<ContextCardView> = {}): ContextCardView
   needs: null,
   summary: `${id} summary`,
   delta: null,
+  deltaTip: null,
   facts: [],
   rows: [],
   actions: [],
@@ -59,6 +60,7 @@ const subagents = card('delegation.subagents', {
   title: 'Subagents',
   summary: '1 running',
   delta: '1 started since you looked',
+  deltaTip: null,
   rows: [
     {
       label: 'Share link docs',
@@ -234,10 +236,27 @@ it.effect('draws the work a row names under it, so a commit id reads as a link a
 describe("a phone's context strip", () => {
   it.effect('names the card of a need that starts with a count, and leaves a need that names its subject as it is', () =>
     Effect.gen(function* () {
-      const questions = card('agent-loop.questions', { title: 'Questions', needs: '3 waiting on you' })
+      const questions = card('agent-loop.questions', { title: 'Questions', needs: '3 waiting' })
       const strip = yield* HtmlScene.make(ContextColumnNoDeps, { ...props, part: 'strip', phone: true })
       strip.subscription(Subscription.keyOf('cards'), ContextColumnMessage.Received({ cards: [questions] }))
-      strip.expect(Locator.attr('data-part', 'context-strip-text')).toHaveText('Questions · 3 waiting on you')
+      strip.expect(Locator.attr('data-part', 'context-strip-text')).toHaveText('Questions · 3 waiting')
+    }),
+  )
+
+  it.effect('says what is new as a short count and keeps its anchor out of the strip, in the header tip and a quiet line', () =>
+    Effect.gen(function* () {
+      const questions = card('agent-loop.questions', {
+        title: 'Questions',
+        needs: '3 waiting',
+        delta: '1 new',
+        deltaTip: 'since today 18:06, your last visit',
+      })
+      const strip = yield* HtmlScene.make(ContextColumnNoDeps, { ...props, part: 'strip', phone: true })
+      strip.subscription(Subscription.keyOf('cards'), ContextColumnMessage.Received({ cards: [questions] }))
+      strip.expect(Locator.attr('data-part', 'context-strip-text')).toHaveText('Questions · 3 waiting · 1 new')
+      const column = yield* loaded([questions])
+      column.expect(Locator.attr('data-part', 'context-card-delta')).toHaveAttribute('data-tip', 'since today 18:06, your last visit')
+      column.expect(Locator.attr('data-part', 'context-card-anchor')).toHaveText('since today 18:06, your last visit')
     }),
   )
 

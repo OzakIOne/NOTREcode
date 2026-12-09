@@ -36,7 +36,7 @@ describe('TextKit', () => {
     const today = new Date(2026, 11, 9, 12, 44).getTime()
     const monday = new Date(2026, 11, 7, 12, 44).getTime()
     const older = new Date(2026, 11, 1, 12, 44).getTime()
-    assert.strictEqual(TextKit.moment({ at: today, now }), `Today ${time(today)}`)
+    assert.strictEqual(TextKit.moment({ at: today, now }), `today ${time(today)}`)
     assert.strictEqual(TextKit.moment({ at: monday, now }), `${new Intl.DateTimeFormat(undefined, { weekday: 'short' }).format(monday)} ${time(monday)}`)
     assert.strictEqual(TextKit.moment({ at: older, now }), `${TextKit.date({ at: older, now })} ${time(older)}`)
   })
