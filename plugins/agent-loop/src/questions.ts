@@ -181,7 +181,7 @@ const exposures = exposeTools({
         lines: [
           {
             each: 'rows',
-            lines: ['{directionText|lower}	{status}	{text|firstLine|head:80}[[ · {detail}]]'],
+            lines: ['{directionText|lower}	{status}	{text|firstLine|head:80}[[ · {detail}]][[ · {link.kind} {link.value}]]'],
             empty: 'nothing asked in this thread, and nothing waiting for you.',
           },
         ],

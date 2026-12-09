@@ -60,7 +60,15 @@ const subagents = card('delegation.subagents', {
   summary: '1 running',
   delta: '1 started since you looked',
   rows: [
-    { label: 'Share link docs', detail: null, value: null, state: 'running', since: 1_000, open: { command: 'page.thread.open', input: { threadId: 'c1' } } },
+    {
+      label: 'Share link docs',
+      detail: null,
+      value: null,
+      state: 'running',
+      since: 1_000,
+      open: { command: 'page.thread.open', input: { threadId: 'c1' } },
+      links: [],
+    },
   ],
 })
 
@@ -85,9 +93,13 @@ describe('the context column', () => {
   it.effect('says first what needs you and why, then draws each card with its facts, rows and actions', () =>
     Effect.gen(function* () {
       const scene = yield* loaded([changes, where, subagents])
-      scene.expect(Locator.attr('data-part', 'context-attention')).toHaveText('A revision has conflicts: resolve them before landing')
+      // What needs the person is the card's own header line, once: no second banner above the column.
+      scene.expect(Locator.attr('data-part', 'context-attention')).toBeAbsent()
+      scene.expect(Locator.attr('data-context-card', 'workspace-jj.changes')).toHaveText(/A revision has conflicts: resolve them before landing/u)
       assert.deepStrictEqual(cardIds(scene), ['workspace-jj.changes', 'host-open.where', 'delegation.subagents'])
-      scene.expect(Locator.attr('data-context-card', 'workspace-jj.changes')).toHaveAttribute('data-needs', '')
+      scene
+        .expect(Locator.inside(Locator.attr('data-context-card', 'workspace-jj.changes'), Locator.attr('data-part', 'context-card-summary')))
+        .toHaveText('A revision has conflicts: resolve them before landing')
       scene.expect(Locator.attr('data-context-card', 'host-open.where')).toHaveText(/Machine.*m1-perso/su)
       // A folder reads by its name; its full path is the tooltip, always, not only when the name is cut.
       const folder = Locator.inside(Locator.attr('data-context-card', 'host-open.where'), Locator.attr('data-tip', '/srv/postplan-threads/thread-9037b303'))
@@ -114,7 +126,9 @@ describe('the context column', () => {
       scene.subscription(Subscription.keyOf('every'), ContextColumnMessage.Refresh())
       scene.resolve(LoadCards, ContextColumnMessage.Loaded({ threadId: 't1', cards: [{ ...subagents, needs: 'A subagent asks you' }, where] }))
       assert.deepStrictEqual(cardIds(scene), ['host-open.where', 'delegation.subagents'])
-      scene.expect(Locator.attr('data-context-card', 'delegation.subagents')).toHaveAttribute('data-needs', '')
+      scene
+        .expect(Locator.inside(Locator.attr('data-context-card', 'delegation.subagents'), Locator.attr('data-part', 'context-card-summary')))
+        .toHaveText('A subagent asks you')
     }),
   )
 
@@ -170,6 +184,34 @@ describe('the context column', () => {
     }),
   )
 })
+
+it.effect('draws the work a row names under it, so a commit id reads as a link and is one', () =>
+  Effect.gen(function* () {
+    const answered = card('agent-loop.questions', {
+      title: 'Questions',
+      needs: '2 questions wait',
+      rows: [
+        {
+          label: 'Keep the old API?',
+          detail: 'Asked you · → no',
+          value: null,
+          state: null,
+          since: null,
+          open: { command: 'page.panel.open', input: { kind: 'questions.questions', params: { thread: 't1', item: 'q:1' } } },
+          links: [{ label: 'commit 940b0ff3', command: 'page.panel.open', input: { kind: 'vcs-history', params: { threadId: 't1', revision: '940b0ff3' } } }],
+        },
+      ],
+    })
+    const scene = yield* loaded([answered])
+    scene
+      .expect(Locator.inside(Locator.attr('data-context-card', 'agent-loop.questions'), Locator.attr('data-part', 'context-card-summary')))
+      .toHaveText('2 questions wait')
+    scene.expect(Locator.attr('data-part', 'context-row-link')).toHaveText('commit 940b0ff3')
+    scene
+      .click(Locator.attr('data-part', 'context-row-link'))
+      .emitted(ContextColumnEvents.Ran({ command: 'panel.open', input: { kind: 'vcs-history', params: { threadId: 't1', revision: '940b0ff3' } } }))
+  }),
+)
 
 describe("a phone's context strip", () => {
   it.effect('leaves to the bar what a narrow pane’s header already shows, and keeps it on a phone whose ⋯ folds it', () =>
