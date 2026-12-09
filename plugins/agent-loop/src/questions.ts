@@ -884,7 +884,7 @@ export const questionContributions = (options: QuestionsOptions = {}) =>
         const places = threadId === null ? new Map<string, { readonly messageId: string; readonly callId: string }>() : yield* anchorsOfThread(threadId)
         const direction = input.direction ?? 'all'
         const asked = direction === 'me-asked' ? [] : found.map(question => ({ ...questionRowOf(question), anchor: places.get(question.id) ?? null }))
-        return questionBoardOf(asked, { now: yield* Clock.currentTimeMillis })
+        return questionBoardOf(asked, { now: yield* Clock.currentTimeMillis, viewer: recipient })
       })
 
     const get = (input: typeof questionsGet.input.Type) =>
