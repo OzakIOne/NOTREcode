@@ -64,6 +64,8 @@ export const ContextCard = Schema.TaggedStruct('ContextCard', {
       label: Templates,
       /** The whole anchor behind a short count ("since today 18:06, your last visit"): its tip, and a quiet line where it fits. */
       tip: Schema.optionalKey(Templates),
+      /** A second count of the same baseline, said after the first ("2 new · 1 answered"): its own list, stamp and words. */
+      also: Schema.optionalKey(Schema.Struct({ list: Schema.optionalKey(FieldPath), at: FieldPath, label: Templates })),
     }),
   ),
   facts: Schema.optionalKey(
@@ -249,9 +251,20 @@ const isNew = (options: { readonly at: unknown; readonly since: number | null })
   options.since !== null && typeof options.at === 'number' && options.at > options.since
 
 /** How many entries of the delta's list changed after `since`: none on a first visit. */
-const newer = (delta: NonNullable<ContextCard['delta']>, answer: Schema.Json, since: number | null): number => {
+const newer = (delta: { readonly list?: string | undefined; readonly at: string }, answer: Schema.Json, since: number | null): number => {
   const listed = delta.list === undefined ? answer : at(answer, delta.list)
   return (Array.isArray(listed) ? listed : listed === undefined ? [] : [listed]).filter(entry => isNew({ at: at(entry, delta.at), since })).length
+}
+
+/** The delta's words: each count that moved since the baseline ("2 new · 1 answered"), null when none did. */
+const deltaOf = (options: { readonly card: ContextCard; readonly values: Schema.Json; readonly changed: number; readonly alsoChanged: number }): string | null => {
+  const delta = options.card.delta
+  if (delta === undefined) return null
+  const said = [
+    options.changed === 0 ? null : filled(delta.label, options.values, options.changed),
+    delta.also === undefined || options.alsoChanged === 0 ? null : filled(delta.also.label, options.values, options.alsoChanged),
+  ].filter(each => each !== null)
+  return said.length === 0 ? null : said.join(' · ')
 }
 
 /** One card from its query's answer, or null while it has nothing to say (by default, while the answer holds nothing). */
@@ -264,6 +277,7 @@ const view = (options: {
   const { card, answer } = options
   if (card.has === undefined ? !holds(answer) : !passes(card.has, answer)) return null
   const changed = card.delta === undefined ? 0 : newer(card.delta, answer, options.since ?? null)
+  const alsoChanged = card.delta?.also === undefined ? 0 : newer(card.delta.also, answer, options.since ?? null)
   const rowsAt = card.rows === undefined ? [] : card.rows.list === undefined ? answer : at(answer, card.rows.list)
   const listed = Array.isArray(rowsAt) ? rowsAt : []
   const rows = card.rows === undefined ? [] : listed.flatMap(row => rowOf(card.rows, row, options.threadId, options.since ?? null))
@@ -280,8 +294,8 @@ const view = (options: {
     icon: card.icon ?? null,
     needs: card.needs !== undefined && passes(card.needs, answer) ? (filled(card.needs.reason, answer, count) ?? card.title) : null,
     summary: filled(card.summary, answer, count),
-    delta: card.delta === undefined || changed === 0 ? null : filled(card.delta.label, deltaValues, changed),
-    deltaTip: card.delta?.tip === undefined || changed === 0 ? null : filled(card.delta.tip, deltaValues, changed),
+    delta: deltaOf({ card, values: deltaValues, changed, alsoChanged }),
+    deltaTip: card.delta?.tip === undefined || changed + alsoChanged === 0 ? null : filled(card.delta.tip, deltaValues, changed),
     facts: (card.facts ?? []).flatMap(fact => {
       const value = filled(fact.value, answer, count)
       if (value === null) return []

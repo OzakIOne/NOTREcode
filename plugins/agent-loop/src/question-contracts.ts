@@ -346,6 +346,8 @@ export const QuestionRow = Schema.Struct({
   cardMark: Schema.String,
   /** When the card may dot this row: its `updatedAt`, or null on a row that shows a glyph instead (the card counts dots). */
   cardNewAt: Schema.NullOr(Schema.Int),
+  /** When someone other than the viewer answered it, null for an open row or the viewer's own answer: "1 answered" counts it. */
+  othersAnsweredAt: Schema.NullOr(Schema.Int),
   /** How long an open question has waited (`40m`, `2d`), else when it was answered or settled (`5m`, `Dec 7`), from the board's read. */
   age: Schema.String,
   /** The newest settled row the card draws under its "Latest answer" rule. */

@@ -3,6 +3,7 @@ import { Html } from '@effect/ui/html'
 import { Select } from '@effect/ui-kit'
 import { css } from '@maocode/design/css'
 import { Schema } from 'effect'
+import { iconMasks } from './icons.ts'
 
 /**
  * The page's one select (owner round 3: no native `select`, \"always prefer ours\"): ui-kit's `Select`, which owns the
@@ -59,7 +60,8 @@ const styles = {
   }),
   wide: css.class({ width: '100%' }),
   value: css.class({ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }),
-  chevron: css.class({ flex: 'none', color: 'fg-muted', fontSize: 'xs' }),
+  // The thread list's scope select's own chevron, not a text glyph: one chevron across every select of the app.
+  chevron: css.class({ flex: 'none', color: 'fg-muted' }),
   // Until the kit has placed it (`--anchor-width` written) the list sits at the viewport's corner: hidden and
   // untouchable for that first frame, so it never flashes there or takes a click meant for something else.
   positioner: css.class({
@@ -151,7 +153,10 @@ export const SelectField = SelectFieldDef.make({
             .attr('aria-label', props.label)
             .attr('data-select-field', props.id)
             .class(props.wide === true ? `${styles.trigger} ${styles.wide}` : styles.trigger)
-            .children(select.value(h.span.class(styles.value)), select.icon(h.span.class(styles.chevron)).children('▾')),
+            .children(
+              select.value(h.span.class(styles.value)),
+              select.icon(h.span.class(`${iconMasks.chevronDown} ${styles.chevron}`).attr('aria-hidden', 'true')),
+            ),
           select.positioner(h.div.class(styles.positioner)).children(
             select.popup(h.div.class(styles.popup)).children(
               ...props.options.map(option => {

@@ -51,6 +51,7 @@ const askRowOf = (row: BoardRow): QuestionRow => {
     cardWhoName: '',
     cardMark: '',
     cardNewAt: null,
+    othersAnsweredAt: null,
     age: '',
     latestAnswer: false,
     mark: row.mark,
