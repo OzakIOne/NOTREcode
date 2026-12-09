@@ -183,10 +183,11 @@ const markTone = (state: string | null): 'running' | 'done' | 'failed' | 'waitin
 
 const markBase = { flex: 'none', width: '8px', height: '8px', borderRadius: 'round' } as const
 const marks = {
-  running: css.class(markBase, { backgroundColor: 'accent', animation: 'pulse 1.4s ease-in-out infinite' }),
+  // DESIGN's state marks: a ring is working, a diamond waits on you, and a filled accent dot only ever means new.
+  running: css.class(markBase, { borderWidth: '2px', borderStyle: 'solid', borderColor: 'accent', animation: 'pulse 1.4s ease-in-out infinite' }),
   done: css.class(markBase, { backgroundColor: 'success' }),
   failed: css.class(markBase, { backgroundColor: 'danger' }),
-  waiting: css.class(markBase, { backgroundColor: 'warning' }),
+  waiting: css.class(markBase, { width: '7px', height: '7px', borderRadius: 'px', backgroundColor: 'warning', transform: 'rotate(45deg)' }),
   idle: css.class(markBase, { borderWidth: '1px', borderStyle: 'solid', borderColor: 'border-strong' }),
 }
 
@@ -252,8 +253,10 @@ const styles = {
   }),
   cardHead: css.class({
     display: 'flex',
+    flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 1,
+    columnGap: 1,
+    rowGap: 0.25,
     width: '100%',
     minHeight: '28px',
     paddingBlock: 0.5,
@@ -274,8 +277,9 @@ const styles = {
   cardTitle: css.class({ flex: 'none' }),
   cardSummary: css.class({ flex: 1, minWidth: 0, color: 'fg-muted', fontSize: 'xs', fontWeight: 'normal' }),
   /** A card that needs the person says so in its own header, once: the count is its only accent. */
-  cardNeeds: css.class({ flex: 1, minWidth: 0, color: 'warning', fontSize: 'xs', fontWeight: 'normal' }),
-  delta: css.class({ flex: 'none', color: 'fg-subtle', fontSize: 'xs', fontWeight: 'normal' }),
+  // Never cut: a narrow pane moves the day marker under it instead ("3 question…" hid the one number that mattered).
+  cardNeeds: css.class({ flex: '1 0 auto', color: 'warning', fontSize: 'xs', fontWeight: 'normal', whiteSpace: 'nowrap' }),
+  delta: css.class({ flex: 'none', marginInlineStart: 'auto', color: 'fg-subtle', fontSize: 'xs', fontWeight: 'normal' }),
   body: css.class({ display: 'flex', flexDirection: 'column', paddingBottom: 1 }),
   // Linear's property row: a muted label column, the value in the page's text, its copy on hover.
   fact: css.class({
@@ -355,16 +359,18 @@ const styles = {
     backgroundColor: 'accent',
     '&[data-new="false"]': { visibility: 'hidden' },
   }),
-  rowDetail: css.class({ color: 'fg-subtle', overflowWrap: 'break-word' }),
+  rowDetail: css.class({ color: 'fg-subtle', overflowWrap: 'break-word', '&[data-needs="true"]': { color: 'warning' } }),
   /** The work a row points at (the commit it was answered with), under its words: an id reads as a link and is one. */
-  rowLinks: css.class({ display: 'flex', flexWrap: 'wrap', gap: 1, margin: 0, marginTop: 0.25, paddingInline: 1, listStyle: 'none' }),
+  // Under the row's words, aligned with them past the dot's gutter: one more meta line, not a second control row.
+  rowLinks: css.class({ display: 'flex', flexWrap: 'wrap', gap: 1, margin: 0, paddingInlineStart: '22px', paddingInlineEnd: '8px', listStyle: 'none' }),
   rowLink: css.class({
     padding: 0,
     border: 'none',
     backgroundColor: 'transparent',
     color: 'fg-subtle',
-    fontFamily: 'mono',
+    font: 'inherit',
     fontSize: 'xs',
+    fontVariantNumeric: 'tabular-nums',
     textDecorationLine: 'none',
     textUnderlineOffset: '2px',
     cursor: 'pointer',
@@ -535,7 +541,14 @@ const rowView = (h: H, row: Cards[number]['rows'][number], now: number) => {
       .class(styles.rowText)
       .children(
         h.span.attr('data-tip', row.label).attr('data-tip-when', 'cut').children(row.label),
-        row.detail === null ? null : h.span.class(styles.rowDetail).attr('data-tip', row.detail).attr('data-tip-when', 'cut').children(row.detail),
+        row.detail === null
+          ? null
+          : h.span
+              .class(styles.rowDetail)
+              .attr('data-needs', row.needs ? 'true' : 'false')
+              .attr('data-tip', row.detail)
+              .attr('data-tip-when', 'cut')
+              .children(row.detail),
       ),
     h.span
       .class(styles.rowValue)
@@ -603,7 +616,7 @@ const cardView = (
           icon === undefined ? null : h.span.class(classes(styles.icon, icon)).attr('aria-hidden', 'true'),
           h.span.class(styles.cardTitle).children(card.title),
           h.span
-            .class(classes(card.needs === null ? styles.cardSummary : styles.cardNeeds, truncate))
+            .class(card.needs === null ? classes(styles.cardSummary, truncate) : styles.cardNeeds)
             .attr('data-part', 'context-card-summary')
             .attr('data-tip', card.needs ?? card.summary ?? undefined)
             .attr('data-tip-when', 'cut')

@@ -67,6 +67,7 @@ const subagents = card('delegation.subagents', {
       state: 'running',
       since: 1_000,
       new: false,
+      needs: false,
       divider: null,
       open: { command: 'page.thread.open', input: { threadId: 'c1' } },
       links: [],
@@ -200,9 +201,22 @@ it.effect('draws the work a row names under it, so a commit id reads as a link a
           state: null,
           since: null,
           new: false,
+          needs: false,
           divider: null,
           open: { command: 'page.panel.open', input: { kind: 'questions.questions', params: { thread: 't1', item: 'q:1' } } },
-          links: [{ label: 'commit 940b0ff3', command: 'page.panel.open', input: { kind: 'vcs-history', params: { threadId: 't1', revision: '940b0ff3' } } }],
+          links: [{ label: '→ 940b0ff3', command: 'page.panel.open', input: { kind: 'vcs-history', params: { threadId: 't1', revision: '940b0ff3' } } }],
+        },
+        {
+          label: 'Ship on Friday?',
+          detail: 'Needs you',
+          value: null,
+          state: null,
+          since: null,
+          new: false,
+          needs: true,
+          divider: null,
+          open: null,
+          links: [],
         },
       ],
     })
@@ -210,7 +224,10 @@ it.effect('draws the work a row names under it, so a commit id reads as a link a
     scene
       .expect(Locator.inside(Locator.attr('data-context-card', 'agent-loop.questions'), Locator.attr('data-part', 'context-card-summary')))
       .toHaveText('2 questions wait')
-    scene.expect(Locator.attr('data-part', 'context-row-link')).toHaveText('commit 940b0ff3')
+    scene.expect(Locator.attr('data-part', 'context-row-link')).toHaveText('→ 940b0ff3')
+    // The state word carries "needs you" in the attention tone; the answered row's detail stays quiet.
+    scene.expect(Locator.attr('data-needs', 'true')).toHaveText('Needs you')
+    scene.expect(Locator.attr('data-needs', 'false')).toHaveText('Asked you · → no')
     scene
       .click(Locator.attr('data-part', 'context-row-link'))
       .emitted(ContextColumnEvents.Ran({ command: 'panel.open', input: { kind: 'vcs-history', params: { threadId: 't1', revision: '940b0ff3' } } }))

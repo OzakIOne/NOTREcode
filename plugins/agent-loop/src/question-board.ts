@@ -35,8 +35,15 @@ const questionDetail = (question: Question): string => {
   return 'Expired · no answer'
 }
 
-/** Where the question's answer points, when a change or revision is linked: the link the list presses. */
-const workLink = (question: Question): WorkLink | null => question.links.find(link => vcsKinds.has(link.kind)) ?? null
+/** A commit or change id as a meta line reads it: eight characters, as `jj log` and GitHub shorten them. */
+const shortIdKinds: ReadonlySet<string> = new Set(['change', 'commit'])
+
+/** Where the question's answer points, when a change or revision is linked: the link the list presses, its id short. */
+const workLink = (question: Question): WorkLink | null => {
+  const link = question.links.find(each => vcsKinds.has(each.kind))
+  if (link === undefined) return null
+  return link.label !== undefined || !shortIdKinds.has(link.kind) ? link : { ...link, label: link.value.slice(0, 8) }
+}
 
 const answerKindOf = (answer: { readonly selected: ReadonlyArray<string>; readonly custom: string | null }): 'none' | 'text' | 'choice' => {
   if (answer.selected.length > 0) return 'choice'
@@ -73,8 +80,11 @@ const questionMark = (question: Question): QuestionRow['mark'] => {
 }
 
 /** The card's one line: an agent's question needs no direction word, the person's own ask does, in the state's one word. */
-const cardDetailOf = (row: QuestionRow): string =>
-  row.direction === 'me-asked' ? (row.detail === '' && row.status === 'open' ? 'You asked' : `You asked · ${QuestionState.text(row)}`) : row.detail
+const cardDetailOf = (row: QuestionRow): string => {
+  if (row.direction === 'me-asked') return row.detail === '' && row.status === 'open' ? 'You asked' : `You asked · ${QuestionState.text(row)}`
+  if (!row.needsPerson) return row.detail
+  return row.detail === '' ? QuestionState.text(row) : `${QuestionState.text(row)} · ${row.detail}`
+}
 
 const ageOfRow = (row: QuestionRow, now: number): string => {
   const at = row.askedAt ?? row.updatedAt
