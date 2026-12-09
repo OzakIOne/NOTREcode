@@ -119,6 +119,7 @@ export const questionRowOf = (question: Question): QuestionRow => {
     cardDetail: '',
     cardValue: '',
     cardMark: '',
+    cardNewAt: null,
     age: '',
     latestAnswer: false,
     mark: questionMark(question),
@@ -206,10 +207,15 @@ export const questionBoardOf = (rows: ReadonlyArray<QuestionRow>, options: { rea
   const aged = ordered(rows).map(row => ({ ...row, updatedAt: row.updatedAt ?? row.askedAt, cardDetail: cardDetailOf(row), age: ageOfRow(row, now) }))
   // The asker earns its place in the card's narrow column only when the card shows more than one.
   const shownAskers = new Set(cardOf(aged).map(row => QuestionNames.asker(row, viewer)))
-  const sorted = aged.map(row => ({ ...row, cardValue: shownAskers.size > 1 ? `${QuestionNames.asker(row, viewer)} · ${row.age}` : row.age }))
+  const sorted = aged.map(row => ({
+    ...row,
+    cardValue: shownAskers.size > 1 ? `${QuestionNames.asker(row, viewer)} · ${row.age}` : row.age,
+    cardNewAt: row.updatedAt,
+  }))
   const card = cardOf(sorted)
   const latest = card.find(row => !row.needsPerson && row.status !== 'open' && !historyOf.has(row.status))
-  const marked = latest === undefined ? sorted : sorted.map(row => (row.id === latest.id ? { ...row, latestAnswer: true, cardMark: 'done' } : row))
+  const marked =
+    latest === undefined ? sorted : sorted.map(row => (row.id === latest.id ? { ...row, latestAnswer: true, cardMark: 'done', cardNewAt: null } : row))
   return {
     viewer,
     rows: marked,
