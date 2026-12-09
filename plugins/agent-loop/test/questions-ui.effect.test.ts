@@ -192,7 +192,7 @@ describe('the card and the panel agree on what is new', () => {
       s.expect(Locator.inside(Locator.attr('data-questions-subgroup', 'needs-earlier'), Locator.attr('data-question-row'))).toHaveCount(2)
       s.expect(Locator.inside(Locator.attr('data-questions-divider', 'needs-earlier'), Locator.attr('data-questions-mark'))).toHaveCount(0)
       // The list ends on a count line, not empty space: this tab's rows, then what the other tabs hold.
-      s.expect(Locator.attr('data-questions-tally')).toHaveText(/^3 open · \d+ answered/u)
+      s.expect(Locator.attr('data-questions-tally')).toHaveText(/^3 open·\d+ answered/u)
       s.expect(Locator.attr('data-question-new', 'true')).toHaveCount(1)
       // The meta line reads who · where · when · state: an open row under "Needs you" ends on how long it has waited.
       s.expect(Locator.inside(Locator.attr('data-question-row', 'q:old00001'), Locator.attr('data-question-age'))).toHaveAttribute('data-tip', /^waiting \S+$/u)
@@ -203,8 +203,12 @@ describe('the card and the panel agree on what is new', () => {
       answered.expect(Locator.attr('data-questions-new', 'answered')).toBeAbsent()
       // Its header carries the card's check for done, never a filled dot (a dot only means new).
       answered.expect(Locator.inside(Locator.attr('data-questions-group-head', 'answered'), Locator.attr('data-questions-mark', 'check'))).toExist()
-      // The reader answered it: "You answered", never their own participant name.
+      // The reader answered it: "You answered", never their own participant name, said once in the open row: under the
+      // quote, not again on the meta line.
       answered.expect(Locator.attr('data-question-answered-by')).toHaveText(/^You answered·/u)
+      answered.expect(Locator.inside(Locator.attr('data-question-row', 'q:ans00001'), Locator.attr('data-question-state'))).toBeAbsent()
+      // "Needs you" wears the neutral ring: the new dot is the header's only colour.
+      s.expect(Locator.inside(Locator.attr('data-questions-group-head', 'needs'), Locator.attr('data-questions-mark', 'ring'))).toExist()
     }),
   )
 })
@@ -280,7 +284,11 @@ describe('Questions panel', () => {
         .expect(Locator.inside(Locator.attr('data-question-row', 'q:cccccccc'), Locator.attr('data-question-state')))
         .toHaveText('withdrawn')
         .expect(Locator.attr('data-questions-tally'))
-        .toHaveText(/^1 in History · \d+ open · \d+ answered$/u)
+        .toHaveText(/^\d+ open·\d+ answered·1 in History$/u)
+        // The tally keeps the tabs' order on every tab, and another tab's words switch to it.
+        .click(Locator.attr('data-questions-tally-term', 'open'))
+        .expectHas(questionsUrl.save({ ...questionsUrl.defaults, status: 'open' }))
+        .resolve(questionsUrl.writing, undefined)
     }),
   )
 
@@ -352,7 +360,7 @@ describe('Questions panel', () => {
         // An older read across threads may still answer: the pinned panel shows only its own thread's rows.
         .resolve(LoadBoard, QuestionsMessage.Loaded({ board: across, threads, now }))
         // The tab names its thread, as the header's chip does.
-        .emitted(IslandEvents.TitleChanged({ title: 'Questions · Questions check' }))
+        .emitted(IslandEvents.TitleChanged({ title: 'Questions check' }))
         .resolve(
           ReadThreadsSeen,
           QuestionsMessage.SawThreads({

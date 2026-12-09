@@ -297,9 +297,8 @@ const styles = {
    */
   anchor: css.class({
     margin: 0,
-    // On the title's text edge: past the chevron and the icon, or past the icon alone on a sheet's only card.
+    // On the questions' text edge (past the rows' mark and avatar columns), on a desk card and a sheet's only card alike.
     paddingInlineStart: '56px',
-    '&[data-single]': { paddingInlineStart: '34px' },
     paddingInlineEnd: '8px',
     paddingBottom: 0.5,
     color: 'fg-subtle',
@@ -391,7 +390,7 @@ const styles = {
   /** A question wraps to a second line before it is cut: two lines, then an ellipsis, the whole in the tip. */
   rowClamp: css.class({ display: '-webkit-box', overflow: 'hidden', overflowWrap: 'anywhere', $raw: { WebkitLineClamp: '2', WebkitBoxOrient: 'vertical' } }),
   // Under "Latest answer" the quoted answer is the strongest line: the body ink, one step larger than the question above it.
-  // The answer under a quote rule, the Answered tab's own: a 2 px rule and 8 px to the words.
+  // The answer under a quote rule: a quiet 1 px hairline and 8 px to the words.
   rowDetail: css.class({
     color: 'fg-subtle',
     // The rows' own type scale: the answer differs by ink and its rule, not by size, so the card keeps one rhythm.
@@ -399,9 +398,9 @@ const styles = {
       color: 'fg',
       marginBlock: 0.25,
       paddingInlineStart: '8px',
-      borderInlineStartWidth: '2px',
+      borderInlineStartWidth: '1px',
       borderInlineStartStyle: 'solid',
-      borderInlineStartColor: 'border-strong',
+      borderInlineStartColor: 'border',
     },
   }),
   markCell: css.class({ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flex: 'none', width: '12px' }),
@@ -440,6 +439,9 @@ const styles = {
   // A narrow right column (`40m`, `2d`): the words keep the width and show whole in their tip when cut.
   rowValue: css.class({ flex: 'none', minWidth: '24px', textAlign: 'right', color: 'fg-muted', fontVariantNumeric: 'tabular-nums' }),
   rowValueInline: css.class({ fontVariantNumeric: 'tabular-nums' }),
+  /** Who and when under a row's words ("coder · 40m"), as the panel's meta line: the name in ink, the rest quiet. */
+  rowMeta: css.class({ display: 'flex', alignItems: 'baseline', minWidth: 0, color: 'fg-subtle', fontVariantNumeric: 'tabular-nums' }),
+  rowMetaName: css.class({ color: 'fg', fontWeight: 'medium' }),
   /** A thin rule with a label, before the rows a card groups apart (the newest answer). */
   divider: css.class({ display: 'flex', alignItems: 'center', gap: 1, marginTop: 1.5, marginBottom: 0.25, paddingInline: 1 }),
   dividerLabel: css.class({ flex: 'none', color: 'fg-subtle', fontSize: '2xs' }),
@@ -456,8 +458,9 @@ const styles = {
     borderTopWidth: '1px',
     borderTopStyle: 'solid',
     borderTopColor: 'border',
-    // Only a way into a fuller view (Open in Questions): a quiet row of the card, no rule closing it off as a footer.
-    '&[data-quiet]': { marginTop: 1, paddingTop: 0, borderTopWidth: 0 },
+    // Only a way into a fuller view (Open in Questions): the card's footer row, its hairline as far from the rows above as
+    // the button is from it and from the card's edge below.
+    '&[data-quiet]': { marginTop: 1 },
   }),
   actionGroup: css.class({ position: 'relative', display: 'inline-flex', alignItems: 'stretch' }),
   action: css.class({
@@ -537,7 +540,10 @@ const styles = {
     cursor: 'pointer',
     '&:focus-visible': { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent' },
   }),
-  stripText: css.class({ flex: 1, minWidth: 0 }),
+  stripLine: css.class({ display: 'flex', flex: 1, minWidth: 0, whiteSpace: 'nowrap' }),
+  stripText: css.class({ flex: '0 1 auto', minWidth: 0 }),
+  stripAnchor: css.class({ flex: '0 1000 auto', minWidth: 0, color: 'fg-muted' }),
+  stripRest: css.class({ flex: '0 100 auto', minWidth: 0 }),
   // The sheet's scroll: room under the last card so its action is never cut, and a fade at the bottom edge that says the
   // list scrolls on while it does.
   sheetFooter: css.class({
@@ -559,13 +565,15 @@ const styles = {
     paddingBottom: 1,
     // The sheet is the container: its cards drop their own box, so there is one edge, not two.
     '& > [data-context-card]': { borderWidth: 0, borderRadius: 0, backgroundColor: 'transparent' },
-    // Its own 24 px after the last card at the end of the scroll; stuck over the cards' bottom edge before that.
+    // Stuck over the cards' bottom edge while the list scrolls on; at the end it lies over the column's own bottom padding,
+    // so it adds no empty band above the footer.
     '&::after': {
       content: '""',
       position: 'sticky',
       bottom: 0,
       flex: 'none',
-      height: '24px',
+      height: '12px',
+      marginTop: '-1.5',
       pointerEvents: 'none',
       backgroundImage: 'linear-gradient(to bottom, transparent, var(--mao-color-bg))',
     },
@@ -645,13 +653,23 @@ const rowView = (h: H, row: Cards[number]['rows'][number], now: number) => {
   const tone = markTone(row.state)
   const linked = row.links.length > 0
   const value = timerOf(row.since, now) ?? row.value ?? ''
-  // One fixed 12 px column before the words: a row's state glyph when it has one, else the dot that only means new.
+  // A row with an avatar reads as the panel's: who and when on a meta line under its words, no right-hand column.
+  const metaUnder = linked || row.avatar !== null
+  const valuePieces = () =>
+    Meta.join(
+      value.split(' · ').map((piece, index) =>
+        index === 0 && row.avatar !== null && piece === row.avatar.name ? h.span.class(styles.rowMetaName).children(piece) : h.span.children(piece),
+      ),
+      sepOf(h),
+    )
+  // One fixed 12 px column before the words: a row's state glyph when it has one, else the dot that only means new. A row
+  // with an avatar has one leading marker, the avatar: its state is said in words, never a second glyph beside it.
   const children = [
     h.span
       .class(styles.markCell)
       .attr('aria-hidden', 'true')
       .children(
-        row.state === null
+        row.state === null || row.avatar !== null
           ? h.span
               .class(styles.rowNew)
               .attr('data-new', row.new ? 'true' : 'false')
@@ -670,9 +688,10 @@ const rowView = (h: H, row: Cards[number]['rows'][number], now: number) => {
       row.detail === null
         ? null
         : h.span.class(classes(styles.rowDetail, truncate)).attr('data-tip', row.detail).attr('data-tip-when', 'cut').children(row.detail),
+      row.avatar === null || linked || value === '' ? null : h.span.class(styles.rowMeta).attr('data-part', 'context-row-meta').children(...valuePieces()),
     ),
     // A row with work under it says its value on that line ("5m · commit 373bd54b"), so it reads as one more meta line.
-    linked
+    metaUnder
       ? null
       : h.span
           .class(styles.rowValue)
@@ -709,7 +728,7 @@ const rowView = (h: H, row: Cards[number]['rows'][number], now: number) => {
                   : h.li
                       .class(styles.rowValueInline)
                       .attr('data-part', 'context-row-value')
-                      .children(...Meta.join(value.split(' · '), sepOf(h))),
+                      .children(...valuePieces()),
                 ...row.links.map((link, index) =>
                   h.li.key(`${link.command}:${link.label}:${String(index)}`).children(
                     h.button
@@ -780,7 +799,6 @@ const cardView = (
       : h.p
           .class(styles.anchor)
           .attr('data-part', 'context-card-anchor')
-          .attr('data-single', options.single ? '' : undefined)
           .children(card.deltaTip)
   // The only card of a phone's sheet is the sheet: the grabber folds it, so its head draws no second chevron.
   if (options.single)
@@ -944,8 +962,11 @@ const bodyView = (
     )
 }
 
-/** The one line a phone shows above the composer: what needs you first, then the first card's line. */
-const stripText = (cards: Cards, phone: boolean): string => {
+/**
+ * The one line a phone shows above the composer: what needs you first, then the first card's line. The first need's
+ * short anchor ("since Sun") follows its count, apart, so the line can cut the anchor before the count.
+ */
+const stripText = (cards: Cards, phone: boolean) => {
   // A need that starts with a count ("3 wait") names no subject: the strip, with no header, adds its card's name.
   // What is new rides with its need ("Questions · 3 wait · 2 new"), as the card's header says it.
   const needing = cards
@@ -958,7 +979,17 @@ const stripText = (cards: Cards, phone: boolean): string => {
   const lines = cards.filter(card => card.needs === null && inStrip(card) && card.summary !== null).map(card => card.summary ?? '')
   const said = [...needing, ...lines].slice(0, 2)
   // Nothing left to say beyond what the header shows: the strip names the cards its sheet opens.
-  return (said.length > 0 ? said : cards.map(card => card.title).slice(0, 3)).join(' · ')
+  if (said.length === 0) {
+    const titles = cards.map(card => card.title).slice(0, 3).join(' · ')
+    return { whole: titles, text: titles, anchor: null, rest: '' }
+  }
+  const whole = said.join(' · ')
+  const first = cards.find(card => card.needs !== null)
+  const anchor = first?.deltaShort ?? null
+  if (anchor === null || first === undefined) return { whole, text: whole, anchor, rest: '' }
+  // With its anchor the count needs the room: "3 waiting · 1 new since Sun", the card's name kept for its accessible name.
+  const own = first.delta === null ? (first.needs ?? '') : `${first.needs ?? ''} · ${first.delta}`
+  return { whole, text: own, anchor, rest: said.slice(1).join(' · ') }
 }
 
 const cardsView = (
@@ -1050,7 +1081,8 @@ const stripView = (h: H, model: ContextColumnModel, props: Props) => {
   const cards = ordered(model)
   if (cards.length === 0) return h.div.attr('data-part', 'context-strip').attr('data-empty', '')
   const needs = cards.some(card => card.needs !== null)
-  const text = stripText(cards, props.phone)
+  const strip = stripText(cards, props.phone)
+  const text = strip.whole
   // "since Sun 19:54, your last visit": what the strip's "new" counts from, in its name and its tip, as the card says it.
   const anchor = cards.find(card => card.needs !== null && card.deltaTip !== null)?.deltaTip ?? null
   const named = anchor === null ? text : `${text}, ${anchor}`
@@ -1068,7 +1100,16 @@ const stripView = (h: H, model: ContextColumnModel, props: Props) => {
       .on('click', ContextColumnMessage.OpenedSheet({ open: true }))
       .children(
         h.span.class(needs ? marks.waiting : marks.idle).attr('aria-hidden', 'true'),
-        h.span.class(classes(styles.stripText, truncate)).attr('data-part', 'context-strip-text').children(text),
+        // One line: the short anchor gives way first ("since S…"), then what follows it, the count last.
+        h.span
+          .class(styles.stripLine)
+          .children(
+            h.span.class(classes(styles.stripText, truncate)).attr('data-part', 'context-strip-text').children(strip.text),
+            strip.anchor === null
+              ? null
+              : h.span.class(classes(styles.stripAnchor, truncate)).attr('data-part', 'context-strip-anchor').children(`\u00a0${strip.anchor}`),
+            strip.rest === '' ? null : h.span.class(classes(styles.stripRest, truncate)).children(`\u00a0· ${strip.rest}`),
+          ),
         h.span.class(classes(styles.icon, iconMasks.chevronDown)).style({ transform: 'rotate(180deg)' }).attr('aria-hidden', 'true'),
       ),
     model.sheet

@@ -230,11 +230,10 @@ export const questionBoardOf = (rows: ReadonlyArray<QuestionRow>, options: { rea
   const now = options.now ?? Date.now()
   const viewer = options.viewer
   const aged = ordered(rows).map(row => ({ ...row, updatedAt: row.updatedAt ?? row.askedAt, cardDetail: cardDetailOf(row), age: ageOfRow(row, now) }))
-  // The asker earns its place in the card's narrow column only when the card shows more than one.
-  const shownAskers = new Set(cardOf(aged).map(row => QuestionNames.asker(row, viewer)))
+  // Who asked and when, the card row's meta line under its question ("coder · 40m"), as the panel's rows say it.
   const sorted = aged.map(row => ({
     ...row,
-    cardValue: shownAskers.size > 1 ? `${QuestionNames.asker(row, viewer)} · ${row.age}` : row.age,
+    cardValue: row.age === '' ? QuestionNames.asker(row, viewer) : `${QuestionNames.asker(row, viewer)} · ${row.age}`,
     cardNewAt: row.updatedAt,
     othersAnsweredAt: row.answer === null || row.answer.by === viewer ? null : row.answer.at,
     cardWho: row.direction === 'me-asked' ? viewer : (row.participant ?? ''),
