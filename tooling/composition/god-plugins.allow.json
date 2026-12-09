@@ -443,6 +443,12 @@
       "verdict": "split",
       "concerns": ["work files and their hierarchy", "asks", "stage board", "recap and changelog"],
       "reason": "The work-file hierarchy (typed work files with plans:check in lint), the owner asks (capture, close, merge, stale), the stage board the Work panel reads and the recap/changelog computed from landed trailers are four concerns with separate lifecycles: asks are edited by a person during a conversation, the board is a read over items and asks, and the recap reads git history. The asks half is already its own module (src/asks.ts); the board is the next seam."
+    },
+    {
+      "plugin": "plugins/swarm",
+      "verdict": "keep",
+      "concerns": ["a DAG plan whose tasks claim files", "layered fan-out and one land", "retry and per-task budget caps"],
+      "reason": "One orchestration face: the plan is what the layers drive, a layer is that plan cut by dependency, and the join/land call operations the plan already names; retry and the budget cap read the same run records, so a second implementation replaces the plan or the drive behind the operations rather than a part of this package."
     }
   ]
 }

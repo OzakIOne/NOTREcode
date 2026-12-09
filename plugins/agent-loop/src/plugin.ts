@@ -357,6 +357,12 @@ export const agentLoopPlugin = (options: AgentLoopSettings = {}) =>
           }
           const turn: TurnInput = preset === undefined ? plain : { ...plain, preset }
           if (input.wait !== true) {
+            // Journal the run row here, before the drive is forked: a fan-out caller reads the children it started from
+            // `runs.children` in the same breath as this call, and a row only the forked drive creates was missing there
+            // (plans/work/swarm.md G12). `follow` then finds the row and drives it.
+            const created: MutableRunStart = { kind: turnRunKind, input: turn, threadId: thread.id, runId: claimed.runId, deferDrive: true }
+            if (input.parentRunId !== undefined) created.parentRunId = input.parentRunId
+            yield* kernel.invoke(runsStart, created)
             yield* Effect.forkIn(follow(withParent({ runId: claimed.runId, turn, agent }, input.parentRunId)), forkScope)
             return { runId: claimed.runId, started: true, state: 'queued' as const }
           }

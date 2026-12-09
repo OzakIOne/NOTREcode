@@ -1510,10 +1510,13 @@ const makeEngine = (options: {
           if (!created) return Option.none<RunSummary>()
           yield* seed
           yield* recordStart(runId)
-          parkedPins.set(runId, pin)
           yield* journal.appendEvent(runId, lifecycleEvent(initial.view))
           // The timer fiber may be asleep until a later deadline: wake it to see this one.
           if (timeoutMillis !== undefined) yield* PubSub.publish(options.timers, undefined)
+          // A deferred start journals the row and answers; the caller's fork drives it by starting the same id again
+          // (that call finds the row, and `kick` advances it). Recovery drives one left queued by a crash.
+          if (input.deferDrive === true) return Option.some(summary(yield* load(runId)))
+          parkedPins.set(runId, pin)
           // `advance` keeps the pin when the run parks and releases it otherwise; a failed or interrupted start releases it here.
           return Option.some(yield* advance(runId, { rePin: false, steal: true }))
         }).pipe(Effect.onError(() => releasePin(runId))),

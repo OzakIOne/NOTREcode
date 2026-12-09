@@ -522,6 +522,7 @@ workspaces.landAll
 workspaces.landReady
 workspaces.landing
 workspaces.list
+workspaces.paths
 workspaces.project
 workspaces.recipe
 workspaces.remove

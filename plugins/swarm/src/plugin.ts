@@ -19,7 +19,7 @@ import {
   workspacesStackDrop,
   workspacesStackLand,
 } from '@maocode/workspace-jj/contracts'
-import { workstreamNodes } from '@maocode/workstream/contracts'
+import { workstreamBoard } from '@maocode/workstream/contracts'
 import { Clock, Context, Effect, Layer, Option, Schema, Stream } from 'effect'
 import { Digest } from 'effect/crypto'
 import { SqlClient } from 'effect/sql'
@@ -160,21 +160,21 @@ export const swarmPlugin = (options: SwarmOptions = {}) =>
 
       /** The work ids the packet serves, refused together when a work file holds none of them. */
       const readWork = (kernel: KernelShape, repository: string, ids: ReadonlyArray<string>) =>
-        kernel.invoke(workstreamNodes, { root: repository }).pipe(
-          Effect.flatMap(read => {
-            const missing = ids.filter(id => !read.nodes.some(node => node.id === id))
+        kernel.invoke(workstreamBoard, { roots: [repository] }).pipe(
+          Effect.flatMap(view => {
+            const byId = new Map(view.rows.map(row => [row.id, row]))
+            const missing = ids.filter(id => !byId.has(id))
             if (missing.length > 0)
               return Effect.fail(
                 new SwarmRefused({
                   message: `no work file of ${repository} holds ${missing.join(', ')}`,
-                  hint: 'Check each id (`^id` on a checklist line, `id:` in front matter): `mao workstream nodes` lists what the work files hold.',
+                  hint: 'Check each id (`^id` on a checklist line, `id:` in front matter): `mao workstream board` lists what the work files hold.',
                 }),
               )
-            const byId = new Map(read.nodes.map(node => [node.id, node]))
             return Effect.succeed(
               ids.flatMap(id => {
-                const node = byId.get(id)
-                return node === undefined ? [] : [{ id: node.id, kind: node.kind, title: node.title, path: node.path }]
+                const row = byId.get(id)
+                return row === undefined ? [] : [{ id: row.id, kind: row.kind, title: row.text, path: row.path }]
               }),
             )
           }),

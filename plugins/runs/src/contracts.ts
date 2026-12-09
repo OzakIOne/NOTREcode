@@ -258,9 +258,20 @@ export const runsStart = defineOperation({
      * parent cancels it, and `threadId` may name a thread of its own. The parent does not wait on it, so a caller that
      * fans out N runs starts them all and reads them through `runs.children`.
      */
-    parentRunId: Schema.optionalKey(Schema.String),
+    parentRunId: Schema.optionalKey(Schema.String).annotate({
+      description: 'Journals this run as a child of the named run: `runs.children` lists it and cancelling the parent cancels it.',
+    }),
     timeoutMillis: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 365 * 24 * 3_600_000 }))).annotate({
       description: 'Cancels the run once this long passed since it started (default: its kind’s timeout).',
+    }),
+    /**
+     * Journal the run row and answer before the first drive, so a caller that starts it from its own fiber forks only the
+     * work: a fan-out then reads its children through `runs.children` in the same breath as the start (G12). Internal:
+     * `agent.run` is the one caller, and the forked `follow` drives the run by calling `runs.start` again on the same id.
+     * Nothing else may leave a run `queued` with no driver; `runs.recover` drives one a crash stranded.
+     */
+    deferDrive: Schema.optionalKey(Schema.Boolean).annotate({
+      description: 'Answers after journaling the run instead of driving it; the internal fan-out path drives it from its own fiber.',
     }),
   }),
   output: RunSummary,
