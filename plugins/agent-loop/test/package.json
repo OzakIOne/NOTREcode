@@ -20,6 +20,7 @@
     "@maocode/storage-sqlite": "workspace:*",
     "@maocode/threads": "workspace:*",
     "@maocode/workspace-jj": "workspace:*",
-    "@maocode/workstream": "workspace:*"
+    "@maocode/workstream": "workspace:*",
+    "happy-dom": "catalog:"
   }
 }
