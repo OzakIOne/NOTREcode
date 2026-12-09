@@ -317,6 +317,11 @@ owner_alive() { # 0 when the lock's owner runs, answers, beats and has no batch 
   return 0
 }
 
+# The lock is ours while its owner file names this pid on this host; a consumer that took it over wrote its own.
+lock_ours() { local pid host; read -r pid host _ <"$LOCK/owner" 2>/dev/null && [ "$pid" = "$$" ] && [ "$host" = "$(hostname -s)" ]; }
+# Read, compare, then remove: never the lock of a consumer that took this one's over (2026-12-10 00:15).
+release_lock() { lock_ours && rm -rf "$LOCK"; true; }
+
 take_lock() {
   local why="left running by a consumer that exited mid-batch"
   if mkdir "$LOCK" 2>/dev/null; then :; elif owner_alive; then return 1; else
@@ -329,9 +334,9 @@ take_lock() {
   latest | awk -F'\t' '$4=="running"{print $1"\t"$3}' | while IFS=$'\t' read -r s b; do event "$s" "$b" queued "requeued: $why"; done
   date +%s >"$LOCK/heartbeat"
   # The heartbeat runs beside the landing, so a long gate never looks like a dead consumer; it stops with the lock.
-  (while sleep "$HB_EVERY"; do [ -d "$LOCK" ] && [ "$(cut -d' ' -f1 "$LOCK/owner" 2>/dev/null)" = "$$" ] || exit 0; date +%s >"$LOCK/heartbeat"; done) &
+  (while sleep "$HB_EVERY"; do lock_ours || exit 0; date +%s >"$LOCK/heartbeat"; done) &
   HB=$!
-  trap 'kill $HB 2>/dev/null; rm -rf "$LOCK"' EXIT
+  trap 'kill $HB 2>/dev/null; release_lock' EXIT
 }
 
 # Fleet scripts and people still append to land-remote.txt: each line there is an enqueue.
@@ -482,6 +487,8 @@ run() {
   rm -rf "$DOWN_DIR"
   local verify_fails=0
   while :; do
+    # A consumer whose lock was taken over leaves the queue to the new owner, which requeued what this one ran.
+    lock_ours || { echo "landq: lock taken over by $(cat "$LOCK/owner" 2>/dev/null || echo nobody); stopping"; break; }
     import_legacy
     local picked=() sb mode=""
     while read -r sb; do [ -z "$mode" ] && { mode=$sb; continue; }; [ -n "$sb" ] && picked+=("$sb"); done < <(next_batch)

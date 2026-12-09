@@ -249,4 +249,15 @@ FAKE
 lrun enqueue m6; ( set -m; LANDQ_LANDER_LOCK=$T/lgl LANDQ_MAX_SELECTED=1 lrun run & wait $! )
 ok "a local lander over budget is ended alone: its READY verdict is pushed" '[ "$(st m6)" = pushed ] && ! [ -d "$LANDQ_DIR/consumer.lock" ]'
 : >"$T/deadhosts"
+# A consumer whose lock was taken over mid-batch (2026-12-10 00:15: consumer 2044443 ran without a lock): its exit
+# leaves the new owner's lock in place, and it starts no new batch, so the queue keeps one consumer and one gate per line.
+: >"$T/batches"; echo 3 >"$T/slow/tk1"; bash "$LQ" enqueue tk1 >/dev/null
+bash "$LQ" run >/dev/null 2>&1 & a_pid=$!
+for _ in $(seq 50); do grep -qx tk1 "$T/batches" 2>/dev/null && break; sleep 0.1; done
+rm -rf "$LANDQ_DIR/consumer.lock"; mkdir "$LANDQ_DIR/consumer.lock"
+echo "$$ $(hostname -s) $(date +%s) landq run" >"$LANDQ_DIR/consumer.lock/owner"; date +%s >"$LANDQ_DIR/consumer.lock/heartbeat"
+bash "$LQ" enqueue tk2 >/dev/null; wait "$a_pid"
+ok "a consumer whose lock was taken over leaves the new owner's lock on exit" '[ "$(cut -d" " -f1 "$LANDQ_DIR/consumer.lock/owner" 2>/dev/null)" = "$$" ]'
+ok "a consumer that lost its lock starts no new batch" '[ "$(st tk2)" = queued ] && ! grep -q tk2 "$T/batches"'
+rm -rf "${LANDQ_DIR:?}/consumer.lock"
 echo "pass=$pass fail=$fail"; [ $fail = 0 ]
