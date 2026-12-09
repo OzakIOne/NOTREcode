@@ -162,8 +162,10 @@ describe('the card and the panel agree on what is new', () => {
       const cardNew = (card?.rows ?? []).filter(each => each.new).map(each => each.label)
       assert.deepStrictEqual(cardNew, ['Ship the composer behind a flag?'], 'the answer under "Latest answer" shows its check, not a dot')
       // The card counts exactly the dots it draws: the panel's open "1 new"; the answer is told apart by its check.
-      // Anchored on the viewer's last read, as the panel's header says it: "1 new since …".
-      assert.match(card?.delta ?? '', /^1 new since /u)
+      // A short count on the header's one line ("Questions · 3 waiting · 1 new"); its anchor is the tip and a quiet line.
+      assert.strictEqual(card?.delta, '1 new')
+      assert.match(card?.deltaTip ?? '', /^since .+, your last visit$/u)
+      assert.strictEqual(card?.needs, '3 waiting')
       const pinned = (status: 'open' | 'answered', item = '') =>
         Effect.gen(function* () {
           const scene = yield* HtmlScene.make(Questions, {})
@@ -181,20 +183,26 @@ describe('the card and the panel agree on what is new', () => {
           Locator.inside(Locator.attr('data-question-row', each.id), Locator.attr('data-question-new', cardNew.includes(each.text) ? 'true' : 'false')),
         ).toExist()
       // The open tab: one new row counted in the group's header, the two old ones after the one "Earlier" rule.
-      s.expect(Locator.attr('data-questions-new', 'needs')).toHaveText(/^· 1 new since /u)
-      // "Earlier" is a header like the groups': its word and its count.
+      s.expect(Locator.attr('data-questions-new', 'needs')).toHaveText(/^·1 new since /u)
+      // "Needs you 3" counts every row under it; "Earlier 2" is a subgroup inside it holding the two old rows, with its
+      // own glyph in the column every header's glyph sits in.
+      s.expect(Locator.attr('data-questions-group-head', 'needs')).toHaveText(/^Needs you3/u)
       s.expect(Locator.attr('data-questions-divider', 'needs-earlier')).toHaveText('Earlier2')
+      s.expect(Locator.inside(Locator.attr('data-questions-subgroup', 'needs-earlier'), Locator.attr('data-question-row'))).toHaveCount(2)
+      s.expect(Locator.inside(Locator.attr('data-questions-divider', 'needs-earlier'), Locator.attr('data-questions-mark', 'earlier'))).toExist()
       s.expect(Locator.attr('data-question-new', 'true')).toHaveCount(1)
       // An open row's meta line ends with its state: how long it has waited.
-      s.expect(Locator.inside(Locator.attr('data-question-row', 'q:old00001'), Locator.attr('data-question-meta'))).toHaveText(/ · waiting \S+$/u)
-      // The Answered tab dots its answer as the card's "Latest answer" row does.
+      // An open row's age is its own right-hand column, how long it has waited; the meta line keeps who and where.
+      s.expect(Locator.inside(Locator.attr('data-question-row', 'q:old00001'), Locator.attr('data-question-age'))).toHaveAttribute('data-tip', /^waiting \S+$/u)
+      s.expect(Locator.inside(Locator.attr('data-question-row', 'q:old00001'), Locator.attr('data-question-meta'))).toHaveText('coder')
+      // The viewer gave this answer: it is never new to them, on the Answered tab as under the card's "Latest answer".
       const answered = yield* pinned('answered', 'q:ans00001')
-      answered.expect(Locator.inside(Locator.attr('data-question-row', 'q:ans00001'), Locator.attr('data-question-new', 'true'))).toExist()
-      answered.expect(Locator.attr('data-questions-new', 'answered')).toHaveText(/^· 1 new since /u)
+      answered.expect(Locator.inside(Locator.attr('data-question-row', 'q:ans00001'), Locator.attr('data-question-new', 'false'))).toExist()
+      answered.expect(Locator.attr('data-questions-new', 'answered')).toBeAbsent()
       // Its header carries the card's check for done, never a filled dot (a dot only means new).
       answered.expect(Locator.inside(Locator.attr('data-questions-group-head', 'answered'), Locator.attr('data-questions-mark', 'check'))).toExist()
       // The reader answered it: "You answered", never their own participant name.
-      answered.expect(Locator.attr('data-question-answered-by')).toHaveText(/^You answered · /u)
+      answered.expect(Locator.attr('data-question-answered-by')).toHaveText(/^You answered·/u)
     }),
   )
 })
@@ -270,7 +278,7 @@ describe('Questions panel', () => {
       // Each row has its own thread's baseline, so across threads the header names no single moment.
       // Across threads the header anchors on the earliest last read among the new rows' threads.
       s.expect(Locator.attr('data-questions-new', 'needs'))
-        .toHaveText(/^· 1 new since /u)
+        .toHaveText(/^·1 new since /u)
         .expect(Locator.inside(Locator.attr('data-question-row', 'q:bbbbbbbb'), Locator.attr('data-question-new', 'true')))
         .toExist()
         .expect(Locator.inside(Locator.attr('data-question-row', 'a:ak000001'), Locator.attr('data-question-new', 'true')))
@@ -338,12 +346,14 @@ describe('Questions panel', () => {
         .expect(Locator.inside(Locator.attr('data-question-row', 'q:here0002'), Locator.attr('data-question-new', 'false')))
         .toExist()
         .expect(Locator.attr('data-questions-new', 'needs'))
-        .toHaveText(/^· 1 new since Today \d/u)
+        .toHaveText(/^·1 new since today \d/u)
         // The scope is said once, in the header's chip; no row repeats its thread.
         .expect(Locator.attr('data-questions-scope', 't-1'))
         .toHaveText('Questions check')
         .expect(Locator.inside(Locator.attr('data-question-row', 'q:here0001'), Locator.attr('data-question-meta')))
-        .toHaveText('coder · waiting 1m')
+        .toHaveText('coder')
+        .expect(Locator.inside(Locator.attr('data-question-row', 'q:here0001'), Locator.attr('data-question-age')))
+        .toHaveText('waiting 1m')
     }),
   )
 
