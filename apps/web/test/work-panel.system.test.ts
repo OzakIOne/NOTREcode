@@ -218,15 +218,26 @@ describe('web: the Workstreams panel and the thread Workstream card', () => {
             // Beside its plan's name a queued row says `#4 in plan` (`Asks · #4 in plan` on a phone).
             yield* seeText(page, '[data-work-row="ak000004"] [data-work-place]', 'in plan')
             yield* seeText(page, '[data-work-more="queued"]', 'more')
-            // The Filter field is as tall as the view switch beside it.
+            // The Filter field is as tall as the control beside it: the view switch on a desktop, the Filters button on a phone.
             const heights = yield* Effect.promise(() =>
-              page.evaluate(() => {
+              page.evaluate(phone => {
                 const search = document.querySelector('[data-work-search]')
-                const track = document.querySelector('[data-work-view="list"]')?.parentElement
-                return [search?.getBoundingClientRect().height ?? 0, track?.getBoundingClientRect().height ?? -1]
-              }),
+                const beside = phone ? document.querySelector('[data-work-filters]') : document.querySelector('[data-work-view="list"]')?.parentElement
+                return [search?.getBoundingClientRect().height ?? 0, beside?.getBoundingClientRect().height ?? -1]
+              }, viewport.width < 768),
             )
-            assert.strictEqual(heights[0], heights[1], `the Filter field matches the view switch (${heights.join(' vs ')})`)
+            assert.strictEqual(heights[0], heights[1], `the Filter field matches the control beside it (${heights.join(' vs ')})`)
+            if (viewport.width < 768) {
+              // A phone keeps its controls on one row: the Filter field and the Filters button (council round 10).
+              const rows = yield* Effect.promise(() =>
+                page.evaluate(() => {
+                  const search = document.querySelector('[data-work-search]')?.getBoundingClientRect()
+                  const button = document.querySelector('[data-work-filters]')?.getBoundingClientRect()
+                  return search === undefined || button === undefined ? -1 : Math.abs(search.top - button.top)
+                }),
+              )
+              assert.strictEqual(rows, 0, 'the Filter field and the Filters button share one row')
+            }
             yield* seeAttached(page, '[data-work-row="tm000002"][data-work-stage="built"]')
             yield* seeAttached(page, '[data-work-row="tm000004"][data-work-stage="in-progress"]')
             // A ledger line reads `**NOT STARTED** Images reach … (B2) — queue C; no workspace`: the row shows its words
@@ -264,12 +275,21 @@ describe('web: the Workstreams panel and the thread Workstream card', () => {
               3,
               'three related rows of the same plan',
             )
-            const cut = yield* Effect.promise(() =>
-              page.locator('[data-work-detail="n3khr430"] [data-work-related-title]').evaluateAll(nodes =>
-                nodes.filter(node => node.scrollWidth > node.clientWidth + 1).length,
-              ),
+            // A Related row reads like a list row: one line, its title ellipsized before the stage (council round 10).
+            const tall = yield* Effect.promise(() =>
+              page
+                .locator('[data-work-detail="n3khr430"] [data-work-related-title]')
+                .evaluateAll(nodes => nodes.filter(node => node.getBoundingClientRect().height > 24).length),
             )
-            assert.strictEqual(cut, 0, 'no related title is cut by the sheet')
+            assert.strictEqual(tall, 0, 'every related title keeps to one line')
+            // The property strip never wraps: one line, however narrow the sheet.
+            const stripLines = yield* Effect.promise(() =>
+              page.locator('[data-work-detail="n3khr430"] [data-work-strip] [data-work-fact]').evaluateAll(nodes => {
+                const centers = nodes.map(node => (node.getBoundingClientRect().top + node.getBoundingClientRect().bottom) / 2)
+                return Math.max(...centers) - Math.min(...centers) <= 2 ? 1 : centers.length
+              }),
+            )
+            assert.strictEqual(stripLines, 1, 'the property strip keeps to one line')
             assert.strictEqual(
               yield* Effect.promise(() => page.locator('[data-work-detail="n3khr430"] [data-work-fact="commits"]').count()),
               0,
@@ -310,24 +330,34 @@ describe('web: the Workstreams panel and the thread Workstream card', () => {
             // A Related row whose item has a thread offers the way into it, beside the stage it sits at.
             yield* click(page, '[data-work-row="tm000004"]')
             yield* seeAttached(page, '[data-work-detail="tm000004"] [data-work-related-thread]')
-            yield* seeText(page, '[data-work-detail="tm000004"] [data-work-related-thread]', 'Open in thread')
+            assert.strictEqual(
+              yield* Effect.promise(() => page.locator('[data-work-detail="tm000004"] [data-work-related-thread]').first().getAttribute('data-tip')),
+              'Open in thread',
+            )
             yield* pressKey(page, 'Escape')
             yield* waitStep({ page, step: 'the related sheet closed', locator: page.locator('[data-work-detail]'), state: 'detached' })
 
+            if (viewport.width < 768) {
+              yield* click(page, '[data-work-filters]')
+              yield* seeAttached(page, '[data-work-filters-sheet="true"] [data-work-needs-filter]')
+              yield* workShot(page, `work-${viewport.name}-07-filters.png`)
+            }
             yield* click(page, '[data-work-needs-filter]')
             yield* seeAttached(page, '[data-work-row="ak000002"]')
             yield* click(page, '[data-work-row="ak000001"]')
             yield* seeAttached(page, '[data-work-detail="ak000001"] [data-work-action="close-ask"]')
             yield* seeText(page, '[data-work-detail="ak000001"] [data-work-on-trunk="true"]', 'on trunk')
-            // A phone puts the person's two verbs in the thumb reach of the footer, not in the title bar.
+            // The bar's verbs are icons on a desktop; the footer says them in words on every viewport, in thumb reach on a phone.
             assert.strictEqual(
               yield* Effect.promise(() => page.locator('[data-work-actions="bar"] [data-work-action="close-ask"]').isVisible()),
               viewport.width >= 768,
             )
             assert.strictEqual(
-              yield* Effect.promise(() => page.locator('[data-work-actions="footer"] [data-work-footer-action="close-ask"]').isVisible()),
-              viewport.width < 768,
+              (yield* Effect.promise(() => page.locator('[data-work-actions="bar"] [data-work-action="close-ask"]').innerText())).trim(),
+              '',
+              'the bar\u2019s Close ask is an icon',
             )
+            assert.isTrue(yield* Effect.promise(() => page.locator('[data-work-actions="footer"] [data-work-footer-action="close-ask"]').isVisible()))
             yield* workShot(page, `work-${viewport.name}-03-needs-you.png`)
             // A phone's peek leaves by its labelled Back; a desktop's by its ×.
             yield* click(page, viewport.width >= 768 ? '[data-work-action="close-detail"] button' : '[data-work-action="back"]')
@@ -340,11 +370,11 @@ describe('web: the Workstreams panel and the thread Workstream card', () => {
               yield* seeText(page, '[data-work-column="built"]', 'waits on the land')
               yield* seeText(page, '[data-work-card="ak000002"] [data-work-status]', 'Decided')
               assert.strictEqual(yield* Effect.promise(() => page.locator('[data-work-card="tm000002"] [data-work-status]').count()), 0)
-              // The lane's +N footer sits under the scrolling cards, never over one.
+              // A lane's Show N more comes after its last card, in the cards' flow, never over one (council round 10).
               assert.strictEqual(
                 yield* Effect.promise(() => page.locator('[data-work-cards] [data-work-more]').count()),
-                0,
-                'the +N footer is outside the cards it extends',
+                yield* Effect.promise(() => page.locator('[data-work-board] [data-work-more]').count()),
+                'every Show N more sits inside its lane’s cards',
               )
               // A lane the right edge cuts fades out over 24 px, instead of ending as a clipped card.
               yield* seeAttached(page, '[data-work-board-fade]')
@@ -354,7 +384,10 @@ describe('web: the Workstreams panel and the thread Workstream card', () => {
               const heights = yield* Effect.promise(() =>
                 page.locator('[data-work-card]').evaluateAll(nodes => nodes.map(node => Math.round(node.getBoundingClientRect().height))),
               )
-              assert.ok(heights.every(height => height > 0 && height <= 112), `every card inside the clamp (${heights.join(', ')})`)
+              assert.ok(
+                heights.every(height => height > 0 && height <= 112),
+                `every card inside the clamp (${heights.join(', ')})`,
+              )
               assert.ok(new Set(heights).size > 1, `a short card draws shorter than a two-line one (${heights.join(', ')})`)
               const emptyFeet = yield* Effect.promise(() =>
                 page.locator('[data-work-card-meta]').evaluateAll(nodes => nodes.filter(node => (node.textContent ?? '').trim() === '').length),
