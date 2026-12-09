@@ -562,11 +562,16 @@ const styles = {
   sheetColumn: css.class(columnBase, {
     flex: '1 1 auto',
     minHeight: 0,
-    paddingBottom: 1,
+    // No bottom padding: the last card's own 4 px and its link's 44 px press (which hangs 12 px under the line) end the list
+    // on the footer's rule.
+    paddingBottom: 0,
+    // The cards' 12 px apart as their own margin, not the column's gap, so no gap sits before the fade.
+    gap: 0,
+    '& > [data-context-card] + [data-context-card]': { marginTop: 1.5 },
     // The sheet is the container: its cards drop their own box, so there is one edge, not two.
     '& > [data-context-card]': { borderWidth: 0, borderRadius: 0, backgroundColor: 'transparent' },
-    // Stuck over the cards' bottom edge while the list scrolls on; at the end it lies over the column's own bottom padding,
-    // so it adds no empty band above the footer.
+    // Stuck over the cards' bottom edge while the list scrolls on; at the end its margin takes back its own height, so it
+    // lies over the last card's padding and adds no empty band above the footer.
     '&::after': {
       content: '""',
       position: 'sticky',
