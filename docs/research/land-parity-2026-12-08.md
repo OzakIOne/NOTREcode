@@ -3,7 +3,7 @@
 Owner: "anything else we should learn or replicate from land?" This reads the rest of docs.useland.dev page by page,
 states for every feature there what it is, whether we have it, and whether to adopt, adapt or reject it with an effort
 guess. It builds on `docs/research/landing-speed-2026-12-08.md` (on main: the gate's measured times, the budget, the
-ranked seconds-per-hour list) and `docs/research/test-scope-2026-12-08.md` (queued on the line: modviz, read traces,
+ranked seconds-per-hour list) and the same day's test-scope note (queued on the line, not on main: modviz, read traces,
 learned edges). It does not re-argue those; it adds the pages nobody had read.
 
 Read 2026-12-08, all via web_fetch, text extracted from the server-rendered HTML (the docs render client-side but ship
