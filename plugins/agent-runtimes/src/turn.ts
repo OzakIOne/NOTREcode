@@ -1,6 +1,6 @@
 import { Host } from '@maocode/host'
 import type { AgentEvent } from '@maocode/agent-loop'
-import { questionsAsk } from '@maocode/agent-loop/questions'
+import { questionsAsk, questionsList, questionsWithdraw } from '@maocode/agent-loop/questions'
 import { type Invocation, type InvokeError, Kernel, withInvocation } from '@maocode/kernel'
 import type { TerminalNotification } from '@maocode/inbox/osc'
 import { usageRecord } from '@maocode/runtime-contracts/usage'
@@ -9,7 +9,7 @@ import { activity, approvalDigest, awaitApproval, RunScope, runsRecord } from '@
 import { type MessagePart, type ModelChange, modelChangePartKind, type ModelRef, messagesSend, threadsModel } from '@maocode/threads/contracts'
 import { approvalsGetMode, type ApprovalMode, isFullAccess, workspaceRoot } from '@maocode/tools-core/contracts'
 import type { ChildProcessSpawner } from 'effect/process'
-import { Clock, Duration, Effect, FileSystem, Option, Path, Ref, Result, Schema } from 'effect'
+import { Clock, Deferred, Duration, Effect, Fiber, FileSystem, Option, Path, Ref, Result, Schema } from 'effect'
 import { Base64 } from 'effect/encoding'
 import {
   agentExternalAccount,
@@ -265,24 +265,52 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
           }
     /**
      * A question the CLI asks mid-turn (Codex's `request_user_input`, an MCP server's one-field form) is a maocode question
-     * on this thread, which waits for the person like the native agent's. Without the questions plugin nothing answers,
-     * and the CLI gets an empty answer instead of waiting.
+     * on this thread, and while it is open the run waits on its own approval card, live, like a call the CLI asks
+     * about: the run shows `waitingApproval` ("needs you") and goes back to `running` once the question is answered,
+     * which approves that wait. Deciding the card instead withdraws the question and the CLI gets an empty answer.
+     * Without the questions plugin nothing answers, and the CLI gets an empty answer instead of waiting.
      */
     const questionsLoaded = Option.isSome(yield* Effect.option(kernel.operation(questionsAsk.id)))
+    const questionWaits = yield* Ref.make(0)
+    const unanswered: CliAnswer = { selected: [], custom: null }
     const askQuestion = questionsLoaded
       ? (question: CliQuestion) =>
-          kernel
-            .invoke(questionsAsk, {
-              question: `${input.agent} asks: ${question.question}`,
-              options: question.options,
-              allowCustom: question.allowCustom,
-              threadId: input.threadId,
-            })
-            .pipe(
+          Effect.gen(function* () {
+            const asked = `${input.agent} asks: ${question.question}`
+            const answer = yield* Deferred.make<CliAnswer>()
+            const asking = yield* kernel
+              .invoke(questionsAsk, { question: asked, options: question.options, allowCustom: question.allowCustom, threadId: input.threadId })
+              .pipe(
+                withInvocation(as),
+                Effect.map((outcome): CliAnswer => ({ selected: outcome.selected, custom: outcome.custom })),
+                Effect.catch(() => Effect.succeed(unanswered)),
+                Effect.flatMap(answered => Deferred.succeed(answer, answered)),
+                Effect.forkChild,
+              )
+            const request = {
+              tool: 'question',
+              input: { question: asked, options: question.options.map(option => option.label) },
+              cwd: root.root,
+              agent: input.agent,
+            }
+            const wait = yield* Ref.updateAndGet(questionWaits, count => count + 1)
+            yield* awaitApproval(asked, {
+              key: `cli-question:${wait}:${approvalDigest(request).slice(0, 12)}`,
+              request,
+              live: true,
+              settledElsewhere: Effect.as(Deferred.await(answer), { by: 'question' }),
+            }).pipe(Effect.provideService(RunScope, scope), Effect.ignore)
+            const answered = yield* Deferred.poll(answer)
+            if (Option.isSome(answered)) return yield* answered.value
+            yield* Fiber.interrupt(asking)
+            const open = yield* kernel.invoke(questionsList, { threadId: input.threadId }).pipe(
               withInvocation(as),
-              Effect.map((outcome): CliAnswer => ({ selected: outcome.selected, custom: outcome.custom })),
-              Effect.catch(() => Effect.succeed<CliAnswer>({ selected: [], custom: null })),
+              Effect.orElseSucceed(() => []),
             )
+            for (const left of open.filter(row => row.question === asked))
+              yield* kernel.invoke(questionsWithdraw, { id: left.id }).pipe(withInvocation(as), Effect.ignore)
+            return unanswered
+          })
       : undefined
     const sessionId = yield* Ref.make<string | null>(input.sessionId)
     /**

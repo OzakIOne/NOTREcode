@@ -527,7 +527,7 @@ const makeEngine = (options: {
             if (Option.isSome(decided)) return decided.value
             return yield* new RunSuspended()
           }),
-        liveApproval: (key, reason, request) =>
+        liveApproval: (key, reason, request, settledElsewhere) =>
           Effect.gen(function* () {
             const already = yield* decisionOf(key)
             if (Option.isSome(already)) return already.value
@@ -543,6 +543,23 @@ const makeEngine = (options: {
               request: { tool: request.tool, agent: request.agent, cwd: request.cwd, digest: approvalDigest(request) },
               live: true,
             })
+            // An answer given on another surface approves this same wait, recorded as the signal `runs.approve` records,
+            // so the loop below applies it like any other answer; a card answered first makes this record nothing.
+            if (settledElsewhere !== undefined)
+              yield* Effect.forkScoped(
+                settledElsewhere.pipe(
+                  Effect.flatMap(answered =>
+                    journal.recordSignal({
+                      runId,
+                      signalId: `answer:${key}:${view().approvalRequests}`,
+                      kind: 'approve',
+                      payload: { key, by: answered.by, reason: 'answered' },
+                    }),
+                  ),
+                  Effect.andThen(PubSub.publish(wake, undefined)),
+                  Effect.catchCause(cause => Effect.logWarning(`run ${runId} could not record the answer given elsewhere for ${key}`, cause)),
+                ),
+              )
             // This drive keeps its lease and its process while it waits: `kick` hands an answer here (an answer from
             // another process is read at the next poll) instead of driving the run again.
             while (true) {

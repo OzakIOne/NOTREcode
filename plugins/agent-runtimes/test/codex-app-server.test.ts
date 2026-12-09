@@ -6,7 +6,7 @@ import type { ExternalEvent } from '@maocode/agent-runtime-contracts'
 import { Kernel } from '@maocode/kernel'
 import { runsApprove, runsGet, runsWatch } from '@maocode/runs'
 import { approvalsPlugin } from '@maocode/tools-core'
-import { Effect, Fiber, FileSystem, Option, Path, Schema, type Scope, Stream } from 'effect'
+import { Effect, FileSystem, Option, Path, Schema, type Scope, Stream } from 'effect'
 import { ChildProcessSpawner } from 'effect/process'
 import {
   builtinProtocols,
@@ -499,7 +499,7 @@ describe('codex app-server: a runtime that names the protocol', () => {
     ),
   )
 
-  live('a question Codex asks mid-turn is a maocode question on the thread, and the person’s answer reaches the server', () =>
+  const questionSession = (use: Effect.Effect<void, unknown, Kernel | NodeServices.NodeServices>) =>
     Effect.flatMap(scratch, dirs =>
       Effect.gen(function* () {
         const path = yield* Path.Path
@@ -516,18 +516,56 @@ describe('codex app-server: a runtime that names the protocol', () => {
               },
             ],
           },
-          Effect.gen(function* () {
-            const kernel = yield* Kernel
-            const threadId = yield* threadWith('tidy greet()')
-            const running = yield* kernel.invoke(agentRun, { threadId, agent: 'codex', wait: true }).pipe(Effect.forkChild)
-            const [open] = yield* kernel.invoke(questionsList, { threadId }).pipe(Effect.repeat({ until: questions => questions.length > 0 }))
-            assert.strictEqual(open?.question, 'codex asks: Style: Trim both ends?')
-            yield* kernel.invoke(questionsAnswer, { id: open?.id ?? '', selected: ['start'] })
-            const run = yield* Fiber.join(running)
-            assert.strictEqual(run.state, 'completed')
-            assert.include(textOf(yield* messagesOf(threadId)), 'decision:{"answers":{"q1":{"answers":["start"]}}}')
-          }),
+          use,
         )
+      }),
+    )
+
+  /** The run's states as its journal records them, from its start: each lifecycle step once. */
+  const statesUntil = (runId: string, last: string) =>
+    Effect.gen(function* () {
+      const kernel = yield* Kernel
+      return yield* kernel.stream(runsWatch, { runId }).pipe(
+        Stream.map(entry => (entry.event._tag === 'Lifecycle' ? entry.event.state : null)),
+        Stream.filter(state => state !== null),
+        Stream.takeUntil(state => state === last),
+        Stream.runCollect,
+      )
+    })
+
+  live('a question Codex asks mid-turn parks the run on its card until the person answers it, then runs on', () =>
+    questionSession(
+      Effect.gen(function* () {
+        const kernel = yield* Kernel
+        const threadId = yield* threadWith('tidy greet()')
+        const started = yield* kernel.invoke(agentRun, { threadId, agent: 'codex' })
+        yield* statesUntil(started.runId, 'waitingApproval')
+        // The same "needs you" state an approval gives, and the card names the question.
+        const parked = yield* kernel.invoke(runsGet, { runId: started.runId })
+        assert.strictEqual(parked.state, 'waitingApproval')
+        assert.strictEqual(parked.pendingApproval?.request?.tool, 'question')
+        const [open] = yield* kernel.invoke(questionsList, { threadId }).pipe(Effect.repeat({ until: questions => questions.length > 0 }))
+        assert.strictEqual(open?.question, 'codex asks: Style: Trim both ends?')
+        yield* kernel.invoke(questionsAnswer, { id: open?.id ?? '', selected: ['start'] })
+        assert.deepStrictEqual(yield* statesUntil(started.runId, 'completed'), ['queued', 'running', 'waitingApproval', 'running', 'completed'])
+        assert.include(textOf(yield* messagesOf(threadId)), 'decision:{"answers":{"q1":{"answers":["start"]}}}')
+      }),
+    ),
+  )
+
+  live('deciding the question’s card instead withdraws the question and the CLI gets no answer', () =>
+    questionSession(
+      Effect.gen(function* () {
+        const kernel = yield* Kernel
+        const threadId = yield* threadWith('tidy greet()')
+        const started = yield* kernel.invoke(agentRun, { threadId, agent: 'codex' })
+        yield* statesUntil(started.runId, 'waitingApproval')
+        yield* kernel.invoke(questionsList, { threadId }).pipe(Effect.repeat({ until: questions => questions.length > 0 }))
+        yield* kernel.invoke(runsApprove, { runId: started.runId })
+        yield* statesUntil(started.runId, 'completed')
+        assert.include(textOf(yield* messagesOf(threadId)), 'decision:{"answers":{"q1":{"answers":[]}}}')
+        const [asked] = yield* kernel.invoke(questionsList, { threadId, status: 'all' })
+        assert.strictEqual(asked?.status, 'withdrawn')
       }),
     ),
   )

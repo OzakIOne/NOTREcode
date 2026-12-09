@@ -109,7 +109,8 @@ choose browser sign-in.
      refused before it starts, naming a local account as the way out); the app-server's other requests are never left waiting: a
      sandbox escalation (`item/permissions/requestApproval`) asks on the same card and grants `{ permissions, scope: 'turn' }`,
      `request_user_input` and an MCP server's one-field form become maocode questions on the thread (a secret question is
-     left unanswered rather than stored), and a method maocode does not know gets a JSON-RPC error the person about each call the CLI asks about, on the run's own approval card (`awaitApproval(…, { live: true })` in `@maocode/runs`): the run
+     left unanswered rather than stored) while the run waits on its own approval card (`waitingApproval`, back to `running`
+     once the question is answered; deciding the card withdraws the question), and a method maocode does not know gets a JSON-RPC error the person about each call the CLI asks about, on the run's own approval card (`awaitApproval(…, { live: true })` in `@maocode/runs`): the run
      shows `waitingApproval`, the server waits, and `runs.approve` / `runs.reject` answers that process; `ask` mode opens
      the thread `untrusted` and read-only, `auto-edit` `on-request` and writable (t3code's mapping);
    - a Claude Code subagent (its `Agent` tool, run in the background): the subagent's tool calls become rows, its

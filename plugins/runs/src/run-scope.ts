@@ -70,8 +70,17 @@ export interface RunScopeShape {
    * keeps its lease and waits for `runs.approve` / `runs.reject` here, then journals and returns the decision (a
    * rejection included). For a body that holds something an answer cannot outlive, such as an agent CLI asking for a
    * permission mid-turn. Cancelled while it waits: `RunSuspended`.
+   *
+   * `settledElsewhere` ends the same wait from another surface the person answered instead (a question the CLI asked):
+   * once it succeeds, the wait is approved by whoever it names, exactly as a `runs.approve` would, and the run is back to
+   * `running`.
    */
-  readonly liveApproval: (key: string, reason: string, request: ApprovalRequestInput) => Effect.Effect<ApprovalDecision, RunControl>
+  readonly liveApproval: (
+    key: string,
+    reason: string,
+    request: ApprovalRequestInput,
+    settledElsewhere?: Effect.Effect<{ readonly by: string }>,
+  ) => Effect.Effect<ApprovalDecision, RunControl>
   readonly nextWaitKey: Effect.Effect<string>
   /**
    * Persists a timer or event wait and suspends (`waiting`); returns the journaled outcome once the deadline passed or
@@ -266,16 +275,21 @@ export function awaitApproval(
  */
 export function awaitApproval(
   reason: string,
-  options: { readonly key: string; readonly request: ApprovalRequestInput; readonly live: true },
+  options: {
+    readonly key: string
+    readonly request: ApprovalRequestInput
+    readonly live: true
+    readonly settledElsewhere?: Effect.Effect<{ readonly by: string }>
+  },
 ): Effect.Effect<ApprovalDecision, RunControl, RunScope>
 export function awaitApproval(
   reason: string,
-  options: AwaitApprovalOptions & { readonly live?: true } = {},
+  options: AwaitApprovalOptions & { readonly live?: true; readonly settledElsewhere?: Effect.Effect<{ readonly by: string }> } = {},
 ): Effect.Effect<ApprovalDecision | { readonly by: string }, RunControl, RunScope> {
   return Effect.gen(function* () {
     const scope = yield* RunScope
     const key = options.key === undefined ? yield* scope.nextApprovalKey : `approval:${options.key}`
-    if (options.live === true && options.request !== undefined) return yield* scope.liveApproval(key, reason, options.request)
+    if (options.live === true && options.request !== undefined) return yield* scope.liveApproval(key, reason, options.request, options.settledElsewhere)
     const onReject = options.onReject ?? 'fail'
     const decision = yield* scope.approval(key, reason, onReject, options.request)
     if (onReject === 'return') return decision
