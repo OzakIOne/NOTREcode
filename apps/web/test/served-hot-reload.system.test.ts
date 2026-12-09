@@ -41,6 +41,8 @@ const launcherPlugin = `${repoRoot}/plugins/launcher/src/plugin.ts`
 const launcherDescription = 'Choose a view to open here.'
 const threadListView = `${repoRoot}/plugins/threads/src/ui/thread-list.ts`
 const kernelEntry = `${repoRoot}/packages/kernel/src/index.ts`
+/** The `--hot` watcher: core code a server imports only once its kernel booted, after every built-in. */
+const hotPluginsModule = `${repoRoot}/packages/runtime/src/hot-plugins.ts`
 const workflowsPlugin = `${repoRoot}/plugins/workflows/src/plugin.ts`
 const diagramsMetadata = `${repoRoot}/plugins/diagrams/src/ui-metadata.ts`
 const agentsView = `${repoRoot}/plugins/agents/src/ui/agents.ts`
@@ -716,6 +718,63 @@ describe('mao serve: a plugin edit is live in the running server', () => {
         }).pipe(Effect.scoped),
       // Two servers from source: the successor boots a whole kernel, no web build and no browser.
       180_000,
+    )
+
+    // Breaker finding B5 (plans/work/true-hmr.md): a built-in saved while a core edit's successor boots, after it imported
+    // that built-in and before its watchers were live, was never served: the successor replayed core saves only.
+    it.effect(
+      'a built-in saved while the successor still boots is served by that successor',
+      () =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem
+          const path = yield* Path.Path
+          const metadata = yield* checkoutFile(launcherMetadata)
+          const watcherModule = yield* checkoutFile(hotPluginsModule)
+          const served = yield* servedHome({ args: ['--hot'], ownWebBuild: true })
+          yield* eventually(
+            Effect.map(served.serve.stderr, text => text.includes('hot: watching the sources')),
+            '120 seconds',
+            served.failure('the watchers to start'),
+          )
+          // A core save: the successor imports the watcher module last, after every built-in, and this one waits there on a
+          // gate, so the save below lands after it imported the launcher and before it watches anything.
+          const reached = path.join(path.dirname(served.files.gate), 'successor-reached')
+          const gate = path.join(path.dirname(served.files.gate), 'successor-gate')
+          yield* watcherModule.write(
+            [
+              watcherModule.original,
+              `if (globalThis.process.env['MAOCODE_TEST_HOT_NONCE'] === ${JSON.stringify(served.nonce)} && globalThis.process.env['MAOCODE_HOT_SINCE'] !== undefined) {`,
+              "  const probeFs = globalThis.process.getBuiltinModule('node:fs')",
+              `  probeFs.writeFileSync(${JSON.stringify(reached)}, '')`,
+              `  while (!probeFs.existsSync(${JSON.stringify(gate)})) await new Promise(resolve => setTimeout(resolve, 50))`,
+              '}',
+              '',
+            ].join('\n'),
+          )
+          yield* eventually(
+            fs.exists(reached).pipe(Effect.orElseSucceed(() => false)),
+            '120 seconds',
+            served.failure('the successor to reach the watcher module'),
+          )
+          const edited = `Choose a view, saved while the successor boots ${served.nonce}.`
+          yield* metadata.write(metadata.original.replace(launcherDescription, edited))
+          yield* fs.writeFileString(gate, '')
+          yield* eventually(
+            Effect.map(served.recordedPid, pid => pid !== served.serve.pid).pipe(Effect.orElseSucceed(() => false)),
+            '120 seconds',
+            served.failure('the successor to take the address'),
+          )
+          yield* eventually(
+            contributionsSay(served.call, edited).pipe(Effect.orElseSucceed(() => false)),
+            '60 seconds',
+            Effect.map(
+              fs.readFileString(path.join(served.home, 'logs', 'serve.log')).pipe(Effect.orElseSucceed(() => '')),
+              text => `the successor to serve the save made while it booted; serve.log:\n${text.slice(-3_000)}`,
+            ),
+          )
+        }).pipe(Effect.scoped),
+      // Two servers from source, one after the other.
+      300_000,
     )
 
     // Page-side finding P4 (plans/work/true-hmr.md): a web syntax error logged only "web build failed", with no file or

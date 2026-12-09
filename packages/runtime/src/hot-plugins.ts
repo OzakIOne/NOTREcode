@@ -1,7 +1,7 @@
 import { Host } from '@maocode/host'
 import { importClosure, makeModuleGraph, type ModuleGraph } from '@maocode/plugin-host'
 import { hotSinceVariable } from '@maocode/runtime-contracts/serve-restart'
-import { Clock, Config, Deferred, Effect, FileSystem, Option, Path, Ref, Schema, Scope, Stream } from 'effect'
+import { Clock, Config, Deferred, Effect, FileSystem, Option, Path, Ref, Schema, Scope, Semaphore, Stream } from 'effect'
 import * as Digest from 'effect/crypto/Digest'
 import { reloadBuiltinLoad } from './builtin.ts'
 import { pluginBuiltinEntries } from './builtin-entries.gen.ts'
@@ -348,6 +348,55 @@ export const watchHotBuiltins = (options: HotBuiltinsOptions) =>
         yield* checkMemory
       })
 
+    /** One reload at a time: a save the watcher hears and one a successor replays never swap the kernel together. */
+    const reloading = yield* Semaphore.make(1)
+    /**
+     * The saves of one batch: only a package whose server code changed reloads; a file it does not import (a view, a
+     * fixture) leaves it be.
+     */
+    const serveSaves = (batch: ReadonlyArray<{ readonly hot: HotPackage; readonly file: string }>) =>
+      Effect.gen(function* () {
+        const touched = [...new Set(batch.map(event => event.hot))]
+        const changed = yield* Effect.filter(touched, hot =>
+          closureOf(hot).pipe(
+            Effect.map(closure => {
+              const graph = new Set(closure.files.map(file => path.join(path.dirname(hot.entry), file)))
+              return batch.some(event => event.hot === hot && graph.has(event.file))
+            }),
+            // An entry that cannot be read is an edit in progress: the import reports it.
+            Effect.orElseSucceed(() => true),
+          ),
+        )
+        if (changed.length === 0) return
+        yield* reload(changed, [
+          ...new Set(batch.filter(event => changed.includes(event.hot)).map(event => path.relative(path.dirname(path.dirname(event.hot.root)), event.file))),
+        ])
+      }).pipe(reloading.withPermit)
+    /** Every built-in source file saved at or after `since`. */
+    const builtinsSavedSince = Effect.fn('hot builtin changes')(function* (since: number) {
+      const saved = yield* Effect.forEach(
+        packages,
+        hot =>
+          fs.readDirectory(hot.source, { recursive: true }).pipe(
+            Effect.orElseSucceed((): ReadonlyArray<string> => []),
+            Effect.flatMap(names =>
+              Effect.filter(
+                names.filter(isSourceFile).map(name => path.join(hot.source, name)),
+                file =>
+                  fs.stat(file).pipe(
+                    Effect.map(info => Option.exists(info.mtime, mtime => mtime.getTime() >= since)),
+                    Effect.orElseSucceed(() => false),
+                  ),
+                { concurrency: 16 },
+              ),
+            ),
+            Effect.map(files => files.map(file => ({ hot, file }))),
+          ),
+        { concurrency: 8 },
+      )
+      return saved.flat()
+    })
+
     const cores = yield* coreSources(packages)
     // Every watcher is installed before this returns, so a save made once the server answers is never missed.
     const ready = yield* Deferred.make<void>()
@@ -462,31 +511,13 @@ export const watchHotBuiltins = (options: HotBuiltinsOptions) =>
     ).pipe(
       // One editor save fires several events, and a formatter rewrites several files: one reload for all of them.
       Stream.groupedWithin(1_000, '100 millis'),
-      Stream.runForEach(batch =>
-        Effect.gen(function* () {
-          const touched = [...new Set(batch.map(event => event.hot))]
-          // Only a package whose server code changed reloads; a file it does not import (a view, a fixture) leaves it be.
-          const changed = yield* Effect.filter(touched, hot =>
-            closureOf(hot).pipe(
-              Effect.map(closure => {
-                const graph = new Set(closure.files.map(file => path.join(path.dirname(hot.entry), file)))
-                return batch.some(event => event.hot === hot && graph.has(event.file))
-              }),
-              // An entry that cannot be read is an edit in progress: the import reports it.
-              Effect.orElseSucceed(() => true),
-            ),
-          )
-          if (changed.length === 0) return
-          yield* reload(changed, [
-            ...new Set(batch.filter(event => changed.includes(event.hot)).map(event => path.relative(path.dirname(path.dirname(event.hot.root)), event.file))),
-          ])
-        }),
-      ),
+      Stream.runForEach(serveSaves),
       Effect.forkScoped,
     )
     yield* Deferred.await(ready).pipe(Effect.timeoutOption('30 seconds'))
     yield* options.report(`hot: watching the sources of ${packages.length} built-in plugin packages and ${cores.watched.length} core places`)
-    // A takeover's successor: a core save made since it started may have reached neither server (R4).
+    // A takeover's successor: a save made since it started may have reached neither server (R4, B5). A core save hands
+    // over once more (that server imports every built-in afresh); a built-in saved after this one imported it reloads here.
     const since = yield* Config.option(Config.Int(hotSinceVariable)).pipe(Effect.orElseSucceed(() => Option.none<number>()))
     if (Option.isSome(since)) {
       const left = yield* fs.readFileString(handedOverPaths).pipe(
@@ -494,6 +525,10 @@ export const watchHotBuiltins = (options: HotBuiltinsOptions) =>
         Effect.map(record => record.paths),
         Effect.option,
       )
-      yield* replay({ since: since.value, paths: Option.getOrUndefined(left) }).pipe(Effect.forkScoped)
+      yield* Effect.gen(function* () {
+        yield* replay({ since: since.value, paths: Option.getOrUndefined(left) })
+        if (yield* Ref.get(handedOver)) return
+        yield* Effect.flatMap(builtinsSavedSince(since.value), serveSaves)
+      }).pipe(Effect.forkScoped)
     }
   }).pipe(Effect.provide(Digest.layerWebCrypto))
