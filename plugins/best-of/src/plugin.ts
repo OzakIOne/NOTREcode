@@ -1,8 +1,9 @@
-import { CurrentInvocation, contribute, contributeEach, definePlugin, Kernel, resolveIdPrefix, whenLoaded, withInvocation } from '@maocode/kernel'
-import { runsCancel, runsGet, runsWatch } from '@maocode/runs'
+import { CurrentInvocation, contribute, contributeEach, definePlugin, Kernel, resolveIdPrefix, whenLoaded } from '@maocode/kernel'
+import { runsCancel, runsGet } from '@maocode/runs'
 import { type Migration, migrate } from '@maocode/storage'
-import { messagesSend, threadsCreate, threadsGet } from '@maocode/threads/contracts'
-import { Clock, Effect, Option, Schema, Stream } from 'effect'
+import { type ChildSpec, FanoutStepFailed, firstModelResponse, makeStagger, type StartChildrenOptions, startChildren } from '@maocode/fanout'
+import { threadsGet } from '@maocode/threads/contracts'
+import { Clock, Effect, Option, Schema } from 'effect'
 import { SqlClient } from 'effect/sql'
 import { comparisonNote, rank } from './compare.ts'
 import {
@@ -100,10 +101,6 @@ const decodeCandidates = Schema.decodeUnknownEffect(Schema.Array(CandidateRow))
 
 const TurnInput = Schema.Struct({ agent: Schema.String, model: Schema.String })
 const decodeTurnInput = Schema.decodeUnknownOption(TurnInput)
-const AgentRunOutput = Schema.Struct({ runId: Schema.String, started: Schema.Boolean })
-const decodeAgentRun = Schema.decodeUnknownEffect(AgentRunOutput)
-const WorkspaceOutput = Schema.Struct({ path: Schema.String, base: Schema.String })
-const decodeWorkspace = Schema.decodeUnknownOption(WorkspaceOutput)
 const DiffOutput = Schema.Struct({ patch: Schema.String, truncated: Schema.Boolean })
 const decodeDiff = Schema.decodeUnknownOption(DiffOutput)
 const ChecksOutput = Schema.Struct({ done: Schema.Boolean, freshness: Schema.String, reason: Schema.String })
@@ -132,6 +129,9 @@ const storage =
   (cause: unknown): BestOfStorageFailure =>
     new BestOfStorageFailure({ message: `${what}: ${String(cause)}`, hint: 'Check the installation database, then retry.' })
 
+type MutableChildSpec = { -readonly [Key in keyof ChildSpec]: ChildSpec[Key] }
+type MutableStartOptions = { -readonly [Key in keyof StartChildrenOptions]: StartChildrenOptions[Key] }
+
 /** A by-id call fails with `OperationFailed` wrapping the operation's own error: name that one, and its recovery. */
 const describeFailure = (
   what: string,
@@ -142,12 +142,6 @@ const describeFailure = (
   const detail = Option.isSome(inner) ? `${inner.value._tag}${inner.value.message === undefined ? '' : `: ${inner.value.message}`}` : error._tag
   const hint = Option.isSome(inner) && inner.value.hint !== undefined ? inner.value.hint : typeof error.hint === 'string' ? error.hint : fallbackHint
   return new BestOfRefused({ message: `${what} failed: ${detail}`, hint })
-}
-
-/** `agent.run` takes its agent and model as optional keys: an attempt that names neither passes neither. */
-const agentRunInput = (threadId: string, runId: string, agent: string | undefined, model: string | undefined) => {
-  if (agent === undefined) return model === undefined ? { threadId, runId } : { threadId, runId, model }
-  return model === undefined ? { threadId, runId, agent } : { threadId, runId, agent, model }
 }
 
 const toCandidate = (row: CandidateRow): BestOfCandidate => ({
@@ -190,7 +184,7 @@ export const bestOfPlugin = (options: BestOfOptions = {}) =>
       const sql = yield* SqlClient.SqlClient
       const maxCandidates = options.maxCandidates ?? 4
       const maxOpenPerThread = options.maxOpenPerThread ?? 1
-      const staggerMillis = Math.max(0, options.staggerMillis ?? 250)
+      const stagger = yield* makeStagger(options.stagger)
       const maxPatchBytes = options.maxPatchBytes ?? 60_000
 
       const candidatesOf = (batch: string) =>
@@ -312,156 +306,73 @@ export const bestOfPlugin = (options: BestOfOptions = {}) =>
           const batchId = crypto.randomUUID()
           const at = yield* Clock.currentTimeMillis
           const title = input.title ?? parent.title.slice(0, 80)
-          const startedRunIds: Array<string> = []
-          /** The attempt threads this call made: an abort removes them, and their workspaces, so none is left behind. */
-          const createdThreads: Array<string> = []
+          const childRows: Array<CandidateRow> = []
 
-          /** One attempt: thread, optional workspace, task message, then its turn. `base` is the batch's, once known. */
-          const spawn = (index: number) =>
-            Effect.gen(function* () {
-              const attempt = candidates[index] ?? {}
-              const attemptAgent = attempt.agent ?? agent
-              const attemptModel = attempt.model ?? model
-              const titleOfAttempt = `${title} · candidate ${index + 1}`.slice(0, 120)
-              const thread = yield* kernel
-                .invoke(
-                  threadsCreate,
-                  projectPath === undefined
-                    ? { title: titleOfAttempt, notifyCreator: false }
-                    : { title: titleOfAttempt, notifyCreator: false, project: projectPath },
-                )
-                .pipe(Effect.mapError(error => describeFailure('threads.create', error, 'Check the threads plugin, then start the batch again.')))
-              createdThreads.push(thread.id)
-              const createdWorkspace =
-                isolated && projectPath !== undefined
-                  ? yield* kernel
-                      .invokeEncoded(
-                        'workspaces.create',
-                        input.base === undefined ? { thread: thread.id, project: projectPath } : { thread: thread.id, project: projectPath, base: input.base },
-                      )
-                      .pipe(
-                        Effect.mapError(
-                          error =>
-                            new BestOfRefused({
-                              message: `workspaces.create failed for candidate ${index + 1}: ${error._tag}`,
-                              hint: 'Enable the workspace plugin (workspaces.create), then start the batch again.',
-                            }),
-                        ),
-                      )
-                  : undefined
-              const workspace = Option.getOrNull(decodeWorkspace(createdWorkspace ?? {}))
-              // An agent's own messages are never input to it: when an attempt runs the caller's agent, the batch posts
-              // the task on the caller's behalf instead.
-              const sameAgent = invocation.participant.kind === 'agent' && (attempt.agent === undefined || attempt.agent === agent)
-              const post = kernel
-                .invoke(messagesSend, { thread: thread.id, parts: [{ _tag: 'Text', text: input.task }] })
-                .pipe(Effect.mapError(error => describeFailure('messages.send', error, 'Check the threads plugin, then start the batch again.')))
-              yield* sameAgent
-                ? post.pipe(
-                    withInvocation({ ...invocation, participant: { id: `best-of:${parentId}`, kind: 'automation', onBehalfOf: invocation.participant } }),
-                  )
-                : post
-              const runId = crypto.randomUUID()
-              const row: CandidateRow = {
-                batch: batchId,
-                idx: index,
-                label: attempt.label ?? `candidate ${index + 1}`,
-                thread: thread.id,
-                run_id: runId,
-                agent: attemptAgent ?? null,
-                model: attemptModel ?? null,
-                workspace: workspace === null ? null : workspace.path,
-                base: workspace === null ? null : workspace.base,
-                created_at: at,
-              }
-              yield* sql`INSERT INTO best_of_candidates (batch, idx, label, thread, run_id, agent, model, workspace, base, created_at)
-                VALUES (${row.batch}, ${row.idx}, ${row.label}, ${row.thread}, ${row.run_id}, ${row.agent}, ${row.model}, ${row.workspace}, ${row.base}, ${row.created_at})`.pipe(
-                Effect.mapError(storage('record candidate')),
-              )
-              const started = yield* kernel.invokeEncoded('agent.run', agentRunInput(thread.id, runId, attemptAgent, attemptModel)).pipe(
-                Effect.flatMap(decodeAgentRun),
-                Effect.mapError(error => describeFailure('agent.run', error, 'Check agents.list and the agent-loop plugin, then start the batch again.')),
-              )
-              // `agent.run` drives the turn itself, so its run row appears a moment after the call returns; the batch
-              // records the id now and every read follows it (an id it chose itself included).
-              // An agent.run implementation that does not honor runId: record the id it chose, so the reads follow it.
-              if (started.runId !== runId)
-                yield* sql`UPDATE best_of_candidates SET run_id = ${started.runId} WHERE batch = ${batchId} AND idx = ${index}`.pipe(
-                  Effect.mapError(storage('record candidate')),
-                )
-              return {
-                batch: row.batch,
-                idx: row.idx,
-                label: row.label,
-                thread: row.thread,
-                run_id: started.runId,
-                agent: row.agent,
-                model: row.model,
-                workspace: row.workspace,
-                base: row.base,
-                created_at: row.created_at,
-              }
-            })
-
-          // A fan-out that fails half-way leaves nothing behind: the runs it started are cancelled and awaited, the
-          // workspaces and threads it made are removed (a batch that never returned holds no evidence worth keeping,
-          // so its workspaces go with `force`), and then its rows go.
-          const settled = (runId: string) =>
-            kernel.stream(runsWatch, { runId }).pipe(
-              Stream.filter(event => event.event._tag === 'Lifecycle' && RunStates.isTerminal(event.event.state)),
-              Stream.runHead,
-              Effect.timeout('30 seconds'),
-              Effect.ignore,
-            )
-          const abort = Effect.ignore(
-            Effect.andThen(
-              Effect.forEach(startedRunIds, id => Effect.ignore(kernel.invoke(runsCancel, { runId: id })), { discard: true }),
-              Effect.andThen(
-                Effect.forEach(startedRunIds, settled, { discard: true }),
-                Effect.andThen(
-                  Effect.forEach(createdThreads, thread => Effect.ignore(kernel.invokeEncoded('workspaces.remove', { thread, confirm: true, force: true })), {
-                    discard: true,
-                  }),
-                  Effect.andThen(
-                    Effect.forEach(
-                      createdThreads,
-                      thread =>
-                        Effect.ignore(
-                          Effect.andThen(
-                            kernel.invokeEncoded('threads.archive', { thread }),
-                            kernel.invokeEncoded('threads.purge', { threads: [thread], confirm: true }),
-                          ),
-                        ),
-                      { discard: true },
-                    ),
-                    Effect.andThen(sql`DELETE FROM best_of_candidates WHERE batch = ${batchId}`, sql`DELETE FROM best_of_batches WHERE id = ${batchId}`),
-                  ),
-                ),
-              ),
-            ),
-          )
-          // Attempts are created one after the other, in order, so a failure stops before more threads are made. The
-          // batch row is written once the first attempt's base is known: that revision is what every other attempt
-          // branches from, so attempts created without an explicit `base` still share one.
-          const created = yield* Effect.forEach(
-            candidates.map((_, index) => index),
-            index =>
+          // The one child-start loop (`@maocode/fanout`): a thread, a workspace off the recorded base, the task message
+          // and its turn, spaced on the previous attempt's first model response. The batch's own rows ride the hook, so
+          // a start that fails half-way leaves neither a thread nor a row behind.
+          const children: ReadonlyArray<ChildSpec> = candidates.map(attempt => {
+            const child: MutableChildSpec = { title, text: input.task }
+            if (attempt.agent !== undefined) child.agent = attempt.agent
+            if (attempt.model !== undefined) child.model = attempt.model
+            return child
+          })
+          const options: MutableStartOptions = { children, isolated, stagger, suffixNoun: 'candidate' }
+          if (project !== null) options.project = project
+          if (input.base !== undefined) options.base = input.base
+          if (agent !== undefined) options.callerAgent = agent
+          yield* startChildren({
+            ...options,
+            onSpawned: child =>
               Effect.gen(function* () {
-                if (index > 0 && staggerMillis > 0) yield* Effect.sleep(`${staggerMillis} millis`)
-                const row = yield* spawn(index)
-                startedRunIds.push(row.run_id)
-                if (index === 0)
+                const attempt = candidates[child.index] ?? {}
+                const row: CandidateRow = {
+                  batch: batchId,
+                  idx: child.index,
+                  label: attempt.label ?? `candidate ${child.index + 1}`,
+                  thread: child.threadId,
+                  run_id: child.runId,
+                  agent: attempt.agent ?? agent ?? null,
+                  model: attempt.model ?? model ?? null,
+                  workspace: child.workspace,
+                  base: child.base,
+                  created_at: at,
+                }
+                yield* sql`INSERT INTO best_of_candidates (batch, idx, label, thread, run_id, agent, model, workspace, base, created_at)
+                  VALUES (${row.batch}, ${row.idx}, ${row.label}, ${row.thread}, ${row.run_id}, ${row.agent}, ${row.model}, ${row.workspace}, ${row.base}, ${row.created_at})`.pipe(
+                  Effect.mapError(
+                    error =>
+                      new FanoutStepFailed({
+                        step: 'record candidate',
+                        message: error.message,
+                        hint: 'Check the installation database, then start the batch again.',
+                      }),
+                  ),
+                )
+                if (child.index === 0)
                   yield* sql`INSERT INTO best_of_batches (id, thread, project, task, base, created_at)
-                    VALUES (${batchId}, ${parentId}, ${project ?? ''}, ${input.task}, ${row.base}, ${at})`.pipe(Effect.mapError(storage('record batch')))
-                return row
+                    VALUES (${batchId}, ${parentId}, ${project ?? ''}, ${input.task}, ${child.base}, ${at})`.pipe(
+                    Effect.mapError(
+                      error =>
+                        new FanoutStepFailed({
+                          step: 'record batch',
+                          message: error.message,
+                          hint: 'Check the installation database, then start the batch again.',
+                        }),
+                    ),
+                  )
+                childRows.push(row)
               }),
-            { concurrency: 1 },
-          ).pipe(Effect.onError(() => abort))
+            onAbort: () =>
+              Effect.ignore(
+                Effect.andThen(sql`DELETE FROM best_of_candidates WHERE batch = ${batchId}`, sql`DELETE FROM best_of_batches WHERE id = ${batchId}`),
+              ),
+          }).pipe(Effect.mapError(error => new BestOfRefused({ message: error.message, hint: error.hint })))
           const batch = yield* batchOf(batchId)
           return {
             batch,
             note:
-              `${TextKit.plural({ count: created.length, one: 'attempt' })} started` +
+              `${TextKit.plural({ count: childRows.length, one: 'attempt' })} started` +
               `${isolated ? ', each in its own workspace branched from the same base' : ' in the coordinator’s workspace'}. ` +
               'Read the evidence with best-of.compare; nothing is merged, you pick.',
           }
@@ -642,6 +553,7 @@ export const bestOfPlugin = (options: BestOfOptions = {}) =>
         contribute(bestofCompare).impl({ name: 'best-of', run: compare }),
         contribute(bestofCancel).impl({ name: 'best-of', run: cancel }),
         contribute(bestofDiscard).impl({ name: 'best-of', run: discard }),
+        firstModelResponse(stagger),
         whenLoaded(exposures),
         // Its panel: selected by id, not through `@maocode/docklayout/contracts`, so a kernel without the layout plugin
         // keeps this entry and best-of never depends on the layout package.

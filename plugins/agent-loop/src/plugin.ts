@@ -24,6 +24,12 @@ import { compactThread } from './compaction.ts'
 import { assemblePrompt, threadMessages } from './context.ts'
 import { contextReport } from './context-report.ts'
 import { contextInjectionContributions } from './context-injection.ts'
+/** A value with its optional `parentRunId` added only when the caller named one. */
+const withParent = <T extends object>(base: T, parentRunId: string | undefined): T & { parentRunId?: string } =>
+  parentRunId === undefined ? base : { ...base, parentRunId }
+
+type MutableRunStart = { -readonly [Key in keyof typeof runsStart.input.Type]: (typeof runsStart.input.Type)[Key] }
+
 import { AgentLoopSettings } from './settings-contracts.ts'
 import { agentContext } from './context-contracts.ts'
 import { agentMode, agentPlanApprove, PlanNotFound, TurnActive } from './mode-contracts.ts'
@@ -257,13 +263,15 @@ export const agentLoopPlugin = (options: AgentLoopSettings = {}) =>
           }),
         )
 
-      const follow = (input: { readonly runId: string; readonly turn: TurnInput; readonly agent: ResolvedAgent }) => {
+      const follow = (input: { readonly runId: string; readonly turn: TurnInput; readonly agent: ResolvedAgent; readonly parentRunId?: string }) => {
         let runId = input.runId
         return Effect.gen(function* () {
           const kernel = yield* Kernel
           let turn = input.turn
           while (true) {
-            const run = yield* kernel.invoke(runsStart, { kind: turnRunKind, input: turn, threadId: turn.threadId, runId })
+            const startInput: MutableRunStart = { kind: turnRunKind, input: turn, threadId: turn.threadId, runId }
+            if (input.parentRunId !== undefined) startInput.parentRunId = input.parentRunId
+            const run = yield* kernel.invoke(runsStart, startInput)
             const next = yield* continueOrRelease(input.turn.threadId, run, input.agent)
             if (Option.isNone(next)) return
             runId = next.value
@@ -349,10 +357,12 @@ export const agentLoopPlugin = (options: AgentLoopSettings = {}) =>
           }
           const turn: TurnInput = preset === undefined ? plain : { ...plain, preset }
           if (input.wait !== true) {
-            yield* Effect.forkIn(follow({ runId: claimed.runId, turn, agent }), forkScope)
+            yield* Effect.forkIn(follow(withParent({ runId: claimed.runId, turn, agent }, input.parentRunId)), forkScope)
             return { runId: claimed.runId, started: true, state: 'queued' as const }
           }
-          const run = yield* kernel.invoke(runsStart, { kind: turnRunKind, input: turn, threadId: thread.id, runId: claimed.runId }).pipe(
+          const waitInput: MutableRunStart = { kind: turnRunKind, input: turn, threadId: thread.id, runId: claimed.runId }
+          if (input.parentRunId !== undefined) waitInput.parentRunId = input.parentRunId
+          const run = yield* kernel.invoke(runsStart, waitInput).pipe(
             Effect.ensuring(
               Effect.sync(() => {
                 ended.delete(claimed.runId)

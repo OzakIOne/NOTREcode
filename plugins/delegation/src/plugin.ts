@@ -1,6 +1,7 @@
 import { DecisionCallers } from '@maocode/runtime-contracts/decision-advice'
 import { contributeUi } from '@maocode/runtime-contracts/ui'
 import { threadFactsContribution } from './thread-facts.ts'
+import { firstModelResponse, makeStagger, type StaggerOptions } from '@maocode/fanout'
 import { contribute, contributeEach, CurrentInvocation, definePlugin, Kernel, withInvocation, whenLoaded } from '@maocode/kernel'
 import { exposeTools } from '@maocode/mcp/contracts'
 import { runsGet, runsList } from '@maocode/runs'
@@ -24,7 +25,6 @@ import {
   type DelegationResults,
   operations,
 } from './contracts.ts'
-import { firstModelResponse, makeStagger, type StaggerOptions } from './stagger.ts'
 import { resultsNoticeItem, subagentRowsItem, subagentsCard, subagentsPanel } from './ui-metadata.ts'
 import { RunStates } from '@maocode/runs/contracts'
 import { TextKit } from '@maocode/runtime-contracts/text'

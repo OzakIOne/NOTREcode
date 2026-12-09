@@ -17,6 +17,8 @@ import {
   WorkspaceProjectNotFound,
   type WorkspaceRepo,
   type WorkspaceRepoDiff,
+  type WorkspaceRepoPaths,
+  type WorkspacePathChange,
   type WorkspaceRepoIntegration,
   type WorkspaceRepoRevision,
   type WorkspaceRepoSnapshot,
@@ -29,6 +31,7 @@ import {
   workspacesForgeInspection,
   workspacesIntegrate,
   workspacesList,
+  workspacesPaths,
   WorkspaceRecipeInvalid,
   workspacesProject,
   workspacesRecipe,
@@ -338,6 +341,24 @@ export const workspaceContributions = ({
             }),
           )
       return files.map(file => ({ ...file, additions: null, deletions: null }))
+    })
+
+  /**
+   * The same change, exactly as the VCS names it: a rename keeps both endpoints, so a claim check compares the old file
+   * a task removed and the new one it wrote (G10 of plans/work/swarm.md). A display list would show `{old => new}` as
+   * one path and let a task remove a file outside its claim.
+   */
+  const exactChangedFiles = (repo: WorkspaceRepo, from: string): Effect.Effect<ReadonlyArray<WorkspacePathChange>, JjCommandFailed | GitCommandFailed> =>
+    Effect.gen(function* () {
+      if (isGit(repo))
+        return [
+          ...FileChanges.exactFromGitNameStatus(yield* git.text(['diff', '--name-status', '-M', from], { cwd: repo.path })),
+          ...(yield* git.text(['ls-files', '--others', '--exclude-standard'], { cwd: repo.path }))
+            .split('\n')
+            .filter(path => path.trim() !== '')
+            .map(path => ({ path, previousPath: null, status: FileChanges.statusOf('A') })),
+        ]
+      return FileChanges.exactFromJjSummary(yield* jj.text(['diff', '--summary', '--from', from, '--to', '@'], { cwd: repo.path }))
     })
 
   /** The workspace's own non-empty revisions above its base, working-copy edits included, for every repository. */
@@ -984,6 +1005,33 @@ export const workspaceContributions = ({
             status: multi ? perRepo.map(entry => `## ${entry.name}\n${entry.status}`).join('\n\n') : (perRepo[0]?.status ?? ''),
             revisions: perRepo.flatMap(entry => entry.revisions),
             files: multi ? perRepo.flatMap(entry => entry.files.map(file => ({ ...file, path: `${entry.name}/${file.path}` }))) : (perRepo[0]?.files ?? []),
+            repos: multi ? perRepo : [],
+          }
+        }),
+    }),
+
+    contribute(workspacesPaths).impl({
+      name: 'workspace',
+      strength: 'default',
+      run: input =>
+        Effect.gen(function* () {
+          const workspace = yield* load(input.thread)
+          yield* requireDirectory(workspace)
+          const repos = workspaceRepos(workspace)
+          const requested = input.from ?? workspace.base
+          const perRepo: ReadonlyArray<WorkspaceRepoPaths> = yield* Effect.forEach(
+            repos,
+            repo => {
+              const from = input.from ?? (repo.base === '' ? requested : repo.base)
+              return Effect.map(exactChangedFiles(repo, from), paths => ({ name: repo.name, vcs: repo.vcs, base: from, paths }))
+            },
+            { concurrency: 1 },
+          )
+          const multi = workspace.repos.length > 0
+          return {
+            thread: workspace.thread,
+            base: requested,
+            paths: multi ? perRepo.flatMap(entry => entry.paths.map(path => ({ ...path, path: `${entry.name}/${path.path}` }))) : (perRepo[0]?.paths ?? []),
             repos: multi ? perRepo : [],
           }
         }),

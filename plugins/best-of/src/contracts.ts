@@ -135,6 +135,16 @@ export class BestOfStorageFailure extends Schema.TaggedError<BestOfStorageFailur
 
 const BestOfError = Schema.Union([BestOfRefused, BestOfNotFound, BestOfStorageFailure])
 
+/** How a fan-out spaces its children: their starts on the previous child's first model response, or all at once. */
+const StaggerSetting = Schema.Struct({
+  enabled: Schema.optionalKey(Schema.Boolean.annotate({ description: 'Space the starts on model responses. Default true; false starts them together.' })),
+  maxWaitMs: Schema.optionalKey(
+    Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 120_000 })).annotate({
+      description: 'The longest a sibling waits for the previous one’s first response before starting anyway. Default 3000.',
+    }),
+  ),
+})
+
 export const bestofStart = defineOperation({
   id: 'bestof.start',
   kind: 'mutation',
@@ -167,9 +177,9 @@ export const bestofStart = defineOperation({
       description:
         'isolated (default): one JJ workspace per attempt, all branched from the same base. shared: every attempt works in the coordinator’s workspace (only useful without file edits).',
     }),
-    staggerMillis: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 120_000 }))).annotate({
+    stagger: Schema.optionalKey(StaggerSetting).annotate({
       description:
-        'Wait between starting two attempts, so their first model calls do not all miss one prompt cache at the same instant. Default 250; 0 starts them together.',
+        'How the attempts are spaced: each next one starts once the previous one’s first model response arrived, so the provider has cached the prefix they share. On by default, bounded at 3 s.',
     }),
   }),
   output: Schema.Struct({ batch: BestOfBatch, note: Schema.String }),
@@ -250,9 +260,9 @@ export const BestOfOptions = Schema.Struct({
   maxOpenPerThread: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 8 }))).annotate({
     description: 'Open batches one coordinator thread may have at once. Default 1.',
   }),
-  /** Wait between starting two attempts, unless the call names one. Default 250. */
-  staggerMillis: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 120_000 }))).annotate({
-    description: 'Wait between starting two attempts, unless the call names one. Default 250. 0 starts them together.',
+  /** How the attempts are spaced, unless the call names it. On by default, bounded at 3 s. */
+  stagger: Schema.optionalKey(StaggerSetting).annotate({
+    description: 'How the attempts are spaced: on the previous one’s first model response (default, bounded at 3 s), or not at all.',
   }),
   /** Bytes of each attempt's patch kept when its diffstat is read. Default 60000. */
   maxPatchBytes: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1_000, maximum: 1_000_000 }))).annotate({

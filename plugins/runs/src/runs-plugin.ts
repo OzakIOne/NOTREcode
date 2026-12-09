@@ -300,6 +300,8 @@ const timerParticipant = { id: 'runs:timer', kind: 'service' } as const
 /** Who wakes a parent when its child run settles. */
 const childParticipant = 'runs:child'
 
+type MutableCreateRun = { -readonly [Key in keyof Parameters<Journal['createRun']>[0]]: Parameters<Journal['createRun']>[0][Key] }
+
 const makeEngine = (options: {
   readonly journal: Journal
   readonly wake: PubSub.PubSub<void>
@@ -1491,7 +1493,9 @@ const makeEngine = (options: {
       const started = yield* exclusive(
         runId,
         Effect.gen(function* () {
-          const created = yield* journal.createRun({
+          // A journaled child (`parentRunId`) is a tree and cancel-cascade relation, not a pin: a fan-out's task runs
+          // keep the current plugins and their own threads, and the parent never waits on them.
+          const spec: MutableCreateRun = {
             runId,
             kind: input.kind,
             threadId: input.threadId ?? null,
@@ -1500,7 +1504,9 @@ const makeEngine = (options: {
             pin: { identity: pin.identity, plugins: pin.plugins },
             timeoutMillis,
             project,
-          })
+          }
+          if (input.parentRunId !== undefined) spec.parentRunId = input.parentRunId
+          const created = yield* journal.createRun(spec)
           if (!created) return Option.none<RunSummary>()
           yield* seed
           yield* recordStart(runId)
@@ -1512,8 +1518,11 @@ const makeEngine = (options: {
           return Option.some(yield* advance(runId, { rePin: false, steal: true }))
         }).pipe(Effect.onError(() => releasePin(runId))),
       )
-      if (Option.isSome(started)) return started.value
-      return yield* Effect.andThen(pin.release, kick(runId))
+      const settled = Option.isSome(started) ? started.value : yield* Effect.andThen(pin.release, kick(runId))
+      // A run started as a child (`parentRunId`) can settle on this very drive, and its parent parks on a `child` wait:
+      // this is the one settle path outside `exclusiveAdvance`, so it notifies the parent here, after the child's lock.
+      yield* notifyParent(settled)
+      return settled
     }).pipe(Effect.withSpan('run start', { attributes: { kind: input.kind } }))
 
   const get = (runId: string) =>

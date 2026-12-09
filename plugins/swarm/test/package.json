@@ -7,12 +7,17 @@
   "devDependencies": {
     "@effect/platform-node": "catalog:",
     "@effect/vitest": "catalog:",
+    "@maocode/agent-loop": "workspace:*",
     "@maocode/backlog": "workspace:*",
     "@maocode/events-bus": "workspace:*",
     "@maocode/kernel": "workspace:*",
     "@maocode/kernel-test": "workspace:*",
+    "@maocode/models": "workspace:*",
     "@maocode/runs": "workspace:*",
+    "@maocode/runtime": "workspace:*",
     "@maocode/swarm": "workspace:*",
+    "@maocode/threads": "workspace:*",
+    "@maocode/tools-core": "workspace:*",
     "@maocode/workspace-jj": "workspace:*",
     "@maocode/workstream": "workspace:*"
   }

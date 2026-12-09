@@ -253,6 +253,12 @@ export const runsStart = defineOperation({
     input: Schema.Json,
     threadId: Schema.optionalKey(Schema.String),
     runId: Schema.optionalKey(Schema.String),
+    /**
+     * Journal this run as a child of the named run (a fan-out coordinator): `runs.children` lists it, cancelling the
+     * parent cancels it, and `threadId` may name a thread of its own. The parent does not wait on it, so a caller that
+     * fans out N runs starts them all and reads them through `runs.children`.
+     */
+    parentRunId: Schema.optionalKey(Schema.String),
     timeoutMillis: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 365 * 24 * 3_600_000 }))).annotate({
       description: 'Cancels the run once this long passed since it started (default: its kind’s timeout).',
     }),
