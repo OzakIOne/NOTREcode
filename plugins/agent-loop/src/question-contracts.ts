@@ -338,6 +338,10 @@ export const QuestionRow = Schema.Struct({
   cardDetail: Schema.String,
   /** The card's right column: the age, with who asked in front only when the card's rows have more than one asker. */
   cardValue: Schema.String,
+  /** Whose the card row is, as its identity tile reads it: the asker's participant id, or who gave the latest answer. */
+  cardWho: Schema.String,
+  /** That participant as the reader names them (`You`, `coder`): the tile's initial and its accessible name. */
+  cardWhoName: Schema.String,
   /** The card's glyph: `done` on the answer under "Latest answer", '' elsewhere (a dot only ever means new). */
   cardMark: Schema.String,
   /** When the card may dot this row: its `updatedAt`, or null on a row that shows a glyph instead (the card counts dots). */

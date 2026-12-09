@@ -42,6 +42,8 @@ const row = (over: Partial<QuestionRow> & Pick<QuestionRow, 'id' | 'text' | 'thr
   line: null,
   cardDetail: '',
   cardValue: '',
+  cardWho: '',
+  cardWhoName: '',
   cardMark: '',
   cardNewAt: null,
   age: '',
@@ -126,11 +128,11 @@ describe('the Questions card and the panel across threads dot the same rows', ()
       ] as const) {
         const own = dotted.filter(text => rows.some(each => each.text === text && each.threadId === threadId))
         assert.deepStrictEqual(own.toSorted(), cardDots(card.root).toSorted(), `the panel dots ${threadId}'s rows as its card does`)
-        card.expect(Locator.attr('data-part', 'context-card-delta')).toHaveText(`${String(own.length)} new`)
+        card.expect(Locator.attr('data-part', 'context-card-delta')).toHaveText(new RegExp(`^${String(own.length)} new since `, 'u'))
       }
       assert.deepStrictEqual(dotted.toSorted(), ['Ship the composer behind a flag?', 'Tag the release?'])
-      // Across threads no single moment is the baseline: the header counts, and each row's thread dates its own.
-      panel.expect(Locator.attr('data-questions-new', 'needs')).toHaveText('· 2 new')
+      // Across threads the header anchors on the earliest last read among the new rows' threads: both are new since it.
+      panel.expect(Locator.attr('data-questions-new', 'needs')).toHaveText(/^· 2 new since /u)
     }),
   )
 
@@ -154,19 +156,27 @@ describe('the Questions card and the panel across threads dot the same rows', ()
       const waiting = row({ id: 'q:wait0001', text: 'Which mockup?', threadId: 't-1', askedAt: now - 2 * 86_400_000 })
       const board = questionBoardOf([waiting, answered], { now, viewer: 'person:alice' })
       const card = ContextCards.view({ card: questionsCard, answer: board, threadId: 't-1', since: null })
-      const column = yield* HtmlScene.make(ContextColumnNoDeps, { panel: 'p1', part: 'column', threadId: 't-1', since: null, open: null, folded: [], phone: false })
+      const column = yield* HtmlScene.make(ContextColumnNoDeps, {
+        panel: 'p1',
+        part: 'column',
+        threadId: 't-1',
+        since: null,
+        open: null,
+        folded: [],
+        phone: false,
+      })
       column.subscription(Subscription.keyOf('read', ['t-1', null]), ContextColumnMessage.Refresh())
       column.resolve(LoadCards, ContextColumnMessage.Loaded({ threadId: 't-1', cards: card === null ? [] : [card] }))
       // The header says who it waits on; an open row's narrow column says how long.
       column.expect(Locator.attr('data-part', 'context-card-summary')).toHaveText('1 waiting on you')
       assert.deepStrictEqual(
         Locator.all(column.root, Locator.attr('data-part', 'context-row-value')).map(node => Locator.textOf(node)),
-        ['2d', '5m'],
+        ['2d', 'You · 5m'],
       )
       // The latest answer is three lines (after its screen-reader state): the question, the answer's words, then when · the commit.
       const latest = Locator.all(column.root, Locator.attr('data-state', 'done'))[0]
       assert.isDefined(latest)
-      assert.strictEqual(Locator.textOf(latest ?? { text: '' }), 'Latest answerdoneKeep the old API?“no”5m·commit 373bd54b')
+      assert.strictEqual(Locator.textOf(latest ?? { text: '' }), 'Latest answerdoneYYouKeep the old API?“no”You · 5m·commit 373bd54b')
       column.expect(Locator.attr('data-context-action', 'open-questions')).toHaveAttribute('data-quiet', '')
       const panel = yield* HtmlScene.make(Questions, {})
       panel

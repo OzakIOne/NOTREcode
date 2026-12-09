@@ -125,6 +125,8 @@ export const questionRowOf = (question: Question): QuestionRow => {
     detail: questionDetail(question),
     cardDetail: '',
     cardValue: '',
+    cardWho: '',
+    cardWhoName: '',
     cardMark: '',
     cardNewAt: null,
     age: '',
@@ -207,6 +209,21 @@ const countsOf = (rows: ReadonlyArray<QuestionRow>): QuestionBoardCounts => ({
   missingWorkLink: rows.filter(row => row.missingWorkLink).length,
 })
 
+/** The row under "Latest answer": the answer's glyph, and whose it is is who answered ("You · now · commit 373bd54b"). */
+const latestOf = (latest: QuestionRow, viewer: string): QuestionRow => {
+  const by = latest.answer?.by ?? latest.participant ?? ''
+  const name = QuestionNames.of(by, viewer)
+  return {
+    ...latest,
+    latestAnswer: true,
+    cardMark: 'done',
+    cardNewAt: null,
+    cardWho: by,
+    cardWhoName: name,
+    cardValue: latest.age === '' ? name : `${name} · ${latest.age}`,
+  }
+}
+
 /** A list of rows as the board reads: ordering, the card's short list and the counts, from the rows alone. */
 export const questionBoardOf = (rows: ReadonlyArray<QuestionRow>, options: { readonly now?: number; readonly viewer: string }): QuestionBoard => {
   const now = options.now ?? Date.now()
@@ -218,11 +235,12 @@ export const questionBoardOf = (rows: ReadonlyArray<QuestionRow>, options: { rea
     ...row,
     cardValue: shownAskers.size > 1 ? `${QuestionNames.asker(row, viewer)} · ${row.age}` : row.age,
     cardNewAt: row.updatedAt,
+    cardWho: row.direction === 'me-asked' ? viewer : (row.participant ?? ''),
+    cardWhoName: QuestionNames.asker(row, viewer),
   }))
   const card = cardOf(sorted)
   const latest = card.find(row => !row.needsPerson && row.status !== 'open' && !historyOf.has(row.status))
-  const marked =
-    latest === undefined ? sorted : sorted.map(row => (row.id === latest.id ? { ...row, latestAnswer: true, cardMark: 'done', cardNewAt: null } : row))
+  const marked = latest === undefined ? sorted : sorted.map(row => (row.id === latest.id ? latestOf(row, viewer) : row))
   return {
     viewer,
     rows: marked,
