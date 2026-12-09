@@ -345,6 +345,41 @@ const liveThroughAnEdit = (options: {
 const contributionsSay = (call: (id: string, input: Schema.Json) => Effect.Effect<string, unknown>, text: string) =>
   Effect.map(call('ui.contributions', {}), body => body.includes(JSON.stringify(text).slice(1, -1)))
 
+const occurrences = (text: string, needle: string) => text.split(needle).length - 1
+
+/** One save of the launcher's description (`text`), waited on until the server says it reloaded. */
+const saveLauncher = (options: {
+  readonly served: Effect.Success<ReturnType<typeof servedHome>>
+  readonly metadata: Effect.Success<ReturnType<typeof checkoutFile>>
+  readonly text: string
+}) =>
+  Effect.gen(function* () {
+    const reloads = occurrences(yield* options.served.serve.stderr, 'hot: reloaded')
+    yield* options.metadata.write(options.metadata.original.replace(launcherDescription, options.text))
+    yield* eventually(
+      Effect.map(options.served.serve.stderr, text => occurrences(text, 'hot: reloaded') > reloads),
+      '60 seconds',
+      options.served.failure(`the save "${options.text}" to reload`),
+    )
+  })
+
+/** Saves the launcher (`label` and a count) until the server said `until` `times` times, at most `saves` saves. */
+const saveUntil = (options: {
+  readonly served: Effect.Success<ReturnType<typeof servedHome>>
+  readonly metadata: Effect.Success<ReturnType<typeof checkoutFile>>
+  readonly label: string
+  readonly until: string
+  readonly times: number
+  readonly saves: number
+}) =>
+  Effect.gen(function* () {
+    const said = Effect.map(options.served.serve.stderr, text => occurrences(text, options.until) >= options.times)
+    // oxlint-disable-next-line effect-antislop/no-sequential-effect-yield-in-loop -- each save waits on the reload before the next
+    for (let save = 1; save <= options.saves && !(yield* said); save += 1)
+      yield* saveLauncher({ served: options.served, metadata: options.metadata, text: `Choose a view, ${options.label} ${save}.` })
+    yield* eventually(said, '15 seconds', options.served.failure(`"${options.until}" ${options.times} time(s) within ${options.saves} saves`))
+  })
+
 describe('mao serve: a plugin edit is live in the running server', () => {
   it.layer(webBuildLayer, { excludeTestServices: true, timeout: '10 minutes' })(it => {
     it.effect(
@@ -701,13 +736,8 @@ describe('mao serve: a plugin edit is live in the running server', () => {
             '120 seconds',
             served.failure('the watchers to start'),
           )
-          // One reload is enough to pass a 1 MB bound; it is the takeover reaching a fresh server that is asserted.
-          yield* metadata.write(metadata.original.replace(launcherDescription, 'Choose a view, reloaded past the bound.'))
-          yield* eventually(
-            Effect.map(served.serve.stderr, text => text.includes('handing it over to a fresh one on the same code')),
-            '120 seconds',
-            served.failure('the memory bound to hand the server over'),
-          )
+          // A few reloads pass a 1 MB bound; it is the takeover reaching a fresh server that is asserted.
+          yield* saveUntil({ served, metadata, label: 'past the bound', until: 'handing it over to a fresh one on the same code', times: 1, saves: 10 })
           yield* eventually(
             Effect.map(served.recordedPid, pid => pid !== served.serve.pid),
             '120 seconds',
@@ -717,6 +747,30 @@ describe('mao serve: a plugin edit is live in the running server', () => {
           assert.include(yield* served.serve.stderr, 'grew', 'the server said how far past its boot RSS it grew before handing over')
         }).pipe(Effect.scoped),
       // Two servers from source: the successor boots a whole kernel, no web build and no browser.
+      180_000,
+    )
+
+    // Breaker caveat (plans/work/true-hmr.md, round 3 #3): the bound was measured from the RSS at the watchers' start, so the
+    // first reload's own growth (the module graph and its transform cache, ~50 MB) counted against it and a low bound
+    // chained a boot every two saves. The baseline is the RSS once the first reload settled.
+    it.effect(
+      'a --hot server under a 40 MB bound does not count its first reload against it: a few saves keep the same server',
+      () =>
+        Effect.gen(function* () {
+          const metadata = yield* checkoutFile(launcherMetadata)
+          const served = yield* servedHome({ args: ['--hot'], environment: { MAOCODE_HOT_MEMORY_BOUND_MB: '40' } })
+          yield* eventually(
+            Effect.map(served.serve.stderr, text => text.includes('hot: watching the sources')),
+            '120 seconds',
+            served.failure('the watchers to start'),
+          )
+          // oxlint-disable-next-line effect-antislop/no-sequential-effect-yield-in-loop -- each save waits on its reload
+          for (const save of [1, 2, 3]) yield* saveLauncher({ served, metadata, text: `Choose a view, under the bound ${save}.` })
+          const stderr = yield* served.serve.stderr
+          assert.notInclude(stderr, 'handing it over to a fresh one', `three saves stayed under the bound:\n${stderr.slice(-3_000)}`)
+          assert.strictEqual(yield* served.recordedPid, served.serve.pid, 'the server the test started still serves')
+        }).pipe(Effect.scoped),
+      // One server from source, three reloads.
       180_000,
     )
 

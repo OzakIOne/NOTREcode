@@ -47,9 +47,11 @@ export interface HotBuiltinsOptions {
   /** Emits when a successor `onCoreEdit` started died and this server serves on: it watches core saves again. */
   readonly servingAgain?: Stream.Stream<void> | undefined
   /**
-   * How many megabytes this server may grow over its boot's RSS before it hands the address to a fresh one on the same code
-   * (`onCoreEdit`): Node never unloads an ES module record and V8 keeps the pages a reload touched, so a long `--hot`
-   * session's RSS only climbs. Default 150; 0 turns the bound off. `MAOCODE_HOT_MEMORY_BOUND_MB` overrides it.
+   * How many megabytes this server may grow over its RSS after its first reload before it hands the address to a fresh one
+   * on the same code (`onCoreEdit`): Node never unloads an ES module record and V8 keeps the pages a reload touched, so a
+   * long `--hot` session's RSS only climbs. The first reload is not counted: it builds the module graph and its transform
+   * cache (~50 MB), which would make a low bound hand a fresh server over every other save. Default 150; 0 turns the bound
+   * off. `MAOCODE_HOT_MEMORY_BOUND_MB` overrides it.
    */
   readonly memoryBoundMb?: number | undefined
 }
@@ -272,9 +274,9 @@ export const watchHotBuiltins = (options: HotBuiltinsOptions) =>
 
     type Prepared = Effect.Success<ReturnType<typeof prepare>>
 
-    /** The RSS this server booted with, and the bound it may grow over it before handing the address to a fresh one. */
+    /** The RSS once the first reload settled (`memoryBoundMb`), and the bound it may grow over before handing the address over. */
     const host = yield* Host
-    const bootRss = (yield* host.memory).rss
+    const baselineRss = yield* Ref.make<number | undefined>(undefined)
     const configuredBound =
       options.memoryBoundMb ??
       Option.getOrUndefined(yield* Config.option(Config.Number('MAOCODE_HOT_MEMORY_BOUND_MB')).pipe(Effect.orElseSucceed(() => Option.none<number>())))
@@ -290,11 +292,13 @@ export const watchHotBuiltins = (options: HotBuiltinsOptions) =>
       if (memoryBoundMb === 0 || options.onCoreEdit === undefined) return
       if (yield* Ref.get(memoryHandedOver)) return
       const rss = (yield* host.memory).rss
-      const grewMb = Math.round((rss - bootRss) / 1_048_576)
+      const baseline = yield* Ref.get(baselineRss)
+      if (baseline === undefined) return yield* Ref.set(baselineRss, rss)
+      const grewMb = Math.round((rss - baseline) / 1_048_576)
       if (grewMb < memoryBoundMb) return
       yield* Ref.set(memoryHandedOver, true)
       yield* options.report(
-        `hot: this server grew ${grewMb} MB over its boot's ${Math.round(bootRss / 1_048_576)} MB (bound +${memoryBoundMb} MB); handing it over to a fresh one on the same code`,
+        `hot: this server grew ${grewMb} MB over the ${Math.round(baseline / 1_048_576)} MB it had after its first reload (bound +${memoryBoundMb} MB); handing it over to a fresh one on the same code`,
       )
       const outcome = yield* Effect.result(options.onCoreEdit('the memory bound'))
       if (outcome._tag === 'Success') return yield* options.report(`hot: ${outcome.success}`)
