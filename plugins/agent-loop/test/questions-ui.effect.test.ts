@@ -110,11 +110,11 @@ const empty: QuestionBoard = {
   counts: { total: 0, needsYou: 0, open: 0, answered: 0, history: 0, landed: 0, withdrawn: 0, missingWorkLink: 0 },
 }
 
-const opened = (url: Partial<typeof questionsUrl.defaults> = {}, boardValue: QuestionBoard = board) =>
+const opened = (url: Partial<typeof questionsUrl.defaults> = {}, boardValue: QuestionBoard = board, seenAt = 0) =>
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(Questions, {})
     return s
-      .resolve(ReadSeen, QuestionsMessage.Saw({ at: 0 }))
+      .resolve(ReadSeen, QuestionsMessage.Saw({ at: seenAt }))
       .resolve(questionsUrl.reading, { ...questionsUrl.defaults, ...url })
       .resolve(ReadOpening, QuestionsMessage.Opened({ thread: '', item: '' }))
       .resolve(questionsUrl.writing, undefined)
@@ -147,23 +147,29 @@ describe('Questions panel', () => {
     }),
   )
 
-  it.effect('scene: the tabs read Open, Answered and History, and the settled groups fold to counted lines', () =>
+  it.effect('scene: the three tabs carry their counts, and a tab holds one list, not a second set of sections', () =>
     Effect.gen(function* () {
       const s = yield* opened()
       s.expect(Locator.attr('data-questions-status', 'open'))
         .toHaveAttribute('aria-pressed', 'true')
+        .expect(Locator.attr('data-questions-status', 'open'))
+        .toHaveText('Open (1)')
         .expect(Locator.attr('data-questions-status', 'answered'))
         .toHaveAttribute('aria-pressed', 'false')
-        // Two lines, no eyebrow and no dot: the question, then who asked it, and the state at the far right.
+        .expect(Locator.attr('data-questions-status', 'answered'))
+        .toHaveText('Answered (2)')
+        .expect(Locator.attr('data-questions-status', 'history'))
+        .toHaveText('History (1)')
+        // Two lines, no eyebrow and no dot: the question, then who asked it and its state in one text block.
         .expect(Locator.attr('data-question-row', 'q:bbbbbbbb'))
         .toHaveText(/Ship on Friday\?.*coder.*Needs you/u)
         .expect(Locator.attr('data-question-meta'))
         .toHaveText('coder')
-        // What is not on this tab folds to one counted line, GitHub's resolved conversations.
+        // The tabs are the one control: nothing folds inside a tab, and no second header repeats the tab.
         .expect(Locator.attr('data-questions-fold', 'answered'))
-        .toHaveText(/Answered.*2/u)
-        .expect(Locator.attr('data-questions-fold', 'history'))
-        .toHaveText(/History.*1/u)
+        .toBeAbsent()
+        .expect(Locator.attr('data-questions-section', 'open'))
+        .toBeAbsent()
       s.click(Locator.attr('data-questions-status', 'answered'))
         .expectHas(questionsUrl.save({ ...questionsUrl.defaults, status: 'answered' }))
         .resolve(questionsUrl.writing, undefined)
@@ -171,6 +177,21 @@ describe('Questions panel', () => {
         .toHaveText(/Keep the old API\?.*Answered/u)
         .expect(Locator.attr('data-question-row', 'a:ak000001'))
         .toHaveText(/Show the Questions card on a phone.*You.*Built/u)
+    }),
+  )
+
+  it.effect('scene: a row changed since the last look carries the day marker and its own dot', () =>
+    Effect.gen(function* () {
+      const s = yield* opened({}, board, 5)
+      s.expect(Locator.attr('data-questions-new'))
+        .toHaveText(/^New since /u)
+        .expect(Locator.inside(Locator.attr('data-question-row', 'q:bbbbbbbb'), Locator.attr('data-question-new', 'true')))
+        .toExist()
+        .expect(Locator.inside(Locator.attr('data-question-row', 'a:ak000001'), Locator.attr('data-question-new', 'true')))
+        .toBeAbsent()
+      // A first visit marks nothing: the day text and the dots both stay away.
+      const first = yield* opened()
+      first.expect(Locator.attr('data-questions-new')).toBeAbsent()
     }),
   )
 
@@ -195,10 +216,16 @@ describe('Questions panel', () => {
         .toHaveAttribute('data-question-group', 'open')
         .expectHas(questionsUrl.save({ ...questionsUrl.defaults, item: 'q:bbbbbbbb' }))
         .resolve(questionsUrl.writing, undefined)
-        // An Answer with nothing chosen says why and does nothing.
+        // An Answer with nothing chosen stays disabled and the old helper sentence is gone: the rows explain the choice.
         .expect(Locator.attr('data-question-submit', 'q:bbbbbbbb'))
         .toHaveAttribute('disabled', '')
+        .expect(Locator.text('Choose an option or type an answer'))
+        .toBeAbsent()
+        .expect(Locator.attr('data-question-choice', 'no'))
+        .toHaveAttribute('aria-pressed', 'false')
         .click(Locator.attr('data-question-choice', 'no'))
+        .expect(Locator.attr('data-question-choice', 'no'))
+        .toHaveAttribute('aria-pressed', 'true')
         .expect(Locator.attr('data-question-submit', 'q:bbbbbbbb'))
         .toHaveAttribute('disabled', false)
         .click(Locator.attr('data-question-submit', 'q:bbbbbbbb'))

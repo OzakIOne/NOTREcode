@@ -381,7 +381,7 @@ export const BoardRow = Schema.Struct({
   state: Schema.Literals([...AskState.literals, 'partial', 'claimed', 'done']),
   workstream: Schema.NullOr(NodeRef),
   plan: Schema.NullOr(NodeRef),
-  threads: Schema.Array(Schema.Struct({ id: Schema.String, title: Schema.String })),
+  threads: Schema.Array(Schema.Struct({ id: Schema.String, title: Schema.String, at: Schema.optionalKey(Schema.Int) })),
   commits: Schema.Array(Schema.Struct({ id: Schema.String, onTrunk: Schema.Boolean })),
   /** What the person owes it, apart from its stage: `close` a landed ask, `decide` an ask whose owner is the person. */
   attention: Schema.NullOr(Schema.Struct({ action: Schema.Literals(['decide', 'close']), since: Schema.NullOr(Schema.Int) })),
