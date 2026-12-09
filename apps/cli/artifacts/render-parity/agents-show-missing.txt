@@ -1,3 +1,3 @@
 $ mao agents show nobody
 
-[exit 4] AgentNotFound (agent nobody)
+[exit 4] AgentNotFound (agent nobody, known default, designer, drawer and 6 more)
