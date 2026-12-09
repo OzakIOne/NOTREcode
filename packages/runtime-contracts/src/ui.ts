@@ -535,11 +535,142 @@ const CodeBlockAction = Schema.TaggedStruct('CodeBlockAction', {
   }),
 )
 
+/** The facts an `ApprovalView` action's input names as `$runId` and `$threadId`: the waiting run and its thread. */
+const approvalFacts: ReadonlyArray<string> = ['runId', 'threadId']
+
+/** The `$name` facts in a JSON value's strings, at any depth. */
+const approvalFactNames = (value: Schema.Json): ReadonlyArray<string> => {
+  if (typeof value === 'string') return [...value.matchAll(/\$([A-Za-z]+)/gu)].flatMap(match => (match[1] === undefined ? [] : [match[1]]))
+  if (Array.isArray(value)) return value.flatMap(approvalFactNames)
+  return value !== null && typeof value === 'object' ? Object.values(value).flatMap(approvalFactNames) : []
+}
+
+/**
+ * One answer an `ApprovalView` offers in place of Approve and Reject: its words, and the page command (`page.*`) or
+ * operation id it runs with `input`, whose `$runId` and `$threadId` are filled from the waiting run. `primary` draws it
+ * as the card's main button (one at most), `quiet` as a plain secondary one. `cli` is the `mao` line a terminal prints
+ * for it, filled the same way: a page command has no terminal spelling of its own.
+ */
+const ApprovalAction = Schema.Struct({
+  label: Schema.NonEmptyString,
+  command: Schema.String.check(Schema.isPattern(/^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*)+$/u)),
+  input: JsonObject,
+  primary: Schema.optionalKey(Schema.Boolean),
+  quiet: Schema.optionalKey(Schema.Boolean),
+  cli: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^mao /u))),
+})
+
+/**
+ * How a run waiting on one tool's approval is answered when the answer is not a yes or a no (a question the agent
+ * asks): the waiting card, the TUI's card and the inbox row draw these `actions` in place of Approve, Allow for this
+ * thread and Reject (`decide: false`). The plugin that parks the run on `tool` declares it; a tool nobody declares keeps
+ * the approval buttons.
+ */
+const ApprovalView = Schema.TaggedStruct('ApprovalView', {
+  plugin: Schema.NonEmptyString,
+  id: Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9.-]{0,63}$/u)),
+  tool: Schema.NonEmptyString,
+  decide: Schema.Literal(false),
+  actions: Schema.NonEmptyArray(ApprovalAction).check(Schema.isMaxLength(3)),
+}).check(
+  Schema.makeFilter(view => {
+    const unknown = view.actions
+      .flatMap(action => [...approvalFactNames(action.input), ...approvalFactNames(action.cli ?? '')])
+      .filter(name => !approvalFacts.includes(name))
+    return unknown.length === 0 ? undefined : `an approval view fills $runId and $threadId, not $${[...new Set(unknown)].join(', $')}`
+  }),
+  Schema.makeFilter(view =>
+    view.actions.filter(action => action.primary === true).length > 1 ? 'an approval view has one primary action at most' : undefined,
+  ),
+  Schema.makeFilter(view =>
+    view.actions.some(action => action.primary === true && action.quiet === true) ? 'an approval action is primary or quiet, not both' : undefined,
+  ),
+)
+export type ApprovalView = typeof ApprovalView.Type
+
+/** One declared answer ready to draw on a waiting run: its input and its terminal line filled. */
+export interface ApprovalButton {
+  readonly label: string
+  readonly command: string
+  readonly input: Readonly<Record<string, Schema.Json>>
+  readonly primary: boolean
+  readonly quiet: boolean
+  readonly cli: string | undefined
+}
+
+const isJsonList = (value: Schema.JsonArray | Schema.JsonObject): value is Schema.JsonArray => Array.isArray(value)
+
+const fillApprovalFacts = (value: Schema.Json, facts: Readonly<Record<string, string>>): Schema.Json | undefined => {
+  if (typeof value === 'string') {
+    const names = approvalFactNames(value)
+    if (names.some(name => (facts[name] ?? '') === '')) return undefined
+    return value.replace(/\$([A-Za-z]+)/gu, (_, name: string) => facts[name] ?? '')
+  }
+  if (value === null || typeof value !== 'object') return value
+  if (isJsonList(value)) {
+    const items = value.map(item => fillApprovalFacts(item, facts))
+    return items.some(item => item === undefined) ? undefined : items.flatMap(item => (item === undefined ? [] : [item]))
+  }
+  return fillApprovalInput(value, facts)
+}
+
+/** An action's input with its facts filled, or undefined when it names one that is empty here. */
+const fillApprovalInput = (
+  input: Readonly<Record<string, Schema.Json>>,
+  facts: Readonly<Record<string, string>>,
+): Readonly<Record<string, Schema.Json>> | undefined => {
+  const filled: Record<string, Schema.Json> = {}
+  for (const [key, item] of Object.entries(input)) {
+    const next = fillApprovalFacts(item, facts)
+    if (next === undefined) return undefined
+    filled[key] = next
+  }
+  return filled
+}
+
+export class ApprovalViews {
+  /**
+   * The answers the view declared for `tool` offers on the run waiting on it, filled from `runId` and `threadId`; an
+   * action naming a fact that is empty here (a run with no thread) is left out. `undefined`: nobody declared the tool,
+   * so the surface keeps its approval buttons.
+   */
+  static readonly buttons = (options: {
+    readonly views: ReadonlyArray<ApprovalView>
+    readonly tool: string | undefined
+    readonly runId: string
+    readonly threadId: string
+  }): ReadonlyArray<ApprovalButton> | undefined => {
+    const view = options.tool === undefined ? undefined : options.views.find(candidate => candidate.tool === options.tool)
+    if (view === undefined) return undefined
+    const facts = { runId: options.runId, threadId: options.threadId }
+    return view.actions.flatMap(action => {
+      const input = fillApprovalInput(action.input, facts)
+      const cli = action.cli === undefined ? undefined : fillApprovalFacts(action.cli, facts)
+      if (input === undefined) return []
+      return [
+        {
+          label: action.label,
+          command: action.command,
+          input,
+          primary: action.primary === true,
+          quiet: action.quiet === true,
+          cli: typeof cli === 'string' ? cli : undefined,
+        },
+      ]
+    })
+  }
+
+  /** The approval views among `entries` (`ui.contributions`). */
+  static readonly of = (entries: ReadonlyArray<UiContribution>): ReadonlyArray<ApprovalView> =>
+    entries.flatMap(entry => (entry._tag === 'ApprovalView' ? [entry] : []))
+}
+
 export const UiContribution = Schema.Union([
   ThemeEntry,
   MenuItem,
   PathOpener,
   CodeBlockAction,
+  ApprovalView,
   StatusItemEntry,
   ContextCardEntry,
   Schema.TaggedStruct('PanelKind', {

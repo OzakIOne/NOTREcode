@@ -62,8 +62,11 @@ const TableRender = Schema.TaggedStruct('Table', {
   rows: Schema.optionalKey(Schema.String),
   columns: Schema.NonEmptyArray(RenderColumn),
   empty: Schema.optionalKey(Schema.String),
-  /** Hint lines after the table, rendered against the output (`{@count}` is the row count). */
-  after: Schema.optionalKey(Schema.Array(LeafLine)),
+  /**
+   * Hint lines after the table, rendered against the output (`{@count}` is the row count); an `each` block over the rows
+   * adds what a row offers beyond its cells (the commands that answer it).
+   */
+  after: Schema.optionalKey(Schema.Array(RenderLine)),
 })
 
 /** Rendering is another operation's job: it gets `RenderFormatterInput` and answers `RenderFormatterOutput`. */

@@ -2,6 +2,7 @@ import { agentEvents, agentInterrupt, agentRun, agentsList, agentSteer, isAgentP
 import { agentContext } from '@maocode/agent-loop/context'
 import { budgetsStatus } from '@maocode/budgets/contracts'
 import { ComposerCommands } from '@maocode/cli-plugin/composer-commands'
+import { ApprovalAnswers } from './approval-answers.ts'
 import { StatusItemText } from '@maocode/runtime-contracts/status-items'
 import { goalsComplete, goalsGet, goalsPause, goalsResume } from '@maocode/goals/contracts'
 import { inboxAct, inboxCounts, inboxList, inboxMarkRead, inboxWatch } from '@maocode/inbox/contracts'
@@ -223,6 +224,9 @@ const body = (connection: Connection, command: Command, emit: Emit): Effect.Effe
             : { runId: command.runId, approval: command.key, request: command.request },
         ),
       )
+    case 'RunAnswer':
+      // The plugin's data names the operation; the server decodes its input and the run's own events move the card.
+      return Effect.asVoid(connection.invokeEncoded(command.operation, command.input))
     case 'Reject':
       return Effect.asVoid(connection.invoke(runsReject, { runId: command.runId, approval: command.key, reason: 'rejected by the operator from the TUI' }))
     case 'ReadRun':
@@ -244,12 +248,12 @@ const body = (connection: Connection, command: Command, emit: Emit): Effect.Effe
         [
           connection.invoke(toolsList, {}),
           connection.invokeEncoded('ui.contributions', {}).pipe(
-            Effect.map(ComposerCommands.read),
-            Effect.orElseSucceed(() => []),
+            Effect.map(contributions => ({ composerCommands: ComposerCommands.read(contributions), approvalViews: ApprovalAnswers.read(contributions) })),
+            Effect.orElseSucceed(() => ({ composerCommands: [], approvalViews: [] })),
           ),
         ],
         { concurrency: 'unbounded' },
-      ).pipe(Effect.flatMap(([result, composerCommands]) => emit({ _tag: 'ToolsLoaded', tools: result.tools, composerCommands })))
+      ).pipe(Effect.flatMap(([result, contributed]) => emit({ _tag: 'ToolsLoaded', tools: result.tools, ...contributed })))
     case 'LoadThreads':
       // Every project, archived included. `threads.list` sorts by `updatedAt` descending, so one page of everything is
       // not the archive: a row archived long ago sits below every newer live thread, and the sidebar's filter would draw

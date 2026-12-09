@@ -1,4 +1,6 @@
 import type { AgentEvent } from '@maocode/agent-loop/contracts'
+import type { ApprovalButton } from '@maocode/runtime-contracts/ui'
+import type { PendingApproval } from '@maocode/runs/contracts'
 import { SlashArgv } from '@maocode/cli-plugin/argv'
 import { ComposerCommands } from '@maocode/cli-plugin/composer-commands'
 import { InboxActions, type InboxItem } from '@maocode/inbox/contracts'
@@ -9,6 +11,7 @@ import { ThreadTitles } from '@maocode/threads/contracts'
 import type { DialogRequest, PendingDialog } from '@maocode/ui-control/dialog'
 import type { Schema } from 'effect'
 import type { InputEvent, KeyPress } from '../input/keys.ts'
+import { ApprovalAnswers } from './approval-answers.ts'
 import { FieldEditor } from './field.ts'
 import { type GoalAction, GoalActions, minEvidenceLength } from './goals.ts'
 import { type HelpPage, KeyHelp } from './key-help.ts'
@@ -287,6 +290,28 @@ const reject = (model: Model): Next =>
   model.pending === null
     ? stay(model)
     : run({ ...model, pending: null, focus: 'composer', notice: 'rejected' }, { _tag: 'Reject', runId: model.pending.runId, key: model.pending.key })
+
+/**
+ * A declared answer pressed on the card: its operation runs (Skip's `runs.approve`, which withdraws the question), and
+ * a page command that opens the thread's questions loads the TUI's own question card, which is its questions panel. Any
+ * other page command has no view here: the notice names its `mao` line instead.
+ */
+const pressAnswer = (model: Model, answer: ApprovalButton): Next => {
+  if (!answer.command.startsWith('page.'))
+    return run(
+      { ...model, pending: null, focus: 'composer', notice: answer.label.toLowerCase() },
+      { _tag: 'RunAnswer', operation: answer.command, input: answer.input },
+    )
+  const thread = ApprovalAnswers.questionsThread(answer)
+  if (thread !== undefined && !model.unavailable.includes('questions')) return run({ ...model, focus: 'card' }, { _tag: 'LoadQuestions', thread, attempts: 1 })
+  return stay({ ...model, notice: answer.cli === undefined ? `${answer.label}: open it in the web app` : `${answer.label}: run ${answer.cli}` })
+}
+
+/** The card's wait, read from the run: the tool it waits on rides along when the request names one. */
+const pendingOf = (runId: string, approval: PendingApproval): NonNullable<Model['pending']> => {
+  const pending = { runId, key: approval.key, reason: approval.reason, request: approval.request?.digest ?? null }
+  return approval.request === undefined ? pending : { ...pending, tool: approval.request.tool }
+}
 
 const interrupt = (model: Model): Next =>
   model.run === null ? stay(model) : run({ ...model, notice: 'interrupting' }, { _tag: 'Interrupt', runId: model.run.runId })
@@ -1331,7 +1356,11 @@ const updateCard = (model: Model, key: KeyPress): Next => {
     if (key.id === 'escape') return openPalette(model)
   }
   const letter = key.id === 'char' ? key.text : ''
-  if (model.pending !== null) {
+  const answers = ApprovalAnswers.pending(model)
+  if (model.pending !== null && answers !== undefined) {
+    const pressed = answers.find(each => each.key === letter)
+    if (pressed !== undefined) return pressAnswer(model, pressed.answer)
+  } else if (model.pending !== null) {
     if (letter === 'a' || letter === 'y') return approve(model)
     if (letter === 'r' || letter === 'n') return reject(model)
   } else if (model.review !== null) {
@@ -1857,15 +1886,7 @@ const update = (model: Model, msg: Msg): Next => {
       return stay({
         ...model,
         run: { runId: msg.run.runId, state: msg.run.state, step: model.run?.step ?? 0 },
-        pending:
-          msg.run.pendingApproval === null
-            ? null
-            : {
-                runId: msg.run.runId,
-                key: msg.run.pendingApproval.key,
-                reason: msg.run.pendingApproval.reason,
-                request: msg.run.pendingApproval.request?.digest ?? null,
-              },
+        pending: msg.run.pendingApproval === null ? null : pendingOf(msg.run.runId, msg.run.pendingApproval),
         focus: msg.run.pendingApproval === null ? model.focus : 'card',
       })
     case 'RunStarted': {
@@ -1897,7 +1918,12 @@ const update = (model: Model, msg: Msg): Next => {
           ...(thread === null || model.unavailable.includes('reviews') ? [] : [{ _tag: 'LoadReview', thread } as const]),
         )
       }
-      const next: Model = { ...model, run: { ...model.run, state: msg.state, wait: msg.state === 'waiting' ? model.run.wait : null } }
+      const moved: Model = { ...model, run: { ...model.run, state: msg.state, wait: msg.state === 'waiting' ? model.run.wait : null } }
+      // A wait answered elsewhere (the web card, the question it asked) leaves this card with nothing to answer.
+      const next: Model =
+        msg.state === 'waitingApproval' || model.pending === null
+          ? moved
+          : { ...moved, pending: null, focus: model.focus === 'card' && model.question === null && model.review === null ? 'composer' : model.focus }
       // A waiting run says why on the status line (a rate limit's countdown): its wait is read once, with the run.
       if (msg.state === 'waiting') return run(next, { _tag: 'ReadRun', runId: msg.runId })
       if (msg.state !== 'waitingApproval') return stay(next)
@@ -1915,12 +1941,7 @@ const update = (model: Model, msg: Msg): Next => {
       if (pending === null) return stay(msg.run.state === 'waiting' ? { ...model, run: { ...model.run, wait: msg.run.pendingWait } } : model)
       return stay({
         ...model,
-        pending: {
-          runId: msg.run.runId,
-          key: pending.key,
-          reason: pending.reason,
-          request: pending.request?.digest ?? null,
-        },
+        pending: pendingOf(msg.run.runId, pending),
         focus: 'card',
       })
     }
@@ -1972,7 +1993,7 @@ const update = (model: Model, msg: Msg): Next => {
     case 'ModelsLoaded':
       return stay({ ...model, models: msg.models })
     case 'ToolsLoaded':
-      return stay({ ...model, tools: msg.tools, composerCommands: msg.composerCommands })
+      return stay({ ...model, tools: msg.tools, composerCommands: msg.composerCommands, approvalViews: msg.approvalViews })
     // The draft's suggestions: a project without one, or an installation with no project, simply has no rows.
     case 'StartersLoaded':
       return stay({ ...model, starters: msg.tasks })

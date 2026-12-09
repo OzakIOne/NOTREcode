@@ -542,6 +542,8 @@ export const codexProtocol: ExternalProtocol = {
   images: true,
   parseLine: codexEvents,
   toolViews: codexToolViews,
+  // An ask-mode turn of this runtime runs on the app-server, which asks its questions on the thread.
+  asksQuestions: true,
 }
 
 /** The protocol adapters this package ships; a distribution registers its own beside them. */
