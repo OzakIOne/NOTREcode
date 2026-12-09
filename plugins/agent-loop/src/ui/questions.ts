@@ -874,7 +874,9 @@ export const QuestionsNoDeps = QuestionsDef.make({
     // One baseline to name only when the list is one thread's: across threads each row has its own.
     // Across threads, the earliest last read among the new rows' threads: every row it counts is new since that moment.
     // Answers someone else gave since the viewer last read the row's thread: the "1 answered" a person coming back reads.
-    const answeredSince = matches.filter(row => row.othersAnsweredAt !== null && ContextCards.isNew({ at: row.othersAnsweredAt, since: baselineOf(row.threadId) }))
+    const answeredSince = matches.filter(
+      row => row.othersAnsweredAt !== null && ContextCards.isNew({ at: row.othersAnsweredAt, since: baselineOf(row.threadId) }),
+    )
     const sinceOf = (fresh: ReadonlyArray<QuestionRow>): string => {
       const reads = (model.url.thread === '' ? fresh.map(row => baselineOf(row.threadId)) : [baselineOf(model.url.thread)]).filter(at => at !== null)
       return reads.length === 0 ? '' : ` since ${TextKit.moment({ at: Math.min(...reads), now: model.now })}`
@@ -941,9 +943,7 @@ export const QuestionsNoDeps = QuestionsDef.make({
                   .attr('data-open', expanded ? 'true' : 'false')
                   .children(row.text),
                 // Folded, an answered row still says what was decided; open, its quote below says it whole.
-                row.answer === null || expanded
-                  ? null
-                  : h.span.class(styles.preview).attr('data-question-preview', '').children(`→ ${row.answer.text}`),
+                row.answer === null || expanded ? null : h.span.class(styles.preview).attr('data-question-preview', '').children(`→ ${row.answer.text}`),
                 h.span
                   .class(styles.metaLine)
                   .attr('data-question-meta', '')
@@ -960,7 +960,9 @@ export const QuestionsNoDeps = QuestionsDef.make({
                               .attr('data-tip', age.tip)
                               .children(h.span.class(srOnly).children(age.waiting ? 'waiting ' : row.answer === null ? '' : 'answered '), age.text),
                         // Open, an answered row says who answered once, on its line under the quote.
-                        stated || (expanded && row.answer !== null) ? null : h.span.class(styles.status).attr('data-tone', state.tone).attr('data-question-state', '').children(state.text),
+                        stated || (expanded && row.answer !== null)
+                          ? null
+                          : h.span.class(styles.status).attr('data-tone', state.tone).attr('data-question-state', '').children(state.text),
                       ],
                       sep,
                     ),
@@ -1142,21 +1144,24 @@ export const QuestionsNoDeps = QuestionsDef.make({
                   ),
               )
           }),
-          h.p.class(styles.tally).attr('data-questions-tally', '').children(
-            ...Meta.join(
-              tallyOf(model.url.status, countOf).map(term =>
-                term.group === model.url.status
-                  ? h.span.attr('data-questions-tally-term', term.group).children(term.text)
-                  : h.button
-                      .attr('type', 'button')
-                      .class(styles.tallyLink)
-                      .attr('data-questions-tally-term', term.group)
-                      .on('click', () => QuestionsMessage.Filtered({ status: term.group }))
-                      .children(term.text),
+          h.p
+            .class(styles.tally)
+            .attr('data-questions-tally', '')
+            .children(
+              ...Meta.join(
+                tallyOf(model.url.status, countOf).map(term =>
+                  term.group === model.url.status
+                    ? h.span.attr('data-questions-tally-term', term.group).children(term.text)
+                    : h.button
+                        .attr('type', 'button')
+                        .class(styles.tallyLink)
+                        .attr('data-questions-tally-term', term.group)
+                        .on('click', () => QuestionsMessage.Filtered({ status: term.group }))
+                        .children(term.text),
+                ),
+                sep,
               ),
-              sep,
             ),
-          ),
         )
     }
     return h.section
@@ -1183,17 +1188,15 @@ export const QuestionsNoDeps = QuestionsDef.make({
                       .on('click', () => QuestionsMessage.Unscoped())
                       .children(h.span.class(`${styles.scopeClearIcon} ${iconMasks.close}`).attr('aria-hidden', 'true')),
                   ),
-            h.label
-              .class(styles.searchBox)
-              .children(
-                h.input
-                  .attr('type', 'search')
-                  .attr('aria-label', 'Search questions')
-                  .attr('placeholder', 'Search')
-                  .class(styles.search)
-                  .value(model.url.q)
-                  .on('input', ({ value }) => QuestionsMessage.Searched({ value })),
-              ),
+            h.label.class(styles.searchBox).children(
+              h.input
+                .attr('type', 'search')
+                .attr('aria-label', 'Search questions')
+                .attr('placeholder', 'Search')
+                .class(styles.search)
+                .value(model.url.q)
+                .on('input', ({ value }) => QuestionsMessage.Searched({ value })),
+            ),
           ),
           h.div.class(styles.filters).children(
             h.div.class(styles.tabs).children(

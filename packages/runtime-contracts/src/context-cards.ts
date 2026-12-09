@@ -261,7 +261,12 @@ const newer = (delta: { readonly list?: string | undefined; readonly at: string 
 }
 
 /** The delta's words: each count that moved since the baseline ("2 new · 1 answered"), null when none did. */
-const deltaOf = (options: { readonly card: ContextCard; readonly values: Schema.Json; readonly changed: number; readonly alsoChanged: number }): string | null => {
+const deltaOf = (options: {
+  readonly card: ContextCard
+  readonly values: Schema.Json
+  readonly changed: number
+  readonly alsoChanged: number
+}): string | null => {
   const delta = options.card.delta
   if (delta === undefined) return null
   const said = [

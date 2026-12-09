@@ -173,10 +173,7 @@ describe('the Questions card and the panel across threads dot the same rows', ()
       const texts = (part: string) => Locator.all(column.root, Locator.attr('data-part', part)).map(node => Locator.textOf(node))
       assert.lengthOf(texts('context-row-meta'), 1)
       assert.match(texts('context-row-meta')[0] ?? '', /^\S+·2d$/u)
-      assert.deepStrictEqual(
-        texts('context-row-value'),
-        ['You·5m'],
-      )
+      assert.deepStrictEqual(texts('context-row-value'), ['You·5m'])
       // The latest answer is three lines (after its screen-reader state): the question, the answer's words, then when · the commit.
       const latest = Locator.all(column.root, Locator.attr('data-state', 'done'))[0]
       assert.isDefined(latest)

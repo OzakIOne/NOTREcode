@@ -662,9 +662,11 @@ const rowView = (h: H, row: Cards[number]['rows'][number], now: number) => {
   const metaUnder = linked || row.avatar !== null
   const valuePieces = () =>
     Meta.join(
-      value.split(' · ').map((piece, index) =>
-        index === 0 && row.avatar !== null && piece === row.avatar.name ? h.span.class(styles.rowMetaName).children(piece) : h.span.children(piece),
-      ),
+      value
+        .split(' · ')
+        .map((piece, index) =>
+          index === 0 && row.avatar !== null && piece === row.avatar.name ? h.span.class(styles.rowMetaName).children(piece) : h.span.children(piece),
+        ),
       sepOf(h),
     )
   // One fixed 12 px column before the words: a row's state glyph when it has one, else the dot that only means new. A row
@@ -693,7 +695,12 @@ const rowView = (h: H, row: Cards[number]['rows'][number], now: number) => {
       row.detail === null
         ? null
         : h.span.class(classes(styles.rowDetail, truncate)).attr('data-tip', row.detail).attr('data-tip-when', 'cut').children(row.detail),
-      row.avatar === null || linked || value === '' ? null : h.span.class(styles.rowMeta).attr('data-part', 'context-row-meta').children(...valuePieces()),
+      row.avatar === null || linked || value === ''
+        ? null
+        : h.span
+            .class(styles.rowMeta)
+            .attr('data-part', 'context-row-meta')
+            .children(...valuePieces()),
     ),
     // A row with work under it says its value on that line ("5m · commit 373bd54b"), so it reads as one more meta line.
     metaUnder
@@ -798,13 +805,7 @@ const cardView = (
     ),
   ]
   // "since today 18:06, your last visit": the anchor of "new", quiet under the header, only while the card is open.
-  const anchor =
-    card.deltaTip === null
-      ? null
-      : h.p
-          .class(styles.anchor)
-          .attr('data-part', 'context-card-anchor')
-          .children(card.deltaTip)
+  const anchor = card.deltaTip === null ? null : h.p.class(styles.anchor).attr('data-part', 'context-card-anchor').children(card.deltaTip)
   // The only card of a phone's sheet is the sheet: the grabber folds it, so its head draws no second chevron.
   if (options.single)
     return h.section
@@ -985,7 +986,10 @@ const stripText = (cards: Cards, phone: boolean) => {
   const said = [...needing, ...lines].slice(0, 2)
   // Nothing left to say beyond what the header shows: the strip names the cards its sheet opens.
   if (said.length === 0) {
-    const titles = cards.map(card => card.title).slice(0, 3).join(' · ')
+    const titles = cards
+      .map(card => card.title)
+      .slice(0, 3)
+      .join(' · ')
     return { whole: titles, text: titles, anchor: null, rest: '' }
   }
   const whole = said.join(' · ')
