@@ -236,20 +236,6 @@ const styles = {
     _hover: { backgroundColor: 'bg-hover', color: 'fg' },
     '&:focus-visible': { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent' },
   }),
-  attention: css.class({
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 0.5,
-    margin: 0,
-    padding: 1,
-    listStyle: 'none',
-    borderWidth: '1px',
-    borderStyle: 'solid',
-    borderColor: 'warning',
-    borderRadius: 'lg',
-    backgroundColor: 'bg-raised',
-  }),
-  attentionRow: css.class({ display: 'flex', alignItems: 'center', gap: 1, minHeight: '24px', fontSize: 'xs', color: 'fg' }),
   // Linear's issue sidebar: sections under a quiet title, a hairline between them, no boxes.
   card: css.class({
     display: 'flex',
@@ -259,10 +245,6 @@ const styles = {
     borderBottomStyle: 'solid',
     borderBottomColor: 'border',
     '&:last-child': { borderBottomWidth: 0 },
-    borderLeftWidth: '2px',
-    borderLeftStyle: 'solid',
-    borderLeftColor: 'transparent',
-    '&[data-needs]': { borderLeftColor: 'warning' },
   }),
   cardHead: css.class({
     display: 'flex',
@@ -287,6 +269,8 @@ const styles = {
   icon: css.class(iconBox),
   cardTitle: css.class({ flex: 'none' }),
   cardSummary: css.class({ flex: 1, minWidth: 0, color: 'fg-muted', fontSize: 'xs', fontWeight: 'normal' }),
+  /** A card that needs the person says so in its own header, once: the count is its only accent. */
+  cardNeeds: css.class({ flex: 1, minWidth: 0, color: 'warning', fontSize: 'xs', fontWeight: 'normal' }),
   delta: css.class({ flex: 'none', color: 'accent', fontSize: 'xs', fontWeight: 'normal' }),
   body: css.class({ display: 'flex', flexDirection: 'column', paddingBottom: 1 }),
   // Linear's property row: a muted label column, the value in the page's text, its copy on hover.
@@ -357,8 +341,24 @@ const styles = {
     '&:is(button)': { cursor: 'pointer', _hover: { backgroundColor: 'bg-hover' } },
     '&:focus-visible': { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent', outlineOffset: '-2px' },
   }),
-  rowText: css.class({ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0 }),
-  rowDetail: css.class({ color: 'fg-subtle' }),
+  rowText: css.class({ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, overflowWrap: 'break-word' }),
+  rowDetail: css.class({ color: 'fg-subtle', overflowWrap: 'break-word' }),
+  /** The work a row points at (the commit it was answered with), under its words: an id reads as a link and is one. */
+  rowLinks: css.class({ display: 'flex', flexWrap: 'wrap', gap: 1, margin: 0, marginTop: 0.25, paddingInline: 1, listStyle: 'none' }),
+  rowLink: css.class({
+    padding: 0,
+    border: 'none',
+    backgroundColor: 'transparent',
+    color: 'accent-ink',
+    fontFamily: 'mono',
+    fontSize: 'xs',
+    textDecorationLine: 'underline',
+    textUnderlineOffset: '2px',
+    cursor: 'pointer',
+    _hover: { color: 'accent' },
+    '&:focus-visible': { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent', outlineOffset: '2px' },
+    phone: { minHeight: '44px', minWidth: '44px' },
+  }),
   rowValue: css.class({ flex: 'none', color: 'fg-muted', fontVariantNumeric: 'tabular-nums' }),
   more: css.class({ paddingInline: 1, color: 'fg-subtle', fontSize: 'xs' }),
   // The card's footer, apart from its properties: small bordered buttons, a panel's place menu a segment of its button.
@@ -447,7 +447,6 @@ const styles = {
     fontSize: 'sm',
     textAlign: 'left',
     cursor: 'pointer',
-    '&[data-needs]': { borderColor: 'warning' },
     '&:focus-visible': { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent' },
   }),
   stripText: css.class({ flex: 1, minWidth: 0 }),
@@ -490,15 +489,12 @@ const timerOf = (since: number | null, now: number) => (since === null || now ==
 const rowView = (h: H, row: Cards[number]['rows'][number], now: number) => {
   const tone = markTone(row.state)
   const children = [
-    h.span.class(marks[tone]).attr('aria-hidden', 'true'),
-    ...(row.state === null ? [] : [h.span.class(srOnly).children(row.state)]),
+    ...(row.state === null ? [] : [h.span.class(marks[tone]).attr('aria-hidden', 'true'), h.span.class(srOnly).children(row.state)]),
     h.span
       .class(styles.rowText)
       .children(
-        h.span.class(truncate).attr('data-tip', row.label).attr('data-tip-when', 'cut').children(row.label),
-        row.detail === null
-          ? null
-          : h.span.class(classes(styles.rowDetail, truncate)).attr('data-tip', row.detail).attr('data-tip-when', 'cut').children(row.detail),
+        h.span.attr('data-tip', row.label).attr('data-tip-when', 'cut').children(row.label),
+        row.detail === null ? null : h.span.class(styles.rowDetail).attr('data-tip', row.detail).attr('data-tip-when', 'cut').children(row.detail),
       ),
     h.span
       .class(styles.rowValue)
@@ -515,6 +511,21 @@ const rowView = (h: H, row: Cards[number]['rows'][number], now: number) => {
           .attr('data-part', 'context-row')
           .on('click', ContextColumnMessage.PressedRow({ command: open.command, input: open.input }))
           .children(...children),
+    // The work a row names, under its words and outside its press: a commit id reads as a link and is one.
+    row.links.length === 0
+      ? null
+      : h.ul.class(styles.rowLinks).children(
+          ...row.links.map((link, index) =>
+            h.li.key(`${link.command}:${link.label}:${String(index)}`).children(
+              h.button
+                .attr('type', 'button')
+                .class(styles.rowLink)
+                .attr('data-part', 'context-row-link')
+                .on('click', ContextColumnMessage.PressedRow({ command: link.command, input: link.input }))
+                .children(link.label),
+            ),
+          ),
+        ),
   )
 }
 
@@ -532,7 +543,6 @@ const cardView = (
     .attr('id', `${options.id}-${card.id.replace(/[^a-z0-9-]/giu, '-')}`)
     .class(styles.card)
     .attr('data-context-card', card.id)
-    .attr('data-needs', card.needs === null ? undefined : '')
     .attr('aria-label', card.title)
     .children(
       h.button
@@ -546,10 +556,12 @@ const cardView = (
           icon === undefined ? null : h.span.class(classes(styles.icon, icon)).attr('aria-hidden', 'true'),
           h.span.class(styles.cardTitle).children(card.title),
           h.span
-            .class(classes(styles.cardSummary, truncate))
+            .class(classes(card.needs === null ? styles.cardSummary : styles.cardNeeds, truncate))
             .attr('data-part', 'context-card-summary')
-            // A folded card is its line; an open one says it only over rows ("Step 2 of 3"), never over its own facts.
-            .children(options.folded || card.rows.length > 0 ? (card.summary ?? '') : ''),
+            .attr('data-tip', card.needs ?? card.summary ?? undefined)
+            .attr('data-tip-when', 'cut')
+            // The count that needs the person is the card's one accent; its other line takes the quiet spot.
+            .children(card.needs ?? (options.folded || card.rows.length > 0 ? (card.summary ?? '') : '')),
           card.delta === null ? null : h.span.class(styles.delta).attr('data-part', 'context-card-delta').children(card.delta),
         ),
       options.folded ? null : bodyView(h, card, options),
@@ -674,26 +686,6 @@ const bodyView = (h: H, card: Cards[number], options: { readonly now: number; re
     )
 }
 
-/** Linear's inbox, at the top: what needs you, why, each line jumping to its card. */
-const attentionView = (h: H, cards: Cards, id: string) => {
-  const needing = cards.filter(card => card.needs !== null)
-  if (needing.length === 0) return null
-  return h.ul
-    .class(styles.attention)
-    .attr('data-part', 'context-attention')
-    .attr('aria-label', 'Needs you')
-    .children(
-      ...needing.map(card =>
-        h.li.children(
-          h.a
-            .attr('href', `#${id}-${card.id.replace(/[^a-z0-9-]/giu, '-')}`)
-            .class(classes(styles.attentionRow, phoneTargets))
-            .children(h.span.class(marks.waiting).attr('aria-hidden', 'true'), h.span.class(truncate).children(card.needs ?? '')),
-        ),
-      ),
-    )
-}
-
 /** The one line a phone shows above the composer: what needs you first, then the first card's line. */
 const stripText = (cards: Cards, phone: boolean): string => {
   const needing = cards.filter(card => card.needs !== null).map(card => card.needs ?? '')
@@ -706,19 +698,16 @@ const stripText = (cards: Cards, phone: boolean): string => {
 
 const cardsView = (h: H, model: ContextColumnModel, options: { readonly id: string; readonly folded: ReadonlyArray<string>; readonly phone: boolean }) => {
   const cards = ordered(model)
-  return [
-    attentionView(h, cards, options.id),
-    ...cards.map(card =>
-      cardView(h, card, {
-        folded: options.folded.includes(card.id),
-        now: model.now,
-        id: options.id,
-        placing: model.placing,
-        copied: model.copied,
-        phone: options.phone,
-      }),
-    ),
-  ]
+  return cards.map(card =>
+    cardView(h, card, {
+      folded: options.folded.includes(card.id),
+      now: model.now,
+      id: options.id,
+      placing: model.placing,
+      copied: model.copied,
+      phone: options.phone,
+    }),
+  )
 }
 
 /**
@@ -795,7 +784,6 @@ const stripView = (h: H, model: ContextColumnModel, props: Props) => {
     h.button
       .attr('type', 'button')
       .class(styles.strip)
-      .attr('data-needs', needs ? '' : undefined)
       .attr('aria-haspopup', 'dialog')
       .attr('aria-expanded', model.sheet ? 'true' : 'false')
       .attr('aria-label', `Thread context: ${text}`)
