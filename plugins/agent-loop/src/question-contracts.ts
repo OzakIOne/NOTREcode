@@ -345,6 +345,8 @@ export const QuestionRow = Schema.Struct({
     Schema.Struct({ messageId: Schema.String, selected: Schema.Array(Schema.String), custom: Schema.NullOr(Schema.String), by: Schema.String, at: Schema.Int }),
   ),
   links: Schema.Array(WorkLink),
+  /** The one link a view presses beside the row: the change, commit or revset that settled it; null for none. */
+  link: Schema.NullOr(WorkLink),
   askedAt: Schema.NullOr(Schema.Int),
   answeredAt: Schema.NullOr(Schema.Int),
   updatedAt: Schema.NullOr(Schema.Int),

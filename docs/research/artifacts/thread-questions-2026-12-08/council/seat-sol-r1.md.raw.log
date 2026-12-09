@@ -1,0 +1,906 @@
+Reading prompt from stdin...
+WARNING: This thread is configured to ask a human for approval. `codex exec` runs non-interactively and immediately rejects approval requests it receives.
+- To review requests yourself, run this turn from the TUI.
+- To change the thread's saved reviewer, pass `--config 'approvals_reviewer="auto_review"'` to `codex exec resume`.
+- To disable approval prompts for this and future turns, pass `--config 'approval_policy="never"'` to `codex exec resume`.
+OpenAI Codex v0.174.0
+--------
+workdir: /Users/astahmer/dev/maocode-threads/agent-web-ux-r111-questions2
+model: gpt-6.2-sol
+provider: openai
+approval: on-request
+sandbox: read-only
+reasoning effort: max
+reasoning summaries: none
+session id: 01a257a4-6566-7712-9f5f-4c5bffaeb45a
+--------
+user
+# Visual council seat — Questions panel and thread Questions card (maocode, r111-questions2)
+
+Read-only seat. Judge what you see. No edits, no builds, no tests.
+
+The images are attached in this exact order. Use the numbers.
+
+| # | File | What it is |
+| --- | --- | --- |
+| 1 | `pair1-a.png` | REFERENCE A (not ours): GitHub pull-request "Jump to conversation" panel — unresolved review conversations, resolved ones folded, one "Outdated" pill. Cropped from GitHub docs, 872x401. |
+| 2 | `pair1-b.png` | OURS S1: maocode "Questions" panel, 1280x800, light. Groups: OPEN 2 / ANSWERED 1 / HISTORY 1. A thread fixture with four questions. |
+| 3 | `pair2-a.png` | REFERENCE B (not ours): Linear's activity/comments panel beside a project record — comment with avatar and relative time, a system line, a collapsed "Worked for 1 minute", an agent summary, a nested project card with property chips, action row, bottom composer. Screenshot of the real Linear UI. |
+| 4 | `pair2-b.png` | OURS S2: the same thread at 1280x800 — the thread's "Questions" context card in the right Context rail (amber callout "2 question(s) wait for your answer", then a "Questions · 1 answered of 4" tree with the four questions, then an "Open in Questions" split button). |
+| 5 | `ours-panel-answer-1280.png` | OURS S3: the same Questions panel with one open row expanded — "Your answer" textarea, Answer/Skip buttons, "Open in thread" on its own row. |
+| 6 | `ours-panel-390.png` | OURS S4: the Questions panel at 390x844 (phone). No reference pair. |
+| 7 | `ours-thread-390.png` | OURS S5: the thread at 390x844, with the "2 question(s) wait for your answer" strip above the composer. No reference pair. |
+| 8 | `ours-thread-sheet-390.png` | OURS S6: the phone sheet opened from that strip — Context header, the card, the rows, "Open in Questions". No reference pair. |
+
+Ours is `b` in pair 1 and `b` in pair 2. The reference cells are cropped from product documentation and differ in
+size and resolution, so judge structure, density, hierarchy, states and polish — not pixel-for-pixel. Ours is a
+coding-agent harness web UI; the references are GitHub and Linear.
+
+Answer in markdown, at most 600 words, in this shape and nothing else:
+
+## Pair 1 — S1 vs REFERENCE A
+- `S1` scores /10 per criterion: layout, density, type, states, polish. Then overall /10 for ours and for the reference.
+- Three biggest gaps ours should copy, in concrete terms (row height in px, type size, spacing, hierarchy, how settled items fold, how an answer is confirmed). Name the element and the screen region for each.
+- Which side you would ship, and why, in two lines.
+
+## Pair 2 — S2 vs REFERENCE B
+- same three lines (`S2` per-criterion scores, overall for ours and the reference, three gaps, which side to ship).
+
+## S3 — expanded open row (no reference pair)
+- Overall /10, then three gaps with element + region.
+
+## S4 — phone panel (no reference pair)
+- Overall /10 against: 44 px touch targets, no clipped text, filters usable at 390 px. Then three gaps.
+
+## S5 — phone thread strip (no reference pair)
+- Overall /10. Three gaps.
+
+## S6 — phone sheet (no reference pair)
+- Overall /10. Three gaps.
+
+## Confusing
+- Up to five bullet points: anything you cannot tell apart, looks like a duplicate control, an unexplained
+  label, a copy/wording problem, or a state you cannot read. Quote the visible text.
+
+
+Read-only: read and grep only; no edits, builds or tests. If you name a fix and you can find the source quickly, add its path:line next to it; otherwise name the element and screen region.
+
+warning: Combined user instructions use 42170 bytes, above the 32768-byte `project_doc_max_bytes` setting. The total includes global and thread instructions. The limit applies only to project files.
+2026-12-08T21:52:03.504206Z  WARN codex_mcp_startup: MCP server unavailable server_name="brilliant" reason="HTTP request failed"
+codex
+OUGABOUGA. I’m using the visible bounds for size estimates and checking source locations for the Questions controls.
+exec
+/bin/zsh -lc "rg --files apps plugins packages | rg 'questions|context-sheet|context-rail'" in /Users/astahmer/dev/maocode-threads/agent-web-ux-r111-questions2
+exec
+/bin/zsh -lc "rg -n --glob '"'!pnpm-lock.yaml'"' --glob '"'!docs/**'"' 'Open in Questions|question\\(s\\) wait for your answer|Your answer|needs you|Open in thread' apps plugins packages" in /Users/astahmer/dev/maocode-threads/agent-web-ux-r111-questions2
+ succeeded in 567ms:
+apps/cli/artifacts/questions-ask-expired.txt
+apps/cli/artifacts/questions-list.txt
+apps/cli/artifacts/generated/questions.get.txt
+apps/cli/artifacts/generated/questions.ask.txt
+apps/cli/artifacts/generated/questions.answer.txt
+apps/cli/artifacts/generated/questions.list.txt
+apps/tui/test/questions.test.ts
+apps/web/artifacts/r54-review/context-sheet-390.png
+apps/web/artifacts/r54-review/context-sheet-1280.png
+plugins/agent-loop/src/questions.ts
+plugins/agent-loop/src/ui/questions.ts
+plugins/agent-loop/test/questions-board.test.ts
+plugins/agent-loop/test/questions-ui.effect.test.ts
+plugins/agent-loop/test/questions-asks.test.ts
+plugins/agent-loop/test/questions-provenance.test.ts
+plugins/agent-loop/test/questions-answer-authority.test.ts
+plugins/agent-loop/test/questions.test.ts
+plugins/agent-loop/test/questions-links.test.ts
+
+ succeeded in 3104ms:
+apps/cli/src/exposed/builtin-operations.gen.ts:70:  {"operation":"catchUp.recap","kind":"query","description":"What happened in a thread since the caller last read it: turns, tool calls, changed files, how the newest turn ended (done, failed, needs you) and the first line of the last answer. Counted from the thread's messages, no model. `after` overrides the caller's place (`threads.seen`). Read-only.","readOnly":true,"destructive":false,"inputSchema":{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"threadId":{"type":"string","minLength":1,"maxLength":256,"description":"Thread id, as `mao threads list` prints it."},"after":{"type":"integer","minimum":0,"maximum":9007199254740991,"description":"Start after this message seq; default the caller’s place (`threads.seen`)."}},"required":["threadId"],"additionalProperties":true},"cli":{"positional":["threadId"]},"origin":{"plugin":"catch-up","kind":"builtin"},"render":{"_tag":"Text","lines":["since seq {after}: {turns} turns · {toolCalls} tool calls · {changedFiles.length} files · {status}","[[{lastAnswer}]]"]},"builtins":["catch-up","plugin-manager","runs"]},
+apps/cli/src/exposed/builtin-operations.gen.ts:186:  {"operation":"inbox.counts","kind":"query","description":"Badge counts for the calling participant’s inbox: unread rows, how many need the participant, and unread rows per kind.","readOnly":true,"destructive":false,"inputSchema":{"$schema":"https://json-schema.org/draft/2020-12/schema","not":{"type":"null"}},"origin":{"plugin":"inbox","kind":"builtin"},"render":{"_tag":"Text","lines":["unread        {unread}","needs you     {needsYou}","[[unseen        {unseen}]]","",{"each":"byKind","lines":["{kind|pad:14}{unread}"]}]},"builtins":["inbox","plugin-manager","runs"]},
+apps/cli/src/exposed/builtin-operations.gen.ts:188:  {"operation":"inbox.list","kind":"query","description":"The calling participant’s inbox, \"needs you\" items first (approvals, failures, mentions) then newest: unread rows by default, or every row with `status: \"all\"`. `view` picks one list instead: a tab (`for-you`: mentions and notices, `needs-action`: approvals you may decide, `agents`: finished and failed runs), `needs-you`, `unread`, `snoozed` or `archived`. Narrow to one thread with `thread`.","readOnly":true,"destructive":false,"inputSchema":{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"status":{"type":"string","enum":["unread","all"]},"view":{"type":"string","enum":["needs-you","all","unread","snoozed","archived","for-you","needs-action","agents"]},"thread":{"type":"string"},"kind":{"type":"string"},"severity":{"type":"string","enum":["blocking","failed","ready","info"]},"subject":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":200},"cursor":{"type":"string"},"group":{"type":"boolean"}},"additionalProperties":true},"cli":{"aliases":[["notifications","list"]],"positional":["status"],"default":true,"capabilities":[]},"origin":{"plugin":"inbox","kind":"builtin"},"render":{"_tag":"Table","rows":"items","columns":[{"label":"ID","value":"{id}"},{"label":"KIND","value":"{kind|map:needsApproval=needs approval}"},{"label":"TITLE","value":"{title}"}],"empty":"nothing unread; `mao inbox --status all` shows the items already read.","after":["[[{@count|unless:0} item(s) · `mao inbox read <id>` marks one read, `mao inbox read-all` every one]]"]},"builtins":["inbox","plugin-manager","runs"]},
+apps/cli/src/exposed/builtin-operations.gen.ts:521:  {"operation":"ui.contextCards","kind":"query","description":"The cards of a thread's context column (`ContextCard` in `ui.contributions`) that have something to say now: each card's query read for the thread, the ones that need you first (with why), then by rank, each with its one-line summary, what changed since you last read the thread, its rows and its actions. The web column, the phone's status strip and the TUI show these. Read-only.","readOnly":true,"destructive":false,"inputSchema":{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"threadId":{"type":"string","minLength":1,"description":"Thread id, as `mao threads list` prints it."},"since":{"anyOf":[{"type":"number"},{"type":"string","enum":["Infinity","-Infinity","NaN"]}]}},"required":["threadId"],"additionalProperties":true},"cli":{"path":["ui","context-cards"],"capabilities":[]},"origin":{"plugin":"docklayout","kind":"builtin"},"render":{"_tag":"Text","lines":[{"each":"","empty":"no context card has anything to say for this thread now","lines":["{title}[[: {summary}]][[ · {delta}]]",{"when":"{needs}","lines":["  needs you: {needs}"]},{"each":"rows","lines":["  {label}[[ — {value}]]"]}]}]},"builtins":["docklayout","plugin-manager","runs"]},
+apps/tui/src/app/slash.ts:78:  { name: 'inbox', argument: 'none', summary: 'What needs you', when: model => !model.unavailable.includes('inbox') },
+apps/web/src/web/views/setup-notice-component.ts:30:  // DESIGN.md: "needs you" is a diamond in `warning`, beside its words.
+apps/cli/src/commands/status.ts:116:  if (options.untrusted) return `${label('warning', 'needs you')} — run mao trust to load this project`
+packages/docklayout/src/plugin.ts:124:              { when: '{needs}', lines: ['  needs you: {needs}'] },
+apps/web/src/web/views/context-column-component.ts:77:  /** Card ids in the order first seen: a card that needs you later is marked, never moved, until the panel opens again. */
+apps/web/src/web/views/context-column-component.ts:659:/** Linear's inbox, at the top: what needs you, why, each line jumping to its card. */
+apps/web/src/web/views/context-column-component.ts:679:/** The one line a phone shows above the composer: what needs you first, then the first card's line. */
+apps/web/DESIGN.md:145:`warning` is attention, not selection: a selected row is a wash and an accent edge, never amber, and "needs you" is the
+apps/web/DESIGN.md:224:| State mark              | an 8 px glyph and a label: check (done, `fg-subtle`), cross (failed, `danger`), diamond (needs you, `warning`), dot (unseen result, `success`), ring (working, `accent`, the only one that moves)                                                                                                                 | a bare color with no shape, or a shape with no word                                                                                                     |
+plugins/runs/src/runs-plugin.ts:1972:              hint: '`mao inbox` lists what needs your decision; a run that already passed its approval is no longer waiting.',
+apps/cli/test/budgets.test.ts:166:    'a run a budget holds reads as what needs you, beside the history row: which budget, which scope, how to continue it',
+apps/cli/test/budgets.test.ts:182:        // What needs you leads, in the shared vocabulary, before the table of spend.
+apps/cli/test/budgets.test.ts:183:        assert.match(status.stdout, /^! needs you$/mu)
+apps/tui/test/overlays.test.ts:43:          // A parked approval lands in the inbox as "needs you": the badge counts it, ctrl+t lists it.
+apps/cli/artifacts/page-cli.txt:25:inbox.list	read	The calling participant’s inbox, "needs you" items first (approvals, failures, mentions) then newest: unread rows by default, or every row with `status: "all"`. Narrow to one thread with `thread`.
+plugins/inbox/src/store.ts:44:          // The inbox list is "needs you first, then newest": one index per filter covers that order.
+apps/tui/test/__screens__/slash-80x24.txt:18:│                      ││  /inbox              What needs you                  │
+plugins/inbox/src/plugin.ts:231:  description: 'What needs you: notices and questions that wait.',
+plugins/inbox/src/contracts.ts:19:/** What an attention item asks of its recipient. Drives the ordering ("needs you" first) and the icon a UI shows. */
+plugins/inbox/src/contracts.ts:250:    'The calling participant’s inbox, "needs you" items first (approvals, failures, mentions) then newest: unread rows by default, or every row with `status: "all"`. `view` picks one list instead: a tab (`for-you`: mentions and notices, `needs-action`: approvals you may decide, `agents`: finished and failed runs), `needs-you`, `unread`, `snoozed` or `archived`. Narrow to one thread with `thread`.',
+plugins/inbox/src/ui/bell.ts:453:  'needs-action': 'Nothing needs you.',
+plugins/inbox/README.md:23:| `inbox.list`               | query        | The calling participant's rows, "needs you" first then newest; `status: "unread"` (default) or `"all"`; optional `thread`; `limit` 1–200   |
+plugins/inbox/features.json:6:      "title": "One inbox for everything that needs you",
+apps/web/test/context-column.effect.test.ts:21: * `ui.contextCards` answers and decides nothing about them. What needs you comes first with why, the order holds while
+apps/web/test/context-column.effect.test.ts:82:  it.effect('says first what needs you and why, then draws each card with its facts, rows and actions', () =>
+apps/web/test/context-column.effect.test.ts:108:  it.effect('keeps the order it opened with: a card that needs you later is marked, not moved', () =>
+apps/web/test/context-column.effect.test.ts:188:  it.effect('says what needs you, then the next card that belongs in it, and opens a sheet with every card that Escape closes', () =>
+apps/web/test/workspaces-design.system.test.ts:43:/** What each thread does in its workspace: described work (ready), work with no description (needs you), or nothing. */
+apps/web/test/workspaces-design.system.test.ts:155:            yield* seeText(page, `${section(maocode)} [data-project-counts]`, '1 needs you')
+apps/web/test/multiplayer-approval.system.test.ts:435:          yield* Effect.promise(() => sheet.locator('text=Nothing needs you.').waitFor({ state: 'visible', timeout: 30_000 }))
+plugins/plugin-manager/src/marketplace.gen.json:59:{"id":"inbox","pitch":"One attention inbox per person: approvals waiting on you, failed and finished runs, mentions and notifications, derived from real events so it never polls.","useCases":["**Know what needs you after a coffee break**: `mao inbox` (or the web badge) lists the approvals and failures that happened while you were away, newest first.","**Get a desktop popup when a row arrives**: `mao plugins enable notification-os`; each new inbox row its category routes to the desktop also shows as an OS notification.","**Catch notifications a CLI tool prints**: terminal escape notifications (OSC 9/99/777) from processes the agent runs land in the inbox instead of being lost."],"features":[{"id":"attention-inbox","title":"One inbox for everything that needs you","summary":"Approvals waiting on you, failed and finished runs, mentions and notifications land in one per-participant queue, derived from real run and message events so it never polls. A run keeps one row per recipient and the row follows the run's state instead of piling up; leaving those states removes it. An approval asks only the people who may decide it (the resolver's Deciders: the creator, the turn's starter and the shares that may approve) and clears for all of them once anyone answers.","surfaces":["web","cli","agent","mcp"]},{"id":"notification-center-state","title":"A notification center per recipient","summary":"Published notifications land once per recipient, scoped to an installation and participant: reading one, seeing it, archiving it or snoozing it to a time or until the source changes is your own state. A detail update keeps it archived or snoozed, a material change reopens it, a timed snooze never lifts early, and resolving or expiring the source clears the row for every recipient; another participant's row fails typed and changes nothing.","surfaces":["server","agent","mcp"]},{"id":"notification-actions","title":"Act on your current notification","summary":"A notification click names a row and displayed event. The center checks the current recipient, action registration, target grant and input before invoking the target as the clicker. It refuses changed, closed, expired and duplicate mutation actions. An OS click sends only its event reference through notify.act, so a stale or forged preview never runs a target.","surfaces":["web","tui","cli","agent","mcp"]},{"id":"read-and-watch","title":"Clear rows and follow the inbox live","summary":"Mark rows read or mark every unread row read; marking another participant's row fails typed and changes nothing. `inbox.watch` sends a snapshot then one delta per change and resumes from its cursor without gaps or repeats, and a lagging subscriber gets a fresh snapshot rather than a hole.","surfaces":["web","agent","mcp"]},{"id":"categories","title":"Decide which rows reach the desktop, the phone and the badge","summary":"Categories are data: an ordered list where the first match wins, each naming the channels a matching row takes (`desktop`, `push`, `inApp`) and the OS sound it plays. A configured entry with a default id replaces that default, and nothing matching means a silent in-app row.","surfaces":["agent","mcp","server"]},{"id":"terminal-notifications","title":"A program can ask for attention from its output","summary":"OSC 9, 99 and 777 in a program's output become an inbox row for the human behind the call, with the escape stripped from what is displayed. The parser handles sequences split across chunks, kitty chunks and unterminated sequences, and `terminalNotifications: false` records nothing while the escapes are still stripped.","surfaces":["server"]},{"id":"push-notifications","title":"Push a row to a browser or an installed app","summary":"Off by default, because it needs a VAPID key pair. Once configured, a participant subscribes a browser or installed app; pushes are encrypted per RFC 8291, signed with a VAPID ES256 JWT, clipped to one aes128gcm record, and a subscription the service reports gone is deleted instead of retried.","surfaces":["web"]},{"id":"inbox-popover","title":"The notification center from the rail's bell","summary":"The rail foot's bell opens the inbox in place, like Linear's and Notion's, in three tabs with their unread counts: For you (mentions, notices), Needs action (approvals you may decide) and Agents (finished and failed runs); its pill counts For you and Needs action only, so a finished run never rings it. Rows grouped by day with their kind, title, thread, time and an unread dot; a row opens its thread and reads it, hover actions mark it read or archive it, Mark all read heads the list and Open in a tab opens the Notifications panel. A keyboard menu on a wide screen, a bottom sheet from the phone's menu.","surfaces":["web"]}],"screenshots":[{"desktop":"apps/web/artifacts/chrome/inbox-01-popover-desktop.png","phone":null},{"desktop":"apps/web/artifacts/chrome/inbox-01-popover-phone.png","phone":null},{"desktop":"apps/web/artifacts/multiplayer-inbox-desktop-01-needs-action.png","phone":"apps/web/artifacts/multiplayer-inbox-phone-01-needs-action.png"},{"desktop":"apps/web/artifacts/notifications-desktop-01-badge.png","phone":"apps/web/artifacts/notifications-phone-01-badge.png"},{"desktop":"apps/web/artifacts/notifications-desktop-02-read.png","phone":"apps/web/artifacts/notifications-phone-02-read.png"},{"desktop":"apps/web/artifacts/notifications-desktop-03-push.png","phone":"apps/web/artifacts/notifications-phone-03-push.png"},{"desktop":"apps/web/artifacts/served-desktop-access-04-inbox.png","phone":"apps/web/artifacts/served-phone-access-04-inbox.png"}],"recommended":false},
+plugins/plugin-manager/src/marketplace.gen.json:71:{"id":"notification-os","pitch":"An OS notification for each sign-in request, with Approve and Deny buttons, for the person at the machine that runs `mao serve`, and for the inbox rows a category routes to the desktop. Off by default: a popup interrupts and spawns a process. For a sign-in it shows the title and the two-word match code only, never a command, a path or the browser's request id; a click runs `web.approveAccess` or `web.denyAccess` as that person, so the request is re-checked (already decided or expired refuses) before anything is granted. It is the one desktop delivery system: an event a producer publishes pops once, and the inbox row it records never pops a second time.","useCases":["**Approve from the desktop**: `mao plugins enable notification-os`; a browser that asks to sign in pops up a","**Headless server**: over ssh, as a system service or without a desktop session there is no notification bus; the","**Notice a sign-in you did not ask for**: an unexpected Approve/Deny popup with a match code you do not recognise means someone else asked for access; Deny refuses it on the spot.","**See what needs you without watching the app**: a run that parks on an approval, a failure or a mention pops up with its title and body when its category routes it to the desktop."],"features":[{"id":"os-approve","title":"Approve a sign-in request from an OS notification","summary":"Off by default (`mao plugins enable notification-os`). A `web.access-request` notification addressed to the person at this machine pops up as an OS notification showing its title and match code, never its body, payload, request id or a command. On Linux, notify-send with --action shows Approve and Deny buttons and prints the one clicked; on macOS, terminal-notifier 3+ does the same; osascript or a notify-send without --action shows a plain notification whose click runs nothing. A click sends its event reference to notify.act, which checks the current recipient row and action before running web.approveAccess / web.denyAccess as that person (stale, already decided or expired refuses), then a follow-up notification says how it went. A request decided elsewhere stops the wait. A notifier that cannot reach the desktop session (no DBUS_SESSION_BUS_ADDRESS over ssh or as a system service) logs one warning with the recovery path and the request stays in the inbox.","surfaces":["server"]},{"id":"forward-command","title":"Forward a sign-in request to a phone or a mailbox","summary":"A headless `mao serve` (a VPS, an ssh session) has no desktop notifier. Set `plugins.builtin.notification-os.config.forward` and that argv runs instead, on any platform: `{title}` and `{message}` (the match code) are replaced inside each argument in one pass and the argv runs directly, never through a shell, so `ntfy publish <topic> …` reaches a phone and `mail -s …` a mailbox. The privacy rule is unchanged: the title and the subject label only, never the body, the payload, the request id or a token. There are no buttons: the request stays in the inbox and is approved from `mao approve <code>` or the web inbox. A command that exits non-zero logs one warning naming the setting and the request stays in the inbox. Delivery is the person's own tool, so no SMTP or push client ships here and tokens stay in that tool's configuration.","surfaces":["server"]},{"id":"inbox-rows","title":"An inbox row pops up on the desktop","summary":"The one desktop delivery system also shows the rows the inbox records itself: a run approval, a failure or a mention a category routes to the `desktop` channel pops up with the row's title and body and the category's sound, and a silent category passes none, exactly as the deleted inbox backend showed them. A row is shown once: an event a producer published already popped through notify.publish, so its recorded row never pops a second time. With notification-os off the same publish still lands in the inbox and shows no popup and no error.","surfaces":["server"]}],"screenshots":[],"recommended":true},
+plugins/plugin-manager/src/marketplace.gen.json:135:{"id":"workspace-jj","pitch":null,"useCases":[],"features":[{"id":"workspace","title":"One workspace per thread, beside the project","summary":"Each thread gets its own JJ (or git) workspace beside the project on a branch from `main`, so parallel agents never edit the same checkout; the file and shell tools resolve inside it automatically, and a thread without one says so. Try `mao workspaces create <thread> --base main`, the Workspaces panel, or `/workspaces` in the TUI.","surfaces":["web","tui","cli","agent"]},{"id":"landing-board","title":"See every project and what to land","summary":"The Workspaces panel groups every thread workspace by project: each section folds, its header counts what needs you, is ready, blocked or stale, and lands all ready ones behind a confirmation; each row says what it holds, how far main moved past it, its state and why, with Land, its Review and its thread. A project's Auto lands each thread when it is ready and its checks passed. From a terminal: `mao ops run workspaces.landing`.","surfaces":["web","agent"]},{"id":"status","title":"See the workspace's revision and the patch it holds","summary":"Status reports the working-copy state and every revision above the base, and the diff reads the thread's whole change as a git patch with a byte cap that cuts at a file boundary. The panel shows the patch under the rows; an empty one says nothing changed instead of drawing an empty block.","surfaces":["web","tui","agent"]},{"id":"integrate","title":"Land a thread's work on main, or see what conflicts","summary":"Integrate rebases the thread's revisions onto its base, reports the conflicts inside the thread's own range, and advances the base bookmark when it is clean and local; `land: false` stops after the rebase and `expectedBaseCommits` refuses a base that moved. It asks before rebasing; run `mao workspaces integrate <thread>`.","surfaces":["web","cli","agent"]},{"id":"remove","title":"Remove a workspace, refusing unintegrated work","summary":"Removal needs an explicit confirm, refuses a workspace that still holds unintegrated changes unless forced, and deletes the folder and its record only once; the TUI arms it on the first `x` and runs it on the second. `mao workspaces remove <thread> --yes` does the same.","surfaces":["web","tui","agent"]},{"id":"recipe","title":"A recipe prepares every workspace the same way","summary":"`.maocode/workspace.json` names the ports, environment and ignored files a new workspace gets: each workspace takes the next free port slot, copies only untracked glob matches, and discards itself when a setup command fails. A match holding a secret (`.env` with values in it, a private key) is withheld and listed, and only `\"allowSecrets\": true` carries it. A project the runtime does not trust keeps its workspace but not its commands: `setup` and `env` are withheld with the `mao trust grant` that loads them, so cloning a repository cannot run its shell. Preview it with `mao workspaces recipe`.","surfaces":["agent"]},{"id":"multi-repo","title":"A workspace that spans repositories, including plain git","summary":"A project can be a git repository with submodules, a `.code-workspace` file or a folder of repositories: the thread gets one worktree per member on its branch, on jj where the repository has it and as a git worktree where it does not, and every operation reports per repository.","surfaces":["agent"]},{"id":"pull-requests","title":"Publish a thread workspace branch as a pull request, opt-in","summary":"thread.pullRequest.open publishes the workspace branch on GitHub after confirm: true, thread.pullRequest.list shows the repository pull requests, and workspaces.forgeInspection reports the origin, the branch and whether the working copy is clean. Off until the installation sets workspace.pullRequests.secret to a secret:ALIAS: without it both operations refuse with that config command. The token is resolved server-side, never returned, and no test reaches the network.","surfaces":["agent"]},{"id":"stack","title":"Stack several threads on one scratch bookmark","summary":"workspaces.stack rebases several threads' revisions in queue order onto one local scratch bookmark that starts at the base, so a single gate run sees them all; a unit that conflicts with the stack is moved back onto the base and reported with its conflicts. workspaces.stackLand advances the base to one revision of the stack, refusing a base that moved, and workspaces.stackDrop deletes the bookmark. JJ only: a multi-repo project or a git base is refused with the way out.","surfaces":["agent","server"]},{"id":"history","title":"The VCS graph: a git or jj repository's revision graph, with Fetch, Push and its writes","summary":"The VCS graph draws DSH's revision history for any git repository, and for a jj one through jj when its backend is on: a quiet git or jj badge in the header (the tab keeps the name VCS graph), one row per revision with DSH's lane graph, workspace badges and one badge per branch or bookmark name (marked when a remote holds it there too, dashed when only a remote does) and tag, its description or a muted \"No changes\", its age and, on hover, its id; on git the uncommitted changes (staged, unstaged, untracked) are the top row with their files and patches. A drop or a menu pick that rebases, abandons or moves a branch, bookmark or tag first shows an inline card under its row saying what moves where, with Cancel (or Escape) and the verb; git offers only what it can do (Set branch…, Set tag…, Revert onto HEAD), leaving out jj's rewrites and Undo rather than dimming them. The Current, main@origin, main and Default chips select their revision, a selected row reads its whole description and files, and Fetch, Push (after a confirmation) and Undo (jj only) run from its toolbar. The graph is laid out on the server (`vcs.log`), so every client draws the same lanes. Its repository is the one picked in its picker, which stays (in the address bar, per panel, through a reload, the phone layout and Back) until Follow focused thread clears it; else the thread the page acts on, followed as focus moves; with no thread focused it reads nothing and says so. Try `mao vcs log`, the rail's VCS graph tab, or the palette's Open VCS graph.","surfaces":["web","cli","agent"]},{"id":"start-where","title":"Where a new thread works: in the folder or a new workspace","summary":"The new-thread page's start bar asks where the thread works (t3code's run context, DSH's own workspace): in the folder, or a new jj workspace or git worktree from a bookmark or branch. The pick is remembered per folder, and sending creates the thread together with its workspace. Try `mao workspaces start-options --project <path>`, `mao workspaces start \"<title>\" --project <path> --base main`, or the start bar under the composer.","surfaces":["web","cli","agent"]},{"id":"clone-repository","title":"Clone a repository as a new project","summary":"The new-thread page's folder picker offers Clone a repository… (or Clone <url> for a pasted address): a clone URL or a GitHub owner/repo, the new folder and jj or git, then the clone's own progress, and the cloned folder becomes a known project and the page's folder, here or on a paired server. Try `mao projects clone owner/repo ~/dev/repo --vcs jj`.","surfaces":["web","cli","agent"]}],"screenshots":[{"desktop":"apps/web/artifacts/new-thread-r13/desktop-02-where-menu.png","phone":null},{"desktop":"apps/web/artifacts/new-thread-r13/phone-02-where-sheet.png","phone":null},{"desktop":"apps/web/artifacts/r21-clone-dialog-desktop.png","phone":null},{"desktop":"apps/web/artifacts/r21-clone-dialog-phone.png","phone":null},{"desktop":"apps/web/artifacts/r50-land/after-1280.png","phone":null},{"desktop":"apps/web/artifacts/r50-land/after-390.png","phone":null},{"desktop":"apps/web/artifacts/vcs-graph/desktop-01-rows.png","phone":null},{"desktop":"apps/web/artifacts/vcs-graph/phone-01-rows.png","phone":null},{"desktop":"apps/web/artifacts/vcs-history/desktop-01-rows.png","phone":null},{"desktop":"apps/web/artifacts/vcs-history/phone-01-rows.png","phone":null},{"desktop":"apps/web/artifacts/workspaces-02-rows-desktop.png","phone":null},{"desktop":"apps/web/artifacts/workspaces-02-rows-phone.png","phone":null},{"desktop":"apps/web/artifacts/workspaces-03-diff-desktop.png","phone":null},{"desktop":"apps/web/artifacts/workspaces-03-diff-phone.png","phone":null},{"desktop":"apps/web/artifacts/workspaces-04-confirm-desktop.png","phone":null},{"desktop":"apps/web/artifacts/workspaces-04-confirm-phone.png","phone":null}],"recommended":false},
+apps/cli/artifacts/generated/inbox.counts.txt:32:needs you     0
+apps/cli/artifacts/budgets-session.txt:49:1 needs you, 3 for information.
+plugins/agent-loop/src/ui-metadata.ts:38:  needs: { field: 'counts.needsYou', reason: ['{counts.needsYou} question(s) wait for your answer'] },
+plugins/agent-loop/src/ui-metadata.ts:50:      title: 'Open in Questions',
+plugins/agent-loop/src/ui/questions.ts:428:                  h.span.class(styles.direction).children(`${row.directionText}${row.needsPerson ? ' · needs you' : ''}`),
+plugins/agent-loop/src/ui/questions.ts:467:                                .attr('aria-label', 'Your answer')
+plugins/agent-loop/src/ui/questions.ts:469:                                .attr('placeholder', row.options.length === 0 ? 'Your answer' : 'Or type your own answer')
+plugins/agent-loop/src/ui/questions.ts:506:                      .children('Open in thread'),
+plugins/agent-loop/ui/question-card.js:276:                          .attr('aria-label', 'Your answer')
+plugins/agent-loop/ui/question-card.js:277:                          .attr('placeholder', question.options.length === 0 ? 'Your answer' : 'Or type your own answer')
+apps/cli/artifacts/generated/inbox.list.txt:5:  The calling participant’s inbox, "needs you" items first (approvals, failures, mentions) then newest: unread rows by default, or every row with `status: "all"`. Narrow to one thread with `thread`.
+plugins/catch-up/src/contracts.ts:41:    "What happened in a thread since the caller last read it: turns, tool calls, changed files, how the newest turn ended (done, failed, needs you) and the first line of the last answer. Counted from the thread's messages, no model. `after` overrides the caller's place (`threads.seen`). Read-only.",
+plugins/catch-up/src/ui/bar.ts:84:const statusWord = { done: 'done', failed: 'failed', 'needs-you': 'needs you', running: 'running', unknown: '' } as const
+plugins/catch-up/test/fold.test.ts:60:  it('takes the first non-empty line of the last answer, and a turn parked on a person needs you', () => {
+plugins/workstream/src/board.ts:73:  if (input.attention !== null) return `${stageWords[input.stage]} · needs your ${input.attention.action === 'close' ? 'close' : 'decision'}`
+plugins/workstream/src/plugin.ts:57:            lines: ['{stage} {kind} {text}[[ — {workstream.title}]][[ · needs you: {attention.action}]]'],
+plugins/workstream/src/contracts.ts:366:  /** The stage in words with what it waits on (`Landed · needs your close`, `Built · #2 to land`): what a card or a CLI line prints. */
+plugins/workstream/test/question-rows.test.ts:76:          stageText: 'Landed · needs your close',
+plugins/workstream/ui/scenes.ts:45:    stageText: 'In progress · needs your decision',
+plugins/workstream/ui/scenes.ts:67:    stageText: 'Landed · needs your close',
+plugins/workspace-jj/src/ui-metadata.ts:107:  keywords: 'land landing merge ready stale blocked needs you projects jj',
+plugins/mcp/src/harness-exposures.ts:558:      lines: ['unread        {unread}', 'needs you     {needsYou}', '[[unseen        {unseen}]]', '', { each: 'byKind', lines: ['{kind|pad:14}{unread}'] }],
+plugins/workspace-jj/test/workspaces-ui.effect.test.ts:130:  it.effect('scene: one section per project, its counts in its header, the one that needs you first', () =>
+plugins/workspace-jj/test/workspaces-ui.effect.test.ts:137:        .toHaveText(/1 needs you\s*2 ready\s*1 blocked\s*1 stale/)
+plugins/workspace-jj/features.json:50:      "summary": "The Workspaces panel groups every thread workspace by project: each section folds, its header counts what needs you, is ready, blocked or stale, and lands all ready ones behind a confirmation; each row says what it holds, how far main moved past it, its state and why, with Land, its Review and its thread. A project's Auto lands each thread when it is ready and its checks passed. From a terminal: `mao ops run workspaces.landing`.",
+plugins/workspace-jj/features.json:62:          "test": "scene: one section per project, its counts in its header, the one that needs you first"
+plugins/workspace-jj/ui/scenes.ts:73:      label: 'Two projects with what needs you, what is ready, blocked or stale',
+plugins/pr-steward/src/decide.ts:105:          `${target} "${pr.title}" needs you.`,
+plugins/watchtower/src/catalog.ts:1521:      orca: yes('mobile pings when an agent needs you'),
+plugins/budgets/src/cli/budgets.ts:165:    presentation.statusLabel('warning', { word: 'needs you' }),
+apps/web/artifacts/budgets-resume/README.md:32:4. `mao budgets status` shows the two runs under `needs you`; the panel draws the same rows from the same operation.
+
+exec
+/bin/zsh -lc "rg -n 'filter|section|heading|summary|direction|search|hit|[Hh]eight|[Rr]ow|draft|Skip|Answer|Open in thread' plugins/agent-loop/src/ui/questions.ts" in /Users/astahmer/dev/maocode-threads/agent-web-ux-r111-questions2
+exec
+/bin/zsh -lc "rg -n 'card|[Ss]trip|[Ss]heet|[Ss]plit|[Cc]hevron|[Hh]eight|[Tt]runcate|ellipsis|[Ll]ine[Cc]lamp|[Jj]ump|[Cc]lose' apps/web/src/web/views/context-column-component.ts" in /Users/astahmer/dev/maocode-threads/agent-web-ux-r111-questions2
+exec
+/bin/zsh -lc "rg -n -C 4 'question\\(s\\)|Open in Questions|counts.answered|directionText' plugins/agent-loop/src/ui-metadata.ts" in /Users/astahmer/dev/maocode-threads/agent-web-ux-r111-questions2
+ succeeded in 11ms:
+4:import { ContextCardView } from '@maocode/runtime-contracts/context-cards'
+10:import { classes, phoneTargets, srOnly, truncate } from '../design/common.ts'
+17: * The thread's context column (owner round 39): t3code's and Claude's right-side cards beside the conversation. Every card
+20: * Two parts per thread tab: `column`, the 320 px column on a wide pane (it reads the cards and publishes them on the tab's
+21: * channel), and `strip`, the one line above the composer on a narrow one (GPT Sol's and DeepSeek Flash's round 2: a 44 px
+22: * button with the branch and the top signal, opening a sheet with every card, instead of tabs). The cards that need you
+23: * come first (`needs`), the order is frozen while the panel stays open (Flash: a card that jumps kills muscle memory), and
+24: * each card's fold and the column's own are the page's state (`page.context.fold`, `page.context.toggle`), run as commands.
+25: * The column's frame is its first render, from that state alone: its cards, loading or empty, never move the thread.
+31:/** The newest cards of each thread tab: the column reads, the strip draws the same. */
+32:const cardChannels = makePanelChannels<Cards | null>({ empty: null, same: (left, right) => left === right })
+35:  /** The layout's panel id: the channel the column publishes its cards on. */
+37:  part: Schema.Literals(['column', 'strip']),
+39:  /** When this viewer last read the thread (`threads.seen` at open): what each card counts as new. */
+43:  /** The cards folded to their one line, by id. */
+45:  /** A phone's page: its header folds Land into the ⋯, so the strip keeps the lines a narrow pane's header shows. */
+50:  Loaded: { threadId: Schema.String, cards: Cards },
+51:  Received: { cards: Cards },
+55:  PressedFold: { card: Schema.String, folded: Schema.Boolean },
+57:  OpenedSheet: { open: Schema.Boolean },
+63:  /** A panel action's chevron: the menu of places the dock has opens under it, or closes (`''`). */
+74:  cards: Cards,
+75:  /** Whether a read answered yet: before it the column draws its frame with its cards loading, never nothing at all. */
+77:  /** Card ids in the order first seen: a card that needs you later is marked, never moved, until the panel opens again. */
+80:  sheet: Schema.Boolean,
+81:  /** The panel action whose places menu is open (`<card>:<action>`), `''` for none. */
+88:/** The sheet takes the focus as it opens (its Close), and gives it back to the strip as it closes (Sol, round 2). */
+89:export const StripButton = Html.ref('ContextColumnStrip', 'button')
+90:export const SheetCloseButton = Html.ref('ContextColumnSheetClose', 'button')
+102:          Effect.map(cards => ContextColumnMessage.Loaded({ threadId, cards })),
+104:          Effect.orElseSucceed(() => ContextColumnMessage.Loaded({ threadId, cards: [] })),
+110:/** A tool call that ended or a turn that finished may change any card: read again, at most every half second. */
+125:/** Escape closes the open sheet wherever the focus is: it may still be on the strip, before the sheet takes it a frame later. */
+139:const orderOf = (order: ReadonlyArray<string>, cards: Cards): ReadonlyArray<string> => {
+140:  const ids = new Set(cards.map(card => card.id))
+142:  return [...kept, ...cards.map(card => card.id).filter(id => !kept.includes(id))]
+145:const ordered = (model: ContextColumnModel): Cards => model.order.flatMap(id => model.cards.filter(card => card.id === id))
+153: * The places a panel opened from a card can go (VS Code's Open to the Side, JetBrains' Move to): the dock's five. A plain
+158:  { to: 'beside', label: 'Split right', icon: 'panel' },
+168:/** A card's icon by its name, when the page knows one; an unknown name draws none. */
+180:const markBase = { flex: 'none', width: '8px', height: '8px', borderRadius: 'round' } as const
+189:const iconBox = { flex: 'none', width: '14px', height: '14px', color: 'fg-subtle' } as const
+198:    height: '100%',
+205:  head: css.class({ display: 'flex', alignItems: 'center', gap: 1, minHeight: '28px', color: 'fg-muted', fontSize: 'xs', fontWeight: 'medium' }),
+213:    height: '24px',
+236:  attentionRow: css.class({ display: 'flex', alignItems: 'center', gap: 1, minHeight: '24px', fontSize: 'xs', color: 'fg' }),
+238:  card: css.class({
+251:  cardHead: css.class({
+256:    minHeight: '28px',
+270:  chevron: css.class(iconBox, { transition: 'transform 120ms ease-out', '[aria-expanded="false"] > &': { transform: 'rotate(-90deg)' } }),
+272:  cardTitle: css.class({ flex: 'none' }),
+273:  cardSummary: css.class({ flex: 1, minWidth: 0, color: 'fg-muted', fontSize: 'xs', fontWeight: 'normal' }),
+282:    minHeight: '28px',
+285:    phone: { minHeight: '44px' },
+294:    minHeight: '24px',
+303:    phone: { minHeight: '44px' },
+312:    height: '24px',
+324:    phone: { width: '44px', height: '44px', opacity: 1 },
+326:  rule: css.class({ height: '1px', marginBlock: 0.5, marginInline: 1, backgroundColor: 'border' }),
+333:    minHeight: '28px',
+348:  // The card's footer, apart from its properties: small bordered buttons, a panel's place menu a segment of its button.
+365:    minHeight: '26px',
+377:    // The card's main verb (GitHub's Merge, Linear's primary button): the page's ink as the fill.
+435:  strip: css.class({
+440:    minHeight: '44px',
+454:  stripText: css.class({ flex: 1, minWidth: 0 }),
+456:  sheet: css.class({
+464:    maxHeight: '80dvh',
+474:  sheetHead: css.class({ display: 'flex', alignItems: 'center', gap: 1, minHeight: '44px', paddingInline: 2, fontSize: 'sm', fontWeight: 'semibold' }),
+490:/** One row of a card: its mark, its words, a live timer or its value, and a press when the card names one. */
+499:        h.span.class(truncate).attr('data-tip', row.label).attr('data-tip-when', 'cut').children(row.label),
+502:          : h.span.class(classes(styles.rowDetail, truncate)).attr('data-tip', row.detail).attr('data-tip-when', 'cut').children(row.detail),
+522:/** A card's rows beyond this many fold into "N more": a 50-step plan stays a card, not a page. */
+525:const cardView = (
+527:  card: Cards[number],
+530:  const icon = iconOf(card.icon)
+532:    .key(card.id)
+533:    .attr('id', `${options.id}-${card.id.replace(/[^a-z0-9-]/giu, '-')}`)
+534:    .class(styles.card)
+535:    .attr('data-context-card', card.id)
+536:    .attr('data-needs', card.needs === null ? undefined : '')
+537:    .attr('aria-label', card.title)
+541:        .class(classes(styles.cardHead, phoneTargets))
+543:        .attr('data-part', 'context-card-head')
+544:        .on('click', ContextColumnMessage.PressedFold({ card: card.id, folded: !options.folded }))
+546:          h.span.class(classes(styles.chevron, iconMasks.chevronDown)).attr('aria-hidden', 'true'),
+548:          h.span.class(styles.cardTitle).children(card.title),
+550:            .class(classes(styles.cardSummary, truncate))
+551:            .attr('data-part', 'context-card-summary')
+552:            // A folded card is its line; an open one says it only over rows ("Step 2 of 3"), never over its own facts.
+553:            .children(options.folded || card.rows.length > 0 ? (card.summary ?? '') : ''),
+554:          card.delta === null ? null : h.span.class(styles.delta).attr('data-part', 'context-card-delta').children(card.delta),
+556:      options.folded ? null : bodyView(h, card, options),
+563:  const value = [icon === undefined ? null : h.span.class(classes(styles.icon, icon)).attr('aria-hidden', 'true'), h.span.class(truncate).children(fact.value)]
+598:/** One action: a quiet button; one that opens a panel has a chevron with the dock's places (VS Code's Open to the Side). */
+599:const actionView = (h: H, card: Cards[number], action: Cards[number]['actions'][number], placing: string) => {
+601:  const key = `${card.id}:${action.id}`
+622:      .children(h.span.class(classes(styles.icon, iconMasks.chevronDown)).attr('aria-hidden', 'true')),
+645:const bodyView = (h: H, card: Cards[number], options: { readonly now: number; readonly placing: string; readonly copied: string }) => {
+646:  const shown = card.rows.slice(0, rowsShown)
+649:    .attr('data-part', 'context-card-body')
+651:      ...card.facts.map(fact => factView(h, fact, options.copied)),
+652:      card.facts.length > 0 && shown.length > 0 ? h.div.class(styles.rule).attr('aria-hidden', 'true') : null,
+654:      card.rows.length > rowsShown ? h.span.class(styles.more).children(`${card.rows.length - rowsShown} more`) : null,
+655:      card.actions.length === 0 ? null : h.div.class(styles.actions).children(...card.actions.map(action => actionView(h, card, action, options.placing))),
+659:/** Linear's inbox, at the top: what needs you, why, each line jumping to its card. */
+660:const attentionView = (h: H, cards: Cards, id: string) => {
+661:  const needing = cards.filter(card => card.needs !== null)
+668:      ...needing.map(card =>
+671:            .attr('href', `#${id}-${card.id.replace(/[^a-z0-9-]/giu, '-')}`)
+673:            .children(h.span.class(marks.waiting).attr('aria-hidden', 'true'), h.span.class(truncate).children(card.needs ?? '')),
+679:/** The one line a phone shows above the composer: what needs you first, then the first card's line. */
+680:const stripText = (cards: Cards, phone: boolean): string => {
+681:  const needing = cards.filter(card => card.needs !== null).map(card => card.needs ?? '')
+682:  const inStrip = (card: Cards[number]) => card.strip === 'always' || (card.strip === 'phone' && phone)
+683:  const lines = cards.filter(card => card.needs === null && inStrip(card) && card.summary !== null).map(card => card.summary ?? '')
+685:  // Nothing left to say beyond what the header shows: the strip names the cards its sheet opens.
+686:  return (said.length > 0 ? said : cards.map(card => card.title).slice(0, 3)).join(' · ')
+689:const cardsView = (h: H, model: ContextColumnModel, options: { readonly id: string; readonly folded: ReadonlyArray<string> }) => {
+690:  const cards = ordered(model)
+692:    attentionView(h, cards, options.id),
+693:    ...cards.map(card =>
+694:      cardView(h, card, { folded: options.folded.includes(card.id), now: model.now, id: options.id, placing: model.placing, copied: model.copied }),
+700: * The cards' place while the read is out: the frame is the first paint, so the conversation beside it never moves when they
+711:/** A thread no card has anything to say about keeps the frame its measure already took, and says why it is empty. */
+715: * The column, drawn from the device's fold and never from its cards: the frame takes its 320 px (or its 40 px toggle) on the
+716: * first paint, its cards fill it as they answer, and an empty thread keeps it. A column that waited for `ui.contextCards`
+721:  const cards = ordered(model)
+722:  const needing = cards.filter(card => card.needs !== null).length
+744:    .attr('data-empty', model.loaded && cards.length === 0 ? '' : undefined)
+760:      ...(model.loaded ? (cards.length === 0 ? [emptyView(h)] : cardsView(h, model, { id, folded: props.folded })) : [loadingView(h)]),
+764:const stripView = (h: H, model: ContextColumnModel, props: Props) => {
+765:  const cards = ordered(model)
+766:  if (cards.length === 0) return h.div.attr('data-part', 'context-strip').attr('data-empty', '')
+767:  const needs = cards.some(card => card.needs !== null)
+768:  const text = stripText(cards, props.phone)
+769:  return h.div.attr('data-part', 'context-strip').children(
+772:      .class(styles.strip)
+775:      .attr('aria-expanded', model.sheet ? 'true' : 'false')
+777:      .attr('data-context-strip', props.panel)
+778:      .ref(StripButton)
+779:      .on('click', ContextColumnMessage.OpenedSheet({ open: true }))
+782:        h.span.class(classes(styles.stripText, truncate)).attr('data-part', 'context-strip-text').children(text),
+783:        h.span.class(classes(styles.icon, iconMasks.chevronDown)).style({ transform: 'rotate(180deg)' }).attr('aria-hidden', 'true'),
+785:    model.sheet
+790:            .on('click', ContextColumnMessage.OpenedSheet({ open: false })),
+792:            .class(styles.sheet)
+796:            .attr('data-part', 'context-sheet')
+797:            .attr('data-context-sheet', props.panel)
+800:              h.div.class(styles.sheetHead).children(
+805:                  .attr('data-part', 'context-sheet-close')
+806:                  .attr('aria-label', 'Close')
+807:                  .ref(SheetCloseButton)
+808:                  .on('click', ContextColumnMessage.OpenedSheet({ open: false }))
+809:                  .children(h.span.class(classes(styles.icon, iconMasks.close)).attr('aria-hidden', 'true')),
+811:              h.div.class(styles.column).children(...cardsView(h, model, { id: `context-sheet-${props.panel}`, folded: props.folded })),
+818:const focusSheet = (open: boolean) => HtmlCommand.focus(open ? SheetCloseButton : StripButton, () => ContextColumnMessage.Focused())
+820:const withCards = (model: ContextColumnModel, cards: Cards): ContextColumnModel => ({ ...model, cards, loaded: true, order: orderOf(model.order, cards) })
+824:    const empty = { cards: [], loaded: false, order: [], now: 0, sheet: false, placing: '', copied: '' }
+825:    if ($.props.part === 'strip') {
+826:      const known = cardChannels.of($.props.panel).current()
+832:    const timed = $.model.cards.some(card => card.rows.some(row => row.since !== null))
+834:      // The first read, and again once the viewer's last read arrives (`threads.seen`): what each card counts as new.
+840:      $.props.part === 'strip'
+842:            'cards',
+843:            cardChannels.of($.props.panel).changes.pipe(
+844:              Stream.filter(cards => cards !== null),
+845:              Stream.map(cards => ContextColumnMessage.Received({ cards })),
+850:      $.model.sheet || $.model.placing !== '' ? Subscription.make('escape', escapes) : false,
+854:    Loaded: ($, { threadId, cards }) => {
+856:      cardChannels.of($.props.panel).publish(cards)
+857:      return $.set(withCards($.model, cards))
+859:    Received: ($, { cards }) => $.set(withCards($.model, cards)),
+863:    PressedFold: ($, { card, folded }) => $.emit(ContextColumnEvents.Ran({ command: 'context.fold', input: { card, folded } })),
+864:    // A row's or an action's command: the sheet makes way for what it opens.
+865:    PressedRow: ($, { command, input }) => $.evolve({ sheet: false, placing: '' }).emit(ContextColumnEvents.Ran({ command: commandName(command), input })),
+866:    PickedPlace: ($, { command, input }) => $.evolve({ sheet: false, placing: '' }).emit(ContextColumnEvents.Ran({ command: commandName(command), input })),
+870:    OpenedSheet: ($, { open }) => $.evolve({ sheet: open }).run(focusSheet(open)),
+871:    PressedKey: $ => ($.model.placing !== '' ? $.evolve({ placing: '' }) : $.evolve({ sheet: false }).run(focusSheet(false))),
+874:  view: (h, model) => (h.props.part === 'strip' ? stripView(h, model, h.props) : columnView(h, model, h.props)),
+
+ succeeded in 48ms:
+9:import { QuestionBoard as QuestionBoardSchema, type QuestionRow, questionsAnswer, questionsBoard } from '../question-contracts.ts'
+12: * The Questions panel (`docs/research/thread-questions-2026-12-08.md` §8.3): the owner's "everything asked and
+14: * are Open, Answered and History (what was skipped, withdrawn or expired folds away), and an open row answers in place
+18: * Borrowed from GitHub's review threads (unresolved first, a resolved thread folds away) and Linear's issue list and
+19: * comments (a grouped list, a row that expands in place, filters in the URL). Every filter and the open row are the
+20: * panel's own URL state, so two Questions panels keep their own view, and the thread card opens one on a row.
+30:  direction: Schema.Literals(['all', 'asked-me', 'me-asked']),
+38:  defaults: { thread: '', item: '', status: 'all', direction: 'all', q: '' },
+43:/** One open row's draft: the choices pressed and the words typed, kept per row so two rows never share a draft. */
+49:  ReadUrl: { thread: Schema.String, item: Schema.String, status: Group, direction: Schema.Literals(['all', 'asked-me', 'me-asked']), q: Schema.String },
+56:  Directed: { direction: Schema.Literals(['all', 'asked-me', 'me-asked']) },
+57:  ToggledRow: { id: Schema.String },
+60:  Answer: { id: Schema.String },
+61:  Skip: { id: Schema.String },
+64:  Answered: { id: Schema.String },
+69:/** Which group a row reads in: what waits, what was answered, and everything settled (GitHub's unresolved first). */
+70:const groupOf = (row: QuestionRow): Exclude<Group, 'all'> =>
+71:  row.needsPerson || row.status === 'open' ? 'open' : historyOf.has(row.status) ? 'history' : 'answered'
+73:/** The rows a search, a status group and a direction leave, in the projection's own order. */
+74:const visible = (rows: ReadonlyArray<QuestionRow>, url: QuestionsUrl): ReadonlyArray<QuestionRow> => {
+78:    .filter(word => word !== '')
+79:  return rows.filter(row => {
+80:    if (url.status !== 'all' && groupOf(row) !== url.status) return false
+81:    if (url.direction !== 'all' && row.direction !== url.direction) return false
+83:      `${row.text} ${row.detail} ${row.directionText} ${row.links.map(link => `${link.kind} ${link.value} ${link.label ?? ''}`).join(' ')}`.toLowerCase()
+88:/** The params the panel was opened with (`thread`, `item`): the row the thread's Questions card pressed. */
+103:  args: { thread: Schema.String, status: Group, direction: Schema.Literals(['all', 'asked-me', 'me-asked']) },
+110:      return ({ thread, status, direction }) => {
+111:        // `history` is a view of the list, not a status: the board reads every row and the panel groups them.
+113:        const input = thread === '' ? { status: wanted, direction } : { threadId: thread, status: wanted, direction }
+126:export class AnswerQuestion extends Command.Service<AnswerQuestion>()('questions-island/Answer', {
+136:        return client.invoke(questionsAnswer, input).pipe(
+138:            onSuccess: question => QuestionsMessage.Answered({ id: question.id }),
+156:        client.invoke(questionsAnswer, { id, fromMessageId: messageId }).pipe(
+158:            onSuccess: question => QuestionsMessage.Answered({ id: question.id }),
+167:  panel: css.class({ display: 'flex', flexDirection: 'column', gap: 2, minHeight: 0, height: '100%', padding: 2 }),
+171:  filters: css.class({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }),
+174:    minHeight: '32px',
+188:  search: css.class({
+192:    minHeight: '32px',
+216:  row: css.class({ borderBottomWidth: '1px', borderBottomStyle: 'solid', borderBottomColor: 'border' }),
+217:  rowHead: css.class({
+222:    minHeight: '44px',
+236:    height: '6px',
+244:  rowText: css.class({ flex: '1 1 0px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 0.5 }),
+245:  direction: css.class({ fontSize: '2xs', color: 'fg-muted' }),
+252:    minHeight: '44px',
+273:    minHeight: '44px',
+288:    minHeight: '44px',
+315:  drafts: Schema.Record(Schema.String, Draft),
+324:const draftOf = (model: QuestionsModel, id: string): Draft => model.drafts[id] ?? { selected: [], custom: '' }
+326:const toggled = (row: QuestionRow, draft: Draft, label: string): Draft => {
+327:  const on = draft.selected.includes(label)
+328:  const selected = on ? draft.selected.filter(each => each !== label) : row.multiSelect ? [...draft.selected, label] : [label]
+329:  return { ...draft, selected }
+337:      drafts: {},
+343:      LoadBoard.make({ thread: '', status: 'all', direction: 'all' }),
+349:        LoadBoard.make({ thread: values.thread, status: values.status, direction: values.direction }),
+354:        open: item === '' ? $.model.open : [...$.model.open.filter(each => each !== item), item],
+359:          direction: $.model.url.direction,
+368:        LoadBoard.make({ thread: $.model.url.thread, status, direction: $.model.url.direction }),
+370:    Directed: ($, { direction }) =>
+371:      $.evolve({ url: { ...$.model.url, direction } }).run(
+372:        questionsUrl.save({ ...$.model.url, direction }),
+373:        LoadBoard.make({ thread: $.model.url.thread, status: $.model.url.status, direction }),
+375:    ToggledRow: ($, { id }) =>
+376:      $.evolve({ open: $.model.open.includes(id) ? $.model.open.filter(each => each !== id) : [...$.model.open, id] }).run(
+380:      const row = $.model.board?.rows.find(each => each.id === id)
+381:      if (row === undefined) return $
+382:      return $.evolve({ drafts: { ...$.model.drafts, [id]: toggled(row, draftOf($.model, id), label) } })
+384:    Typed: ($, { id, text }) => $.evolve({ drafts: { ...$.model.drafts, [id]: { ...draftOf($.model, id), custom: text } } }),
+385:    Answer: ($, { id }) => {
+386:      const draft = draftOf($.model, id)
+387:      return $.run(AnswerQuestion.make({ id, selected: draft.selected, custom: draft.custom }))
+389:    Skip: ($, { id }) => $.run(AnswerQuestion.make({ id, selected: [], custom: '' })),
+392:    Answered: ($, { id }) =>
+393:      $.evolve({ drafts: { ...$.model.drafts, [id]: { selected: [], custom: '' } } }).run(
+394:        LoadBoard.make({ thread: $.model.url.thread, status: $.model.url.status, direction: $.model.url.direction }),
+399:    const rows = model.board?.rows ?? []
+400:    const shown = visible(rows, model.url)
+403:      { id: 'answered', title: 'Answered' },
+406:    const rowView = (row: QuestionRow) => {
+407:      const expanded = model.open.includes(row.id)
+408:      const draft = draftOf(model, row.id)
+409:      const canSubmit = draft.selected.length > 0 || draft.custom.trim() !== ''
+411:        .key(row.id)
+412:        .class(styles.row)
+413:        .attr('data-question-item', row.id)
+417:            .attr('data-question-row', row.id)
+418:            .attr('data-question-group', groupOf(row))
+419:            .attr('data-question-source', row.source)
+420:            .class(styles.rowHead)
+422:            .on('click', () => QuestionsMessage.ToggledRow({ id: row.id }))
+424:              h.span.class(styles.mark).attr('data-mark', row.mark),
+426:                .class(styles.rowText)
+428:                  h.span.class(styles.direction).children(`${row.directionText}${row.needsPerson ? ' · needs you' : ''}`),
+429:                  h.span.class(styles.question).children(row.text),
+430:                  h.span.class(styles.detail).children(row.detail),
+435:                row.links.length === 0
+441:                        ...row.links.map((link, index) =>
+449:                row.status === 'open'
+452:                      .attr('data-question-answer', row.id)
+454:                        ...row.options.map(option =>
+458:                            .attr('aria-pressed', draft.selected.includes(option.label) ? 'true' : 'false')
+461:                            .on('click', () => QuestionsMessage.Choice({ id: row.id, label: option.label }))
+464:                        ...(row.allowCustom
+468:                                .attr('rows', '2')
+469:                                .attr('placeholder', row.options.length === 0 ? 'Your answer' : 'Or type your own answer')
+471:                                .value(draft.custom)
+472:                                .on('input', ({ value }) => QuestionsMessage.Typed({ id: row.id, text: value })),
+475:                        row.proposal === null
+480:                              .attr('data-question-use-reply', row.proposal.messageId)
+481:                              .on('click', () => QuestionsMessage.UseReply({ id: row.id, messageId: row.proposal?.messageId ?? '' }))
+483:                                `Use this reply: ${[...row.proposal.selected, ...(row.proposal.custom === null ? [] : [`“${row.proposal.custom}”`])].join(', ')}`,
+489:                          .attr('data-question-submit', row.id)
+490:                          .on('click', () => QuestionsMessage.Answer({ id: row.id }))
+491:                          .children('Answer'),
+494:                          .attr('data-question-skip', row.id)
+496:                          .on('click', () => QuestionsMessage.Skip({ id: row.id }))
+497:                          .children('Skip'),
+500:                row.threadId === null
+505:                      .on('click', () => QuestionsMessage.OpenedThread({ threadId: row.threadId ?? '' }))
+506:                      .children('Open in thread'),
+513:      if (rows.length === 0)
+524:              .on('click', () => QuestionsMessage.Directed({ direction: 'all' }))
+525:              .children('Show both directions'),
+527:      if (shown.length === 0) return h.div.class(styles.empty).attr('data-questions-empty', '').children('No question matches these filters.')
+533:            const inGroup = shown.filter(row => groupOf(row) === group.id)
+541:                    .children(...inGroup.map(rowView)),
+546:    return h.section
+560:        h.div.class(styles.filters).children(
+562:            .attr('type', 'search')
+565:            .class(styles.search)
+571:            { id: 'answered' as const, title: 'Answered' },
+587:          ].map(direction =>
+589:              .key(`direction:${direction.id}`)
+591:              .attr('data-questions-direction', direction.id)
+592:              .attr('aria-pressed', model.url.direction === direction.id ? 'true' : 'false')
+594:              .on('click', () => QuestionsMessage.Directed({ direction: direction.id }))
+595:              .children(direction.title),
+605:export const Questions = QuestionsNoDeps.pipe(Component.provide([ReadOpening.layer, LoadBoard.layer, AnswerQuestion.layer, UseReplyCommand.layer]))
+
+ succeeded in 90ms:
+34-  icon: 'chat',
+35-  rank: 340,
+36-  query: { operation: 'questions.board', input: { threadId: '{threadId}' } },
+37-  has: { field: 'rows' },
+38:  needs: { field: 'counts.needsYou', reason: ['{counts.needsYou} question(s) wait for your answer'] },
+39:  summary: ['{counts.answered} answered of {counts.total}'],
+40-  rows: {
+41-    list: 'card',
+42-    label: ['{text}'],
+43:    detail: ['{directionText} · {detail}', '{directionText}'],
+44-    state: 'mark',
+45-    open: { command: 'page.panel.open', input: { kind: 'questions.questions', params: { thread: '{threadId}', item: '{id}' } } },
+46-  },
+47-  actions: [
+48-    {
+49-      id: 'open-questions',
+50:      title: 'Open in Questions',
+51-      icon: 'chat',
+52-      command: 'page.panel.open',
+53-      input: { kind: 'questions.questions', params: { thread: '{threadId}' } },
+54-    },
+
+exec
+/bin/zsh -lc "rg -n -C 3 'const styles|filters:|filter:|question:|groupTitle:|data-questions-group|data-questions-counts|data-question-submit|data-question-skip|Answered: \\(\\"'$|data-questions-thread'"' plugins/agent-loop/src/ui/questions.ts" in /Users/astahmer/dev/maocode-threads/agent-web-ux-r111-questions2
+exec
+/bin/zsh -lc "rg -n -C 2 'rowsShown|rowText:|rowDetail:|const rowView|attention:|strip:|strip-text|sheetHead:|buttonPlace|Open \\"'$|Open in|sheet-close'"' apps/web/src/web/views/context-column-component.ts apps/web/src/web/design/common.ts" in /Users/astahmer/dev/maocode-threads/agent-web-ux-r111-questions2
+ succeeded in 86ms:
+163-  )
+164-}
+165-
+166:const styles = {
+167-  panel: css.class({ display: 'flex', flexDirection: 'column', gap: 2, minHeight: 0, height: '100%', padding: 2 }),
+168-  header: css.class({ display: 'flex', alignItems: 'baseline', gap: 2 }),
+169-  title: css.class({ margin: 0, fontSize: 'sm', fontWeight: 'medium' }),
+170-  counts: css.class({ fontSize: '2xs', color: 'fg-muted', fontVariantNumeric: 'tabular-nums' }),
+171:  filters: css.class({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }),
+172-  // A quiet segmented control, not pills: pressed reads with the accent's ink and a hairline border.
+173-  segment: css.class({
+174-    minHeight: '32px',
+--
+243-  }),
+244-  rowText: css.class({ flex: '1 1 0px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 0.5 }),
+245-  direction: css.class({ fontSize: '2xs', color: 'fg-muted' }),
+246:  question: css.class({ fontSize: 'sm', overflowWrap: 'anywhere' }),
+247-  detail: css.class({ fontSize: '2xs', color: 'fg-muted', overflowWrap: 'anywhere' }),
+248-  body: css.class({ display: 'flex', flexDirection: 'column', gap: 1, paddingLeft: 3, paddingBottom: 2 }),
+249-  choice: css.class({
+--
+389-    Skip: ($, { id }) => $.run(AnswerQuestion.make({ id, selected: [], custom: '' })),
+390-    UseReply: ($, { id, messageId }) => $.run(UseReplyCommand.make({ id, messageId })),
+391-    OpenedThread: ($, { threadId }) => $.emit(IslandEvents.RunCommand({ command: 'thread.open', input: { threadId, newTab: false } })),
+392:    Answered: ($, { id }) =>
+393-      $.evolve({ drafts: { ...$.model.drafts, [id]: { selected: [], custom: '' } } }).run(
+394-        LoadBoard.make({ thread: $.model.url.thread, status: $.model.url.status, direction: $.model.url.direction }),
+395-      ),
+--
+486-                          .attr('type', 'button')
+487-                          .class(`${styles.action} ${styles.primary}`)
+488-                          .attr('aria-disabled', canSubmit ? 'false' : 'true')
+489:                          .attr('data-question-submit', row.id)
+490-                          .on('click', () => QuestionsMessage.Answer({ id: row.id }))
+491-                          .children('Answer'),
+492-                        h.button
+493-                          .attr('type', 'button')
+494:                          .attr('data-question-skip', row.id)
+495-                          .class(styles.action)
+496-                          .on('click', () => QuestionsMessage.Skip({ id: row.id }))
+497-                          .children('Skip'),
+--
+534-            return inGroup.length === 0
+535-              ? []
+536-              : [
+537:                  h.h3.key(`group:${group.id}`).class(styles.group).attr('data-questions-group', group.id).children(`${group.title} · ${inGroup.length}`),
+538-                  h.ul
+539-                    .key(`list:${group.id}`)
+540-                    .class(styles.list)
+--
+552-          h.h2.class(styles.title).children(model.url.thread === '' ? 'Questions' : 'Questions in this thread'),
+553-          h.span
+554-            .class(styles.counts)
+555:            .attr('data-questions-counts', '')
+556-            .children(
+557-              `${model.board?.counts.needsYou ?? 0} need you · ${model.board?.counts.answered ?? 0} answered · ${model.board?.counts.total ?? 0} in all`,
+558-            ),
+
+ succeeded in 88ms:
+apps/web/src/web/views/context-column-component.ts-221-    '&:focus-visible': { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent' },
+apps/web/src/web/views/context-column-component.ts-222-  }),
+apps/web/src/web/views/context-column-component.ts:223:  attention: css.class({
+apps/web/src/web/views/context-column-component.ts-224-    display: 'flex',
+apps/web/src/web/views/context-column-component.ts-225-    flexDirection: 'column',
+--
+apps/web/src/web/views/context-column-component.ts-342-    '&:focus-visible': { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent', outlineOffset: '-2px' },
+apps/web/src/web/views/context-column-component.ts-343-  }),
+apps/web/src/web/views/context-column-component.ts:344:  rowText: css.class({ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0 }),
+apps/web/src/web/views/context-column-component.ts:345:  rowDetail: css.class({ color: 'fg-subtle' }),
+apps/web/src/web/views/context-column-component.ts-346-  rowValue: css.class({ flex: 'none', color: 'fg-muted', fontVariantNumeric: 'tabular-nums' }),
+apps/web/src/web/views/context-column-component.ts-347-  more: css.class({ paddingInline: 1, color: 'fg-subtle', fontSize: 'xs' }),
+--
+apps/web/src/web/views/context-column-component.ts-433-    textAlign: 'center',
+apps/web/src/web/views/context-column-component.ts-434-  }),
+apps/web/src/web/views/context-column-component.ts:435:  strip: css.class({
+apps/web/src/web/views/context-column-component.ts-436-    display: 'flex',
+apps/web/src/web/views/context-column-component.ts-437-    alignItems: 'center',
+--
+apps/web/src/web/views/context-column-component.ts-472-    $raw: { paddingBottom: 'max(12px, env(safe-area-inset-bottom))' },
+apps/web/src/web/views/context-column-component.ts-473-  }),
+apps/web/src/web/views/context-column-component.ts:474:  sheetHead: css.class({ display: 'flex', alignItems: 'center', gap: 1, minHeight: '44px', paddingInline: 2, fontSize: 'sm', fontWeight: 'semibold' }),
+apps/web/src/web/views/context-column-component.ts-475-}
+apps/web/src/web/views/context-column-component.ts-476-
+--
+apps/web/src/web/views/context-column-component.ts-489-
+apps/web/src/web/views/context-column-component.ts-490-/** One row of a card: its mark, its words, a live timer or its value, and a press when the card names one. */
+apps/web/src/web/views/context-column-component.ts:491:const rowView = (h: H, row: Cards[number]['rows'][number], now: number) => {
+apps/web/src/web/views/context-column-component.ts-492-  const tone = markTone(row.state)
+apps/web/src/web/views/context-column-component.ts-493-  const children = [
+--
+apps/web/src/web/views/context-column-component.ts-521-
+apps/web/src/web/views/context-column-component.ts-522-/** A card's rows beyond this many fold into "N more": a 50-step plan stays a card, not a page. */
+apps/web/src/web/views/context-column-component.ts:523:const rowsShown = 8
+apps/web/src/web/views/context-column-component.ts-524-
+apps/web/src/web/views/context-column-component.ts-525-const cardView = (
+--
+apps/web/src/web/views/context-column-component.ts-617-      .attr('aria-haspopup', 'menu')
+apps/web/src/web/views/context-column-component.ts-618-      .attr('aria-expanded', open ? 'true' : 'false')
+apps/web/src/web/views/context-column-component.ts:619:      .attr('aria-label', `Open ${action.title} in…`)
+apps/web/src/web/views/context-column-component.ts:620:      .attr('data-tip', `Open ${action.title} in…`)
+apps/web/src/web/views/context-column-component.ts-621-      .on('click', ContextColumnMessage.PressedPlace({ action: open ? '' : key }))
+apps/web/src/web/views/context-column-component.ts-622-      .children(h.span.class(classes(styles.icon, iconMasks.chevronDown)).attr('aria-hidden', 'true')),
+--
+apps/web/src/web/views/context-column-component.ts-625-          .class(styles.placeMenu)
+apps/web/src/web/views/context-column-component.ts-626-          .attr('role', 'menu')
+apps/web/src/web/views/context-column-component.ts:627:          .attr('aria-label', `Open ${action.title} in`)
+apps/web/src/web/views/context-column-component.ts-628-          .children(
+apps/web/src/web/views/context-column-component.ts-629-            ...places.map(place =>
+--
+apps/web/src/web/views/context-column-component.ts-644-
+apps/web/src/web/views/context-column-component.ts-645-const bodyView = (h: H, card: Cards[number], options: { readonly now: number; readonly placing: string; readonly copied: string }) => {
+apps/web/src/web/views/context-column-component.ts:646:  const shown = card.rows.slice(0, rowsShown)
+apps/web/src/web/views/context-column-component.ts-647-  return h.div
+apps/web/src/web/views/context-column-component.ts-648-    .class(styles.body)
+--
+apps/web/src/web/views/context-column-component.ts-652-      card.facts.length > 0 && shown.length > 0 ? h.div.class(styles.rule).attr('aria-hidden', 'true') : null,
+apps/web/src/web/views/context-column-component.ts-653-      shown.length === 0 ? null : h.ul.class(styles.rows).children(...shown.map(row => rowView(h, row, options.now))),
+apps/web/src/web/views/context-column-component.ts:654:      card.rows.length > rowsShown ? h.span.class(styles.more).children(`${card.rows.length - rowsShown} more`) : null,
+apps/web/src/web/views/context-column-component.ts-655-      card.actions.length === 0 ? null : h.div.class(styles.actions).children(...card.actions.map(action => actionView(h, card, action, options.placing))),
+apps/web/src/web/views/context-column-component.ts-656-    )
+--
+apps/web/src/web/views/context-column-component.ts-780-      .children(
+apps/web/src/web/views/context-column-component.ts-781-        h.span.class(needs ? marks.waiting : marks.idle).attr('aria-hidden', 'true'),
+apps/web/src/web/views/context-column-component.ts:782:        h.span.class(classes(styles.stripText, truncate)).attr('data-part', 'context-strip-text').children(text),
+apps/web/src/web/views/context-column-component.ts-783-        h.span.class(classes(styles.icon, iconMasks.chevronDown)).style({ transform: 'rotate(180deg)' }).attr('aria-hidden', 'true'),
+apps/web/src/web/views/context-column-component.ts-784-      ),
+--
+apps/web/src/web/views/context-column-component.ts-803-                  .attr('type', 'button')
+apps/web/src/web/views/context-column-component.ts-804-                  .class(classes(styles.iconButton, phoneTargets))
+apps/web/src/web/views/context-column-component.ts:805:                  .attr('data-part', 'context-sheet-close')
+apps/web/src/web/views/context-column-component.ts-806-                  .attr('aria-label', 'Close')
+apps/web/src/web/views/context-column-component.ts-807-                  .ref(SheetCloseButton)
+
+exec
+/bin/zsh -lc "rg -n 'text:|createdAt|answeredAt|askedBy|source:|card:|slice\\(0,' plugins/agent-loop/src/question-contracts.ts plugins/agent-loop/src/questions.ts" in /Users/astahmer/dev/maocode-threads/agent-web-ux-r111-questions2
+exec
+/bin/zsh -lc "rg -n -C 2 'rowPress:|rowButton:|fontSize: .xs.|\\.class\\(classes\\(styles\\.action|phoneTargets' apps/web/src/web/views/context-column-component.ts apps/web/src/web/design/common.ts -m 18" in /Users/astahmer/dev/maocode-threads/agent-web-ux-r111-questions2
+ succeeded in 278ms:
+apps/web/src/web/design/common.ts:1:export { classes, inlineError, phoneTargets, popupHeight, popupMaxHeight, settingsNote, settingsPanel, srOnly, truncate } from '@maocode/web-plugin/design'
+--
+apps/web/src/web/views/context-column-component.ts-8-import { iconMasks } from '@maocode/web-plugin/icons'
+apps/web/src/web/views/context-column-component.ts-9-import { Clock, Effect, Schema, Stream } from 'effect'
+apps/web/src/web/views/context-column-component.ts:10:import { classes, phoneTargets, srOnly, truncate } from '../design/common.ts'
+apps/web/src/web/views/context-column-component.ts-11-import { css } from '../design/css.ts'
+apps/web/src/web/views/context-column-component.ts-12-import { makePanelChannels } from '../effect-ui/panel-channel.ts'
+--
+apps/web/src/web/views/context-column-component.ts-203-    paddingInline: 1.5,
+apps/web/src/web/views/context-column-component.ts-204-  }),
+apps/web/src/web/views/context-column-component.ts:205:  head: css.class({ display: 'flex', alignItems: 'center', gap: 1, minHeight: '28px', color: 'fg-muted', fontSize: 'xs', fontWeight: 'medium' }),
+apps/web/src/web/views/context-column-component.ts-206-  headTitle: css.class({ flex: 1, minWidth: 0 }),
+apps/web/src/web/views/context-column-component.ts-207-  iconButton: css.class({
+--
+apps/web/src/web/views/context-column-component.ts-234-    backgroundColor: 'bg-raised',
+apps/web/src/web/views/context-column-component.ts-235-  }),
+apps/web/src/web/views/context-column-component.ts:236:  attentionRow: css.class({ display: 'flex', alignItems: 'center', gap: 1, minHeight: '24px', fontSize: 'xs', color: 'fg' }),
+apps/web/src/web/views/context-column-component.ts-237-  // Linear's issue sidebar: sections under a quiet title, a hairline between them, no boxes.
+apps/web/src/web/views/context-column-component.ts-238-  card: css.class({
+--
+apps/web/src/web/views/context-column-component.ts-261-    backgroundColor: 'transparent',
+apps/web/src/web/views/context-column-component.ts-262-    color: 'fg-muted',
+apps/web/src/web/views/context-column-component.ts:263:    fontSize: 'xs',
+apps/web/src/web/views/context-column-component.ts-264-    fontWeight: 'medium',
+apps/web/src/web/views/context-column-component.ts-265-    textAlign: 'left',
+--
+apps/web/src/web/views/context-column-component.ts-271-  icon: css.class(iconBox),
+apps/web/src/web/views/context-column-component.ts-272-  cardTitle: css.class({ flex: 'none' }),
+apps/web/src/web/views/context-column-component.ts:273:  cardSummary: css.class({ flex: 1, minWidth: 0, color: 'fg-muted', fontSize: 'xs', fontWeight: 'normal' }),
+apps/web/src/web/views/context-column-component.ts:274:  delta: css.class({ flex: 'none', color: 'accent', fontSize: 'xs', fontWeight: 'normal' }),
+apps/web/src/web/views/context-column-component.ts-275-  body: css.class({ display: 'flex', flexDirection: 'column', paddingBottom: 1 }),
+apps/web/src/web/views/context-column-component.ts-276-  // Linear's property row: a muted label column, the value in the page's text, its copy on hover.
+--
+apps/web/src/web/views/context-column-component.ts-285-    phone: { minHeight: '44px' },
+apps/web/src/web/views/context-column-component.ts-286-  }),
+apps/web/src/web/views/context-column-component.ts:287:  factLabel: css.class({ color: 'fg-muted', fontSize: 'xs' }),
+apps/web/src/web/views/context-column-component.ts-288-  factValue: css.class({ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0, color: 'fg' }),
+apps/web/src/web/views/context-column-component.ts-289-  factOpen: css.class({
+--
+apps/web/src/web/views/context-column-component.ts-337-    backgroundColor: 'transparent',
+apps/web/src/web/views/context-column-component.ts-338-    color: 'fg',
+apps/web/src/web/views/context-column-component.ts:339:    fontSize: 'xs',
+apps/web/src/web/views/context-column-component.ts-340-    textAlign: 'left',
+apps/web/src/web/views/context-column-component.ts-341-    '&:is(button)': { cursor: 'pointer', _hover: { backgroundColor: 'bg-hover' } },
+--
+apps/web/src/web/views/context-column-component.ts-345-  rowDetail: css.class({ color: 'fg-subtle' }),
+apps/web/src/web/views/context-column-component.ts-346-  rowValue: css.class({ flex: 'none', color: 'fg-muted', fontVariantNumeric: 'tabular-nums' }),
+apps/web/src/web/views/context-column-component.ts:347:  more: css.class({ paddingInline: 1, color: 'fg-subtle', fontSize: 'xs' }),
+apps/web/src/web/views/context-column-component.ts-348-  // The card's footer, apart from its properties: small bordered buttons, a panel's place menu a segment of its button.
+apps/web/src/web/views/context-column-component.ts-349-  actions: css.class({
+--
+apps/web/src/web/views/context-column-component.ts-371-    backgroundColor: 'transparent',
+apps/web/src/web/views/context-column-component.ts-372-    color: 'fg',
+apps/web/src/web/views/context-column-component.ts:373:    fontSize: 'xs',
+apps/web/src/web/views/context-column-component.ts-374-    cursor: 'pointer',
+apps/web/src/web/views/context-column-component.ts-375-    _hover: { backgroundColor: 'bg-hover' },
+--
+apps/web/src/web/views/context-column-component.ts-430-    backgroundColor: 'warning',
+apps/web/src/web/views/context-column-component.ts-431-    color: 'bg',
+apps/web/src/web/views/context-column-component.ts:432:    fontSize: 'xs',
+apps/web/src/web/views/context-column-component.ts-433-    textAlign: 'center',
+apps/web/src/web/views/context-column-component.ts-434-  }),
+--
+apps/web/src/web/views/context-column-component.ts-513-      : h.button
+apps/web/src/web/views/context-column-component.ts-514-          .attr('type', 'button')
+apps/web/src/web/views/context-column-component.ts:515:          .class(classes(styles.row, phoneTargets))
+apps/web/src/web/views/context-column-component.ts-516-          .attr('data-part', 'context-row')
+apps/web/src/web/views/context-column-component.ts-517-          .on('click', ContextColumnMessage.PressedRow({ command: open.command, input: open.input }))
+--
+apps/web/src/web/views/context-column-component.ts-539-      h.button
+apps/web/src/web/views/context-column-component.ts-540-        .attr('type', 'button')
+apps/web/src/web/views/context-column-component.ts:541:        .class(classes(styles.cardHead, phoneTargets))
+apps/web/src/web/views/context-column-component.ts-542-        .attr('aria-expanded', options.folded ? 'false' : 'true')
+apps/web/src/web/views/context-column-component.ts-543-        .attr('data-part', 'context-card-head')
+--
+apps/web/src/web/views/context-column-component.ts-602-  const button = h.button
+apps/web/src/web/views/context-column-component.ts-603-    .attr('type', 'button')
+apps/web/src/web/views/context-column-component.ts:604:    .class(classes(styles.action, phoneTargets))
+apps/web/src/web/views/context-column-component.ts-605-    .attr('data-context-action', action.id)
+apps/web/src/web/views/context-column-component.ts-606-    .attr('data-primary', action.primary ? '' : undefined)
+--
+apps/web/src/web/views/context-column-component.ts-613-    h.button
+apps/web/src/web/views/context-column-component.ts-614-      .attr('type', 'button')
+apps/web/src/web/views/context-column-component.ts:615:      .class(classes(styles.placeSegment, phoneTargets))
+apps/web/src/web/views/context-column-component.ts-616-      .attr('data-context-place', action.id)
+apps/web/src/web/views/context-column-component.ts-617-      .attr('aria-haspopup', 'menu')
+--
+apps/web/src/web/views/context-column-component.ts-632-                  .attr('type', 'button')
+apps/web/src/web/views/context-column-component.ts-633-                  .attr('role', 'menuitem')
+apps/web/src/web/views/context-column-component.ts:634:                  .class(classes(styles.row, phoneTargets))
+apps/web/src/web/views/context-column-component.ts-635-                  .attr('data-context-place-item', place.to)
+apps/web/src/web/views/context-column-component.ts-636-                  .on('click', ContextColumnMessage.PickedPlace({ command: action.command, input: { ...action.input, to: place.to } }))
+--
+apps/web/src/web/views/context-column-component.ts-670-          h.a
+apps/web/src/web/views/context-column-component.ts-671-            .attr('href', `#${id}-${card.id.replace(/[^a-z0-9-]/giu, '-')}`)
+apps/web/src/web/views/context-column-component.ts:672:            .class(classes(styles.attentionRow, phoneTargets))
+apps/web/src/web/views/context-column-component.ts-673-            .children(h.span.class(marks.waiting).attr('aria-hidden', 'true'), h.span.class(truncate).children(card.needs ?? '')),
+apps/web/src/web/views/context-column-component.ts-674-        ),
+--
+apps/web/src/web/views/context-column-component.ts-802-                h.button
+apps/web/src/web/views/context-column-component.ts-803-                  .attr('type', 'button')
+apps/web/src/web/views/context-column-component.ts:804:                  .class(classes(styles.iconButton, phoneTargets))
+apps/web/src/web/views/context-column-component.ts-805-                  .attr('data-part', 'context-sheet-close')
+apps/web/src/web/views/context-column-component.ts-806-                  .attr('aria-label', 'Close')
+
+ succeeded in 278ms:
+plugins/agent-loop/src/questions.ts:106:const fnv1a = (text: string) => ContentHash.of(text).toString(16)
+plugins/agent-loop/src/questions.ts:194:      render: { _tag: 'Text', lines: ['{status} · asked by {askedBy}', '{question}', { each: 'options', lines: ['  - {label}[[: {description}]]'] }] },
+plugins/agent-loop/src/questions.ts:244:              VALUES (${question.id}, ${key}, ${question.recipient}, ${question.threadId}, ${question.relayThreadId ?? null}, ${question.status}, ${question.createdAt}, ${json})`,
+plugins/agent-loop/src/questions.ts:478:          askedBy: invocation.participant.id,
+plugins/agent-loop/src/questions.ts:489:          createdAt: now,
+plugins/agent-loop/src/questions.ts:536:              text: `[late answer] Question ${question.id} (“${question.question.split('\n')[0] ?? ''}”) expired before the user answered: ${said}.`,
+plugins/agent-loop/src/questions.ts:561:                  reason: `question ${question.id.slice(0, 8)} waits for an answer: ${question.question.slice(0, 300)}`,
+plugins/agent-loop/src/questions.ts:562:                  hint: `Answer or skip it: mao questions answer ${question.id.slice(0, 8)}.`,
+plugins/agent-loop/src/questions.ts:568:            Effect.succeed({ holds: [...output.holds, { by: 'questions', reason: error.message.slice(0, 500), hint: error.hint }] }),
+plugins/agent-loop/src/questions.ts:629:        if (message.at < question.createdAt)
+plugins/agent-loop/src/questions.ts:765:        const agentAsked = invocation.participant.id === question.askedBy
+plugins/agent-loop/src/question-contracts.ts:103:  askedBy: Schema.String,
+plugins/agent-loop/src/question-contracts.ts:123:  createdAt: Schema.Int,
+plugins/agent-loop/src/question-contracts.ts:313:  text: Schema.String,
+plugins/agent-loop/src/question-contracts.ts:325:  source: Schema.Literals(['question', 'ask']),
+plugins/agent-loop/src/question-contracts.ts:334:  text: Schema.String,
+plugins/agent-loop/src/question-contracts.ts:349:  answeredAt: Schema.NullOr(Schema.Int),
+plugins/agent-loop/src/question-contracts.ts:383:  card: Schema.Array(QuestionRow),
+
+codex
+## Pair 1 — S1 vs REFERENCE A
+
+- `S1` (#2) layout 7/10, density 6/10, type 6/10, states 7/10, polish 6/10. Overall #2 **6.4/10**, #1 **8.5/10**.
+- Three gaps
+
+  1. **List rows.** Lead with the question in 14 px semibold, then show asker and time in 12 px text. Aim for 60–64 px rows. [questions.ts:244](/Users/astahmer/dev/maocode-threads/agent-web-ux-r111-questions2/plugins/agent-loop/src/ui/questions.ts:244)
+  2. **Group headers.** Keep Open expanded. Fold Answered and History into 32 px disclosure headers with counts. [questions.ts:537](/Users/astahmer/dev/maocode-threads/agent-web-ux-r111-questions2/plugins/agent-loop/src/ui/questions.ts:537)
+  3. **Answered rows.** Show “Answer saved” as the row moves. Give the saved answer and its commit separate lines, like #1’s comment and file. [questions.ts:392](/Users/astahmer/dev/maocode-threads/agent-web-ux-r111-questions2/plugins/agent-loop/src/ui/questions.ts:392)
+
+- Ship #1’s list structure.  
+  Its folded resolved group and visible source metadata make unresolved items easy to find.
+
+## Pair 2 — S2 vs REFERENCE B
+
+- `S2` (#4) layout 7/10, density 6/10, type 6/10, states 6/10, polish 5/10. Overall #4 **6.0/10**, #3 **8.7/10**.
+- Three gaps
+
+  1. **Context rail.** When Questions is the sole alert, put “2 awaiting your answer” in the card header. [context-column-component.ts:660](/Users/astahmer/dev/maocode-threads/agent-web-ux-r111-questions2/apps/web/src/web/views/context-column-component.ts:660)
+  2. **Card body.** Give previews 36–40 px rows with 13 px titles and 12 px metadata. Let the answered row grow to fit its preview. [context-column-component.ts:333](/Users/astahmer/dev/maocode-threads/agent-web-ux-r111-questions2/apps/web/src/web/views/context-column-component.ts:333)
+  3. **Card footer.** Leave 8 px above the actions. Label the main action “View all 4 questions” and the chevron “Panel placement.” [context-column-component.ts:598](/Users/astahmer/dev/maocode-threads/agent-web-ux-r111-questions2/apps/web/src/web/views/context-column-component.ts:598)
+
+- Ship #3’s card treatment.  
+  Its title, details and actions each have a distinct place beside the conversation.
+
+## S3 — expanded open row (no reference pair)
+
+- **6/10** (#5).
+- **Expanded header.** Add a chevron and subtle selected background so the owning row stays apparent. [questions.ts:420](/Users/astahmer/dev/maocode-threads/agent-web-ux-r111-questions2/plugins/agent-loop/src/ui/questions.ts:420)
+- **Answer body.** Align the textarea with the question and cap it around 560 px. [questions.ts:248](/Users/astahmer/dev/maocode-threads/agent-web-ux-r111-questions2/plugins/agent-loop/src/ui/questions.ts:248)
+- **Action footer.** Place “Open in thread” on the Answer/Skip line as a quiet navigation link. [questions.ts:500](/Users/astahmer/dev/maocode-threads/agent-web-ux-r111-questions2/plugins/agent-loop/src/ui/questions.ts:500)
+
+## S4 — phone panel (no reference pair)
+
+- **6/10** (#6). Text fits at 390 px. Filters wrap across three rows and their visible height is 32 px.
+- **Filter buttons.** Give each a 44 × 44 px minimum target. [questions.ts:173](/Users/astahmer/dev/maocode-threads/agent-web-ux-r111-questions2/plugins/agent-loop/src/ui/questions.ts:173)
+- **Search.** Give it a full row so the status choices stay together. [questions.ts:188](/Users/astahmer/dev/maocode-threads/agent-web-ux-r111-questions2/plugins/agent-loop/src/ui/questions.ts:188)
+- **Direction filters.** Use one labeled menu so “You asked” stops wrapping alone. [questions.ts:587](/Users/astahmer/dev/maocode-threads/agent-web-ux-r111-questions2/plugins/agent-loop/src/ui/questions.ts:587)
+
+## S5 — phone thread strip (no reference pair)
+
+- **7/10** (#7). The full-width 44 px strip is easy to spot above the composer.
+- **Strip copy.** Use “2 questions need your answer.” [ui-metadata.ts:38](/Users/astahmer/dev/maocode-threads/agent-web-ux-r111-questions2/plugins/agent-loop/src/ui-metadata.ts:38)
+- **Trailing edge.** Add “Review” beside the up chevron to signal an action. [context-column-component.ts:783](/Users/astahmer/dev/maocode-threads/agent-web-ux-r111-questions2/apps/web/src/web/views/context-column-component.ts:783)
+- **Strip border.** Keep amber on the indicator and quiet the full outline so the strip reads as a button. [context-column-component.ts:435](/Users/astahmer/dev/maocode-threads/agent-web-ux-r111-questions2/apps/web/src/web/views/context-column-component.ts:435)
+
+## S6 — phone sheet (no reference pair)
+
+- **6/10** (#8).
+- **Sheet header.** For a Questions-only sheet, show “Questions” and the waiting count together. Repeating the amber banner pushes the first row down. [context-column-component.ts:800](/Users/astahmer/dev/maocode-threads/agent-web-ux-r111-questions2/apps/web/src/web/views/context-column-component.ts:800)
+- **Answered row.** Wrap the reply preview and give the clipped commit its own line. [context-column-component.ts:502](/Users/astahmer/dev/maocode-threads/agent-web-ux-r111-questions2/apps/web/src/web/views/context-column-component.ts:502)
+- **Sheet footer.** Use one 44 px “View all questions” button. Put docking choices in the panel menu. [context-column-component.ts:613](/Users/astahmer/dev/maocode-threads/agent-web-ux-r111-questions2/apps/web/src/web/views/context-column-component.ts:613)
+
+## Confusing
+
+- “All” and “Both” look like competing selections.
+- “Skip” could mean defer or close.
+- “1 answered of 4” counts four questions, but only three rows are visible in #4 and #8.
+- “No: keep it one more release.” reads like a yes to “Keep the old API for one release?”
+tokens used
+70 127
+## Pair 1 — S1 vs REFERENCE A
+
+- `S1` (#2) layout 7/10, density 6/10, type 6/10, states 7/10, polish 6/10. Overall #2 **6.4/10**, #1 **8.5/10**.
+- Three gaps
+
+  1. **List rows.** Lead with the question in 14 px semibold, then show asker and time in 12 px text. Aim for 60–64 px rows. [questions.ts:244](/Users/astahmer/dev/maocode-threads/agent-web-ux-r111-questions2/plugins/agent-loop/src/ui/questions.ts:244)
+  2. **Group headers.** Keep Open expanded. Fold Answered and History into 32 px disclosure headers with counts. [questions.ts:537](/Users/astahmer/dev/maocode-threads/agent-web-ux-r111-questions2/plugins/agent-loop/src/ui/questions.ts:537)
+  3. **Answered rows.** Show “Answer saved” as the row moves. Give the saved answer and its commit separate lines, like #1’s comment and file. [questions.ts:392](/Users/astahmer/dev/maocode-threads/agent-web-ux-r111-questions2/plugins/agent-loop/src/ui/questions.ts:392)
+
+- Ship #1’s list structure.  
+  Its folded resolved group and visible source metadata make unresolved items easy to find.
+
+## Pair 2 — S2 vs REFERENCE B
+
+- `S2` (#4) layout 7/10, density 6/10, type 6/10, states 6/10, polish 5/10. Overall #4 **6.0/10**, #3 **8.7/10**.
+- Three gaps
+
+  1. **Context rail.** When Questions is the sole alert, put “2 awaiting your answer” in the card header. [context-column-component.ts:660](/Users/astahmer/dev/maocode-threads/agent-web-ux-r111-questions2/apps/web/src/web/views/context-column-component.ts:660)
+  2. **Card body.** Give previews 36–40 px rows with 13 px titles and 12 px metadata. Let the answered row grow to fit its preview. [context-column-component.ts:333](/Users/astahmer/dev/maocode-threads/agent-web-ux-r111-questions2/apps/web/src/web/views/context-column-component.ts:333)
+  3. **Card footer.** Leave 8 px above the actions. Label the main action “View all 4 questions” and the chevron “Panel placement.” [context-column-component.ts:598](/Users/astahmer/dev/maocode-threads/agent-web-ux-r111-questions2/apps/web/src/web/views/context-column-component.ts:598)
+
+- Ship #3’s card treatment.  
+  Its title, details and actions each have a distinct place beside the conversation.
+
+## S3 — expanded open row (no reference pair)
+
+- **6/10** (#5).
+- **Expanded header.** Add a chevron and subtle selected background so the owning row stays apparent. [questions.ts:420](/Users/astahmer/dev/maocode-threads/agent-web-ux-r111-questions2/plugins/agent-loop/src/ui/questions.ts:420)
+- **Answer body.** Align the textarea with the question and cap it around 560 px. [questions.ts:248](/Users/astahmer/dev/maocode-threads/agent-web-ux-r111-questions2/plugins/agent-loop/src/ui/questions.ts:248)
+- **Action footer.** Place “Open in thread” on the Answer/Skip line as a quiet navigation link. [questions.ts:500](/Users/astahmer/dev/maocode-threads/agent-web-ux-r111-questions2/plugins/agent-loop/src/ui/questions.ts:500)
+
+## S4 — phone panel (no reference pair)
+
+- **6/10** (#6). Text fits at 390 px. Filters wrap across three rows and their visible height is 32 px.
+- **Filter buttons.** Give each a 44 × 44 px minimum target. [questions.ts:173](/Users/astahmer/dev/maocode-threads/agent-web-ux-r111-questions2/plugins/agent-loop/src/ui/questions.ts:173)
+- **Search.** Give it a full row so the status choices stay together. [questions.ts:188](/Users/astahmer/dev/maocode-threads/agent-web-ux-r111-questions2/plugins/agent-loop/src/ui/questions.ts:188)
+- **Direction filters.** Use one labeled menu so “You asked” stops wrapping alone. [questions.ts:587](/Users/astahmer/dev/maocode-threads/agent-web-ux-r111-questions2/plugins/agent-loop/src/ui/questions.ts:587)
+
+## S5 — phone thread strip (no reference pair)
+
+- **7/10** (#7). The full-width 44 px strip is easy to spot above the composer.
+- **Strip copy.** Use “2 questions need your answer.” [ui-metadata.ts:38](/Users/astahmer/dev/maocode-threads/agent-web-ux-r111-questions2/plugins/agent-loop/src/ui-metadata.ts:38)
+- **Trailing edge.** Add “Review” beside the up chevron to signal an action. [context-column-component.ts:783](/Users/astahmer/dev/maocode-threads/agent-web-ux-r111-questions2/apps/web/src/web/views/context-column-component.ts:783)
+- **Strip border.** Keep amber on the indicator and quiet the full outline so the strip reads as a button. [context-column-component.ts:435](/Users/astahmer/dev/maocode-threads/agent-web-ux-r111-questions2/apps/web/src/web/views/context-column-component.ts:435)
+
+## S6 — phone sheet (no reference pair)
+
+- **6/10** (#8).
+- **Sheet header.** For a Questions-only sheet, show “Questions” and the waiting count together. Repeating the amber banner pushes the first row down. [context-column-component.ts:800](/Users/astahmer/dev/maocode-threads/agent-web-ux-r111-questions2/apps/web/src/web/views/context-column-component.ts:800)
+- **Answered row.** Wrap the reply preview and give the clipped commit its own line. [context-column-component.ts:502](/Users/astahmer/dev/maocode-threads/agent-web-ux-r111-questions2/apps/web/src/web/views/context-column-component.ts:502)
+- **Sheet footer.** Use one 44 px “View all questions” button. Put docking choices in the panel menu. [context-column-component.ts:613](/Users/astahmer/dev/maocode-threads/agent-web-ux-r111-questions2/apps/web/src/web/views/context-column-component.ts:613)
+
+## Confusing
+
+- “All” and “Both” look like competing selections.
+- “Skip” could mean defer or close.
+- “1 answered of 4” counts four questions, but only three rows are visible in #4 and #8.
+- “No: keep it one more release.” reads like a yes to “Keep the old API for one release?”

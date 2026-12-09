@@ -62,6 +62,7 @@ const askRowOf = (row: BoardRow): QuestionRow => {
     missingWorkLink: !closed.has(status) && !links.some(link => workKinds.has(link.kind)),
     path: row.path,
     line: row.line,
+    link: links.find(link => ['change', 'commit', 'revset'].includes(link.kind)) ?? null,
   }
 }
 
