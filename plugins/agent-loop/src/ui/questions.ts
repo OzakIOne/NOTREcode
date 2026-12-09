@@ -265,6 +265,9 @@ const styles = {
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent', outlineOffset: '-1px' },
     phone: { height: '44px', fontSize: 'field' },
   }),
+  /** The direction select led by a people glyph: it filters by who asked, not a second set of tabs. */
+  direction: css.class({ display: 'inline-flex', alignItems: 'center', gap: 0.5, flex: 'none', minWidth: 0 }),
+  directionIcon: css.class({ flex: 'none', width: '14px', height: '14px', color: 'fg-subtle' }),
   filters: css.class({ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'nowrap', minWidth: 0 }),
   /** On a phone the tabs take the row's width and the direction select keeps its own size beside them. */
   tabs: css.class({
@@ -308,10 +311,8 @@ const styles = {
     borderColor: 'border-strong',
   }),
   groupMarkNeeds: css.class({ width: '7px', height: '7px', borderWidth: 0, borderRadius: 'px', backgroundColor: 'warning', transform: 'rotate(45deg)' }),
-  groupMarkDone: css.class({ borderColor: 'success', backgroundColor: 'success' }),
-  /** "3 new since Dec 7", then "Earlier": a thin labelled rule inside a group, never a caption floating above it. */
-  divider: css.class({ display: 'flex', alignItems: 'center', gap: 1, paddingBlock: 0.75, paddingInlineStart: '16px', fontSize: '2xs', color: 'fg-subtle' }),
-  dividerLine: css.class({ flex: 1, height: '1px', backgroundColor: 'border' }),
+  // The card's own check for done, not a filled dot: a dot only ever means new.
+  groupMarkDone: css.class({ flex: 'none', width: '12px', height: '12px', color: 'success' }),
   row: css.class({
     borderBottomWidth: '1px',
     borderBottomStyle: 'solid',
@@ -338,16 +339,25 @@ const styles = {
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent', outlineOffset: '-2px' },
     '[data-open="true"] > &': { _hover: { backgroundColor: 'transparent' } },
   }),
-  /** Closed rows point right, the open one down: a row reads as something that opens. */
-  chevron: css.class({
+  /** Who asked, at a glance: their initial in an 18 px mark (DESIGN identity: a mark, no hue), an agent's dashed. */
+  avatar: css.class({
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
     flex: 'none',
-    width: '14px',
-    height: '14px',
+    width: '18px',
+    height: '18px',
     marginInlineEnd: '8px',
-    color: 'fg-subtle',
-    transform: 'rotate(-90deg)',
-    '[aria-expanded="true"] > &': { transform: 'none' },
+    borderRadius: 'sm',
+    backgroundColor: 'bg-muted',
+    color: 'fg-muted',
+    fontSize: '3xs',
+    fontWeight: 'semibold',
+    lineHeight: 'none',
+    textTransform: 'uppercase',
+    '&[data-agent="true"]': { borderWidth: '1px', borderStyle: 'dashed', borderColor: 'border-strong', backgroundColor: 'transparent' },
   }),
+  author: css.class({ color: 'fg', fontWeight: 'semibold' }),
   /** A 6 px dot hanging in the gutter left of a new row: the row's words keep the header's text edge. */
   newDot: css.class({
     flex: 'none',
@@ -384,7 +394,7 @@ const styles = {
   }),
   // The open row's body starts at the question's own text edge.
   // The open row's body starts on the question's text edge, past the 16 px mark column.
-  body: css.class({ display: 'flex', flexDirection: 'column', gap: 0.5, paddingInlineStart: '16px', paddingInlineEnd: '12px', paddingBottom: 1.5 }),
+  body: css.class({ display: 'flex', flexDirection: 'column', gap: 0.5, paddingInlineStart: '42px', paddingInlineEnd: '12px', paddingBottom: 1.5 }),
   answerArea: css.class({ display: 'flex', flexDirection: 'column', gap: 1 }),
   answeredBy: css.class({ margin: 0, fontSize: '2xs', color: 'fg-muted' }),
   detail: css.class({ margin: 0, fontSize: 'xs', color: 'fg-muted', overflowWrap: 'anywhere' }),
@@ -511,8 +521,8 @@ const styles = {
     fontSize: 'xs',
     cursor: 'pointer',
     _hover: { opacity: 0.9 },
-    // Nothing to send yet: quieter than Skip, a hairline and muted words rather than a greyed fill.
-    '&[disabled]': { backgroundColor: 'transparent', borderColor: 'border', color: 'fg-subtle', opacity: 1, cursor: 'default' },
+    // Nothing to send yet: still the filled primary, faded, so it never reads as a second Skip.
+    '&[disabled]': { opacity: 0.45, cursor: 'default', _hover: { opacity: 0.45 } },
     '&:focus-visible': { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent' },
     phone: { minHeight: '44px', minWidth: '44px', fontSize: 'sm' },
   }),
@@ -557,12 +567,22 @@ const stateOf = (row: QuestionRow) => ({ text: QuestionState.text(row), tone: Qu
 const titleOf = (model: QuestionsModel, threadId: string | null): string =>
   threadId === null || model.url.thread !== '' ? '' : (model.threads.find(thread => thread.id === threadId)?.title ?? '')
 
-/** When a row moved, as its meta line says it: an answered row says when it was answered, as the card's column does. */
-const whenOf = (row: QuestionRow): string => (row.answer === null || row.age === '' ? row.age : `answered ${row.age}`)
+/**
+ * When a row moved, as its meta line ends: an open question says how long it has waited ("waiting 2d"), an answered one
+ * when it was answered, as the card's column does.
+ */
+const whenOf = (row: QuestionRow): string => {
+  if (row.age === '') return ''
+  if (row.answer !== null) return `answered ${row.age}`
+  return row.source === 'question' && row.status === 'open' ? `waiting ${row.age}` : row.age
+}
 
-/** The row's one meta line: who asked, where and when, never an eyebrow above the question. */
-const metaOf = (model: QuestionsModel, row: QuestionRow): string =>
-  [QuestionNames.asker(row, model.board?.viewer ?? ''), titleOf(model, row.threadId), whenOf(row)].filter(piece => piece !== '').join(' · ')
+/** The rest of the row's one meta line after its author: where and when, never an eyebrow above the question. */
+const metaRestOf = (model: QuestionsModel, row: QuestionRow): string =>
+  [titleOf(model, row.threadId), whenOf(row)]
+    .filter(piece => piece !== '')
+    .map(piece => ` · ${piece}`)
+    .join('')
 
 /** Who settled an answered row, and when: "You answered · 12m", a date past a day. */
 const answeredByOf = (model: QuestionsModel, row: QuestionRow): string => {
@@ -698,12 +718,17 @@ export const QuestionsNoDeps = QuestionsDef.make({
     // One baseline to name only when the list is one thread's: across threads each row has its own.
     const pinnedSeen = model.url.thread === '' ? null : baselineOf(model.url.thread)
     const since = pinnedSeen === null ? '' : ` since ${TextKit.moment({ at: pinnedSeen, now: model.now })}`
-    const dividerView = (label: string, marker: string) =>
+    // "Earlier" reads as the groups' own headers do: the mark column, the word and its count.
+    const dividerView = (label: string, marker: string, count: number) =>
       h.li
         .key(`divider:${marker}`)
-        .class(styles.divider)
+        .class(styles.group)
         .attr('data-questions-divider', marker)
-        .children(h.span.children(label), h.span.class(styles.dividerLine).attr('aria-hidden', 'true'))
+        .children(
+          h.span.class(styles.markCell).attr('aria-hidden', 'true'),
+          label,
+          h.span.class(styles.groupCount).children(String(count)),
+        )
     const rowView = (row: QuestionRow, section: string) => {
       const expanded = model.open.includes(row.id)
       const draft = draftOf(model, row.id)
@@ -714,6 +739,7 @@ export const QuestionsNoDeps = QuestionsDef.make({
       const answerable = row.source === 'question' && row.status === 'open'
       const stated = statedBy(section, state.text)
       const fresh = isNew(row)
+      const asker = QuestionNames.asker(row, model.board?.viewer ?? '')
       return h.li
         .key(row.id)
         .class(styles.row)
@@ -734,6 +760,12 @@ export const QuestionsNoDeps = QuestionsDef.make({
                 .attr('aria-hidden', 'true')
                 .children(h.span.class(styles.newDot).attr('data-question-new', fresh ? 'true' : 'false')),
               fresh ? h.span.class(srOnly).children('New') : null,
+              h.span
+                .class(styles.avatar)
+                .attr('aria-hidden', 'true')
+                .attr('data-question-avatar', '')
+                .attr('data-agent', row.participant?.startsWith('agent:') === true && row.direction === 'asked-me' ? 'true' : undefined)
+                .children(asker.slice(0, 1)),
               h.span.class(styles.rowText).children(
                 h.span
                   .class(styles.question)
@@ -742,7 +774,10 @@ export const QuestionsNoDeps = QuestionsDef.make({
                 h.span
                   .class(styles.metaLine)
                   .children(
-                    h.span.class(styles.meta).attr('data-question-meta', '').children(metaOf(model, row)),
+                    h.span
+                      .class(styles.meta)
+                      .attr('data-question-meta', '')
+                      .children(h.span.class(styles.author).children(asker), metaRestOf(model, row)),
                     ...(stated
                       ? []
                       : [
@@ -751,7 +786,6 @@ export const QuestionsNoDeps = QuestionsDef.make({
                         ]),
                   ),
               ),
-              h.span.class(`${styles.chevron} ${iconMasks.chevronDown}`).attr('aria-hidden', 'true'),
             ),
           expanded
             ? h.div.class(styles.body).children(
@@ -889,13 +923,15 @@ export const QuestionsNoDeps = QuestionsDef.make({
                       .class(styles.markCell)
                       .attr('aria-hidden', 'true')
                       .children(
-                        h.span.class(
-                          section.id === 'needs'
-                            ? `${styles.groupMark} ${styles.groupMarkNeeds}`
-                            : section.id === 'answered'
-                              ? `${styles.groupMark} ${styles.groupMarkDone}`
-                              : styles.groupMark,
-                        ),
+                        h.span
+                          .class(
+                            section.id === 'needs'
+                              ? `${styles.groupMark} ${styles.groupMarkNeeds}`
+                              : section.id === 'answered'
+                                ? `${styles.groupMarkDone} ${iconMasks.check}`
+                                : styles.groupMark,
+                          )
+                          .attr('data-questions-mark', section.id === 'answered' ? 'check' : section.id === 'needs' ? 'diamond' : 'ring'),
                       ),
                     section.title,
                     h.span.class(styles.groupCount).children(String(section.rows.length)),
@@ -912,7 +948,7 @@ export const QuestionsNoDeps = QuestionsDef.make({
                   .class(styles.list)
                   .children(
                     ...fresh.map(row => rowView(row, section.id)),
-                    ...(fresh.length === 0 || earlier.length === 0 ? [] : [dividerView('Earlier', `${section.id}-earlier`)]),
+                    ...(fresh.length === 0 || earlier.length === 0 ? [] : [dividerView('Earlier', `${section.id}-earlier`, earlier.length)]),
                     ...earlier.map(row => rowView(row, section.id)),
                   ),
               )
@@ -946,7 +982,8 @@ export const QuestionsNoDeps = QuestionsDef.make({
               }),
             ),
             // Direction is one small dropdown (Everyone / Asked you / You asked), the page's own select, never a native one.
-            h.span.attr('data-questions-direction', model.url.direction).children(
+            h.span.class(styles.direction).attr('data-questions-direction', model.url.direction).children(
+              h.span.class(`${styles.directionIcon} ${iconMasks.users}`).attr('aria-hidden', 'true'),
               SelectField(h, {
                 key: 'direction',
                 props: {

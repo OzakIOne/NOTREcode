@@ -125,7 +125,7 @@ describe('questions.board: the questions list without the workstream', () => {
           board.card.map(row => [row.cardDetail, row.cardValue, row.cardMark]),
           [
             ['', 'now', ''],
-            ['→ yes', 'now', 'done'],
+            ['yes', 'now', 'done'],
           ],
           'one line per open row; one asker on the card is never repeated; the answer carries the answered glyph',
         )
