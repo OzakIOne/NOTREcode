@@ -464,14 +464,15 @@ export const watchHotBuiltins = (options: HotBuiltinsOptions) =>
     })
     const replay = (from: Baseline) =>
       changedSince(from).pipe(Effect.flatMap(Option.match({ onNone: () => Effect.void, onSome: file => handOver(path.relative(cores.root, file)) })))
-    // A successor that died (or was rolled back) leaves this server serving: it watches core saves again, and serves the
-    // ones it ignored meanwhile.
+    // A successor that died (or was rolled back) leaves this server serving: it watches core saves again, serves the ones it
+    // ignored meanwhile, and its memory bound holds again (the next reload past it hands over once more).
     if (options.servingAgain !== undefined)
       yield* options.servingAgain.pipe(
         Stream.runForEach(() =>
           Effect.gen(function* () {
             const from = yield* Ref.get(baseline)
             yield* Ref.set(handedOver, false)
+            yield* Ref.set(memoryHandedOver, false)
             yield* options.report('hot: the next server did not take over; this one serves on and hands over on the next core save')
             if (from !== undefined) yield* replay(from)
           }),

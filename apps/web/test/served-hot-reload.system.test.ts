@@ -774,6 +774,40 @@ describe('mao serve: a plugin edit is live in the running server', () => {
       180_000,
     )
 
+    // Breaker finding B6 (plans/work/true-hmr.md): a memory handover whose successor died left the bound spent: the server
+    // served on and grew without it, since only a core save's mark was cleared when it served again.
+    it.effect(
+      'a --hot server whose memory-bound successor died hands over again once it grows past the bound',
+      () =>
+        Effect.gen(function* () {
+          const metadata = yield* checkoutFile(launcherMetadata)
+          const served = yield* servedHome({ args: ['--hot'], environment: { MAOCODE_HOT_MEMORY_BOUND_MB: '1' } })
+          yield* eventually(
+            Effect.map(served.serve.stderr, text => text.includes('hot: watching the sources')),
+            '120 seconds',
+            served.failure('the watchers to start'),
+          )
+          const handing = 'handing it over to a fresh one on the same code'
+          yield* saveUntil({ served, metadata, label: 'first bound', until: handing, times: 1, saves: 10 })
+          const dead = yield* successorOf(served)
+          yield* Effect.sync(() => isAlive(dead) && globalThis.process.kill(dead, 'SIGKILL'))
+          yield* eventually(
+            Effect.map(served.serve.stderr, text => text.includes('the next server did not take over')),
+            '60 seconds',
+            served.failure('the server to serve on after its successor died'),
+          )
+          assert.strictEqual(yield* served.recordedPid, served.serve.pid, 'the server the test started still serves')
+          yield* saveUntil({ served, metadata, label: 'second bound', until: handing, times: 2, saves: 10 })
+          yield* eventually(
+            Effect.map(served.recordedPid, pid => pid !== served.serve.pid && pid !== dead).pipe(Effect.orElseSucceed(() => false)),
+            '120 seconds',
+            served.failure('a fresh server after the second handover'),
+          )
+        }).pipe(Effect.scoped),
+      // Three servers from source; one is killed as it boots.
+      300_000,
+    )
+
     // Breaker finding B5 (plans/work/true-hmr.md): a built-in saved while a core edit's successor boots, after it imported
     // that built-in and before its watchers were live, was never served: the successor replayed core saves only.
     it.effect(
