@@ -295,7 +295,9 @@ const styles = {
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover', color: 'fg' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent', outlineOffset: '-2px' },
-    phone: { width: '44px', height: '44px', marginInlineStart: '-1', marginInlineEnd: '-1' },
+    // A 22 px glyph box whose press area reaches 44 px on every side of it: the chip keeps its 24 px token height.
+    position: 'relative',
+    phone: { '&::after': { content: '""', position: 'absolute', inset: '-11px' } },
   }),
   scopeClearIcon: css.class({ width: '12px', height: '12px' }),
   // The search sits beside the title, so the filter bar stays one row on a phone.
@@ -354,24 +356,37 @@ const styles = {
     color: 'fg',
     '&:first-child': { paddingTop: 0 },
   }),
-  // "Earlier" inside "Needs you": the same columns, one step quieter, so its rows read as part of the group above.
+  // "Earlier" inside "Needs you": a quiet divider label on the questions' text edge, no glyph of its own, so it reads as a
+  // part of the group above and the group's count holds every row under it.
   subgroup: css.class({
     display: 'flex',
     alignItems: 'center',
+    gap: 1,
     margin: 0,
     paddingTop: 1.5,
     paddingBottom: 0.5,
-    fontSize: 'xs',
-    fontWeight: 'medium',
-    color: 'fg-muted',
+    paddingInlineStart: '44px',
+    fontSize: '2xs',
+    fontWeight: 'normal',
+    color: 'fg-subtle',
   }),
+  subgroupRule: css.class({ flex: '1 1 auto', height: '1px', backgroundColor: 'border' }),
   subgroupList: css.class({ listStyle: 'none', margin: 0, padding: 0 }),
   groupCount: css.class({ marginInlineStart: '4px', color: 'fg-muted', fontWeight: 'medium', fontVariantNumeric: 'tabular-nums' }),
   groupNew: css.class({ display: 'inline-flex', alignItems: 'baseline', color: 'fg-subtle', fontWeight: 'normal' }),
   /** The header glyph's column: the avatars' 20 px and their 8 px to the words. */
   glyphCell: css.class({ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flex: 'none', width: '20px', marginInlineEnd: '8px' }),
   /** The rows' mark column: 16 px, the group's state glyph or a row's new dot centred in it. */
-  markCell: css.class({ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flex: 'none', width: '16px', alignSelf: 'stretch' }),
+  markCell: css.class({
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flex: 'none',
+    width: '16px',
+    alignSelf: 'stretch',
+    // The open row's box starts at the gutter's end: its dot steps back over the 16 px and the hairline, outside the box.
+    '[data-open="true"] > button > &': { marginInlineStart: '-17px' },
+  }),
   // DESIGN's state marks, one per group: a diamond waits on you, a check is done, a ring is everything else.
   groupMark: css.class({
     flex: 'none',
@@ -385,24 +400,13 @@ const styles = {
   groupMarkNeeds: css.class({ width: '7px', height: '7px', borderWidth: 0, borderRadius: 'px', backgroundColor: 'warning', transform: 'rotate(45deg)' }),
   // The card's own check for done, not a filled dot: a dot only ever means new.
   groupMarkDone: css.class({ flex: 'none', width: '12px', height: '12px', color: 'success' }),
-  // "Earlier" carries its group's glyph, hollow: the same state, nothing new in it.
-  groupMarkEarlier: css.class({
-    flex: 'none',
-    width: '6px',
-    height: '6px',
-    borderWidth: '1.5px',
-    borderStyle: 'solid',
-    borderColor: 'warning',
-    borderRadius: 'px',
-    transform: 'rotate(45deg)',
-  }),
-  groupMarkEarlierDone: css.class({ flex: 'none', width: '12px', height: '12px', color: 'fg-subtle' }),
   row: css.class({
     borderBottomWidth: '1px',
     borderBottomStyle: 'solid',
     borderBottomColor: 'border',
     // The open row is one bounded block on the rows' own edges: its question, answer area and actions in one hairline.
-    '&[data-open="true"]': { borderWidth: '1px', borderStyle: 'solid', borderColor: 'border', borderRadius: 'md', marginBlock: 0.5 },
+    // Its box starts past the dot gutter, so a new dot hangs outside the hairline instead of on it.
+    '&[data-open="true"]': { borderWidth: '1px', borderStyle: 'solid', borderColor: 'border', borderRadius: 'md', marginBlock: 0.5, marginInlineStart: '16px' },
   }),
   // Two lines, 44-48 px: the question, then who asked, where, when and the state, one short text block.
   rowHead: css.class({
@@ -448,17 +452,10 @@ const styles = {
     // A phone has no state column to spare: the title wraps instead of losing its end.
     phone: { whiteSpace: 'normal', overflow: 'visible', textOverflow: 'clip', overflowWrap: 'anywhere' },
   }),
-  /** The question and its age on one line: the age a right-aligned column the eye scans down. */
-  questionLine: css.class({ display: 'flex', alignItems: 'baseline', gap: 1.5, minWidth: 0 }),
-  age: css.class({
-    flex: 'none',
-    marginInlineStart: 'auto',
-    paddingInlineEnd: '8px',
-    fontSize: '2xs',
-    color: 'fg-muted',
-    fontVariantNumeric: 'tabular-nums',
-    whiteSpace: 'nowrap',
-  }),
+  /** When, on the meta line between where and the state: who · where · when · state, one order on every row. */
+  age: css.class({ flex: 'none', color: 'fg-muted', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }),
+  /** A settled row's answer, folded to one muted line under its question ("→ Behind a flag for one release."). */
+  preview: css.class({ fontSize: 'xs', color: 'fg-muted', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }),
   metaLine: css.class({ display: 'flex', alignItems: 'baseline', flexWrap: 'nowrap', fontSize: '2xs', minWidth: 0, color: 'fg-muted' }),
   meta: css.class({ color: 'fg-muted', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }),
   /** The state rides the meta line, next to the title, never a column at the lane's far edge. */
@@ -472,7 +469,8 @@ const styles = {
   }),
   // The open row's body starts at the question's own text edge.
   // The open row's body starts on the question's text edge, past the 16 px mark column.
-  body: css.class({ display: 'flex', flexDirection: 'column', gap: 0.5, paddingInlineStart: '42px', paddingInlineEnd: '12px', paddingBottom: 1.5 }),
+  // The open row's box starts 17 px in (the gutter and its hairline), so 27 px more is the questions' 44 px text edge.
+  body: css.class({ display: 'flex', flexDirection: 'column', gap: 0.5, paddingInlineStart: '27px', paddingInlineEnd: '12px', paddingBottom: 1.5 }),
   answerArea: css.class({ display: 'flex', flexDirection: 'column', gap: 1 }),
   /** The radios, one 32 px row each on a pointer (44 on touch), with no gap: a list, not separate buttons. */
   choices: css.class({ display: 'flex', flexDirection: 'column', gap: 0 }),
@@ -621,8 +619,20 @@ const styles = {
     phone: { minHeight: '44px', minWidth: '44px', fontSize: 'sm' },
   }),
   notice: css.class({ fontSize: '2xs', color: 'fg-muted' }),
+  /** The list's last line: how many rows it showed and what the other tabs hold, so a short tab ends instead of trailing off. */
+  tally: css.class({ margin: 0, paddingTop: 1.5, paddingInlineStart: '44px', fontSize: '2xs', color: 'fg-subtle', fontVariantNumeric: 'tabular-nums' }),
   error: css.class({ fontSize: 'xs', color: 'danger' }),
   empty: css.class({ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 1, padding: 2, fontSize: 'sm', color: 'fg-muted' }),
+}
+
+/** The list's closing line: this tab's rows, then what the other tabs hold ("4 open · 1 answered · 1 in History"). */
+const tallyOf = (status: Group, countOf: (group: Group) => number): string => {
+  const words = { open: 'open', answered: 'answered', history: 'in History' } satisfies Record<Group, string>
+  const order = [status, ...groups.map(group => group.id).filter(group => group !== status)]
+  return order
+    .filter((group, index) => index === 0 || countOf(group) > 0)
+    .map(group => `${String(countOf(group))} ${words[group]}`)
+    .join(' · ')
 }
 
 const groupOfPick = (value: string): Group => (value === 'answered' || value === 'history' ? value : 'open')
@@ -656,8 +666,15 @@ const toggled = (row: QuestionRow, draft: Draft, label: string): Draft => {
   return { ...draft, selected }
 }
 
-/** The words beside a row, and the one tone its state reads in: attention, a result, or the quiet past. */
-const stateOf = (row: QuestionRow) => ({ text: QuestionState.text(row), tone: QuestionState.tone(row) })
+/**
+ * The words that end a row's meta line, and the one tone they read in: who answered an answered row ("You answered"), the
+ * settled word of a past one ("skipped", "withdrawn"), else the row's state.
+ */
+const stateOf = (row: QuestionRow, viewer: string) => {
+  const tone = QuestionState.tone(row)
+  if (row.answer !== null && tone === 'answered') return { text: `${QuestionNames.of(row.answer.by, viewer)} answered`, tone }
+  return { text: tone === 'history' ? QuestionState.text(row).toLowerCase() : QuestionState.text(row), tone }
+}
 
 /** Where a row was asked, only when the list spans threads: a panel pinned to one thread never repeats its title. */
 const titleOf = (model: QuestionsModel, threadId: string | null): string =>
@@ -833,16 +850,18 @@ export const QuestionsNoDeps = QuestionsDef.make({
     const sep = () => h.span.class(Meta.sep).attr('aria-hidden', 'true').children('·')
     // One baseline to name only when the list is one thread's: across threads each row has its own.
     // Across threads, the earliest last read among the new rows' threads: every row it counts is new since that moment.
+    // Answers someone else gave since the viewer last read the row's thread: the "1 answered" a person coming back reads.
+    const answeredSince = matches.filter(row => row.othersAnsweredAt !== null && ContextCards.isNew({ at: row.othersAnsweredAt, since: baselineOf(row.threadId) }))
     const sinceOf = (fresh: ReadonlyArray<QuestionRow>): string => {
       const reads = (model.url.thread === '' ? fresh.map(row => baselineOf(row.threadId)) : [baselineOf(model.url.thread)]).filter(at => at !== null)
       return reads.length === 0 ? '' : ` since ${TextKit.moment({ at: Math.min(...reads), now: model.now })}`
     }
     // A group's or a subgroup's glyph, in the avatars' column: the dot gutter before it stays empty, as on the rows.
-    const glyphView = (mark: 'diamond' | 'check' | 'ring' | 'earlier' | 'earlier-done', className: string) => [
+    const glyphView = (mark: 'diamond' | 'check' | 'ring', className: string) => [
       h.span.class(styles.markCell).attr('aria-hidden', 'true'),
       h.span.class(styles.glyphCell).attr('aria-hidden', 'true').children(h.span.class(className).attr('data-questions-mark', mark)),
     ]
-    // "Earlier" is a subgroup of its group: its own header, glyph and count over the rows it holds, nested in the list.
+    // "Earlier" is a subgroup of its group: a quiet label and its count over the rows it holds, nested in the list.
     const earlierView = (sectionId: string, rows: ReadonlyArray<QuestionRow>) =>
       h.li
         .key(`divider:${sectionId}-earlier`)
@@ -851,22 +870,14 @@ export const QuestionsNoDeps = QuestionsDef.make({
           h.h4
             .class(styles.subgroup)
             .attr('data-questions-divider', `${sectionId}-earlier`)
-            .children(
-              ...(sectionId === 'needs'
-                ? glyphView('earlier', styles.groupMarkEarlier)
-                : sectionId === 'answered'
-                  ? glyphView('earlier-done', `${styles.groupMarkEarlierDone} ${iconMasks.check}`)
-                  : glyphView('ring', styles.groupMark)),
-              'Earlier',
-              h.span.class(styles.groupCount).children(String(rows.length)),
-            ),
+            .children(`Earlier · ${String(rows.length)}`, h.span.class(styles.subgroupRule).attr('aria-hidden', 'true')),
           h.ul.class(styles.subgroupList).children(...rows.map(row => rowView(row, sectionId))),
         )
     const rowView = (row: QuestionRow, section: string) => {
       const expanded = model.open.includes(row.id)
       const draft = draftOf(model, row.id)
       const canSubmit = draft.selected.length > 0 || draft.custom.trim() !== ''
-      const state = stateOf(row)
+      const state = stateOf(row, model.board?.viewer ?? '')
       const proposal =
         row.proposal === null ? null : [...row.proposal.selected, ...(row.proposal.custom === null ? [] : [`“${row.proposal.custom}”`])].join(', ')
       const answerable = row.source === 'question' && row.status === 'open'
@@ -902,19 +913,14 @@ export const QuestionsNoDeps = QuestionsDef.make({
                 .attr('data-agent', identity.agent ? 'true' : undefined)
                 .children(asker.slice(0, 1)),
               h.span.class(styles.rowText).children(
-                h.span.class(styles.questionLine).children(
-                  h.span
-                    .class(styles.question)
-                    .attr('data-open', expanded ? 'true' : 'false')
-                    .children(row.text),
-                  age === null
-                    ? null
-                    : h.span
-                        .class(styles.age)
-                        .attr('data-question-age', '')
-                        .attr('data-tip', age.tip)
-                        .children(h.span.class(srOnly).children(age.waiting ? 'waiting ' : row.answer === null ? '' : 'answered '), age.text),
-                ),
+                h.span
+                  .class(styles.question)
+                  .attr('data-open', expanded ? 'true' : 'false')
+                  .children(row.text),
+                // Folded, an answered row still says what was decided; open, its quote below says it whole.
+                row.answer === null || expanded
+                  ? null
+                  : h.span.class(styles.preview).attr('data-question-preview', '').children(`→ ${row.answer.text}`),
                 h.span
                   .class(styles.metaLine)
                   .attr('data-question-meta', '')
@@ -923,6 +929,13 @@ export const QuestionsNoDeps = QuestionsDef.make({
                       [
                         h.span.class(styles.author).children(asker),
                         titleOf(model, row.threadId) === '' ? null : h.span.class(styles.meta).children(titleOf(model, row.threadId)),
+                        age === null
+                          ? null
+                          : h.span
+                              .class(styles.age)
+                              .attr('data-question-age', '')
+                              .attr('data-tip', age.tip)
+                              .children(h.span.class(srOnly).children(age.waiting ? 'waiting ' : row.answer === null ? '' : 'answered '), age.text),
                         stated ? null : h.span.class(styles.status).attr('data-tone', state.tone).attr('data-question-state', '').children(state.text),
                       ],
                       sep,
@@ -1063,9 +1076,14 @@ export const QuestionsNoDeps = QuestionsDef.make({
         .class(styles.frame)
         .attr('data-questions-list', '')
         .children(
-          ...sectionsOf(shown, model.url.status).map(section => {
+          ...sectionsOf(shown, model.url.status).map((section, index) => {
             const fresh = section.rows.filter(isNew)
             const earlier = section.rows.filter(row => !isNew(row))
+            // The Open tab's first header also says what others answered while the viewer was away ("1 new · 1 answered").
+            const answered = model.url.status === 'open' && index === 0 ? answeredSince : []
+            const delta = [fresh.length === 0 ? '' : `${String(fresh.length)} new`, answered.length === 0 ? '' : `${String(answered.length)} answered`]
+              .filter(each => each !== '')
+              .join(' · ')
             return h.section
               .key(section.id)
               .attr('data-questions-group', section.id)
@@ -1087,13 +1105,13 @@ export const QuestionsNoDeps = QuestionsDef.make({
                     ),
                     section.title,
                     h.span.class(styles.groupCount).children(String(section.rows.length)),
-                    ...(fresh.length === 0
+                    ...(delta === ''
                       ? []
                       : [
                           h.span
                             .class(styles.groupNew)
                             .attr('data-questions-new', section.id)
-                            .children(sep(), `${String(fresh.length)} new${sinceOf(fresh)}`),
+                            .children(sep(), `${delta}${sinceOf([...fresh, ...answered])}`),
                         ]),
                   ),
                 h.ul
@@ -1104,6 +1122,7 @@ export const QuestionsNoDeps = QuestionsDef.make({
                   ),
               )
           }),
+          h.p.class(styles.tally).attr('data-questions-tally', '').children(tallyOf(model.url.status, countOf)),
         )
     }
     return h.section

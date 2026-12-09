@@ -254,6 +254,10 @@ describe("a phone's context strip", () => {
       const strip = yield* HtmlScene.make(ContextColumnNoDeps, { ...props, part: 'strip', phone: true })
       strip.subscription(Subscription.keyOf('cards'), ContextColumnMessage.Received({ cards: [questions] }))
       strip.expect(Locator.attr('data-part', 'context-strip-text')).toHaveText('Questions · 3 waiting · 1 new')
+      // The strip's text stays short; its accessible name and its tip carry the anchor its "new" counts from.
+      const named = 'Thread context: Questions · 3 waiting · 1 new, since today 18:06, your last visit'
+      strip.expect(Locator.attr('data-context-strip')).toHaveAttribute('aria-label', named)
+      strip.expect(Locator.attr('data-context-strip')).toHaveAttribute('data-tip', 'Questions · 3 waiting · 1 new, since today 18:06, your last visit')
       const column = yield* loaded([questions])
       column.expect(Locator.attr('data-part', 'context-card-delta')).toHaveAttribute('data-tip', 'since today 18:06, your last visit')
       column.expect(Locator.attr('data-part', 'context-card-anchor')).toHaveText('since today 18:06, your last visit')

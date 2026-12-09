@@ -33,6 +33,7 @@ const row = (over: Partial<QuestionRow> & Pick<QuestionRow, 'id' | 'text' | 'thr
   links: [],
   link: null,
   answeredAt: null,
+  othersAnsweredAt: null,
   updatedAt: over.askedAt,
   expiresAt: null,
   needsPerson: true,
@@ -186,8 +187,8 @@ describe('the Questions card and the panel across threads dot the same rows', ()
         .resolve(LoadBoard, QuestionsMessage.Loaded({ board, now }))
         .resolve(ReadThreadsSeen, QuestionsMessage.SawThreads({ seen: [{ thread: 't-1', at: null }] }))
         .expect(Locator.attr('data-question-meta'))
-        .toHaveText('coder')
-      // When it was answered is the row's right-hand age column, its words for a screen reader and in its tip.
+        .toHaveText('coder·answered 5m·You answered')
+      // When it was answered sits on the meta line before who answered, its words for a screen reader and in its tip.
       panel.expect(Locator.attr('data-question-age')).toHaveText('answered 5m')
       panel.expect(Locator.attr('data-question-age')).toHaveAttribute('data-tip', 'answered 5m')
     }),

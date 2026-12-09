@@ -59,15 +59,15 @@ export class TextKit {
       : TextKit.date({ at: options.at, now: options.now })
 
   /**
-   * The moment a "new since" baseline names, always with its day and read mid-sentence ("since today 12:44"): `today
-   * 12:44`, `Mon 12:44` within the week and `Dec 6 12:44` before (with the year when it is not this year's).
+   * The moment a "new since" baseline names, read mid-sentence ("since today 12:44"): `today 12:44`, `Mon 12:44` within
+   * six days and the bare date before (`Dec 2`, with the year when it is not this year's): an hour that old says nothing.
    */
   static readonly moment = (options: { readonly at: number; readonly now: number }): string => {
     const date = new Date(options.at)
     const time = hourMinute().format(date)
     if (date.toDateString() === new Date(options.now).toDateString()) return `today ${time}`
     if (options.now - options.at < 6 * 86_400_000) return `${weekday().format(date)} ${time}`
-    return `${TextKit.date({ at: options.at, now: options.now })} ${time}`
+    return TextKit.date({ at: options.at, now: options.now })
   }
 
   /** The absolute moment a tooltip shows beside an age: `2026-11-22 14:05 UTC`. */

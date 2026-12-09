@@ -247,6 +247,28 @@ describe('ContextCard', () => {
     )
   })
 
+  it('says a second count of the same baseline after the first, and alone when only it moved', () => {
+    const { needs: _needs, ...unneeded } = checks
+    const board = {
+      ...unneeded,
+      has: { field: 'rows' },
+      delta: {
+        list: 'card',
+        at: 'cardNewAt',
+        label: ['{count} new'],
+        tip: ['since {sinceDay}'],
+        also: { list: 'rows', at: 'othersAnsweredAt', label: ['{count} answered'] },
+      },
+    } as const
+    const answer = { card: [{ cardNewAt: 30 }, { cardNewAt: 40 }], rows: [{ othersAnsweredAt: 35 }, { othersAnsweredAt: 10 }, { othersAnsweredAt: null }] }
+    assert.strictEqual(ContextCards.view({ card: board, answer, threadId: 't1', since: 20 })?.delta, '2 new · 1 answered')
+    const quiet = { card: [{ cardNewAt: 10 }], rows: [{ othersAnsweredAt: 35 }] }
+    const alone = ContextCards.view({ card: board, answer: quiet, threadId: 't1', since: 20 })
+    assert.strictEqual(alone?.delta, '1 answered', 'only the second count moved')
+    assert.match(alone?.deltaTip ?? '', /^since \S/u, 'and the anchor still names the baseline')
+    assert.strictEqual(ContextCards.view({ card: board, answer: quiet, threadId: 't1', since: 50 })?.delta, null, 'nothing newer')
+  })
+
   it('fills the query input with the thread and the time the viewer last read it', () => {
     const delta = { ...checks, query: { operation: 'x', input: { threadId: '{threadId}', since: '{since}' } } }
     assert.deepStrictEqual(ContextCards.input({ card: delta, threadId: 't1', since: 42 }), { threadId: 't1', since: 42 })

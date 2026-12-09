@@ -39,7 +39,14 @@ export const questionsCard = {
   needs: { field: 'counts.needsYou', reason: ['{counts.needsYou} waiting'] },
   summary: ['{counts.answered} answered of {counts.total}'],
   // What changed since this viewer last read the thread, dated: the card's one marker for a person coming back.
-  delta: { list: 'card', at: 'cardNewAt', label: ['{count} new'], tip: ['since {sinceDay}, your last visit'] },
+  // Coming back, what others answered while you were away counts too ("2 new · 1 answered"); your own answers never do.
+  delta: {
+    list: 'card',
+    at: 'cardNewAt',
+    label: ['{count} new'],
+    tip: ['since {sinceDay}, your last visit'],
+    also: { list: 'rows', at: 'othersAnsweredAt', label: ['{count} answered'] },
+  },
   rows: {
     list: 'card',
     label: ['{text}'],

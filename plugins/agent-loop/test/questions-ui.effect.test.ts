@@ -33,6 +33,7 @@ const row = (over: Partial<QuestionRow> & Pick<QuestionRow, 'id' | 'text' | 'sta
   link: null,
   askedAt: 1,
   answeredAt: null,
+  othersAnsweredAt: null,
   updatedAt: 1,
   expiresAt: null,
   needsPerson: false,
@@ -184,17 +185,18 @@ describe('the card and the panel agree on what is new', () => {
         ).toExist()
       // The open tab: one new row counted in the group's header, the two old ones after the one "Earlier" rule.
       s.expect(Locator.attr('data-questions-new', 'needs')).toHaveText(/^·1 new since /u)
-      // "Needs you 3" counts every row under it; "Earlier 2" is a subgroup inside it holding the two old rows, with its
-      // own glyph in the column every header's glyph sits in.
+      // "Needs you 3" counts every row under it; "Earlier · 2" is a quiet divider inside it holding the two old rows, with
+      // no glyph of its own, so it never reads as a second group.
       s.expect(Locator.attr('data-questions-group-head', 'needs')).toHaveText(/^Needs you3/u)
-      s.expect(Locator.attr('data-questions-divider', 'needs-earlier')).toHaveText('Earlier2')
+      s.expect(Locator.attr('data-questions-divider', 'needs-earlier')).toHaveText('Earlier · 2')
       s.expect(Locator.inside(Locator.attr('data-questions-subgroup', 'needs-earlier'), Locator.attr('data-question-row'))).toHaveCount(2)
-      s.expect(Locator.inside(Locator.attr('data-questions-divider', 'needs-earlier'), Locator.attr('data-questions-mark', 'earlier'))).toExist()
+      s.expect(Locator.inside(Locator.attr('data-questions-divider', 'needs-earlier'), Locator.attr('data-questions-mark'))).toHaveCount(0)
+      // The list ends on a count line, not empty space: this tab's rows, then what the other tabs hold.
+      s.expect(Locator.attr('data-questions-tally')).toHaveText(/^3 open · \d+ answered/u)
       s.expect(Locator.attr('data-question-new', 'true')).toHaveCount(1)
-      // An open row's meta line ends with its state: how long it has waited.
-      // An open row's age is its own right-hand column, how long it has waited; the meta line keeps who and where.
+      // The meta line reads who · where · when · state: an open row under "Needs you" ends on how long it has waited.
       s.expect(Locator.inside(Locator.attr('data-question-row', 'q:old00001'), Locator.attr('data-question-age'))).toHaveAttribute('data-tip', /^waiting \S+$/u)
-      s.expect(Locator.inside(Locator.attr('data-question-row', 'q:old00001'), Locator.attr('data-question-meta'))).toHaveText('coder')
+      s.expect(Locator.inside(Locator.attr('data-question-row', 'q:old00001'), Locator.attr('data-question-meta'))).toHaveText(/^coder·waiting \S+$/u)
       // The viewer gave this answer: it is never new to them, on the Answered tab as under the card's "Latest answer".
       const answered = yield* pinned('answered', 'q:ans00001')
       answered.expect(Locator.inside(Locator.attr('data-question-row', 'q:ans00001'), Locator.attr('data-question-new', 'false'))).toExist()
@@ -264,11 +266,32 @@ describe('Questions panel', () => {
       s.click(Locator.attr('data-questions-status', 'answered'))
         .expectHas(questionsUrl.save({ ...questionsUrl.defaults, status: 'answered' }))
         .resolve(questionsUrl.writing, undefined)
-        // The Answered tab already says it: the row names who asked, not its state again.
+        // A folded answered row still says what was decided, and its meta who answered: who · when · state.
         .expect(Locator.attr('data-question-row', 'q:aaaaaaaa'))
-        .toHaveText('cKeep the old API?coder')
+        .toHaveText(/^cKeep the old API\?→ nocoder·(?:\S+·)?alice answered$/u)
+        .expect(Locator.inside(Locator.attr('data-question-row', 'q:aaaaaaaa'), Locator.attr('data-question-preview')))
+        .toHaveText('→ no')
         .expect(Locator.attr('data-question-row', 'a:ak000001'))
         .toHaveText(/Show the Questions card on a phone.*You.*Built/u)
+        // A History row ends its meta line on how it settled, in the quiet past's lowercase word.
+        .click(Locator.attr('data-questions-status', 'history'))
+        .expectHas(questionsUrl.save({ ...questionsUrl.defaults, status: 'history' }))
+        .resolve(questionsUrl.writing, undefined)
+        .expect(Locator.inside(Locator.attr('data-question-row', 'q:cccccccc'), Locator.attr('data-question-state')))
+        .toHaveText('withdrawn')
+        .expect(Locator.attr('data-questions-tally'))
+        .toHaveText(/^1 in History · \d+ open · \d+ answered$/u)
+    }),
+  )
+
+  it.effect('scene: coming back, the first header also counts what someone else answered since your last read', () =>
+    Effect.gen(function* () {
+      const answeredByAlice = { ...board, rows: board.rows.map(each => (each.id === 'q:aaaaaaaa' ? { ...each, othersAnsweredAt: 8 } : each)) }
+      const s = yield* opened({}, answeredByAlice, 5)
+      s.expect(Locator.attr('data-questions-new', 'needs')).toHaveText(/^·1 new · 1 answered since /u)
+      // Read after that answer, it is no longer news: the header says only what is new.
+      const later = yield* opened({}, answeredByAlice, 8)
+      later.expect(Locator.attr('data-questions-new', 'needs')).toHaveText(/^·1 new since /u)
     }),
   )
 
@@ -351,7 +374,7 @@ describe('Questions panel', () => {
         .expect(Locator.attr('data-questions-scope', 't-1'))
         .toHaveText('Questions check')
         .expect(Locator.inside(Locator.attr('data-question-row', 'q:here0001'), Locator.attr('data-question-meta')))
-        .toHaveText('coder')
+        .toHaveText('coder·waiting 1m')
         .expect(Locator.inside(Locator.attr('data-question-row', 'q:here0001'), Locator.attr('data-question-age')))
         .toHaveText('waiting 1m')
     }),
