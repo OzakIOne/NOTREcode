@@ -99,6 +99,8 @@ export const WorkMessage = UiSchema.TaggedEnum({
   ToggledFilters: {},
   /** Open or close one board lane's menu, or one list group's `…` menu. */
   ToggledLaneMenu: { stage: BoardStage },
+  /** A phone's lane dot: scroll the board to that lane. */
+  ShowedLane: { stage: BoardStage },
   /** Open or close one row's `…` menu. */
   ToggledRowMenu: { key: Schema.String },
   /** Copy the link that reopens the panel on the open item. */
@@ -429,12 +431,18 @@ const styles = {
     borderRadius: 'md',
     backgroundColor: 'bg-raised',
     overflow: 'hidden',
+    // The board's body has no frame of its own (council round 14): its lanes sit on the page, one surface each.
+    '&[data-work-body="board"]': { borderWidth: 0, borderRadius: 0, backgroundColor: 'transparent' },
     phone: { borderWidth: 0, borderRadius: 0, backgroundColor: 'transparent' },
   }),
   scroller: css.class({ flex: '1 1 auto', minHeight: 0, minWidth: 0, overflowY: 'auto', overscrollBehavior: 'contain' }),
   /** The list under an open sheet gives the sheet its width back: rows end at its left edge, so a title ellipsizes right there. */
   underSheet: css.class({
     $raw: { paddingInlineEnd: 'min(460px, max(360px, 40%))' },
+    // The list behind the sheet drops its id column and plan-ref chips (council round 14): the sheet names the open item,
+    // and a title keeps its words instead of a cut at 30 characters.
+    '& [data-work-source], & [data-work-place], & [data-work-row-id]': { display: 'none' },
+    '& [data-work-row]': { gridTemplateColumns: '14px minmax(0, 1fr) auto' },
     paneCompact: { $raw: { paddingInlineEnd: '0px' } },
     phone: { $raw: { paddingInlineEnd: '0px' } },
   }),
@@ -457,10 +465,11 @@ const styles = {
     backgroundColor: 'bg-muted',
     _hover: { borderColor: 'border' },
     _focus: { borderColor: 'field-edge', backgroundColor: 'bg-raised' },
-    phone: { height: '48px' },
+    // A phone draws the field's edge (council round 14), so the search reads as a field and not as a second button.
+    phone: { height: '44px', borderColor: 'border', backgroundColor: 'bg-raised' },
   }),
-  /** The phone's Filters button: as tall as the Filter field beside it, with the number of filters set as a badge. */
-  filtersButton: css.class({ display: 'none', phone: { display: 'inline-flex', alignItems: 'center', gap: 0.75, height: '48px', flex: 'none' } }),
+  /** The phone's Filters button: as tall as the Filter field, no taller than the view switch, with the number set as a badge. */
+  filtersButton: css.class({ display: 'none', phone: { display: 'inline-flex', alignItems: 'center', gap: 0.75, height: '44px', flex: 'none' } }),
   /** On a desktop the filters sit in the toolbar's own row; on a phone they wait behind the Filters button. */
   filtersClosed: css.class({ display: 'contents', phone: { display: 'none' } }),
   needsToggle: css.class({ display: 'inline-flex', alignItems: 'center', gap: 0.75, '&[aria-pressed="true"]': { borderColor: 'accent', color: 'accent-ink' } }),
@@ -558,7 +567,7 @@ const styles = {
    */
   row: css.class({
     ...rowFrame,
-    gridTemplateColumns: '14px minmax(0, 1fr) auto',
+    gridTemplateColumns: '14px 64px minmax(0, 1fr) auto',
   }),
   /** The li holds the row and its hover overflow, which sits over the row's reserved end. */
   rowItem: css.class({
@@ -574,9 +583,10 @@ const styles = {
     paneCompact: { display: 'none' },
     phone: { display: 'none' },
   }),
-  /** The quiet mono id after the title, quieter and smaller than it, so the title anchors the row. */
+  /** The quiet mono id in its own fixed column after the glyph (council round 14), so every title starts on one line. */
   rowId: css.class({
-    flex: 'none',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
     color: 'fg-subtle',
     fontFamily: 'mono',
     fontSize: '3xs',
@@ -594,18 +604,35 @@ const styles = {
     paneCompact: { marginTop: 0.5 },
     phone: { marginTop: 0.5 },
   }),
-  /** The row's right meta column, the same order on every row: the owner's tile, then the age, right-aligned. */
+  /**
+   * The row's right meta column, one fixed width on every row (council round 14): the owner's tile or a muted empty tile,
+   * then the age or a dash, so a queued row nobody holds still ends on the same scan line as a held one.
+   */
   rowMeta: css.class({
     display: 'inline-grid',
-    gridTemplateColumns: 'auto 56px',
+    gridTemplateColumns: '36px 56px',
     alignItems: 'center',
     justifyItems: 'end',
     columnGap: 1,
     paneCompact: { gridTemplateColumns: 'auto auto' },
     phone: { gridTemplateColumns: 'auto auto' },
   }),
-  rowMetaOwner: css.class({ gridColumn: '1' }),
+  rowMetaOwner: css.class({ gridColumn: '1', display: 'inline-flex' }),
   rowMetaAge: css.class({ gridColumn: '2', textAlign: 'end' }),
+  /** The empty owner's tile: a dashed outline the size of a thread's tile, so an unheld row keeps the column. */
+  ownerEmpty: css.class({
+    boxSizing: 'border-box',
+    width: '20px',
+    height: '20px',
+    borderWidth: '1px',
+    borderStyle: 'dashed',
+    borderColor: 'border-strong',
+    borderRadius: 'sm',
+  }),
+  /** A muted dash where a value is unknown: the cell keeps its place and says nothing is known. */
+  dash: css.class({ color: 'fg-subtle', fontSize: 'xs' }),
+  /** A placeholder only a wide row needs: a phone or a narrow pane keeps its compact two-line row. */
+  wideOnly: css.class({ paneCompact: { display: 'none' }, phone: { display: 'none' } }),
   /** A folded group says so in a row of its own, with the way back: never a bare header over nothing. */
   folded: css.class({ color: 'fg-subtle', fontStyle: 'normal' }),
   /** The results' quiet end under a filter: how many items it kept. */
@@ -723,24 +750,6 @@ const styles = {
     color: 'fg-subtle',
     fontSize: 'xs',
   }),
-  /** The threads and commits on a row, as small icons and their counts; a count of 0 draws nothing at all. */
-  activity: css.class({
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: 1,
-    flex: 'none',
-    color: 'fg-subtle',
-    fontSize: 'xs',
-    paneCompact: { display: 'none' },
-    phone: { display: 'none' },
-  }),
-  activityCount: css.class({
-    display: 'inline-flex',
-    alignItems: 'center',
-    gap: 0.5,
-    fontVariantNumeric: 'tabular-nums',
-    whiteSpace: 'nowrap',
-  }),
   fieldGlyph: css.class({ width: '12px', height: '12px' }),
   queue: css.class({
     color: 'fg-muted',
@@ -751,8 +760,6 @@ const styles = {
   }),
   /** The row's age, or else its place in the plan: the last chip. */
   when: css.class({ flex: 'none', color: 'fg-subtle', fontSize: 'xs', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }),
-  /** The same cell on a card: left-aligned in the card's foot, never floating at a fixed width. */
-  cardWhen: css.class({ flex: 'none', color: 'fg-subtle', fontSize: 'xs', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }),
   you: css.class({ flex: 'none', fontSize: 'xs', fontWeight: 'medium' }),
   /** Linear's board: one column per stage, each scrolling its own cards; the board scrolls sideways past five. */
   board: css.class({
@@ -760,7 +767,7 @@ const styles = {
     gap: 1,
     height: '100%',
     minHeight: 0,
-    padding: 1,
+    paddingBottom: 1,
     boxSizing: 'border-box',
     overflowX: 'auto',
     // The board ends on a 16 px spacer that, with its 8 px padding, sits under the 24 px edge fade: the last lane
@@ -794,7 +801,7 @@ const styles = {
     zIndex: 2,
     width: '24px',
     pointerEvents: 'none',
-    $raw: { backgroundImage: 'linear-gradient(to right, transparent, var(--mao-color-bg-raised))' },
+    $raw: { backgroundImage: 'linear-gradient(to right, transparent, var(--mao-color-bg))' },
   }),
   column: css.class({
     display: 'flex',
@@ -806,8 +813,9 @@ const styles = {
     minHeight: 0,
     borderRadius: 'md',
     backgroundColor: 'bg-sidebar',
-    // A phone shows one lane and 48 px of the next, so the sideways scroll reads as more lanes.
-    phone: { flex: '0 0 calc(100% - 56px)', minWidth: 0, $raw: { scrollSnapAlign: 'start' } },
+    // A phone shows one lane and about 120 px of the next, so the next lane's name reads past the edge fade (council
+    // round 14).
+    phone: { flex: '0 0 calc(100% - 136px)', minWidth: 0, $raw: { scrollSnapAlign: 'start' } },
   }),
   /** A lane's head: its name and count, its place among the lanes on a phone, and its menu. */
   columnHead: css.class({
@@ -822,17 +830,42 @@ const styles = {
     paddingInlineEnd: '4px',
     margin: 0,
   }),
-  columnTitle: css.class({ display: 'flex', alignItems: 'center', gap: 1, flex: '1 1 auto', minWidth: 0, margin: 0, fontSize: 'sm', fontWeight: 'medium' }),
+  columnTitle: css.class({ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, margin: 0, fontSize: 'sm', fontWeight: 'medium' }),
+  /** A lane's name over its one-line description (GitHub's board column note), which ellipsizes rather than wraps. */
+  columnTitles: css.class({ display: 'flex', flexDirection: 'column', flex: '1 1 auto', minWidth: 0 }),
+  columnHint: css.class({
+    margin: 0,
+    paddingInlineStart: '22px',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+    color: 'fg-subtle',
+    fontSize: 'xs',
+    phone: { display: 'none' },
+  }),
   columnName: css.class({ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }),
   laneMenuButton: css.class({ flex: 'none', color: 'fg-subtle' }),
-  /** Dots under the lane's name on a phone, the current lane filled (iOS's page control). */
-  laneDots: css.class({ display: 'none', phone: { display: 'inline-flex', alignItems: 'center', gap: 0.5, flex: 'none' } }),
+  /** Dots beside the lane's name on a phone, the current lane filled (iOS's page control); each dot scrolls to its lane. */
+  // Under the lane's name, so the name never gives way to them; the 44 px targets overlap the head's padding instead of
+  // making it taller.
+  laneDots: css.class({
+    display: 'none',
+    phone: { display: 'inline-flex', alignItems: 'center', flex: 'none', paddingInlineStart: '14px', $raw: { marginBlock: '-14px -12px' } },
+  }),
+  /** One dot's 16 × 44 px target around its 6 px dot, so a thumb lands on it (council round 14). */
   laneDot: css.class({
-    width: '6px',
-    height: '6px',
-    borderRadius: 'full',
-    backgroundColor: 'border-strong',
-    '&[data-current="true"]': { backgroundColor: 'fg-muted' },
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '16px',
+    height: '44px',
+    padding: 0,
+    border: 'none',
+    background: 'none',
+    cursor: 'pointer',
+    _focusVisible: focusRing,
+    '&::before': { content: '""', width: '6px', height: '6px', borderRadius: 'full', backgroundColor: 'border-strong' },
+    '&[aria-current="true"]::before': { backgroundColor: 'fg-muted' },
   }),
   laneMenu: css.class({
     position: 'absolute',
@@ -933,7 +966,7 @@ const styles = {
     lineHeight: 'snug',
     $raw: { WebkitLineClamp: '2', WebkitBoxOrient: 'vertical', overflowWrap: 'anywhere' },
   }),
-  /** The card's top line: its whole id, then the plan it comes from, which is what gives way. */
+  /** The card's top line: the plan it comes from, which gives way before the title does. */
   cardTop: css.class({ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, minHeight: '16px' }),
   /** The card's chip row: its kind, marks and age, its owner's tile at the end. */
   cardMeta: css.class({
@@ -948,7 +981,10 @@ const styles = {
     fontSize: 'xs',
     minWidth: 0,
   }),
-  cardId: css.class({ flex: 'none', color: 'fg-subtle', fontFamily: 'mono', fontSize: '2xs', whiteSpace: 'nowrap' }),
+  /** The card's id under its title, quieter than every other line (council round 14). */
+  cardId: css.class({ color: 'fg-subtle', fontFamily: 'mono', fontSize: '3xs', whiteSpace: 'nowrap' }),
+  /** Every item of a card's chip row wears the one chip (council round 14), the plan rank included. */
+  cardChip: css.class({ display: 'inline-flex', alignItems: 'center', gap: 0.5, flex: 'none', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }),
   cardSource: css.class({ flex: '0 1 auto', minWidth: 0, color: 'fg-subtle', fontSize: 'xs' }),
   cardOwner: css.class({ display: 'inline-flex', flex: 'none', marginInlineStart: 'auto' }),
   /**
@@ -967,7 +1003,11 @@ const styles = {
     flexDirection: 'column',
     width: 'min(460px, max(360px, 40%))',
     minWidth: 0,
-    overflow: 'hidden',
+    // One scrolling surface from the bar to the bottom (council round 14): the bar and the footer stick to its edges and
+    // keep their own height in its flow, so the last section scrolls fully clear of the footer.
+    overflowY: 'auto',
+    overscrollBehavior: 'contain',
+    $raw: { scrollPaddingBlock: '64px' },
     borderLeftWidth: '1px',
     borderLeftStyle: 'solid',
     borderLeftColor: 'border',
@@ -977,6 +1017,9 @@ const styles = {
   }),
   /** The peek's title bar: fixed at the top, the body scrolls under it. */
   peekBar: css.class({
+    position: 'sticky',
+    top: 0,
+    zIndex: 1,
     flex: 'none',
     display: 'flex',
     alignItems: 'center',
@@ -990,16 +1033,17 @@ const styles = {
     phone: { paddingInline: 1.5 },
   }),
   peekStage: css.class({ display: 'inline-flex', alignItems: 'center', gap: 0.75, flex: '1 1 auto', minWidth: 0, fontSize: 'sm', color: 'fg-muted' }),
-  /** The scrolling middle: on a phone the footer stays at the bottom without scrolling away. */
+  /**
+   * The sheet's content, in the sheet's own scroll: it grows to push the footer to the bottom of a short item. Sections sit
+   * 20 px apart (a 12 px gap and an 8 px rule inset), the list's own gap between groups.
+   */
   peekBody: css.class({
     display: 'flex',
     flexDirection: 'column',
-    flex: '1 1 auto',
-    gap: 2,
-    minHeight: 0,
+    flex: '1 0 auto',
+    gap: 1.5,
     padding: 2.5,
     minWidth: 0,
-    overflowY: 'auto',
     phone: { padding: 1.5 },
   }),
   peekId: css.class({
@@ -1019,6 +1063,9 @@ const styles = {
   barActions: css.class({ display: 'inline-flex', alignItems: 'center', gap: 1, flex: 'none', phone: { display: 'none' } }),
   /** The sheet's footer: the person's verbs in words, the primary first; on a phone it stays in thumb reach. */
   peekFooter: css.class({
+    position: 'sticky',
+    bottom: 0,
+    zIndex: 1,
     display: 'flex',
     flex: 'none',
     gap: 1,
@@ -1100,8 +1147,9 @@ const styles = {
     rowGap: 1.5,
     margin: 0,
     minWidth: 0,
-    // An odd last property spans both columns, so the grid never ends on an orphan beside a hole (council round 13).
-    '& > :last-child:nth-child(odd)': { gridColumn: '1 / -1' },
+    // Stage spans both columns (council round 14): `Landed · needs your close` reads on one line, and the four properties
+    // under it pair up as Owner/Age and Source/File.
+    '& > [data-work-prop="stage"]': { gridColumn: '1 / -1' },
     phone: { display: 'flex', flexDirection: 'column', alignItems: 'stretch', rowGap: 1 },
   }),
   prop: css.class({
@@ -1155,7 +1203,7 @@ const styles = {
     flexDirection: 'column',
     gap: 0.75,
     minWidth: 0,
-    paddingTop: 1.5,
+    paddingTop: 1,
     borderTopWidth: '1px',
     borderTopStyle: 'solid',
     borderTopColor: 'border',
@@ -1219,6 +1267,8 @@ const styles = {
   headerFrame: css.class({ phone: { '& [data-panel-header] p': { display: 'none' } } }),
   /** The Filters sheet's Needs you: its words at the start, a real switch at the end, the whole row one target. */
   switchRow: css.class({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, fontSize: 'sm', color: 'fg' }),
+  /** The Filters sheet's Needs you: the whole row is the switch's 44 px target (council round 14). */
+  needsRow: css.class({ minHeight: '44px', cursor: 'pointer' }),
   /** The view switch: three icon segments, 44 px wide targets on a phone. */
   views: css.class({ display: 'inline-flex', flex: 'none' }),
   viewSegment: css.class({ minWidth: '32px', paddingInline: 0.75, phone: { minWidth: '44px', minHeight: '44px' } }),
@@ -1309,12 +1359,14 @@ interface SheetFact {
   readonly tip?: string | undefined
   /** The text Copy puts on the clipboard, when the value is a copyable location. */
   readonly copy?: string | undefined
+  /** Nobody knows the value yet: a muted dash keeps the property's place, so every sheet lines up. */
+  readonly empty?: true | undefined
 }
 
 /**
- * The sheet's labelled properties that have a value (council round 11: Stage, Owner, Age, Source, File as small
- * label/value pairs under the title); an empty one draws nothing, so the row reads dense instead of half dashed. Every
- * value is whole (council round 12): the source is its full title, never a clipped one.
+ * The sheet's labelled properties (council round 11: Stage, Owner, Age, Source, File as small label/value pairs under the
+ * title). An unknown Owner or Age is a muted dash (council round 14), so every sheet lines up on the same properties.
+ * Every value is whole (council round 12): the source is its full title, never a clipped one.
  */
 const sheetFacts = (row: BoardRow, model: Pick<WorkModel, 'now'>): ReadonlyArray<SheetFact> => {
   const date = rowDate(row)
@@ -1322,9 +1374,11 @@ const sheetFacts = (row: BoardRow, model: Pick<WorkModel, 'now'>): ReadonlyArray
   const file = `${row.path.split('/').at(-1) ?? row.path}:${String(row.line)}`
   return [
     { key: 'stage', label: 'Stage', value: `${row.stageText}${row.stalled === null ? '' : ` · ${stalledWords[row.stalled.kind]}`}` },
-    ...(owner === null ? [] : [{ key: 'owner' as const, label: 'Owner', value: owner.name, tip: owner.name }]),
+    owner === null
+      ? { key: 'owner', label: 'Owner', value: '—', tip: 'Nobody holds it yet', empty: true }
+      : { key: 'owner', label: 'Owner', value: owner.name, tip: owner.name },
     ...(date === null
-      ? []
+      ? [{ key: 'age' as const, label: 'Age', value: '—', tip: 'No date yet', empty: true as const }]
       : [
           {
             key: 'age' as const,
@@ -1341,36 +1395,10 @@ const sheetFacts = (row: BoardRow, model: Pick<WorkModel, 'now'>): ReadonlyArray
 /** The icon before a property's value: the stage's glyph, the owner's tile, a clock, the plan, the file. */
 const factIcon = (h: Html.H<typeof WorkMessage.Type>, row: BoardRow, fact: SheetFact) => {
   if (fact.key === 'stage') return h.span.attr('aria-hidden', 'true').class(stageGlyphs[row.stage])
-  if (fact.key === 'owner') return avatarOf(h, fact.value)
+  if (fact.key === 'owner') return fact.empty === true ? emptyOwnerOf(h, '') : avatarOf(h, fact.value)
   const icon = { age: iconMasks.clock, source: iconMasks.plan, file: iconMasks.file }[fact.key]
   return h.span.attr('aria-hidden', 'true').class(`${icon} ${styles.factGlyph}`)
 }
-
-/** The threads and commits on a row as small icons and their counts; a count of 0 draws nothing at all. */
-const activityOf = (h: Html.H<typeof WorkMessage.Type>, row: BoardRow) =>
-  row.threads.length === 0 && row.commits.length === 0
-    ? []
-    : [
-        h.span
-          .attr('data-work-activity', '')
-          .class(styles.activity)
-          .children(
-            row.threads.length === 0
-              ? []
-              : h.span
-                  .attr('data-work-threads', String(row.threads.length))
-                  .attr('data-tip', TextKit.plural({ count: row.threads.length, one: 'thread' }))
-                  .class(styles.activityCount)
-                  .children(h.span.attr('aria-hidden', 'true').class(`${iconMasks.chat} ${styles.fieldGlyph}`), String(row.threads.length)),
-            row.commits.length === 0
-              ? []
-              : h.span
-                  .attr('data-work-commits', String(row.commits.length))
-                  .attr('data-tip', TextKit.plural({ count: row.commits.length, one: 'commit' }))
-                  .class(styles.activityCount)
-                  .children(h.span.attr('aria-hidden', 'true').class(`${iconMasks.branch} ${styles.fieldGlyph}`), String(row.commits.length)),
-          ),
-      ]
 
 /** A built row's place in its thread's landing queue. */
 const queueOf = (h: Html.H<typeof WorkMessage.Type>, row: BoardRow) =>
@@ -1493,30 +1521,55 @@ const rowChips = (h: Html.H<typeof WorkMessage.Type>, model: WorkModel, row: Boa
     )
 }
 
+/** The muted tile in an unheld row's owner track: the column keeps its width, and nobody is invented. */
+const emptyOwnerOf = (h: Html.H<typeof WorkMessage.Type>, className: string) =>
+  h.span.attr('data-work-owner-empty', '').attr('data-tip', 'Nobody holds it yet').class(`${styles.ownerEmpty} ${className}`)
+
 /**
- * The row's right meta column (council round 13): the owner's tile, then the age whenever the row has any date, in that
- * fixed order and right-aligned, so every row ends on one scan line. A row without one of them leaves its track bare.
+ * The row's right meta column (council rounds 13 and 14): the owner's tile or a muted empty tile, then the age or a dash,
+ * in fixed widths on every row, so a queued row nobody holds ends on the same scan line as a held one.
  */
-const rowMeta = (h: Html.H<typeof WorkMessage.Type>, model: WorkModel, row: BoardRow) =>
-  h.span
+const rowMeta = (h: Html.H<typeof WorkMessage.Type>, model: WorkModel, row: BoardRow) => {
+  const owner = ownerCellOf(h, row)
+  return h.span
     .attr('data-work-row-meta', '')
     .class(styles.rowMeta)
     .children(
-      h.span.class(styles.rowMetaOwner).children(...ownerCellOf(h, row)),
-      ...(rowDate(row) === null ? [] : whenCell(h, model, row, `${styles.when} ${styles.rowMetaAge}`)),
+      h.span.class(styles.rowMetaOwner).children(...(owner.length === 0 ? [emptyOwnerOf(h, styles.wideOnly)] : owner)),
+      ...(rowDate(row) === null
+        ? [h.span.attr('data-work-age-empty', '').class(`${styles.dash} ${styles.rowMetaAge} ${styles.wideOnly}`).children('—')]
+        : whenCell(h, model, row, `${styles.when} ${styles.rowMetaAge}`)),
     )
+}
 
 /**
- * A card's chip row (council round 12: one card anatomy, source/id line, title, chip row, on every card): its kind and
- * state, its activity, its queue place and its age or place in the plan, then its owner's identity tile at the row's end.
+ * A card's chip row (council round 12: one card anatomy on every card): its kind and state, its threads and commits, its
+ * queue place and its age or plan rank, each in the one chip (council round 14), then its owner's tile at the row's end.
  */
 const cardChips = (h: Html.H<typeof WorkMessage.Type>, model: WorkModel, row: BoardRow) => {
   const owner = ownerOf(row)
+  const chip = `${panelClasses.chip} ${styles.cardChip}`
+  const count = (input: { readonly marker: string; readonly count: number; readonly one: string; readonly icon: string }) =>
+    input.count === 0
+      ? []
+      : [
+          h.span
+            .attr(input.marker, String(input.count))
+            .attr('data-tip', TextKit.plural({ count: input.count, one: input.one }))
+            .class(chip)
+            .children(h.span.attr('aria-hidden', 'true').class(`${input.icon} ${styles.fieldGlyph}`), String(input.count)),
+        ]
   return [
     ...kindChip(h, row),
-    ...activityOf(h, row),
-    ...queueOf(h, row),
-    ...whenCell(h, model, row, styles.cardWhen),
+    ...count({ marker: 'data-work-threads', count: row.threads.length, one: 'thread', icon: iconMasks.chat }),
+    ...count({ marker: 'data-work-commits', count: row.commits.length, one: 'commit', icon: iconMasks.branch }),
+    row.queue === null
+      ? []
+      : h.span
+          .attr('data-work-queue', String(row.queue.position))
+          .class(chip)
+          .children(`#${String(row.queue.position)} to land`),
+    ...whenCell(h, model, row, chip),
     owner === null
       ? []
       : h.span
@@ -1581,8 +1634,9 @@ const rowView = WorkDef.fragment((h, model: WorkModel, row: BoardRow, shared: st
         .on('click', WorkMessage.Selected({ key }))
         .on('focus', WorkMessage.FocusedRow({ key }))
         .children(
-          // Status leads, then the title (council round 13): the glyph, the title, its quiet id, its chips; the meta at the end.
+          // Status leads (council round 13), the quiet id in its own column (round 14), then the title and its chips; the meta at the end.
           h.span.attr('data-work-status', statusOf(row)).class(styles.status).children(h.span.attr('aria-hidden', 'true').class(stageGlyphs[row.stage])),
+          h.span.attr('data-work-row-id', '').class(styles.rowId).children(row.id),
           h.span
             .class(styles.title)
             .children(
@@ -1591,7 +1645,6 @@ const rowView = WorkDef.fragment((h, model: WorkModel, row: BoardRow, shared: st
                 .children(
                   h.span.class(srOnly).children(`${stageWords[row.stage]}:`),
                   h.span.attr('data-work-text', '').class(styles.titleText).children(row.title),
-                  h.span.attr('data-work-row-id', '').class(styles.rowId).children(row.id),
                   rowChips(h, model, row, shared),
                 ),
             ),
@@ -1732,18 +1785,28 @@ const laneMenuView = (h: Html.H<typeof WorkMessage.Type>, model: WorkModel, stag
             .children(`List ${stageWords[stage]} only`),
         )
 
-/** Where a lane sits among the lanes, as dots under its name: a phone sees one lane at a time and knows which. */
+const laneRef = (stage: BoardStage) => Html.ref(`WorkLane-${stage}`, 'section')
+
+/**
+ * Where a lane sits among the lanes, as dots beside its name: a phone sees one lane at a time and knows which, and a tap
+ * on a dot scrolls the board to that lane (iOS's page control).
+ */
 const laneDots = (h: Html.H<typeof WorkMessage.Type>, stage: BoardStage) =>
   h.span
-    .attr('aria-hidden', 'true')
+    .attr('role', 'group')
+    .attr('aria-label', 'Lanes')
     .attr('data-work-lane-dots', String(BoardStage.literals.indexOf(stage) + 1))
     .class(styles.laneDots)
     .children(
       ...BoardStage.literals.map(each =>
-        h.span
+        h.button
           .key(each)
-          .attr('data-current', String(each === stage))
-          .class(styles.laneDot),
+          .attr('type', 'button')
+          .attr('data-work-lane-dot', each)
+          .attr('aria-label', `Show ${stageWords[each]}`)
+          .attr('aria-current', each === stage ? 'true' : undefined)
+          .class(styles.laneDot)
+          .on('click', WorkMessage.ShowedLane({ stage: each })),
       ),
     )
 
@@ -1770,14 +1833,19 @@ const boardView = WorkDef.fragment((h, model: WorkModel, rows: ReadonlyArray<Boa
             ]
           : [
               h.div.class(styles.columnHead).children(
-                h.h2
-                  .class(styles.columnTitle)
-                  .children(
-                    h.span.attr('aria-hidden', 'true').class(stageGlyphs[stage]),
-                    h.span.class(styles.columnName).children(stageWords[stage]),
-                    h.span.attr('data-work-group-count', String(inStage.length)).class(styles.groupCount).children(String(inStage.length)),
-                  ),
-                laneDots(h, stage),
+                h.div.class(styles.columnTitles).children(
+                  h.h2
+                    .class(styles.columnTitle)
+                    .children(
+                      h.span.attr('aria-hidden', 'true').class(stageGlyphs[stage]),
+                      h.span.class(styles.columnName).children(stageWords[stage]),
+                      h.span.attr('data-work-group-count', String(inStage.length)).class(styles.groupCount).children(String(inStage.length)),
+                    ),
+                  // The stage's hint on one muted line (council round 14); it ellipsizes when the lane is narrow, and the
+                  // lane menu's tip and its first line still say it whole.
+                  h.p.attr('data-work-lane-sub', stage).class(styles.columnHint).children(columnWaits[stage]),
+                  laneDots(h, stage),
+                ),
                 h.button
                   .attr('type', 'button')
                   .attr('data-work-lane-menu-button', stage)
@@ -1808,13 +1876,12 @@ const boardView = WorkDef.fragment((h, model: WorkModel, rows: ReadonlyArray<Boa
                       .on('click', WorkMessage.Selected({ key }))
                       .on('focus', WorkMessage.FocusedRow({ key }))
                       .children(
-                        // One anatomy on every card, in one order: the id whole and the plan it comes from, the title in
-                        // two lines, then the chip row only when the card has a chip, so its height follows its content.
+                        // One anatomy on every card, in one order: the plan it comes from, the title in two lines, its
+                        // quiet id under the title (council round 14), then the chip row only when the card has a chip.
                         h.span
                           .attr('data-work-card-top', '')
                           .class(styles.cardTop)
                           .children(
-                            h.span.attr('data-work-card-id', '').class(styles.cardId).children(row.id),
                             h.span
                               .attr('data-work-card-source', '')
                               .attr('data-tip', sourceTitle(row))
@@ -1822,6 +1889,7 @@ const boardView = WorkDef.fragment((h, model: WorkModel, rows: ReadonlyArray<Boa
                               .children(sourceName(row)),
                           ),
                         h.span.attr('data-work-text', '').class(styles.cardTitle).children(row.title),
+                        h.span.attr('data-work-card-id', '').class(styles.cardId).children(row.id),
                         chips.length === 0
                           ? []
                           : h.span
@@ -1836,6 +1904,7 @@ const boardView = WorkDef.fragment((h, model: WorkModel, rows: ReadonlyArray<Boa
             ]
         return h.section
           .key(stage)
+          .ref(laneRef(stage))
           .attr('data-work-column', stage)
           .attr('data-work-column-empty', String(empty))
           .attr('aria-label', `${stageWords[stage]}, ${TextKit.plural({ count: inStage.length, one: 'card' })}`)
@@ -2036,12 +2105,16 @@ const detailView = WorkDef.fragment((h, model: WorkModel, row: BoardRow) => {
                   h.dt.class(styles.propLabel).children(fact.label),
                   h.dd
                     .attr('data-work-fact', fact.key)
+                    .attr('data-work-fact-empty', fact.empty === true ? '' : undefined)
                     .attr('data-tip', fact.tip)
                     .class(styles.propValue)
                     .children(
                       factIcon(h, row, fact),
                       fact.copy === undefined
-                        ? h.span.attr('data-work-fact-text', '').class(styles.propText).children(fact.value)
+                        ? h.span
+                            .attr('data-work-fact-text', '')
+                            .class(fact.empty === true ? `${styles.propText} ${styles.dash}` : styles.propText)
+                            .children(fact.value)
                         : h.button
                             .attr('type', 'button')
                             .attr('data-work-fact-text', '')
@@ -2264,12 +2337,13 @@ const toolbarView = WorkDef.fragment((h, model: WorkModel) => {
       : [
           wide
             ? // The Filters sheet's Needs you is a real switch (council round 13): its words and count, then the settings switch.
-              h.div
+              // The row is the switch's label: a tap anywhere on it flips the switch, as an iOS settings row does.
+              h.label
+                .attr('for', 'work-needs')
                 .attr('data-work-needs-row', '')
-                .class(styles.switchRow)
+                .class(`${styles.switchRow} ${styles.needsRow}`)
                 .children(
-                  h.label
-                    .attr('for', 'work-needs')
+                  h.span
                     .class(styles.needsToggle)
                     .children(
                       'Needs you',
@@ -2474,23 +2548,26 @@ const bodyView = WorkDef.fragment((h, model: WorkModel) => {
     })
   const selected = model.board.rows.find(row => keyOf(row) === model.item)
   const shared = sharedSource(model.board.rows)
-  return h.div.class(styles.body).children(
-    model.view === 'board'
-      ? h.div
-          .key('board')
-          .class(styles.boardFrame)
-          .children(
-            h.div.class(styles.scroller).children(boardView(h, model, rows)),
-            // The lane the right edge cuts fades out over 24 px, so the sideways scroll reads as more board.
-            h.div.attr('data-work-board-fade', '').class(styles.boardFade),
-          )
-      : h.div
-          .key('list')
-          .class(styles.scroller)
-          .children(listView(h, model, rows, shared)),
-    // The peek floats over the list's right: it is out of the list's flow, so opening an item never moves a row.
-    h.div.key('peek-slot').children(...(selected === undefined ? [] : [detailView(h, model, selected)])),
-  )
+  return h.div
+    .attr('data-work-body', model.view)
+    .class(styles.body)
+    .children(
+      model.view === 'board'
+        ? h.div
+            .key('board')
+            .class(styles.boardFrame)
+            .children(
+              h.div.class(styles.scroller).children(boardView(h, model, rows)),
+              // The lane the right edge cuts fades out over 24 px, so the sideways scroll reads as more board.
+              h.div.attr('data-work-board-fade', '').class(styles.boardFade),
+            )
+        : h.div
+            .key('list')
+            .class(styles.scroller)
+            .children(listView(h, model, rows, shared)),
+      // The peek floats over the list's right: it is out of the list's flow, so opening an item never moves a row.
+      h.div.key('peek-slot').children(...(selected === undefined ? [] : [detailView(h, model, selected)])),
+    )
 })
 
 /** Keys the panel answers; any other keeps its default (typing, tabbing, scrolling). */
@@ -2565,6 +2642,7 @@ export const WorkNoDeps = WorkDef.make({
       }),
     ToggledFilters: $ => $.evolve({ filtersOpen: !$.model.filtersOpen }),
     ToggledLaneMenu: ($, { stage }) => $.evolve({ rowMenu: '', laneMenu: $.model.laneMenu === stage ? '' : stage }),
+    ShowedLane: ($, { stage }) => $.run(HtmlCommand.scrollIntoView(laneRef(stage), () => WorkMessage.Focused(), { block: 'nearest', inline: 'start' })),
     ToggledRowMenu: ($, { key }) => $.evolve({ laneMenu: '', rowMenu: $.model.rowMenu === key ? '' : key }),
     ClickedCopyLink: $ => $.run(CopyLink.make({})),
     Keyed: ($, { key }) => {
