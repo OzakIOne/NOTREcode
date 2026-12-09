@@ -249,6 +249,8 @@ Status: ✓ done · ◐ partly built · ○ not built · ✗ rejected or deferre
 10. ✓ A recap or changelog of a window is computed from what landed: each landed revision names the checklist items it advanced or finished and says in one line what a user can now do, or that nothing changed for users; the same window always gives the same lines, and revisions that decided nothing are listed instead of guessed.
 11. ○ No request a person made is forgotten: every request and question they send in chat or as an annotation is captured as an ask with a stable id, a state that says whether it was answered, decided, built or landed, the answer and the commit it points at, and only the person can close or decline it; a check flags an ask answered but not built after 12 hours, and one landed but never closed after 48, and shows its median time to close. missing: the ask line kind, capture, the states and the stale check.
 
+12. ○ A swarm runs a task graph over N cheap agents in isolated workspaces with one shared cached prefix, measured against one agent; missing: everything past the plan.
+
 ## 9. Accounts, models and budgets
 
 1. ✓ Model providers are plugins, with streaming, reasoning effort and fallback chains.
