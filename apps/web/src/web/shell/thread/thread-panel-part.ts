@@ -750,6 +750,10 @@ const styles = {
     '& > :first-child': { marginBottom: 'auto' },
     // The empty page: the checklist shrinks and scrolls from its top, so the composer under it stays on the first screen.
     '[data-thread-empty="true"] &': { flex: '0 1 auto', flexDirection: 'column', marginTop: 'auto' },
+    // The phone's context sheet is a docked tray: while it is open the timeline reserves the height the tray covers,
+    // so the newest turn stays above it instead of behind it.
+    'body:has([data-part="context-sheet"]) &': { $raw: { paddingBottom: '46dvh' } },
+    'body:has([data-part="context-sheet"][data-tall]) &': { $raw: { paddingBottom: '92dvh' } },
   }),
   timelineColumn: css.class(columnBase, { paddingTop: 2, paddingBottom: 2, phone: { paddingTop: 2, paddingBottom: 1.5 } }),
   composerColumn: css.class(columnBase, {
@@ -1320,6 +1324,7 @@ const view = <M, RS = never>(h: Html.H<M>, model: ThreadPanelModel, inputs: Thre
                   h.div
                     .key('thread-scroll')
                     .attr('id', scopedId('thread-scroll'))
+                    .attr('data-part', 'thread-scroll')
                     // Whether the reader's place was read yet (`threads.seen`): a "Since you left" line can only follow it.
                     .attr('data-seen', model.threadView.seen.thread === model.threadView.threadId ? 'read' : 'reading')
                     .class(styles.scroll)

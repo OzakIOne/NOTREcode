@@ -38,7 +38,7 @@ export const questionsCard = {
   needs: { field: 'counts.needsYou', reason: ['{counts.needsYou|plural:question waits|questions wait}'] },
   summary: ['{counts.answered} answered of {counts.total}'],
   // What changed since this viewer last read the thread, dated: the card's one marker for a person coming back.
-  delta: { list: 'rows', at: 'updatedAt', label: ['New {sinceDay}'] },
+  delta: { list: 'rows', at: 'updatedAt', label: ['New since {sinceDay}'] },
   rows: {
     list: 'card',
     label: ['{text}'],
@@ -46,6 +46,8 @@ export const questionsCard = {
     value: ['{age}'],
     // The answered row sits under a thin rule, apart from what still waits.
     divider: { field: 'latestAnswer', label: ['Latest answer'] },
+    // A row that changed since this viewer last looked carries the panel's one dot.
+    newer: 'updatedAt',
     links: {
       list: 'link',
       label: ['{kind} {value}'],
