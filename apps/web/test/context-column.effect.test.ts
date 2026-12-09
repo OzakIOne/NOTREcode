@@ -235,6 +235,15 @@ it.effect('draws the work a row names under it, so a commit id reads as a link a
 )
 
 describe("a phone's context strip", () => {
+  it.effect('names the card of a need that starts with a count, and leaves a need that names its subject as it is', () =>
+    Effect.gen(function* () {
+      const questions = card('agent-loop.questions', { title: 'Questions', needs: '3 wait' })
+      const strip = yield* HtmlScene.make(ContextColumnNoDeps, { ...props, part: 'strip', phone: true })
+      strip.subscription(Subscription.keyOf('cards'), ContextColumnMessage.Received({ cards: [questions] }))
+      strip.expect(Locator.attr('data-part', 'context-strip-text')).toHaveText('Questions · 3 wait')
+    }),
+  )
+
   it.effect('leaves to the bar what a narrow pane’s header already shows, and keeps it on a phone whose ⋯ folds it', () =>
     Effect.gen(function* () {
       const landing = { ...changes, needs: null, summary: '2 to land', strip: 'phone' as const }
@@ -256,7 +265,7 @@ describe("a phone's context strip", () => {
       const scene = yield* HtmlScene.make(ContextColumnNoDeps, { ...props, part: 'strip' })
       scene.subscription(Subscription.keyOf('cards'), ContextColumnMessage.Received({ cards: [changes, where, subagents] }))
       // Where the thread runs stays out of the line (`strip: false`); the sheet still shows it.
-      scene.expect(Locator.attr('data-part', 'context-strip-text')).toHaveText('Changes · A revision has conflicts: resolve them before landing · 1 running')
+      scene.expect(Locator.attr('data-part', 'context-strip-text')).toHaveText('A revision has conflicts: resolve them before landing · 1 running')
       // The sheet takes the focus as it opens and gives it back to the strip as it closes.
       scene
         .click(Locator.inside(Locator.attr('data-part', 'context-strip'), Locator.tag('button')))
