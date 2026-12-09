@@ -342,7 +342,7 @@ export const QuestionRow = Schema.Struct({
   cardMark: Schema.String,
   /** When the card may dot this row: its `updatedAt`, or null on a row that shows a glyph instead (the card counts dots). */
   cardNewAt: Schema.NullOr(Schema.Int),
-  /** How old the row's activity is (`5m`, `3d`, `Nov 27`), from the board's read: the card has one line per row. */
+  /** How old the row is (`5m`, `3h`, `Nov 27`), from the board's read: since it was answered once it was, else since asked. */
   age: Schema.String,
   /** The newest settled row the card draws under its "Latest answer" rule. */
   latestAnswer: Schema.Boolean,

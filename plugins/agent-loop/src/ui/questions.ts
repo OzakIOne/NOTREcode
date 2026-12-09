@@ -4,7 +4,7 @@ import { css } from '@maocode/design/css'
 import { ContextCards } from '@maocode/runtime-contracts/context-cards'
 import { TextKit } from '@maocode/runtime-contracts/text'
 import { threadsList } from '@maocode/threads/contracts'
-import { threadsSeen } from '@maocode/threads/seen'
+import { threadsSeenMany } from '@maocode/threads/seen'
 import { IslandEvents, type IslandModule, IslandParams } from '@maocode/web-plugin'
 import { KernelClient } from '@maocode/web-plugin/client'
 import { describeError } from '@maocode/web-plugin/errors'
@@ -88,10 +88,8 @@ export const QuestionsMessage = UiSchema.TaggedEnum({
   UseReply: { id: Schema.String, messageId: Schema.String },
   OpenedLink: { threadId: Schema.String, revision: Schema.String },
   Answered: { id: Schema.String },
-  /** This device's last look at the list: what the "new since" divider counts from when no thread is pinned. */
-  Saw: { at: Schema.Number },
-  /** The viewer's last read of the pinned thread (`threads.seen`): the same baseline the thread's card counts from. */
-  SawThread: { thread: Schema.String, at: Schema.NullOr(Schema.Number) },
+  /** The viewer's last read of each listed thread (`threads.seen`): the baseline that thread's card counts new from. */
+  SawThreads: { seen: Schema.Array(Schema.Struct({ thread: Schema.String, at: Schema.NullOr(Schema.Number) })) },
 })
 
 const historyOf: ReadonlySet<string> = new Set(['skipped', 'withdrawn', 'expired', 'closed', 'declined'])
@@ -210,36 +208,25 @@ export class UseReplyCommand extends Command.Service<UseReplyCommand>()('questio
   )
 }
 
-/** Where the viewer last read the pinned thread: the card's own baseline, so both name the same rows as new. */
-export class ReadThreadSeen extends Command.Service<ReadThreadSeen>()('questions-island/ReadThreadSeen', {
-  args: { thread: Schema.String },
+/**
+ * Where the viewer last read each thread the list names, in one read: every row is new against its own thread's last
+ * read, the baseline that thread's card counts from, so the card and the panel dot the same rows.
+ */
+export class ReadThreadsSeen extends Command.Service<ReadThreadsSeen>()('questions-island/ReadThreadsSeen', {
+  args: { threads: Schema.Array(Schema.String) },
   success: QuestionsMessage,
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* KernelClient
-      return ({ thread }) =>
-        client.invoke(threadsSeen, { thread }).pipe(
-          Effect.map(seen => QuestionsMessage.SawThread({ thread, at: seen.at })),
-          Effect.orElseSucceed(() => QuestionsMessage.SawThread({ thread, at: null })),
+      return ({ threads }) =>
+        client.invoke(threadsSeenMany, { threads }).pipe(
+          Effect.map(answer => QuestionsMessage.SawThreads({ seen: answer.seen.map(each => ({ thread: each.thread, at: each.at })) })),
+          Effect.orElseSucceed(() => QuestionsMessage.SawThreads({ seen: threads.map(thread => ({ thread, at: null })) })),
         )
     }),
   )
 }
-
-/** This device's last look at the list, read then moved to now: the next open marks what changed since. */
-const seenKey = 'maocode.questions.seen'
-export const ReadSeen = Command.make('ReadSeen', { args: {} }, () =>
-  Effect.sync(() => {
-    const previous = Number(globalThis.localStorage?.getItem(seenKey) ?? 0) || 0
-    try {
-      globalThis.localStorage?.setItem(seenKey, String(Date.now()))
-    } catch {
-      // A browser that refuses storage (private mode) simply never draws the marker.
-    }
-    return QuestionsMessage.Saw({ at: previous })
-  }),
-)
 
 const styles = {
   panel: css.class({ display: 'flex', flexDirection: 'column', minHeight: 0, height: '100%', padding: 2 }),
@@ -546,11 +533,10 @@ const QuestionsModel = Schema.Struct({
   error: Schema.String,
   /** When the list was read: the clock the rows' relative times count from. */
   now: Schema.Number,
-  /** When this device last opened the panel: the baseline for the list across threads, 0 on a first visit. */
-  lastSeen: Schema.Number,
-  /** The pinned thread whose last read was asked for, and that read (`threads.seen`, null when never read). */
-  seenThread: Schema.String,
-  threadSeen: Schema.NullOr(Schema.Number),
+  /** The thread the panel was opened on (its `thread` param): it wins over a thread a stale URL still names. */
+  opening: Schema.String,
+  /** The viewer's last read of each thread read so far (`threads.seen`, null when never read), by thread id. */
+  seen: Schema.Record(Schema.String, Schema.NullOr(Schema.Number)),
 })
 type QuestionsModel = typeof QuestionsModel.Type
 
@@ -571,9 +557,12 @@ const stateOf = (row: QuestionRow) => ({ text: QuestionState.text(row), tone: Qu
 const titleOf = (model: QuestionsModel, threadId: string | null): string =>
   threadId === null || model.url.thread !== '' ? '' : (model.threads.find(thread => thread.id === threadId)?.title ?? '')
 
+/** When a row moved, as its meta line says it: an answered row says when it was answered, as the card's column does. */
+const whenOf = (row: QuestionRow): string => (row.answer === null || row.age === '' ? row.age : `answered ${row.age}`)
+
 /** The row's one meta line: who asked, where and when, never an eyebrow above the question. */
 const metaOf = (model: QuestionsModel, row: QuestionRow): string =>
-  [QuestionNames.asker(row, model.board?.viewer ?? ''), titleOf(model, row.threadId), row.age].filter(piece => piece !== '').join(' · ')
+  [QuestionNames.asker(row, model.board?.viewer ?? ''), titleOf(model, row.threadId), whenOf(row)].filter(piece => piece !== '').join(' · ')
 
 /** Who settled an answered row, and when: "You answered · 12m", a date past a day. */
 const answeredByOf = (model: QuestionsModel, row: QuestionRow): string => {
@@ -611,8 +600,18 @@ const statedBy = (section: string, text: string): boolean => (section === 'needs
 /** The link a row presses: a revision the graph opens on, never a plan or a change request. */
 const revisionLink = (row: QuestionRow): boolean => row.link !== null && ['change', 'commit', 'revset'].includes(row.link.kind)
 
-/** Read the pinned thread's last read once per thread: a later read must not move the baseline under the person. */
-const seenRead = (model: QuestionsModel, thread: string) => (thread === '' || thread === model.seenThread ? [] : [ReadThreadSeen.make({ thread })])
+/**
+ * Read each thread's last read once: the threads the board names that were not read yet, so a later read never moves the
+ * baseline under the person while the panel stays open.
+ */
+const seenRead = (model: QuestionsModel, rows: ReadonlyArray<QuestionRow>) => {
+  const threads = [...new Set(rows.flatMap(row => (row.threadId === null || Object.hasOwn(model.seen, row.threadId) ? [] : [row.threadId])))].toSorted()
+  return threads.length === 0 ? [] : [ReadThreadsSeen.make({ threads: threads.slice(0, 200) })]
+}
+
+/** The rows a panel pinned to a thread shows: that thread's own, whatever an older read still holds. */
+const scoped = (rows: ReadonlyArray<QuestionRow>, thread: string): ReadonlyArray<QuestionRow> =>
+  thread === '' ? rows : rows.filter(row => row.threadId === null || row.threadId === thread)
 
 export const QuestionsNoDeps = QuestionsDef.make({
   init: $ =>
@@ -625,11 +624,9 @@ export const QuestionsNoDeps = QuestionsDef.make({
       loaded: false,
       error: '',
       now: 0,
-      lastSeen: 0,
-      seenThread: '',
-      threadSeen: null,
+      opening: '',
+      seen: {},
     }).run(
-      ReadSeen.make(),
       ReadOpening.make(),
       LoadBoard.make({ thread: '' }),
       questionsUrl.load(values => QuestionsMessage.ReadUrl(values)),
@@ -637,20 +634,24 @@ export const QuestionsNoDeps = QuestionsDef.make({
   update: {
     // A tab, a direction and a search all read the board that is already here: one read per thread, no refetch per filter.
     ReadUrl: ($, values) => {
-      // The thread the panel was opened on is the panel's own state until the URL names another: a read never drops it.
-      const thread = values.thread === '' ? $.model.url.thread : values.thread
+      // The thread the panel was opened on wins; else the URL's, and a read naming none never drops the one shown.
+      const thread = $.model.opening !== '' ? $.model.opening : values.thread === '' ? $.model.url.thread : values.thread
       const url = { ...values, thread, item: values.item === '' ? $.model.url.item : values.item }
-      return $.evolve({ url }).run(LoadBoard.make({ thread }), ...seenRead($.model, thread))
+      return $.evolve({ url }).run(LoadBoard.make({ thread }))
     },
+    // "Open in Questions" on a thread's card re-scopes a panel already open across threads: its thread replaces the
+    // panel's, so the rows, the dots and the baseline are that thread's and "where" goes.
     Opened: ($, { thread, item }) => {
-      const opened = $.model.url.thread === '' ? thread : $.model.url.thread
-      const url = { ...$.model.url, thread: opened, item: $.model.url.item === '' ? item : $.model.url.item }
+      const opened = thread === '' ? $.model.url.thread : thread
+      const url = { ...$.model.url, thread: opened, item: item === '' ? $.model.url.item : item }
       return $.evolve({
         url,
+        opening: thread,
         open: item === '' ? $.model.open : [...$.model.open.filter(each => each !== item), item],
-      }).run(questionsUrl.save(url), LoadBoard.make({ thread: opened }), ...seenRead($.model, opened))
+      }).run(questionsUrl.save(url), LoadBoard.make({ thread: opened }))
     },
-    Loaded: ($, { board, threads, now }) => $.evolve({ board, threads: threads ?? [], now: now ?? 0, loaded: true, error: '' }),
+    Loaded: ($, { board, threads, now }) =>
+      $.evolve({ board, threads: threads ?? [], now: now ?? 0, loaded: true, error: '' }).run(...seenRead($.model, board.rows)),
     Failed: ($, { message }) => $.evolve({ error: message, loaded: true }),
     Searched: ($, { value }) => $.evolve({ url: { ...$.model.url, q: value } }).run(questionsUrl.save({ ...$.model.url, q: value })),
     Filtered: ($, { status }) => $.evolve({ url: { ...$.model.url, status } }).run(questionsUrl.save({ ...$.model.url, status })),
@@ -681,22 +682,22 @@ export const QuestionsNoDeps = QuestionsDef.make({
       $.emit(IslandEvents.OpenPanel({ kind: 'vcs-history', params: threadId === '' ? { revision } : { threadId, revision } })),
     Answered: ($, { id }) =>
       $.evolve({ drafts: { ...$.model.drafts, [id]: { selected: [], custom: '' } } }).run(LoadBoard.make({ thread: $.model.url.thread })),
-    Saw: ($, { at }) => $.evolve({ lastSeen: at }),
-    SawThread: ($, { thread, at }) => $.evolve({ seenThread: thread, threadSeen: at }),
+    SawThreads: ($, { seen }) => $.evolve({ seen: { ...$.model.seen, ...Object.fromEntries(seen.map(each => [each.thread, each.at])) } }),
   },
   subscriptions: () => [Subscription.make('questionsUrl', questionsUrl.changes.pipe(Stream.map(values => QuestionsMessage.ReadUrl(values))))],
   view: (h, model) => {
-    const rows = model.board?.rows ?? []
+    const rows = scoped(model.board?.rows ?? [], model.url.thread)
     const matches = matching(rows, model.url)
     const shown = matches.filter(row => groupOf(row) === model.url.status)
     const countOf = (group: Group) => matches.filter(row => groupOf(row) === group).length
     const active = groups.find(group => group.id === model.url.status) ?? { id: 'open', title: 'Open', empty: 'No open questions.' }
-    // One baseline: a panel pinned to a thread counts from the viewer's last read of it, as the thread's card does; the
-    // list across threads counts from this device's last look at the panel.
-    const baseline = model.url.thread === '' ? model.lastSeen : (model.threadSeen ?? 0)
-    // The card's own rule (ContextCards.isNew), so the panel and the card count the same rows as new.
-    const isNew = (row: QuestionRow): boolean => ContextCards.isNew({ at: row.updatedAt, since: baseline === 0 ? null : baseline })
-    const since = baseline === 0 ? '' : TextKit.moment({ at: baseline, now: model.now })
+    // New means unread in the row's own thread: each row against the viewer's last read of its thread, with the card's own
+    // rule (ContextCards.isNew), so a thread's card and this list, pinned or across threads, dot the same rows.
+    const baselineOf = (threadId: string | null): number | null => (threadId === null ? null : (model.seen[threadId] ?? null))
+    const isNew = (row: QuestionRow): boolean => ContextCards.isNew({ at: row.updatedAt, since: baselineOf(row.threadId) })
+    // One baseline to name only when the list is one thread's: across threads each row has its own.
+    const pinnedSeen = model.url.thread === '' ? null : baselineOf(model.url.thread)
+    const since = pinnedSeen === null ? '' : ` since ${TextKit.moment({ at: pinnedSeen, now: model.now })}`
     const dividerView = (label: string, marker: string) =>
       h.li
         .key(`divider:${marker}`)
@@ -904,7 +905,7 @@ export const QuestionsNoDeps = QuestionsDef.make({
                           h.span
                             .class(styles.groupNew)
                             .attr('data-questions-new', section.id)
-                            .children(`· ${String(fresh.length)} new since ${since}`),
+                            .children(`· ${String(fresh.length)} new${since}`),
                         ]),
                   ),
                 h.ul
@@ -971,7 +972,7 @@ export const QuestionsNoDeps = QuestionsDef.make({
 
 /** The panel on Effect UI: the read and the answer go through the page's own connection. */
 export const Questions = QuestionsNoDeps.pipe(
-  Component.provide([ReadOpening.layer, LoadBoard.layer, AnswerQuestion.layer, UseReplyCommand.layer, ReadThreadSeen.layer], { local: true }),
+  Component.provide([ReadOpening.layer, LoadBoard.layer, AnswerQuestion.layer, UseReplyCommand.layer, ReadThreadsSeen.layer], { local: true }),
 )
 
 export default { component: Questions, events: IslandEvents } satisfies IslandModule

@@ -96,8 +96,9 @@ const cardDetailOf = (row: QuestionRow): string => {
   return row.status === 'open' ? '' : row.detail
 }
 
+/** When a row last moved, as the card's column and the panel's meta line both read it: the answer's time once answered. */
 const ageOfRow = (row: QuestionRow, now: number): string => {
-  const at = row.askedAt ?? row.updatedAt
+  const at = row.answer?.at ?? row.askedAt ?? row.updatedAt
   return at === null ? '' : TextKit.recent({ now, at })
 }
 

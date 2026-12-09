@@ -210,20 +210,22 @@ const placeMenuBase = {
   boxShadow: 'popover',
 } as const
 
+/** The cards' scroll, on a wide pane and in a phone's sheet. */
+const columnBase = {
+  display: 'flex',
+  flexDirection: 'column',
+  gap: 1.5,
+  boxSizing: 'border-box',
+  width: '100%',
+  overflowY: 'auto',
+  overscrollBehavior: 'contain',
+  paddingTop: 1,
+  paddingBottom: 2,
+  paddingInline: 1.5,
+} as const
+
 const styles = {
-  column: css.class({
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 1.5,
-    boxSizing: 'border-box',
-    width: '100%',
-    height: '100%',
-    overflowY: 'auto',
-    overscrollBehavior: 'contain',
-    paddingTop: 1,
-    paddingBottom: 2,
-    paddingInline: 1.5,
-  }),
+  column: css.class(columnBase, { height: '100%' }),
   head: css.class({ display: 'flex', alignItems: 'center', gap: 1, minHeight: '28px', color: 'fg-muted', fontSize: 'xs', fontWeight: 'medium' }),
   headTitle: css.class({ flex: 1, minWidth: 0 }),
   iconButton: css.class({
@@ -493,8 +495,9 @@ const styles = {
     borderTopStyle: 'solid',
     borderTopColor: 'border',
   }),
-  sheetColumn: css.class({
-    // It shrinks to the room the sheet leaves above its pinned footer and scrolls there: the last row ends above it.
+  // No `height: 100%`: it shrinks to the room the sheet leaves above its pinned footer and scrolls there, so the last row
+  // ends above the footer instead of under it.
+  sheetColumn: css.class(columnBase, {
     flex: '1 1 auto',
     minHeight: 0,
     paddingBottom: 1,
@@ -950,11 +953,10 @@ const stripView = (h: H, model: ContextColumnModel, props: Props) => {
                 .on('click', ContextColumnMessage.ToggledSheet())
                 .children(h.span.class(styles.grabberBar).attr('aria-hidden', 'true')),
               h.div.class(styles.sheetHead).children(
-                // One card: the sheet is that card, titled by it.
-                h.span
-                  .class(styles.headTitle)
-                  .attr('data-part', 'context-sheet-title')
-                  .children(cards.length === 1 ? (cards[0]?.title ?? 'Context') : 'Context'),
+                // One card: the sheet is that card and its own header names it, so the sheet adds no second title.
+                cards.length === 1
+                  ? h.span.class(styles.headTitle)
+                  : h.span.class(styles.headTitle).attr('data-part', 'context-sheet-title').children('Context'),
                 h.button
                   .attr('type', 'button')
                   .class(classes(styles.iconButton, phoneTargets))
@@ -965,7 +967,8 @@ const stripView = (h: H, model: ContextColumnModel, props: Props) => {
                   .children(h.span.class(classes(styles.icon, iconMasks.close)).attr('aria-hidden', 'true')),
               ),
               h.div
-                .class(classes(styles.column, styles.sheetColumn))
+                .class(styles.sheetColumn)
+                .attr('data-part', 'context-sheet-cards')
                 .children(...cardsView(h, model, { id: `context-sheet-${props.panel}`, folded: props.folded, phone: props.phone, pinned: pinned?.id ?? '' })),
               // The first card's actions (what the strip named) sit in the sheet's footer: never cut by the first stop.
               pinned === undefined || pinned.actions.length === 0
