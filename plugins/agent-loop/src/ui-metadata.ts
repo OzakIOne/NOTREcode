@@ -35,7 +35,7 @@ export const questionsCard = {
   rank: 340,
   query: { operation: 'questions.board', input: { threadId: '{threadId}' } },
   has: { field: 'rows' },
-  needs: { field: 'counts.needsYou', reason: ['{counts.needsYou} wait'] },
+  needs: { field: 'counts.needsYou', reason: ['{counts.needsYou} waiting on you'] },
   summary: ['{counts.answered} answered of {counts.total}'],
   // What changed since this viewer last read the thread, dated: the card's one marker for a person coming back.
   delta: { list: 'card', at: 'cardNewAt', label: ['{count} new'] },
@@ -65,8 +65,10 @@ export const questionsCard = {
       icon: 'chat',
       command: 'page.panel.open',
       input: { kind: 'questions.questions', params: { thread: '{threadId}' } },
-      // One plain button: the dock's places menu beside it read as an unlabelled caret.
+      // One quiet text button: the dock's places menu beside it read as an unlabelled caret, and a box beside the rows
+      // read as a second card.
       places: false,
+      quiet: true,
     },
   ],
 } satisfies UiContribution

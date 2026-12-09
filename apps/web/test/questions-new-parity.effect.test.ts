@@ -148,13 +148,26 @@ describe('the Questions card and the panel across threads dot the same rows', ()
         answeredAt: now - 5 * 60_000,
         updatedAt: now - 5 * 60_000,
         answer: { kind: 'text', text: 'no', selected: [], custom: 'no', by: 'person:alice', at: now - 5 * 60_000, messageId: null },
+        links: [{ kind: 'commit', value: '373bd54b9e21c7a0' }],
+        link: { kind: 'commit', value: '373bd54b9e21c7a0', label: '373bd54b' },
       })
-      const board = questionBoardOf([answered], { now, viewer: 'person:alice' })
+      const waiting = row({ id: 'q:wait0001', text: 'Which mockup?', threadId: 't-1', askedAt: now - 2 * 86_400_000 })
+      const board = questionBoardOf([waiting, answered], { now, viewer: 'person:alice' })
       const card = ContextCards.view({ card: questionsCard, answer: board, threadId: 't-1', since: null })
       const column = yield* HtmlScene.make(ContextColumnNoDeps, { panel: 'p1', part: 'column', threadId: 't-1', since: null, open: null, folded: [], phone: false })
       column.subscription(Subscription.keyOf('read', ['t-1', null]), ContextColumnMessage.Refresh())
       column.resolve(LoadCards, ContextColumnMessage.Loaded({ threadId: 't-1', cards: card === null ? [] : [card] }))
-      column.expect(Locator.attr('data-part', 'context-row-value')).toHaveText('5m')
+      // The header says who it waits on; an open row's narrow column says how long.
+      column.expect(Locator.attr('data-part', 'context-card-summary')).toHaveText('1 waiting on you')
+      assert.deepStrictEqual(
+        Locator.all(column.root, Locator.attr('data-part', 'context-row-value')).map(node => Locator.textOf(node)),
+        ['2d', '5m'],
+      )
+      // The latest answer is three lines (after its screen-reader state): the question, the answer's words, then when · the commit.
+      const latest = Locator.all(column.root, Locator.attr('data-state', 'done'))[0]
+      assert.isDefined(latest)
+      assert.strictEqual(Locator.textOf(latest ?? { text: '' }), 'Latest answerdoneKeep the old API?“no”5m·commit 373bd54b')
+      column.expect(Locator.attr('data-context-action', 'open-questions')).toHaveAttribute('data-quiet', '')
       const panel = yield* HtmlScene.make(Questions, {})
       panel
         .resolve(questionsUrl.reading, { ...questionsUrl.defaults, status: 'answered' })
@@ -163,7 +176,7 @@ describe('the Questions card and the panel across threads dot the same rows', ()
         .resolve(LoadBoard, QuestionsMessage.Loaded({ board, now }))
         .resolve(ReadThreadsSeen, QuestionsMessage.SawThreads({ seen: [{ thread: 't-1', at: null }] }))
         .expect(Locator.attr('data-question-meta'))
-        .toHaveText(/answered 5m$/u)
+        .toHaveText('coder · answered 5m')
     }),
   )
 })

@@ -365,12 +365,24 @@ const styles = {
     backgroundColor: 'accent',
     '&[data-new="false"]': { visibility: 'hidden' },
   }),
-  // A settled row's answer is the content, in the body colour; other details stay quiet.
+  // A settled row's answer is the content, in the body colour, and the question above an answer steps back; other details stay quiet.
+  rowLabel: css.class({ '[data-state="done"] &': { color: 'fg-muted' } }),
   rowDetail: css.class({ color: 'fg-subtle', '[data-state="done"] &': { color: 'fg' } }),
   markCell: css.class({ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flex: 'none', width: '12px' }),
   /** The work a row points at (the commit it was answered with), under its words: an id reads as a link and is one. */
   // Under the row's words, aligned with them past the dot's gutter: one more meta line, not a second control row.
-  rowLinks: css.class({ display: 'flex', flexWrap: 'wrap', gap: 1, margin: 0, paddingInlineStart: '22px', paddingInlineEnd: '8px', listStyle: 'none' }),
+  rowLinks: css.class({
+    display: 'flex',
+    flexWrap: 'wrap',
+    alignItems: 'baseline',
+    gap: 0.75,
+    margin: 0,
+    paddingInlineStart: '28px',
+    paddingInlineEnd: '8px',
+    listStyle: 'none',
+    color: 'fg-subtle',
+    fontSize: 'xs',
+  }),
   // A revision it names is a link: the link colour, underlined on hover, and a press opens the graph on it.
   rowLink: css.class({
     padding: 0,
@@ -387,7 +399,9 @@ const styles = {
     '&:focus-visible': { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent', outlineOffset: '2px' },
     phone: { minHeight: '44px', minWidth: '44px' },
   }),
-  rowValue: css.class({ flex: 'none', color: 'fg-muted', fontVariantNumeric: 'tabular-nums' }),
+  // A narrow right column (`40m`, `2d`): the words keep the width and show whole in their tip when cut.
+  rowValue: css.class({ flex: 'none', minWidth: '24px', textAlign: 'right', color: 'fg-muted', fontVariantNumeric: 'tabular-nums' }),
+  rowValueInline: css.class({ fontVariantNumeric: 'tabular-nums' }),
   /** A thin rule with a label, before the rows a card groups apart (the newest answer). */
   divider: css.class({ display: 'flex', alignItems: 'center', gap: 1, marginTop: 0.75, paddingInline: 1 }),
   dividerLabel: css.class({ flex: 'none', color: 'fg-subtle', fontSize: '2xs' }),
@@ -425,6 +439,8 @@ const styles = {
     // The card's main verb (GitHub's Merge, Linear's primary button): the page's ink as the fill.
     '&[data-primary]': { backgroundColor: 'fg', borderColor: 'fg', color: 'bg', _hover: { backgroundColor: 'fg', opacity: 0.88 } },
     '&:has(+ button)': { borderTopRightRadius: 0, borderBottomRightRadius: 0 },
+    // A way into a fuller view (Open in Questions): text in the muted ink, no box, the page's ink on hover.
+    '&[data-quiet]': { borderColor: 'transparent', paddingInline: 0.5, color: 'fg-muted', _hover: { backgroundColor: 'bg-hover', color: 'fg' } },
   }),
   placeSegment: css.class({
     display: 'inline-flex',
@@ -571,6 +587,8 @@ const timerOf = (since: number | null, now: number) => (since === null || now ==
 /** One row of a card: its mark, its words, a live timer or its value, and a press when the card names one. */
 const rowView = (h: H, row: Cards[number]['rows'][number], now: number) => {
   const tone = markTone(row.state)
+  const linked = row.links.length > 0
+  const value = timerOf(row.since, now) ?? row.value ?? ''
   // One fixed 12 px column before the words: a row's state glyph when it has one, else the dot that only means new.
   const children = [
     h.span
@@ -587,15 +605,18 @@ const rowView = (h: H, row: Cards[number]['rows'][number], now: number) => {
     ...(row.state === null ? [] : [h.span.class(srOnly).children(row.state)]),
     h.span.class(styles.rowText).children(
       // One line each, cut with an ellipsis and whole in the tip, so the value column stays one straight edge.
-      h.span.class(truncate).attr('data-tip', row.label).attr('data-tip-when', 'cut').children(row.label),
+      h.span.class(row.detail === null ? truncate : classes(styles.rowLabel, truncate)).attr('data-tip', row.label).attr('data-tip-when', 'cut').children(row.label),
       row.detail === null
         ? null
         : h.span.class(classes(styles.rowDetail, truncate)).attr('data-tip', row.detail).attr('data-tip-when', 'cut').children(row.detail),
     ),
-    h.span
-      .class(styles.rowValue)
-      .attr('data-part', 'context-row-value')
-      .children(timerOf(row.since, now) ?? row.value ?? ''),
+    // A row with work under it says its value on that line ("5m · commit 373bd54b"), so it reads as one more meta line.
+    linked
+      ? null
+      : h.span
+          .class(styles.rowValue)
+          .attr('data-part', 'context-row-value')
+          .children(timerOf(row.since, now) ?? row.value ?? ''),
   ]
   const open = row.open
   return h.li.attr('data-state', tone).children(
@@ -617,6 +638,8 @@ const rowView = (h: H, row: Cards[number]['rows'][number], now: number) => {
     row.links.length === 0
       ? null
       : h.ul.class(styles.rowLinks).children(
+          value === '' ? null : h.li.class(styles.rowValueInline).attr('data-part', 'context-row-value').children(value),
+          value === '' ? null : h.li.attr('aria-hidden', 'true').children('·'),
           ...row.links.map((link, index) =>
             h.li.key(`${link.command}:${link.label}:${String(index)}`).children(
               h.button
@@ -743,6 +766,7 @@ const actionView = (h: H, card: Cards[number], action: Cards[number]['actions'][
     .class(classes(styles.action, phoneTargets))
     .attr('data-context-action', action.id)
     .attr('data-primary', action.primary ? '' : undefined)
+    .attr('data-quiet', action.quiet ? '' : undefined)
     .on('click', ContextColumnMessage.PressedRow({ command: action.command, input: action.input }))
     .children(icon === undefined ? null : h.span.class(classes(styles.icon, icon)).attr('aria-hidden', 'true'), action.title)
   if (!opensPanel(action.command) || !action.places) return button

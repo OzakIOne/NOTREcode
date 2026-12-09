@@ -90,16 +90,22 @@ export class QuestionNames {
     row.direction === 'me-asked' ? 'You' : QuestionNames.of(row.participant ?? '', viewer)
 }
 
-/** The card's second line: an open question has none (its header says how many wait), a settled one its answer. */
+/** The card's second line: an open question has none (its header says how many wait), a settled one its answer's words. */
 const cardDetailOf = (row: QuestionRow): string => {
   if (row.direction === 'me-asked') return row.status === 'open' && !row.needsPerson ? '' : QuestionState.text(row)
-  return row.status === 'open' ? '' : row.detail
+  if (row.status === 'open') return ''
+  return row.answer === null ? row.detail : saidOf({ selected: row.answer.selected, custom: row.answer.custom })
 }
 
-/** When a row last moved, as the card's column and the panel's meta line both read it: the answer's time once answered. */
+/**
+ * When a row last moved, as the card's narrow column and the panel's meta line both read it: how long an open question
+ * has waited (`40m`, `2d`), else when it was answered or settled (`5m`, `Dec 7`).
+ */
 const ageOfRow = (row: QuestionRow, now: number): string => {
-  const at = row.answer?.at ?? row.askedAt ?? row.updatedAt
-  return at === null ? '' : TextKit.recent({ now, at })
+  if (row.answer !== null) return TextKit.recent({ now, at: row.answer.at })
+  const at = row.askedAt ?? row.updatedAt
+  if (at === null) return ''
+  return row.source === 'question' && row.status === 'open' ? TextKit.age({ now, at, style: 'row' }) : TextKit.recent({ now, at })
 }
 
 /** One question as a row of the list. */
