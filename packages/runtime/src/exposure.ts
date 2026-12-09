@@ -828,6 +828,8 @@ export const uiOperations: ReadonlyArray<string> = [
   'delegation.activity',
   // The reader's place in a thread: the "Since you left" line reads it, the open thread moves it forward.
   'threads.seen',
+  // The Questions panel across threads marks each row against its own thread's last read, in one read.
+  'threads.seenMany',
   'threads.see',
   // The thread list's row facts, one read per page.
   'threads.facts',

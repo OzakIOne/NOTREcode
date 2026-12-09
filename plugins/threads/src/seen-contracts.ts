@@ -16,6 +16,18 @@ export const threadsSeen = defineOperation({
   error: ReadError,
 })
 
+export const threadsSeenMany = defineOperation({
+  id: 'threads.seenMany',
+  kind: 'query',
+  description:
+    "Where the caller last read each of up to 200 threads, in one read: the same answer as `threads.seen` per thread, in the order asked (seq 0 and no time for a thread never read or not found). What a list that marks each row against its own thread's last read reads. Read-only.",
+  input: Schema.Struct({
+    threads: Schema.Array(Schema.String).check(Schema.isMaxLength(200)).annotate({ description: 'Thread ids, as `mao threads list` prints them.' }),
+  }),
+  output: Schema.Struct({ seen: Schema.Array(ThreadSeen) }),
+  error: ReadError,
+})
+
 export const threadsSee = defineOperation({
   id: 'threads.see',
   kind: 'mutation',
@@ -26,4 +38,4 @@ export const threadsSee = defineOperation({
   error: ReadError,
 })
 
-export const seenOperations = [threadsSeen, threadsSee] as const
+export const seenOperations = [threadsSeen, threadsSeenMany, threadsSee] as const
