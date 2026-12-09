@@ -38,7 +38,9 @@ const Row = Schema.Struct({ id: Schema.String, kind: Schema.String, title: Schem
 const decodeNodes = Schema.decodeUnknownEffect(Schema.Array(ThreadNode))
 const decodeRows = Schema.decodeUnknownEffect(Schema.Array(Row))
 const decodeThreadRows = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ threadId: Schema.String })))
-const decodeAllRows = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ threadId: Schema.String, nodeId: Schema.String, root: Schema.String })))
+const decodeAllRows = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ threadId: Schema.String, nodeId: Schema.String, root: Schema.String, linkedAt: Schema.Number })),
+)
 
 const storageFailure = (cause: { readonly message: string }) =>
   new WorkstreamFailure({
@@ -76,7 +78,7 @@ export const makeLinkStore = (sql: SqlClient.SqlClient) => {
     )
   /** Every (thread, node) link, in one read: the board joins them onto its rows. */
   const all = () =>
-    sql`SELECT thread_id AS "threadId", node_id AS "nodeId", root FROM workstream_thread_links ORDER BY thread_id, seq`.pipe(
+    sql`SELECT thread_id AS "threadId", node_id AS "nodeId", root, linked_at AS "linkedAt" FROM workstream_thread_links ORDER BY thread_id, seq`.pipe(
       Effect.flatMap(decodeAllRows),
       Effect.mapError(storageFailure),
     )

@@ -6,10 +6,10 @@ import { threadsList } from '@maocode/threads/contracts'
 import { IslandEvents, type IslandModule, IslandParams } from '@maocode/web-plugin'
 import { KernelClient } from '@maocode/web-plugin/client'
 import { describeError } from '@maocode/web-plugin/errors'
-import { iconMasks } from '@maocode/web-plugin/icons'
 import { PanelParts } from '@maocode/web-plugin/panel'
 import { PanelUrl } from '@maocode/web-plugin/url-state'
 import { Effect, Schema, Stream } from 'effect'
+import { QuestionState } from '../question-board.ts'
 import { QuestionBoard as QuestionBoardSchema, type QuestionRow, questionsAnswer, questionsBoard } from '../question-contracts.ts'
 
 /**
@@ -233,7 +233,7 @@ const styles = {
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent', outlineOffset: '-1px' },
     phone: { height: '44px', fontSize: 'field' },
   }),
-  filters: css.class({ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'nowrap', minWidth: 0 }),
+  filters: css.class({ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'nowrap', minWidth: 0, phone: { flexWrap: 'wrap' } }),
   /** The filters sit in the list's lane, not across the panel: a control lines up with the rows it filters. */
   lane: css.class({ display: 'flex', width: '100%', maxWidth: '720px', marginInline: 'auto', minWidth: 0 }),
   /** Direction is one small dropdown (Everyone / Asked you / You asked), never a second row of chips. */
@@ -259,7 +259,7 @@ const styles = {
   frame: css.class({ display: 'flex', flexDirection: 'column', width: '100%', maxWidth: '720px', marginInline: 'auto', minWidth: 0, overflowY: 'auto' }),
   list: css.class({ display: 'flex', flexDirection: 'column', margin: 0, padding: 0, listStyle: 'none' }),
   row: css.class({ borderBottomWidth: '1px', borderBottomStyle: 'solid', borderBottomColor: 'border' }),
-  // Two lines, 44-48 px: the question, then who asked, where and when, with the state in its own column.
+  // Two lines, 44-48 px: the question, then who asked, where, when and the state, one short text block.
   rowHead: css.class({
     display: 'flex',
     alignItems: 'center',
@@ -276,6 +276,16 @@ const styles = {
     _hover: { backgroundColor: 'bg-hover' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent', outlineOffset: '-2px' },
   }),
+  /** A 6 px dot before a row that changed since this device last looked: the same gutter on every row keeps titles aligned. */
+  newDot: css.class({
+    flex: 'none',
+    width: '6px',
+    height: '6px',
+    borderRadius: 'full',
+    backgroundColor: 'accent',
+    visibility: 'hidden',
+    '&[data-question-new="true"]': { visibility: 'visible' },
+  }),
   rowText: css.class({ flex: '1 1 0px', minWidth: 0, display: 'flex', flexDirection: 'column' }),
   question: css.class({
     fontSize: 'sm',
@@ -285,44 +295,23 @@ const styles = {
     whiteSpace: 'nowrap',
     // The head trims a long question to keep the row rhythm; the open row shows every word in place.
     '&[data-open="true"]': { whiteSpace: 'normal', overflow: 'visible', textOverflow: 'clip', overflowWrap: 'anywhere' },
+    // A phone has no state column to spare: the title wraps instead of losing its end.
+    phone: { whiteSpace: 'normal', overflow: 'visible', textOverflow: 'clip', overflowWrap: 'anywhere' },
   }),
-  meta: css.class({ fontSize: '2xs', color: 'fg-muted', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }),
+  metaLine: css.class({ display: 'flex', alignItems: 'baseline', gap: 0.75, flexWrap: 'wrap', fontSize: '2xs', minWidth: 0 }),
+  meta: css.class({ color: 'fg-muted', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }),
+  metaDot: css.class({ flex: 'none', color: 'fg-subtle' }),
+  /** The state rides the meta line, next to the title, never a column at the lane's far edge. */
   status: css.class({
-    flex: '0 0 110px',
-    fontSize: '2xs',
+    flex: 'none',
     color: 'fg-muted',
-    textAlign: 'right',
     whiteSpace: 'nowrap',
     fontVariantNumeric: 'tabular-nums',
     '&[data-tone="waiting"]': { color: 'warning' },
     '&[data-tone="history"]': { color: 'fg-subtle' },
-    // A phone gives the question the column's spare width: the state is one short word.
-    phone: { flexBasis: '84px' },
   }),
-  /** A section: the open group's header, and each settled group folded to the same shape (GitHub's resolved row). */
-  section: css.class({ display: 'flex', alignItems: 'center', gap: 0.75, minHeight: '36px', paddingInline: 1, color: 'fg-muted', fontSize: 'xs' }),
-  sectionButton: css.class({
-    display: 'flex',
-    alignItems: 'center',
-    gap: 0.75,
-    width: '100%',
-    minHeight: '36px',
-    paddingInline: 1,
-    border: 'none',
-    borderRadius: 'sm',
-    backgroundColor: 'transparent',
-    color: 'fg-muted',
-    fontSize: 'xs',
-    font: 'inherit',
-    textAlign: 'left',
-    cursor: 'pointer',
-    _hover: { backgroundColor: 'bg-hover', color: 'fg' },
-    _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent', outlineOffset: '-2px' },
-    phone: { minHeight: '44px' },
-  }),
-  sectionLabel: css.class({ flex: 'none' }),
-  sectionCount: css.class({ flex: 'none', color: 'fg-subtle', fontVariantNumeric: 'tabular-nums' }),
-  sectionNew: css.class({ marginInlineStart: 'auto', color: 'fg-subtle', fontSize: '2xs' }),
+  /** The day this device last looked, under the tabs: the card's one wording, in the same muted text. */
+  listNew: css.class({ display: 'flex', justifyContent: 'flex-end', paddingInline: 1, paddingBlock: 0.25, color: 'fg-subtle', fontSize: '2xs' }),
   body: css.class({ display: 'flex', flexDirection: 'column', gap: 1, paddingInline: 1.5, paddingBottom: 1.5 }),
   detail: css.class({ margin: 0, fontSize: 'xs', color: 'fg-muted', overflowWrap: 'anywhere' }),
   links: css.class({ display: 'flex', flexWrap: 'wrap', gap: 1, margin: 0, padding: 0, listStyle: 'none' }),
@@ -330,20 +319,22 @@ const styles = {
     padding: 0,
     border: 'none',
     backgroundColor: 'transparent',
-    color: 'accent-ink',
+    color: 'fg-subtle',
     fontFamily: 'mono',
     fontSize: '2xs',
-    textDecorationLine: 'underline',
+    textDecorationLine: 'none',
     textUnderlineOffset: '2px',
     cursor: 'pointer',
-    _hover: { color: 'accent' },
+    _hover: { color: 'fg', textDecorationLine: 'underline' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent', outlineOffset: '2px' },
   }),
   choice: css.class({
-    display: 'block',
+    display: 'flex',
+    alignItems: 'flex-start',
+    gap: 1.5,
     width: '100%',
     minHeight: '40px',
-    paddingInline: 2,
+    paddingInline: 1.5,
     paddingBlock: 1,
     textAlign: 'left',
     font: 'inherit',
@@ -353,13 +344,31 @@ const styles = {
     borderRadius: 'sm',
     borderWidth: '1px',
     borderStyle: 'solid',
-    borderColor: 'border',
+    borderColor: 'transparent',
     backgroundColor: 'transparent',
+    _hover: { backgroundColor: 'bg-hover' },
     '&[aria-pressed="true"]': { borderColor: 'accent', backgroundColor: 'bg-raised' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent' },
     phone: { minHeight: '44px' },
   }),
-  choiceText: css.class({ display: 'block', fontSize: '2xs', color: 'fg-muted' }),
+  /** A radio row: a ring, filled with the accent once picked, so the one-of-two decision reads as a choice. */
+  choiceDot: css.class({
+    flex: 'none',
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '14px',
+    height: '14px',
+    marginTop: 0.25,
+    borderWidth: '1px',
+    borderStyle: 'solid',
+    borderColor: 'border',
+    borderRadius: 'full',
+  }),
+  choiceDotOn: css.class({ borderWidth: '5px', borderColor: 'accent' }),
+  choiceBody: css.class({ display: 'flex', flexDirection: 'column', gap: 0.25, minWidth: 0 }),
+  choiceLabel: css.class({ fontSize: 'sm', color: 'fg' }),
+  choiceText: css.class({ fontSize: '2xs', color: 'fg-muted' }),
   proposal: css.class({
     display: 'flex',
     flexDirection: 'column',
@@ -390,7 +399,6 @@ const styles = {
   }),
   // Answer and Skip share one right-aligned line, 28-32 px on a pointer and 44 on touch.
   actions: css.class({ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 1, minHeight: '28px', phone: { minHeight: '44px' } }),
-  why: css.class({ marginInlineEnd: 'auto', fontSize: '2xs', color: 'fg-subtle' }),
   action: css.class({
     minHeight: '28px',
     minWidth: '28px',
@@ -460,23 +468,7 @@ const toggled = (row: QuestionRow, draft: Draft, label: string): Draft => {
 }
 
 /** The words beside a row, and the one tone its state reads in: attention, a result, or the quiet past. */
-const wordsOf = {
-  open: 'Open',
-  answered: 'Answered',
-  skipped: 'Skipped',
-  withdrawn: 'Withdrawn',
-  expired: 'Expired',
-  decided: 'Decided',
-  built: 'Built',
-  landed: 'Landed',
-  closed: 'Closed',
-  declined: 'Declined',
-} satisfies Record<QuestionRow['status'], string>
-
-const stateOf = (row: QuestionRow) => {
-  if (row.needsPerson) return { text: 'Needs you', tone: 'waiting' }
-  return { text: wordsOf[row.status], tone: historyOf.has(row.status) ? 'history' : 'answered' }
-}
+const stateOf = (row: QuestionRow) => ({ text: QuestionState.text(row), tone: QuestionState.tone(row) })
 
 /** Who asked it, relative to the person reading: the agent's name, or you for what you asked for. */
 const askerOf = (row: QuestionRow): string => {
@@ -576,10 +568,12 @@ export const QuestionsNoDeps = QuestionsDef.make({
     const shown = matches.filter(row => groupOf(row) === model.url.status)
     const countOf = (group: Group) => matches.filter(row => groupOf(row) === group).length
     const active = groups.find(group => group.id === model.url.status) ?? { id: 'open', title: 'Open', empty: 'No open questions.' }
+    // One freshness line under the tabs: a day, the same muted words the card's marker uses, and a dot on every row it names.
     const newSince =
-      model.lastSeen === 0 || !shown.some(row => (row.updatedAt ?? 0) > model.lastSeen)
+      model.lastSeen === 0 || !matches.some(row => (row.updatedAt ?? 0) > model.lastSeen)
         ? ''
         : `New since ${TextKit.day({ at: model.lastSeen, now: model.now })}`
+    const isNew = (row: QuestionRow): boolean => model.lastSeen !== 0 && (row.updatedAt ?? 0) > model.lastSeen
     const rowView = (row: QuestionRow) => {
       const expanded = model.open.includes(row.id)
       const draft = draftOf(model, row.id)
@@ -602,14 +596,23 @@ export const QuestionsNoDeps = QuestionsDef.make({
             .attr('aria-expanded', expanded ? 'true' : 'false')
             .on('click', () => QuestionsMessage.ToggledRow({ id: row.id }))
             .children(
+              h.span
+                .class(styles.newDot)
+                .attr('data-question-new', isNew(row) ? 'true' : 'false')
+                .attr('aria-hidden', 'true'),
               h.span.class(styles.rowText).children(
                 h.span
                   .class(styles.question)
                   .attr('data-open', expanded ? 'true' : 'false')
                   .children(row.text),
-                h.span.class(styles.meta).attr('data-question-meta', '').children(metaOf(model, row)),
+                h.span
+                  .class(styles.metaLine)
+                  .children(
+                    h.span.class(styles.meta).attr('data-question-meta', '').children(metaOf(model, row)),
+                    h.span.class(styles.metaDot).attr('aria-hidden', 'true').children('·'),
+                    h.span.class(styles.status).attr('data-tone', state.tone).attr('data-question-state', '').children(state.text),
+                  ),
               ),
-              h.span.class(styles.status).attr('data-tone', state.tone).attr('data-question-state', '').children(state.text),
             ),
           expanded
             ? h.div.class(styles.body).children(
@@ -646,7 +649,17 @@ export const QuestionsNoDeps = QuestionsDef.make({
                             .attr('data-question-choice', option.label)
                             .class(styles.choice)
                             .on('click', () => QuestionsMessage.Choice({ id: row.id, label: option.label }))
-                            .children(option.label, ...(option.description === null ? [] : [h.span.class(styles.choiceText).children(option.description)])),
+                            .children(
+                              h.span
+                                .class(draft.selected.includes(option.label) ? `${styles.choiceDot} ${styles.choiceDotOn}` : styles.choiceDot)
+                                .attr('aria-hidden', 'true'),
+                              h.span
+                                .class(styles.choiceBody)
+                                .children(
+                                  h.span.class(styles.choiceLabel).children(option.label),
+                                  ...(option.description === null ? [] : [h.span.class(styles.choiceText).children(option.description)]),
+                                ),
+                            ),
                         ),
                         proposal === null
                           ? null
@@ -671,7 +684,6 @@ export const QuestionsNoDeps = QuestionsDef.make({
                             ]
                           : []),
                         h.div.class(styles.actions).children(
-                          canSubmit ? null : h.span.class(styles.why).children('Choose an option or type an answer'),
                           h.button
                             .attr('type', 'button')
                             .class(styles.primary)
@@ -692,31 +704,6 @@ export const QuestionsNoDeps = QuestionsDef.make({
             : [],
         )
     }
-    const foldView = (group: (typeof groups)[number]) =>
-      h.button
-        .key(`fold:${group.id}`)
-        .attr('type', 'button')
-        .attr('data-questions-fold', group.id)
-        .attr('aria-expanded', 'false')
-        .class(styles.sectionButton)
-        .on('click', () => QuestionsMessage.Filtered({ status: group.id }))
-        .children(
-          h.span.class(iconMasks.chevron).attr('aria-hidden', 'true'),
-          h.span.class(styles.sectionLabel).children(group.title),
-          h.span.class(styles.sectionCount).children(`(${countOf(group.id)})`),
-        )
-    /** The open group's own header: the same shape as the folds, so the settled groups read as sections of one list. */
-    const sectionView = (group: (typeof groups)[number], count: number) =>
-      h.div
-        .key(`section:${group.id}`)
-        .attr('data-questions-section', group.id)
-        .class(styles.section)
-        .children(
-          h.span.class(iconMasks.chevron).style({ transform: 'rotate(90deg)' }).attr('aria-hidden', 'true'),
-          h.span.class(styles.sectionLabel).children(group.title),
-          h.span.class(styles.sectionCount).children(`(${count})`),
-          newSince === '' ? null : h.span.class(styles.sectionNew).attr('data-questions-new', '').children(newSince),
-        )
     const body = () => {
       if (!model.loaded) return h.p.class(styles.notice).children('Reading the questions…')
       if (rows.length === 0)
@@ -724,9 +711,8 @@ export const QuestionsNoDeps = QuestionsDef.make({
           .class(styles.empty)
           .attr('data-questions-empty', '')
           .children('Nothing asked yet. An agent asks with `questions.ask`, and its question waits for your answer here.')
-      const folds = groups.filter(group => group.id !== model.url.status && countOf(group.id) > 0)
       const filtered = model.url.q !== '' || model.url.direction !== 'all'
-      if (shown.length === 0 && folds.length === 0)
+      if (shown.length === 0)
         return h.div
           .class(styles.empty)
           .attr('data-questions-empty', '')
@@ -745,11 +731,8 @@ export const QuestionsNoDeps = QuestionsDef.make({
         .class(styles.frame)
         .attr('data-questions-list', '')
         .children(
-          sectionView(active, countOf(active.id)),
-          shown.length === 0
-            ? h.p.class(styles.notice).children(filtered ? 'No question matches these filters.' : active.empty)
-            : h.ul.class(styles.list).children(...shown.map(rowView)),
-          ...folds.map(foldView),
+          newSince === '' ? null : h.div.class(styles.listNew).attr('data-questions-new', '').children(newSince),
+          h.ul.class(styles.list).children(...shown.map(rowView)),
         )
     }
     return h.section
@@ -772,7 +755,7 @@ export const QuestionsNoDeps = QuestionsDef.make({
             PanelParts.segmented(h, {
               label: 'Status',
               value: model.url.status,
-              options: groups.map(group => ({ value: group.id, label: group.title })),
+              options: groups.map(group => ({ value: group.id, label: `${group.title} (${countOf(group.id)})` })),
               onPick: status => QuestionsMessage.Filtered({ status: groupOfPick(status) }),
               marker: 'data-questions-status',
             }),

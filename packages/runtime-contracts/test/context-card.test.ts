@@ -191,6 +191,7 @@ describe('ContextCard', () => {
         detail: ['{cardDetail}'],
         value: ['{age}'],
         divider: { field: 'latestAnswer', label: ['Latest answer'] },
+        newer: 'updatedAt',
       },
     } as const
     // Fixed stamps, not the wall clock: the delta's day text is the only part that reads it, and it is asserted loosely.
@@ -214,8 +215,18 @@ describe('ContextCard', () => {
         ['Keep the old API?', '→ no', '1h', 'Latest answer'],
       ],
     )
+    assert.deepStrictEqual(
+      view?.rows.map(row => row.new),
+      [true, true],
+      'a row changed after the last look carries the dot',
+    )
     assert.match(view?.delta ?? '', /^New since \S/)
     assert.strictEqual(ContextCards.view({ card: questions, answer, threadId: 't1', since: null })?.delta, null, 'a first visit has no day')
+    assert.deepStrictEqual(
+      ContextCards.view({ card: questions, answer, threadId: 't1', since: null })?.rows.map(row => row.new),
+      [false, false],
+      'and no row reads as new',
+    )
   })
 
   it('counts what changed since the viewer last read the thread, and says nothing on a first visit', () => {

@@ -56,7 +56,7 @@ const askRowOf = (row: BoardRow): QuestionRow => {
     answer: null,
     proposal: null,
     links,
-    askedAt: null,
+    askedAt: row.threads[0]?.at ?? null,
     answeredAt: null,
     updatedAt: row.attention?.since ?? row.stalled?.since ?? null,
     expiresAt: null,

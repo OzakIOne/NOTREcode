@@ -275,7 +275,7 @@ const styles = {
   cardSummary: css.class({ flex: 1, minWidth: 0, color: 'fg-muted', fontSize: 'xs', fontWeight: 'normal' }),
   /** A card that needs the person says so in its own header, once: the count is its only accent. */
   cardNeeds: css.class({ flex: 1, minWidth: 0, color: 'warning', fontSize: 'xs', fontWeight: 'normal' }),
-  delta: css.class({ flex: 'none', color: 'accent', fontSize: 'xs', fontWeight: 'normal' }),
+  delta: css.class({ flex: 'none', color: 'fg-subtle', fontSize: 'xs', fontWeight: 'normal' }),
   body: css.class({ display: 'flex', flexDirection: 'column', paddingBottom: 1 }),
   // Linear's property row: a muted label column, the value in the page's text, its copy on hover.
   fact: css.class({
@@ -346,6 +346,15 @@ const styles = {
     '&:focus-visible': { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent', outlineOffset: '-2px' },
   }),
   rowText: css.class({ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, overflowWrap: 'break-word' }),
+  /** The 6 px mark on a row that changed since this viewer last looked: the panel draws the same dot. */
+  rowNew: css.class({
+    flex: 'none',
+    width: '6px',
+    height: '6px',
+    borderRadius: 'full',
+    backgroundColor: 'accent',
+    '&[data-new="false"]': { visibility: 'hidden' },
+  }),
   rowDetail: css.class({ color: 'fg-subtle', overflowWrap: 'break-word' }),
   /** The work a row points at (the commit it was answered with), under its words: an id reads as a link and is one. */
   rowLinks: css.class({ display: 'flex', flexWrap: 'wrap', gap: 1, margin: 0, marginTop: 0.25, paddingInline: 1, listStyle: 'none' }),
@@ -516,6 +525,11 @@ const timerOf = (since: number | null, now: number) => (since === null || now ==
 const rowView = (h: H, row: Cards[number]['rows'][number], now: number) => {
   const tone = markTone(row.state)
   const children = [
+    h.span
+      .class(styles.rowNew)
+      .attr('data-new', row.new ? 'true' : 'false')
+      .attr('data-part', 'context-row-new')
+      .attr('aria-hidden', 'true'),
     ...(row.state === null ? [] : [h.span.class(marks[tone]).attr('aria-hidden', 'true'), h.span.class(srOnly).children(row.state)]),
     h.span
       .class(styles.rowText)

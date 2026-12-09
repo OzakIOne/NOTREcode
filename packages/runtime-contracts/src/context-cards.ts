@@ -86,6 +86,8 @@ export const ContextCard = Schema.TaggedStruct('ContextCard', {
       divider: Schema.optionalKey(Schema.Struct({ field: FieldPath, label: Templates })),
       state: Schema.optionalKey(FieldPath),
       since: Schema.optionalKey(FieldPath),
+      /** The row's own timestamp: when it is later than `{since}`, the row reads as new with a dot. */
+      newer: Schema.optionalKey(FieldPath),
       open: Schema.optionalKey(Schema.Struct({ command: PageCommandId, input: JsonObject })),
       /**
        * Links beside a row (a commit it was answered with): entries of the row's `list` field (one entry or a list),
@@ -143,6 +145,8 @@ export const ContextCardView = Schema.Struct({
       value: Schema.NullOr(Schema.String),
       state: Schema.NullOr(Schema.String),
       since: Schema.NullOr(Schema.Number),
+      /** Changed since this viewer last read the thread: the row carries a dot, as the panel's rows do. */
+      new: Schema.Boolean,
       divider: Schema.NullOr(Schema.String),
       open: Schema.NullOr(CardCommand),
       links: Schema.Array(Schema.Struct({ label: Schema.String, ...CardCommand.fields })),
@@ -234,7 +238,7 @@ const view = (options: {
   const changed = card.delta === undefined ? 0 : newer(card.delta, answer, options.since ?? null)
   const rowsAt = card.rows === undefined ? [] : card.rows.list === undefined ? answer : at(answer, card.rows.list)
   const listed = Array.isArray(rowsAt) ? rowsAt : []
-  const rows = card.rows === undefined ? [] : listed.flatMap(row => rowOf(card.rows, row, options.threadId))
+  const rows = card.rows === undefined ? [] : listed.flatMap(row => rowOf(card.rows, row, options.threadId, options.since ?? null))
   const count = rows.length
   // A delta label may name when this viewer last read it (`New since {sinceDay}`), the card's one day marker.
   const deltaValues =
@@ -283,12 +287,13 @@ const linkEntries = (rows: NonNullable<ContextCard['rows']>, row: Schema.Json): 
   return value === undefined ? [] : [value]
 }
 
-const rowOf = (rows: ContextCard['rows'], row: Schema.Json, threadId: string): ReadonlyArray<ContextCardView['rows'][number]> => {
+const rowOf = (rows: ContextCard['rows'], row: Schema.Json, threadId: string, viewerSince: number | null): ReadonlyArray<ContextCardView['rows'][number]> => {
   if (rows === undefined) return []
   const label = filled(rows.label, row, 0)
   if (label === null) return []
   const state = rows.state === undefined ? '' : textOf(at(row, rows.state))
   const since = rows.since === undefined ? undefined : at(row, rows.since)
+  const newerAt = rows.newer === undefined ? undefined : at(row, rows.newer)
   const divided = rows.divider === undefined || !holds(at(row, rows.divider.field)) ? null : filled(rows.divider.label, row, 0)
   const values: Schema.Json = Object.assign({ threadId }, isJsonObject(row) ? row : {})
   const rowLinks = rows.links
@@ -301,6 +306,7 @@ const rowOf = (rows: ContextCard['rows'], row: Schema.Json, threadId: string): R
       value: filled(rows.value, row, 0),
       state: state === '' ? null : state,
       since: typeof since === 'number' ? since : null,
+      new: viewerSince !== null && typeof newerAt === 'number' && newerAt > viewerSince,
       open: rows.open === undefined ? null : { command: rows.open.command, input: inputOf(rows.open.input, values) },
       links:
         rowLinks === undefined

@@ -43,16 +43,41 @@ const answerKindOf = (answer: { readonly selected: ReadonlyArray<string>; readon
   return answer.custom === null ? 'none' : 'text'
 }
 
+const historyStates: ReadonlySet<string> = new Set(['skipped', 'withdrawn', 'expired', 'closed', 'declined'])
+
+/** The one word a row's state reads in, in the panel and on the card: an open question needs the person, an ask is open. */
+const stateWords = {
+  open: 'Open',
+  answered: 'Answered',
+  skipped: 'Skipped',
+  withdrawn: 'Withdrawn',
+  expired: 'Expired',
+  decided: 'Decided',
+  built: 'Built',
+  landed: 'Landed',
+  closed: 'Closed',
+  declined: 'Declined',
+} satisfies Record<QuestionRow['status'], string>
+
+/** The words a row's state reads in, one place for the panel and the card. */
+export class QuestionState {
+  static readonly text = (row: Pick<QuestionRow, 'status' | 'needsPerson'>): string => (row.needsPerson ? 'Needs you' : stateWords[row.status])
+
+  static readonly tone = (row: Pick<QuestionRow, 'status' | 'needsPerson'>): 'waiting' | 'answered' | 'history' =>
+    row.needsPerson ? 'waiting' : historyStates.has(row.status) ? 'history' : 'answered'
+}
+
 const questionMark = (question: Question): QuestionRow['mark'] => {
   if (question.status === 'open') return 'waiting'
   return question.status === 'answered' ? 'done' : 'idle'
 }
 
-/** The card's one line: an agent's question needs no direction word, the person's own ask does. */
-const cardDetailOf = (row: QuestionRow): string => (row.direction === 'me-asked' ? (row.detail === '' ? 'You asked' : `You asked · ${row.detail}`) : row.detail)
+/** The card's one line: an agent's question needs no direction word, the person's own ask does, in the state's one word. */
+const cardDetailOf = (row: QuestionRow): string =>
+  row.direction === 'me-asked' ? (row.detail === '' && row.status === 'open' ? 'You asked' : `You asked · ${QuestionState.text(row)}`) : row.detail
 
 const ageOfRow = (row: QuestionRow, now: number): string => {
-  const at = row.needsPerson ? row.askedAt : (row.updatedAt ?? row.askedAt)
+  const at = row.askedAt ?? row.updatedAt
   return at === null ? '' : TextKit.age({ now, at, style: 'row' })
 }
 
@@ -155,7 +180,7 @@ const countsOf = (rows: ReadonlyArray<QuestionRow>): QuestionBoardCounts => ({
 /** A list of rows as the board reads: ordering, the card's short list and the counts, from the rows alone. */
 export const questionBoardOf = (rows: ReadonlyArray<QuestionRow>, options?: { readonly now?: number }): QuestionBoard => {
   const now = options?.now ?? Date.now()
-  const sorted = ordered(rows).map(row => ({ ...row, cardDetail: cardDetailOf(row), age: ageOfRow(row, now) }))
+  const sorted = ordered(rows).map(row => ({ ...row, updatedAt: row.updatedAt ?? row.askedAt, cardDetail: cardDetailOf(row), age: ageOfRow(row, now) }))
   const card = cardOf(sorted)
   const latest = card.find(row => !row.needsPerson && row.status !== 'open' && !historyOf.has(row.status))
   const marked = latest === undefined ? sorted : sorted.map(row => (row.id === latest.id ? { ...row, latestAnswer: true } : row))
