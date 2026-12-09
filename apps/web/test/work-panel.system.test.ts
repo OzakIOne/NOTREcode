@@ -195,25 +195,38 @@ describe('web: the Workstreams panel and the thread Workstream card', () => {
                 'a row on the shared plan does not repeat its name',
               )
               yield* seeText(page, '[data-work-row="ak000004"] [data-work-source]', 'Asks')
-              // The plan label sits in its own column beside the title, not ~600 px away on the right (council round 8).
-              const near = yield* Effect.promise(() =>
+              // The plan label is packed right with the row's other cells, so no dead band opens beside it (council round 9).
+              const fromRight = yield* Effect.promise(() =>
                 page.locator('[data-work-row="ak000004"]').evaluate(row => {
                   const label = row.querySelector('[data-work-source]')
-                  const box = row.getBoundingClientRect()
-                  return label === null ? -1 : label.getBoundingClientRect().left - box.left
+                  return label === null ? -1 : row.getBoundingClientRect().right - label.getBoundingClientRect().right
                 }),
               )
-              assert.ok(near >= 0 && near < 560, `the plan label sits beside the title (${String(near)} px into the row)`)
+              assert.ok(fromRight >= 0 && fromRight < 140, `the plan label sits in the right cluster (${String(fromRight)} px from the edge)`)
               yield* seeText(page, '[data-work-row="tm000004"] [data-work-threads]', '1')
               yield* seeAttached(page, '[data-work-row="tm000001"] [data-work-commits="1"]')
             }
-            yield* seeText(page, '[data-work-row="tm000001"] [data-work-age]', 'now')
+            // A landed row carries its commit's age; the seed's commits are minutes old at most, however slow the host.
+            yield* seeAttached(page, '[data-work-row="tm000001"] [data-work-age]')
+            const landedAge = yield* Effect.promise(() => page.locator('[data-work-row="tm000001"] [data-work-age]').innerText())
+            assert.match(landedAge, /^(now|\d+m)$/u, `a landed row says its commit's age (${landedAge})`)
             // A queued row with no date says its place in the plan, so its right column is never blank.
             if (viewport.width >= 768) {
               const place = yield* Effect.promise(() => page.locator('[data-work-row="n3khr430"] [data-work-place]').innerText())
               assert.match(place, /^#\d+ in plan$/u, `a queued row says its place (${place})`)
             }
-            yield* seeText(page, '[data-work-more="queued"]', '+')
+            // Beside its plan's name a queued row says `#4 in plan` (`Asks · #4 in plan` on a phone).
+            yield* seeText(page, '[data-work-row="ak000004"] [data-work-place]', 'in plan')
+            yield* seeText(page, '[data-work-more="queued"]', 'more')
+            // The Filter field is as tall as the view switch beside it.
+            const heights = yield* Effect.promise(() =>
+              page.evaluate(() => {
+                const search = document.querySelector('[data-work-search]')
+                const track = document.querySelector('[data-work-view="list"]')?.parentElement
+                return [search?.getBoundingClientRect().height ?? 0, track?.getBoundingClientRect().height ?? -1]
+              }),
+            )
+            assert.strictEqual(heights[0], heights[1], `the Filter field matches the view switch (${heights.join(' vs ')})`)
             yield* seeAttached(page, '[data-work-row="tm000002"][data-work-stage="built"]')
             yield* seeAttached(page, '[data-work-row="tm000004"][data-work-stage="in-progress"]')
             // A ledger line reads `**NOT STARTED** Images reach … (B2) — queue C; no workspace`: the row shows its words
@@ -241,11 +254,9 @@ describe('web: the Workstreams panel and the thread Workstream card', () => {
               0,
               'no Plan row when the header names the plan',
             )
-            // The item's words sit in the sheet's bar (desktop) or footer (phone) instead of no action at all.
-            assert.strictEqual(
-              yield* Effect.promise(() => page.locator('[data-work-detail="n3khr430"] [data-work-action="copy-id"]').isVisible()),
-              viewport.width >= 768,
-            )
+            // Copy id is a small header action on every viewport, not the sheet's main verb (council round 9).
+            assert.isTrue(yield* Effect.promise(() => page.locator('[data-work-detail="n3khr430"] [data-work-action="copy-id"]').isVisible()))
+            yield* seeAttached(page, '[data-work-detail="n3khr430"] [data-work-strip] [data-work-fact="stage"]')
             // Related rows fill the sheet with the plan it belongs to, at most three, each title given the row's full width
             // (council round 8: a 370 px sheet cut every title) and a way into the item's thread when it has one.
             assert.strictEqual(
@@ -363,6 +374,11 @@ describe('web: the Workstreams panel and the thread Workstream card', () => {
               yield* click(page, '[data-work-view="board"]')
               yield* seeAttached(page, '[data-work-column="queued"]')
               yield* seeAttached(page, '[data-work-board-fade]')
+              // A lane snaps to the viewport, so the first one is whole on screen and no card's state is cut.
+              const overflow = yield* Effect.promise(() =>
+                page.locator('[data-work-column="queued"]').evaluate(node => node.getBoundingClientRect().right - window.innerWidth),
+              )
+              assert.ok(overflow <= 0, `the first lane fits the phone (${String(overflow)} px past the edge)`)
               yield* workShot(page, `work-${viewport.name}-04-board.png`)
               yield* click(page, '[data-work-view="list"]')
             }

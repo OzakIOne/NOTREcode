@@ -307,6 +307,8 @@ describe('Workstreams panel', () => {
         .toHaveAttribute('data-work-sheet', 'true')
       for (const fact of ['stage', 'threads', 'file']) s.expect(Locator.attr('data-work-fact', fact)).toHaveText(fact === 'file' ? /files\.md:3/u : /./u)
       s.expect(Locator.attr('data-work-fact', 'stage')).toHaveText('In progress')
+      // The properties are one strip under the title (council round 9), not a key/value table.
+      s.expect(Locator.inside(Locator.attr('data-work-strip'), Locator.attr('data-work-fact', 'stage'))).toExist()
       // The header names the plan, so the sheet drops its Plan row; the row's own words are actions in the bar.
       s.expect(Locator.attr('data-work-fact', 'plan')).toBeAbsent()
       s.expect(Locator.attr('data-work-action', 'copy-id')).toExist()
@@ -340,9 +342,9 @@ describe('Workstreams panel', () => {
         // One row on one plan: the header names it, the row keeps only what differs per row.
         .expect(Locator.inside(Locator.attr('data-work-row', 'tm000010'), Locator.attr('data-work-source')))
         .toBeAbsent()
+        // With no date the row draws no age cell at all: the right cell is the line's place in its plan, never an invented age.
         .expect(Locator.inside(Locator.attr('data-work-row', 'tm000010'), Locator.attr('data-work-age')))
-        .toHaveText('')
-        // With no date the right column keeps the line's place in its plan, never an invented age.
+        .toBeAbsent()
         .expect(Locator.inside(Locator.attr('data-work-row', 'tm000010'), Locator.attr('data-work-place')))
         .toHaveText('#1 in plan')
         .expect(Locator.inside(Locator.attr('data-work-row', 'tm000010'), Locator.attr('data-work-activity')))
@@ -352,7 +354,7 @@ describe('Workstreams panel', () => {
     }),
   )
 
-  it.effect('scene: a lane keeps its +N footer outside its scrolling cards, so it never covers one', () =>
+  it.effect('scene: a lane keeps its Show N more footer outside its scrolling cards, so it never covers one', () =>
     Effect.gen(function* () {
       const many = Array.from({ length: 35 }, (_, index) =>
         row({ id: `nw0000${String(index).padStart(2, '0')}`, text: `Queued line ${String(index)}`, stage: 'queued' }),
@@ -365,7 +367,7 @@ describe('Workstreams panel', () => {
         .expect(Locator.inside(Locator.attr('data-work-cards'), Locator.attr('data-work-more')))
         .toBeAbsent()
         .expect(Locator.inside(Locator.attr('data-work-column', 'queued'), Locator.attr('data-work-more')))
-        .toHaveText('+15')
+        .toHaveText('Show 15 more')
     }),
   )
 
@@ -401,7 +403,7 @@ describe('Workstreams panel', () => {
     }),
   )
 
-  it.effect('scene: Queued draws its 20 newest rows and a +N row for the rest, and j/k never walk into the hidden ones', () =>
+  it.effect('scene: Queued draws its 20 newest rows and a Show N more row for the rest, and j/k never walk into the hidden ones', () =>
     Effect.gen(function* () {
       const many = Array.from({ length: 35 }, (_, index) =>
         row({ id: `nw0000${String(index).padStart(2, '0')}`, text: `Queued line ${String(index)}`, stage: 'queued' }),
@@ -416,7 +418,7 @@ describe('Workstreams panel', () => {
         .expect(Locator.attr('data-work-row', 'nw000034'))
         .toBeAbsent()
         .expect(Locator.attr('data-work-more', 'queued'))
-        .toHaveText('+15')
+        .toHaveText('Show 15 more')
         .click(Locator.attr('data-work-more', 'queued'))
         .expect(Locator.attr('data-work-row', 'nw000034'))
         .toExist()
