@@ -21,7 +21,7 @@ const read = (contributions: unknown): ReadonlyArray<ApprovalView> =>
   )
 
 /** One declared answer with the key that presses it. */
-export interface KeyedAnswer {
+interface KeyedAnswer {
   readonly key: string
   readonly answer: ApprovalButton
 }
