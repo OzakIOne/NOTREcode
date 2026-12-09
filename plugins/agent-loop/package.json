@@ -19,7 +19,8 @@
     "./queue": "./src/queue-contracts.ts",
     "./ui/context-row": "./src/ui/context-row.ts",
     "./question-board": "./src/question-board.ts",
-    "./ui/questions": "./src/ui/questions.ts"
+    "./ui/questions": "./src/ui/questions.ts",
+    "./ui-metadata": "./src/ui-metadata.ts"
   },
   "dependencies": {
     "@effect/platform-node": "catalog:",

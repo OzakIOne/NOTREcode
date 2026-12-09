@@ -266,6 +266,7 @@ describe("a phone's context strip", () => {
         .expectExact(HtmlCommand.Focus.make({ ref: SheetCloseButton }))
       scene.resolve(HtmlCommand.Focus, { found: true })
       scene.expect(Locator.attr('data-part', 'context-sheet')).toExist()
+      scene.expect(Locator.attr('data-part', 'context-sheet-title')).toHaveText('Context')
       assert.deepStrictEqual(cardIds(scene), ['workspace-jj.changes', 'host-open.where', 'delegation.subagents'])
       // The first card's actions are pinned in the sheet's footer, drawn once, so the first stop never cuts them.
       scene.expect(Locator.inside(Locator.attr('data-part', 'context-sheet-footer'), Locator.attr('data-context-action', 'land'))).toExist()
@@ -273,6 +274,20 @@ describe("a phone's context strip", () => {
       scene.keydown(Locator.attr('data-part', 'context-sheet'), 'Escape').expectExact(HtmlCommand.Focus.make({ ref: StripButton }))
       scene.resolve(HtmlCommand.Focus, { found: true })
       scene.expect(Locator.attr('data-part', 'context-sheet')).toBeAbsent()
+    }),
+  )
+
+  it.effect("a sheet with one card adds no title of its own: the card's header names it, once", () =>
+    Effect.gen(function* () {
+      const scene = yield* HtmlScene.make(ContextColumnNoDeps, { ...props, part: 'strip' })
+      scene.subscription(Subscription.keyOf('cards'), ContextColumnMessage.Received({ cards: [changes] }))
+      scene
+        .click(Locator.inside(Locator.attr('data-part', 'context-strip'), Locator.tag('button')))
+        .expectExact(HtmlCommand.Focus.make({ ref: SheetCloseButton }))
+      scene.resolve(HtmlCommand.Focus, { found: true })
+      scene.expect(Locator.attr('data-part', 'context-sheet-title')).toBeAbsent()
+      scene.expect(Locator.attr('data-part', 'context-sheet-close')).toExist()
+      scene.expect(Locator.inside(Locator.attr('data-part', 'context-sheet'), Locator.text('Changes', { exact: true }))).toHaveCount(1)
     }),
   )
 
