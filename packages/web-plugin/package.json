@@ -45,6 +45,7 @@
     "./menu-items": "./src/menu-items.ts",
     "./path-openers": "./src/path-openers.ts",
     "./code-block-actions": "./src/code-block-actions.ts",
+    "./approval-views": "./src/approval-views.ts",
     "./query-answers": "./src/query-answers.ts",
     "./status-item": "./src/status-item.ts",
     "./folder-picker": "./src/folder-picker.ts",

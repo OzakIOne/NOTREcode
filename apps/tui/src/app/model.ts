@@ -3,6 +3,7 @@ import type { RenderSpec } from '@maocode/runtime-contracts/render'
 import type { AgentEvent, AgentInfo } from '@maocode/agent-loop/contracts'
 import type { BudgetStatus } from '@maocode/budgets/contracts'
 import type { StatusItemText } from '@maocode/runtime-contracts/status-items'
+import type { ApprovalView } from '@maocode/runtime-contracts/ui'
 import type { Goal } from '@maocode/goals/contracts'
 import type { InboxCounts, InboxItem } from '@maocode/inbox/contracts'
 import type { ToolDescriptor } from '@maocode/mcp/contracts'
@@ -237,7 +238,14 @@ export interface Model {
   readonly run: ActiveRun | null
   /** The last run's outcome, shown in the status bar once it ended. */
   readonly lastRun: { readonly state: RunState; readonly reason: string | null } | null
-  readonly pending: { readonly runId: string; readonly key: string; readonly reason: string; readonly request: string | null } | null
+  /** `tool`: what the wait is for (`question`), when its request names one: a tool's `ApprovalView` swaps approve and reject for its answers. */
+  readonly pending: {
+    readonly runId: string
+    readonly key: string
+    readonly reason: string
+    readonly request: string | null
+    readonly tool?: string
+  } | null
   readonly review: ReviewSummary | null
   /** The pending question the open thread's agent waits on, with the labels picked so far. */
   readonly question: QuestionCard | null
@@ -279,6 +287,8 @@ export interface Model {
   readonly tools: ReadonlyArray<ToolDescriptor> | null
   /** The `/` commands plugins contribute (`ComposerCommand`), read with the tools: offered while their operation is. */
   readonly composerCommands: ReadonlyArray<ContributedSlash>
+  /** The answers plugins declare for a run waiting on their tool (`ApprovalView`), read with the tools. */
+  readonly approvalViews: ReadonlyArray<ApprovalView>
   /** The current project's starter tasks, shown only on the new-thread draft (`starters.list`). */
   readonly starters: ReadonlyArray<StarterTask>
   readonly inbox: InboxCounts | null
@@ -349,6 +359,7 @@ const initialModel = (options: {
   choices: {},
   tools: null,
   composerCommands: [],
+  approvalViews: [],
   starters: [],
   inbox: null,
   inboxItems: [],
@@ -400,7 +411,12 @@ export type Msg =
   | { readonly _tag: 'Unavailable'; readonly feature: Feature }
   | { readonly _tag: 'AgentsLoaded'; readonly agents: ReadonlyArray<AgentInfo> }
   | { readonly _tag: 'ModelsLoaded'; readonly models: ReadonlyArray<ModelInfo> }
-  | { readonly _tag: 'ToolsLoaded'; readonly tools: ReadonlyArray<ToolDescriptor>; readonly composerCommands: ReadonlyArray<ContributedSlash> }
+  | {
+      readonly _tag: 'ToolsLoaded'
+      readonly tools: ReadonlyArray<ToolDescriptor>
+      readonly composerCommands: ReadonlyArray<ContributedSlash>
+      readonly approvalViews: ReadonlyArray<ApprovalView>
+    }
   /** The current project's starter tasks for the empty thread; empty when there is no project (or no plugin). */
   | { readonly _tag: 'StartersLoaded'; readonly tasks: ReadonlyArray<StarterTask> }
   /** The paths `fs.mentions` offered for the `@` query being typed, or why it could not list them. */
@@ -522,6 +538,8 @@ export type Command =
   | { readonly _tag: 'LoadReview'; readonly thread: string }
   | { readonly _tag: 'DecideReview'; readonly reviewId: string; readonly decision: 'accept' | 'changes' | 'reject' }
   | { readonly _tag: 'LoadQuestions'; readonly thread: string; readonly attempts: number }
+  /** A declared answer's operation (`runs.approve` for a question's Skip), by id with its filled input. */
+  | { readonly _tag: 'RunAnswer'; readonly operation: string; readonly input: Readonly<Record<string, Schema.Json>> }
   | { readonly _tag: 'AnswerQuestion'; readonly thread: string; readonly id: string; readonly selected: ReadonlyArray<string>; readonly custom: string }
   | { readonly _tag: 'LoadScreenSpec'; readonly id: string }
   | {

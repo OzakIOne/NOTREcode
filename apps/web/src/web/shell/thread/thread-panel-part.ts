@@ -1345,6 +1345,7 @@ const view = <M, RS = never>(h: Html.H<M>, model: ThreadPanelModel, inputs: Thre
                                 call: pendingCall(model.threadView),
                                 panel: inputs.panel,
                                 mayDecide: ThreadAccess.may(model.threadView.rights, 'approve'),
+                                threadId: model.threadView.threadId,
                                 wrap: message => inputs.wrap(fromRunControl(message)),
                               }),
                             'core:review': () =>

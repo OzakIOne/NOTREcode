@@ -11,7 +11,7 @@ import {
   withInvocation,
 } from '@maocode/kernel'
 import { reportHealth } from '@maocode/observability/health'
-import { contributeUi, type UiContribution } from '@maocode/runtime-contracts/ui'
+import { ApprovalViews, contributeUi, type UiContribution, uiContributions } from '@maocode/runtime-contracts/ui'
 import { threadFactsContribution } from './thread-facts.ts'
 import { notificationsLauncher, notificationsPanel, rowBadge } from './ui-metadata.ts'
 import { migrate } from '@maocode/storage'
@@ -33,6 +33,7 @@ import { SqlClient } from 'effect/sql'
 import { effectiveCategories, routeFor } from './categories.ts'
 import {
   type AttentionItem,
+  type InboxAnswer,
   type AttentionKind,
   attentionKinds,
   inboxAct,
@@ -487,9 +488,17 @@ export const makeInboxPlugin = (options: InboxOptions = {}) =>
           yield* Effect.forEach(wanted, recipient => {
             const prior = existing.find(item => recipientKey(item.participant) === recipientKey(recipient.participant))
             // Same ask, observed again (a redelivered approval, a repeated start): keep the row, and keep it read.
-            if (prior !== undefined && prior.kind === recipient.kind && prior.title === recipient.title && prior.body === recipient.body) return Effect.void
+            const waitingOn = recipient.kind === 'needsApproval' ? run.pendingApproval?.request?.tool : undefined
+            if (
+              prior !== undefined &&
+              prior.kind === recipient.kind &&
+              prior.title === recipient.title &&
+              prior.body === recipient.body &&
+              prior.waitingOn === waitingOn
+            )
+              return Effect.void
             const route = routeFor({ categories, kind: recipient.kind, source: null })
-            const item: AttentionItem = {
+            const row: AttentionItem = {
               id: prior?.id ?? crypto.randomUUID(),
               participant: recipient.participant,
               thread: run.threadId,
@@ -504,6 +513,7 @@ export const makeInboxPlugin = (options: InboxOptions = {}) =>
               createdAt: prior?.createdAt ?? at,
               updatedAt: at,
             }
+            const item: AttentionItem = waitingOn === undefined ? row : { ...row, waitingOn }
             const write: Effect.Effect<InboxChange | undefined, InboxStorageFailure> =
               prior === undefined ? store.insert({ item, dedupeKey: `run:${item.participant.id}:${run.runId}` }) : store.update(item)
             return Effect.flatMap(write, change =>
@@ -604,6 +614,29 @@ export const makeInboxPlugin = (options: InboxOptions = {}) =>
           const allowed = yield* Effect.forEach(threads, thread => Effect.map(threadVisible(thread), ok => ({ thread, ok })), { concurrency: 4 })
           const readable = new Set(allowed.filter(entry => entry.ok).map(entry => entry.thread))
           return items.filter(item => readable.has(item.thread))
+        })
+
+      /**
+       * The rows waiting on a tool whose plugin declares how it is answered (`ApprovalView`) carry those answers, filled
+       * from the row's run: one `ui.contributions` read per page that has such a row, none without, and none at all
+       * without the layout plugin (the rows then keep no answers, as an undeclared tool's do).
+       */
+      const withAnswers = (items: ReadonlyArray<InboxItem>) =>
+        Effect.gen(function* () {
+          if (!items.some(item => item.waitingOn !== undefined && item.runId !== null)) return items
+          const views = ApprovalViews.of(yield* invoke(uiContributions, {}).pipe(Effect.orElseSucceed((): ReadonlyArray<UiContribution> => [])))
+          return items.map(item => {
+            if (item.runId === null || item.kind !== 'needsApproval') return item
+            const answers = ApprovalViews.buttons({ views, tool: item.waitingOn, runId: item.runId, threadId: item.thread ?? '' })
+            if (answers === undefined) return item
+            return {
+              ...item,
+              answers: answers.map((answer): InboxAnswer => {
+                const drawn = { label: answer.label, command: answer.command, input: answer.input, primary: answer.primary, quiet: answer.quiet }
+                return answer.cli === undefined ? drawn : { ...drawn, cli: answer.cli }
+              }),
+            }
+          })
         })
 
       const filterFor = (input: typeof inboxWatch.input.Type | typeof inboxList.input.Type) =>
@@ -898,7 +931,7 @@ export const makeInboxPlugin = (options: InboxOptions = {}) =>
               const limit = input.limit ?? 50
               const candidates = yield* store.list({ ...filter, cursor: input.cursor, limit: limit + 1 })
               const nextCursor = candidates.length > limit ? candidates[limit - 1]?.id : undefined
-              const items = yield* visible(candidates.slice(0, limit))
+              const items = yield* Effect.flatMap(visible(candidates.slice(0, limit)), withAnswers)
               const page = nextCursor === undefined ? { items } : { items, nextCursor }
               if (input.group !== true) return page
               const groups = new Map<string, Array<string>>()

@@ -6,6 +6,7 @@ import type { Style } from '../render/style.ts'
 import { Text } from '../render/text.ts'
 import { markdownLines, type Line, type Span } from './markdown.ts'
 import type { Model } from './model.ts'
+import { ApprovalAnswers } from './approval-answers.ts'
 import type { Theme } from './theme.ts'
 import type { FindRow } from './transcript-find.ts'
 import type { DrawnRow, ViewportBlock } from './transcript-viewport.ts'
@@ -427,6 +428,18 @@ const cardRows = (model: Model, width: number, theme: Theme): ReadonlyArray<Time
       }),
       keys(focused ? '[1-9] pick  [enter] send  [tab] type  [esc] palette' : 'tab to answer · esc palette'),
     ]
+  const answers = ApprovalAnswers.pending(model)
+  // A wait its tool declares answers for (a question the agent asks) is answered with those, never approved.
+  if (model.pending !== null && answers !== undefined)
+    return [
+      title('⏸ Waiting on you'),
+      ...body(model.pending.reason),
+      keys(
+        focused
+          ? [...answers.map(each => `[${each.key}] ${each.answer.label.toLowerCase()}`), '[esc] later'].join('  ')
+          : `tab to answer · ${answers.map(each => `${each.key} ${each.answer.label.toLowerCase()}`).join(' · ')}`,
+      ),
+    ]
   if (model.pending !== null)
     return [title('⏸ Approval needed'), ...body(model.pending.reason), keys(focused ? '[a] approve  [r] reject  [esc] later' : 'tab to answer · a approve')]
   if (model.review !== null)
@@ -568,6 +581,7 @@ interface Drawn {
   readonly questionPick: Model['questionPick']
   readonly question: Model['question']
   readonly pending: Model['pending']
+  readonly approvalViews: Model['approvalViews']
   readonly review: Model['review']
   readonly error: string
   readonly transcript: Transcript
@@ -592,6 +606,7 @@ const transcriptOf = (model: Model, width: number, theme: Theme): Transcript => 
     drawn.questionPick === model.questionPick &&
     drawn.question === model.question &&
     drawn.pending === model.pending &&
+    drawn.approvalViews === model.approvalViews &&
     drawn.review === model.review &&
     drawn.error === model.error
   )
@@ -625,6 +640,7 @@ const transcriptOf = (model: Model, width: number, theme: Theme): Transcript => 
     questionPick: model.questionPick,
     question: model.question,
     pending: model.pending,
+    approvalViews: model.approvalViews,
     review: model.review,
     error: model.error,
     transcript,

@@ -413,6 +413,11 @@ export interface ExternalProtocol {
   readonly permissionPrompt?: ExternalPermissionPrompt
   /** How the timeline reads the CLI's own tools (its tool names), like maocode's tools read; undeclared ones read generically. */
   readonly toolViews?: ReadonlyArray<ExternalToolView>
+  /**
+   * A turn of this CLI may ask the person a question mid-turn (Codex's `request_user_input`), which parks its run on a
+   * `question` wait: its runtime declares the answers that wait offers instead of Approve and Reject.
+   */
+  readonly asksQuestions?: true
 }
 
 /**

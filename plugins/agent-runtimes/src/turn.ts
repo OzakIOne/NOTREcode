@@ -41,6 +41,7 @@ import { cliModel } from './protocols.ts'
 import { runCodexAppServerTurn } from './protocol-codex-app-server.ts'
 import { vibeSubscriptionEnvironment } from './protocol-vibe.ts'
 import { RemoteTurnNotDispatched, runRemoteExternalProcess } from './remote-process.ts'
+import { cliQuestionTool } from './tool-views.ts'
 
 const participantIdOf = (agent: string) => `agent:${agent}`
 
@@ -288,7 +289,7 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
                 Effect.forkChild,
               )
             const request = {
-              tool: 'question',
+              tool: cliQuestionTool,
               input: { question: asked, options: question.options.map(option => option.label) },
               cwd: root.root,
               agent: input.agent,

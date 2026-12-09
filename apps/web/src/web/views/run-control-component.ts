@@ -6,7 +6,7 @@ import { classes, inlineError } from '../design/common.ts'
 import { css } from '../design/css.ts'
 import { buttonClasses } from '../ui/button-classes.ts'
 import { describeApproval, type PreviewLine, shortPath } from './approval-preview.ts'
-import { RunControlFacts, runControlChannels } from './run-control-facts.ts'
+import { type DeclaredAnswer, RunControlFacts, runControlChannels } from './run-control-facts.ts'
 
 /**
  * The run control's card as an Effect UI component (`plans/30-effect-ui.md`, 3b.4): the approval a run is
@@ -33,6 +33,8 @@ export const RunControlMessage = UiSchema.TaggedEnum({
   ClickedRetry: {},
   ClickedRetryNow: {},
   ClickedStop: {},
+  /** One of the answers the waiting tool declares (`ApprovalView`), by its place in `declared`. */
+  ClickedDeclared: { index: Schema.Int },
   /** A second passed while a wait counts down: the line says the new time left. */
   Ticked: { now: Schema.Number },
 })
@@ -41,7 +43,16 @@ export const RunControlMessage = UiSchema.TaggedEnum({
  * The answer the person chose (the thread panel sends it with the approval key it holds), Retry on a failed run, or
  * Retry now and Stop on a run waiting out a rate limit.
  */
-export const RunControlEvents = UiSchema.TaggedEnum({ Approve: {}, ApproveForThread: {}, Reject: {}, Retry: {}, RetryNow: {}, Stop: {} })
+export const RunControlEvents = UiSchema.TaggedEnum({
+  Approve: {},
+  ApproveForThread: {},
+  Reject: {},
+  Retry: {},
+  RetryNow: {},
+  Stop: {},
+  /** A declared answer pressed: the host runs its command with its input. */
+  Declared: { index: Schema.Int },
+})
 
 /** The facts the thread panel publishes and the clock a countdown reads. */
 const RunControlModel = Schema.Struct({ ...RunControlFacts.fields, now: Schema.Number })
@@ -166,6 +177,10 @@ const styles = {
   }),
 }
 
+/** The row's order: the other answers first, the primary one last, where the eye ends and Allow once sits. */
+const declaredOrder = (declared: ReadonlyArray<DeclaredAnswer>) =>
+  declared.map((answer, index) => ({ answer, index })).toSorted((left, right) => Number(left.answer.primary) - Number(right.answer.primary))
+
 const RunControlDef = Html.component({
   name: 'RunControl',
   props: RunControlProps,
@@ -189,6 +204,8 @@ export const RunControl = RunControlDef.make({
     ClickedApproveForThread: $ => ($.model.pendingApproval === null || $.model.answering ? $ : $.emit(RunControlEvents.ApproveForThread())),
     ClickedReject: $ => ($.model.pendingApproval === null || $.model.answering ? $ : $.emit(RunControlEvents.Reject())),
     ClickedRetry: $ => ($.model.state !== 'failed' || $.model.answering ? $ : $.emit(RunControlEvents.Retry())),
+    ClickedDeclared: ($, { index }) =>
+      $.model.pendingApproval === null || $.model.answering || $.model.declared?.[index] === undefined ? $ : $.emit(RunControlEvents.Declared({ index })),
   },
   view: (h, facts) => {
     const id = (base: string) => (facts.scope === '' ? base : `${base}--${facts.scope}`)
@@ -274,6 +291,8 @@ export const RunControl = RunControlDef.make({
     const reading = describeApproval({ operation, label: facts.call?.tool ?? pending.request?.tool ?? 'this tool', input: facts.call?.input ?? {}, cwd })
     // The command or the file the call acts on leads the title, as Claude Code's prompt does; only a decider reads it (D24).
     const targetText = facts.mayDecide ? reading.target || (facts.call?.target ?? '') : ''
+    // A declared wait (a question the agent asks) is not a call to read: the sentence it parked with is the title.
+    const declared = facts.declared
     const hasArgs = (facts.call !== null && facts.call.summary !== '') || pending.request !== undefined
     // A preview with no change mark (another tool's arguments) keeps no empty sign column to indent every line by.
     const signed = reading.lines.some(line => line.sign !== ' ')
@@ -297,7 +316,7 @@ export const RunControl = RunControlDef.make({
     const shownLines = reading.lines.slice(0, 8)
     const hiddenLines = reading.lines.slice(8)
     const previewOf = () => {
-      if (!hasArgs) return []
+      if (!hasArgs || declared !== null) return []
       if (!facts.mayDecide)
         return [
           h.code.attr('id', id('approval-args')).class(styles.args).children('[redacted:arguments]'),
@@ -338,7 +357,11 @@ export const RunControl = RunControlDef.make({
           ]
     // The sentence the run parked with repeats the title ("The agent wants to run fs.write — …"): only the why after
     // the dash is news.
-    const why = pending.reason.includes(' — ') ? pending.reason.slice(pending.reason.indexOf(' — ') + 3) : pending.reason
+    const why = declared !== null ? '' : pending.reason.includes(' — ') ? pending.reason.slice(pending.reason.indexOf(' — ') + 3) : pending.reason
+    // ⌘/Ctrl+Enter answers with the card's main button: Allow once, or the primary answer a declared wait offers.
+    const primaryIndex = declared === null ? -1 : declared.findIndex(each => each.primary)
+    const primaryAnswer =
+      declared === null ? RunControlMessage.ClickedApprove() : primaryIndex === -1 ? undefined : RunControlMessage.ClickedDeclared({ index: primaryIndex })
     const answer = (label: string, style: string, buttonId: string, message: typeof RunControlMessage.Type, title?: string) =>
       h.button
         .attr('type', 'button')
@@ -359,18 +382,22 @@ export const RunControl = RunControlDef.make({
           .attr('role', 'group')
           .attr('aria-labelledby', id('approval-title'))
           // ⌘/Ctrl+Enter allows once from anywhere in the card (Cursor's Run ⌘⏎); outside it the composer keeps the key.
-          .on('keydown', event => (event.key === 'Enter' && (event.meta || event.ctrl) && facts.mayDecide ? RunControlMessage.ClickedApprove() : undefined))
+          .on('keydown', event => (event.key === 'Enter' && (event.meta || event.ctrl) && facts.mayDecide ? primaryAnswer : undefined))
           .children(
             h.div.class(styles.head).children(
               h.p
                 .attr('id', id('approval-title'))
                 .class(styles.title)
                 .children(
-                  ...(targetText === ''
-                    ? [reading.noun === '' ? reading.verb : `${reading.verb} ${reading.noun}`]
-                    : [reading.verb, ' ', h.code.attr('id', id('approval-target')).class(styles.target).children(targetText)]),
+                  ...(declared !== null
+                    ? [pending.reason]
+                    : targetText === ''
+                      ? [reading.noun === '' ? reading.verb : `${reading.verb} ${reading.noun}`]
+                      : [reading.verb, ' ', h.code.attr('id', id('approval-target')).class(styles.target).children(targetText)]),
                 ),
-              ...(reading.risk === null || !facts.mayDecide ? [] : [h.span.attr('id', id('approval-risk')).class(styles.risk).children(reading.risk)]),
+              ...(reading.risk === null || !facts.mayDecide || declared !== null
+                ? []
+                : [h.span.attr('id', id('approval-risk')).class(styles.risk).children(reading.risk)]),
             ),
             ...where,
             ...previewOf(),
@@ -380,9 +407,21 @@ export const RunControl = RunControlDef.make({
                   .class(styles.actions)
                   .attr('id', id('approval-actions'))
                   .children(
-                    answer('Reject', buttonClasses.secondarySm, 'reject', RunControlMessage.ClickedReject()),
-                    answer('Allow for this thread', buttonClasses.secondarySm, 'approve-thread', RunControlMessage.ClickedApproveForThread()),
-                    answer('Allow once', buttonClasses.primarySm, 'approve', RunControlMessage.ClickedApprove(), 'Allow once (⌘/Ctrl+Enter)'),
+                    ...(declared === null
+                      ? [
+                          answer('Reject', buttonClasses.secondarySm, 'reject', RunControlMessage.ClickedReject()),
+                          answer('Allow for this thread', buttonClasses.secondarySm, 'approve-thread', RunControlMessage.ClickedApproveForThread()),
+                          answer('Allow once', buttonClasses.primarySm, 'approve', RunControlMessage.ClickedApprove(), 'Allow once (⌘/Ctrl+Enter)'),
+                        ]
+                      : declaredOrder(declared).map(({ answer: each, index }) =>
+                          answer(
+                            each.label,
+                            each.primary ? buttonClasses.primarySm : each.quiet ? buttonClasses.ghostSm : buttonClasses.secondarySm,
+                            `approval-declared-${index}`,
+                            RunControlMessage.ClickedDeclared({ index }),
+                            each.primary ? `${each.label} (⌘/Ctrl+Enter)` : undefined,
+                          ),
+                        )),
                   )
               : h.p.attr('id', id('approval-waiting')).class(styles.decided).attr('role', 'status').children('Waiting for approval'),
           ),

@@ -37,6 +37,7 @@ const parked: RunControlFacts = {
   answering: false,
   error: '',
   mayDecide: true,
+  declared: null,
 }
 
 describe('a guest thread offers only what the person may do', () => {

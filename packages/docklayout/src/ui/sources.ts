@@ -599,6 +599,7 @@ const registerContributions = <R>(options: {
     if (entry._tag === 'MenuItem') return [options.registry.registerMenuItem(entry)]
     if (entry._tag === 'PathOpener') return [options.registry.registerPathOpener(entry)]
     if (entry._tag === 'CodeBlockAction') return [options.registry.registerCodeBlockAction(entry)]
+    if (entry._tag === 'ApprovalView') return [options.registry.registerApprovalView(entry)]
     // A status item ships no code: its chip is the page's one generic island, built from the item's data and loaded with
     // the first item a status bar draws.
     if (entry._tag === 'StatusItem') {
