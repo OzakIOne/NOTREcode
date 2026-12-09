@@ -345,6 +345,17 @@ const liveThroughAnEdit = (options: {
 const contributionsSay = (call: (id: string, input: Schema.Json) => Effect.Effect<string, unknown>, text: string) =>
   Effect.map(call('ui.contributions', {}), body => body.includes(JSON.stringify(text).slice(1, -1)))
 
+/** Appended to a launcher source: each import keeps `payload` for good, in the server carrying `nonce` only. */
+const keptPerImport = (nonce: string, payload: string) =>
+  [
+    '',
+    `if (globalThis.process.env['MAOCODE_TEST_HOT_NONCE'] === ${JSON.stringify(nonce)}) {`,
+    '  globalThis.hotProbeKept ??= []',
+    `  globalThis.hotProbeKept.push(${payload})`,
+    '}',
+    '',
+  ].join('\n')
+
 const occurrences = (text: string, needle: string) => text.split(needle).length - 1
 
 /** One save of the launcher's description (`text`), waited on until the server says it reloaded. */
@@ -720,57 +731,61 @@ describe('mao serve: a plugin edit is live in the running server', () => {
       600_000,
     )
 
-    // Owner, 2026-12-08: "we really have to let go of old modules and free memory when we're done with them". A browser
-    // never unloads an ES module and a reload's compiled code stays in V8's code space (heap snapshots after 1 and 50
-    // reloads: JS heap 144.8 → 154.9 MB, mostly instruction streams, while RSS climbed further and its pages never went
-    // back). So a `--hot` server that grows past its bound (default +150 MB over its boot's RSS) hands the address to a
-    // fresh one on the same code through the S5 takeover: the successor boots clean and the open pages reconnect.
+    // Owner, 2026-12-08: "we really have to let go of old modules and free memory when we're done with them". Node never
+    // unloads an ES module, so what a reload leaves stays. A `--hot` server whose JS heap holds past its bound for three
+    // reloads in a row hands the address to a fresh one on the same code through the S5 takeover: the successor boots
+    // clean and the open pages reconnect. The launcher keeps ~8 MB of heap per import in this test's server only.
     it.effect(
-      'a --hot server that grows past its memory bound hands the address to a fresh one on the same code',
+      'a --hot server whose heap grows past its memory bound hands the address to a fresh one on the same code',
       () =>
         Effect.gen(function* () {
-          const metadata = yield* checkoutFile(launcherMetadata)
-          const served = yield* servedHome({ args: ['--hot'], environment: { MAOCODE_HOT_MEMORY_BOUND_MB: '1' } })
+          const launcher = yield* checkoutFile(launcherMetadata)
+          const served = yield* servedHome({ args: ['--hot'], environment: { MAOCODE_HOT_MEMORY_BOUND_MB: '16' } })
+          const metadata = {
+            ...launcher,
+            original: `${launcher.original}${keptPerImport(served.nonce, 'Array.from({ length: 1_000_000 }, (_, index) => index + 0.5)')}`,
+          }
           yield* eventually(
             Effect.map(served.serve.stderr, text => text.includes('hot: watching the sources')),
             '120 seconds',
             served.failure('the watchers to start'),
           )
-          // A few reloads pass a 1 MB bound; it is the takeover reaching a fresh server that is asserted.
-          yield* saveUntil({ served, metadata, label: 'past the bound', until: 'handing it over to a fresh one on the same code', times: 1, saves: 10 })
+          yield* saveUntil({ served, metadata, label: 'past the bound', until: 'handing it over to a fresh one on the same code', times: 1, saves: 12 })
           yield* eventually(
             Effect.map(served.recordedPid, pid => pid !== served.serve.pid),
             '120 seconds',
             served.failure('the successor to take the address'),
           )
           assert.isTrue(globalThis.process.kill(yield* served.recordedPid, 0), 'the successor is alive')
-          assert.include(yield* served.serve.stderr, 'grew', 'the server said how far past its boot RSS it grew before handing over')
+          assert.include(yield* served.serve.stderr, 'heap grew', 'the server said how far past its baseline its heap grew before handing over')
         }).pipe(Effect.scoped),
       // Two servers from source: the successor boots a whole kernel, no web build and no browser.
-      180_000,
+      240_000,
     )
 
-    // Breaker caveat (plans/work/true-hmr.md, round 3 #3): the bound was measured from the RSS at the watchers' start, so the
-    // first reload's own growth (the module graph and its transform cache, ~50 MB) counted against it and a low bound
-    // chained a boot every two saves. The baseline is the RSS once the first reload settled.
+    // Breaker caveat (plans/work/true-hmr.md, round 3 #3) and the real-server A/B (docs/research/hmr-memory-2026-12-08.md
+    // §4): RSS swings by hundreds of MB with no trend while the heap stays flat, so an RSS bound chained fresh boots for
+    // nothing. The bound counts the heap; RSS is only a ceiling. Here the launcher keeps 48 MB of Buffer (outside the JS
+    // heap) per import: RSS climbs past a 40 MB bound, the heap does not.
     it.effect(
-      'a --hot server under a 40 MB bound does not count its first reload against it: a few saves keep the same server',
+      'a --hot server whose RSS grows while its heap does not keeps serving under a 40 MB bound',
       () =>
         Effect.gen(function* () {
-          const metadata = yield* checkoutFile(launcherMetadata)
+          const launcher = yield* checkoutFile(launcherMetadata)
           const served = yield* servedHome({ args: ['--hot'], environment: { MAOCODE_HOT_MEMORY_BOUND_MB: '40' } })
+          const metadata = { ...launcher, original: `${launcher.original}${keptPerImport(served.nonce, 'globalThis.Buffer.alloc(48 * 1_048_576, 1)')}` }
           yield* eventually(
             Effect.map(served.serve.stderr, text => text.includes('hot: watching the sources')),
             '120 seconds',
             served.failure('the watchers to start'),
           )
           // oxlint-disable-next-line effect-antislop/no-sequential-effect-yield-in-loop -- each save waits on its reload
-          for (const save of [1, 2, 3]) yield* saveLauncher({ served, metadata, text: `Choose a view, under the bound ${save}.` })
+          for (const save of [1, 2, 3, 4]) yield* saveLauncher({ served, metadata, text: `Choose a view, outside the heap ${save}.` })
           const stderr = yield* served.serve.stderr
-          assert.notInclude(stderr, 'handing it over to a fresh one', `three saves stayed under the bound:\n${stderr.slice(-3_000)}`)
+          assert.notInclude(stderr, 'handing it over to a fresh one', `four saves kept the heap under the bound:\n${stderr.slice(-3_000)}`)
           assert.strictEqual(yield* served.recordedPid, served.serve.pid, 'the server the test started still serves')
         }).pipe(Effect.scoped),
-      // One server from source, three reloads.
+      // One server from source, four reloads.
       180_000,
     )
 
@@ -781,7 +796,8 @@ describe('mao serve: a plugin edit is live in the running server', () => {
       () =>
         Effect.gen(function* () {
           const metadata = yield* checkoutFile(launcherMetadata)
-          const served = yield* servedHome({ args: ['--hot'], environment: { MAOCODE_HOT_MEMORY_BOUND_MB: '1' } })
+          // A 1 MB RSS ceiling: every reload is past it.
+          const served = yield* servedHome({ args: ['--hot'], environment: { MAOCODE_HOT_RSS_CEILING_MB: '1' } })
           yield* eventually(
             Effect.map(served.serve.stderr, text => text.includes('hot: watching the sources')),
             '120 seconds',

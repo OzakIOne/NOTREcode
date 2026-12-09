@@ -47,14 +47,30 @@ export interface HotBuiltinsOptions {
   /** Emits when a successor `onCoreEdit` started died and this server serves on: it watches core saves again. */
   readonly servingAgain?: Stream.Stream<void> | undefined
   /**
-   * How many megabytes this server may grow over its RSS after its first reload before it hands the address to a fresh one
-   * on the same code (`onCoreEdit`): Node never unloads an ES module record and V8 keeps the pages a reload touched, so a
-   * long `--hot` session's RSS only climbs. The first reload is not counted: it builds the module graph and its transform
-   * cache (~50 MB), which would make a low bound hand a fresh server over every other save. Default 150; 0 turns the bound
-   * off. `MAOCODE_HOT_MEMORY_BOUND_MB` overrides it.
+   * How many megabytes this server's JS heap may hold over its baseline, through `heapWindow` settled reloads in a row,
+   * before it hands the address to a fresh one on the same code (`onCoreEdit`). The heap is what a reload can leak: post-GC
+   * heap stays flat across saves on the real path (docs/research/hmr-memory-2026-12-08.md §4) while RSS swings by
+   * hundreds of MB with no trend. The baseline is the lowest heap of the `heapWindow` reloads after the first one (which
+   * builds the module graph and its transform cache), and the lowest of the last `heapWindow` is what counts, so one
+   * reload caught before a GC never trips it. Default 64; 0 turns it off. `MAOCODE_HOT_MEMORY_BOUND_MB` overrides it.
    */
   readonly memoryBoundMb?: number | undefined
+  /** The RSS (MB) past which a reload hands the server over whatever its heap does. Default 2048; 0 turns it off. `MAOCODE_HOT_RSS_CEILING_MB` overrides it. */
+  readonly rssCeilingMb?: number | undefined
 }
+
+/** How many settled reloads in a row the heap must stay past its bound: one sample caught before a GC never counts. */
+const heapWindow = 3
+
+const megabytes = (bytes: number) => Math.round(bytes / 1_048_576)
+
+/** A non-negative number of megabytes from the option, else the variable, else `fallback`. */
+const megabytesSetting = (option: number | undefined, variable: string, fallback: number) =>
+  Effect.gen(function* () {
+    const configured =
+      option ?? Option.getOrUndefined(yield* Config.option(Config.Number(variable)).pipe(Effect.orElseSucceed(() => Option.none<number>())))
+    return configured !== undefined && Number.isFinite(configured) && configured >= 0 ? configured : fallback
+  })
 
 /**
  * A built-in package `--hot` reloads: one the runtime loads through `loadPlugin` (`loader`, its root module), or one that
@@ -274,32 +290,51 @@ export const watchHotBuiltins = (options: HotBuiltinsOptions) =>
 
     type Prepared = Effect.Success<ReturnType<typeof prepare>>
 
-    /** The RSS once the first reload settled (`memoryBoundMb`), and the bound it may grow over before handing the address over. */
     const host = yield* Host
-    const baselineRss = yield* Ref.make<number | undefined>(undefined)
-    const configuredBound =
-      options.memoryBoundMb ??
-      Option.getOrUndefined(yield* Config.option(Config.Number('MAOCODE_HOT_MEMORY_BOUND_MB')).pipe(Effect.orElseSucceed(() => Option.none<number>())))
-    const memoryBoundMb = configuredBound !== undefined && Number.isFinite(configuredBound) && configuredBound >= 0 ? configuredBound : 150
+    const memoryBoundMb = yield* megabytesSetting(options.memoryBoundMb, 'MAOCODE_HOT_MEMORY_BOUND_MB', 64)
+    const rssCeilingMb = yield* megabytesSetting(options.rssCeilingMb, 'MAOCODE_HOT_RSS_CEILING_MB', 2048)
+    /** The heap after each settled reload but the first, the last `heapWindow` of them; and the baseline (`memoryBoundMb`). */
+    const heapSamples = yield* Ref.make<{ readonly reloads: number; readonly recent: ReadonlyArray<number>; readonly baseline: number | undefined }>({
+      reloads: 0,
+      recent: [],
+      baseline: undefined,
+    })
     const memoryHandedOver = yield* Ref.make(false)
 
+    /** Why this server should hand over now, or nothing: its RSS past the ceiling, or its heap held past its bound. */
+    const memoryVerdict = Effect.gen(function* () {
+      const usage = yield* host.memory
+      if (rssCeilingMb > 0 && megabytes(usage.rss) >= rssCeilingMb)
+        return Option.some(`this server grew to ${megabytes(usage.rss)} MB of RSS (ceiling ${rssCeilingMb} MB)`)
+      if (memoryBoundMb === 0) return Option.none<string>()
+      const samples = yield* Ref.updateAndGet(heapSamples, previous => {
+        const reloads = previous.reloads + 1
+        // The first reload builds the module graph and its transform cache: not a leak.
+        if (reloads === 1) return { ...previous, reloads }
+        const recent = [...previous.recent, usage.heapUsed].slice(-heapWindow)
+        const full = recent.length === heapWindow
+        return { reloads, recent, baseline: previous.baseline ?? (full ? Math.min(...recent) : undefined) }
+      })
+      if (samples.baseline === undefined || samples.recent.length < heapWindow) return Option.none<string>()
+      const grewMb = megabytes(Math.min(...samples.recent) - samples.baseline)
+      if (grewMb < memoryBoundMb) return Option.none<string>()
+      return Option.some(
+        `this server's heap grew ${grewMb} MB over its ${megabytes(samples.baseline)} MB baseline and stayed there for ${heapWindow} reloads (bound +${memoryBoundMb} MB)`,
+      )
+    })
+
     /**
-     * Hands the address to a fresh server on the same code once this one grew past its bound. A browser never unloads an
-     * ES module and V8 keeps the pages a reload touched, so a dev session's RSS only climbs; a successor starts clean and
-     * the open pages reconnect (the S5 handoff), keeping what they show. `0` turns the bound off.
+     * Hands the address to a fresh server on the same code once this one leaks past its bound. Node never unloads an ES
+     * module, so what a reload leaves stays; a successor starts clean and the open pages reconnect (the S5 handoff),
+     * keeping what they show.
      */
     const checkMemory = Effect.gen(function* () {
-      if (memoryBoundMb === 0 || options.onCoreEdit === undefined) return
+      if (options.onCoreEdit === undefined) return
       if (yield* Ref.get(memoryHandedOver)) return
-      const rss = (yield* host.memory).rss
-      const baseline = yield* Ref.get(baselineRss)
-      if (baseline === undefined) return yield* Ref.set(baselineRss, rss)
-      const grewMb = Math.round((rss - baseline) / 1_048_576)
-      if (grewMb < memoryBoundMb) return
+      const verdict = yield* memoryVerdict
+      if (Option.isNone(verdict)) return
       yield* Ref.set(memoryHandedOver, true)
-      yield* options.report(
-        `hot: this server grew ${grewMb} MB over the ${Math.round(baseline / 1_048_576)} MB it had after its first reload (bound +${memoryBoundMb} MB); handing it over to a fresh one on the same code`,
-      )
+      yield* options.report(`hot: ${verdict.value}; handing it over to a fresh one on the same code`)
       const outcome = yield* Effect.result(options.onCoreEdit('the memory bound'))
       if (outcome._tag === 'Success') return yield* options.report(`hot: ${outcome.success}`)
       yield* Ref.set(memoryHandedOver, false)
