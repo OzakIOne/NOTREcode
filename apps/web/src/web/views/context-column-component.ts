@@ -397,7 +397,8 @@ const styles = {
     cursor: 'pointer',
     _hover: { textDecorationLine: 'underline' },
     '&:focus-visible': { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent', outlineOffset: '2px' },
-    phone: { minHeight: '44px', minWidth: '44px' },
+    // The 44 px target reaches over its neighbours without spacing the line: it sits tight under the answer.
+    phone: { minHeight: '44px', minWidth: '44px', marginBlock: '-12px' },
   }),
   // A narrow right column (`40m`, `2d`): the words keep the width and show whole in their tip when cut.
   rowValue: css.class({ flex: 'none', minWidth: '24px', textAlign: 'right', color: 'fg-muted', fontVariantNumeric: 'tabular-nums' }),
@@ -569,6 +570,8 @@ const styles = {
   }),
   grabberBar: css.class({ width: '36px', height: '4px', borderRadius: 'full', backgroundColor: 'border-strong' }),
   sheetHead: css.class({ display: 'flex', alignItems: 'center', gap: 1, minHeight: '44px', paddingInline: 2, fontSize: 'sm', fontWeight: 'semibold' }),
+  /** One card names itself: the close button sits in the grabber's row, so no empty title row sits above the card. */
+  sheetHeadFloat: css.class({ position: 'absolute', top: 0, right: 0 }),
 }
 
 const ContextColumnDef = Html.component({
@@ -976,11 +979,9 @@ const stripView = (h: H, model: ContextColumnModel, props: Props) => {
                 .attr('aria-label', model.sheetTall ? 'Collapse the context sheet' : 'Expand the context sheet')
                 .on('click', ContextColumnMessage.ToggledSheet())
                 .children(h.span.class(styles.grabberBar).attr('aria-hidden', 'true')),
-              h.div.class(styles.sheetHead).children(
+              h.div.class(classes(styles.sheetHead, cards.length === 1 && styles.sheetHeadFloat)).children(
                 // One card: the sheet is that card and its own header names it, so the sheet adds no second title.
-                cards.length === 1
-                  ? h.span.class(styles.headTitle)
-                  : h.span.class(styles.headTitle).attr('data-part', 'context-sheet-title').children('Context'),
+                cards.length === 1 ? null : h.span.class(styles.headTitle).attr('data-part', 'context-sheet-title').children('Context'),
                 h.button
                   .attr('type', 'button')
                   .class(classes(styles.iconButton, phoneTargets))
