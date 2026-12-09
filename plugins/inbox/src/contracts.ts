@@ -133,6 +133,8 @@ export const InboxItem = Schema.Struct({
   ...CenterFields,
   /** `inbox.list` only: the declared answers of the tool a `needsApproval` row waits on (`waitingOn`), when one is declared. */
   answers: Schema.optionalKey(Schema.Array(InboxAnswer)),
+  /** `inbox.list` only: who asks, on a notice that is the one row of a run's question (`codex asked you`). */
+  reason: Schema.optionalKey(Schema.String),
 })
 export type InboxItem = typeof InboxItem.Type
 

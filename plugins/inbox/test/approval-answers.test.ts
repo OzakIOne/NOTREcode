@@ -1,12 +1,13 @@
 import { makeKernelWithBus } from '@maocode/events-bus/testing'
 import { assert, describe, it } from '@effect/vitest'
-import { contribute, definePlugin } from '@maocode/kernel'
+import { contribute, definePlugin, type KernelShape, withInvocation } from '@maocode/kernel'
 import { awaitApproval, runKind, runsPlugin } from '@maocode/runs'
+import { NotificationKinds, notifyPublish } from '@maocode/runtime-contracts/notifications'
 import { type ApprovalView, contributeUi, uiContributions } from '@maocode/runtime-contracts/ui'
 import { threadsPlugin } from '@maocode/threads'
 import { Effect, Schema } from 'effect'
-import { inboxPlugin } from '../src/index.ts'
-import { createThread, database, listInbox, startRun, takeUntil, upsertedByKind, watchInbox } from './harness.ts'
+import { inboxPlugin, makeInboxPlugin } from '../src/index.ts'
+import { alice, aliceRef, bob, countsInbox, createThread, database, listInbox, startRun, takeUntil, upsertedByKind, watchInbox } from './harness.ts'
 
 /**
  * A run waiting on a question its agent asked: the inbox row keeps the tool it waits on, and `inbox.list` hands it the
@@ -56,6 +57,40 @@ const asker = definePlugin({
 
 const plugins = () => [threadsPlugin, runsPlugin(), inboxPlugin, asker]
 
+/** The notice an asked question publishes (agent-loop's `questions.asked`): its subject is a `question` in the thread. */
+const asked = NotificationKinds.define({
+  id: 'fixture.asked',
+  title: 'An agent asks you a question',
+  version: 1,
+  producer: 'fixture',
+  severity: 'blocking',
+  payload: Schema.Struct({ questionId: Schema.String }),
+})
+
+const askingPlugins = () => [threadsPlugin, runsPlugin(), makeInboxPlugin({ notificationKinds: [{ kind: asked, owner: aliceRef }] }), asker]
+
+const ask = (kernel: KernelShape, thread: string) =>
+  kernel
+    .invoke(notifyPublish, {
+      schemaVersion: 1,
+      eventId: 'q-1',
+      producer: asked.producer,
+      kind: asked.id,
+      kindVersion: asked.version,
+      severity: asked.severity,
+      occurredAt: 1,
+      audience: { _tag: 'Participant', participant: 'alice' },
+      subject: { kind: 'question', id: 'q-1', thread },
+      // As agent-loop stores a CLI's question: the asker's `codex asks: ` prefix leads both.
+      title: 'codex asks: Which style?',
+      body: 'codex asks: Which style?\n- Concise\n- Detailed',
+      payload: { questionId: 'q-1' },
+      actions: [],
+      groupKey: 'questions',
+      dedupeKey: 'q-1',
+    })
+    .pipe(withInvocation(alice))
+
 describe('a row waiting on a tool that declares its answers', () => {
   it.live('keeps the tool it waits on and lists the declared answers with the run filled in', () =>
     Effect.gen(function* () {
@@ -90,6 +125,61 @@ describe('a row waiting on a tool that declares its answers', () => {
       const [row] = (yield* listInbox(kernel, {})).items
       assert.strictEqual(row?.waitingOn, 'fs.write')
       assert.isUndefined(row?.answers)
+    }).pipe(Effect.provide(database)),
+  )
+
+  /** The question's row and the waiting run's row are the same ask: the question's row stays, with the run's answers. */
+  const oneRowPerAsk = (kernel: KernelShape, input: { readonly thread: string; readonly runId: string }) =>
+    Effect.gen(function* () {
+      const items = (yield* listInbox(kernel, {})).items
+      assert.deepStrictEqual(
+        items.map(item => ({
+          kind: item.kind,
+          subject: item.notification?.subject.kind,
+          title: item.title,
+          body: item.body,
+          reason: item.reason,
+          answers: item.answers?.map(answer => [answer.label, answer.input]),
+        })),
+        [
+          {
+            kind: 'needsApproval',
+            subject: 'question',
+            title: 'Which style?',
+            body: 'Which style?\n- Concise\n- Detailed',
+            reason: 'codex asked you',
+            answers: [
+              ['Answer', { kind: 'questions.questions', params: { thread: input.thread } }],
+              ['Skip', { runId: input.runId }],
+            ],
+          },
+        ],
+      )
+      assert.strictEqual((yield* countsInbox(kernel)).unread, 1)
+    })
+
+  it.live('a question asked after its run parked replaces the run row: one row per ask, with Answer and Skip', () =>
+    Effect.gen(function* () {
+      const kernel = yield* makeKernelWithBus(askingPlugins())
+      const thread = yield* createThread(kernel)
+      const inbox = yield* watchInbox(kernel, {})
+      const run = yield* startRun(kernel, { kind: 'fixture.asks', input: { tool: 'question' }, threadId: thread.id })
+      yield* takeUntil(inbox.next, upsertedByKind('needsApproval'))
+      assert.strictEqual((yield* ask(kernel, thread.id))._tag, 'Accepted')
+      yield* oneRowPerAsk(kernel, { thread: thread.id, runId: run.runId })
+    }).pipe(Effect.provide(database)),
+  )
+
+  it.live('a run that parks on an open question writes no row of its own for that person', () =>
+    Effect.gen(function* () {
+      const kernel = yield* makeKernelWithBus(askingPlugins())
+      const thread = yield* createThread(kernel)
+      assert.strictEqual((yield* ask(kernel, thread.id))._tag, 'Accepted')
+      // Bob starts it, so his row (he holds no question) proves the run was observed before Alice's inbox is read.
+      const bobs = yield* watchInbox(kernel, {}, bob)
+      const run = yield* startRun(kernel, { kind: 'fixture.asks', input: { tool: 'question' }, threadId: thread.id }, bob)
+      yield* takeUntil(bobs.next, upsertedByKind('needsApproval'))
+      yield* oneRowPerAsk(kernel, { thread: thread.id, runId: run.runId })
     }).pipe(Effect.provide(database)),
   )
 })

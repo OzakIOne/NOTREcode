@@ -495,7 +495,8 @@ const drawOverlay = (screen: Screen, model: Model, theme: Theme, hits: Array<Hit
       const rows: ReadonlyArray<Row<string>> = model.inboxItems.map(item => ({
         key: item.id,
         label: `${item.needsYou ? '!' : ' '} ${item.title}`,
-        detail: item.body.replace(/\s+/gu, ' '),
+        // Who asks comes first, as the web row's reason does (`codex asked you`).
+        detail: [item.reason, item.body.replace(/\s+/gu, ' ')].filter(part => part !== undefined && part !== '').join(' · '),
         action: item.id,
       }))
       const selected = model.inboxItems[overlay.index]
