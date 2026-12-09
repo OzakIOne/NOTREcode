@@ -1,4 +1,5 @@
 import { Option, Schema } from 'effect'
+import type { RenderFormatterOutput } from './render-formatter-output.ts'
 import { TextKit } from './text.ts'
 
 /**
@@ -70,8 +71,6 @@ const FormatterRender = Schema.TaggedStruct('Formatter', { operation: Schema.Non
 
 export const RenderSpec = Schema.Union([TextRender, TableRender, FormatterRender])
 export type RenderSpec = typeof RenderSpec.Type
-
-export const RenderFormatterOutput = Schema.Struct({ lines: Schema.Array(Schema.Struct({ status: Schema.Boolean, text: Schema.String })) })
 
 /** One rendered line; `status` lines go to stderr in the CLI and are dimmed elsewhere. */
 export interface RenderedLine {

@@ -1,5 +1,6 @@
 import { type KernelShape, type WireError } from '@maocode/kernel'
-import { renderedFromFormatter, type Rendered, type RenderedLine, RenderFormatterOutput, renderOutput, TableLayout } from '@maocode/runtime-contracts/render'
+import { renderedFromFormatter, type Rendered, type RenderedLine, renderOutput, TableLayout } from '@maocode/runtime-contracts/render'
+import { RenderFormatterOutput } from '@maocode/runtime-contracts/render-formatter-output'
 import type { QueryRouteReason } from '@maocode/runtime-contracts/cli-settings'
 import { Clock, Config, Effect, Option, Schema } from 'effect'
 import * as Terminal from 'effect/Terminal'

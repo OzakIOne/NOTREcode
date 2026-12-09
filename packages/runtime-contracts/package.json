@@ -19,6 +19,7 @@
     "./notifications": "./src/notifications.ts",
     "./profile": "./src/profile.ts",
     "./render": "./src/render.ts",
+    "./render-formatter-output": "./src/render-formatter-output.ts",
     "./schema-fields": "./src/schema-fields.ts",
     "./secret-backends": "./src/secret-backends.ts",
     "./secret-reference": "./src/secret-reference.ts",

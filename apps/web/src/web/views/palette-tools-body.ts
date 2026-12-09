@@ -1,6 +1,7 @@
 import { agentInterrupt } from '@maocode/agent-loop/contracts'
 import { toolsList } from '@maocode/mcp/contracts'
-import { RenderFormatterOutput, renderedFromFormatter, renderOutput } from '@maocode/runtime-contracts/render'
+import { renderedFromFormatter, renderOutput } from '@maocode/runtime-contracts/render'
+import { RenderFormatterOutput } from '@maocode/runtime-contracts/render-formatter-output'
 import { PageCommandRuns } from '@maocode/runtime-contracts/ui'
 import { copyText } from '@maocode/web-plugin/clipboard'
 import type { TransportClient } from '@maocode/transport/client'
