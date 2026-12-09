@@ -566,7 +566,7 @@ export const SubscriptionsEvents = IslandEvents
 
 /** Subscriptions on Effect UI: its reads and writes go through the page's connection. */
 export const Subscriptions = SubscriptionsNoDeps.pipe(
-  Component.provide([LoadThreads.layer, LoadSubscriptions.layer, SetMuted.layer, StopWatch.layer, Subscribe.layer]),
+  Component.provide([LoadThreads.layer, LoadSubscriptions.layer, SetMuted.layer, StopWatch.layer, Subscribe.layer], { local: true }),
 )
 
 export default { component: Subscriptions, events: SubscriptionsEvents } satisfies IslandModule

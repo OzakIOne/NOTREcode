@@ -2039,15 +2039,18 @@ export const DiscoverNoDeps = DiscoverDef.make({
 
 /** Discover on Effect UI: its Commands read and switch through the page's connection, provided by the island. */
 export const component = DiscoverNoDeps.pipe(
-  Component.provide([
-    LoadCatalog.layer,
-    LoadSteps.layer,
-    LoadAnatomy.layer,
-    LoadImpact.layer,
-    LoadShot.layer,
-    Toggle.layer,
-    InstallFromIndex.layer,
-    ExpireToast.layer,
-    ConfirmCatalog.layer,
-  ]),
+  Component.provide(
+    [
+      LoadCatalog.layer,
+      LoadSteps.layer,
+      LoadAnatomy.layer,
+      LoadImpact.layer,
+      LoadShot.layer,
+      Toggle.layer,
+      InstallFromIndex.layer,
+      ExpireToast.layer,
+      ConfirmCatalog.layer,
+    ],
+    { local: true },
+  ),
 )

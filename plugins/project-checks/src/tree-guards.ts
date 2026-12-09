@@ -25,6 +25,8 @@ export const treeGuards: ReadonlyArray<string> = [
   'apps/cli/test/ops-ids.test.ts',
   'apps/cli/test/render-parity.test.ts',
   'apps/web/test/control-radius.test.ts',
+  // A layer reading panel params is provided per instance (2026-12-09: a second panel read the first one's params).
+  'apps/web/test/island-local-provide.test.ts',
   'apps/web/test/native-title-guard.test.ts',
   'apps/web/test/no-native-select.test.ts',
   'apps/web/test/rail-icons.test.ts',

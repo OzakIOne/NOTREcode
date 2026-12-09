@@ -601,6 +601,8 @@ export const QuestionsNoDeps = QuestionsDef.make({
 })
 
 /** The panel on Effect UI: the read and the answer go through the page's own connection. */
-export const Questions = QuestionsNoDeps.pipe(Component.provide([ReadOpening.layer, LoadBoard.layer, AnswerQuestion.layer, UseReplyCommand.layer]))
+export const Questions = QuestionsNoDeps.pipe(
+  Component.provide([ReadOpening.layer, LoadBoard.layer, AnswerQuestion.layer, UseReplyCommand.layer], { local: true }),
+)
 
 export default { component: Questions, events: IslandEvents } satisfies IslandModule

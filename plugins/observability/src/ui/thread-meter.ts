@@ -376,6 +376,6 @@ export const ThreadMeterNoDeps = Def.make({
   },
 })
 
-export const ThreadMeter = ThreadMeterNoDeps.pipe(Component.provide([LoadUsage.layer, LoadTiming.layer]))
+export const ThreadMeter = ThreadMeterNoDeps.pipe(Component.provide([LoadUsage.layer, LoadTiming.layer], { local: true }))
 
 export default { component: ThreadMeter, events: IslandEvents } satisfies IslandModule

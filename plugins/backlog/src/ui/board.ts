@@ -3087,19 +3087,22 @@ export const BacklogNoDeps = BacklogDef.make({
 
 /** The board on Effect UI: its Commands read and write through the page's connection, provided by the island at mount. */
 export const Backlog = BacklogNoDeps.pipe(
-  Component.provide([
-    LoadBoard.layer,
-    LoadItem.layer,
-    MoveItem.layer,
-    CommentItem.layer,
-    StartItem.layer,
-    ReconcileBoard.layer,
-    WriteItems.layer,
-    CaptureItems.layer,
-    SuggestTriage.layer,
-    AnswerTriage.layer,
-    AskAccept.layer.pipe(Layer.provide(PageDialog.layer)),
-  ]),
+  Component.provide(
+    [
+      LoadBoard.layer,
+      LoadItem.layer,
+      MoveItem.layer,
+      CommentItem.layer,
+      StartItem.layer,
+      ReconcileBoard.layer,
+      WriteItems.layer,
+      CaptureItems.layer,
+      SuggestTriage.layer,
+      AnswerTriage.layer,
+      AskAccept.layer.pipe(Layer.provide(PageDialog.layer)),
+    ],
+    { local: true },
+  ),
 )
 
 export default { component: Backlog, events: IslandEvents } satisfies IslandModule

@@ -1217,18 +1217,21 @@ export const McpServersNoDeps = McpServersDef.make({
 
 /** MCP servers on Effect UI: the view with its Commands and the upward events (close, Manage). */
 export const McpServers = McpServersNoDeps.pipe(
-  Component.provide([
-    LoadServers.layer,
-    ReconnectServer.layer,
-    SwitchServer.layer,
-    RefreshServers.layer,
-    RemoveServer.layer,
-    LoadConfig.layer,
-    SaveServer.layer,
-    ReadAnchor.layer,
-    LoadAliases.layer,
-    AskRemoveServer.layer.pipe(Layer.provide(PageDialog.layer)),
-  ]),
+  Component.provide(
+    [
+      LoadServers.layer,
+      ReconnectServer.layer,
+      SwitchServer.layer,
+      RefreshServers.layer,
+      RemoveServer.layer,
+      LoadConfig.layer,
+      SaveServer.layer,
+      ReadAnchor.layer,
+      LoadAliases.layer,
+      AskRemoveServer.layer.pipe(Layer.provide(PageDialog.layer)),
+    ],
+    { local: true },
+  ),
 )
 
 export const McpServersEvents = IslandEvents

@@ -236,6 +236,6 @@ export const CatchUpBarNoDeps = BarDef.make({
   },
 })
 
-export const CatchUpBar = CatchUpBarNoDeps.pipe(Component.provide([ReadRecap.layer, RememberDismissed.layer]))
+export const CatchUpBar = CatchUpBarNoDeps.pipe(Component.provide([ReadRecap.layer, RememberDismissed.layer], { local: true }))
 
 export default { component: CatchUpBar, events: IslandEvents } satisfies IslandModule
