@@ -1,4 +1,4 @@
-import type { Question, QuestionBoard, QuestionBoardCounts, QuestionRow } from './question-contracts.ts'
+import type { Question, QuestionBoard, QuestionBoardCounts, QuestionRow, WorkLink } from './question-contracts.ts'
 
 /**
  * The one list the Questions card and panel read (`docs/research/thread-questions-2026-12-08.md` §8.2): a pure
@@ -9,6 +9,8 @@ import type { Question, QuestionBoard, QuestionBoardCounts, QuestionRow } from '
 
 /** The kinds that point at the change itself, once it exists. */
 const workKinds: ReadonlySet<string> = new Set(['change', 'commit', 'revset', 'pr'])
+/** The kinds the revision graph opens on: a plan or a change request is a different view. */
+const vcsKinds: ReadonlySet<string> = new Set(['change', 'commit', 'revset'])
 /** The kinds that mean the answer created follow-up work: only then a missing work link is worth flagging. */
 const followUpKinds: ReadonlySet<string> = new Set(['ask', 'plan', 'phase', 'check'])
 
@@ -32,11 +34,8 @@ const questionDetail = (question: Question): string => {
   return 'Expired · no answer'
 }
 
-/** Where the question's answer points, when a change, revision or change request is linked. */
-const workChip = (question: Question): string => {
-  const work = question.links.find(link => workKinds.has(link.kind))
-  return work === undefined ? '' : ` · ${work.kind} ${work.value}`
-}
+/** Where the question's answer points, when a change or revision is linked: the link the list presses. */
+const workLink = (question: Question): WorkLink | null => question.links.find(link => vcsKinds.has(link.kind)) ?? null
 
 const answerKindOf = (answer: { readonly selected: ReadonlyArray<string>; readonly custom: string | null }): 'none' | 'text' | 'choice' => {
   if (answer.selected.length > 0) return 'choice'
@@ -62,7 +61,7 @@ export const questionRowOf = (question: Question): QuestionRow => {
     threadId: question.threadId,
     anchor: null,
     text: question.question,
-    detail: `${questionDetail(question)}${workChip(question)}`,
+    detail: questionDetail(question),
     mark: questionMark(question),
     status: question.status,
     options: question.options.map(option => ({ label: option.label, description: option.description ?? null })),
@@ -91,6 +90,7 @@ export const questionRowOf = (question: Question): QuestionRow => {
             at: question.proposal.at,
           },
     links: question.links,
+    link: workLink(question),
     askedAt: question.createdAt,
     answeredAt: question.answer?.at ?? null,
     updatedAt,

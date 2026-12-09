@@ -35,13 +35,18 @@ export const questionsCard = {
   rank: 340,
   query: { operation: 'questions.board', input: { threadId: '{threadId}' } },
   has: { field: 'rows' },
-  needs: { field: 'counts.needsYou', reason: ['{counts.needsYou} question(s) wait for your answer'] },
+  needs: { field: 'counts.needsYou', reason: ['{counts.needsYou|plural:question waits|questions wait}'] },
   summary: ['{counts.answered} answered of {counts.total}'],
   rows: {
     list: 'card',
     label: ['{text}'],
     detail: ['{directionText} · {detail}', '{directionText}'],
-    state: 'mark',
+    links: {
+      list: 'link',
+      label: ['{kind} {value}'],
+      command: 'page.panel.open',
+      input: { kind: 'vcs-history', params: { threadId: '{threadId}', revision: '{value}' } },
+    },
     open: { command: 'page.panel.open', input: { kind: 'questions.questions', params: { thread: '{threadId}', item: '{id}' } } },
   },
   actions: [
