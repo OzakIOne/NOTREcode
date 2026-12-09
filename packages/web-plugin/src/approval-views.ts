@@ -1,4 +1,5 @@
-import { type ApprovalButton, type ApprovalView, ApprovalViews } from '@maocode/runtime-contracts/ui'
+import { type ApprovalButton, approvalButtons } from '@maocode/runtime-contracts/approval-buttons'
+import type { ApprovalView } from '@maocode/runtime-contracts/ui'
 
 /**
  * The answers a run waiting on a tool offers instead of Approve and Reject (`ApprovalView`), filled from the run. The
@@ -10,7 +11,7 @@ let source = (): ReadonlyArray<ApprovalView> => []
 
 export const pageApprovalViews = {
   buttons: (facts: { readonly tool: string | undefined; readonly runId: string; readonly threadId: string }): ReadonlyArray<ApprovalButton> | undefined =>
-    ApprovalViews.buttons({ views: source(), ...facts }),
+    approvalButtons({ views: source(), ...facts }),
   provide: (views: () => ReadonlyArray<ApprovalView>): void => {
     source = views
   },
