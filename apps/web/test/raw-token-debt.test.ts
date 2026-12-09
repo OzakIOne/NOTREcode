@@ -421,6 +421,22 @@ const rawTokenDebt: ReadonlyArray<RawEscape> = [
     value: '12dvh',
     count: 1,
   },
+  // The phone's context sheet is a docked tray: while it is open the timeline reserves the tray's stop (a `dvh`, which no
+  // token spells) less what already sits under the timeline, so the newest turn stays above the tray.
+  {
+    file: 'src/web/shell/thread/thread-panel-part.ts',
+    recipe: 'styles.scroll.body:has([data-part="context-sheet"]) &',
+    property: 'paddingBottom',
+    value: 'max(0px, calc(50dvh - 240px))',
+    count: 1,
+  },
+  {
+    file: 'src/web/shell/thread/thread-panel-part.ts',
+    recipe: 'styles.scroll.body:has([data-part="context-sheet"][data-tall]) &',
+    property: 'paddingBottom',
+    value: 'max(0px, calc(92dvh - 240px))',
+    count: 1,
+  },
   // The card tone bar: the inset offset is a hairline, only the color is a token.
   { file: 'src/web/ui/card-tones.ts', recipe: 'cardTones.accent', property: 'boxShadow', value: 'inset 2px 0 0 var(--mao-color-accent)', count: 1 },
   { file: 'src/web/ui/card-tones.ts', recipe: 'cardTones.danger', property: 'boxShadow', value: 'inset 2px 0 0 var(--mao-color-danger)', count: 1 },

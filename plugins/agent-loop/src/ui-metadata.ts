@@ -35,10 +35,10 @@ export const questionsCard = {
   rank: 340,
   query: { operation: 'questions.board', input: { threadId: '{threadId}' } },
   has: { field: 'rows' },
-  needs: { field: 'counts.needsYou', reason: ['{counts.needsYou|plural:question waits|questions wait}'] },
+  needs: { field: 'counts.needsYou', reason: ['{counts.needsYou} wait'] },
   summary: ['{counts.answered} answered of {counts.total}'],
   // What changed since this viewer last read the thread, dated: the card's one marker for a person coming back.
-  delta: { list: 'rows', at: 'updatedAt', label: ['New since {sinceDay}'] },
+  delta: { list: 'rows', at: 'updatedAt', label: ['{count} new'] },
   rows: {
     list: 'card',
     label: ['{text}'],
@@ -52,7 +52,7 @@ export const questionsCard = {
     newer: 'updatedAt',
     links: {
       list: 'link',
-      label: ['→ {label}', '→ {value}'],
+      label: ['{kind} {label}', '{kind} {value}'],
       command: 'page.panel.open',
       input: { kind: 'vcs-history', params: { threadId: '{threadId}', revision: '{value}' } },
     },
@@ -65,6 +65,8 @@ export const questionsCard = {
       icon: 'chat',
       command: 'page.panel.open',
       input: { kind: 'questions.questions', params: { thread: '{threadId}' } },
+      // One plain button: the dock's places menu beside it read as an unlabelled caret.
+      places: false,
     },
   ],
 } satisfies UiContribution

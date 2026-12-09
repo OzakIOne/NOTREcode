@@ -88,7 +88,7 @@ const cardDetailOf = (row: QuestionRow): string => {
 
 const ageOfRow = (row: QuestionRow, now: number): string => {
   const at = row.askedAt ?? row.updatedAt
-  return at === null ? '' : TextKit.age({ now, at, style: 'row' })
+  return at === null ? '' : TextKit.recent({ now, at })
 }
 
 /** One question as a row of the list. */
