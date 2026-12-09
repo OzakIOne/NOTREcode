@@ -602,6 +602,20 @@ export const islandActions = (entries: ReadonlyArray<IslandEntry>): ReadonlyArra
 const supersededKinds: ReadonlySet<string> = new Set([...islands.flatMap(entry => (entry.place === 'panel' ? [entry.id] : [])), shellKinds.settings])
 
 /**
+ * The rows a plugin's own page command already lists as it opens a kind, keyed `<kind>\u0000<label>`: where a command
+ * reads the same words as this fallback would, the fallback drops its row, so one view is one row and the plugin's own
+ * words (`workstream`'s "Open Work") win. A command with other words ("Open all media") offers something else: the
+ * fallback stays.
+ */
+const claimedRows = (): ReadonlySet<string> =>
+  new Set(
+    registry.pageCommands().flatMap(command => {
+      const run = command.run
+      return run._tag === 'OpenPanel' ? (command.palette ?? []).map(row => `${run.kind}\u0000${row.label}`) : []
+    }),
+  )
+
+/**
  * Read the registry when listing, not when this chunk loads: plug-ins can register or unregister kinds later. A plugin's
  * kind opens as its `PanelKind` says (its params, `opensIn`, `paletteLabel`), as a built-in island does.
  */
@@ -625,19 +639,25 @@ export const panelOpenAction = action({
     if (kind === undefined) return 'This panel is no longer available. Reopen the palette to choose an installed view.'
     return openPanel(call, kind, call.input.params ?? {}, call.input.to)
   },
-  palette: query =>
-    registry.kinds().flatMap(kind =>
-      supersededKinds.has(kind.id) || (showsThread(kind) && query.followedThreadId === '') || (kind.needs ?? []).length > 0
+  palette: query => {
+    const claimed = claimedRows()
+    return registry.kinds().flatMap(kind => {
+      const label = kind.paletteLabel ?? `Open ${kind.title}`
+      return supersededKinds.has(kind.id) ||
+        claimed.has(`${kind.id}\u0000${label}`) ||
+        (showsThread(kind) && query.followedThreadId === '') ||
+        (kind.needs ?? []).length > 0
         ? []
         : [
             {
               key: kind.id,
-              label: kind.paletteLabel ?? `Open ${kind.title}`,
+              label,
               keywords: `${kind.id} ${kind.plugin ?? ''} ${kind.keywords ?? ''} panel view`,
               input: { kind: kind.id },
             },
-          ],
-    ),
+          ]
+    })
+  },
 })
 
 /**

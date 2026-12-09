@@ -127,7 +127,7 @@ const hitRows = (output: Schema.Json): ReadonlyArray<ScreenRow> => {
       labelOf(hit.session.source),
       projectOf(hit.session.cwd),
       TextKit.age({ now: Date.now(), at: hit.session.updatedAt, style: 'detail' }),
-      TextKit.plural({ count: hit.matches, one: 'match' }),
+      TextKit.plural({ count: hit.matches, one: 'match', many: 'matches' }),
     ].join(' · '),
     data: { kind: 'hit', id: hit.session.id },
   }))

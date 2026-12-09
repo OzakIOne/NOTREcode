@@ -199,6 +199,36 @@ export const makeStore = (sql: SqlClient.SqlClient) => {
         }),
       ),
 
+    /**
+     * A thread's row the first time the archive sees it: its title is searchable before its first message, and the
+     * fingerprint says no pass computed it, so the next `sessions.index` reads the conversation in rather than trusting
+     * a title-only row.
+     */
+    setThread: (
+      session: {
+        readonly key: string
+        readonly path: string
+        readonly fingerprint: string
+        readonly title: string
+        readonly cwd: string | null
+        readonly startedAt: number | null
+        readonly updatedAt: number
+      },
+      at: number,
+    ) =>
+      run(
+        Effect.asVoid(sql`INSERT INTO sessions_index (key, source, path, fingerprint, title, cwd, started_at, updated_at, messages, indexed_at)
+          VALUES (${session.key}, 'maocode', ${session.path}, ${session.fingerprint}, ${session.title}, ${session.cwd}, ${session.startedAt}, ${session.updatedAt}, 0, ${at})
+          ON CONFLICT (key) DO NOTHING`),
+      ),
+
+    /** A renamed thread's title, its indexed conversation kept: what a person reads in the hit list. */
+    renameThread: (input: { readonly key: string; readonly title: string; readonly fingerprint: string; readonly updatedAt: number }, at: number) =>
+      run(
+        Effect.asVoid(sql`UPDATE sessions_index SET title = ${input.title}, fingerprint = ${input.fingerprint}, updated_at = ${input.updatedAt}, indexed_at = ${at}
+          WHERE key = ${input.key}`),
+      ),
+
     remove: (keys: ReadonlyArray<string>, fts: boolean) => atomically(Effect.forEach(keys, key => removeKey(key, fts), { discard: true })),
 
     /** Drops a source's rows, or everything: the next index pass reads the raw files again. */
@@ -232,26 +262,35 @@ export const makeStore = (sql: SqlClient.SqlClient) => {
             ),
           ),
 
-    /** Indexed messages matching any query word, best first. */
+    /** Indexed sessions matching any query word: their title or their messages, best first. */
     match: (input: { readonly words: ReadonlyArray<string>; readonly source: SessionSource | undefined; readonly fts: boolean }) =>
       run(
         Effect.gen(function* () {
           if (input.words.length === 0) return noMatches
           const bySource = input.source === undefined ? sql`1 = 1` : sql`i.source = ${input.source}`
+          // A thread is in the archive before its first message (creation), so its title is part of the searchable text:
+          // `mao sessions search "sticky scroll"` finds a thread a person created a moment ago. Rank 0 keeps a title
+          // match behind a message that matched, which is what a reader expects to read first.
+          const titleLikes = input.words.map(word => sql`lower(i.title) LIKE ${`%${word.replace(/[\\%_]/g, match => `\\${match}`)}%`} ESCAPE '\\'`)
+          const titled = yield* sql`SELECT i.key AS key, -1 AS seq, i.title AS text, 0 AS rank
+            FROM sessions_index i
+            WHERE (${sql.or(titleLikes)}) AND ${bySource}
+            LIMIT ${maxMatchedRows}`
+          const byTitle = yield* decodeMatches(titled)
           if (input.fts) {
             const expression = input.words.map(word => `"${word.replaceAll('"', '""')}"`).join(' OR ')
             const rows = yield* sql`SELECT f.key AS key, f.seq AS seq, f.text AS text, bm25(sessions_fts) AS rank
               FROM sessions_fts f JOIN sessions_index i ON i.key = f.key
               WHERE sessions_fts MATCH ${expression} AND ${bySource}
               ORDER BY rank LIMIT ${maxMatchedRows}`
-            return yield* decodeMatches(rows)
+            return [...(yield* decodeMatches(rows)), ...byTitle]
           }
           const likes = input.words.map(word => sql`lower(c.text) LIKE ${`%${word.replace(/[\\%_]/g, match => `\\${match}`)}%`} ESCAPE '\\'`)
           const rows = yield* sql`SELECT c.key AS key, c.seq AS seq, c.text AS text, 0 AS rank
             FROM sessions_chunks c JOIN sessions_index i ON i.key = c.key
             WHERE (${sql.or(likes)}) AND ${bySource}
             LIMIT ${maxMatchedRows}`
-          return yield* decodeMatches(rows)
+          return [...(yield* decodeMatches(rows)), ...byTitle]
         }),
       ),
   }

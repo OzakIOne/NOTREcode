@@ -5,7 +5,7 @@
 │                      ││                                                      │
 │ ┌─ Sessions · 1 ───────────────────────────────────────────────────────────┐ │
 │ │ / rate limiting                                                          │ │
-│ │ › ◈ Add rate limiting to the login end… Codex · api · <age> · 1 match    │ │
+│ │ › ◈ Add rate limiting to the login end… Codex · api · <age> · 2 matches  │ │
 │ │                                                                          │ │
 │ │                                                                          │ │
 │ │ type to narrow · enter keeps it · esc clears                             │ │
