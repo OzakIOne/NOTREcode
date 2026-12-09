@@ -84,6 +84,8 @@ export const ContextCard = Schema.TaggedStruct('ContextCard', {
        * the card's rows into sections instead of one flat list.
        */
       divider: Schema.optionalKey(Schema.Struct({ field: FieldPath, label: Templates })),
+      /** Whose the row is: `id` (a participant id, `agent:coder`) picks the tile's tint and shape, `name` its initial. */
+      avatar: Schema.optionalKey(Schema.Struct({ id: FieldPath, name: Templates })),
       state: Schema.optionalKey(FieldPath),
       since: Schema.optionalKey(FieldPath),
       /** The row's own timestamp: when it is later than `{since}`, the row reads as new with a dot. */
@@ -152,6 +154,7 @@ export const ContextCardView = Schema.Struct({
       /** Changed since this viewer last read the thread: the row carries a dot, as the panel's rows do. */
       new: Schema.Boolean,
       divider: Schema.NullOr(Schema.String),
+      avatar: Schema.NullOr(Schema.Struct({ id: Schema.String, name: Schema.String })),
       open: Schema.NullOr(CardCommand),
       links: Schema.Array(Schema.Struct({ label: Schema.String, ...CardCommand.fields })),
     }),
@@ -315,11 +318,13 @@ const rowOf = (rows: ContextCard['rows'], row: Schema.Json, threadId: string, vi
   const values: Schema.Json = Object.assign({ threadId }, isJsonObject(row) ? row : {})
   const rowLinks = rows.links
   const entries = linkEntries(rows, row)
+  const avatarName = rows.avatar === undefined ? null : filled(rows.avatar.name, row, 0)
   return [
     {
       label,
       detail: filled(rows.detail, row, 0),
       divider: divided,
+      avatar: rows.avatar === undefined || avatarName === null ? null : { id: textOf(at(row, rows.avatar.id)), name: avatarName },
       value: filled(rows.value, row, 0),
       state: state === '' ? null : state,
       since: typeof since === 'number' ? since : null,

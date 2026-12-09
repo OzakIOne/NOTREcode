@@ -1,4 +1,5 @@
 import { css } from '@maocode/design/css'
+import { Identity } from '@maocode/web-plugin/design'
 import { iconMasks } from '@maocode/web-plugin/icons'
 
 /**
@@ -58,20 +59,9 @@ export const chromeMasks = {
   }),
 }
 
-/** The six identity tiles: the slot's colour drawing the glyph on its tint, as DSH's `AgentGlyph`; the theme sets both. */
-const toneTiles = [
-  css.class({ backgroundColor: 'agent-1-subtle', color: 'agent-1' }),
-  css.class({ backgroundColor: 'agent-2-subtle', color: 'agent-2' }),
-  css.class({ backgroundColor: 'agent-3-subtle', color: 'agent-3' }),
-  css.class({ backgroundColor: 'agent-4-subtle', color: 'agent-4' }),
-  css.class({ backgroundColor: 'agent-5-subtle', color: 'agent-5' }),
-  css.class({ backgroundColor: 'agent-6-subtle', color: 'agent-6' }),
-]
-
 /** An agent's identity colour, wherever it is drawn: the directory's tile and a mention chip paint the same slot. */
 export class AgentTones {
   /** The slot an agent with no chosen colour paints with: a stable hash of its handle, so it keeps one colour everywhere. */
-  static readonly of = (agent: { readonly handle: string; readonly tone: number | null }): number =>
-    agent.tone ?? [...agent.handle].reduce((hash, char) => (hash * 31 + (char.codePointAt(0) ?? 0)) % 9_973, 7) % toneTiles.length
-  static readonly tiles: ReadonlyArray<string> = toneTiles
+  static readonly of = (agent: { readonly handle: string; readonly tone: number | null }): number => agent.tone ?? Identity.tone(agent.handle)
+  static readonly tiles: ReadonlyArray<string> = Identity.tints
 }
