@@ -519,7 +519,7 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
                 const status = input.status ?? 'all'
                 const asks = askRowsOf(read.rows).filter(row => status === 'all' || row.status === status)
                 const rows = input.direction === 'me-asked' ? asks : asks.length === 0 ? output.rows : [...output.rows, ...asks]
-                const board = questionBoardOf(rows)
+                const board = questionBoardOf(rows, { now: yield* Clock.currentTimeMillis })
                 return { ...board, rows: board.rows.slice(0, input.limit ?? 100) }
               }).pipe(Effect.withSpan('questions board asks')),
           }),

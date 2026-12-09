@@ -334,6 +334,12 @@ export const QuestionRow = Schema.Struct({
   text: Schema.String,
   /** One line for the card and the list row: the answer, or where it stands. */
   detail: Schema.String,
+  /** The thread card's one line: a row the person asked for says "You asked", an agent's question needs no label. */
+  cardDetail: Schema.String,
+  /** How old the row's activity is (`5m`, `3d`, `Nov 27`), from the board's read: the card has one line per row. */
+  age: Schema.String,
+  /** The newest settled row the card draws under its "Latest answer" rule. */
+  latestAnswer: Schema.Boolean,
   mark: Schema.Literals(['waiting', 'running', 'done', 'failed', 'idle']),
   status: QuestionRowStatus,
   options: Schema.Array(Schema.Struct({ label: Schema.String, description: Schema.NullOr(Schema.String) })),

@@ -1,3 +1,4 @@
+import { TextKit } from '@maocode/runtime-contracts/text'
 import type { Question, QuestionBoard, QuestionBoardCounts, QuestionRow, WorkLink } from './question-contracts.ts'
 
 /**
@@ -47,6 +48,14 @@ const questionMark = (question: Question): QuestionRow['mark'] => {
   return question.status === 'answered' ? 'done' : 'idle'
 }
 
+/** The card's one line: an agent's question needs no direction word, the person's own ask does. */
+const cardDetailOf = (row: QuestionRow): string => (row.direction === 'me-asked' ? (row.detail === '' ? 'You asked' : `You asked · ${row.detail}`) : row.detail)
+
+const ageOfRow = (row: QuestionRow, now: number): string => {
+  const at = row.needsPerson ? row.askedAt : (row.updatedAt ?? row.askedAt)
+  return at === null ? '' : TextKit.age({ now, at, style: 'row' })
+}
+
 /** One question as a row of the list. */
 export const questionRowOf = (question: Question): QuestionRow => {
   const followUp = question.links.some(link => followUpKinds.has(link.kind))
@@ -62,6 +71,9 @@ export const questionRowOf = (question: Question): QuestionRow => {
     anchor: null,
     text: question.question,
     detail: questionDetail(question),
+    cardDetail: '',
+    age: '',
+    latestAnswer: false,
     mark: questionMark(question),
     status: question.status,
     options: question.options.map(option => ({ label: option.label, description: option.description ?? null })),
@@ -120,11 +132,13 @@ const ordered = (rows: ReadonlyArray<QuestionRow>): ReadonlyArray<QuestionRow> =
       rankOf(left) - rankOf(right) || (right.updatedAt ?? 0) - (left.updatedAt ?? 0) || (left.text < right.text ? -1 : left.text > right.text ? 1 : 0),
   )
 
-/** The thread card's short list: what the person must answer, then the newest answer; the rest folds into the counts. */
+/** The thread card's short list: what the person must answer, the newest own ask in flight, then the newest answer. */
 const cardOf = (rows: ReadonlyArray<QuestionRow>): ReadonlyArray<QuestionRow> => {
   const waiting = rows.filter(row => row.needsPerson).slice(0, 3)
-  const newest = rows.find(row => !row.needsPerson && row.status !== 'open' && !historyOf.has(row.status))
-  return newest === undefined || waiting.includes(newest) ? waiting : [...waiting, newest]
+  // The person's own ask, while it is in flight: the card's one "You asked" row, never a label on every row.
+  const asked = rows.find(row => row.direction === 'me-asked' && !historyOf.has(row.status))
+  const newest = rows.find(row => !row.needsPerson && row.status !== 'open' && !historyOf.has(row.status) && row.id !== asked?.id)
+  return [...waiting, ...(asked === undefined || waiting.includes(asked) ? [] : [asked]), ...(newest === undefined || waiting.includes(newest) ? [] : [newest])]
 }
 
 const countsOf = (rows: ReadonlyArray<QuestionRow>): QuestionBoardCounts => ({
@@ -139,7 +153,11 @@ const countsOf = (rows: ReadonlyArray<QuestionRow>): QuestionBoardCounts => ({
 })
 
 /** A list of rows as the board reads: ordering, the card's short list and the counts, from the rows alone. */
-export const questionBoardOf = (rows: ReadonlyArray<QuestionRow>): QuestionBoard => {
-  const sorted = ordered(rows)
-  return { rows: sorted, card: cardOf(sorted), counts: countsOf(sorted) }
+export const questionBoardOf = (rows: ReadonlyArray<QuestionRow>, options?: { readonly now?: number }): QuestionBoard => {
+  const now = options?.now ?? Date.now()
+  const sorted = ordered(rows).map(row => ({ ...row, cardDetail: cardDetailOf(row), age: ageOfRow(row, now) }))
+  const card = cardOf(sorted)
+  const latest = card.find(row => !row.needsPerson && row.status !== 'open' && !historyOf.has(row.status))
+  const marked = latest === undefined ? sorted : sorted.map(row => (row.id === latest.id ? { ...row, latestAnswer: true } : row))
+  return { rows: marked, card: latest === undefined ? card : card.map(row => marked.find(each => each.id === row.id) ?? row), counts: countsOf(marked) }
 }
