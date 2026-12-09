@@ -756,8 +756,10 @@ const bodyView = (h: H, card: Cards[number], options: { readonly now: number; re
 
 /** The one line a phone shows above the composer: what needs you first, then the first card's line. */
 const stripText = (cards: Cards, phone: boolean): string => {
-  // A need reads with its card's name ("Questions · 3 wait"): the strip has no header to say whose it is.
-  const needing = cards.filter(card => card.needs !== null).map(card => `${card.title} · ${card.needs ?? ''}`)
+  // A need that starts with a count ("3 wait") names no subject: the strip, with no header, adds its card's name.
+  const needing = cards
+    .filter(card => card.needs !== null)
+    .map(card => (/^\d/u.test(card.needs ?? '') ? `${card.title} · ${card.needs ?? ''}` : (card.needs ?? '')))
   const inStrip = (card: Cards[number]) => card.strip === 'always' || (card.strip === 'phone' && phone)
   const lines = cards.filter(card => card.needs === null && inStrip(card) && card.summary !== null).map(card => card.summary ?? '')
   const said = [...needing, ...lines].slice(0, 2)
