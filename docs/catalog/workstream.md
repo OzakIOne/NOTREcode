@@ -2,7 +2,7 @@
 readme: plugins/workstream/README.md
 ---
 
-Keeps work as markdown in the repository: one workstream per piece of work, then any number of phases and plans, down to checklist items with a short `^id`. A landed change names the items it advanced or finished in its trailers, so what landed in a window is computed, not guessed. Off by default while the work files are new: `mao plugins enable workstream`.
+Keeps work as markdown in the repository: one workstream per piece of work, then any number of phases and plans, down to checklist items with a short `^id`. A landed change names the items it advanced or finished in its trailers, so what landed in a window is computed, not guessed. On by default: the Workstreams panel opens from the palette (`Open Workstreams`) or a thread's Workstream card, and the operations read the repository only when someone asks.
 
 ## Use cases
 

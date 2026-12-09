@@ -1905,7 +1905,8 @@ export const harnessExposures: ReadonlyArray<Exposure> = [
         {
           each: 'hits',
           lines: ['{session.id}\t{session.updatedAt|time}\t{session.title}', '\t{snippet}'],
-          empty: 'no sessions matched. `mao sessions sources` shows what is indexed.',
+          empty:
+            'no sessions matched. `mao sessions index` adds the threads and session files that changed since (a maocode thread is searchable by its title as soon as it exists); `mao sessions sources` names what is indexed.',
         },
         { status: '{indexing|yes:an index pass is still running; results may grow.}' },
       ],

@@ -7,14 +7,18 @@ import { writeScreenshotReported } from './screenshot-write.ts'
 import { fill, openSession, platform, pressKey, seeAttached, seeText, type Viewport, waitStep } from './dev-session.ts'
 
 /**
- * The Work panel and the thread's Work card on the real dev app, at 1280 and 390 px (docs/research/work-panel-2026-12-07.md),
- * over a scratch jj repository whose trunk landed two items and an ask with `Work-Done` and `Changelog:` trailers, with one
- * built commit off trunk, a decision waiting for the person and two threads working on it.
+ * The Workstreams panel and the thread's Workstream card on the real dev app, at 1280 and 390 px
+ * (docs/research/workstream-panel-2026-12-08.md), over a scratch jj repository whose trunk landed two items and an ask with
+ * `Work-Done` and `Changelog:` trailers, with one built commit off trunk, a decision waiting for the person, two threads
+ * working on it, and the repository's own 182-line open-work ledger (`**NOT STARTED** what — where` lines) so the list
+ * is as long and as worded as the owner's.
  *
- * Before the plugin is enabled the palette has no Work row (what an installation shows today: the plugin ships off);
- * after, the list groups the rows by stage, Needs you narrows to the two asks the person owes, a row opens its detail with
- * Close and Decline, the board draws a column per stage on a desktop, the changelog lists the landed lines, and the
- * thread's card shows its plan's items with their stage.
+ * Before any thread exists the fresh installation already offers it: `workstream` ships on, and the plugin declares the
+ * palette's "Open Workstreams" row next to the panel it opens (daily-driver report 2026-12-08, H2). After, the list
+ * groups the rows by stage with each row's status in its own column and its title clean, a row opens its peek over the
+ * list without narrowing it, j/k walk the rows and Escape closes the peek, Needs you narrows to the two asks the person
+ * owes, the board draws a column per stage on a desktop, the changelog lists the landed lines, and the thread's card
+ * shows its plan's items with their stage.
  *
  * Evidence: `plugins/workstream/artifacts/`, refreshed with `MAOCODE_SCREENSHOTS=1`.
  */
@@ -79,12 +83,13 @@ const ThreadCreated = Schema.Struct({ id: Schema.String })
 const decodeThread = Schema.decodeUnknownEffect(Schema.fromJsonString(ThreadCreated))
 
 /** A jj repository whose `main` is trunk: two items and an ask landed with trailers, one item built off trunk. */
-const seedRepository = (project: string) =>
+const seedRepository = (project: string, root: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     const work = path.join(project, 'plans', 'work')
     yield* fs.makeDirectory(work, { recursive: true })
+    for (const name of ['maocode-roadmap.md', 'open-work-2026-12-07.md']) yield* fs.copyFile(path.join(root, 'plans', 'work', name), path.join(work, name))
     const run = (args: ReadonlyArray<string>) => jj({ args: [...args], cwd: project })
     yield* run(['git', 'init'])
     yield* fs.writeFileString(path.join(work, 'files.md'), `${front(['work: workstream', 'id: ws000001'])}# Files panel\n`)
@@ -122,8 +127,9 @@ const openWork = (page: Page) =>
   Effect.gen(function* () {
     yield* pressKey(page, `${modKey}+k`)
     yield* seeAttached(page, '#palette-input')
-    yield* fill(page, '#palette-input', 'Open Work')
-    const row = page.locator('#palette-list [role="option"][data-value="action:panel.open:workstream.work"]')
+    yield* fill(page, '#palette-input', 'Open Workstreams')
+    // One palette row whose words are the panel's own; its key follows the shell's action scheme.
+    const row = page.locator('#palette-list [role="option"]', { hasText: 'Open Workstreams' }).first()
     yield* Effect.promise(() => row.waitFor({ timeout: 15_000 }))
     yield* Effect.promise(() => row.click())
     yield* seeAttached(page, '#work-panel [data-work-list]')
@@ -133,13 +139,15 @@ const shoot = (options: { readonly fs: FileSystem.FileSystem; readonly path: Pat
   Effect.gen(function* () {
     if (globalThis.process?.env.MAOCODE_SCREENSHOTS !== '1') return
     yield* options.fs.makeDirectory(options.directory, { recursive: true })
+    // The pointer rests off the content, so no row shows a hover it was never given.
+    yield* Effect.promise(() => page.mouse.move(0, 0))
     const bytes = yield* Effect.promise(() => page.screenshot({ fullPage: true, animations: 'disabled', style: '#foldkit-devtools { display: none }' }))
     yield* writeScreenshotReported({ file: options.path.join(options.directory, name), bytes })
   })
 
 const click = (page: Page, selector: string) => Effect.promise(() => page.locator(selector).first().click())
 
-describe('web: the Work panel and the thread Work card', () => {
+describe('web: the Workstreams panel and the thread Workstream card', () => {
   it.layer(platform, { excludeTestServices: true })(it => {
     it.effect(
       'shows every item and ask by stage, the person’s asks, the board, the changelog and the thread’s card',
@@ -150,22 +158,24 @@ describe('web: the Work panel and the thread Work card', () => {
           const { open, pageErrors, home } = yield* openSession('[]')
           const project = path.join(home, '..', 'project')
           yield* fs.makeDirectory(project, { recursive: true })
-          yield* seedRepository(project)
-          const at = { home, cwd: project }
           const root = path.resolve(import.meta.dirname, '..', '..', '..')
+          yield* seedRepository(project, root)
+          const at = { home, cwd: project }
           const workShot = shoot({ fs, path, directory: path.join(root, 'plugins', 'workstream', 'artifacts') })
 
-          // Today: the plugin ships off, so the palette offers no Work view.
-          const before = yield* open(viewports[0] ?? { name: 'desktop', width: 1280, height: 800 })
-          yield* pressKey(before, `${modKey}+k`)
-          yield* fill(before, '#palette-input', 'Open Work')
-          yield* waitStep({ page: before, step: 'the palette answered', locator: before.locator('#palette-list') })
-          assert.strictEqual(yield* Effect.promise(() => before.locator('[data-value="action:panel.open:workstream.work"]').count()), 0)
-          yield* workShot(before, 'work-desktop-00-before.png')
+          // A fresh installation: the panel is already there, one action away, before any thread or work file exists.
+          const fresh = yield* open(viewports[0] ?? { name: 'desktop', width: 1280, height: 800 })
+          yield* waitStep({ page: fresh, step: 'the plugins loaded', locator: fresh.locator('[data-plugins="loaded"]') })
+          yield* pressKey(fresh, `${modKey}+k`)
+          yield* fill(fresh, '#palette-input', 'Open Workstreams')
+          const freshRow = fresh.locator('#palette-list [role="option"]', { hasText: 'Open Workstreams' }).first()
+          yield* waitStep({ page: fresh, step: 'Open Workstreams on a fresh installation', locator: freshRow })
+          yield* workShot(fresh, 'work-desktop-00-open-work.png')
+          yield* pressKey(fresh, 'Escape')
+          yield* Effect.promise(() => fresh.close())
 
           const sticky = (yield* decodeThread(yield* mao({ ...at, args: ['threads', 'new', 'Sticky scroll headers', '--json'] }))).id
           const highlight = (yield* decodeThread(yield* mao({ ...at, args: ['threads', 'new', 'Highlighting pass', '--json'] }))).id
-          yield* mao({ ...at, args: ['plugins', 'enable', 'workstream'] })
           yield* mao({ ...at, args: ['workstream', 'link', '--thread', sticky, '--nodes', '["tm000004"]', '--root', project] })
           yield* mao({ ...at, args: ['workstream', 'link', '--thread', highlight, '--nodes', '["pn000001"]', '--root', project] })
 
@@ -173,30 +183,129 @@ describe('web: the Work panel and the thread Work card', () => {
             const page = yield* open(viewport)
             yield* openWork(page)
             yield* seeText(page, '[data-work-group="landed"]', 'Landed')
-            yield* seeText(page, '[data-work-needs="close"]', 'Needs your close')
+            yield* seeText(page, '[data-work-needs="close"]', 'You')
+            // The plan most rows share is named once in the page header; a row from another plan keeps its own source.
+            if (viewport.width >= 768) {
+              yield* seeText(page, '[data-panel-header]', 'Open work ledger, 2026-12-07')
+              assert.strictEqual(
+                yield* Effect.promise(() => page.locator('[data-work-row="n3khr430"] [data-work-source]').count()),
+                0,
+                'a row on the shared plan does not repeat its name',
+              )
+              yield* seeText(page, '[data-work-row="ak000004"] [data-work-source]', 'Asks')
+              yield* seeText(page, '[data-work-row="tm000004"] [data-work-threads]', '1')
+              yield* seeAttached(page, '[data-work-row="tm000001"] [data-work-commits="1"]')
+            }
+            yield* seeText(page, '[data-work-row="tm000001"] [data-work-age]', 'now')
+            yield* seeText(page, '[data-work-more="queued"]', '+')
             yield* seeAttached(page, '[data-work-row="tm000002"][data-work-stage="built"]')
             yield* seeAttached(page, '[data-work-row="tm000004"][data-work-stage="in-progress"]')
+            // A ledger line reads `**NOT STARTED** Images reach … (B2) — queue C; no workspace`: the row shows its words
+            // and never the author's status beside the stage.
+            yield* seeText(page, '[data-work-row="n3khr430"] [data-work-text]', 'Images reach Claude Code and Codex turns (B2)')
+            assert.strictEqual(
+              yield* Effect.promise(() => page.locator('[data-work-row="n3khr430"] [data-work-status]').innerText()),
+              '',
+              'no row repeats the author status',
+            )
+            const raw = yield* Effect.promise(() => page.locator('[data-work-list]').innerText())
+            assert.notInclude(raw, '**', 'no row shows the Markdown it was written in')
+            assert.notInclude(raw, 'Not started', 'no row repeats the author status')
             yield* workShot(page, `work-${viewport.name}-01-list.png`)
+
+            // The sheet docks at the body's right edge: the rows give it their right, so a long title stops before it.
+            const title = page.locator('[data-work-row="p5b6ng1z"] [data-work-text]')
+            yield* click(page, '[data-work-row="n3khr430"]')
+            yield* seeAttached(page, '[data-work-detail="n3khr430"]')
+            // The sheet keeps only the properties that have a value, and its note drops the title it repeats.
+            yield* seeText(page, '[data-work-detail="n3khr430"] [data-work-fact="stage"]', 'Queued')
+            yield* seeText(page, '[data-work-detail="n3khr430"] [data-work-fact="plan"]', 'Open work ledger, 2026-12-07')
+            assert.strictEqual(
+              yield* Effect.promise(() => page.locator('[data-work-detail="n3khr430"] [data-work-fact="commits"]').count()),
+              0,
+              'no em dash row for a property the item lacks',
+            )
+            assert.strictEqual(
+              yield* Effect.promise(() => page.locator('[data-work-detail="n3khr430"] [data-work-fact="age"]').count()),
+              0,
+              'no em dash row for an unknown age',
+            )
+            // Under the grid, the ledger line's own words without its title, as prose.
+            yield* seeText(page, '[data-work-detail="n3khr430"] [data-work-detail-note]', 'queue C; no workspace')
+            if (viewport.width >= 768) {
+              // The row's own box runs to the sheet's edge: with the meta column folded there, a long title ellipsizes right
+              // at the cut instead of a column short of it.
+              const edge = yield* Effect.promise(() =>
+                title.evaluate(node => {
+                  const sheet = document.querySelector('[data-work-sheet="true"]')
+                  const row = node.closest('[data-work-row]')
+                  return sheet === null || row === null ? -1 : sheet.getBoundingClientRect().left - row.getBoundingClientRect().right
+                }),
+              )
+              assert.ok(edge >= -1, `a row under the open sheet ends at its edge (${String(edge)} px past it)`)
+              assert.ok(edge <= 24, `a row runs to the sheet edge, not a meta column short of it (${String(edge)} px)`)
+              assert.strictEqual(
+                yield* Effect.promise(() => page.locator('[data-work-row="n3khr430"] [data-work-row-meta]').count()),
+                0,
+                'the sheet names the plan, so the rows fold their meta column',
+              )
+            }
+            yield* workShot(page, `work-${viewport.name}-02-peek.png`)
+            yield* pressKey(page, 'j')
+            yield* seeAttached(page, '[data-work-detail="p5b6ng1z"]')
+            yield* pressKey(page, 'Escape')
+            yield* waitStep({ page, step: 'the peek closed', locator: page.locator('[data-work-row="p5b6ng1z"][data-caret="true"]') })
+            assert.strictEqual(yield* Effect.promise(() => page.locator('[data-work-detail]').count()), 0)
 
             yield* click(page, '[data-work-needs-filter]')
             yield* seeAttached(page, '[data-work-row="ak000002"]')
             yield* click(page, '[data-work-row="ak000001"]')
             yield* seeAttached(page, '[data-work-detail="ak000001"] [data-work-action="close-ask"]')
             yield* seeText(page, '[data-work-detail="ak000001"] [data-work-on-trunk="true"]', 'on trunk')
-            yield* workShot(page, `work-${viewport.name}-02-needs-you.png`)
-            yield* click(page, '[data-work-action="close-detail"]')
+            // A phone puts the person's two verbs in the thumb reach of the footer, not in the title bar.
+            assert.strictEqual(
+              yield* Effect.promise(() => page.locator('[data-work-actions="bar"] [data-work-action="close-ask"]').isVisible()),
+              viewport.width >= 768,
+            )
+            assert.strictEqual(
+              yield* Effect.promise(() => page.locator('[data-work-actions="footer"] [data-work-footer-action="close-ask"]').isVisible()),
+              viewport.width < 768,
+            )
+            yield* workShot(page, `work-${viewport.name}-03-needs-you.png`)
+            // A phone's peek leaves by its labelled Back; a desktop's by its ×.
+            yield* click(page, viewport.width >= 768 ? '[data-work-action="close-detail"] button' : '[data-work-action="back"]')
             yield* click(page, '[data-work-needs-filter]')
 
             if (viewport.width >= 768) {
               yield* click(page, '[data-work-view="board"]')
               yield* seeAttached(page, '[data-work-column="built"] [data-work-card="tm000002"]')
-              yield* workShot(page, `work-${viewport.name}-03-board.png`)
+              // Each lane says what it waits on, and a card carries its own state only when it adds to the lane.
+              yield* seeText(page, '[data-work-column="built"]', 'waits on the land')
+              yield* seeText(page, '[data-work-card="ak000002"] [data-work-status]', 'Decided')
+              assert.strictEqual(yield* Effect.promise(() => page.locator('[data-work-card="tm000002"] [data-work-status]').count()), 0)
+              // The lane's +N footer sits under the scrolling cards, never over one.
+              assert.strictEqual(
+                yield* Effect.promise(() => page.locator('[data-work-cards] [data-work-more]').count()),
+                0,
+                'the +N footer is outside the cards it extends',
+              )
+              // A lane the right edge cuts fades out over 24 px, instead of ending as a clipped card.
+              yield* seeAttached(page, '[data-work-board-fade]')
+              assert.strictEqual(yield* Effect.promise(() => page.locator('[data-work-board-fade]').evaluate(node => getComputedStyle(node).width)), '24px')
+              yield* workShot(page, `work-${viewport.name}-04-board.png`)
+            } else {
+              // A phone reaches the board too, as lanes that scroll sideways.
+              yield* click(page, '[data-work-view="board"]')
+              yield* seeAttached(page, '[data-work-column="queued"]')
+              yield* seeAttached(page, '[data-work-board-fade]')
+              yield* workShot(page, `work-${viewport.name}-04-board.png`)
+              yield* click(page, '[data-work-view="list"]')
             }
 
             yield* click(page, '[data-work-view="changelog"]')
             yield* seeText(page, '[data-work-changelog]', 'Highlighted lines stay lit while you scroll')
             yield* seeText(page, '[data-work-changelog]', "Copy a file's path")
-            yield* workShot(page, `work-${viewport.name}-04-changelog.png`)
+            yield* workShot(page, `work-${viewport.name}-05-changelog.png`)
             yield* click(page, '[data-work-view="list"]')
 
             // Both threads are drafts (nothing sent yet), folded in the list: the palette finds a thread by its title.
@@ -208,8 +317,8 @@ describe('web: the Work panel and the thread Work card', () => {
             yield* seeText(page, '#thread-title', 'Highlighting pass')
             if (viewport.width >= 768) {
               yield* waitStep({ page, step: 'the Work card', locator: page.locator('[data-context-card="workstream.work"]').first() })
-              yield* workShot(page, `work-${viewport.name}-05-card.png`)
-            } else yield* workShot(page, `work-${viewport.name}-05-thread.png`)
+              yield* workShot(page, `work-${viewport.name}-06-card.png`)
+            } else yield* workShot(page, `work-${viewport.name}-06-thread.png`)
           }
           assert.deepStrictEqual(pageErrors, [])
         }),

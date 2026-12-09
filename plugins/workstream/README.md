@@ -2,7 +2,9 @@
 
 Work as markdown, with a recap and a changelog computed from what landed ([plans/work/work-hierarchy.md](../../plans/work/work-hierarchy.md)).
 One **workstream** per piece of work is the only mandatory layer; phases and plans are optional and many (a plan sits in
-zero, one or many phases); checklist lines are the items. Off by default: `mao plugins enable workstream`.
+zero, one or many phases); checklist lines are the items. On by default since 2026-12-08 (daily-driver report H2): it
+spends nothing until someone opens the Workstreams panel or asks for the recap, and the panel is one palette action away
+(`Open Workstreams`). `mao plugins disable workstream` switches it off.
 
 ## Work files
 

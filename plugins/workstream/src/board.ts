@@ -2,6 +2,7 @@ import type { BoardChangelogEntry, BoardGroup, BoardRow, BoardStage } from './co
 import type { BoardFilter } from './filters.ts'
 import type { AskLine, WorkFile, WorkId } from './markdown.ts'
 import { WorkstreamFilters } from './filters.ts'
+import { WorkstreamHeadline } from './headline.ts'
 import { WorkstreamRecap } from './recap.ts'
 import { WorkstreamStale } from './stale.ts'
 
@@ -166,14 +167,21 @@ const compute = (input: {
     for (const item of file.items) {
       if (item.id === null) continue
       const linked = links.get(item.id)
+      const headline = WorkstreamHeadline.of(item.text)
       const commits = [...(linked?.advanced ?? []), ...(linked?.done ?? [])].map(each => ({
         id: each.commit,
         onTrunk: onTrunk.get(each.commit)?.onTrunk === true,
+        at: onTrunk.get(each.commit)?.at ?? null,
       }))
       const doneOnTrunk = (linked?.done ?? []).some(each => onTrunk.get(each.commit)?.onTrunk === true)
       const advancedOnTrunk = (linked?.advanced ?? []).some(each => onTrunk.get(each.commit)?.onTrunk === true)
       const threads = threadsOf(item.id)
-      const stage = itemStage({ doneOnTrunk, built: commits.some(commit => !commit.onTrunk), started: advancedOnTrunk || threads.length > 0 })
+      const stage = itemStage({
+        doneOnTrunk,
+        built: commits.some(commit => !commit.onTrunk),
+        // The author's own `**IN FLIGHT**` says the work started before any trailer names it.
+        started: advancedOnTrunk || threads.length > 0 || headline.label === 'In flight',
+      })
       const state = itemState({ doneOnTrunk, advancedOnTrunk, checked: item.checked })
       const queue = stage === 'built' ? queueOf(threads) : null
       rows.push({
@@ -182,7 +190,7 @@ const compute = (input: {
         id: item.id,
         kind: 'item',
         text: item.text,
-        title: item.title,
+        ...headline,
         stage,
         stageText: stageTextOf({ stage, attention: null, queue }),
         mark: marks[stage],
@@ -202,7 +210,7 @@ const compute = (input: {
     }
     for (const ask of file.asks) {
       if (ask.dupe !== null) continue
-      const commits = ask.revs.map(rev => ({ id: rev, onTrunk: revisionOf(rev)?.onTrunk === true }))
+      const commits = ask.revs.map(rev => ({ id: rev, onTrunk: revisionOf(rev)?.onTrunk === true, at: revisionOf(rev)?.at ?? null }))
       const threads = threadsOf(ask.id)
       const stage = askStage(ask, commits, threads.length > 0)
       const landedAt = commits.filter(commit => commit.onTrunk).map(commit => revisionOf(commit.id)?.at ?? 0)
@@ -219,7 +227,7 @@ const compute = (input: {
         id: ask.id,
         kind: 'ask',
         text: ask.text,
-        title: ask.title,
+        ...WorkstreamHeadline.of(ask.text),
         stage,
         stageText: stageTextOf({ stage, attention, queue }),
         mark: marks[stage],
