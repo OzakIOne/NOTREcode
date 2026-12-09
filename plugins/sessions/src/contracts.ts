@@ -170,7 +170,7 @@ export const sessionsSearch = defineOperation({
   id: 'sessions.search',
   kind: 'query',
   description:
-    'Full-text search over archived sessions of Claude Code, Codex, opencode, pi, DSH and maocode threads: sessions matching more query words first, then by relevance (BM25), then newest. Snippets are redacted. `indexing` says a bulk index is still running.',
+    'Full-text search over archived sessions of Claude Code, Codex, opencode, pi, DSH and maocode threads: sessions matching more query words first, then by relevance (BM25), then newest. Snippets are redacted. `indexing` says a bulk index is still running. A miss on an archive behind on maocode threads reads what changed in those threads (never another tool’s files) and answers the same query again, so a thread made a minute ago is found; `sessions.index` is still the command for a full pass over every enabled source. Read-only.',
   input: Schema.Struct({
     query: Schema.NonEmptyString,
     source: Schema.optionalKey(SessionSource),

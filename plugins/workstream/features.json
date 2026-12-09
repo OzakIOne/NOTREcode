@@ -63,7 +63,7 @@
     {
       "id": "thread-work",
       "title": "See which plans and phases a thread works on",
-      "summary": "workstream.link records the workstreams, phases, plans and items a thread works on, several at once; workstream.thread lists them, and the thread's context column shows the Work card: the thread's items and asks with their stage, pinned while one needs the person, a row opening the Work panel on it. Run `mao workstream link --thread <id> --nodes '[\"pn000001\"]'`.",
+      "summary": "workstream.link records the workstreams, phases, plans and items a thread works on, several at once; workstream.thread lists them, and the thread's context column shows the Workstream card: the thread's items and asks with their stage, pinned while one needs the person, a row opening the Workstreams panel on it. Run `mao workstream link --thread <id> --nodes '[\"pn000001\"]'`.",
       "surfaces": ["cli", "agent"],
       "evidence": {
         "cli": {
@@ -99,7 +99,7 @@
     {
       "id": "work-panel",
       "title": "Every work item and ask across projects, by stage, with the landed changelog",
-      "summary": "The Work panel lists every item and ask of every known project from one workstream.board read: grouped by stage (queued, in progress, built, landed, closed), Needs you for the asks waiting on the person, a desktop board, and the landed Changelog: lines by day then project with Copy as Markdown. A row opens its detail with its threads, its commits on trunk and, for an ask, Close and Decline in the person's words. Every filter is the panel's own URL state. Open it from the palette (Open Work) or `mao workstream board`.",
+      "summary": "The Workstreams panel lists every item and ask of every known project from one workstream.board read: grouped by stage (queued, in progress, built, landed, closed), each row the stage's glyph and the clean title, the author's own status never repeated beside the stage (an `**IN FLIGHT**` line is staged In progress), a right column (threads, commits, you, age) only where a row has one, Needs you for the asks waiting on the person, a desktop board whose +N footer never covers a card, and the landed Changelog: lines by day then project with Copy as Markdown. A row opens a full-height side sheet with a fixed property grid (Stage, Plan, Threads, Commits, Age, File, an em dash where the row has nothing) and, for an ask, Close and Decline in the person's words in its header; j and k walk the rows, Enter opens, Escape closes. Every filter is the panel's own URL state. Open it from the palette (Open Workstreams) or `mao workstream board`.",
       "surfaces": ["web", "agent"],
       "evidence": {
         "web": {
@@ -107,9 +107,11 @@
           "screenshots": [
             "plugins/workstream/artifacts/work-desktop-01-list.png",
             "plugins/workstream/artifacts/work-phone-01-list.png",
-            "plugins/workstream/artifacts/work-desktop-02-needs-you.png",
-            "plugins/workstream/artifacts/work-desktop-03-board.png",
-            "plugins/workstream/artifacts/work-desktop-04-changelog.png"
+            "plugins/workstream/artifacts/work-desktop-02-peek.png",
+            "plugins/workstream/artifacts/work-phone-02-peek.png",
+            "plugins/workstream/artifacts/work-desktop-03-needs-you.png",
+            "plugins/workstream/artifacts/work-desktop-04-board.png",
+            "plugins/workstream/artifacts/work-desktop-05-changelog.png"
           ],
           "recordings": []
         }
@@ -121,7 +123,7 @@
         {
           "kind": "unit",
           "file": "plugins/workstream/test/board.test.ts",
-          "test": "stages items from trailers on and off trunk, and from threads"
+          "test": "stages items from trailers on and off trunk, from threads, and from the author’s own IN FLIGHT"
         },
         {
           "kind": "unit",
@@ -131,7 +133,7 @@
         {
           "kind": "unit",
           "file": "plugins/workstream/test/work-ui.effect.test.ts",
-          "test": "scene: two Work panels keep their own filters, in the URL and on screen (writing plugins, rule 7)"
+          "test": "scene: two Workstreams panels keep their own filters, in the URL and on screen (writing plugins, rule 7)"
         },
         {
           "kind": "system",

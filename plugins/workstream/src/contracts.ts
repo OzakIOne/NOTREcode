@@ -361,7 +361,14 @@ export const BoardRow = Schema.Struct({
   project: Schema.String,
   id: WorkId,
   kind: Schema.Literals(['item', 'ask']),
+  /** The line as written, Markdown and all: what a search matches. */
   text: Schema.String,
+  /** The line's words before its first ` — `, without the leading bold status or any Markdown mark: what a row shows. */
+  title: Schema.String,
+  /** The whole line as a person reads it, the leading status and every Markdown mark dropped and the author's where kept: the sheet's description under its properties. */
+  note: Schema.String,
+  /** The author's own status, the leading bold word in sentence case (`**IN FLIGHT**` → `In flight`); null when none. It stages the row, never shows beside the stage. */
+  label: Schema.NullOr(Schema.String),
   stage: BoardStage,
   /** The stage in words with what it waits on (`Landed · needs your close`, `Built · #2 to land`): what a card or a CLI line prints. */
   stageText: Schema.String,
@@ -372,7 +379,8 @@ export const BoardRow = Schema.Struct({
   workstream: Schema.NullOr(NodeRef),
   plan: Schema.NullOr(NodeRef),
   threads: Schema.Array(Schema.Struct({ id: Schema.String, title: Schema.String })),
-  commits: Schema.Array(Schema.Struct({ id: Schema.String, onTrunk: Schema.Boolean })),
+  /** The commits that name it: `at` is the commit's committer time in ms, null when this read did not see the commit. */
+  commits: Schema.Array(Schema.Struct({ id: Schema.String, onTrunk: Schema.Boolean, at: Schema.NullOr(Schema.Int) })),
   /** What the person owes it, apart from its stage: `close` a landed ask, `decide` an ask whose owner is the person. */
   attention: Schema.NullOr(Schema.Struct({ action: Schema.Literals(['decide', 'close']), since: Schema.NullOr(Schema.Int) })),
   /** The handoff `workstream.asks.stale` says was missed, and since when. */

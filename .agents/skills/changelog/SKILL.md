@@ -15,7 +15,7 @@ evidence stays out of the text unless the requester asks for it.
    (`jj log -r '::main@origin'`) and filter it by committer timestamp. Do not equate a commit with a landing.
 2. Cross-check landing verdicts and relevant changes against main. A commit alone is not proof of landing.
 3. Start from the decisions made at landing: `mao workstream changelog --from <older tip> --to main@origin --json`
-   (the `workstream` plugin; `mao plugins enable workstream` on a scratch home if it is off). Each landed revision
+   (the `workstream` plugin, on by default since 2026-12-08). Each landed revision
    says `Changelog: <sentence>` or `Changelog: none` (plans/work/work-hierarchy.md WH29). Lines with `source: trailer`
    are the author's sentences: group them by area and polish the wording, but never add a claim they do not make and
    never revive a `none`. Lines with `source: subject` are the fallback for a `feat`/`fix`/`perf` revision that decided

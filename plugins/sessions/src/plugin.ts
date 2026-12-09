@@ -1,4 +1,4 @@
-import { contribute, CurrentInvocation, definePlugin, Kernel, KernelHandle, type KernelShape, withInvocation } from '@maocode/kernel'
+import { contribute, CurrentInvocation, definePlugin, Kernel, KernelHandle, type KernelShape, whenLoaded, withInvocation } from '@maocode/kernel'
 import { migrate } from '@maocode/storage'
 import { contributeUi } from '@maocode/runtime-contracts/ui'
 import { pastSessionsSettingsSection } from './ui-metadata.ts'
@@ -8,9 +8,12 @@ import {
   type MessagePart,
   type ParticipantRef,
   threadExportFormat,
+  threadsCreate,
   threadsGet,
   threadsImport,
   threadsList,
+  threadsPurge,
+  threadsRename,
 } from '@maocode/threads/contracts'
 import { Clock, Config, Effect, Option, Path, Schedule, Schema } from 'effect'
 import { SqlClient } from 'effect/sql'
@@ -319,21 +322,52 @@ export const sessionsPlugin = (options: SessionsSettings = {}) =>
           return { summary, parsed }
         })
 
+      /** The indexed matches of one query: the hits a search answers, and whether a bulk pass is still filling the index. */
+      const matchesFor = (words: ReadonlyArray<string>, source: SessionSource | undefined, limit: number | undefined) =>
+        Effect.gen(function* () {
+          const matches = yield* store.match({ words, source, fts })
+          const keys = [...new Set(matches.map(match => match.key))]
+          const summaries = new Map((yield* store.summaries(keys)).map(summary => [summary.id, summary]))
+          const ranked = rankSessions({ matches, words, updatedAt: key => summaries.get(key)?.updatedAt ?? 0 })
+          const hits = ranked.slice(0, limit ?? 20).flatMap(entry => {
+            const session = summaries.get(entry.key)
+            return session === undefined ? [] : [{ session, snippet: redact(snippetOf(entry.best.text, words)), matches: entry.matches, words: entry.words }]
+          })
+          return { hits, indexing: yield* lanes.indexing }
+        })
+
+      /**
+       * Whether a pass would change the maocode rows: a thread the archive does not hold, or one whose fingerprint moved.
+       * It is the pass's own comparison (`indexSource`), read without writing, so the answer is exact rather than a guess
+       * from timestamps (a renamed thread keeps the time it was created).
+       */
+      const threadsBehind = Effect.gen(function* () {
+        const candidates = yield* threadCandidates.pipe(Effect.orElseSucceed((): ReadonlyArray<Candidate> => []))
+        if (candidates.length === 0) return false
+        const known = new Map((yield* store.files('maocode')).map(row => [row.path, row.fingerprint]))
+        return candidates.some(candidate => known.get(candidate.path) !== candidate.fingerprint)
+      })
+
+      /**
+       * A query answers from the index. A miss on an archive behind on maocode threads reads what changed in those
+       * threads first, then answers the same query again (daily-driver report 2026-12-08, M1): a thread made a minute
+       * ago is found without the person knowing `sessions.index`, and a second miss costs nothing, since the pass just
+       * ran. It reads only maocode's own threads, never another tool's session files, and never rebuilds the archive.
+       */
       const searchSessions = (input: typeof sessionsSearch.input.Type) =>
-        lanes.interactive(
-          Effect.gen(function* () {
-            const words = queryWords(input.query)
-            const matches = yield* store.match({ words, source: input.source, fts })
-            const keys = [...new Set(matches.map(match => match.key))]
-            const summaries = new Map((yield* store.summaries(keys)).map(summary => [summary.id, summary]))
-            const ranked = rankSessions({ matches, words, updatedAt: key => summaries.get(key)?.updatedAt ?? 0 })
-            const hits = ranked.slice(0, input.limit ?? 20).flatMap(entry => {
-              const session = summaries.get(entry.key)
-              return session === undefined ? [] : [{ session, snippet: redact(snippetOf(entry.best.text, words)), matches: entry.matches, words: entry.words }]
-            })
-            return { hits, indexing: yield* lanes.indexing }
-          }).pipe(Effect.withSpan('sessions search')),
-        )
+        Effect.gen(function* () {
+          const words = queryWords(input.query)
+          const answer = () => lanes.interactive(matchesFor(words, input.source, input.limit)).pipe(Effect.withSpan('sessions search'))
+          const first = yield* answer()
+          if (first.hits.length > 0) return first
+          // A pass over maocode's threads cannot make another tool's session appear.
+          if (input.source !== undefined && input.source !== 'maocode') return first
+          if (!(yield* lanes.interactive(threadsBehind))) return first
+          const failed: Array<IndexReport['failed'][number]> = []
+          const report = { scanned: 0, indexed: 0, unchanged: 0, removed: 0, unsupported: 0, failed }
+          yield* lanes.bulk(indexSource('maocode', report))
+          return yield* answer()
+        })
 
       const importSession = (input: typeof sessionsImport.input.Type) =>
         Effect.gen(function* () {
@@ -453,7 +487,65 @@ export const sessionsPlugin = (options: SessionsSettings = {}) =>
           return { imported }
         }).pipe(Effect.withSpan('sessions import recent', { attributes: { limit: input.limit ?? 3 } }))
 
+      /**
+       * A maocode thread in the archive as soon as it exists (daily-driver report 2026-12-08, M1): created or renamed,
+       * its row and title are searchable at once, without a person having to know `mao sessions index` for a thread they
+       * made a minute ago. The fingerprint is a marker no index pass computes, so the next pass reads the conversation in
+       * rather than trusting a title-only row. A source a person turned off stays out of the index.
+       */
+      const indexThread = (thread: { readonly id: string; readonly title: string; readonly createdAt: number; readonly updatedAt: number }, renamed: boolean) =>
+        Effect.gen(function* () {
+          if (!(yield* enabledOf)('maocode')) return
+          const key = `maocode:${thread.id}`
+          const at = yield* Clock.currentTimeMillis
+          const row = {
+            key,
+            path: key,
+            fingerprint: `pending:${thread.updatedAt}`,
+            title: thread.title,
+            cwd: null,
+            startedAt: thread.createdAt,
+            updatedAt: thread.updatedAt,
+          }
+          if (renamed) return yield* store.renameThread(row, at)
+          return yield* store.setThread(row, at)
+        }).pipe(
+          // The archive is derived data: a write that fails costs a stale row the next pass re-reads, never the thread call.
+          Effect.catchTag('SessionsStorageFailure', error =>
+            Effect.logWarning(`sessions: the archive did not take ${thread.title}: ${error.message}; the next sessions.index reads it in`),
+          ),
+          Effect.withSpan(renamed ? 'sessions index renamed thread' : 'sessions index new thread'),
+        )
+
+      // `whenLoaded`: the archive loads without the threads plugin, as it always has (its file sources do not need it).
       return [
+        whenLoaded(
+          contribute(threadsCreate).observe({
+            name: 'sessions-index-new-thread',
+            tap: event => (event._tag === 'Succeeded' ? indexThread(event.output, false) : Effect.void),
+          }),
+        ),
+        whenLoaded(
+          contribute(threadsRename).observe({
+            name: 'sessions-index-renamed-thread',
+            tap: event => (event._tag === 'Succeeded' ? indexThread(event.output, true) : Effect.void),
+          }),
+        ),
+        // A purged thread leaves the archive with its messages: a search never offers a session that no longer opens.
+        whenLoaded(
+          contribute(threadsPurge).observe({
+            name: 'sessions-drop-purged-threads',
+            tap: event =>
+              event._tag === 'Succeeded'
+                ? store
+                    .remove(
+                      event.output.purged.map(id => `maocode:${id}`),
+                      fts,
+                    )
+                    .pipe(Effect.catchTag('SessionsStorageFailure', error => Effect.logWarning(`sessions: the archive kept a purged thread: ${error.message}`)))
+                : Effect.void,
+          }),
+        ),
         contributeUi({ plugin: 'sessions', entries: [pastSessionsSettingsSection] }),
         contribute(sessionsSources).impl({
           name: 'sqlite',
