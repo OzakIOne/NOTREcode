@@ -218,7 +218,9 @@ describe('swarm.start', () => {
             assert.isNotNull(status.prefixProof?.secondCall, 'the second task’s first call is readable')
             assert.strictEqual(status.prefixProof?.secondCall?.cachedTokens, 0, 'the scripted provider served nothing from a cache')
             assert.strictEqual(status.prefixProof?.secondCall?.passes, false, 'no provider cache in a scripted run: the proof does not pass itself')
-            assert.strictEqual(status.landing, null)
+            assert.strictEqual(status.landing.state, 'open')
+            assert.isNull(status.landing.reviewId)
+            assert.strictEqual(status.join, null)
           }),
         ).pipe(Effect.provideService(CurrentInvocation, alice))
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
@@ -226,7 +228,7 @@ describe('swarm.start', () => {
   )
 
   it.live(
-    'refuses a packet it cannot start in one layer, and starts nothing',
+    'starts the first layer of a multi-layer packet and takes a join, leaving them to swarm.land',
     () =>
       Effect.gen(function* () {
         const root = yield* scratch
@@ -242,24 +244,24 @@ describe('swarm.start', () => {
                 { key: 'one', own: ['one.txt'] },
                 { key: 'two', own: ['two.txt'] },
               ]),
+              join: { prompt: 'Assemble the answers.', own: ['README.md'] },
               tasks: [
                 { key: 'one', prompt: 'Change one.txt.', own: ['one.txt'] },
                 { key: 'two', prompt: 'Change two.txt.', own: ['two.txt'], dependsOn: ['one'] },
               ],
             }
-            const refused = failureOf(yield* Effect.exit(kernel.invoke(SwarmStart, { ...twoLayers, threadId: thread.id, agent: 'worker' })))
-            assert.strictEqual(refused._tag, 'SwarmRefused')
-            assert.include(refused._tag === 'SwarmRefused' ? refused.message : '', 'one layer only')
-            const runs = yield* kernel.invoke(runsGet, { runId: thread.id }).pipe(Effect.flip)
-            assert.strictEqual(runs._tag, 'RunNotFound', 'no swarm run was created for a refused packet')
-
-            const withJoin: StartInput = {
-              ...packetOf(root.project, base, [{ key: 'one', own: ['one.txt'] }]),
-              join: { prompt: 'Assemble the answers.', own: ['README.md'] },
-            }
-            const joinRefused = failureOf(yield* Effect.exit(kernel.invoke(SwarmStart, { ...withJoin, threadId: thread.id, agent: 'worker' })))
-            assert.strictEqual(joinRefused._tag, 'SwarmRefused')
-            assert.include(joinRefused._tag === 'SwarmRefused' ? joinRefused.message : '', 'join')
+            const started = yield* kernel.invoke(SwarmStart, { ...twoLayers, threadId: thread.id, agent: 'worker' })
+            // Only the first layer starts: a dependent waits for its predecessors to be accepted, on their stacked tip.
+            assert.deepStrictEqual(
+              started.tasks.map(task => task.key),
+              ['one'],
+            )
+            const status = yield* kernel.invoke(SwarmStatusQuery, { runId: started.runId })
+            assert.deepStrictEqual(status.layers, [['one'], ['two']])
+            assert.strictEqual(status.layerStates.length, 2)
+            assert.strictEqual(status.layerStates[1]?.accepted, false)
+            assert.strictEqual(status.landing.state, 'open')
+            assert.isNull(status.join?.threadId, 'the join waits for every layer and the landing it follows')
           }),
         ).pipe(Effect.provideService(CurrentInvocation, alice))
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),

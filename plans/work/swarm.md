@@ -73,14 +73,16 @@ produced (D11, D12, the S2 cache threshold, the S3 acceptance test, the one-laye
 | G9  | The only N-workspace start loop that pins a shared base is `best-of`'s, and it is private to that plugin: `agent.delegate`'s isolated mode creates the workspace without a base and caps at 8 tasks and 8 unreported children, so a 15-task swarm cannot ride it and still share one base. The swarm owns the loop. |
 | G10 | ✓ closed in S2: `workspaces.status.files` lists every changed file but as a display summary that collapses a rename into `{old => new}` (one path), which a claim cannot compare. `workspaces.paths` (`workspace-jj/src/contracts.ts`) reads the exact paths with a rename's two endpoints as fields; `swarm.status` compares both against `own` (a rename whose old path or new path is outside the claim escapes, and the S2 test pins it). |
 | G11 | Budgets are person-written and pause at the next step rather than reserving atomically across a concurrent burst, so a 15-call layer can overshoot a run-tree cap by up to one call per task; nothing yet prices a layer before it starts.                                                     |
+| G12 | `runs.children` can answer empty in the instant a fan-out's child row is journaled: the child commits its row on its own drive, so a read in the same breath as the start misses it (seen with one child), while `runs.get` on the deterministic id sees it a moment later. The swarm addresses every child by id and waits at most 2 s in `swarm.start`; a `runs` test should pin the visibility instead of leaving the caution to its callers. |
 
 ## 3. Shape of the feature
 
 | Operation      | Kind     | What                                                                                                                                  |
 | -------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | `swarm.plan`   | query    | Validates a packet (spec, base, 1–15 tasks with `own` and optional `dependsOn`, optional join, budget) and answers the canonical packet, its digest, its layers, the per-task start order and a token/cost estimate. Refuses a cycle, overlapping `own`, more than `maxAgents`, or a task with no `own`. Starts nothing. |
-| `swarm.start`  | mutation | Starts each task on its own thread and workspace (the `best-of` loop, pinned to `base` or, for a dependent, to its predecessors' accepted revisions), with the prompt = the `spec` block then the task suffix; names a person-supplied budget, then checks claims, runs a writing join on the assembled candidate and lands everything in one stack, reviews once. Persons or agents; spends tokens; runs only when asked. |
-| `swarm.status` | query    | The packet's tasks with their state, thread, workspace, changed paths, attempt, tokens and cost, the observed concurrency, plus the join and the landing. Read-only. |
+| `swarm.start`  | mutation | Starts the **first layer**: each task on its own thread and workspace branched from the packet's `landing` bookmark (the `best-of` loop, now `@maocode/fanout`), with the prompt = the `spec` block then the task suffix. Persons or agents; spends tokens; runs only when asked. |
+| `swarm.land`   | mutation | Drives the rest, one idempotent step per call: accepts the current layer (claim check against its input revision, then one `workspaces.stack` call on the run's scratch bookmark), starts the next layer on the stacked tip, starts the writing join as its own claimed task on the assembled candidate, then lands everything once with `workspaces.stackLand` and opens one review gate. A claim escape is `SwarmClaimEscaped`, names the paths, and lands nothing. Persons or agents; spends tokens only for the layers it starts and the join; runs only when asked. |
+| `swarm.status` | query    | The packet's tasks with their layer, input revision, acceptance, frozen claim (what it actually changed, taken at acceptance), thread, workspace, state, attempt, tokens and cost, the observed concurrency, each layer's stacked tip, the join and the landing receipt with its review gate. Read-only. |
 | `swarm.cancel` | mutation | Cancels every task's run (`runs.cancel`) and stops the run tree; records the cancellation so nothing it started keeps going. |
 
 Settings (`plugins.builtin.swarm.config`): `enabled` default `false`; `maxAgents` default 5, hard cap 15; `retry.attempts`
@@ -99,7 +101,7 @@ The `own` claim is a declaration checked after the fact (§6.1): it never preven
 | ----- | ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
 | S1    | ✓     | `swarm.plan`: the packet Schema **v1 binds the repository, the landing bookmark and the expected commit in the digest** (a stale packet must fail: `backlog.dispatchOrder` compares packet fields with the lane's and never reads the live tip, `backlog/src/executor-dispatch.ts:169`), its refusals (cycle, overlap, >15, empty `own`, base moved), the layer planner and the ownership rule **moved once** into a shared package that `workflows.run`, `plans.previewOrders` and the swarm all call (D12: a copy is a defect; `workflows/src/plan.ts:37` already rejects duplicate ids, unknown dependencies and an undeclared placeholder, so that function moves rather than being re-derived), a **read-only** `workItems` lookup (`workstream.link` writes SQLite, so it cannot validate a plan), digest and estimate. Every channel from one declaration. | Tests for each refusal, a stale base, an unknown `itemId`/workItem, and one recorded `mao swarm plan`; no spend; `plans.previewOrders` and `workflows.run` still pass their own tests through the moved function. |
 | S2    | ✓     | `swarm.start` **one layer only** (independent tasks: a dependent's accepted input needs S3's stack): the child-start loop **extracted from `bestof.start` into `@maocode/fanout`** that `bestof.start`, `agent.delegate`'s stagger and the swarm call (D12), each task's run journaled as a **child of one `swarm.run` run with its own thread** (`runs.start`/`agent.run` gained `parentRunId`; the child API inherits the parent's thread, so plain `agent.run` left `runs.children` empty), each task on its own thread and workspace from the packet base, the spec+suffix prompt, the **exact** changed-paths read (`workspaces.paths`, a rename's two endpoints kept apart: `workspaces.status.files` collapses them, G10), `swarm.status` with attempt, tokens, claim escapes and **observed** concurrency (peak overlap), and the cache probe with its spec-moved control. | Scripted-model tests (5: workspaces at the packet base, the spec head byte for byte, changed paths + rename escape + prefix data, the one-layer and join refusals, a non-swarm run refused) and one real Flash run: all children report one prefix hash, and the second child's first call served 98 % of its prompt from cache while the spec-moved control served 38 % (38 % = system + tools only). §5.1 has the numbers. |
-| S3    | ○     | Claims at the merge: refuse an escape with the paths named (the read landed in S2), run a writing join as a claimed task on the assembled candidate, **stack and land per layer** (each layer shares its input revision as its base, and `workspaces.stack` refuses mixed bases, `workspaces.ts:1298`), record conflicts, then the read-only join; a dependent becomes startable here (D10, D11). Acceptance is D11: a task is **accepted** only once its changed paths are inside `own` **and** its revisions sit on the scratch stack, not on the base. | A task writing outside `own` fails with `claim-escaped` and nothing lands; **a dependent's claim diff is taken against its input revision** (its stacked predecessor), so a predecessor's file outside the dependent's `own` does not count as an escape, and a dependent's own edit outside `own` does; a writing join's file sits in its own claim; a two-layer packet stacks in two calls and lands once through the queue; a clean packet lands once and opens one review gate. |
+| S3    | ✓     | Claims at the merge and the landing: `swarm.land` accepts each layer (claim check against the task's **input revision**, then one `workspaces.stack` call onto the run's local scratch bookmark), starts the next layer on the stacked tip, runs a writing join as its own claimed task on the assembled candidate (a read-only join after the landing), then moves the packet's base **once** with `workspaces.stackLand` and opens one review gate on everything that landed. A claim escape fails the call with `SwarmClaimEscaped`, names the task and paths, and stacks or lands nothing; a conflicted layer is refused and its bookmark dropped. Acceptance is D11: a task is accepted only once its changed paths are inside `own` **and** its revisions sit on the scratch stack, not on the base. `swarm.status` reports each layer's acceptance and stacked tip, each task's layer and input revision, the join and the landing receipt. The landing receipt is the only state outside the run tree (a SQLite row), so a resumed call moves nothing twice. | `plugins/swarm/test/land.system.test.ts` (scripted model, 5 tests): a dependent's claim diff is taken against its input revision (a predecessor's file outside its `own` is not an escape, the dependent's own edit outside `own` is and fails with `claim-escaped` naming `stray2.txt`), a sibling's file is not read into an accepted task's claim once the layer stacked, a two-layer packet stacks in two calls, starts the dependent on the stacked tip (`base === layers[0].topCommit`), runs the writing join on the assembled candidate, lands once, opens exactly one pending review covering all 3 landed files and answers `already-landed` without moving the base again; a one-layer escape names `stray.txt` and leaves the base where it was; a read-only join starts after the landing on the landed tree. One real Flash run: §5.2. |
 | S4    | ○     | Retries and the budget: per-task attempts as fresh identities through `runs.retry`, the person-supplied budget checked with `budgets.status` and the layer's worst-case estimate before each layer starts, `swarm.cancel`, and the `maxAgents` 15 refusal. | A flaky task retried once and passing; a layer refused before starting when the budget cannot afford its worst case; a 16-task packet refused. |
 | S5    | ○     | Measurement: `bench/swarm` on a fixture with at least 15 disjoint files, arms N=1, 1b, 5, 15 (paired runs), the prefix-broken arm only at the winning N, and one scripted claim escape; the table lands in this file and the plugin README. | The numbers in §5, from a command that ran, with observed concurrency and cache share per arm; the claim escape proven with the scripted model. |
 | S6    | ○     | Only if S5 clears the gate: web panel (task rows, claim and landing state), palette, TUI, phone width, screenshots; a new screen also needs the visual council median ≥ 8.                                                                                         | Panel and palette on desktop and phone with screenshots; the gate's own verdict table.                                      |
@@ -180,6 +182,41 @@ Two corrections came out of the numbers, both in the code S2 shipped:
 Not proven here: a dependent task (S3's stack), the landing, retries and the N=1 vs N=5 gate (§5's arms). The run spent
 2 589 µ$ of its 500 000 µ$ cap; per-task cost was 302–1 252 µ$, the warm tasks ~4× cheaper than the cold one.
 
+### 5.2 S3's real run (2026-12-08)
+
+One `swarm.start` and two `swarm.land` calls on a scratch home and a scratch jj repository, DeepSeek 4.1 Flash only
+(`opencode-go/deepseek-v4.1-flash`, account `opencode-go_mathias`), three tasks in two layers (two independent, then one
+dependent), one installation budget of $0.50 (`budgets.set`, `onExceed: deny`), server on `--port 0`, nothing of it
+after the run.
+
+| What | Value |
+| ---- | ----- |
+| Layers | 2: `[api, b]`, then `[docs]` (depends on `api`) |
+| Stack calls / landings | 2 layer stack calls, one `workspaces.stackLand`; the scratch bookmarks are gone after the run |
+| Dependency carried code | layer 1's input revision is layer 0's stacked tip (`446a69fb`), and `docs.txt` landed the `api.txt` content (`api-from-layer-0`) |
+| Claims | each task changed exactly its own file (`api.txt`, `b.txt`, `docs.txt`), 0 escapes |
+| Wall time (start → landed) | **27.4 s** (the whole process, server boot included: 45.4 s) |
+| Observed concurrency | **2** (the two independent tasks) |
+| Calls | 11 |
+| Input / cached tokens | 14 289 / 11 392 (**79.7 % cached**); the second task's first call 1 024 / 1 137 (**90.1 %**) |
+| Output tokens | 641 |
+| Cost | **852 µ$** of the 500 000 µ$ cap; per-task 238–368 µ$ |
+| Landing | `main` `c88854d8` → `2c051d9f`, once; `main` is the only bookmark left |
+| Review gate | one, `…-r1`, pending, **3 files** (everything that landed) |
+| Prefix hashes | one (`e9db4924`) on all three children |
+
+Two things the run corrected in S3's code:
+
+1. **A post-stack diff overstates a task's claim.** `workspaces.stack` rebases a unit onto its predecessor's tip, so a
+   live diff from the layer's input would read the predecessor's `api.txt` as `b`'s change: the first real run reported
+   `b` escaping `api.txt` *after* the check had correctly passed before the stack. S3 now freezes each task's changed
+   paths and escape list at acceptance (`swarm_acceptances`) and `swarm.status` reports the receipt; a scripted test
+   with two tasks in one layer pins it.
+2. **`runs.children` can answer empty right after a fan-out commits.** The child journals its run row on its own drive,
+   so a read in the same breath as the start can miss it (seen with a single child), while `runs.get` on the
+   deterministic id sees it a moment later. The swarm addresses every child by that id and waits at most 2 s in
+   `swarm.start`; it never depends on `runs.children` for the rows it returns. G12 is the `runs` test to pin it.
+
 ## 6. Limits
 
 1. A declared claim is **not a sandbox**: an executor can still write outside `own`; the check is after the fact and fails the task, it does not prevent the write. The refusal says which paths escaped and leaves the workspace as evidence. The executor's tool list stays explicit and small, and a path-scoped shell (a pre-write allowlist instead of a post-diff check) is `CANDIDATE`, not assumed.
@@ -252,23 +289,30 @@ status, and a person closes.
 | Child start loop (§1.21)   | ✓ `@maocode/fanout`      | `startChildren` (thread, workspace from a base, message, `agent.run`, `parentRunId`, response-based stagger, abort) plus `makeStagger`/`firstModelResponse`; `bestof.start`, delegation's stagger and the swarm call it. S3 adds the layer's accepted revisions as a dependent's base. |
 | S1 `swarm.plan`            | ✓ built; tests and a recorded `mao swarm plan` | S2: the changed-paths read (G10) and the two-child prefix probe — the second child's first call reports `cachedTokens` ≥ `tokens(system + tools + spec)`, with its spec-moved control run inside S2. |
 | S2 fan-out + prefix        | ✓ built, real run proven | S3: claims at the merge (`escaped` is reported, refuse the landing), the stack per layer, the join. The prefix is proven: one hash on every child, the second child's first call 98 % cached against a spec-moved control's 38 % (§5.1). |
-| S3 claims + landing + join | ○                        | After S2; acceptance is D11 (claim-checked and stacked, not landed) and a dependent's claim diff is taken against its input revision. |
+| S3 claims + landing + join | ✓ built, real run proven | `swarm.land` (one step per call), `SwarmClaimEscaped`, the per-layer stack, the writing/read-only join, one landing and one review gate; S4 next. |
 | S4 retries + budget        | ○                        | After S3.                                                                                                              |
 | S5 measurement             | ○                        | After S4: `bench/swarm` + `evals` arms, numbers in §5.                                                                  |
 | S6 UI                      | ○                        | Only if §5 clears the gate.                                                                                            |
 | Item link (option A, §7)   | ◐ S1: the packet fields and the read-only refusal | With S2: the `attempt` + `workstream.link` wiring at `swarm.start`, once per swarm, never per task. |
 
-**Resume here:** S1 and S2 are built. S1: `swarm.plan`, one read-only operation on every channel, a packet pinned to the
+**Resume here:** S1, S2 and S3 are built. S1: `swarm.plan`, one read-only operation on every channel, a packet pinned to the
 repository, the landing bookmark and its expected commit, `vcs.log` refusing a stale one, `backlog.get` and
 `workstream.nodes` validating `itemId` / `workItems` without linking, and the answer is the canonical packet, one SHA-256
 digest, the layers, the start order and a token estimate; D12's shared home is `@maocode/task-graph`. S2: `swarm.start`
-starts one layer — `@maocode/fanout`'s `startChildren` (the loop lifted from `bestof.start`, `bestof.start` now calls it),
-every task on its own thread and workspace off the packet base, its turn journaled as a child of one `swarm.run` run with
-its own thread (`runs.start`/`agent.run` `parentRunId`), spaced on the previous task's **completed** first call, the exact
+starts the first layer — `@maocode/fanout`'s `startChildren` (the loop lifted from `bestof.start`, `bestof.start` now
+calls it), every task on its own thread and workspace branched from the packet's `landing` bookmark, its turn journaled
+as a child of one `swarm.run` run with its own thread, spaced on the previous task's **completed** first call, the exact
 changed-paths read `workspaces.paths` (G10, rename endpoints kept apart), and `swarm.status` with attempts, claim escapes,
-usage, observed concurrency and the prefix proof. The real run (§5.1) proved the premise: one prefix hash on every child,
-the second child's first call 98 % cached against a spec-moved control's 38 %. Next is S3: refuse an escape, stack each
-layer on the run's scratch bookmark (D10/D11) and land once through the queue, the writing join, the item link (§7).
+usage, observed concurrency and the prefix proof; the real run (§5.1) proved one prefix hash on every child and the
+second child's first call 98 % cached against a spec-moved control's 38 %. S3: `swarm.land` accepts each layer (claim
+check against its input revision, then one `workspaces.stack` call on the run's local scratch bookmark), starts the next
+layer on the stacked tip, runs the writing join as its own claimed task (a read-only join after the landing), moves the
+landing bookmark **once** with `workspaces.stackLand` under `expectedBaseCommit`, drops the scratch bookmarks, records the
+landing receipt (`swarm_landings`, the only state outside the run tree) and opens one review gate on everything that
+landed; `SwarmClaimEscaped` names the task and paths and lands nothing, and a resumed call answers `already-landed`
+instead of moving the base twice. The real run (§5.2) stacked two layers, carried `api.txt`'s content into the dependent's
+`docs.txt`, landed once and opened one 3-file review for 852 µ$. Next is S4: per-task attempts through `runs.retry`, the
+person-supplied budget checked before each layer, `swarm.cancel`, and the `maxAgents` 15 refusal; then S5's measurement.
 
 ## 9. Council round 2: the Opus seat (2026-12-08)
 

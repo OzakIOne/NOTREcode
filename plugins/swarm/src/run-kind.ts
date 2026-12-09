@@ -19,6 +19,8 @@ type MutableChildSpec = { -readonly [Key in keyof ChildSpec]: ChildSpec[Key] }
 /** One task the body starts: what the prompt is made of and who runs it. */
 const SwarmRunTask = Schema.Struct({
   key: Schema.String,
+  /** The task's layer: the run body starts layer 0, and `swarm.land` starts every later layer once the one before is accepted. */
+  layer: Schema.Int,
   title: Schema.String,
   text: Schema.String,
   /** The exact files the task claims: `swarm.status` reports what it actually changed against them. */
@@ -27,15 +29,32 @@ const SwarmRunTask = Schema.Struct({
   model: Schema.NullOr(Schema.String),
 })
 
+/** The packet's optional join, journaled with the run so both the writing and the read-only tail can start from it. */
+const SwarmRunJoin = Schema.Struct({
+  prompt: Schema.String,
+  /** The files a writing join may write; empty makes it read-only. */
+  own: Schema.Array(Schema.String),
+})
+
 const SwarmRunInput = Schema.Struct({
   digest: Schema.String,
   repository: Schema.String,
+  /** The landing bookmark the swarm stacks from and lands on; the first layer's workspaces branch from it. */
+  landing: Schema.String,
+  /** The commit `landing` pointed at when the packet was planned: every task's claim is compared with an input at or below it. */
+  base: Schema.String,
   spec: Schema.String,
   /** The agent every task that names none runs. */
   executor: Schema.String,
+  /** Task keys layer by layer, as the planner ordered them. */
+  layers: Schema.Array(Schema.Array(Schema.String)),
   tasks: Schema.Array(SwarmRunTask),
+  join: Schema.NullOr(SwarmRunJoin),
 })
 type SwarmRunInput = typeof SwarmRunInput.Type
+
+/** The task run id of one task, or the join's, both named by the parent so `swarm.status` maps a child without a table. */
+export const joinRunIdOf = (swarmRunId: string) => `${swarmRunId}/join`
 
 /** One child as the fan-out journaled it: the activity's own output, so a replay reads it instead of starting more. */
 const StartedChild = Schema.Struct({
@@ -62,6 +81,9 @@ export class SwarmRun {
   /** One task's text: the packet's spec byte for byte, then the task's own tail. The shared prefix is everything before it. */
   static readonly taskTextOf = (spec: string, task: { readonly key: string; readonly prompt: string }) => `${spec}\n\ntask ${task.key}: ${task.prompt}`
 
+  /** The join's text: the same shared head, then the join's own tail, so the join reuses the cached prefix too. */
+  static readonly joinTextOf = (spec: string, join: { readonly prompt: string }) => `${spec}\n\njoin: ${join.prompt}`
+
   /**
    * The body: fan out once, wait for every task, report where each ended. A run that fails keeps the tasks that already
    * started as evidence; their turns settle on their own.
@@ -74,19 +96,24 @@ export class SwarmRun {
         'fan-out',
         () =>
           startChildren({
-            children: input.tasks.map(task => {
-              const child: MutableChildSpec = {
-                title: task.title,
-                text: task.text,
-                runId: SwarmRun.taskRunIdOf(scope.runId, task.key),
-                parentRunId: scope.runId,
-                agent: task.agent ?? input.executor,
-              }
-              if (task.model !== null) child.model = task.model
-              return child
-            }),
+            children: input.tasks
+              .filter(task => task.layer === 0)
+              .map(task => {
+                const child: MutableChildSpec = {
+                  title: task.title,
+                  text: task.text,
+                  runId: SwarmRun.taskRunIdOf(scope.runId, task.key),
+                  parentRunId: scope.runId,
+                  agent: task.agent ?? input.executor,
+                }
+                if (task.model !== null) child.model = task.model
+                return child
+              }),
             project: input.repository,
             isolated: true,
+            // The landing bookmark, not the packet's commit: a workspace's base is what `workspaces.stack` later stacks from
+            // and what `workspaces.stackLand` moves, so the first layer has to share the one the swarm lands on.
+            base: input.landing,
             stagger,
             suffixNoun: 'task',
           }),

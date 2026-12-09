@@ -1,8 +1,10 @@
 # @maocode/swarm
 
 A swarm is a DAG of cheap tasks that share one prompt prefix: the packet's `spec` is the byte-identical head of every
-task's first message, and each task's own prompt is the tail. This plugin is slices S1 and S2 of
-[plans/work/swarm.md](../../plans/work/swarm.md): it plans a packet, and starts one layer of it in isolated workspaces.
+task's first message, and each task's own prompt is the tail. This plugin is slices S1–S3 of
+[plans/work/swarm.md](../../plans/work/swarm.md): it plans a packet, starts its first layer in isolated workspaces,
+accepts and stacks each layer on an exact claim check, runs the writing join, and lands the whole chain once under one
+review gate.
 
 ## `swarm.plan`
 
@@ -43,21 +45,45 @@ spent by a plan.
 
 ## `swarm.start`
 
-Starts the packet's first layer. Every task gets its own thread and its own JJ workspace from the packet's `base`, and
-its own agent turn whose first message is the packet's `spec` byte for byte followed by `task <key>: <prompt>`. The
-tasks' turns are **child runs of one `swarm.run` run**, so the whole fan-out is one run tree (`runs.children`), and the
-next task starts once the previous one's first model response arrived, so the provider has cached the prefix they share.
+Starts the packet's first layer. Every task gets its own thread and its own JJ workspace branched from the packet's
+`landing` bookmark (the `base` commit), and its own agent turn whose first message is the packet's `spec` byte for byte
+followed by `task <key>: <prompt>`. The tasks' turns are **child runs of one `swarm.run` run**, so the whole fan-out is
+one run tree (`runs.children`), and the next task starts once the previous one's call completed, so the provider has
+cached the prefix they share. Only the first layer starts: a dependent waits for its predecessors to be accepted, which
+`swarm.land` does. Everything `swarm.plan` refuses is refused here too, before a run, thread or workspace is made.
 
-One layer only: a packet with a `dependsOn` or a `join` is refused, because a dependent's accepted input and the join
-need the stack and the landing (S3). Everything `swarm.plan` refuses is refused here too, before a run, thread or
-workspace is made.
+## `swarm.land`
+
+The one driver after a start, one step per call and idempotent, so a resumed call continues instead of repeating:
+
+1. **Accept the current layer (D11).** Every task's actual changed paths must be a subset of its `own`, diffed against
+   the revision it started from — the packet base for layer 0, the previous layer's stacked tip after — so a predecessor's
+   file is never a dependent's escape. That claim is **frozen at acceptance**: the stack rebases a unit onto its
+   predecessor's tip, and a later live diff would read a sibling's file as this task's change. A task that wrote outside
+   its claim fails the call with `SwarmClaimEscaped`, naming the task and every path, and **nothing is stacked or landed**.
+   A clean layer is stacked with one `workspaces.stack` call onto the run's local scratch bookmark
+   (`swarm/staging-<run>/l<index>`), which never moves the base: that is what "accepted" means.
+2. **Start the next layer** on the stacked tip, through `@maocode/fanout`'s loop, so a dependency carries code.
+3. **The writing join** is its own task, claim-checked like any other and started on the assembled candidate; a
+   read-only join starts after the landing, on the landed tree.
+4. **Land once.** `workspaces.stackLand` moves the packet's `landing` bookmark to the whole chain with
+   `expectedBaseCommit` (a base that moved refuses the landing), then the scratch bookmarks drop. The landed receipt is
+   recorded, so a resumed call answers `already-landed` instead of moving the base twice.
+5. **One review gate** opens on everything that landed (`reviews.open`, a fresh workspace at the packet base moved onto
+   the landed commit so its diff is the whole swarm), whatever the reviews mode is: a swarm lands a packet, and one
+   human gate is the packet's review. Accepting it is the existing `reviews.accept`.
+
+`swarm.status` reports each layer's acceptance and stacked tip, each task's layer and input revision, the join's state
+and every escape, and the landing's commit and review.
 
 ## `swarm.status`
 
-Reads one `swarm.run` from what it left: each task's thread, run state and attempt, its workspace, the paths it actually
-changed against its input revision (a rename's two endpoints kept apart, `workspaces.paths`), the paths outside its
-`own` claim, its tokens and cost, its frozen prefix hash and its first model call's cached tokens. A claim is a
-declaration, not a sandbox: an escape is reported here and refused at the merge in S3, never blocked mid-write.
+Reads one `swarm.run` from what it left: each task's layer and input revision, thread, run state and attempt, workspace,
+the paths it actually changed against that input revision (a rename's two endpoints kept apart, `workspaces.paths`), the
+paths outside its `own` claim, its tokens and cost, its frozen prefix hash and its first model call's cached tokens. A
+claim is a declaration, not a sandbox: an escape is reported here and refused at the merge by `swarm.land`, never blocked
+mid-write. Each layer reports its acceptance and stacked tip, the join its state and claim, and the landing its commit and
+review gate.
 
 `prefixProof` is the cache contract, not a hope: every task's `agent.context.prefix.hash` must be equal, and the
 **second task's first call** must serve the shared prefix from cache — its `cachedTokens / inputTokens` at or above
