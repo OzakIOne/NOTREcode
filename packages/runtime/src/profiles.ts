@@ -49,6 +49,7 @@ import {
   type PluginLoad,
   type ProfileConfig,
   RuntimeConfig,
+  RuntimeLocations,
   RuntimeProfile,
   runtimePaths,
 } from './config.ts'
@@ -376,7 +377,11 @@ const withRuntimeServices = <R>(options: {
   setup: Effect.gen(function* () {
     const config = yield* options.config
     const profile = yield* options.profile
-    return yield* options.plugin.setup.pipe(Effect.provideService(RuntimeConfig, config), Effect.provideService(RuntimeProfile, profile))
+    return yield* options.plugin.setup.pipe(
+      Effect.provideService(RuntimeConfig, config),
+      Effect.provideService(RuntimeProfile, profile),
+      Effect.provideService(RuntimeLocations, { home: config.home, project: config.project }),
+    )
   }),
 })
 

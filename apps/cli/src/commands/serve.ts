@@ -2,13 +2,16 @@ import { contribute, definePlugin, type KernelShape, whenLoaded } from '@maocode
 import { Host, titleProcess } from '@maocode/host'
 import { ConfigStores, LocalSignIn, OwnerTokens, maoCommandFor, ownerAuthorityOf, Runtime, type RuntimeShape, runtimePaths, uiExposure } from '@maocode/runtime'
 import { webLogin, webRequestAccess } from '@maocode/web-auth/contracts'
-import { Config, Deferred, Effect, Option, Path, PubSub, Ref, Schedule, Schema, Stdio, Stream } from 'effect'
+import { Config, Deferred, Effect, Exit, Option, Path, PubSub, Ref, Schedule, Schema, Stdio, Stream } from 'effect'
+import { browserOpen, type BrowserOpener } from '../browser-open.ts'
 import { cliErrors, type CliFailure } from '../errors.ts'
 import { exposedManifest } from '../exposed/manifest.ts'
+import { clockOf, loginLinkFor, loginLinkLine, type LoginLink } from '../login-link.ts'
 import { Output, type OutputShape } from '../output.ts'
 import { withCliRuntime, type CliRequirements } from '../runtime.ts'
-import { served, type ServedAddress } from '../served.ts'
+import { served, type LiveServer, type ServedAddress } from '../served.ts'
 import { serveHandoff } from '../serve-handoff.ts'
+import { buildKey, relationOf, type BuildRelation } from '../shared-server/build-id.ts'
 import { setupLink } from '../setup-link.ts'
 import { CliSettings } from '../settings.ts'
 import { whenStopped } from '../stop.ts'
@@ -21,12 +24,17 @@ export interface ServeOptions {
   readonly page?: 'setup'
   /** `--takeover`: replace the `mao serve` this home runs on its port, interrupting nothing (`../serve-handoff.ts`). */
   readonly takeover?: boolean
+  /** `--no-takeover`: keep the refusal when this home already serves, even for an older build. */
+  readonly noTakeover?: boolean
+  /** `--open`: open the login link in the default browser once it is printed. */
+  readonly open?: boolean
+  /** The browser opener `--open` uses; a test injects one so it never opens the machine's browser. */
+  readonly opener?: BrowserOpener
   /** `--hot`: a built-in plugin's source saved in this checkout reloads in this server, no restart (`hot-plugins.ts`). */
   readonly hot?: boolean
 }
 
-/** What `web.login` answers: the one-use link, its terminal QR code, and what the person must fix before it works. */
-type LoginLink = Schema.Schema.Type<typeof webLogin.output>
+/** What `web.login` answers (its link, QR and warnings): minted by this server, or by the one already running (`./login-link.ts`). */
 
 const ServerDocument = Schema.Struct({
   host: Schema.optionalKey(Schema.String),
@@ -53,8 +61,6 @@ const uiExposureHint = 'the served page needs "@ui" in server.expose: mao config
  */
 const uiServed = (runtime: RuntimeShape) =>
   runtime.config.server.expose.includes(uiExposure) || ownerAuthorityOf(runtime.config)?.participantId === runtime.config.participant.id
-
-const clockOf = (at: number) => new Date(at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
 
 /** `mao serve :7340` for a bound server: the port is what tells two of them apart in a process list. */
 const serveTitle = (url: string) => {
@@ -103,11 +109,23 @@ const announceEndpoints = (options: { readonly out: OutputShape; readonly url: s
   })
 
 /** The setup page's link, printed and opened from a terminal, in place of the app's: what `mao setup --web` serves. */
-const announceSetup = Effect.fn('serve setup announce')(function* (options: { readonly out: OutputShape; readonly link: string }) {
+const announceSetup = Effect.fn('serve setup announce')(function* (options: {
+  readonly out: OutputShape
+  readonly link: string
+  readonly open: boolean
+  readonly opener: BrowserOpener
+}) {
   const url = setupLink.url(options.link)
-  const [first = '', ...rest] = setupLink.lines({ url, opened: yield* setupLink.open(url), serving: true })
+  const [first = '', ...rest] = setupLink.lines({ url, opened: yield* options.opener({ url, asked: options.open }), serving: true })
   yield* options.out.line(first)
   for (const line of rest) yield* options.out.status(line)
+})
+
+/** One-use link line (and its QR in a terminal), the way `mao web login` renders it. */
+const printLink = Effect.fn('serve link print')(function* (options: { readonly out: OutputShape; readonly link: LoginLink; readonly qr: boolean }) {
+  if (options.qr) yield* options.out.line(options.link.qr)
+  yield* options.out.line(loginLinkLine(options.link))
+  for (const warning of options.link.warnings) yield* options.out.status(warning)
 })
 
 /** Prints the way in: a scannable link in a terminal (or a loopback bind), the address and the command everywhere else. */
@@ -117,24 +135,29 @@ const announce = (options: {
   readonly url: string
   readonly out: OutputShape
   readonly page: 'app' | 'setup'
+  readonly open: boolean
+  readonly opener: BrowserOpener
 }) =>
   Effect.gen(function* () {
     const settings = yield* CliSettings
     // Nobody signs in on this machine: the address is the way in, and there is no link to keep out of a log.
-    if (LocalSignIn.off(options.runtime.config))
-      return options.page === 'setup'
-        ? yield* announceSetup({ out: options.out, link: options.url })
-        : yield* options.out.line(`web UI: ${options.url}  (this machine only; sign-in is off)`)
+    if (LocalSignIn.off(options.runtime.config)) {
+      if (options.page === 'setup') return yield* announceSetup({ out: options.out, link: options.url, open: options.open, opener: options.opener })
+      yield* options.out.line(`web UI: ${options.url}  (this machine only; sign-in is off)`)
+      if (options.open) yield* options.opener({ url: options.url, asked: true }).pipe(Effect.asVoid)
+      return
+    }
     const servedUi = uiServed(options.runtime)
     const shown = options.page === 'setup' ? setupLink.url(options.url) : options.url
+    const terminal = yield* (yield* Stdio.Stdio).stdoutIsTerminal
     // A machine stream carries data, not a credential: no link, no QR, and the command that mints one as a diagnostic.
-    if (settings.json) {
+    // `--open` is a person asking for the browser, so it mints and opens one without printing it into the stream.
+    if (settings.json && !options.open) {
       yield* options.out.status(`web UI: ${shown} — sign in with: mao web login`)
       if (!servedUi) yield* options.out.status(uiExposureHint)
       return
     }
-    const terminal = yield* (yield* Stdio.Stdio).stdoutIsTerminal
-    if (!terminal && !loopbackUrl(options.url)) {
+    if (!settings.json && !terminal && !loopbackUrl(options.url) && !options.open) {
       yield* options.out.line(`web UI: ${shown} — sign in with: mao web login`)
       if (!servedUi) yield* options.out.status(uiExposureHint)
       return
@@ -142,16 +165,16 @@ const announce = (options: {
     const link = yield* minted(options.kernel)
     if (Option.isNone(link)) {
       if (!servedUi) yield* options.out.status(uiExposureHint)
-      if (options.page === 'setup') yield* announceSetup({ out: options.out, link: options.url })
+      if (options.page === 'setup') yield* announceSetup({ ...options, link: options.url })
+      if (options.open) yield* options.opener({ url: shown, asked: true }).pipe(Effect.asVoid)
       return
     }
     if (options.page === 'setup') {
       for (const warning of link.value.warnings) yield* options.out.status(warning)
-      return yield* announceSetup({ out: options.out, link: link.value.link })
+      return yield* announceSetup({ ...options, link: link.value.link })
     }
-    if (terminal) yield* options.out.line(link.value.qr)
-    yield* options.out.line(`web UI: ${link.value.link}  (one use, expires ${clockOf(link.value.expiresAt)})`)
-    for (const warning of link.value.warnings) yield* options.out.status(warning)
+    if (!settings.json) yield* printLink({ out: options.out, link: link.value, qr: terminal })
+    if (options.open) yield* options.opener({ url: link.value.link, asked: true }).pipe(Effect.asVoid)
   })
 
 /**
@@ -272,14 +295,88 @@ const ownerPipeLoss: Effect.Effect<Option.Option<Effect.Effect<void>>, CliFailur
 })
 
 /**
+ * What a `mao serve` on this home already means for the command the person just ran: open the one that runs, replace it
+ * (`mao serve restart`'s handoff), or keep today's refusal (`--no-takeover`). A running build that is this one, or newer
+ * than this CLI, is the one to open; anything a timestamp cannot order — an older bundle, a source run, a record written
+ * before the stamp existed — is replaced, because it is not the build this command runs.
+ */
+const servingDecision = (options: {
+  readonly relation: BuildRelation
+  readonly takeover: boolean
+  readonly noTakeover: boolean
+}): 'open' | 'takeover' | 'refuse' => {
+  if (options.takeover) return 'takeover'
+  if (options.noTakeover) return 'refuse'
+  return options.relation === 'same' || options.relation === 'newer' ? 'open' : 'takeover'
+}
+
+/** `--port`/`--host` a second `mao serve` was given while one serves: one server per home, so they took no effect. */
+const ignoredFlags = (options: { readonly live: LiveServer; readonly port: number | undefined; readonly host: string | undefined }) => {
+  const address = new URL(options.live.url)
+  const sameHost = address.hostname.replace(/^\[|\]$/gu, '').toLowerCase()
+  return [
+    ...(options.port !== undefined && options.port !== 0 && String(options.port) !== address.port ? ['--port'] : []),
+    ...(options.host !== undefined && options.host.toLowerCase() !== sameHost ? ['--host'] : []),
+  ]
+}
+
+/**
+ * A second `mao serve` on a home that already serves: its address, why this CLI is not the one serving it, and the way in
+ * (`mao web login`'s one-use link, minted by the running server). No kernel boots: two runtimes on one home would run its
+ * triggers and schedules twice, and the running server already holds the store the code belongs in.
+ */
+const announceRunning = Effect.fn('serve already running')(function* (options: {
+  readonly live: LiveServer
+  readonly relation: BuildRelation
+  readonly port: number | undefined
+  readonly host: string | undefined
+  readonly open: boolean
+  readonly opener: BrowserOpener
+}) {
+  const out = yield* Output
+  const settings = yield* CliSettings
+  const newer = options.relation === 'newer' ? ` (its build ${options.live.build ?? 'is'} is newer than this CLI)` : ''
+  const ignored = ignoredFlags(options)
+  const flags = ignored.length === 0 ? '' : `; ${ignored.join(' and ')} ignored (one server per home)`
+  const link = yield* loginLinkFor(yield* served.home)
+  if (settings.json) {
+    yield* out.line(JSON.stringify({ url: options.live.url, alreadyRunning: true, link: Option.getOrNull(Option.map(link, each => each.link)) }))
+  } else {
+    yield* out.line(`already running at ${options.live.url}${newer}${flags}`)
+    if (Option.isSome(link)) yield* printLink({ out, link: link.value, qr: yield* (yield* Stdio.Stdio).stdoutIsTerminal })
+    else yield* out.line(`web UI: ${options.live.url} — sign in with: mao web login`)
+  }
+  if (options.open)
+    yield* options.opener({ url: Option.match(link, { onNone: () => options.live.url, onSome: each => each.link }), asked: true }).pipe(Effect.asVoid)
+})
+
+/**
  * Prints the address and stays up, hot-reloading plugin files as `plugins.load` says (default `watch`). Always the runtime's server profile: `server.host` / `server.port` from config, or
  * `--port` through the profile's `server` override, so the exposure list and token resolution have one owner.
  *
  * A terminal also gets a one-use login link for the web UI (QR code included): the person serving from their laptop should
  * not have to mint a second one. `mao web login` mints another at any time.
+ *
+ * When this home already runs a `mao serve`, this command opens THAT one instead of refusing: the same (or a newer) build
+ * prints its address and a one-use link and exits 0, while an older build is taken over exactly as `mao serve restart`
+ * does, so an upgraded CLI's `mao serve` never leaves the old build serving. `--no-takeover` keeps the old refusal.
  */
 export const runServe = (options: ServeOptions) =>
   Effect.gen(function* () {
+    const opener = options.opener ?? browserOpen.open
+    const home = yield* served.home
+    const live = yield* served.liveServer(home)
+    const build = yield* buildKey
+    const relation = Option.map(live, server => relationOf({ mine: build, theirs: server.build }))
+    const current = Option.getOrElse(relation, (): BuildRelation => 'different')
+    const decision = Option.isSome(live)
+      ? servingDecision({ relation: current, takeover: options.takeover === true, noTakeover: options.noTakeover === true })
+      : 'none'
+    // One server per home: opening it boots no kernel here. Two runtimes on one home would run its triggers and schedules
+    // twice, and the running server already holds the store the login code belongs in.
+    if (decision === 'open' && Option.isSome(live))
+      return yield* announceRunning({ ...options, live: live.value, relation: current, open: options.open === true, opener })
+    const takeover = decision === 'takeover' || options.takeover === true
     const ownerLoss = yield* ownerPipeLoss
     const serving = Effect.gen(function* () {
       // The token/config check runs before the runtime boots: a public bind with no tokens refuses at once.
@@ -287,7 +384,7 @@ export const runServe = (options: ServeOptions) =>
       // One server per home: a second one would run its triggers and schedules twice, so it refuses before booting. A
       // takeover claims it from the live holder instead, and binds that server's port once its own kernel is up.
       const maoCommand = yield* maoCommandFor({ home: prepared.home })
-      const previous = yield* served.claim({ home: prepared.home, maoCommand, takeover: options.takeover === true })
+      const previous = yield* served.claim({ home: prepared.home, maoCommand, takeover })
       const previousRecord = Option.isSome(previous) ? yield* served.recorded(prepared.home) : Option.none<ServedAddress>()
       const port =
         options.port ??
@@ -299,6 +396,10 @@ export const runServe = (options: ServeOptions) =>
         )
       const announcer = accessRequestAnnouncer({ out: yield* Output, maoCommand })
       const address = yield* Deferred.make<string>()
+      // Whether this process bound the port: a takeover that failed before that puts the home's claim back on the server
+      // it displaced, which never stopped serving. After the bind the old server drains, so the claim is this one's.
+      const bound = yield* Ref.make(false)
+      const why: string = { same: 'the same build', older: 'an older build', newer: 'a newer build', different: 'a different build' }[current]
       const draining = yield* Ref.make(false)
       const servingAgain = yield* PubSub.unbounded<void>()
       const restart = yield* serveHandoff.restartWith({
@@ -333,6 +434,7 @@ export const runServe = (options: ServeOptions) =>
                 'Set server.port with `mao config set server.port <n>`, or pass --port to bind another port.',
               )
             yield* Deferred.succeed(address, running.url)
+            yield* Ref.set(bound, true)
             // One line per server: a stop signal may end the process without draining the scope (a bundle exited with the
             // record still in place on 2026-12-07), so the signal branch writes it, and the finalizer covers a clean end.
             const announced = yield* Ref.make(false)
@@ -353,7 +455,7 @@ export const runServe = (options: ServeOptions) =>
               }),
             )
             if (Option.isSome(previous)) {
-              yield* out.status(`took ${running.url} over from pid ${String(previous.value)}, which finishes its runs and exits`)
+              yield* out.status(`took ${running.url} over from pid ${String(previous.value)} (${why}), which finishes its runs and exits`)
               yield* Effect.forkChild(serveHandoff.recoverWhenGone({ kernel, previous: previous.value }))
               yield* Effect.forkChild(serveHandoff.startBackgroundWhenTrusted({ runtime, previous: previous.value }))
             }
@@ -369,7 +471,7 @@ export const runServe = (options: ServeOptions) =>
               yield* out.status(
                 `a shared server (pid ${String(other.pid)}) also serves this home at ${other.url}: it keeps running after this pid stops, and \`mao server stop --yes\` stops it`,
               )
-            yield* announce({ kernel, runtime, url: running.url, out, page: options.page ?? 'app' })
+            yield* announce({ kernel, runtime, url: running.url, out, page: options.page ?? 'app', open: options.open === true, opener })
             return yield* Effect.raceFirst(
               Effect.scoped(whenStopped),
               Effect.scoped(serveHandoff.whenHandedOff({ kernel, runtime, url: running.url, out, draining })),
@@ -391,6 +493,14 @@ export const runServe = (options: ServeOptions) =>
           plugins: [announcer, serveHandoff.drainGate(draining)],
           server: { host: prepared.host, port, handoff, restart, servingAgain: Stream.fromPubSub(servingAgain) },
         },
+      ).pipe(
+        // Rollback: a takeover that failed before it bound the port never stopped the server it displaced, so the
+        // home's claim goes back to it instead of leaving the home unlocked under a running server.
+        Effect.onExit(exit =>
+          Exit.isSuccess(exit) || Option.isNone(previous)
+            ? Effect.void
+            : Ref.get(bound).pipe(Effect.flatMap(done => (done ? Effect.void : served.returnLock({ home: prepared.home, previous: previous.value })))),
+        ),
       )
     }).pipe(Effect.scoped)
     // The race covers the whole scope, readiness included: a launcher that dies while its server still boots leaves no
