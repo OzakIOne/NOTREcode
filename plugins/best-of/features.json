@@ -7,7 +7,7 @@
       "summary": "bestof.start fans one task out to as many attempts as you ask (bounded by maxCandidates, default 4): each gets its own thread and, unless you pass workspace: \"shared\", its own JJ workspace branched from one base, then runs its own agent turn. It answers at once with the batch and its candidates, and bestof.get and bestof.list read them back — newest first per coordinator thread, and every read accepts the eight-character prefix the list prints.",
       "surfaces": ["agent", "mcp"],
       "operations": ["bestof.start", "bestof.get", "bestof.list"],
-      "settings": ["bestof.maxCandidates", "bestof.maxOpenPerThread", "bestof.staggerMillis"],
+      "settings": ["bestof.maxCandidates", "bestof.maxOpenPerThread", "bestof.stagger"],
       "proof": [
         {
           "kind": "unit",

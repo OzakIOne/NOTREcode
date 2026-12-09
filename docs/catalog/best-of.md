@@ -15,5 +15,5 @@ One task, N attempts: each attempt gets its own thread and its own JJ workspace 
 
 1. `best-of.maxCandidates`: attempts one batch may start. Default 4, never more than 8.
 2. `best-of.maxOpenPerThread`: open batches one coordinator thread may have at once. Default 1.
-3. `best-of.staggerMillis`: wait between starting two attempts, so N cold first model calls do not all miss one prompt cache. Default 250; 0 starts them together.
+3. `best-of.stagger`: how the attempts are spaced: each next one starts once the previous one's first model response arrived, so the provider has cached the prefix they share. On by default, bounded at 3 s.
 4. `best-of.maxPatchBytes`: how much of each attempt's patch the comparison reads. Default 60000.
