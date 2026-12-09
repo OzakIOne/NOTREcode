@@ -152,31 +152,28 @@ export const subscriptionRoute = <ListFailure extends { readonly _tag: string },
  * and add-account — never the route that already worked on that machine. Returns `null` when no other route is both
  * signed in and served by a loaded runtime, so nothing is offered that could not answer.
  */
-export const healthyAlternative = (options: {
+export const healthyAlternative = Effect.fn('accounts healthy alternative')(function* (options: {
   readonly agents: Readonly<Record<string, Exclude<AccountKind, 'api'>>>
   /** Every account the store holds, local ones included: the same list `accounts.list` reads. */
   readonly list: Effect.Effect<ReadonlyArray<AccountView>, unknown>
   /** The kind whose accounts refused the turn: a route of that same kind is not an alternative. */
   readonly refused: Exclude<AccountKind, 'api'>
-}): Effect.Effect<string | null> =>
-  Effect.gen(function* () {
-    const views = yield* Effect.orElseSucceed(options.list, () => [])
-    const enabled = views.filter(view => view.account.enabled)
-    const candidates = Object.entries(options.agents).filter(
-      ([, kind]) =>
-        kind !== options.refused &&
-        enabled.some(
-          view =>
-            view.account.kind === kind &&
-            view.auth !== null &&
-            (view.auth.state === 'authenticated' || (view.auth.state === 'unknown' && answersNoStatus(kind))),
-        ),
-    )
-    for (const [agent] of candidates) {
-      // Only a runtime that is loaded can run the turn: naming an agent `mao chat --agent` refuses is a dead end.
-      if (!(yield* isLoaded(agent))) continue
-      // The sentence the next step prints, verbatim: the brief's words, so the QA case and the test agree.
-      return `${agentNames.get(agent) ?? agent} is signed in: \`mao chat --agent ${agent} …\` or \`mao config set agent-loop.defaultAgent ${agent}\`.`
-    }
-    return null
-  })
+}) {
+  const views = yield* Effect.orElseSucceed(options.list, () => [])
+  const enabled = views.filter(view => view.account.enabled)
+  const candidates = Object.entries(options.agents).filter(
+    ([, kind]) =>
+      kind !== options.refused &&
+      enabled.some(
+        view =>
+          view.account.kind === kind && view.auth !== null && (view.auth.state === 'authenticated' || (view.auth.state === 'unknown' && answersNoStatus(kind))),
+      ),
+  )
+  for (const [agent] of candidates) {
+    // Only a runtime that is loaded can run the turn: naming an agent `mao chat --agent` refuses is a dead end.
+    if (!(yield* isLoaded(agent))) continue
+    // The sentence the next step prints, verbatim: the brief's words, so the QA case and the test agree.
+    return `${agentNames.get(agent) ?? agent} is signed in: \`mao chat --agent ${agent} …\` or \`mao config set agent-loop.defaultAgent ${agent}\`.`
+  }
+  return null
+})

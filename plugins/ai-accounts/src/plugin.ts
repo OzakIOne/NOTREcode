@@ -93,7 +93,7 @@ import { rewriteAccountIdReferences } from './account-id-sweep.ts'
 import { makeProvisionStore, provisionMigrations } from './provision-store.ts'
 import { makeStore, migrations } from './store.ts'
 import { makeUpdatePlans, updatePlanMigrations } from './update-plans.ts'
-import { subscriptionRoute } from './subscription-route.ts'
+import { healthyAlternative, subscriptionRoute } from './subscription-route.ts'
 import { adoptRuntimes } from './adopt-runtimes.ts'
 import { closeHarnessUpdateNotices, scheduledHarnessUpdateCheck } from './update-check.ts'
 import { harnessVersions } from './version-contract.ts'
@@ -836,12 +836,18 @@ export const aiAccountsPlugin = (options: AiAccountsOptions = {}) =>
             }).pipe(
               Effect.catchTags({
                 NoAccountAvailable: error =>
-                  Effect.fail(
-                    new ExternalAccountUnavailable({
-                      agent,
-                      message: `no ${kind} account can run ${agent}: ${error.skipped.map(entry => `${entry.account} (${entry.reason})`).join('; ')}`,
-                      hint: error.hint,
-                    }),
+                  Effect.flatMap(
+                    healthyAlternative({ agents, list: accounts.list({}), refused: kind }),
+                    // The error already names every account that was skipped; when another adopted login is healthy,
+                    // that route is the next step, not "sign one in or add another account" (QA 2026-12-09).
+                    alternative =>
+                      Effect.fail(
+                        new ExternalAccountUnavailable({
+                          agent,
+                          message: `no ${kind} account can run ${agent}: ${error.skipped.map(entry => `${entry.account} (${entry.reason})`).join('; ')}`,
+                          hint: alternative === null ? error.hint : `${error.hint} ${alternative}`,
+                        }),
+                      ),
                   ),
                 AccountStoreFailure: error => Effect.fail(new ExternalAccountUnavailable({ agent, message: error.message, hint: error.hint })),
                 InvalidAccount: error => Effect.fail(new ExternalAccountUnavailable({ agent, message: error.message, hint: error.hint })),

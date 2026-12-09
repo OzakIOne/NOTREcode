@@ -62,7 +62,10 @@ const harnessTail: ReadonlyArray<OnboardingStep> = [
     id: 'model-account',
     title: 'Add an API-key model account',
     hint: 'Add an account for a model provider; its API key stays an environment variable (MAOCODE_SECRET_<ALIAS>), referenced as secret:<ALIAS>.',
+    // Its own check is the paid key it adds; a signed-in subscription settles it too, because then nothing answers
+    // through an API key and none is needed (QA 2026-12-09, finding 3).
     check: { operation: 'plugins.info', input: { id: 'models' }, path: 'config.accounts' },
+    settledBy: { operation: 'models.recommend', path: 'usable', anyOf: [true] },
     action: {
       operation: 'plugins.configure',
       input: { id: 'models', config: { accounts: [{ id: '{{provider}}', provider: '{{provider}}', apiKey: 'secret:{{secret}}' }] } },
@@ -348,7 +351,23 @@ const evaluateStep = (plugin: string, step: OnboardingStep, registered: Readonly
     const json = output._tag === 'Failure' ? Option.none() : Schema.decodeUnknownOption(Schema.Json)(output.success)
     // Read once, off the decoded check output: the value `isDone` judges is the one the done row explains.
     const checkedValue = Option.map(json, value => OnboardingEvaluation.valueAt(value, step.check.path))
-    const done = Option.isSome(json) && OnboardingEvaluation.isDone(step, json.value)
+    /** Whether the other check a step names settles it (a signed-in subscription makes the API-key step unnecessary). */
+    const settled =
+      step.settledBy !== undefined && registered.has(step.settledBy.operation)
+        ? yield* Effect.result(
+            kernel.invokeEncoded(step.settledBy.operation, step.settledBy.input ?? {}).pipe(Effect.provideService(CheckingOnboarding, true)),
+          ).pipe(
+            Effect.map(
+              settledOutput =>
+                settledOutput._tag === 'Success' &&
+                Option.match(Schema.decodeUnknownOption(Schema.Json)(settledOutput.success), {
+                  onNone: () => false,
+                  onSome: value => OnboardingEvaluation.isSettled(step, value),
+                }),
+            ),
+          )
+        : false
+    const done = (Option.isSome(json) && OnboardingEvaluation.isDone(step, json.value)) || settled
     if (done)
       return {
         ...base,

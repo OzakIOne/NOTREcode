@@ -67,6 +67,12 @@ export const OnboardingStep = Schema.Struct({
   /** What to do when the step is not done; shown with the step on every channel. */
   hint: Schema.NonEmptyString,
   check: OnboardingCheck,
+  /**
+   * Another check whose pass also settles this step, even when `check` has not: a signed-in subscription answers turns,
+   * so the optional API-key step is done on a machine that never needs a paid key. Ignored when its operation is not
+   * loaded, because then it cannot say anything about this installation.
+   */
+  settledBy: Schema.optionalKey(OnboardingCheck),
   action: Schema.optionalKey(
     Schema.Struct({
       operation: Schema.NonEmptyString,

@@ -120,12 +120,14 @@ describe('mao setup: a real first run', () => {
           'sessions/import-recent': 'left',
           'config/profile': 'done',
           'config/own-profile': 'left',
-          'harness/model-account': 'left',
+          // A signed-in subscription answers, so the optional API-key step is done: recommending a paid key a
+          // subscription makes unnecessary was the QA 2026-12-09 finding 3.
+          'harness/model-account': undefined,
         }
         for (const [step, outcome] of Object.entries(settled)) assert.strictEqual(outcomes[step], outcome, step)
-        // A run that adopted a signed-in login is complete: its agent answers turns, and an API model to pick is
-        // recommended, not owed.
+        // A run that adopted a signed-in login is complete: its agent answers turns, and no paid key is recommended.
         assert.isTrue(unattended.report.complete)
+        assert.strictEqual(statusOf(unattended.report.steps)['harness/model-account'], 'done', 'a subscription answers: no API key is asked for')
         // Dogfooding F12: each line says what was adopted, which model and which thread, not only the action's label.
         const messages = Object.fromEntries(unattended.outcomes.map((each: { step: string; message: string }) => [each.step, each.message]))
         assert.strictEqual(messages['ai-accounts/adopt-logins'], 'Adopt logins: claude-default, codex-default, opencode-default; agent runtimes turned on')

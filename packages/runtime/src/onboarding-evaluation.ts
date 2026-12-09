@@ -29,13 +29,19 @@ const isPresent = (value: Schema.Json) =>
 
 const sameJson = (left: Schema.Json, right: Schema.Json) => JSON.stringify(left) === JSON.stringify(right)
 
-const isDone = (step: OnboardingStep, output: Schema.Json) => {
-  const value = valueAt(output, step.check.path)
-  return step.check.anyOf === undefined ? isPresent(value) : step.check.anyOf.some(expected => sameJson(expected, value))
+const isDoneWith = (check: OnboardingStep['check'], output: Schema.Json) => {
+  const value = valueAt(output, check.path)
+  return check.anyOf === undefined ? isPresent(value) : check.anyOf.some(expected => sameJson(expected, value))
 }
+
+const isDone = (step: OnboardingStep, output: Schema.Json) => isDoneWith(step.check, output)
+
+/** Whether the other check a step names settles it (a subscription answering makes the API-key step unnecessary). */
+const isSettled = (step: OnboardingStep, settledOutput: Schema.Json) => step.settledBy !== undefined && isDoneWith(step.settledBy, settledOutput)
 
 /** How a step's check decides it is done: the value at its dotted path, judged present or equal to one of `anyOf`. */
 export class OnboardingEvaluation {
   static readonly valueAt = valueAt
   static readonly isDone = isDone
+  static readonly isSettled = isSettled
 }
