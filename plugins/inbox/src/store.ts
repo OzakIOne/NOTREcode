@@ -540,6 +540,32 @@ export const makeStore = (options: { readonly sql: SqlClient.SqlClient }) => {
         storageFailure,
       ),
 
+    /**
+     * Whether `participant` holds an open notice about a `subjectKind` subject in `thread` (an asked `question`): a run
+     * there waiting on the tool of that name writes no row of its own. A snoozed notice is still open.
+     */
+    holdsOpenNotice: (input: { readonly participant: ParticipantRef; readonly thread: string; readonly subjectKind: string; readonly now: number }) =>
+      Effect.mapError(
+        Effect.map(
+          sql`SELECT id FROM inbox_items WHERE ${ownedBy(input.participant)} AND thread = ${input.thread} AND notice IS NOT NULL
+            AND json_extract(notice, '$.subject.kind') = ${input.subjectKind}
+            AND archived_at IS NULL AND resolved_at IS NULL AND (expires_at IS NULL OR expires_at > ${input.now}) LIMIT 1`,
+          rows => rows.length > 0,
+        ),
+        storageFailure,
+      ),
+
+    /** The run rows in `thread` waiting on `tool` for `participant`: a notice about that tool's subject replaces them. */
+    runRowsWaitingOn: (input: { readonly participant: ParticipantRef; readonly thread: string; readonly tool: string }) =>
+      Effect.mapError(
+        Effect.flatMap(
+          sql`SELECT ${sql.literal(columns)} FROM inbox_items WHERE ${ownedBy(input.participant)} AND thread = ${input.thread}
+            AND run_id IS NOT NULL AND waiting_on = ${input.tool}`,
+          rows => Effect.map(decodeItems(rows), decoded => decoded.map(row => toItem(row))),
+        ),
+        storageFailure,
+      ),
+
     insert: (input: NewItem) =>
       atomically(
         Effect.gen(function* () {

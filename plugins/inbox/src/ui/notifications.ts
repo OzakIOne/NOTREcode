@@ -290,7 +290,9 @@ export const NotificationInboxNoDeps = Definition.make({
                     .attr('data-part', 'meta')
                     .class(styles.meta)
                     .children(
-                      h.span.attr('data-part', 'state').class(stateTones[item.kind]).children(stateLabels[item.kind]),
+                      item.reason === undefined
+                        ? h.span.attr('data-part', 'state').class(stateTones[item.kind]).children(stateLabels[item.kind])
+                        : h.span.attr('data-part', 'state').class(stateTones.needsApproval).children(item.reason),
                       h.span
                         .attr('data-part', 'age')
                         .class(styles.age)
