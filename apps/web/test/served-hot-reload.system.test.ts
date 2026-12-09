@@ -722,7 +722,8 @@ describe('mao serve: a plugin edit is live in the running server', () => {
           )
           assert.match(yield* Effect.promise(() => notice.innerText()), /restart/iu, 'the prompt says the server restarted')
           // The reload the bar offers brings the same colour from the build the successor serves.
-          yield* Effect.promise(() => page.locator('#connection-notice [data-connection-retry]').click())
+          // The old page's composer stays visible until the reload commits: wait for the new page's load before reading it.
+          yield* Effect.promise(() => Promise.all([page.waitForEvent('load'), page.locator('#connection-notice [data-connection-retry]').click()]))
           yield* seen(composer(page), 'the composer after the reload')
           assert.strictEqual(yield* background(), 'rgb(255, 242, 0)', 'the reloaded page runs the new build')
           assert.strictEqual(loads, 1, "the bar's reload was the only reload")
