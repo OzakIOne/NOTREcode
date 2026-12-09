@@ -3,6 +3,7 @@ import { HtmlScene } from '@effect/ui/html/testing'
 import { Locator } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
 import { IslandEvents } from '@maocode/web-plugin'
+import { panelClasses } from '@maocode/web-plugin/panel'
 import { Effect } from 'effect'
 import type { BoardRow, BoardView } from '../src/contracts.ts'
 import { WorkstreamHeadline } from '../src/headline.ts'
@@ -222,14 +223,19 @@ describe('Workstreams panel', () => {
       const waiting = rowById('tm000002')
       assert.deepStrictEqual(
         WorkRows.sheetFacts(waiting, { now }).map(fact => fact.key),
-        ['stage', 'owner', 'source', 'file'],
-        'a property with no value draws no pair: no age without a date',
+        ['stage', 'owner', 'age', 'source', 'file'],
+        'every sheet lines up on the same five properties (council round 14)',
+      )
+      assert.deepStrictEqual(
+        WorkRows.sheetFacts(waiting, { now }).find(fact => fact.key === 'age'),
+        { key: 'age', label: 'Age', value: '—', tip: 'No date yet', empty: true },
+        'an unknown age is a muted dash, never an invented one',
       )
       const landed = rowById('tm000001')
       assert.deepStrictEqual(
-        WorkRows.sheetFacts(landed, { now }).map(fact => fact.key),
-        ['stage', 'age', 'source', 'file'],
-        'no owner when no thread holds it and it waits on nobody',
+        WorkRows.sheetFacts(landed, { now }).find(fact => fact.key === 'owner'),
+        { key: 'owner', label: 'Owner', value: '—', tip: 'Nobody holds it yet', empty: true },
+        'no owner is invented when no thread holds it and it waits on nobody',
       )
       assert.strictEqual(WorkRows.sheetFacts(rowById('ak000001'), { now }).find(fact => fact.key === 'owner')?.value, 'You')
     }),
@@ -289,7 +295,7 @@ describe('Workstreams panel', () => {
     }),
   )
 
-  it.effect('scene: the detail is a full-height sheet whose property grid keeps only what has a value', () =>
+  it.effect('scene: the detail is a full-height sheet whose property grid dashes what nobody knows', () =>
     Effect.gen(function* () {
       const s = yield* opened()
       s.click(Locator.attr('data-work-row', 'tm000002'))
@@ -306,8 +312,9 @@ describe('Workstreams panel', () => {
       s.expect(Locator.attr('data-work-action', 'open-thread')).toExist()
       // Related fills the sheet with the plan's other rows, each one a way to open it.
       s.expect(Locator.attr('data-work-related')).toExist()
-      // An empty property draws no row at all: no em dash line in the sheet.
-      s.expect(Locator.attr('data-work-fact', 'age')).toBeAbsent()
+      // An unknown Age keeps its pair as a muted dash, so every sheet lines up (council round 14).
+      s.expect(Locator.attr('data-work-fact', 'age')).toHaveAttribute('data-work-fact-empty', '')
+      s.expect(Locator.attr('data-work-fact', 'age')).toHaveText('—')
       s.expect(Locator.attr('data-work-detail-stage')).toBeAbsent()
       // A note that only repeats the title is not drawn either: no empty description block.
       s.expect(Locator.attr('data-work-detail-note')).toBeAbsent()
@@ -480,7 +487,7 @@ describe('Workstreams panel', () => {
     }),
   )
 
-  it.effect('scene: a row ends on a meta column of owner then age, and its id follows the title', () =>
+  it.effect('scene: every row ends on a fixed meta column of owner then age, and its id leads the title', () =>
     Effect.gen(function* () {
       const s = yield* opened()
       // The landed ask waits on the person: the meta column holds You, then its age.
@@ -496,8 +503,28 @@ describe('Workstreams panel', () => {
         .toExist()
         .expect(Locator.inside(Locator.inside(Locator.attr('data-work-row', 'tm000003'), Locator.attr('data-work-row-meta')), Locator.attr('data-work-age')))
         .toBeAbsent()
+        // Every row keeps the fixed meta column (council round 14): an unheld, undated row draws the empty tile and a dash.
+        .expect(
+          Locator.inside(Locator.inside(Locator.attr('data-work-row', 'tm000003'), Locator.attr('data-work-row-meta')), Locator.attr('data-work-owner-empty')),
+        )
+        .toExist()
+        .expect(
+          Locator.inside(Locator.inside(Locator.attr('data-work-row', 'tm000003'), Locator.attr('data-work-row-meta')), Locator.attr('data-work-age-empty')),
+        )
+        .toHaveText('—')
+        .expect(
+          Locator.inside(Locator.inside(Locator.attr('data-work-row', 'ak000001'), Locator.attr('data-work-row-meta')), Locator.attr('data-work-owner-empty')),
+        )
+        .toBeAbsent()
+        .expect(Locator.attr('data-work-row-meta'))
+        .toHaveCount(board.rows.length)
+        // The id sits in its own column after the glyph, never inside the title's line.
         .expect(Locator.inside(Locator.attr('data-work-row', 'tm000002'), Locator.attr('data-work-row-id')))
         .toHaveText('tm000002')
+        .expect(Locator.inside(Locator.attr('data-work-row', 'tm000002'), Locator.attr('data-work-row-chips')))
+        .toExist()
+      const ids = yield* opened()
+      ids.expect(Locator.attr('data-work-row', 'tm000002')).toHaveText(/^\s*tm000002\s*In progress:\s*Wrap long lines/u)
     }),
   )
 
@@ -585,6 +612,9 @@ describe('Workstreams panel', () => {
         .toHaveAttribute('role', 'switch')
         .expect(Locator.inside(Locator.attr('data-work-filters-sheet', 'true'), Locator.attr('data-work-needs-filter')))
         .toHaveAttribute('aria-checked', 'false')
+        // The whole Needs you row is the switch's label, so a tap anywhere on it flips the switch.
+        .expect(Locator.attr('data-work-needs-row'))
+        .toHaveAttribute('for', 'work-needs')
         .click(Locator.inside(Locator.attr('data-work-filters-sheet', 'true'), Locator.attr('data-work-filters-refresh')))
         .expectHas(LoadBoard.make({ window: '7d' }))
         .resolve(LoadBoard, WorkMessage.Loaded({ board, now }))
@@ -667,6 +697,23 @@ describe('Workstreams panel', () => {
         .toExist()
         .expect(Locator.inside(Locator.attr('data-work-card-top'), Locator.attr('data-work-kind')))
         .toBeAbsent()
+        // The id is under the title, not on the top line (council round 14).
+        .expect(Locator.inside(Locator.attr('data-work-card-top'), Locator.attr('data-work-card-id')))
+        .toBeAbsent()
+        .expect(Locator.attr('data-work-card', 'tm000002'))
+        .toHaveText(/Wrap long lines\s*tm000002/u)
+        // Every chip-row item wears one chip, the plan rank included.
+        .expect(Locator.inside(Locator.attr('data-work-card', 'tm000003'), Locator.attr('data-work-place')))
+        .toHaveAttribute(
+          'class',
+          new RegExp(
+            panelClasses.chip
+              .split(' ')
+              .map(token => `(?=.*\\b${token}\\b)`)
+              .join(''),
+            'u',
+          ),
+        )
     }),
   )
 
@@ -689,9 +736,14 @@ describe('Workstreams panel', () => {
     Effect.gen(function* () {
       const s = yield* opened({ view: 'board' })
       s.expect(Locator.attr('data-work-column', 'built')).toHaveText(/Built\s*2.*Diff tree or flat list/u)
-      // A lane says its count and keeps what it waits on in its menu, not in a subtitle (council round 12).
-      s.expect(Locator.text('waits on the land')).toBeAbsent()
+      // A lane says what it waits on in one muted line under its name, and still in its menu's tip (council round 14).
+      s.expect(Locator.attr('data-work-lane-sub', 'built')).toHaveText('waits on the land')
       s.expect(Locator.attr('data-work-lane-menu-button', 'built')).toHaveAttribute('data-tip', 'waits on the land')
+      // A phone's lane dot is a button that scrolls the board to its lane.
+      s.expect(Locator.inside(Locator.attr('data-work-column', 'built'), Locator.attr('data-work-lane-dot', 'built'))).toHaveAttribute('aria-current', 'true')
+      s.click(Locator.inside(Locator.attr('data-work-column', 'built'), Locator.attr('data-work-lane-dot', 'landed'))).resolve(HtmlCommand.ScrollIntoView, {
+        found: true,
+      })
       s.click(Locator.attr('data-work-lane-menu-button', 'built'))
         .expect(Locator.attr('data-work-lane-hint', 'built'))
         .toHaveText('waits on the land')
