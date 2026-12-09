@@ -8,7 +8,10 @@ import { scopedId } from '../../id-scope.ts'
 import { KernelClient } from '../../kernel-client.ts'
 import { makeKeptStreams } from '../../kept-streams.ts'
 import type { RunControlEvents } from '../../views/run-control-component.ts'
-import { Decided, type RunControlCall, runControlChannels } from '../../views/run-control-facts.ts'
+import { composerRequest } from '../../views/composer-requests.ts'
+import { Decided, type DeclaredAnswer, type RunControlCall, runControlChannels } from '../../views/run-control-facts.ts'
+import { pageCommandId } from '../../ui-control/palette-command.ts'
+import { pageApprovalViews } from '@maocode/web-plugin/approval-views'
 
 /** Loaded with the first panel that draws it, as the islands were: the page's entry carries none of them. */
 const RunControl = Component.lazy('RunControl', () => import('../../views/run-control-component.ts').then(module => module.RunControl))
@@ -53,6 +56,11 @@ export const RunControlMessage = UiSchema.TaggedEnum({
   RetryNow: {},
   /** Stop on a waiting run's line: the run is cancelled (`agent.interrupt`), as the composer's Stop does. */
   Stop: {},
+  /**
+   * An answer the waiting tool declares (`ApprovalView`): a page command opens what it names, an operation (Skip's
+   * `runs.approve`) is sent and the run's own events move the card.
+   */
+  RanDeclared: { command: Schema.String, input: Schema.Record(Schema.String, Schema.Json) },
   /** The signal or the stop was delivered; the run's own events move the line. */
   Delivered: {},
   Failed: { message: Schema.String, tag: Schema.String },
@@ -175,9 +183,37 @@ class StopRun extends Command.Service<StopRun>()('StopRun', { args: { runId: Sch
   )
 }
 
+/** A declared answer's operation, by id: what it runs is the plugin's data, decoded by that operation on the server. */
+class InvokeDeclared extends Command.Service<InvokeDeclared>()('InvokeDeclared', {
+  args: { operation: Schema.String, input: Schema.Record(Schema.String, Schema.Json) },
+  success: RunControlMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* KernelClient
+      return ({ operation, input }) =>
+        client.invokeById(operation, input).pipe(
+          Effect.as(RunControlMessage.Delivered()),
+          Effect.catch(error => Effect.succeed(failed(error))),
+        )
+    }),
+  )
+}
+
+/** A declared answer's page command, run as a palette row runs one (`page.panel.open` on the thread's questions). */
+const RunDeclaredPage = Command.make(
+  'RunDeclaredPage',
+  { args: { command: Schema.String, input: Schema.Record(Schema.String, Schema.Json) } },
+  ({ command, input }) =>
+    Effect.sync(() => {
+      composerRequest({ _tag: 'RunPage', command: { id: pageCommandId(command.replace(/^page\./u, '')), input } })
+      return RunControlMessage.Delivered()
+    }),
+)
+
 interface RunControlStep {
   readonly model: RunControlModel
-  readonly commands: ReadonlyArray<Command.Command<RunControlMessage, AnswerApproval | RetryRun | NameDecider | SignalRun | StopRun>>
+  readonly commands: ReadonlyArray<Command.Command<RunControlMessage, AnswerApproval | RetryRun | NameDecider | SignalRun | StopRun | InvokeDeclared>>
 }
 
 const init = (runId: string): RunControlModel => ({
@@ -261,6 +297,14 @@ const update = (model: RunControlModel, message: RunControlMessage): RunControlS
       return model.pendingWait === null || model.answering || model.runId === ''
         ? { model, commands: [] }
         : { model: { ...model, answering: true, error: '', errorTag: '' }, commands: [StopRun.make({ runId: model.runId })] }
+    case 'RanDeclared':
+      if (model.pendingApproval === null || model.answering) return { model, commands: [] }
+      return message.command.startsWith('page.')
+        ? { model, commands: [RunDeclaredPage.make({ command: message.command, input: message.input })] }
+        : {
+            model: { ...model, answering: true, error: '', errorTag: '' },
+            commands: [InvokeDeclared.make({ operation: message.command, input: message.input })],
+          }
     case 'Delivered':
       return { model: { ...model, answering: false }, commands: [] }
     case 'Failed':
@@ -295,11 +339,17 @@ interface RunControlInputs<M> {
   readonly panel: string
   /** The person holds the thread's `approve` right; false draws the parked call without its answers. */
   readonly mayDecide: boolean
+  /** The thread the run is on: a declared answer's `$threadId`. */
+  readonly threadId: string
   readonly wrap: (message: RunControlMessage) => M
 }
 
-const answerOf = (event: typeof RunControlEvents.Type): RunControlMessage => {
+const answerOf = (event: typeof RunControlEvents.Type, declared: ReadonlyArray<DeclaredAnswer> | null): RunControlMessage | undefined => {
   switch (event._tag) {
+    case 'Declared': {
+      const pressed = declared?.[event.index]
+      return pressed === undefined ? undefined : RunControlMessage.RanDeclared({ command: pressed.command, input: pressed.input })
+    }
     case 'Approve':
       return RunControlMessage.Approve()
     case 'ApproveForThread':
@@ -317,6 +367,12 @@ const answerOf = (event: typeof RunControlEvents.Type): RunControlMessage => {
 
 /** The card's host: this draw's run, published on the tab's channel the card reads (`run-control-facts.ts`). */
 const view = <M>(h: Html.H<M>, model: RunControlModel, inputs: RunControlInputs<M>) => {
+  const declared =
+    model.pendingApproval === null
+      ? null
+      : (pageApprovalViews
+          .buttons({ tool: model.pendingApproval.request?.tool, runId: model.runId, threadId: inputs.threadId })
+          ?.map(button => ({ label: button.label, command: button.command, input: button.input, primary: button.primary, quiet: button.quiet })) ?? null)
   runControlChannels.of(inputs.panel).publish({
     scope: scopedId('').replace(/^--/u, ''),
     state: model.state,
@@ -328,6 +384,7 @@ const view = <M>(h: Html.H<M>, model: RunControlModel, inputs: RunControlInputs<
     answering: model.answering,
     error: model.error,
     mayDecide: inputs.mayDecide,
+    declared,
   })
   return h.div
     .key(`run-control:${inputs.panel}`)
@@ -337,7 +394,10 @@ const view = <M>(h: Html.H<M>, model: RunControlModel, inputs: RunControlInputs<
       RunControl(h, {
         key: `run-control:${inputs.panel}`,
         props: { panel: inputs.panel },
-        onEmit: event => inputs.wrap(answerOf(event)),
+        onEmit: event => {
+          const message = answerOf(event, declared)
+          return message === undefined ? undefined : inputs.wrap(message)
+        },
       }),
     )
 }
@@ -345,7 +405,7 @@ const view = <M>(h: Html.H<M>, model: RunControlModel, inputs: RunControlInputs<
 /** The run control part: what the shell root calls for each thread panel. */
 export class RunControlPart {
   /** What the run control's Command needs: the page's connection. */
-  static readonly layer = Layer.mergeAll(AnswerApproval.layer, RetryRun.layer, NameDecider.layer, SignalRun.layer, StopRun.layer)
+  static readonly layer = Layer.mergeAll(AnswerApproval.layer, RetryRun.layer, NameDecider.layer, SignalRun.layer, StopRun.layer, InvokeDeclared.layer)
   static readonly init = init
   static readonly update = update
   static readonly subscriptions = subscriptions

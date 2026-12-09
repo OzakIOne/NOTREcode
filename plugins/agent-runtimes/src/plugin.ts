@@ -39,7 +39,7 @@ import {
 import { ExternalThreadHistory } from './history.ts'
 import { cliModel, Protocols } from './protocols.ts'
 import { McpGateway } from './mcp-gateway.ts'
-import { cliToolViews } from './tool-views.ts'
+import { cliQuestionApprovalView, cliToolViews } from './tool-views.ts'
 import { externalTurnBody } from './turn.ts'
 import { cliInstalled } from './cli-installed.ts'
 import { CliLedger, makeCliLedger } from './cli-ledger.ts'
@@ -369,7 +369,11 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
         })
 
       // The CLI's own tools read like maocode's in the timeline: this runtime declares its protocol's rows.
-      const views = cliToolViews(`agent-runtimes-${options.id}`, protocol)
+      // A runtime whose turns ask questions also says how a run waiting on one is answered.
+      const views = [
+        ...cliToolViews(`agent-runtimes-${options.id}`, protocol),
+        ...(protocol.asksQuestions === true ? [cliQuestionApprovalView(`agent-runtimes-${options.id}`)] : []),
+      ]
       return [
         ...(views.length === 0 ? [] : [contributeUi({ plugin: `agent-runtimes-${options.id}`, entries: views })]),
         whenLoaded(

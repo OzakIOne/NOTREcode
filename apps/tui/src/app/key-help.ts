@@ -1,6 +1,7 @@
 import type { Schema } from 'effect'
 import type { KeyPress } from '../input/keys.ts'
 import type { Model } from './model.ts'
+import { ApprovalAnswers } from './approval-answers.ts'
 import { PromptHistory } from './prompt-history.ts'
 import { ScreenRegistry } from './screens/index.ts'
 import { ScreenSpecs } from './screens/spec.ts'
@@ -161,6 +162,9 @@ const cardHints = (model: Model): ReadonlyArray<KeyHint> => {
     return model.question.options.length === 0
       ? [hint(keys.enter, 'send'), hint(keys.tab, 'move'), hint(keys.escape, 'palette')]
       : [hint('1-9', 'pick'), hint(keys.enter, 'send'), hint(keys.tab, 'type'), hint(keys.escape, 'palette')]
+  const answers = ApprovalAnswers.pending(model)
+  if (model.pending !== null && answers !== undefined)
+    return [...answers.map(each => hint(each.key, each.answer.label.toLowerCase())), hint(keys.escape, 'later')]
   if (model.pending !== null) return [hint('a', 'approve'), hint('r', 'reject'), hint(keys.escape, 'later')]
   if (model.review !== null) return [hint('a', 'accept'), hint('c', 'changes'), hint('x', 'reject'), hint(keys.escape, 'later')]
   return []

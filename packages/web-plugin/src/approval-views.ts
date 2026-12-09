@@ -1,0 +1,17 @@
+import { type ApprovalButton, type ApprovalView, ApprovalViews } from '@maocode/runtime-contracts/ui'
+
+/**
+ * The answers a run waiting on a tool offers instead of Approve and Reject (`ApprovalView`), filled from the run. The
+ * shell names where the views come from once at boot (`page-registry.ts`); with none, every wait keeps its approval
+ * buttons.
+ */
+
+let source = (): ReadonlyArray<ApprovalView> => []
+
+export const pageApprovalViews = {
+  buttons: (facts: { readonly tool: string | undefined; readonly runId: string; readonly threadId: string }): ReadonlyArray<ApprovalButton> | undefined =>
+    ApprovalViews.buttons({ views: source(), ...facts }),
+  provide: (views: () => ReadonlyArray<ApprovalView>): void => {
+    source = views
+  },
+}

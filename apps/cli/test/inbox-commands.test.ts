@@ -1,5 +1,7 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { presentation } from '@maocode/cli-plugin/presentation'
+import { renderOutput, RenderSpec } from '@maocode/runtime-contracts/render'
+import { harnessExposures } from '../../../plugins/mcp/src/harness-exposures.ts'
 import { assert, describe, it } from '@effect/vitest'
 import { Effect, Schema } from 'effect'
 import { runCliIn, scratch } from './harness.ts'
@@ -145,4 +147,39 @@ describe('mao inbox is one generated command for the list and its verbs', () => 
     // Two notifications and nine in-process commands on one home.
     40_000,
   )
+})
+
+describe('mao inbox prints a row’s declared answers as commands to copy', () => {
+  const spec = Schema.decodeUnknownSync(RenderSpec)(
+    harnessExposures.flatMap(entry => (entry._tag === 'Tool' && entry.operation === 'inbox.list' ? [entry.render] : []))[0],
+  )
+  const row = (id: string, answers: ReadonlyArray<{ readonly label: string; readonly cli: string }>) => ({
+    id,
+    kind: 'needsApproval',
+    title: 'Approval needed: codex',
+    answers,
+  })
+
+  it('one line per answer under the table, keyed by the row; a row without answers adds none', () => {
+    const rendered = renderOutput({
+      spec,
+      output: {
+        items: [
+          row('0f5c2a9e-row-one', [
+            { label: 'Answer', cli: 'mao questions list --thread t-1' },
+            { label: 'Skip', cli: 'mao runs approve r-1' },
+          ]),
+          row('7d1e33b0-row-two', []),
+        ],
+      },
+    })
+    assert.deepStrictEqual(
+      rendered?.after.map(line => line.text),
+      [
+        '0f5c2a9e  Answer: mao questions list --thread t-1',
+        '0f5c2a9e  Skip: mao runs approve r-1',
+        '2 item(s) · `mao inbox read <id>` marks one read, `mao inbox read-all` every one',
+      ],
+    )
+  })
 })

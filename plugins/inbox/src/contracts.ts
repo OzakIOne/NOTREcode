@@ -109,10 +109,31 @@ export const AttentionItem = Schema.Struct({
   status: ItemStatus,
   createdAt: Millis,
   updatedAt: Millis,
+  /** The tool a `needsApproval` run waits on (`question`, `fs.write`); absent on every other row. */
+  waitingOn: Schema.optionalKey(Schema.String),
 })
 export type AttentionItem = typeof AttentionItem.Type
 
-export const InboxItem = Schema.Struct({ ...AttentionItem.fields, ...CenterFields })
+/**
+ * One answer a row waiting on a tool offers instead of Approve and Reject, as that tool's `ApprovalView` declares it with
+ * the run filled in: the words, what a press runs (`page.*` or an operation id) and the `mao` line a terminal prints.
+ */
+export const InboxAnswer = Schema.Struct({
+  label: Schema.String,
+  command: Schema.String,
+  input: Schema.Record(Schema.String, Schema.Json),
+  primary: Schema.Boolean,
+  quiet: Schema.Boolean,
+  cli: Schema.optionalKey(Schema.String),
+})
+export type InboxAnswer = typeof InboxAnswer.Type
+
+export const InboxItem = Schema.Struct({
+  ...AttentionItem.fields,
+  ...CenterFields,
+  /** `inbox.list` only: the declared answers of the tool a `needsApproval` row waits on (`waitingOn`), when one is declared. */
+  answers: Schema.optionalKey(Schema.Array(InboxAnswer)),
+})
 export type InboxItem = typeof InboxItem.Type
 
 /** Client affordances only. The transport and target operation still authorize and validate the invocation. */

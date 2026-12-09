@@ -25,6 +25,19 @@ export const RunControlCall = Schema.Struct({
 })
 export type RunControlCall = typeof RunControlCall.Type
 
+/**
+ * One answer the plugin that parks a run on its tool declared (`ApprovalView`), drawn in place of Approve and Reject:
+ * its words, how it sits in the row, and what the press runs (`page.*` or an operation id) with the run filled in.
+ */
+export const DeclaredAnswer = Schema.Struct({
+  label: Schema.String,
+  command: Schema.String,
+  input: Schema.Record(Schema.String, Schema.Json),
+  primary: Schema.Boolean,
+  quiet: Schema.Boolean,
+})
+export type DeclaredAnswer = typeof DeclaredAnswer.Type
+
 export const RunControlFacts = Schema.Struct({
   /** The panel's id scope (`id-scope.ts`): empty for the focused thread tab, the panel id for every other. */
   scope: Schema.String,
@@ -40,6 +53,8 @@ export const RunControlFacts = Schema.Struct({
   error: Schema.String,
   /** The person holds the thread's `approve` right (`thread-rights.ts`): false draws the parked call waiting, no answers. */
   mayDecide: Schema.Boolean,
+  /** The answers the waiting tool's `ApprovalView` declares; null keeps Approve, Allow for this thread and Reject. */
+  declared: Schema.NullOr(Schema.Array(DeclaredAnswer)),
 })
 export type RunControlFacts = typeof RunControlFacts.Type
 
@@ -54,6 +69,7 @@ const emptyFacts: RunControlFacts = {
   answering: false,
   error: '',
   mayDecide: true,
+  declared: null,
 }
 
 const sameCall = (left: RunControlFacts['call'], right: RunControlFacts['call']): boolean =>
@@ -66,6 +82,10 @@ const sameCall = (left: RunControlFacts['call'], right: RunControlFacts['call'])
     left.operation === right.operation &&
     left.input === right.input)
 
+/** Declared answers are rebuilt on every draw: equal when they say and run the same. */
+const sameDeclared = (left: RunControlFacts['declared'], right: RunControlFacts['declared']): boolean =>
+  left === right || (left !== null && right !== null && JSON.stringify(left) === JSON.stringify(right))
+
 const sameFacts = (left: RunControlFacts, right: RunControlFacts): boolean =>
   left.scope === right.scope &&
   left.state === right.state &&
@@ -76,7 +96,8 @@ const sameFacts = (left: RunControlFacts, right: RunControlFacts): boolean =>
   sameCall(left.call, right.call) &&
   left.answering === right.answering &&
   left.error === right.error &&
-  left.mayDecide === right.mayDecide
+  left.mayDecide === right.mayDecide &&
+  sameDeclared(left.declared, right.declared)
 
 /** One channel per thread tab, by the layout's panel id. */
 export const runControlChannels = makePanelChannels({ empty: emptyFacts, same: sameFacts })

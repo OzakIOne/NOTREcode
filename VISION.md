@@ -118,6 +118,8 @@ Status: ✓ done · ◐ partly built · ○ not built · ✗ rejected or deferre
 
 32. ◐ A long root thread keeps its prompt cache across idle gaps: warm before expiry for Anthropic routes, and compaction that reuses the cached prefix; missing: pre-expiry compaction for root threads
 
+33. ◐ A run waiting on a question its agent CLI asked offers Answer and Skip instead of Approve and Reject, on the web run card, the TUI card and the inbox row, and `mao inbox` prints both as commands to copy; the plugin that parks a run on a tool declares those answers as data, and a tool nobody declares keeps the approval buttons. missing: proof against a real Codex question, and the inbox still shows the question's own row beside the waiting run's.
+
 ## 4. Tools and code intelligence
 
 1. ✓ File tools (read, write, edit, patch, find, search) and a shell, confined to the thread's workspace.

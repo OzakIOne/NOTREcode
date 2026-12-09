@@ -110,6 +110,11 @@ export const migrations: ReadonlyArray<Migration> = [
     id: '004-inbox-action-claims',
     run: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql => sql`ALTER TABLE inbox_items ADD COLUMN acted_event_id TEXT`).pipe(Effect.asVoid),
   },
+  {
+    // The tool a run row's approval waits on (`question`): the row offers the answers its `ApprovalView` declares.
+    id: '005-inbox-waiting-on',
+    run: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql => sql`ALTER TABLE inbox_items ADD COLUMN waiting_on TEXT`).pipe(Effect.asVoid),
+  },
 ]
 
 const ParticipantJson = Schema.fromJsonString(ParticipantRef)
@@ -142,6 +147,7 @@ const ItemRow = Schema.Struct({
   occurred_at: Schema.NullOr(Schema.Number),
   material: Schema.NullOr(Schema.String),
   detail: Schema.NullOr(Schema.String),
+  waiting_on: Schema.NullOr(Schema.String),
 })
 type ItemRow = typeof ItemRow.Type
 
@@ -157,9 +163,14 @@ const encodeParticipant = Schema.encodeEffect(ParticipantJson)
 const encodeSource = Schema.encodeEffect(Schema.NullOr(SourceJson))
 
 const columns = `id, participant, thread, run_id, kind, needs_you, title, body, url, source, status, created_at, updated_at,
-  notice, seen_at, archived_at, snooze, expires_at, resolved_at, resolution, source_revision, occurred_at, material, detail`
+  notice, seen_at, archived_at, snooze, expires_at, resolved_at, resolution, source_revision, occurred_at, material, detail, waiting_on`
 
-const toItem = (row: ItemRow, now?: number): InboxItem => ({
+const toItem = (row: ItemRow, now?: number): InboxItem => {
+  const item = toStoredItem(row, now)
+  return row.waiting_on === null ? item : { ...item, waitingOn: row.waiting_on }
+}
+
+const toStoredItem = (row: ItemRow, now?: number): InboxItem => ({
   id: row.id,
   participant: row.participant,
   thread: row.thread,
@@ -535,9 +546,9 @@ export const makeStore = (options: { readonly sql: SqlClient.SqlClient }) => {
           const participant = yield* encodeParticipant(input.item.participant)
           const source = yield* encodeSource(input.item.source)
           const rows = yield* Effect.flatMap(
-            sql`INSERT INTO inbox_items (id, participant, participant_id, installation, thread, run_id, kind, needs_you, title, body, url, source, status, dedupe_key, created_at, updated_at)
+            sql`INSERT INTO inbox_items (id, participant, participant_id, installation, thread, run_id, kind, needs_you, title, body, url, source, status, dedupe_key, created_at, updated_at, waiting_on)
             VALUES (${input.item.id}, ${participant}, ${input.item.participant.id}, ${input.item.participant.installation}, ${input.item.thread}, ${input.item.runId}, ${input.item.kind}, ${input.item.needsYou ? 1 : 0},
-              ${input.item.title}, ${input.item.body}, ${input.item.url}, ${source}, ${input.item.status}, ${input.dedupeKey}, ${input.item.createdAt}, ${input.item.updatedAt}) RETURNING ${sql.literal(columns)}`,
+              ${input.item.title}, ${input.item.body}, ${input.item.url}, ${source}, ${input.item.status}, ${input.dedupeKey}, ${input.item.createdAt}, ${input.item.updatedAt}, ${input.item.waitingOn ?? null}) RETURNING ${sql.literal(columns)}`,
             decodeItems,
           )
           const row = rows[0]
@@ -551,7 +562,8 @@ export const makeStore = (options: { readonly sql: SqlClient.SqlClient }) => {
       atomically(
         Effect.gen(function* () {
           const rows = yield* sql`UPDATE inbox_items SET kind = ${item.kind}, needs_you = ${item.needsYou ? 1 : 0}, title = ${item.title},
-            body = ${item.body}, url = ${item.url}, status = ${item.status}, updated_at = ${item.updatedAt} WHERE id = ${item.id} RETURNING ${sql.literal(columns)}`
+            body = ${item.body}, url = ${item.url}, status = ${item.status}, updated_at = ${item.updatedAt}, waiting_on = ${item.waitingOn ?? null}
+            WHERE id = ${item.id} RETURNING ${sql.literal(columns)}`
           const [row] = yield* decodeItems(rows)
           return row === undefined ? undefined : yield* changeOf(row, item.updatedAt)
         }),

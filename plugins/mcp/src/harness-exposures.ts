@@ -547,7 +547,11 @@ export const harnessExposures: ReadonlyArray<Exposure> = [
         { label: 'TITLE', value: '{title}' },
       ],
       empty: 'nothing unread; `mao inbox --status all` shows the items already read.',
-      after: ['[[{@count|unless:0} item(s) · `mao inbox read <id>` marks one read, `mao inbox read-all` every one]]'],
+      after: [
+        // A row waiting on a tool whose plugin declares its answers (a question's Answer and Skip): one copyable line each.
+        { each: 'items', lines: [{ each: 'answers', lines: ['[[{id|head:8}  {label}: {cli}]]'] }] },
+        '[[{@count|unless:0} item(s) · `mao inbox read <id>` marks one read, `mao inbox read-all` every one]]',
+      ],
     },
   },
   {

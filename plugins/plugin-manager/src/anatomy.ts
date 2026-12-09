@@ -18,6 +18,7 @@ const uiKinds = {
   MenuItem: 'menu-item',
   PathOpener: 'path-opener',
   CodeBlockAction: 'code-block-action',
+  ApprovalView: 'approval-view',
   StatusItem: 'status-item',
   ContextCard: 'context-card',
   Theme: 'theme',
@@ -27,6 +28,8 @@ const titleOf = (contribution: UiContribution): string => {
   switch (contribution._tag) {
     case 'ToolView':
       return contribution.label
+    case 'ApprovalView':
+      return contribution.actions.map(action => action.label).join(' · ')
     case 'SlotItem':
     case 'SettingControl':
       return contribution.title ?? contribution.id
