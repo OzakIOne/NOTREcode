@@ -1,4 +1,5 @@
 import { defineScenes } from '../../../tooling/ui-scenes/contracts.ts'
+import { WorkstreamBoard } from '../src/board.ts'
 import type { BoardRow, BoardView } from '../src/contracts.ts'
 
 /**
@@ -14,6 +15,7 @@ const row = (over: Partial<BoardRow> & Pick<BoardRow, 'id' | 'text' | 'stage' | 
   key: `/dev/maocode:${over.id}`,
   project: '/dev/maocode',
   kind: 'item',
+  title: over.title ?? over.text,
   state: 'open',
   workstream: { id: 'ws000001', title: 'Files panel' },
   plan: { id: 'pn000001', title: 'Highlighting' },
@@ -21,6 +23,8 @@ const row = (over: Partial<BoardRow> & Pick<BoardRow, 'id' | 'text' | 'stage' | 
   commits: [],
   attention: null,
   questions: [],
+  next: null,
+  command: null,
   stalled: null,
   queue: null,
   path: 'plans/work/files-highlight.md',
@@ -45,10 +49,12 @@ const rows: ReadonlyArray<BoardRow> = [
     stage: 'in-progress',
     stageText: 'In progress · needs your decision',
     mark: 'running',
-    state: 'decided',
+    state: 'answered',
     workstream: { id: 'ws000003', title: 'Asks' },
     plan: null,
     attention: { action: 'decide', since: null },
+    next: 'decide',
+    command: 'mao workstream asks decide ak000002 --words "…" --apply',
   }),
   row({
     id: 'tm000002',
@@ -72,6 +78,8 @@ const rows: ReadonlyArray<BoardRow> = [
     plan: null,
     commits: [{ id: 'cccccccc1111', onTrunk: true }],
     attention: { action: 'close', since: at - 50 * hour },
+    next: 'close',
+    command: 'mao workstream asks close ak000001 --words "…" --apply',
   }),
   row({
     id: 'tm000001',
@@ -103,6 +111,7 @@ const populated: BoardView = {
     { root: '/dev/site', name: 'site', error: null },
   ],
   rows,
+  groups: WorkstreamBoard.groups(rows),
   changelog: [
     {
       project: '/dev/maocode',
@@ -126,6 +135,7 @@ const populated: BoardView = {
 const empty: BoardView = {
   projects: [{ root: '/dev/maocode', name: 'maocode', error: null }],
   rows: [],
+  groups: [],
   changelog: [],
   counts: { queued: 0, inProgress: 0, built: 0, landed: 0, closed: 0, needsYou: 0 },
   since: at - 7 * 24 * hour,

@@ -1,5 +1,7 @@
-import type { BoardChangelogEntry, BoardRow, BoardStage } from './contracts.ts'
+import type { BoardChangelogEntry, BoardGroup, BoardRow, BoardStage } from './contracts.ts'
+import type { BoardFilter } from './filters.ts'
 import type { AskLine, WorkFile, WorkId } from './markdown.ts'
+import { WorkstreamFilters } from './filters.ts'
 import { WorkstreamRecap } from './recap.ts'
 import { WorkstreamStale } from './stale.ts'
 
@@ -94,8 +96,30 @@ const stageTextOf = (input: { readonly stage: BoardStage; readonly attention: Bo
   return stageWords[input.stage]
 }
 
+/** The one command that takes a needing row's next move: what the CLI prints under it, and the TUI's own action. */
+const commandOf = (row: { readonly id: string; readonly attention: BoardRow['attention']; readonly questions: BoardRow['questions'] }) => {
+  if (row.attention === null) return null
+  if (row.attention.action === 'close') return `mao workstream asks close ${row.id} --words "…" --apply`
+  if (row.questions.length > 0) return `mao workstream asks decide ${row.id} --option A --apply`
+  return `mao workstream asks decide ${row.id} --words "…" --apply`
+}
+
+/** The stages a group can name, in the order a board reads them. */
+const stageOrder = ['queued', 'in-progress', 'built', 'landed', 'closed'] as const
+
+/** What the person owes first, then one group per stage; a row sits in exactly one group, so nothing is printed twice. */
+const groups = (rows: ReadonlyArray<BoardRow>): ReadonlyArray<BoardGroup> => {
+  const owed = rows.filter(row => row.attention !== null)
+  const stageGroups = stageOrder.flatMap(stage => {
+    const inStage = rows.filter(row => row.stage === stage && row.attention === null)
+    return inStage.length === 0 ? [] : [{ id: stage, title: stageWords[stage], rows: inStage }]
+  })
+  return owed.length === 0 ? stageGroups : [{ id: 'needs-you', title: 'Needs you', rows: owed }, ...stageGroups]
+}
+
 interface BoardProjection {
   readonly rows: ReadonlyArray<BoardRow>
+  readonly groups: ReadonlyArray<BoardGroup>
   readonly changelog: ReadonlyArray<BoardChangelogEntry>
 }
 
@@ -107,6 +131,7 @@ const compute = (input: {
   readonly queue: ReadonlyMap<string, QueuePlace>
   readonly now: number
   readonly since: number
+  readonly filter?: BoardFilter | undefined
 }): BoardProjection => {
   const ordered = input.revisions.toSorted((left, right) => left.at - right.at || (left.commit < right.commit ? -1 : 1))
   const onTrunk = new Map(ordered.map(revision => [revision.commit, revision]))
@@ -157,6 +182,7 @@ const compute = (input: {
         id: item.id,
         kind: 'item',
         text: item.text,
+        title: item.title,
         stage,
         stageText: stageTextOf({ stage, attention: null, queue }),
         mark: marks[stage],
@@ -166,6 +192,8 @@ const compute = (input: {
         commits,
         attention: null,
         questions: [],
+        next: null,
+        command: null,
         stalled: null,
         queue,
         path: file.path,
@@ -181,7 +209,7 @@ const compute = (input: {
       const attention =
         stage === 'landed'
           ? { action: 'close' as const, since: landedAt.length > 0 ? Math.max(...landedAt) : null }
-          : ask.owner === 'person' && stage !== 'closed'
+          : ask.owner === 'person' && (ask.state === 'open' || ask.state === 'answered')
             ? { action: 'decide' as const, since: null }
             : null
       const queue = stage === 'built' ? queueOf(threads) : null
@@ -191,6 +219,7 @@ const compute = (input: {
         id: ask.id,
         kind: 'ask',
         text: ask.text,
+        title: ask.title,
         stage,
         stageText: stageTextOf({ stage, attention, queue }),
         mark: marks[stage],
@@ -200,6 +229,8 @@ const compute = (input: {
         commits,
         attention,
         questions: [...ask.questions],
+        next: attention === null ? null : attention.action,
+        command: commandOf({ id: ask.id, attention, questions: ask.questions }),
         stalled: stage === 'closed' ? null : (stalledOf.get(ask.id) ?? null),
         queue,
         path: file.path,
@@ -208,6 +239,7 @@ const compute = (input: {
     }
   }
 
+  const kept = WorkstreamFilters.apply(rows, input.filter ?? {})
   const changelog = ordered
     .filter(revision => revision.onTrunk && revision.at >= input.since)
     .flatMap(revision => {
@@ -217,7 +249,7 @@ const compute = (input: {
         : [{ project: input.project, commit: revision.commit, title: revision.description.split('\n')[0] ?? '', at: revision.at, lines: [...lines] }]
     })
     .toReversed()
-  return { rows, changelog }
+  return { rows: kept, groups: groups(kept), changelog }
 }
 
 const counts = (rows: ReadonlyArray<BoardRow>) => ({
@@ -229,4 +261,4 @@ const counts = (rows: ReadonlyArray<BoardRow>) => ({
   needsYou: rows.filter(row => row.attention !== null).length,
 })
 
-export const WorkstreamBoard = { compute, counts, fleetPlaces }
+export const WorkstreamBoard = { compute, counts, fleetPlaces, groups }

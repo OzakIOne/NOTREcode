@@ -1,4 +1,6 @@
+import { PageCommands } from '@maocode/runtime-contracts/page-commands'
 import type { UiContribution } from '@maocode/runtime-contracts/ui'
+import { Schema } from 'effect'
 
 /**
  * The Work panel (owner 2026-12-07, docs/research/work-panel-2026-12-07.md): every work item and ask of every project by
@@ -18,6 +20,25 @@ export const workPanel = {
   instanceKey: 'thread',
   keywords: 'workstream asks changelog landed queued board',
   source: { _tag: 'Island', module: '@maocode/workstream/ui/work' },
+} satisfies UiContribution
+
+/**
+ * Open Work (daily-driver report 2026-12-08, H2): the palette's "Open Work" row is the plugin's own, declared next to the
+ * panel it opens, rather than the shell's generic opener wording one for it. The panel is this page's view inside the
+ * layout (it writes nothing), so an agent may run it as a person does; ⌘K › Open Work is one step from anywhere.
+ */
+export const workOpenCommand = {
+  _tag: 'PageCommand',
+  plugin: 'workstream',
+  id: 'page.workstream.open',
+  title: 'Open Work',
+  description:
+    'Open the Work panel: every work item and ask across projects by stage (queued, in progress, built, landed, closed), what waits for your close or decision, and the landed Changelog lines. Read-only.',
+  input: PageCommands.input(Schema.Struct({})),
+  authority: 'any',
+  readOnly: true,
+  run: { _tag: 'OpenPanel', kind: 'workstream.work', params: {} },
+  palette: [{ label: 'Open Work', keywords: 'workstream asks items plans stage board changelog landed queue needs you', input: {} }],
 } satisfies UiContribution
 
 /**

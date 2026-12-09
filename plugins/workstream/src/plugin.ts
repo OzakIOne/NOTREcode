@@ -12,6 +12,7 @@ import {
   workstreamAsksClose,
   workstreamAsksDecide,
   workstreamAsksGet,
+  workstreamAsksList,
   workstreamAsksMerge,
   workstreamAsksStale,
   type ThreadWork,
@@ -27,15 +28,16 @@ import {
 } from './contracts.ts'
 import { questionBoardOf } from '@maocode/agent-loop/question-board'
 import { questionsBoard } from '@maocode/agent-loop/questions'
-import { askRowsOf } from './question-rows.ts'
 import { WorkstreamBoard } from './board.ts'
+import { type BoardFilter, WorkstreamFilters } from './filters.ts'
 import { type AskLine, claimedOf, type WorkFile, WorkstreamMarkdown } from './markdown.ts'
 import { proposeCaptures } from './asks.ts'
+import { askRowsOf } from './question-rows.ts'
 import { WorkstreamStale } from './stale.ts'
 import { WorkstreamRecap } from './recap.ts'
 import { WorkstreamRepo } from './repo.ts'
 import { makeLinkStore, migrations } from './store.ts'
-import { workCard, workPanel } from './ui-metadata.ts'
+import { workCard, workOpenCommand, workPanel } from './ui-metadata.ts'
 
 const itemLines = {
   each: 'items',
@@ -43,29 +45,55 @@ const itemLines = {
   empty: 'nothing changed in this window.',
 }
 
+/**
+ * The board's one screen, declared as data (golden rule 16): what the person owes first, then one group per stage, each
+ * row a short id, the title and the next action, and the command under a row that waits on the person. The asks listing
+ * draws the same screen.
+ */
+const boardLines = [
+  {
+    each: 'groups',
+    lines: [
+      '{title} · {rows|count}',
+      {
+        each: 'rows',
+        lines: [
+          '  {id}  {title|brief:56|pad:58}[[  {next}]]',
+          { when: '{command}', lines: ['              {command}'] },
+          { each: 'questions', lines: ['              {question}'] },
+          { each: 'questions', lines: [{ each: 'options', lines: ['                {label}: {text|brief:44}'] }] },
+          { each: 'questions', lines: [{ when: 'recommended', lines: ['                recommended: {recommended}'] }] },
+        ],
+      },
+    ],
+    empty: 'nothing on the board: no work item or ask matches these filters.',
+  },
+  '',
+  '{counts.needsYou} needs you · {counts.queued} queued · {counts.inProgress} in progress · {counts.built} built · {counts.landed} landed · {counts.closed} closed',
+  'narrow: --stage <stage> --needs-you --kind ask|item --query <text> --limit N',
+]
+
+/** What the board and the asks listing read: the project selection, the thread's rows, and the filters every channel sets. */
+type BoardInput = {
+  readonly roots?: ReadonlyArray<string> | undefined
+  readonly threadId?: string | undefined
+  readonly since?: number | undefined
+  readonly now?: number | undefined
+} & BoardFilter
+
 const exposures = exposeTools({
   name: 'workstream',
   entries: [
     {
       _tag: 'Tool',
       operation: workstreamBoard.id,
-      cli: { flags: { threadId: 'thread' } },
-      render: {
-        _tag: 'Text',
-        lines: [
-          {
-            each: 'rows',
-            lines: [
-              '{stage} {kind} {text}[[ — {workstream.title}]][[ · needs you: {attention.action}]]',
-              { each: 'questions', lines: ['  question: {question}'] },
-              { each: 'questions', lines: [{ each: 'options', lines: ['    {label}: {text}'] }] },
-              { each: 'questions', lines: [{ when: 'recommended', lines: ['    recommended: {recommended}'] }] },
-              { each: 'questions', lines: [{ when: 'decision', lines: ['    decided: {decision.option} on {decision.date} by {decision.by}'] }] },
-            ],
-            empty: 'no work item or ask in these projects.',
-          },
-        ],
-      },
+      cli: { flags: { threadId: 'thread', roots: { name: 'root', aliases: ['roots'] } } },
+      render: { _tag: 'Text', lines: boardLines },
+    },
+    {
+      _tag: 'Tool',
+      operation: workstreamAsksList.id,
+      render: { _tag: 'Text', lines: boardLines },
     },
     {
       _tag: 'Tool',
@@ -113,7 +141,7 @@ const exposures = exposeTools({
       render: {
         _tag: 'Text',
         lines: [
-          '{state} {text} ({path}:{line}) owner:{owner} claimed:{claimed} canonical:{canonical}',
+          '{state} {title} ({path}:{line}) owner:{owner} claimed:{claimed} canonical:{canonical}',
           { each: 'questions', lines: ['question: {question}'] },
           { each: 'questions', lines: [{ each: 'options', lines: ['  {label}: {text}'] }] },
           { each: 'questions', lines: [{ when: 'recommended', lines: ['  recommended: {recommended}'] }] },
@@ -145,7 +173,9 @@ const exposures = exposeTools({
       render: {
         _tag: 'Text',
         lines: [
-          '{ask.state} {ask.text}',
+          '{ask.state} {ask.title}[[ — {ask.reason}]]',
+          { each: 'ask.questions', lines: ['question: {question}'] },
+          { each: 'ask.questions', lines: [{ each: 'options', lines: ['  {label}: {text}'] }] },
           { each: 'ask.questions', lines: [{ when: 'decision', lines: ['  decided: {decision.option} on {decision.date} by {decision.by}'] }] },
         ],
       },
@@ -308,6 +338,7 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
             owner: input.ask.owner,
             dupe: input.ask.dupe,
             reason: input.ask.reason,
+            title: input.ask.title,
             questions: input.ask.questions,
             claimed: input.ask.claimed,
             path: input.path,
@@ -349,117 +380,126 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
           Effect.catchTag('WorkstreamFailure', failure => Effect.succeed({ error: failure.message, rows: [], changelog: [] })),
         )
 
-      return [
-        contribute(workstreamBoard).impl({
-          name: 'jj',
-          strength: 'default',
-          run: input =>
-            Effect.gen(function* () {
-              const now = input.now ?? (yield* Clock.currentTimeMillis)
-              const since = input.since ?? now - 7 * day
-              const page = Option.flatMap(yield* readOptional('threads.list', { includeArchived: true, limit: 200 }), decodeThreadPage)
-              const known = new Map(Option.match(page, { onNone: () => [], onSome: value => value.threads.map(thread => [thread.id, thread] as const) }))
-              const links = yield* store.all()
-              const linkedNodes = new Set(links.filter(link => link.threadId === input.threadId).map(link => link.nodeId))
-              // A thread that works on nothing reads no repository: its card stays away for free.
-              if (input.threadId !== undefined && linkedNodes.size === 0)
-                return { projects: [], rows: [], changelog: [], counts: WorkstreamBoard.counts([]), since }
-              const named = yield* Effect.gen(function* () {
-                if (input.threadId !== undefined) {
-                  const linkedIn = [...new Set(links.filter(link => link.threadId === input.threadId && link.root !== '').map(link => link.root))]
-                  if (linkedIn.length > 0) return linkedIn
-                  const project = known.get(input.threadId)?.project ?? null
-                  return project === null ? [yield* rootOf(undefined)] : [project]
-                }
-                if (input.roots !== undefined) return input.roots
-                const projects = Option.flatMap(yield* readOptional('projects.list', {}), decodeProjectList)
-                if (Option.isSome(projects) && projects.value.projects.length > 0) return projects.value.projects.map(project => project.path)
-                return [yield* rootOf(undefined)]
-              })
-              const canonical = yield* Effect.forEach(named, root => Effect.provideContext(WorkstreamRepo.canonicalRoot(root), services), { concurrency: 4 })
-              const unique = [...new Map(canonical.map(each => [each.root, each])).values()]
-              const linkRoots = [...new Set(links.map(link => link.root).filter(root => root !== ''))]
-              const canonicalLinkRoots = new Map(
-                yield* Effect.forEach(
-                  linkRoots,
-                  root => Effect.map(Effect.provideContext(WorkstreamRepo.canonicalRoot(root), services), each => [root, each.root] as const),
-                  {
-                    concurrency: 4,
-                  },
+      /** The board's one read: every project's rows, narrowed by the input's filters, plus the groups and counts a channel prints. */
+      const readBoard = (input: BoardInput) =>
+        Effect.gen(function* () {
+          const now = input.now ?? (yield* Clock.currentTimeMillis)
+          const since = input.since ?? now - 7 * day
+          const page = Option.flatMap(yield* readOptional('threads.list', { includeArchived: true, limit: 200 }), decodeThreadPage)
+          const known = new Map(Option.match(page, { onNone: () => [], onSome: value => value.threads.map(thread => [thread.id, thread] as const) }))
+          const links = yield* store.all()
+          const linkedNodes = new Set(links.filter(link => link.threadId === input.threadId).map(link => link.nodeId))
+          // A thread that works on nothing reads no repository: its card stays away for free.
+          if (input.threadId !== undefined && linkedNodes.size === 0)
+            return { projects: [], rows: [], groups: [], changelog: [], counts: WorkstreamBoard.counts([]), since }
+          const named = yield* Effect.gen(function* () {
+            if (input.threadId !== undefined) {
+              const linkedIn = [...new Set(links.filter(link => link.threadId === input.threadId && link.root !== '').map(link => link.root))]
+              if (linkedIn.length > 0) return linkedIn
+              const project = known.get(input.threadId)?.project ?? null
+              return project === null ? [yield* rootOf(undefined)] : [project]
+            }
+            if (input.roots !== undefined) return input.roots
+            const projects = Option.flatMap(yield* readOptional('projects.list', {}), decodeProjectList)
+            if (Option.isSome(projects) && projects.value.projects.length > 0) return projects.value.projects.map(project => project.path)
+            return [yield* rootOf(undefined)]
+          })
+          const canonical = yield* Effect.forEach(named, root => Effect.provideContext(WorkstreamRepo.canonicalRoot(root), services), { concurrency: 4 })
+          const unique = [...new Map(canonical.map(each => [each.root, each])).values()]
+          const linkRoots = [...new Set(links.map(link => link.root).filter(root => root !== ''))]
+          const canonicalLinkRoots = new Map(
+            yield* Effect.forEach(
+              linkRoots,
+              root => Effect.map(Effect.provideContext(WorkstreamRepo.canonicalRoot(root), services), each => [root, each.root] as const),
+              {
+                concurrency: 4,
+              },
+            ),
+          )
+          /** A project's thread links: the ones resolved in it, and older ones that name no repository. */
+          const threadsIn = (project: string) => {
+            const threads = new Map<string, Array<{ id: string; title: string }>>()
+            for (const link of links) {
+              if (link.root !== '' && canonicalLinkRoots.get(link.root) !== project) continue
+              const list = threads.get(link.nodeId) ?? []
+              list.push({ id: link.threadId, title: known.get(link.threadId)?.title ?? 'Untitled thread' })
+              threads.set(link.nodeId, list)
+            }
+            return threads
+          }
+          const queued = Option.flatMap(yield* readOptional('integrations.list', { status: ['queued', 'running'], limit: 500 }), decodeQueueList)
+          const queue = new Map<string, { position: number; status: string }>()
+          const perTarget = new Map<string, number>()
+          for (const entry of Option.getOrElse(queued, () => [])) {
+            const position = (perTarget.get(entry.target) ?? 0) + 1
+            perTarget.set(entry.target, position)
+            if (!queue.has(entry.thread)) queue.set(entry.thread, { position, status: entry.status })
+          }
+          const path = yield* Path.Path
+          let boards = yield* Effect.forEach(unique, each => boardOf({ root: each.root, jj: each.jj, threads: threadsIn(each.root), queue, now, since }), {
+            concurrency: 4,
+          })
+          // The fleet's landing queue fills the same field when it is visible: a built row whose thread workspace carries
+          // the queued bookmark gets that line's place. It reads only the rows already built, so a project with none
+          // costs one encode and no jj call; `integrations.list` wins when both name a thread, since that queue lands it.
+          const fleet = Option.flatMap(yield* readOptional('landing.queue', {}), decodeFleetQueue)
+          if (Option.isSome(fleet) && fleet.value.length > 0) {
+            const threads = [
+              ...new Set(boards.flatMap(board => board.rows.filter(row => row.stage === 'built').flatMap(row => row.threads.map(thread => thread.id)))),
+            ]
+            const branches = yield* Effect.forEach(
+              threads,
+              thread =>
+                Effect.map(readOptional('workspaces.changes', { thread }), found =>
+                  Option.match(Option.flatMap(found, decodeWorkspaceBranch), {
+                    onNone: () => ({ thread, branch: null }),
+                    onSome: read => ({ thread, branch: read.branch }),
+                  }),
                 ),
-              )
-              /** A project's thread links: the ones resolved in it, and older ones that name no repository. */
-              const threadsIn = (project: string) => {
-                const threads = new Map<string, Array<{ id: string; title: string }>>()
-                for (const link of links) {
-                  if (link.root !== '' && canonicalLinkRoots.get(link.root) !== project) continue
-                  const list = threads.get(link.nodeId) ?? []
-                  list.push({ id: link.threadId, title: known.get(link.threadId)?.title ?? 'Untitled thread' })
-                  threads.set(link.nodeId, list)
-                }
-                return threads
-              }
-              const queued = Option.flatMap(yield* readOptional('integrations.list', { status: ['queued', 'running'], limit: 500 }), decodeQueueList)
-              const queue = new Map<string, { position: number; status: string }>()
-              const perTarget = new Map<string, number>()
-              for (const entry of Option.getOrElse(queued, () => [])) {
-                const position = (perTarget.get(entry.target) ?? 0) + 1
-                perTarget.set(entry.target, position)
-                if (!queue.has(entry.thread)) queue.set(entry.thread, { position, status: entry.status })
-              }
-              const path = yield* Path.Path
-              let boards = yield* Effect.forEach(unique, each => boardOf({ root: each.root, jj: each.jj, threads: threadsIn(each.root), queue, now, since }), {
+              { concurrency: 4 },
+            )
+            const places = WorkstreamBoard.fleetPlaces({ queue: fleet.value, branches })
+            let added = false
+            for (const [thread, place] of places) {
+              if (queue.has(thread)) continue
+              queue.set(thread, place)
+              added = true
+            }
+            // Rewritten only when a row gained a place: the projection is pure, so this is the same board plus the queue.
+            if (added)
+              boards = yield* Effect.forEach(unique, each => boardOf({ root: each.root, jj: each.jj, threads: threadsIn(each.root), queue, now, since }), {
                 concurrency: 4,
               })
-              // The fleet's landing queue fills the same field when it is visible: a built row whose thread workspace carries
-              // the queued bookmark gets that line's place. It reads only the rows already built, so a project with none
-              // costs one encode and no jj call; `integrations.list` wins when both name a thread, since that queue lands it.
-              const fleet = Option.flatMap(yield* readOptional('landing.queue', {}), decodeFleetQueue)
-              if (Option.isSome(fleet) && fleet.value.length > 0) {
-                const threads = [
-                  ...new Set(boards.flatMap(board => board.rows.filter(row => row.stage === 'built').flatMap(row => row.threads.map(thread => thread.id)))),
-                ]
-                const branches = yield* Effect.forEach(
-                  threads,
-                  thread =>
-                    Effect.map(readOptional('workspaces.changes', { thread }), found =>
-                      Option.match(Option.flatMap(found, decodeWorkspaceBranch), {
-                        onNone: () => ({ thread, branch: null }),
-                        onSome: read => ({ thread, branch: read.branch }),
-                      }),
-                    ),
-                  { concurrency: 4 },
-                )
-                const places = WorkstreamBoard.fleetPlaces({ queue: fleet.value, branches })
-                let added = false
-                for (const [thread, place] of places) {
-                  if (queue.has(thread)) continue
-                  queue.set(thread, place)
-                  added = true
-                }
-                // Rewritten only when a row gained a place: the projection is pure, so this is the same board plus the queue.
-                if (added)
-                  boards = yield* Effect.forEach(unique, each => boardOf({ root: each.root, jj: each.jj, threads: threadsIn(each.root), queue, now, since }), {
-                    concurrency: 4,
-                  })
-              }
-              const rows = boards
-                .flatMap(board => board.rows)
-                .filter(
-                  row =>
-                    input.threadId === undefined ||
-                    linkedNodes.has(row.id) ||
-                    (row.plan !== null && linkedNodes.has(row.plan.id)) ||
-                    (row.workstream !== null && linkedNodes.has(row.workstream.id)),
-                )
-              return {
-                projects: unique.map((each, index) => ({ root: each.root, name: path.basename(each.root), error: boards[index]?.error ?? null })),
-                rows,
-                changelog: boards.flatMap(board => board.changelog).toSorted((left, right) => right.at - left.at),
-                counts: WorkstreamBoard.counts(rows),
-                since,
-              }
-            }).pipe(Effect.provideContext(services), Effect.withSpan('workstream board')),
+          }
+          const rows = boards
+            .flatMap(board => board.rows)
+            .filter(
+              row =>
+                input.threadId === undefined ||
+                linkedNodes.has(row.id) ||
+                (row.plan !== null && linkedNodes.has(row.plan.id)) ||
+                (row.workstream !== null && linkedNodes.has(row.workstream.id)),
+            )
+          const filtered = WorkstreamFilters.apply(rows, input)
+          return {
+            projects: unique.map((each, index) => ({ root: each.root, name: path.basename(each.root), error: boards[index]?.error ?? null })),
+            rows: filtered,
+            groups: WorkstreamBoard.groups(filtered),
+            changelog: boards.flatMap(board => board.changelog).toSorted((left, right) => right.at - left.at),
+            counts: WorkstreamBoard.counts(filtered),
+            since,
+          }
+        }).pipe(Effect.provideContext(services), Effect.withSpan('workstream board'))
+
+      return [
+        contribute(workstreamBoard).impl({ name: 'jj', strength: 'default', run: readBoard }),
+        contribute(workstreamAsksList).impl({
+          name: 'jj',
+          strength: 'default',
+          run: input => {
+            const roots = input.root === undefined ? undefined : [input.root]
+            return Effect.map(readBoard({ ...input, roots, kind: 'ask' }), board => ({ ...board, changelog: [] }))
+          },
         }),
         /**
          * The workstream's ask rows in the Questions list (`docs/research/thread-questions-2026-12-08.md` §8.1, decision
@@ -668,7 +708,7 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
               if (caller.kind === 'agent')
                 return yield* new WorkstreamFailure({
                   message: 'only the person decides an ask',
-                  hint: 'Ask the owner to decide (`mao workstream asks decide <id> --option A --by owner`); a machine writes up to landed, never a decision.',
+                  hint: 'Ask the owner to decide it (`mao workstream asks decide <id> --option A --by owner`, or --words when it carries no question); a machine writes up to landed, never past it.',
                 })
               const root = yield* rootOf(input.root)
               const found = yield* locateAsk(root, input.id)
@@ -677,34 +717,45 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
                   message: `ask ^${input.id} is already ${found.ask.state}`,
                   hint: 'A terminal ask does not move again; capture a new ask instead (`mao workstream asks capture`), or read this one with `mao workstream asks get`.',
                 })
-              if (found.ask.questions.length === 0)
-                return yield* new WorkstreamFailure({
-                  message: `ask ^${input.id} has no question under its line`,
-                  hint: 'Write the question and its 2–4 options as an indented sub-list under the ask line (plans/work/work-hierarchy.md WH30), then decide again.',
-                })
               const at = (input.question ?? 1) - 1
               const question = found.ask.questions[at]
-              if (question === undefined)
-                return yield* new WorkstreamFailure({
-                  message: `ask ^${input.id} has ${String(found.ask.questions.length)} question(s), not number ${String(input.question ?? 1)}`,
-                  hint: 'Pass `question: <1-based place>` of the question to decide.',
-                })
-              const labels = question.options.map(each => each.label)
-              const option = question.options.find(each => each.label === input.option)
-              if (option === undefined)
-                return yield* new WorkstreamFailure({
-                  message: `ask ^${input.id} offers ${labels.join(', ')}, not ${input.option}`,
-                  hint: `Pass one of the options as --option (${labels.join(', ')}).`,
-                })
-              const date = input.date ?? new Date(yield* Clock.currentTimeMillis).toISOString().slice(0, 10)
-              const questions = found.ask.questions.map((each, index) =>
-                index === at ? { ...each, decision: { option: option.label, date, by: 'owner' as const } } : each,
-              )
-              const next: AskLine = {
-                ...found.ask,
-                questions,
-                state: found.ask.state === 'built' || found.ask.state === 'landed' ? found.ask.state : 'decided',
-              }
+              const option = input.option === undefined || input.option === '' ? undefined : input.option
+              /** An ask with questions is decided by picking one; an ask without them by the person's own words. */
+              const next: AskLine = yield* Effect.gen(function* () {
+                if (found.ask.questions.length === 0) {
+                  if (input.words === undefined)
+                    return yield* new WorkstreamFailure({
+                      message: `ask ^${input.id} carries no question to pick an option from`,
+                      hint: 'Pass the decision in the person\'s words (`mao workstream asks decide <id> --words "..."`), or write a question with its options under the ask line first.',
+                    })
+                  return { ...found.ask, state: 'decided' as const, reason: input.words, claimed: false }
+                }
+                if (question === undefined)
+                  return yield* new WorkstreamFailure({
+                    message: `ask ^${input.id} has ${String(found.ask.questions.length)} question(s), not number ${String(input.question ?? 1)}`,
+                    hint: 'Pass `question: <1-based place>` of the question to decide.',
+                  })
+                const labels = question.options.map(each => each.label)
+                if (option === undefined)
+                  return yield* new WorkstreamFailure({
+                    message: `ask ^${input.id} offers ${labels.join(', ')}: the decision picks one`,
+                    hint: `Pass one of the options as --option (${labels.join(', ')}).`,
+                  })
+                if (!labels.includes(option))
+                  return yield* new WorkstreamFailure({
+                    message: `ask ^${input.id} offers ${labels.join(', ')}, not ${option}`,
+                    hint: `Pass one of the options as --option (${labels.join(', ')}).`,
+                  })
+                const date = input.date ?? new Date(yield* Clock.currentTimeMillis).toISOString().slice(0, 10)
+                const questions = found.ask.questions.map((each, index) =>
+                  index === at ? { ...each, decision: { option, date, by: 'owner' as const } } : each,
+                )
+                return {
+                  ...found.ask,
+                  questions,
+                  state: found.ask.state === 'built' || found.ask.state === 'landed' ? found.ask.state : ('decided' as const),
+                }
+              })
               const settled: AskLine = { ...next, claimed: claimedOf(next) }
               if (input.apply !== true) return { applied: false, ask: yield* viewOfAsk({ root, files: found.files, ask: settled, path: found.path }) }
               const fs = yield* FileSystem.FileSystem
@@ -773,7 +824,7 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
             }).pipe(Effect.provideContext(services), Effect.withSpan('workstream asks merge')),
         }),
         whenLoaded(exposures),
-        contributeUi({ plugin: 'workstream', entries: [workPanel, workCard] }),
+        contributeUi({ plugin: 'workstream', entries: [workPanel, workCard, workOpenCommand] }),
       ]
     }),
   })

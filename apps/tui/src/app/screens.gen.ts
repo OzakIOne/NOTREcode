@@ -62,4 +62,5 @@ export const contributedScreens: ReadonlyArray<ContributedScreen> = [
   { screen: "browsers", title: "Browsers", slash: "browsers", operations: ["web.sessions","web.extend","web.revoke"], load: () => import('@maocode/web-auth/tui/browsers').then(module => module.default) },
   { screen: "pull-requests", title: "Pull requests", slash: "pr", operations: ["thread.pullRequest.list","threads.get","thread.pullRequest.open"], load: () => import('@maocode/workspace-jj/tui/pull-requests').then(module => module.default) },
   { screen: "workspaces", title: "Workspaces", slash: "workspaces", operations: ["workspaces.list","workspaces.status","workspaces.diff","workspaces.integrate","workspaces.remove"], load: () => import('@maocode/workspace-jj/tui/workspaces').then(module => module.default) },
+  { screen: "workstream", title: "Workstream", slash: "workstream", operations: ["workstream.board","workstream.asks.get","workstream.asks.close","workstream.asks.decide"], load: () => import('@maocode/workstream/tui/work').then(module => module.default) },
 ]

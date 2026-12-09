@@ -26,6 +26,7 @@ const asks = [
   'workstream.asks.get',
   'workstream.asks.close',
   'workstream.asks.decide',
+  'workstream.asks.list',
   'workstream.asks.merge',
 ] as const
 

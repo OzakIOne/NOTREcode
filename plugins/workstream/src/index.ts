@@ -1,6 +1,7 @@
 export { WorkstreamBoard } from './board.ts'
 export { workstreamPlugin } from './plugin.ts'
 export { WorkstreamCheck } from './check.ts'
+export { WorkstreamFilters } from './filters.ts'
 export { type WorkFile, WorkstreamMarkdown } from './markdown.ts'
 export { type LandedRevision, WorkstreamRecap } from './recap.ts'
 export { WorkstreamStale } from './stale.ts'

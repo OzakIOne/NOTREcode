@@ -8,12 +8,14 @@
     ".": "./src/index.ts",
     "./builtin": "./src/builtin.ts",
     "./contracts": "./src/contracts.ts",
-    "./ui/work": "./src/ui/work.ts"
+    "./ui/work": "./src/ui/work.ts",
+    "./tui/work": "./src/tui/work.ts"
   },
   "dependencies": {
     "@effect/ui": "catalog:",
     "@effect/ui-kit": "catalog:",
     "@maocode/agent-loop": "workspace:*",
+    "@maocode/cli-plugin": "workspace:*",
     "@maocode/design": "workspace:*",
     "@maocode/kernel": "workspace:*",
     "@maocode/mcp": "workspace:*",
@@ -30,6 +32,20 @@
       "operations": [
         "workstream.*"
       ]
-    }
+    },
+    "tui": [
+      {
+        "screen": "workstream",
+        "title": "Workstream",
+        "slash": "workstream",
+        "module": "./tui/work",
+        "operations": [
+          "workstream.board",
+          "workstream.asks.get",
+          "workstream.asks.close",
+          "workstream.asks.decide"
+        ]
+      }
+    ]
   }
 }

@@ -78,6 +78,7 @@
     "@maocode/ui-control": "workspace:*",
     "@maocode/watchtower": "workspace:*",
     "@maocode/web-auth": "workspace:*",
+    "@maocode/workstream": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {

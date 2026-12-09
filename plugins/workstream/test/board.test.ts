@@ -60,6 +60,7 @@ const asks = parse(
     '  - option B: that',
     '  - recommended: A',
     '  - decision: B by owner on 2026-12-08',
+    '- [ ] Answered for the person ^ak000008 state:answered seen:#10 answer:#11 owner:person',
     '',
   ].join('\n'),
 )
@@ -116,17 +117,18 @@ describe('WorkstreamBoard', () => {
 
   it('stages asks from their commits, skips duplicates, and names what the person owes', () => {
     const rows = compute().rows
-    assert.deepStrictEqual(['ak000001', 'ak000002', 'ak000003', 'ak000004', 'ak000005', 'ak000007'].map(stageOf), [
+    assert.deepStrictEqual(['ak000001', 'ak000002', 'ak000003', 'ak000004', 'ak000005', 'ak000007', 'ak000008'].map(stageOf), [
       'queued/open',
       'in-progress/answered',
       'built/built',
       'landed/landed',
       'closed/declined',
       'in-progress/decided',
+      'in-progress/answered',
     ])
     assert.isUndefined(rows.find(row => row.id === 'ak000006'))
     assert.deepStrictEqual(rows.find(row => row.id === 'ak000004')?.attention, { action: 'close', since: now - 50 * hour })
-    assert.deepStrictEqual(rows.find(row => row.id === 'ak000007')?.attention, { action: 'decide', since: null })
+    assert.deepStrictEqual(rows.find(row => row.id === 'ak000008')?.attention, { action: 'decide', since: null })
     assert.deepStrictEqual(rows.find(row => row.id === 'ak000007')?.questions, [
       {
         question: 'Which one?',
@@ -138,6 +140,7 @@ describe('WorkstreamBoard', () => {
         decision: { option: 'B', date: '2026-12-08', by: 'owner' },
       },
     ])
+    assert.isNull(rows.find(row => row.id === 'ak000007')?.attention, 'a decided ask waits on the build, not on the person')
     assert.isNull(rows.find(row => row.id === 'ak000002')?.attention)
   })
 
@@ -162,7 +165,7 @@ describe('WorkstreamBoard', () => {
   })
 
   it('counts each stage and the rows that need the person', () => {
-    assert.deepStrictEqual(WorkstreamBoard.counts(compute().rows), { queued: 3, inProgress: 4, built: 2, landed: 2, closed: 1, needsYou: 2 })
+    assert.deepStrictEqual(WorkstreamBoard.counts(compute().rows), { queued: 3, inProgress: 5, built: 2, landed: 2, closed: 1, needsYou: 2 })
   })
 })
 

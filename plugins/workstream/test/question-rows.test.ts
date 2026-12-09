@@ -20,12 +20,15 @@ const row = (over: Partial<BoardRow> & Pick<BoardRow, 'id' | 'text' | 'stage' | 
   threads: [],
   commits: [],
   questions: [],
+  next: null,
+  command: null,
   attention: null,
   stalled: null,
   queue: null,
   path: 'plans/work/asks.md',
   line: 9,
   ...over,
+  title: over.title ?? over.text,
 })
 
 describe('workstream ask rows', () => {

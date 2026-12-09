@@ -67,6 +67,12 @@ export const AskQuestion = Schema.Struct({
 })
 export type AskQuestion = typeof AskQuestion.Type
 
+/** The roadmap states an item's author writes in bold at the front of a line; the board derives its own stage. */
+const statusMark = /^\*\*(?:NOT STARTED|IN FLIGHT|PARTIAL|LANDED|DROPPED)\*\*\s+/u
+
+/** A line's title without the roadmap's own status mark: what a row shows, while `text` keeps the line as written. */
+const titleOf = (text: string): string => text.replace(statusMark, '')
+
 /**
  * One ask (WH30), beside the checklist item: the same line, carrying `state:` plus `seen:`, `answer:`, `rev:`,
  * `owner:`, `dupe:` and `reason:`, then an indented sub-list with its questions, options and decision. `claimed` is
@@ -83,6 +89,8 @@ const AskLine = Schema.Struct({
   owner: Schema.NullOr(AskOwner),
   dupe: Schema.NullOr(WorkId),
   reason: Schema.NullOr(Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(300))),
+  /** The line's title, its roadmap status mark stripped: what a row prints. */
+  title: Schema.String,
   /** The questions under the line, with their options and, once decided, the choice: never only in a database. */
   questions: Schema.Array(AskQuestion).check(Schema.isMaxLength(4)),
   /** 1-based line in the file. */
@@ -103,7 +111,7 @@ export const claimedOf = (ask: {
 }) => {
   if (ask.state === 'closed-by-owner') return ask.answer === null && ask.reason === null
   if (ask.state === 'answered') return ask.answer === null
-  if (ask.state === 'decided') return ask.answer === null && ask.questions.every(question => question.decision === null)
+  if (ask.state === 'decided') return ask.answer === null && ask.reason === null && ask.questions.every(question => question.decision === null)
   if (ask.state === 'built' || ask.state === 'landed') return ask.revs.length === 0
   if (ask.state === 'declined') return ask.reason === null
   return false
@@ -121,6 +129,8 @@ export const WorkItem = Schema.Struct({
   /** Null until `workstream.ids` assigns one; an item without an id cannot be linked. */
   id: Schema.NullOr(WorkId),
   text: Schema.String,
+  /** The line's title, its roadmap status mark stripped: what a row prints. */
+  title: Schema.String,
   checked: Schema.Boolean,
   /** ` #user` / ` #internal` on the line; null inherits the file's audience. */
   audience: Schema.NullOr(Audience),
@@ -250,6 +260,7 @@ const askOf = (input: {
     {
       id: ids[0],
       text: input.text,
+      title: titleOf(input.text),
       checked: input.checked,
       state,
       seen: marks.get('seen')?.[0] ?? null,
@@ -377,7 +388,10 @@ const lineOf = (
   if (body.trim().length === 0 || body.split(/\s+/u).length === 1) {
     const single = decodeLine({ text: body.trim(), checked: match[1] !== ' ', ids: [], audiences: [] }, decodeOptions)
     if (Result.isFailure(single)) return Result.fail({ line, message: single.failure.message })
-    return Result.succeed({ _tag: 'Item', item: { id: null, text: single.success.text, checked: single.success.checked, audience: null, line } })
+    return Result.succeed({
+      _tag: 'Item',
+      item: { id: null, text: single.success.text, title: titleOf(single.success.text), checked: single.success.checked, audience: null, line },
+    })
   }
   const split = splitTrailing(body, match[1] !== ' ')
   if (split === undefined) return undefined
@@ -402,6 +416,7 @@ const lineOf = (
     item: {
       id: decoded.success.ids[0] ?? null,
       text: decoded.success.text,
+      title: titleOf(decoded.success.text),
       checked: decoded.success.checked,
       audience: decoded.success.audiences[0] ?? null,
       line,

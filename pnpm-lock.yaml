@@ -825,6 +825,9 @@ importers:
       '@maocode/web-auth':
         specifier: workspace:*
         version: link:../../plugins/web-auth
+      '@maocode/workstream':
+        specifier: workspace:*
+        version: link:../../plugins/workstream
       effect:
         specifier: 'catalog:'
         version: 4.1.7
@@ -9235,6 +9238,9 @@ importers:
       '@maocode/agent-loop':
         specifier: workspace:*
         version: link:../agent-loop
+      '@maocode/cli-plugin':
+        specifier: workspace:*
+        version: link:../../packages/cli-plugin
       '@maocode/design':
         specifier: workspace:*
         version: link:../../packages/design
