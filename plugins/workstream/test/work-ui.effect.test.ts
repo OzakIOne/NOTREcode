@@ -354,7 +354,7 @@ describe('Workstreams panel', () => {
     }),
   )
 
-  it.effect('scene: a lane keeps its Show N more footer outside its scrolling cards, so it never covers one', () =>
+  it.effect('scene: a lane puts its Show N more after its last card, in the cards’ own flow, so it never covers one', () =>
     Effect.gen(function* () {
       const many = Array.from({ length: 35 }, (_, index) =>
         row({ id: `nw0000${String(index).padStart(2, '0')}`, text: `Queued line ${String(index)}`, stage: 'queued' }),
@@ -364,9 +364,7 @@ describe('Workstreams panel', () => {
       s.resolve(workUrl.reading, { ...workUrl.defaults, view: 'board' })
         .resolve(ReadOpening, WorkMessage.Opened({ thread: '', item: '' }))
         .resolve(LoadBoard, WorkMessage.Loaded({ board: long, now }))
-        .expect(Locator.inside(Locator.attr('data-work-cards'), Locator.attr('data-work-more')))
-        .toBeAbsent()
-        .expect(Locator.inside(Locator.attr('data-work-column', 'queued'), Locator.attr('data-work-more')))
+        .expect(Locator.inside(Locator.attr('data-work-cards'), Locator.attr('data-work-more', 'queued')))
         .toHaveText('Show 15 more')
     }),
   )
@@ -424,6 +422,52 @@ describe('Workstreams panel', () => {
         .toExist()
         .expect(Locator.attr('data-work-more', 'queued'))
         .toBeAbsent()
+    }),
+  )
+
+  it.effect('scene: every stage caps at 20 rows, and a group header folds its group out of the list and out of j/k', () =>
+    Effect.gen(function* () {
+      const many = Array.from({ length: 25 }, (_, index) =>
+        row({ id: `bt0000${String(index).padStart(2, '0')}`, text: `Built line ${String(index)}`, stage: 'built' }),
+      )
+      assert.strictEqual(WorkRows.drawnOrder(many, { expanded: [], item: '' }).length, 20, 'a built group caps like the queue')
+      assert.strictEqual(WorkRows.drawnOrder(many, { expanded: [], item: '', collapsed: ['built'] }).length, 0, 'a folded group walks no row')
+      const long: BoardView = { ...board, rows: many, counts: { ...board.counts, built: 25 } }
+      const s = yield* HtmlScene.make(WorkNoDeps, {})
+      s.resolve(workUrl.reading, workUrl.defaults)
+        .resolve(ReadOpening, WorkMessage.Opened({ thread: '', item: '' }))
+        .resolve(LoadBoard, WorkMessage.Loaded({ board: long, now }))
+        .expect(Locator.attr('data-work-more', 'built'))
+        .toHaveText('Show 5 more')
+        .expect(Locator.attr('data-work-collapse', 'built'))
+        .toHaveText('Built25')
+        .click(Locator.attr('data-work-collapse', 'built'))
+        .expect(Locator.attr('data-work-row', 'bt000000'))
+        .toBeAbsent()
+        .expect(Locator.attr('data-work-more', 'built'))
+        .toBeAbsent()
+        .click(Locator.attr('data-work-collapse', 'built'))
+        .expect(Locator.attr('data-work-row', 'bt000000'))
+        .toExist()
+    }),
+  )
+
+  it.effect('scene: a list row keeps every meta column, a quiet dash where it has no value, and a kind column before its title', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(WorkNoDeps, {})
+      s.resolve(workUrl.reading, workUrl.defaults)
+        .resolve(ReadOpening, WorkMessage.Opened({ thread: '', item: '' }))
+        .resolve(LoadBoard, WorkMessage.Loaded({ board, now }))
+        .expect(Locator.attr('data-work-row-meta'))
+        .toHaveCount(board.rows.length)
+        .expect(Locator.attr('data-work-cell', 'when'))
+        .toHaveCount(board.rows.length)
+        .expect(Locator.attr('data-work-cell', 'you'))
+        .toHaveCount(board.rows.length)
+        .expect(Locator.attr('data-work-cell-empty'))
+        .toExist()
+        .expect(Locator.attr('data-work-kind'))
+        .toHaveCount(board.rows.length)
     }),
   )
 
