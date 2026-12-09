@@ -176,14 +176,13 @@ describe('Workstreams panel', () => {
         .toHaveText(/Queued\s*1.*Minimap/u)
         .expect(Locator.attr('data-work-needs', 'close'))
         .toHaveText('You')
-        .expect(Locator.attr('data-work-commits', '1'))
-        .toExist()
+        // Owner and age earn the row's space (council round 11): the thread holding a row is its owner.
+        .expect(Locator.inside(Locator.attr('data-work-row', 'tm000002'), Locator.attr('data-work-owner')))
+        .toHaveAttribute('data-work-owner', 'Wrap lines')
         .expect(Locator.inside(Locator.attr('data-work-row', 'ak000001'), Locator.attr('data-work-age')))
         .toHaveText('2d')
         .expect(Locator.inside(Locator.attr('data-work-row', 'ak000003'), Locator.attr('data-work-age')))
         .toHaveText('waiting 2d')
-        .expect(Locator.inside(Locator.attr('data-work-row', 'ak000002'), Locator.attr('data-work-threads')))
-        .toHaveText('1')
         .expect(Locator.attr('data-work-queue', '2'))
         .toHaveText('#2 to land')
         .expect(Locator.attr('data-work-stalled'))
@@ -223,24 +222,16 @@ describe('Workstreams panel', () => {
       const waiting = rowById('tm000002')
       assert.deepStrictEqual(
         WorkRows.sheetFacts(waiting, { now }).map(fact => fact.key),
-        ['stage', 'plan', 'threads', 'file'],
-        'a property with no value draws no row',
-      )
-      assert.deepStrictEqual(
-        WorkRows.sheetFacts(waiting, { now }, 'Highlighting').map(fact => fact.key),
-        ['stage', 'threads', 'file'],
-        'the Plan row is dropped when the page header already names it',
-      )
-      assert.deepStrictEqual(
-        WorkRows.sheetFacts(waiting, { now }, 'Another plan').map(fact => fact.key),
-        ['stage', 'plan', 'threads', 'file'],
-        'a row from another plan keeps its own Plan row',
+        ['stage', 'owner', 'source', 'file'],
+        'a property with no value draws no pair: no age without a date',
       )
       const landed = rowById('tm000001')
       assert.deepStrictEqual(
         WorkRows.sheetFacts(landed, { now }).map(fact => fact.key),
-        ['stage', 'plan', 'commits', 'age', 'file'],
+        ['stage', 'age', 'source', 'file'],
+        'no owner when no thread holds it and it waits on nobody',
       )
+      assert.strictEqual(WorkRows.sheetFacts(rowById('ak000001'), { now }).find(fact => fact.key === 'owner')?.value, 'You')
     }),
   )
 
@@ -305,26 +296,27 @@ describe('Workstreams panel', () => {
         .resolve(workUrl.writing, undefined)
         .expect(Locator.attr('data-work-detail', 'tm000002'))
         .toHaveAttribute('data-work-sheet', 'true')
-      for (const fact of ['stage', 'threads', 'file']) s.expect(Locator.attr('data-work-fact', fact)).toHaveText(fact === 'file' ? /files\.md:3/u : /./u)
+      for (const fact of ['stage', 'owner', 'source', 'file'])
+        s.expect(Locator.attr('data-work-fact', fact)).toHaveText(fact === 'file' ? /files\.md:3/u : /./u)
       s.expect(Locator.attr('data-work-fact', 'stage')).toHaveText('In progress')
-      // The properties are one strip under the title (council round 9), not a key/value table.
-      s.expect(Locator.inside(Locator.attr('data-work-strip'), Locator.attr('data-work-fact', 'stage'))).toExist()
-      // The header names the plan, so the sheet drops its Plan row; the row's own words are actions in the bar.
-      s.expect(Locator.attr('data-work-fact', 'plan')).toBeAbsent()
+      s.expect(Locator.attr('data-work-fact', 'owner')).toHaveText(/Wrap lines/u)
+      // The properties are labelled pairs near the top (council round 11): each value under its label.
+      s.expect(Locator.inside(Locator.attr('data-work-props'), Locator.attr('data-work-prop', 'stage'))).toHaveText(/^Stage/u)
       s.expect(Locator.attr('data-work-action', 'copy-id')).toExist()
       s.expect(Locator.attr('data-work-action', 'open-thread')).toExist()
       // Related fills the sheet with the plan's other rows, each one a way to open it.
       s.expect(Locator.attr('data-work-related')).toExist()
       // An empty property draws no row at all: no em dash line in the sheet.
-      s.expect(Locator.attr('data-work-fact', 'commits')).toBeAbsent()
       s.expect(Locator.attr('data-work-fact', 'age')).toBeAbsent()
       s.expect(Locator.attr('data-work-detail-stage')).toBeAbsent()
       // A note that only repeats the title is not drawn either: no empty description block.
       s.expect(Locator.attr('data-work-detail-note')).toBeAbsent()
       // An open sheet takes its width from the rows: their titles ellipsize before its edge instead of running under it.
       s.expect(Locator.attr('data-work-under-sheet', 'true')).toExist()
-      // The sheet already names the plan, so the rows fold their whole meta column and their titles run to its edge.
-      s.expect(Locator.inside(Locator.attr('data-work-row', 'tm000002'), Locator.attr('data-work-row-meta'))).toBeAbsent()
+      // The sheet never covers the meta: the rows keep a narrow one, the owner's mark and the age (council round 11).
+      s.expect(Locator.inside(Locator.attr('data-work-row', 'tm000002'), Locator.attr('data-work-row-meta'))).toHaveAttribute('data-work-meta-narrow', 'true')
+      s.expect(Locator.inside(Locator.attr('data-work-row', 'tm000002'), Locator.attr('data-work-owner'))).toExist()
+      s.expect(Locator.attr('data-work-cell', 'source')).toBeAbsent()
     }),
   )
 
@@ -452,7 +444,7 @@ describe('Workstreams panel', () => {
     }),
   )
 
-  it.effect('scene: a list row keeps every meta column, a quiet dash where it has no value, and a kind column before its title', () =>
+  it.effect('scene: a group draws only the meta columns its rows fill, never a dash, and only an ask or a stated row a kind chip', () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(WorkNoDeps, {})
       s.resolve(workUrl.reading, workUrl.defaults)
@@ -460,14 +452,71 @@ describe('Workstreams panel', () => {
         .resolve(LoadBoard, WorkMessage.Loaded({ board, now }))
         .expect(Locator.attr('data-work-row-meta'))
         .toHaveCount(board.rows.length)
-        .expect(Locator.attr('data-work-cell', 'when'))
-        .toHaveCount(board.rows.length)
-        .expect(Locator.attr('data-work-cell', 'you'))
-        .toHaveCount(board.rows.length)
-        .expect(Locator.attr('data-work-cell-empty'))
+        .expect(Locator.text('–'))
+        .toBeAbsent()
+        // Built holds a queue place; Landed holds none, so only Built draws that column.
+        .expect(Locator.inside(Locator.attr('data-work-group', 'built'), Locator.attr('data-work-cell', 'queue')))
+        .toHaveCount(2)
+        .expect(Locator.inside(Locator.attr('data-work-group', 'landed'), Locator.attr('data-work-cell', 'queue')))
+        .toBeAbsent()
+        .expect(Locator.inside(Locator.attr('data-work-group', 'queued'), Locator.attr('data-work-cell', 'owner')))
+        .toBeAbsent()
+        .expect(Locator.inside(Locator.attr('data-work-row', 'tm000003'), Locator.attr('data-work-kind')))
+        .toBeAbsent()
+        .expect(Locator.inside(Locator.attr('data-work-row', 'ak000001'), Locator.attr('data-work-kind')))
+        .toHaveText('Ask')
+    }),
+  )
+
+  it.effect('scene: the sheet steps to the previous and next row without closing, as k and j do', () =>
+    Effect.gen(function* () {
+      const s = yield* opened()
+      s.click(Locator.attr('data-work-row', 'tm000002'))
+        .resolve(workUrl.writing, undefined)
+        .click(Locator.attr('data-work-action', 'next'))
+        .resolve(workUrl.writing, undefined)
+        .resolve(HtmlCommand.Focus, { found: true })
+        .expect(Locator.attr('data-work-detail', 'tm000002'))
+        .toBeAbsent()
+        .expect(Locator.attr('data-work-sheet', 'true'))
         .toExist()
-        .expect(Locator.attr('data-work-kind'))
+        .click(Locator.attr('data-work-action', 'previous'))
+        .resolve(workUrl.writing, undefined)
+        .resolve(HtmlCommand.Focus, { found: true })
+        .expect(Locator.attr('data-work-detail', 'tm000002'))
+        .toExist()
+    }),
+  )
+
+  it.effect('scene: Filters opens a sheet with its controls and counts the filters set; its close button shuts it', () =>
+    Effect.gen(function* () {
+      const s = yield* opened({ kind: 'ask' })
+      s.expect(Locator.attr('data-work-filters'))
+        .toHaveText('Filters 1')
+        .expect(Locator.attr('data-work-filters-layer'))
+        .toBeAbsent()
+        .click(Locator.attr('data-work-filters'))
+        .expect(Locator.inside(Locator.attr('data-work-filters-sheet', 'true'), Locator.attr('data-work-needs-filter')))
+        .toExist()
+        .expect(Locator.attr('data-work-filters-sheet', 'false'))
+        .toBeAbsent()
+        .click(Locator.inside(Locator.attr('data-work-filters-sheet', 'true'), Locator.attr('aria-label', 'Close filters')))
+        .expect(Locator.attr('data-work-filters-layer'))
+        .toBeAbsent()
+    }),
+  )
+
+  it.effect('scene: every card has an owner slot in its corner, blank when nobody holds it, and one kind chip', () =>
+    Effect.gen(function* () {
+      const s = yield* opened({ view: 'board' })
+      s.expect(Locator.attr('data-work-card-owner'))
         .toHaveCount(board.rows.length)
+        .expect(Locator.inside(Locator.attr('data-work-card', 'tm000002'), Locator.attr('data-work-card-owner')))
+        .toHaveAttribute('data-work-card-owner', 'Wrap lines')
+        .expect(Locator.inside(Locator.attr('data-work-card', 'tm000003'), Locator.attr('data-work-card-owner')))
+        .toHaveAttribute('data-work-card-owner', '')
+        .expect(Locator.inside(Locator.attr('data-work-card', 'ak000001'), Locator.attr('data-work-kind')))
+        .toHaveText('Ask')
     }),
   )
 
@@ -519,7 +568,12 @@ describe('Workstreams panel', () => {
         .toHaveText(/^Landed/u)
         .expect(Locator.attr('data-work-on-trunk', 'true'))
         .toHaveText('on trunk')
-        .click(Locator.inside(Locator.attr('data-work-actions', 'bar'), Locator.attr('data-work-action', 'close-ask')))
+        // The ask's header keeps Copy id alone: Close and Decline are the footer's, never repeated as header icons.
+        .expect(Locator.attr('data-work-action', 'close-ask'))
+        .toBeAbsent()
+        .expect(Locator.attr('data-work-action', 'decline-ask'))
+        .toBeAbsent()
+        .click(Locator.attr('data-work-footer-action', 'close-ask'))
         .type(Locator.attr('data-work-words'), 'Works in Finder now')
         .click(Locator.attr('data-work-action', 'confirm-resolve'))
         .expectHas(ResolveAsk.make({ root: '/dev/maocode', id: 'ak000001', state: 'closed-by-owner', words: 'Works in Finder now' }))
