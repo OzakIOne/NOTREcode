@@ -7,7 +7,7 @@ import { Effect } from 'effect'
 import type { BoardRow, BoardView } from '../src/contracts.ts'
 import { WorkstreamHeadline } from '../src/headline.ts'
 import { workCard, workPanel } from '../src/ui-metadata.ts'
-import workIsland, { CopyValue, LoadBoard, ReadOpening, ResolveAsk, WorkMessage, WorkNoDeps, WorkRows, workUrl } from '../src/ui/work.ts'
+import workIsland, { CopyLink, CopyValue, LoadBoard, ReadOpening, ResolveAsk, WorkMessage, WorkNoDeps, WorkRows, workUrl } from '../src/ui/work.ts'
 
 /**
  * The Work panel (docs/research/work-panel-2026-12-07.md): Linear's list grouped by stage, a desktop board over the same
@@ -468,7 +468,7 @@ describe('Workstreams panel', () => {
         .expect(Locator.inside(Locator.attr('data-work-row', 'tm000003'), Locator.attr('data-work-kind')))
         .toBeAbsent()
         // The kind chip follows the title, inside the chips.
-        .expect(Locator.inside(Locator.attr('data-work-row-meta'), Locator.attr('data-work-kind', 'ask')))
+        .expect(Locator.inside(Locator.attr('data-work-row-chips'), Locator.attr('data-work-kind', 'ask')))
         .toExist()
         .expect(Locator.inside(Locator.attr('data-work-row', 'ak000001'), Locator.attr('data-work-kind')))
         .toHaveText('Ask')
@@ -477,6 +477,117 @@ describe('Workstreams panel', () => {
         .toHaveAttribute('aria-label', 'Fold Built, 2 rows')
         .expect(Locator.inside(Locator.attr('data-work-collapse', 'built'), Locator.attr('data-work-group-count', '2')))
         .toExist()
+    }),
+  )
+
+  it.effect('scene: a row ends on a meta column of owner then age, and its id follows the title', () =>
+    Effect.gen(function* () {
+      const s = yield* opened()
+      // The landed ask waits on the person: the meta column holds You, then its age.
+      s.expect(Locator.inside(Locator.inside(Locator.attr('data-work-row', 'ak000001'), Locator.attr('data-work-row-meta')), Locator.attr('data-work-needs')))
+        .toExist()
+        .expect(Locator.inside(Locator.inside(Locator.attr('data-work-row', 'ak000001'), Locator.attr('data-work-row-meta')), Locator.attr('data-work-age')))
+        .toHaveText('2d')
+        // A row with a date never puts its age among the chips after the title.
+        .expect(Locator.inside(Locator.inside(Locator.attr('data-work-row', 'ak000001'), Locator.attr('data-work-row-chips')), Locator.attr('data-work-age')))
+        .toBeAbsent()
+        // A queued row with no date keeps its place in the plan as a chip, and its meta column has no age.
+        .expect(Locator.inside(Locator.inside(Locator.attr('data-work-row', 'tm000003'), Locator.attr('data-work-row-chips')), Locator.attr('data-work-place')))
+        .toExist()
+        .expect(Locator.inside(Locator.inside(Locator.attr('data-work-row', 'tm000003'), Locator.attr('data-work-row-meta')), Locator.attr('data-work-age')))
+        .toBeAbsent()
+        .expect(Locator.inside(Locator.attr('data-work-row', 'tm000002'), Locator.attr('data-work-row-id')))
+        .toHaveText('tm000002')
+    }),
+  )
+
+  it.effect('scene: a group header’s menu folds the group or lists its stage alone, and a folded group says so', () =>
+    Effect.gen(function* () {
+      const s = yield* opened()
+      s.expect(Locator.attr('data-work-group-menu'))
+        .toBeAbsent()
+        .click(Locator.attr('data-work-group-more', 'built'))
+        .expect(Locator.inside(Locator.attr('data-work-group-menu', 'built'), Locator.attr('data-work-menu-action', 'only')))
+        .toHaveText('List Built only')
+        .click(Locator.inside(Locator.attr('data-work-group-menu', 'built'), Locator.attr('data-work-menu-action', 'fold')))
+        .expect(Locator.attr('data-work-group-menu'))
+        .toBeAbsent()
+        .expect(Locator.attr('data-work-row', 'ak000003'))
+        .toBeAbsent()
+        .expect(Locator.attr('data-work-folded', 'built'))
+        .toHaveText('2 rows folded · Show')
+        .click(Locator.attr('data-work-folded', 'built'))
+        .expect(Locator.attr('data-work-row', 'ak000003'))
+        .toExist()
+        .click(Locator.attr('data-work-group-more', 'built'))
+        .click(Locator.inside(Locator.attr('data-work-group-menu', 'built'), Locator.attr('data-work-menu-action', 'only')))
+        .expectHas(workUrl.save({ ...workUrl.defaults, stage: 'built' }))
+        .resolve(workUrl.writing, undefined)
+    }),
+  )
+
+  it.effect('scene: a row’s overflow copies its id and opens its thread, and offers the thread only when it has one', () =>
+    Effect.gen(function* () {
+      const s = yield* opened()
+      s.click(Locator.attr('data-work-row-more', 'tm000003'))
+        .expect(Locator.inside(Locator.attr('data-work-row-menu', 'tm000003'), Locator.attr('data-work-menu-action', 'open-thread')))
+        .toBeAbsent()
+        .click(Locator.attr('data-work-row-more', 'tm000002'))
+        .expect(Locator.attr('data-work-row-menu', 'tm000003'))
+        .toBeAbsent()
+        .expect(Locator.inside(Locator.attr('data-work-row-menu', 'tm000002'), Locator.attr('data-work-menu-action', 'open-thread')))
+        .toExist()
+        .click(Locator.inside(Locator.attr('data-work-row-menu', 'tm000002'), Locator.attr('data-work-menu-action', 'copy-id')))
+        .expectHas(CopyValue.make({ text: 'tm000002', what: 'id' }))
+        .resolve(CopyValue, WorkMessage.Copied({ what: 'id', ok: true }))
+        .expect(Locator.attr('data-work-row-menu'))
+        .toBeAbsent()
+        // The row itself never opened: the overflow is its own control.
+        .expect(Locator.attr('data-work-detail'))
+        .toBeAbsent()
+    }),
+  )
+
+  it.effect('scene: the sheet’s header copies a link to the item; a filter keeps the subtitle and ends on N items', () =>
+    Effect.gen(function* () {
+      const s = yield* opened()
+      s.expect(Locator.attr('data-work-results'))
+        .toBeAbsent()
+        .click(Locator.attr('data-work-row', 'tm000002'))
+        .resolve(workUrl.writing, undefined)
+        .click(Locator.attr('data-work-action', 'copy-link'))
+        .expectHas(CopyLink.make({}))
+        .resolve(CopyLink, WorkMessage.Copied({ what: 'link', ok: true }))
+        .expect(Locator.attr('data-work-notice'))
+        .toHaveText('Copied the link.')
+      const f = yield* opened({ kind: 'ask' })
+      // Most of the panel's rows share Highlighting; the asks alone do not, and the subtitle stays.
+      f.expect(Locator.text('Highlighting')).toExist().expect(Locator.attr('data-work-results', '3')).toHaveText('3 items')
+    }),
+  )
+
+  it.effect('scene: a card with no chip draws no chip row, and the Filters sheet has a Needs you switch and Refresh', () =>
+    Effect.gen(function* () {
+      const bare = row({ id: 'tm000009', text: 'Built and quiet', stage: 'built', state: 'built', plan: null })
+      const s = yield* HtmlScene.make(WorkNoDeps, {})
+      s.resolve(workUrl.reading, { ...workUrl.defaults, view: 'board' })
+        .resolve(ReadOpening, WorkMessage.Opened({ thread: '', item: '' }))
+        .resolve(LoadBoard, WorkMessage.Loaded({ board: { ...board, rows: [...rows, bare] }, now }))
+        .expect(Locator.inside(Locator.attr('data-work-card', 'tm000009'), Locator.attr('data-work-card-top')))
+        .toExist()
+        .expect(Locator.inside(Locator.attr('data-work-card', 'tm000009'), Locator.attr('data-work-card-meta')))
+        .toBeAbsent()
+        .expect(Locator.inside(Locator.attr('data-work-card', 'tm000002'), Locator.attr('data-work-card-meta')))
+        .toExist()
+      const f = yield* opened()
+      f.click(Locator.attr('data-work-filters', '0'))
+        .expect(Locator.inside(Locator.attr('data-work-filters-sheet', 'true'), Locator.attr('data-work-needs-filter')))
+        .toHaveAttribute('role', 'switch')
+        .expect(Locator.inside(Locator.attr('data-work-filters-sheet', 'true'), Locator.attr('data-work-needs-filter')))
+        .toHaveAttribute('aria-checked', 'false')
+        .click(Locator.inside(Locator.attr('data-work-filters-sheet', 'true'), Locator.attr('data-work-filters-refresh')))
+        .expectHas(LoadBoard.make({ window: '7d' }))
+        .resolve(LoadBoard, WorkMessage.Loaded({ board, now }))
     }),
   )
 
