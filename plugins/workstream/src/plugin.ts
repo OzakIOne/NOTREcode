@@ -35,7 +35,7 @@ import { WorkstreamStale } from './stale.ts'
 import { WorkstreamRecap } from './recap.ts'
 import { WorkstreamRepo } from './repo.ts'
 import { makeLinkStore, migrations } from './store.ts'
-import { workCard, workPanel } from './ui-metadata.ts'
+import { workCard, workOpenCommand, workPanel } from './ui-metadata.ts'
 
 const itemLines = {
   each: 'items',
@@ -56,7 +56,7 @@ const exposures = exposeTools({
           {
             each: 'rows',
             lines: [
-              '{stage} {kind} {text}[[ — {workstream.title}]][[ · needs you: {attention.action}]]',
+              '{stage} {kind} {title}[[ ({label})]][[ — {workstream.title}]][[ · needs you: {attention.action}]]',
               { each: 'questions', lines: ['  question: {question}'] },
               { each: 'questions', lines: [{ each: 'options', lines: ['    {label}: {text}'] }] },
               { each: 'questions', lines: [{ when: 'recommended', lines: ['    recommended: {recommended}'] }] },
@@ -773,7 +773,7 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
             }).pipe(Effect.provideContext(services), Effect.withSpan('workstream asks merge')),
         }),
         whenLoaded(exposures),
-        contributeUi({ plugin: 'workstream', entries: [workPanel, workCard] }),
+        contributeUi({ plugin: 'workstream', entries: [workPanel, workCard, workOpenCommand] }),
       ]
     }),
   })
