@@ -255,6 +255,91 @@ describe('Workstreams panel', () => {
     }),
   )
 
+  it.effect('scene: Queued reads plan by plan in rank order, and a rank two plans share names its plan', () =>
+    Effect.gen(function* () {
+      const ledger = { id: 'xrv1n37s', title: 'Open work ledger, 2026-12-07', short: 'Ledger' } as const
+      const queued: ReadonlyArray<BoardRow> = [
+        row({ id: 'qa000004', text: 'Ledger four', stage: 'queued', plan: ledger, path: 'plans/work/open.md', line: 40 }),
+        row({ id: 'qa000003', text: 'Ledger three', stage: 'queued', plan: ledger, path: 'plans/work/open.md', line: 30 }),
+        row({ id: 'qb000004', text: 'Roadmap four', stage: 'queued', plan: { id: 'pn000009', title: 'Roadmap' }, path: 'plans/work/road.md', line: 4 }),
+        row({ id: 'qa000001', text: 'Ledger one', stage: 'queued', plan: ledger, path: 'plans/work/open.md', line: 10 }),
+        row({ id: 'qa000002', text: 'Ledger two', stage: 'queued', plan: ledger, path: 'plans/work/open.md', line: 20 }),
+        ...Array.from({ length: 3 }, (_, index) =>
+          row({
+            id: `qb00000${String(index + 1)}`,
+            text: `Roadmap ${String(index + 1)}`,
+            stage: 'landed',
+            plan: { id: 'pn000009', title: 'Roadmap' },
+            path: 'plans/work/road.md',
+            line: index + 1,
+          }),
+        ),
+      ]
+      const s = yield* HtmlScene.make(WorkNoDeps, {})
+      s.resolve(workUrl.reading, workUrl.defaults)
+        .resolve(ReadOpening, WorkMessage.Opened({ thread: '', item: '' }))
+        .resolve(LoadBoard, WorkMessage.Loaded({ board: { ...board, rows: queued }, now }))
+      assert.deepStrictEqual(
+        WorkRows.drawnOrder(queued, { expanded: [], item: '' })
+          .filter(each => each.stage === 'queued')
+          .map(each => each.id),
+        ['qa000001', 'qa000002', 'qa000003', 'qa000004', 'qb000004'],
+        'plan by plan by name, each in its rank order, never #4, #3, #1, #2',
+      )
+      // The ledger's #4 and the roadmap's #4 share a number: each names its plan; a unique rank stays bare.
+      s.expect(Locator.inside(Locator.attr('data-work-row', 'qa000001'), Locator.attr('data-work-place')))
+        .toHaveText('#1')
+        .expect(Locator.inside(Locator.attr('data-work-row', 'qa000004'), Locator.attr('data-work-place')))
+        .toHaveText('Ledger #4')
+        .expect(Locator.inside(Locator.attr('data-work-row', 'qb000004'), Locator.attr('data-work-place')))
+        .toHaveText('Roadmap #4')
+        // The ledger dominates Queued: its rows drop their source tag, the roadmap's row keeps its own.
+        .expect(Locator.inside(Locator.attr('data-work-row', 'qa000001'), Locator.attr('data-work-source')))
+        .toBeAbsent()
+        .expect(Locator.inside(Locator.attr('data-work-row', 'qb000004'), Locator.attr('data-work-source')))
+        .toExist()
+    }),
+  )
+
+  it.effect('a plan’s declared short label names its rows, else its first word unless that word reads as a status', () =>
+    Effect.sync(() => {
+      assert.strictEqual(
+        WorkRows.sourceShort(
+          row({ id: 'sl000001', text: 'One', stage: 'queued', plan: { id: 'pn000001', title: 'Open work ledger, 2026-12-07', short: 'Ledger' } }),
+        ),
+        'Ledger',
+      )
+      assert.strictEqual(
+        WorkRows.sourceShort(row({ id: 'sl000002', text: 'Two', stage: 'queued', plan: { id: 'pn000001', title: 'Open work ledger, 2026-12-07' } })),
+        'Ledger',
+      )
+      assert.strictEqual(
+        WorkRows.sourceShort(row({ id: 'sl000003', text: 'Three', stage: 'queued', plan: { id: 'pn000001', title: 'Highlighting rules' } })),
+        'Highlighting',
+      )
+      assert.strictEqual(WorkRows.sourceShort(row({ id: 'sl000004', text: 'Four', stage: 'queued', plan: { id: 'pn000001', title: 'Done' } })), 'Done')
+    }),
+  )
+
+  it.effect('scene: the sheet shows the item’s description, Related stages as a tinted dot and word, and a stage-tinted chip', () =>
+    Effect.gen(function* () {
+      const described = rows.map(each => (each.id === 'tm000003' ? { ...each, body: 'Draw a minimap beside the file.\nIt follows the scroll.' } : each))
+      const s = yield* HtmlScene.make(WorkNoDeps, {})
+      s.resolve(workUrl.reading, { ...workUrl.defaults, item: '/dev/maocode:tm000003' })
+        .resolve(ReadOpening, WorkMessage.Opened({ thread: '', item: '' }))
+        .resolve(LoadBoard, WorkMessage.Loaded({ board: { ...board, rows: described }, now }))
+        .expect(Locator.inside(Locator.attr('data-work-section', 'description'), Locator.attr('data-work-detail-body')))
+        .toHaveCount(2)
+        .expect(Locator.inside(Locator.attr('data-work-related-stage', 'landed'), Locator.attr('aria-hidden', 'true')))
+        .toExist()
+        .expect(Locator.attr('data-work-related-stage', 'landed'))
+        .toHaveText('Landed')
+        // A landed ask's chip takes the landed stage's green, not the ask's amber.
+        .expect(Locator.inside(Locator.attr('data-work-row', 'ak000001'), Locator.attr('data-work-kind')))
+        .toHaveAttribute('class', new RegExp(panelClasses.chipSuccess.split(' ').join('.*'), 'u'))
+    }),
+  )
+
   it.effect('scene: a row shows its clean title, never its author status or the Markdown it was written in', () =>
     Effect.gen(function* () {
       const s = yield* opened()
@@ -370,7 +455,7 @@ describe('Workstreams panel', () => {
     }),
   )
 
-  it.effect('scene: a lane puts its Show N more after its last card, in the cards’ own flow, so it never covers one', () =>
+  it.effect('scene: a lane puts its Show N more under its scrolling cards, outside their fade, so it never covers one', () =>
     Effect.gen(function* () {
       const many = Array.from({ length: 35 }, (_, index) =>
         row({ id: `nw0000${String(index).padStart(2, '0')}`, text: `Queued line ${String(index)}`, stage: 'queued' }),
@@ -380,8 +465,10 @@ describe('Workstreams panel', () => {
       s.resolve(workUrl.reading, { ...workUrl.defaults, view: 'board' })
         .resolve(ReadOpening, WorkMessage.Opened({ thread: '', item: '' }))
         .resolve(LoadBoard, WorkMessage.Loaded({ board: long, now }))
-        .expect(Locator.inside(Locator.attr('data-work-cards'), Locator.attr('data-work-more', 'queued')))
+        .expect(Locator.inside(Locator.attr('data-work-column', 'queued'), Locator.attr('data-work-more', 'queued')))
         .toHaveText('Show 23 more')
+        .expect(Locator.inside(Locator.attr('data-work-cards'), Locator.attr('data-work-more', 'queued')))
+        .toBeAbsent()
     }),
   )
 
@@ -543,13 +630,15 @@ describe('Workstreams panel', () => {
         .toHaveText('')
         .expect(Locator.attr('data-work-row-meta'))
         .toHaveCount(board.rows.length)
-        // The id sits in its own column after the glyph, never inside the title's line.
-        .expect(Locator.inside(Locator.attr('data-work-row', 'tm000002'), Locator.attr('data-work-row-id')))
-        .toHaveText('tm000002')
+        // A row draws no id column (council round 17): the title takes that width, the id stays in the title's tip.
+        .expect(Locator.attr('data-work-row-id'))
+        .toBeAbsent()
+        .expect(Locator.inside(Locator.attr('data-work-row', 'tm000002'), Locator.attr('data-work-text')))
+        .toHaveAttribute('data-tip', 'tm000002 · Wrap long lines')
         .expect(Locator.inside(Locator.attr('data-work-row', 'tm000002'), Locator.attr('data-work-row-chips')))
         .toExist()
       const ids = yield* opened()
-      ids.expect(Locator.attr('data-work-row', 'tm000002')).toHaveText(/^\s*tm000002\s*In progress:\s*Wrap long lines/u)
+      ids.expect(Locator.attr('data-work-row', 'tm000002')).toHaveText(/^\s*In progress:\s*Wrap long lines/u)
     }),
   )
 

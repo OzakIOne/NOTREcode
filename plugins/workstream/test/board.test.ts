@@ -194,3 +194,47 @@ describe('the fleet landing queue’s place on a built row', () => {
     assert.deepStrictEqual([...places], [['t-1', { position: 1, status: 'running' }]])
   })
 })
+
+describe('plan short label and item description', () => {
+  it('carries a plan’s declared short label and an item’s indented prose to its row; an undeclared one carries neither', () => {
+    const declared = parse(
+      'plans/work/ledger.md',
+      [
+        '---',
+        'work: plan',
+        'id: pn000002',
+        'workstream: ws000001',
+        'short: Ledger',
+        '---',
+        '',
+        '# Open work ledger, 2026-12-07',
+        '',
+        '- [ ] Minimap ^tm000010',
+        '  Draw a minimap beside the file.',
+        '  It follows the scroll.',
+        '- [ ] Bare line ^tm000011',
+        '',
+      ].join('\n'),
+    )
+    assert.strictEqual(declared.short, 'Ledger')
+    const view = WorkstreamBoard.compute({
+      project,
+      files: [workstream, declared],
+      revisions: [],
+      threads: new Map(),
+      queue: new Map(),
+      now,
+      since: now - 7 * 24 * hour,
+    })
+    const minimap = view.rows.find(each => each.id === 'tm000010')
+    assert.strictEqual(minimap?.plan?.short, 'Ledger')
+    assert.strictEqual(minimap?.body, 'Draw a minimap beside the file.\nIt follows the scroll.')
+    assert.strictEqual(view.rows.find(each => each.id === 'tm000011')?.body, undefined)
+    assert.strictEqual(plan.short, undefined)
+    const malformed = WorkstreamMarkdown.read({
+      path: 'plans/work/bad.md',
+      text: ['---', 'work: plan', 'id: pn000003', 'workstream: ws000001', 'short: Two words', '---', ''].join('\n'),
+    })
+    assert.strictEqual(malformed._tag, 'Malformed', 'a short label is one word')
+  })
+})

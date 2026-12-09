@@ -162,7 +162,7 @@ const compute = (input: {
     const workstreamFile = workstreams.get(file.workstream)
     const crumb = {
       workstream: workstreamFile === undefined ? null : { id: workstreamFile.id, title: workstreamFile.title },
-      plan: file.kind === 'plan' ? { id: file.id, title: file.title } : null,
+      plan: file.kind !== 'plan' ? null : file.short === undefined ? { id: file.id, title: file.title } : { id: file.id, title: file.title, short: file.short },
     }
     for (const item of file.items) {
       if (item.id === null) continue
@@ -184,7 +184,7 @@ const compute = (input: {
       })
       const state = itemState({ doneOnTrunk, advancedOnTrunk, checked: item.checked })
       const queue = stage === 'built' ? queueOf(threads) : null
-      rows.push({
+      const itemRow: BoardRow = {
         key: `${input.project}:${item.id}`,
         project: input.project,
         id: item.id,
@@ -206,7 +206,8 @@ const compute = (input: {
         queue,
         path: file.path,
         line: item.line,
-      })
+      }
+      rows.push(item.body === undefined ? itemRow : { ...itemRow, body: item.body })
     }
     for (const ask of file.asks) {
       if (ask.dupe !== null) continue
