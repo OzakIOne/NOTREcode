@@ -88,8 +88,8 @@ describe('questions.board: the questions list without the workstream', () => {
         )
         assert.deepStrictEqual(
           board.card.map(row => row.cardDetail),
-          ['Needs you', '→ yes'],
-          'an open question says the state word on the card, so the dot is left to mean new',
+          ['coder', 'coder · → yes'],
+          'the card names who asked, as the panel does; its header already says how many wait',
         )
         assert.deepStrictEqual(board.rows[0]?.anchor, { messageId: first.messageId, callId: first.callId }, 'where it was asked, from the anchor')
         assert.strictEqual(board.rows[0]?.participant, 'agent:coder')

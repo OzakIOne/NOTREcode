@@ -4,6 +4,8 @@ import { assert, describe, it } from '@effect/vitest'
 import { IslandEvents } from '@maocode/web-plugin'
 import { SelectField, SelectFieldEvents } from '@maocode/web-plugin/select-field'
 import { Effect } from 'effect'
+import { ContextCards } from '@maocode/runtime-contracts/context-cards'
+import { questionBoardOf } from '../src/question-board.ts'
 import type { QuestionBoard, QuestionRow } from '../src/question-contracts.ts'
 import { questionsCard, questionsPanel } from '../src/ui-metadata.ts'
 import {
@@ -15,6 +17,7 @@ import {
   ReadSeen,
   ReadThreadSeen,
   UseReplyCommand,
+  questionIdOf,
   questionsUrl,
 } from '../src/ui/questions.ts'
 
@@ -110,12 +113,14 @@ const rows: ReadonlyArray<QuestionRow> = [
 ]
 
 const board: QuestionBoard = {
+  viewer: 'person:alice',
   rows,
   card: [rows[0]!, rows[1]!],
   counts: { total: 4, needsYou: 2, open: 2, answered: 1, history: 1, landed: 0, withdrawn: 1, missingWorkLink: 1 },
 }
 
 const empty: QuestionBoard = {
+  viewer: 'person:alice',
   rows: [],
   card: [],
   counts: { total: 0, needsYou: 0, open: 0, answered: 0, history: 0, landed: 0, withdrawn: 0, missingWorkLink: 0 },
@@ -131,6 +136,70 @@ const opened = (url: Partial<typeof questionsUrl.defaults> = {}, boardValue: Que
       .resolve(questionsUrl.writing, undefined)
       .resolve(LoadBoard, QuestionsMessage.Loaded({ board: boardValue }))
   })
+
+it('answers the question a row stands for: a row id is q:<id>, questions.answer takes the bare id', () => {
+  assert.strictEqual(questionIdOf('q:1e4c58b3-0014-431d-8e30-8656e9f43bd4'), '1e4c58b3-0014-431d-8e30-8656e9f43bd4')
+  assert.strictEqual(questionIdOf('1e4c58b3'), '1e4c58b3')
+})
+
+describe('the card and the panel agree on what is new', () => {
+  // One fixture, both surfaces: three open questions (one asked after the viewer's last read at 100, two before) and an
+  // answer given after it. The card (ContextCards.view with since 100) and the panel pinned to the thread (threads.seen
+  // at 100) must dot exactly the same rows, and the panel keeps the old ones under its "Earlier" rule.
+  const seen = 100
+  const fixture = questionBoardOf(
+    [
+      row({ id: 'q:new00001', text: 'Ship the composer behind a flag?', status: 'open', detail: '', needsPerson: true, askedAt: 150, updatedAt: 150 }),
+      row({ id: 'q:old00001', text: 'Which mockup?', status: 'open', detail: '', needsPerson: true, askedAt: 40, updatedAt: 40 }),
+      row({ id: 'q:old00002', text: 'Rename the package?', status: 'open', detail: '', needsPerson: true, askedAt: 60, updatedAt: 60 }),
+      row({
+        id: 'q:ans00001',
+        text: 'Keep the old API?',
+        status: 'answered',
+        detail: '→ no',
+        askedAt: 50,
+        answeredAt: 160,
+        updatedAt: 160,
+        answer: { kind: 'text', text: 'no', selected: [], custom: 'no', by: 'person:alice', at: 160, messageId: null },
+      }),
+    ],
+    { now: 200, viewer: 'person:alice' },
+  )
+
+  it.effect('dots the same rows on the card and in the panel, and the panel puts only the old ones under Earlier', () =>
+    Effect.gen(function* () {
+      const card = ContextCards.view({ card: questionsCard, answer: fixture, threadId: 't-1', since: seen })
+      const cardNew = (card?.rows ?? []).filter(each => each.new).map(each => each.label)
+      assert.deepStrictEqual(cardNew, ['Ship the composer behind a flag?', 'Keep the old API?'])
+      const pinned = (status: 'open' | 'answered', item = '') =>
+        Effect.gen(function* () {
+          const scene = yield* HtmlScene.make(Questions, {})
+          return scene
+            .resolve(ReadSeen, QuestionsMessage.Saw({ at: 0 }))
+            .resolve(questionsUrl.reading, { ...questionsUrl.defaults, status })
+            .resolve(ReadOpening, QuestionsMessage.Opened({ thread: 't-1', item }))
+            .resolve(questionsUrl.writing, undefined)
+            .resolve(LoadBoard, QuestionsMessage.Loaded({ board: fixture }))
+            .resolve(ReadThreadSeen, QuestionsMessage.SawThread({ thread: 't-1', at: seen }))
+        })
+      const s = yield* pinned('open')
+      // The open tab draws the card's open rows; the answered one is checked on its own tab below.
+      for (const each of fixture.card.filter(row => row.status === 'open'))
+        s.expect(
+          Locator.inside(Locator.attr('data-question-row', each.id), Locator.attr('data-question-new', cardNew.includes(each.text) ? 'true' : 'false')),
+        ).toExist()
+      // The open tab: one new row counted in the group's header, the two old ones after the one "Earlier" rule.
+      s.expect(Locator.attr('data-questions-new', 'needs')).toHaveText(/^· 1 new since /u)
+      s.expect(Locator.attr('data-questions-divider', 'needs-earlier')).toHaveText('Earlier')
+      s.expect(Locator.attr('data-question-new', 'true')).toHaveCount(1)
+      // The Answered tab dots its answer as the card's "Latest answer" row does.
+      const answered = yield* pinned('answered', 'q:ans00001')
+      answered.expect(Locator.inside(Locator.attr('data-question-row', 'q:ans00001'), Locator.attr('data-question-new', 'true'))).toExist()
+      // The reader answered it: "You answered", never their own participant name.
+      answered.expect(Locator.attr('data-question-answered-by')).toHaveText(/^You answered · /u)
+    }),
+  )
+})
 
 describe('Questions panel', () => {
   it.effect('is a panel kind any number of times, drawn by its own island, and the thread card opens it on a row', () =>
@@ -197,8 +266,8 @@ describe('Questions panel', () => {
   it.effect('scene: a row changed since the last look carries the day marker and its own dot', () =>
     Effect.gen(function* () {
       const s = yield* opened({}, board, 5)
-      s.expect(Locator.attr('data-questions-divider', 'needs-new'))
-        .toHaveText(/^1 new since /u)
+      s.expect(Locator.attr('data-questions-new', 'needs'))
+        .toHaveText(/^· 1 new since /u)
         .expect(Locator.inside(Locator.attr('data-question-row', 'q:bbbbbbbb'), Locator.attr('data-question-new', 'true')))
         .toExist()
         .expect(Locator.inside(Locator.attr('data-question-row', 'a:ak000001'), Locator.attr('data-question-new', 'true')))
