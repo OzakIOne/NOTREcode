@@ -53,6 +53,7 @@ const row = (over: Partial<QuestionRow> & Pick<QuestionRow, 'id' | 'text' | 'sta
   cardDetail: '',
   cardValue: '',
   cardMark: '',
+  cardNewAt: null,
   age: '',
   latestAnswer: false,
   ...over,
@@ -166,9 +167,9 @@ describe('the card and the panel agree on what is new', () => {
     Effect.gen(function* () {
       const card = ContextCards.view({ card: questionsCard, answer: fixture, threadId: 't-1', since: seen })
       const cardNew = (card?.rows ?? []).filter(each => each.new).map(each => each.label)
-      assert.deepStrictEqual(cardNew, ['Ship the composer behind a flag?', 'Keep the old API?'])
-      // One rule counts new on both: the card's "2 new" is the panel's open "1 new" plus its answered "1 new".
-      assert.strictEqual(card?.delta, '2 new')
+      assert.deepStrictEqual(cardNew, ['Ship the composer behind a flag?'], 'the answer under "Latest answer" shows its check, not a dot')
+      // The card counts exactly the dots it draws: the panel's open "1 new"; the answer is told apart by its check.
+      assert.strictEqual(card?.delta, '1 new')
       const pinned = (status: 'open' | 'answered', item = '') =>
         Effect.gen(function* () {
           const scene = yield* HtmlScene.make(Questions, {})
