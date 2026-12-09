@@ -1,8 +1,8 @@
 import { contribute, definePlugin, type KernelShape, whenLoaded } from '@maocode/kernel'
-import { Host, titleProcess } from '@maocode/host'
+import { Host, testOwnerLoss, titleProcess } from '@maocode/host'
 import { ConfigStores, LocalSignIn, OwnerTokens, maoCommandFor, ownerAuthorityOf, Runtime, type RuntimeShape, runtimePaths, uiExposure } from '@maocode/runtime'
 import { webLogin, webRequestAccess } from '@maocode/web-auth/contracts'
-import { Config, Effect, Exit, Option, Path, Ref, Schema, Stdio, Stream } from 'effect'
+import { Array as Arr, Config, Effect, Exit, Option, Path, Ref, Schema, Stdio, Stream } from 'effect'
 import { browserOpen, type BrowserOpener } from '../browser-open.ts'
 import { cliErrors, type CliFailure } from '../errors.ts'
 import { exposedManifest } from '../exposed/manifest.ts'
@@ -375,7 +375,9 @@ export const runServe = (options: ServeOptions) =>
     if (decision === 'open' && Option.isSome(live))
       return yield* announceRunning({ ...options, live: live.value, relation: current, open: options.open === true, opener })
     const takeover = decision === 'takeover' || options.takeover === true
-    const ownerLoss = yield* ownerPipeLoss
+    // Either owner going away ends the server: the pipe a bundle proof hands it, or the test run that spawned it.
+    const losses = Arr.getSomes([yield* ownerPipeLoss, yield* testOwnerLoss])
+    const ownerLoss = losses.length === 0 ? Option.none<Effect.Effect<void>>() : Option.some(Effect.raceAll(losses))
     const serving = Effect.gen(function* () {
       // The token/config check runs before the runtime boots: a public bind with no tokens refuses at once.
       const prepared = yield* prepareServe(options)
