@@ -5,7 +5,7 @@ import { IslandEvents } from '@maocode/web-plugin'
 import { Effect } from 'effect'
 import type { QuestionBoard, QuestionRow } from '../src/question-contracts.ts'
 import { questionsCard, questionsPanel } from '../src/ui-metadata.ts'
-import { AnswerQuestion, LoadBoard, Questions, QuestionsMessage, ReadOpening, UseReplyCommand, questionsUrl } from '../src/ui/questions.ts'
+import { AnswerQuestion, LoadBoard, Questions, QuestionsMessage, ReadOpening, ReadSeen, UseReplyCommand, questionsUrl } from '../src/ui/questions.ts'
 
 /**
  * The Questions panel (`docs/research/thread-questions-2026-12-08.md` §8.3): one list of "Asked you" and "You asked",
@@ -37,6 +37,9 @@ const row = (over: Partial<QuestionRow> & Pick<QuestionRow, 'id' | 'text' | 'sta
   missingWorkLink: false,
   path: null,
   line: null,
+  cardDetail: '',
+  age: '',
+  latestAnswer: false,
   ...over,
 })
 
@@ -111,6 +114,7 @@ const opened = (url: Partial<typeof questionsUrl.defaults> = {}, boardValue: Que
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(Questions, {})
     return s
+      .resolve(ReadSeen, QuestionsMessage.Saw({ at: 0 }))
       .resolve(questionsUrl.reading, { ...questionsUrl.defaults, ...url })
       .resolve(ReadOpening, QuestionsMessage.Opened({ thread: '', item: '' }))
       .resolve(questionsUrl.writing, undefined)

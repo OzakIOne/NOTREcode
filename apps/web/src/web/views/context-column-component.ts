@@ -55,6 +55,8 @@ export const ContextColumnMessage = UiSchema.TaggedEnum({
   PressedFold: { card: Schema.String, folded: Schema.Boolean },
   PressedRow: { command: Schema.String, input: Schema.Record(Schema.String, Schema.Json) },
   OpenedSheet: { open: Schema.Boolean },
+  /** The sheet's second stop: a phone's context sheet is a 60% fold until the person asks for more. */
+  ToggledSheet: {},
   PressedKey: { key: Schema.String },
   Focused: {},
   /** A fact's copy button: its whole value (a folder's path) onto the clipboard. */
@@ -78,6 +80,8 @@ const ContextColumnModel = Schema.Struct({
   order: Schema.Array(Schema.String),
   now: Schema.Number,
   sheet: Schema.Boolean,
+  /** The sheet dragged to its second stop (92%): the conversation stays visible at the first (60%). */
+  sheetTall: Schema.Boolean,
   /** The panel action whose places menu is open (`<card>:<action>`), `''` for none. */
   placing: Schema.String,
   /** The fact whose value was just copied, so its button says so. */
@@ -349,17 +353,21 @@ const styles = {
     padding: 0,
     border: 'none',
     backgroundColor: 'transparent',
-    color: 'accent-ink',
+    color: 'fg-subtle',
     fontFamily: 'mono',
     fontSize: 'xs',
-    textDecorationLine: 'underline',
+    textDecorationLine: 'none',
     textUnderlineOffset: '2px',
     cursor: 'pointer',
-    _hover: { color: 'accent' },
+    _hover: { color: 'fg', textDecorationLine: 'underline' },
     '&:focus-visible': { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent', outlineOffset: '2px' },
     phone: { minHeight: '44px', minWidth: '44px' },
   }),
   rowValue: css.class({ flex: 'none', color: 'fg-muted', fontVariantNumeric: 'tabular-nums' }),
+  /** A thin rule with a label, before the rows a card groups apart (the newest answer). */
+  divider: css.class({ display: 'flex', alignItems: 'center', gap: 1, marginTop: 0.75, paddingInline: 1 }),
+  dividerLabel: css.class({ flex: 'none', color: 'fg-subtle', fontSize: '2xs' }),
+  dividerLine: css.class({ flex: 1, height: '1px', backgroundColor: 'border' }),
   more: css.class({ paddingInline: 1, color: 'fg-subtle', fontSize: 'xs' }),
   // The card's footer, apart from its properties: small bordered buttons, a panel's place menu a segment of its button.
   actions: css.class({
@@ -459,7 +467,9 @@ const styles = {
     zIndex: 41,
     display: 'flex',
     flexDirection: 'column',
-    maxHeight: '80dvh',
+    boxSizing: 'border-box',
+    // The first stop leaves the newest turn in view; the grabber takes it to 92% when the person wants the whole list.
+    maxHeight: '60dvh',
     borderTopWidth: '1px',
     borderTopStyle: 'solid',
     borderTopColor: 'border',
@@ -467,8 +477,25 @@ const styles = {
     borderTopRightRadius: 'lg',
     backgroundColor: 'bg',
     boxShadow: 'raised',
+    overscrollBehavior: 'contain',
     $raw: { paddingBottom: 'max(12px, env(safe-area-inset-bottom))' },
   }),
+  sheetTall: css.class({ maxHeight: '92dvh' }),
+  /** The sheet's drag handle: a 44 px target holding a 36 × 4 px pill, pressed (or dragged up) for the second stop. */
+  grabber: css.class({
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '100%',
+    minHeight: '44px',
+    padding: 0,
+    border: 'none',
+    backgroundColor: 'transparent',
+    cursor: 'grab',
+    touchAction: 'none',
+    '&:focus-visible': { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent', outlineOffset: '-2px' },
+  }),
+  grabberBar: css.class({ width: '36px', height: '4px', borderRadius: 'full', backgroundColor: 'border-strong' }),
   sheetHead: css.class({ display: 'flex', alignItems: 'center', gap: 1, minHeight: '44px', paddingInline: 2, fontSize: 'sm', fontWeight: 'semibold' }),
 }
 
@@ -503,6 +530,12 @@ const rowView = (h: H, row: Cards[number]['rows'][number], now: number) => {
   ]
   const open = row.open
   return h.li.children(
+    row.divider === null
+      ? null
+      : h.div
+          .class(styles.divider)
+          .attr('data-part', 'context-row-divider')
+          .children(h.span.class(styles.dividerLabel).children(row.divider), h.span.class(styles.dividerLine).attr('aria-hidden', 'true')),
     open === null
       ? h.div.class(styles.row).children(...children)
       : h.button
@@ -802,14 +835,22 @@ const stripView = (h: H, model: ContextColumnModel, props: Props) => {
             .attr('aria-hidden', 'true')
             .on('click', ContextColumnMessage.OpenedSheet({ open: false })),
           h.div
-            .class(styles.sheet)
+            .class(classes(styles.sheet, model.sheetTall && styles.sheetTall))
             .attr('role', 'dialog')
             .attr('aria-modal', 'true')
             .attr('aria-label', 'Thread context')
             .attr('data-part', 'context-sheet')
             .attr('data-context-sheet', props.panel)
+            .attr('data-tall', model.sheetTall ? 'true' : undefined)
             .on('keydown', ({ key }: { readonly key: string }) => (key === 'Escape' ? ContextColumnMessage.PressedKey({ key }) : undefined))
             .children(
+              h.button
+                .attr('type', 'button')
+                .class(styles.grabber)
+                .attr('data-part', 'context-sheet-grabber')
+                .attr('aria-label', model.sheetTall ? 'Collapse the context sheet' : 'Expand the context sheet')
+                .on('click', ContextColumnMessage.ToggledSheet())
+                .children(h.span.class(styles.grabberBar).attr('aria-hidden', 'true')),
               h.div.class(styles.sheetHead).children(
                 h.span.class(styles.headTitle).children('Context'),
                 h.button
@@ -834,7 +875,7 @@ const withCards = (model: ContextColumnModel, cards: Cards): ContextColumnModel 
 
 export const ContextColumnNoDeps = ContextColumnDef.make({
   init: $ => {
-    const empty = { cards: [], loaded: false, order: [], now: 0, sheet: false, placing: '', copied: '' }
+    const empty = { cards: [], loaded: false, order: [], now: 0, sheet: false, sheetTall: false, placing: '', copied: '' }
     if ($.props.part === 'strip') {
       const known = cardChannels.of($.props.panel).current()
       return $.set(known === null ? empty : withCards(empty, known))
@@ -880,7 +921,8 @@ export const ContextColumnNoDeps = ContextColumnDef.make({
     PressedPlace: ($, { action }) => $.evolve({ placing: action }),
     PressedCopy: ($, { label, text }) => $.run(CopyFact.make({ label, text })),
     Copied: ($, { label, copied }) => $.evolve({ copied: copied ? label : '' }),
-    OpenedSheet: ($, { open }) => $.evolve({ sheet: open }).run(focusSheet(open)),
+    OpenedSheet: ($, { open }) => $.evolve({ sheet: open, sheetTall: false }).run(focusSheet(open)),
+    ToggledSheet: $ => $.evolve({ sheetTall: !$.model.sheetTall }),
     PressedKey: $ => ($.model.placing !== '' ? $.evolve({ placing: '' }) : $.evolve({ sheet: false }).run(focusSheet(false))),
     Focused: $ => $,
   },

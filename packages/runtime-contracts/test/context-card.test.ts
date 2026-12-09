@@ -176,6 +176,48 @@ describe('ContextCard', () => {
     assert.strictEqual(ContextCards.view({ card: checks, answer: { run: null }, threadId: 't1' }), null, 'no run: no card')
   })
 
+  it('draws a rule with a label before a row that opens a group, and dates a since marker', () => {
+    const questions = {
+      _tag: 'ContextCard',
+      plugin: 'agent-loop',
+      id: 'questions',
+      title: 'Questions',
+      query: { operation: 'questions.board', input: { threadId: '{threadId}' } },
+      summary: ['{counts.answered} answered'],
+      delta: { list: 'rows', at: 'updatedAt', label: ['New since {sinceDay}'] },
+      rows: {
+        list: 'card',
+        label: ['{text}'],
+        detail: ['{cardDetail}'],
+        value: ['{age}'],
+        divider: { field: 'latestAnswer', label: ['Latest answer'] },
+      },
+    } as const
+    // Fixed stamps, not the wall clock: the delta's day text is the only part that reads it, and it is asserted loosely.
+    const at = 1_700_000_000_000
+    const answer = {
+      counts: { answered: 1 },
+      rows: [
+        { text: 'Ship the composer behind a flag?', cardDetail: '', age: '2m', latestAnswer: false, updatedAt: at },
+        { text: 'Keep the old API?', cardDetail: '→ no', age: '1h', latestAnswer: true, updatedAt: at + 1_000 },
+      ],
+      card: [
+        { text: 'Ship the composer behind a flag?', cardDetail: '', age: '2m', latestAnswer: false, updatedAt: at },
+        { text: 'Keep the old API?', cardDetail: '→ no', age: '1h', latestAnswer: true, updatedAt: at + 1_000 },
+      ],
+    }
+    const view = ContextCards.view({ card: questions, answer, threadId: 't1', since: at - 1 })
+    assert.deepStrictEqual(
+      view?.rows.map(row => [row.label, row.detail, row.value, row.divider]),
+      [
+        ['Ship the composer behind a flag?', null, '2m', null],
+        ['Keep the old API?', '→ no', '1h', 'Latest answer'],
+      ],
+    )
+    assert.match(view?.delta ?? '', /^New since \S/)
+    assert.strictEqual(ContextCards.view({ card: questions, answer, threadId: 't1', since: null })?.delta, null, 'a first visit has no day')
+  })
+
   it('counts what changed since the viewer last read the thread, and says nothing on a first visit', () => {
     const { needs: _needs, ...unneeded } = checks
     const plan = {
