@@ -127,7 +127,7 @@ describe.concurrent('copilot -p --output-format json', () => {
           assert.include(reason, 'permission: Permission denied')
           // A CLI turn cannot park a guarded action, so the hint routes it to the native agent's approval card and never
           // suggests widening the mode (1c4c75f52).
-          assert.include(reason, 'the thread runs read-only and a guarded write is refused instead of parked')
+          assert.include(reason, 'A CLI turn cannot ask a person, so a guarded write is refused instead of parked')
           assert.include(reason, 'Run that action with the native agent on the same thread')
           assert.notInclude(reason, 'approvals.setMode')
         }),
