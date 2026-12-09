@@ -1,0 +1,40 @@
+┌─ threads 0 ──────────────────┐┌─ new thread ─────────────────────────────────────────────────────────────────────────┐
+│/ search                      ││                                                                                      │
+│ no threads yet               ││                                                                                      │
+│                              ││                                                                                      │
+│                              ││                                                                                      │
+│                              ││                                                                                      │
+│                              ││                                                                                      │
+│                              ││                                                                                      │
+│                              ││                                                                                      │
+│                              ││                                                                                      │
+│              ┌─ Workstream · Needs you · 5 ───────────────────────────────────────────────────────────┐              │
+│              │ / filter                                                                               │              │
+│              │ › Fold the diff into the review pane Queued · needs your decision · aaaa0001           │              │
+│              │   Sort the palette by recency        Queued · needs your decision · cccc0003           │              │
+│              │   A minimap beside the scrollbar     Queued · eeee0005                                 │              │
+│              │   Sticky scroll headers              Queued · ffff0006                                 │              │
+│              │   Compare two themes side by side    In progress · bbbb0002                            │              │
+│              │ [⏎] Show  [x] Decline  [d] Decide  [/] filter  [esc] close                             │              │
+│              └────────────────────────────────────────────────────────────────────────────────────────┘              │
+│                              ││                                                                                      │
+│                              ││                                                                                      │
+│                              ││                                                                                      │
+│                              ││                                                                                      │
+│                              ││                                                                                      │
+│                              ││                                                                                      │
+│                              ││                                                                                      │
+│                              ││                                                                                      │
+│                              ││                                                                                      │
+│                              ││                                                                                      │
+│                              ││                                                                                      │
+│                              ││                                                                                      │
+│                              ││                                                                                      │
+│                              ││                                                                                      │
+│                              ││                                                                                      │
+│                              ││                                                                                      │
+│                              │└──────────────────────────────────────────────────────────────────────────────────────┘
+│                              │┌─ new thread · enter sends ───────────────────────────────────────────────────────────┐
+│                              ││                                                                                      │
+└──────────────────────────────┘└──────────────────────────────────────────────────────────────────────────────────────┘
+ local  ● idle  default  pair <lease>                esc close · ↑↓ move · tab section · ⏎ Show · x Decline · d Decide

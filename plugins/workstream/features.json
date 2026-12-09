@@ -88,7 +88,7 @@
         {
           "kind": "system",
           "file": "apps/web/test/work-panel.system.test.ts",
-          "test": "shows every item and ask by stage, the person’s asks, the board, the changelog and the thread’s card"
+          "test": "shows every item and ask by stage, the person\u2019s asks, the board, the changelog and the thread\u2019s card"
         },
         {
           "kind": "debt",
@@ -136,12 +136,58 @@
         {
           "kind": "system",
           "file": "apps/web/test/work-panel.system.test.ts",
-          "test": "shows every item and ask by stage, the person’s asks, the board, the changelog and the thread’s card"
+          "test": "shows every item and ask by stage, the person\u2019s asks, the board, the changelog and the thread\u2019s card"
         },
         {
           "kind": "screenshot",
           "desktop": "plugins/workstream/artifacts/work-desktop-01-list.png",
           "phone": "plugins/workstream/artifacts/work-phone-01-list.png"
+        }
+      ]
+    },
+    {
+      "id": "board-listing",
+      "title": "The board and the asks list take filters and read by stage",
+      "summary": "workstream.board and workstream.asks.list answer the same projection, narrowed by stage, needs-you, kind, workstream, plan, project, a text query and a limit, grouped needs-you first then one stage at a time. `mao workstream board --needs-you` names each ask waiting for the person, its next action and the command that does it; the TUI /workstream screen reads the same filters (`stage:built needs-you`) and opens the person's close, decline or decision from a row.",
+      "surfaces": ["cli", "tui", "agent"],
+      "evidence": {
+        "cli": {
+          "scenes": [],
+          "screenshots": [],
+          "recordings": ["apps/cli/artifacts/workstream.txt"]
+        },
+        "tui": {
+          "scenes": ["workstream-work-populated"],
+          "screenshots": ["apps/tui/test/__screens__/flow-workstream-board-120x40.txt", "apps/tui/test/__screens__/flow-workstream-needs-you-120x40.txt"],
+          "recordings": []
+        }
+      },
+      "evidenceVersion": 1,
+      "operations": ["workstream.board", "workstream.asks.list", "workstream.asks.decide"],
+      "proof": [
+        {
+          "kind": "cli",
+          "recording": "apps/cli/artifacts/workstream.txt"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/workstream/test/filters.test.ts",
+          "test": "narrows the board by stage, kind, workstream, plan, project and a text query"
+        },
+        {
+          "kind": "unit",
+          "file": "apps/cli/test/board-output.test.ts",
+          "test": "board puts what the person owes first, then one group per stage, with the command that does it"
+        },
+        {
+          "kind": "unit",
+          "file": "apps/tui/test/screen-workstream.test.ts",
+          "test": "lists the board by stage with what the person owes first, filters it through the board input, and opens the decision form"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/workstream/test/asks-list.test.ts",
+          "test": "records the person decision, previews by default, and stops the ask from waiting on them"
         }
       ]
     }

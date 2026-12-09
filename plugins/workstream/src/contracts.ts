@@ -1,5 +1,6 @@
 import { defineOperation } from '@maocode/kernel'
-import { Schema } from 'effect'
+import { Effect, Schema } from 'effect'
+import { FilterFields, WorkstreamFilters } from './filters.ts'
 import { Audience, AskOwner, AskQuestion, AskState, WorkId, WorkKind } from './markdown.ts'
 
 /**
@@ -177,6 +178,8 @@ export const workstreamThread = defineOperation({
 const AskView = Schema.Struct({
   id: WorkId,
   text: Schema.String,
+  /** The line's title, its roadmap status mark stripped: what a channel prints. */
+  title: Schema.String,
   state: AskState,
   seen: Schema.NullOr(Schema.String),
   answer: Schema.NullOr(Schema.String),
@@ -281,9 +284,11 @@ export const workstreamAsksClose = defineOperation({
   input: Schema.Struct({
     root: Root,
     id: WorkId.annotate({ description: 'The ask id: the `^id` at the end of its line in a work file.' }),
-    state: Schema.Literals(['closed-by-owner', 'declined']).annotate({
-      description: 'closed-by-owner when the person is satisfied; declined when they said no.',
-    }),
+    state: Schema.Literals(['closed-by-owner', 'declined'])
+      .annotate({
+        description: 'closed-by-owner when the person is satisfied (the default); declined when they said no.',
+      })
+      .pipe(Schema.withDecodingDefaultKey(Effect.succeed('closed-by-owner' as const))),
     words: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(300)).annotate({
       description: "The person's own words for why it is closed or declined.",
     }),
@@ -293,34 +298,6 @@ export const workstreamAsksClose = defineOperation({
       }),
     ),
     by: Schema.Literal('owner').annotate({ description: 'Must be owner: only the person closes or declines an ask.' }),
-    apply: Schema.optionalKey(Schema.Boolean.annotate({ description: 'Write the change; without it, nothing changes.' })),
-  }),
-  output: Schema.Struct({ applied: Schema.Boolean, ask: AskView }),
-  error: WorkstreamFailure,
-})
-
-export const workstreamAsksDecide = defineOperation({
-  id: 'workstream.asks.decide',
-  kind: 'mutation',
-  description:
-    "The person's decision on one of an ask's questions: records `decision: <option> by <who> on <date>` in the ask's markdown block and moves the ask to `decided`. The option must be one the question carries; a question is chosen by its 1-based place (`question`, default 1). Requires `by: owner`, refuses an agent caller, keeps a built or landed ask's stage, and previews unless `apply: true`. Runs only when the user asked.",
-  input: Schema.Struct({
-    root: Root,
-    id: WorkId.annotate({ description: 'The ask id: the `^id` at the end of its line in a work file.' }),
-    option: Schema.String.check(Schema.isPattern(/^[A-Z]$/u, { message: 'an option is one capital letter, like A' })).annotate({
-      description: 'The label of the option the person chose, as listed under the question.',
-    }),
-    question: Schema.optionalKey(
-      Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)).annotate({
-        description: 'The 1-based question under the ask line to decide; default 1, the first one.',
-      }),
-    ),
-    date: Schema.optionalKey(
-      Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/u, { message: 'date is YYYY-MM-DD' })).annotate({
-        description: 'The day of the decision; default today.',
-      }),
-    ),
-    by: Schema.Literal('owner').annotate({ description: 'Must be owner: only the person decides an ask.' }),
     apply: Schema.optionalKey(Schema.Boolean.annotate({ description: 'Write the change; without it, nothing changes.' })),
   }),
   output: Schema.Struct({ applied: Schema.Boolean, ask: AskView }),
@@ -379,7 +356,7 @@ export const workstreamAsksGet = defineOperation({
  * Where a piece of work is on its way to the main line, derived and never typed: the same five for items and asks. An
  * item is landed once a `Work-Done` names it on trunk; an ask once one of its `rev:` commits is on trunk.
  */
-export const BoardStage = Schema.Literals(['queued', 'in-progress', 'built', 'landed', 'closed'])
+export const BoardStage = Schema.Literals(WorkstreamFilters.stages)
 export type BoardStage = typeof BoardStage.Type
 
 const NodeRef = Schema.Struct({ id: WorkId, title: Schema.String })
@@ -391,7 +368,10 @@ export const BoardRow = Schema.Struct({
   project: Schema.String,
   id: WorkId,
   kind: Schema.Literals(['item', 'ask']),
+  /** The line as written, Markdown and all: what a search matches. */
   text: Schema.String,
+  /** The line's title, its roadmap status mark stripped: what a row prints. */
+  title: Schema.String,
   stage: BoardStage,
   /** The stage in words with what it waits on (`Landed · needs your close`, `Built · #2 to land`): what a card or a CLI line prints. */
   stageText: Schema.String,
@@ -405,6 +385,10 @@ export const BoardRow = Schema.Struct({
   commits: Schema.Array(Schema.Struct({ id: Schema.String, onTrunk: Schema.Boolean })),
   /** What the person owes it, apart from its stage: `close` a landed ask, `decide` an ask whose owner is the person. */
   attention: Schema.NullOr(Schema.Struct({ action: Schema.Literals(['decide', 'close']), since: Schema.NullOr(Schema.Int) })),
+  /** The one word a row names as the person's next move, what a channel prints as the next action. */
+  next: Schema.NullOr(Schema.Literals(['decide', 'close'])),
+  /** The command that takes that move, for a channel that prints one; the TUI and the panel run the operation instead. */
+  command: Schema.NullOr(Schema.String),
   /** An ask's questions, options, recommendation and decision; empty for a work item. */
   questions: Schema.Array(AskQuestion),
   /** The handoff `workstream.asks.stale` says was missed, and since when. */
@@ -436,9 +420,20 @@ const BoardCounts = Schema.Struct({
   needsYou: Schema.Int,
 })
 
+/** One section of the board: what the person owes first, then one per stage; a row sits in exactly one group. */
+export const BoardGroup = Schema.Struct({
+  /** `needs-you` for the first section, else the stage it holds. */
+  id: Schema.String,
+  title: Schema.String,
+  rows: Schema.Array(BoardRow),
+})
+export type BoardGroup = typeof BoardGroup.Type
+
 export const BoardView = Schema.Struct({
   projects: Schema.Array(Schema.Struct({ root: Schema.String, name: Schema.String, error: Schema.NullOr(Schema.String) })),
   rows: Schema.Array(BoardRow),
+  /** The same rows, needs-you first then one group per stage, in the order a channel prints them. */
+  groups: Schema.Array(BoardGroup),
   changelog: Schema.Array(BoardChangelogEntry),
   counts: BoardCounts,
   /** The changelog window's start, in ms. */
@@ -464,8 +459,73 @@ export const workstreamBoard = defineOperation({
     ),
     since: Schema.optionalKey(Schema.Int.annotate({ description: "The changelog window's start in ms; default 7 days ago." })),
     now: Schema.optionalKey(Schema.Int.annotate({ description: 'The clock to read; default the current time.' })),
+    ...FilterFields,
   }),
   output: BoardView,
+  error: WorkstreamFailure,
+})
+
+/** The ask listing is the board's projection narrowed to asks: same stages, same filters, no items and no changelog. */
+export const workstreamAsksList = defineOperation({
+  id: 'workstream.asks.list',
+  kind: 'query',
+  description:
+    'The asks of every project in one answer, staged the same way the board stages them (queued, in progress, built, landed, closed) with the same filters: stage, needs-you, workstream, plan, project, a text query and a limit. The grouping puts what the person owes first, then one group per stage; it carries the next action and the command that takes it. Read-only.',
+  input: Schema.Struct({
+    root: Root,
+    since: Schema.optionalKey(Schema.Int.annotate({ description: "The changelog window's start in ms; default 7 days ago." })),
+    now: Schema.optionalKey(Schema.Int.annotate({ description: 'The clock to read; default the current time.' })),
+    stage: FilterFields.stage,
+    needsYou: FilterFields.needsYou,
+    workstream: FilterFields.workstream,
+    plan: FilterFields.plan,
+    project: FilterFields.project,
+    query: FilterFields.query,
+    limit: FilterFields.limit,
+  }),
+  output: BoardView,
+  error: WorkstreamFailure,
+})
+
+/**
+ * The person's decision on an ask: on one of its questions it records `decision: <option> by <who> on <date>` under the
+ * ask line and moves the ask to `decided`; an ask with no question takes their own words as `reason:` instead. The option
+ * must be one the question carries; a question is chosen by its 1-based place (`question`, default 1). Requires
+ * `by: owner`, refuses an agent caller, keeps a built or landed ask's stage, and previews unless `apply: true`. Runs only
+ * when the user asked.
+ */
+export const workstreamAsksDecide = defineOperation({
+  id: 'workstream.asks.decide',
+  kind: 'mutation',
+  description:
+    "The person's decision on an ask: on one of its questions it records `decision: <option> by <who> on <date>` under the ask line and moves the ask to `decided`; an ask with no question takes their own words as `reason:` instead, so an agent knows what to build. The option must be one the question carries, and a question is chosen by its 1-based place (`question`, default 1). Requires `by: owner`, refuses an agent caller, keeps a built or landed ask's stage, and previews unless `apply: true` (the golden rule: a destructive call without its opt-in changes nothing). Runs only when the user asked.",
+  input: Schema.Struct({
+    root: Root,
+    id: WorkId.annotate({ description: 'The ask id: the `^id` at the end of its line in a work file.' }),
+    option: Schema.optionalKey(
+      Schema.String.check(Schema.isPattern(/^[A-Z]?$/u, { message: 'an option is one capital letter, like A' })).annotate({
+        description: 'The label of the option the person chose, as listed under the question; empty when the ask has no options.',
+      }),
+    ),
+    words: Schema.optionalKey(
+      Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(300)).annotate({
+        description: "The person's own words for a decision on an ask that carries no question: what to build, what not to, and why.",
+      }),
+    ),
+    question: Schema.optionalKey(
+      Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)).annotate({
+        description: 'The 1-based question under the ask line to decide; default 1, the first one.',
+      }),
+    ),
+    date: Schema.optionalKey(
+      Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/u, { message: 'date is YYYY-MM-DD' })).annotate({
+        description: 'The day of the decision; default today.',
+      }),
+    ),
+    by: Schema.Literal('owner').annotate({ description: 'Must be owner: only the person decides an ask.' }),
+    apply: Schema.optionalKey(Schema.Boolean.annotate({ description: 'Write the change; without it, nothing changes.' })),
+  }),
+  output: Schema.Struct({ applied: Schema.Boolean, ask: AskView }),
   error: WorkstreamFailure,
 })
 
@@ -480,7 +540,8 @@ export const operations = [
   workstreamAsksGet,
   workstreamAsksCapture,
   workstreamAsksStale,
-  workstreamAsksClose,
+  workstreamAsksList,
   workstreamAsksDecide,
+  workstreamAsksClose,
   workstreamAsksMerge,
 ] as const

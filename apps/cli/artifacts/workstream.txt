@@ -26,3 +26,41 @@ item Edit in place (plans/files.md)
 $ mao workstream unlink --thread t1 --nodes '["aaaa0002"]'
 plan Files panel
 phase Phase 1
+
+# A repository whose work file holds two person-owned asks, an answered one, a declined one and two roadmap items.
+$ mao workstream board --root <repo>
+Needs you · 2
+  aaaa0001  Fold the diff into the review pane                          decide
+              mao workstream asks decide aaaa0001 --words "…" --apply
+  cccc0003  Sort the palette by recency                                 decide
+              mao workstream asks decide cccc0003 --words "…" --apply
+Queued · 2
+  eeee0005  A minimap beside the scrollbar
+  ffff0006  Sticky scroll headers
+In progress · 1
+  bbbb0002  Compare two themes side by side
+Closed · 1
+  dddd0004  Remove the sound when a run finishes
+
+2 needs you · 4 queued · 1 in progress · 0 built · 0 landed · 1 closed
+narrow: --stage <stage> --needs-you --kind ask|item --query <text> --limit N
+
+$ mao workstream board --root <repo> --needs-you
+Needs you · 2
+  aaaa0001  Fold the diff into the review pane                          decide
+              mao workstream asks decide aaaa0001 --words "…" --apply
+  cccc0003  Sort the palette by recency                                 decide
+              mao workstream asks decide cccc0003 --words "…" --apply
+
+2 needs you · 2 queued · 0 in progress · 0 built · 0 landed · 0 closed
+narrow: --stage <stage> --needs-you --kind ask|item --query <text> --limit N
+
+$ mao workstream asks list --root <repo> --needs-you
+Needs you · 2
+  aaaa0001  Fold the diff into the review pane                          decide
+              mao workstream asks decide aaaa0001 --words "…" --apply
+  cccc0003  Sort the palette by recency                                 decide
+              mao workstream asks decide cccc0003 --words "…" --apply
+
+2 needs you · 2 queued · 0 in progress · 0 built · 0 landed · 0 closed
+narrow: --stage <stage> --needs-you --kind ask|item --query <text> --limit N

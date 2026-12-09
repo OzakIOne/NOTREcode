@@ -462,7 +462,9 @@ export const renderOutput = (options: { readonly spec: RenderSpec; readonly outp
   if (spec._tag === 'Formatter') return undefined
   if (spec._tag === 'Table') return tableOf(spec, options.output, options.input)
   const scope: Scope = { frames: [options.output], input: options.input, count: asArray(options.output)?.length ?? 0, index: 0 }
-  return { lines: linesOf(spec.lines, scope), table: undefined, after: [] }
+  // A `pad` aligns a column, never a line's end: the padding a last column leaves is not printed.
+  const lines = linesOf(spec.lines, scope).map(line => ({ ...line, text: line.text.replace(/\s+$/u, '') }))
+  return { lines, table: undefined, after: [] }
 }
 
 /** A formatter operation's answer, as rendered lines. */
