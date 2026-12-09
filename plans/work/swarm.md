@@ -6,8 +6,9 @@ are checked at merge so two agents never land on one file; every child shares on
 (the spec and repo context once, a tiny per-task suffix), then a join/integration step, retries and a budget cap — with
 proof that it saves wall time or tokens at a good success rate.
 
-Status: `CANDIDATE` (design for the lead/owner; **Phase 1, nothing built**). Verified against main `190c0f28` on
-2026-12-08. Related: [plans-as-steps](../32-plans-as-steps.md), [fleet order dispatch](../../docs/guide/fleet-order-dispatch.md),
+Status: `CANDIDATE` (S1–S4 built and proven by real runs; **S5 measured the gate and it failed**, so the plugin stays
+off by default and S6 is not started; [§5.4](#54-s5s-measurement-2026-12-08-cachyos) has the numbers). Verified against
+main `190c0f28` on 2026-12-08, updated after S5 on cachyos. Related: [plans-as-steps](../32-plans-as-steps.md), [fleet order dispatch](../../docs/guide/fleet-order-dispatch.md),
 [delegation](../../plugins/delegation/README.md), [workflows](../../plugins/workflows/README.md),
 [best-of](../../plugins/best-of/README.md), [agent-loop prompt cache](../../plugins/agent-loop/README.md#cache-and-the-frozen-prefix).
 
@@ -25,8 +26,8 @@ produced (D11, D12, the S2 cache threshold, the S3 acceptance test, the one-laye
 | D2  | Each task's thread and workspace are started on the loop `bestof.start` runs (`threads.create` + `workspaces.create { base }` + `agent.run` + `runs.watch`, `plugins/best-of/src/plugin.ts:328-450`), **extracted into one shared function** (D12) that `bestof.start` and `swarm.start` both call, so the packet's base is exact and 15 tasks fit one run tree; only the response-based spacing is reused from delegation (`makeStagger`, `stagger.ts:4`). `agent.delegate` is left untouched: its isolated mode pins no base and caps at 8 tasks per call, 8 unreported children. | `PREFERRED` |
 | D3  | The prefix contract: each child inherits the coordinator's agent, so tools and system prompt are byte-identical (what `agent.context.prefix.hash` attests); the packet's `spec` block is the identical head of the first user message and the per-task suffix is its tail. Equal hashes prove only tools and system (`prefix.tokens` is system + tools, `agent-loop/src/context-report.ts:109`), so the proof is empirical and **quantitative**: the **second child's first call** in `usage.requests` serves the shared prefix — its `cachedTokens / inputTokens` at or above `prefixShareThreshold` (0.9, the call is the shared head plus a ~40-token tail) — while a spec-moved control run **inside S2** (the same bytes behind task-specific text) reports a materially lower share. A nonzero `cachedTokens` alone does not pass. S2's real run (2026-12-08) replaced the plan's literal `cachedTokens ≥ tokens(system + tools + spec)` estimate: four characters to a token over-counts the provider, so the estimate (7 379) exceeded the whole measured call (6 654) and a 98 % hit still failed it (§5.1). | `PREFERRED` |
 | D4  | A task declares `own`: 1–64 exact POSIX files, validated by the rule `plans.previewOrders` already applies (exact, disjoint, case-safe, no glob/dir/traversal/reserved segment). After the task and again before landing, its actual changed paths must be a subset of `own`; an escape fails the task and names the paths. | `DECIDED` (owner ask) |
-| D5  | One retry policy per task: attempts default 1 (max 2), a retry is a fresh thread and attempt identity that re-enters `runs.retry` on a fresh workspace from the same input revision with the failure text in the suffix; a crash replay recovers the existing child, workspace and landing ticket instead of starting a second one. A claim escape, a budget refusal and a cancellation are not retried. | `CANDIDATE` |
-| D6  | One `budgets` definition per swarm run tree, supplied by a person and named in the packet (budgets writes refuse an agent caller: `budgets/plugin.ts:51`, `contracts.ts:199`); the swarm checks `budgets.status` and the layer's worst-case estimate before each layer starts, and refuses the layer it cannot afford. Concurrent calls in one layer can still overshoot by at most one call each: the cap names that residual, and per-call reservation stays budgets' work, not a second budget system. `maxAgents` is checked before any spend and hard-caps at 15. | `DECIDED` (owner ask) |
+| D5  | One retry policy per task: attempts default 1 (max 2), and a **failed** task's retry is a fresh attempt — its own thread, a fresh workspace branched from the same input revision, and the attempt before's failure appended after the suffix (the shared head stays byte-identical, so the retry still hits the prefix). One policy (`retry.attempts`), one start loop (`@maocode/fanout`), attempts named by deterministic ids (`…/task:<key>/a<n>`) so a crash replay finds the attempt it started instead of a second one. `runs.retry` is **not** the retry seam for a task: it re-enters `running` and replays the journal in the same thread and workspace (council P0-4), which is exactly the identity a retry must not reuse; it stays the manual path for a failed run. A claim escape, a budget refusal (budgets records the hold, S4 reads it) and a cancellation are never retried. | `DECIDED` (S4) |
+| D6  | One `budgets` definition per swarm run tree, supplied by a person and named in the packet (`budget`, required to start: a person creates it with `budgets.set`, which refuses an agent caller). Before each layer starts — and before the join — the swarm reads `budgets.status` and refuses the start it cannot afford at worst (one call per task: its first message plus an output ceiling, priced from `models.list`; a task's later calls are the named residual). The verdict is recorded per layer (`swarm_budget_checks`) and `swarm.status` reports the budget live. Concurrent calls in one layer can still overshoot by at most one call each: per-call reservation stays budgets' work, not a second budget system. `maxAgents` is checked before any spend and hard-caps at 15. | `DECIDED` (S4) |
 | D7  | The packet's optional `join` is a task, not an afterthought: a join that writes declares `own` and runs on the assembled candidate **before** the single landing; a read-only join runs after and only reports. One review gate opens on everything that landed, including a packet with no join. | `CANDIDATE` |
 | D8  | Off by default (`plugins.builtin.swarm.enabled: false`), and every operation is exposed from one declaration: agent tool, MCP tool, `mao swarm …`, web palette action and a panel. A feature that spends tokens ships off until a measurement pays for it.                                                           | `DECIDED` (repo rules) |
 | D9  | The swarm is an execution shape attached to a work item, not a workstream node kind: the packet names an optional backlog `itemId` and the workstream ids it serves, and the item's own rollup answers "what is left?". §7 has the options, the outside read and the pick.                                              | `PREFERRED` |
@@ -73,7 +74,7 @@ produced (D11, D12, the S2 cache threshold, the S3 acceptance test, the one-laye
 | G9  | The only N-workspace start loop that pins a shared base is `best-of`'s, and it is private to that plugin: `agent.delegate`'s isolated mode creates the workspace without a base and caps at 8 tasks and 8 unreported children, so a 15-task swarm cannot ride it and still share one base. The swarm owns the loop. |
 | G10 | ✓ closed in S2: `workspaces.status.files` lists every changed file but as a display summary that collapses a rename into `{old => new}` (one path), which a claim cannot compare. `workspaces.paths` (`workspace-jj/src/contracts.ts`) reads the exact paths with a rename's two endpoints as fields; `swarm.status` compares both against `own` (a rename whose old path or new path is outside the claim escapes, and the S2 test pins it). |
 | G11 | Budgets are person-written and pause at the next step rather than reserving atomically across a concurrent burst, so a 15-call layer can overshoot a run-tree cap by up to one call per task; nothing yet prices a layer before it starts.                                                     |
-| G12 | `runs.children` can answer empty in the instant a fan-out's child row is journaled: the child commits its row on its own drive, so a read in the same breath as the start misses it (seen with one child), while `runs.get` on the deterministic id sees it a moment later. The swarm addresses every child by id and waits at most 2 s in `swarm.start`; a `runs` test should pin the visibility instead of leaving the caution to its callers. |
+| G12 | ✓ closed in S4: `runs.children` answered empty in the instant a fan-out's child row was journaled, because `agent.run` forked the whole `follow` loop (row creation included) while the caller read the tree. Fixed at the cause: `runs.start` takes `deferDrive`, so `agent.run` journals the row in the caller's fiber and forks only the drive (`follow` starts the same id again, which finds the row and kicks it); recovery drives a row a crash left `queued`. `plugins/runs/test/deferred-child-start.test.ts` pins it, and `swarm.start` dropped its 2 s `runs.get` wait and reads the tree with no wait. |
 
 ## 3. Shape of the feature
 
@@ -83,12 +84,9 @@ produced (D11, D12, the S2 cache threshold, the S3 acceptance test, the one-laye
 | `swarm.start`  | mutation | Starts the **first layer**: each task on its own thread and workspace branched from the packet's `landing` bookmark (the `best-of` loop, now `@maocode/fanout`), with the prompt = the `spec` block then the task suffix. Persons or agents; spends tokens; runs only when asked. |
 | `swarm.land`   | mutation | Drives the rest, one idempotent step per call: accepts the current layer (claim check against its input revision, then one `workspaces.stack` call on the run's scratch bookmark), starts the next layer on the stacked tip, starts the writing join as its own claimed task on the assembled candidate, then lands everything once with `workspaces.stackLand` and opens one review gate. A claim escape is `SwarmClaimEscaped`, names the paths, and lands nothing. Persons or agents; spends tokens only for the layers it starts and the join; runs only when asked. |
 | `swarm.status` | query    | The packet's tasks with their layer, input revision, acceptance, frozen claim (what it actually changed, taken at acceptance), thread, workspace, state, attempt, tokens and cost, the observed concurrency, each layer's stacked tip, the join and the landing receipt with its review gate. Read-only. |
-| `swarm.cancel` | mutation | Cancels every task's run (`runs.cancel`) and stops the run tree; records the cancellation so nothing it started keeps going. |
+| `swarm.cancel` | mutation | Cancels every task's latest attempt run, the join's and the swarm run tree, and records the stop: a resumed `swarm.land` refuses instead of waiting on tasks nobody drives. Nothing lands. |
 
-Settings (`plugins.builtin.swarm.config`): `enabled` default `false`; `maxAgents` default 5, hard cap 15; `retry.attempts`
-default 1, max 2; `budget` required at start, naming a definition a person already created (no default that spends); `stagger`
-on; `executor` default the `executor` agent preset with a short, explicit tool list (files, shell, report), never the whole
-catalog.
+Settings (`plugins.builtin.swarm.config`): `enabled` default `false`; `maxAgents` default 5, hard cap 15; `retry.attempts` default 1, max 2; `budget` required at start (a packet field naming a definition a person already created; no default that spends); `stagger` on; `executor` default the `executor` agent preset with a short, explicit tool list (files, shell, report), never the whole catalog.
 
 A packet is data, like an executor order: `{ version, spec, base, tasks[], join?, budget, retry? }`. The prefix
 is: inherited tools, inherited system prompt, then one first user message whose head is `spec` and whose tail is
@@ -102,8 +100,8 @@ The `own` claim is a declaration checked after the fact (§6.1): it never preven
 | S1    | ✓     | `swarm.plan`: the packet Schema **v1 binds the repository, the landing bookmark and the expected commit in the digest** (a stale packet must fail: `backlog.dispatchOrder` compares packet fields with the lane's and never reads the live tip, `backlog/src/executor-dispatch.ts:169`), its refusals (cycle, overlap, >15, empty `own`, base moved), the layer planner and the ownership rule **moved once** into a shared package that `workflows.run`, `plans.previewOrders` and the swarm all call (D12: a copy is a defect; `workflows/src/plan.ts:37` already rejects duplicate ids, unknown dependencies and an undeclared placeholder, so that function moves rather than being re-derived), a **read-only** `workItems` lookup (`workstream.link` writes SQLite, so it cannot validate a plan), digest and estimate. Every channel from one declaration. | Tests for each refusal, a stale base, an unknown `itemId`/workItem, and one recorded `mao swarm plan`; no spend; `plans.previewOrders` and `workflows.run` still pass their own tests through the moved function. |
 | S2    | ✓     | `swarm.start` **one layer only** (independent tasks: a dependent's accepted input needs S3's stack): the child-start loop **extracted from `bestof.start` into `@maocode/fanout`** that `bestof.start`, `agent.delegate`'s stagger and the swarm call (D12), each task's run journaled as a **child of one `swarm.run` run with its own thread** (`runs.start`/`agent.run` gained `parentRunId`; the child API inherits the parent's thread, so plain `agent.run` left `runs.children` empty), each task on its own thread and workspace from the packet base, the spec+suffix prompt, the **exact** changed-paths read (`workspaces.paths`, a rename's two endpoints kept apart: `workspaces.status.files` collapses them, G10), `swarm.status` with attempt, tokens, claim escapes and **observed** concurrency (peak overlap), and the cache probe with its spec-moved control. | Scripted-model tests (5: workspaces at the packet base, the spec head byte for byte, changed paths + rename escape + prefix data, the one-layer and join refusals, a non-swarm run refused) and one real Flash run: all children report one prefix hash, and the second child's first call served 98 % of its prompt from cache while the spec-moved control served 38 % (38 % = system + tools only). §5.1 has the numbers. |
 | S3    | ✓     | Claims at the merge and the landing: `swarm.land` accepts each layer (claim check against the task's **input revision**, then one `workspaces.stack` call onto the run's local scratch bookmark), starts the next layer on the stacked tip, runs a writing join as its own claimed task on the assembled candidate (a read-only join after the landing), then moves the packet's base **once** with `workspaces.stackLand` and opens one review gate on everything that landed. A claim escape fails the call with `SwarmClaimEscaped`, names the task and paths, and stacks or lands nothing; a conflicted layer is refused and its bookmark dropped. Acceptance is D11: a task is accepted only once its changed paths are inside `own` **and** its revisions sit on the scratch stack, not on the base. `swarm.status` reports each layer's acceptance and stacked tip, each task's layer and input revision, the join and the landing receipt. The landing receipt is the only state outside the run tree (a SQLite row), so a resumed call moves nothing twice. | `plugins/swarm/test/land.system.test.ts` (scripted model, 5 tests): a dependent's claim diff is taken against its input revision (a predecessor's file outside its `own` is not an escape, the dependent's own edit outside `own` is and fails with `claim-escaped` naming `stray2.txt`), a sibling's file is not read into an accepted task's claim once the layer stacked, a two-layer packet stacks in two calls, starts the dependent on the stacked tip (`base === layers[0].topCommit`), runs the writing join on the assembled candidate, lands once, opens exactly one pending review covering all 3 landed files and answers `already-landed` without moving the base again; a one-layer escape names `stray.txt` and leaves the base where it was; a read-only join starts after the landing on the landed tree. One real Flash run: §5.2. |
-| S4    | ○     | Retries and the budget: per-task attempts as fresh identities through `runs.retry`, the person-supplied budget checked with `budgets.status` and the layer's worst-case estimate before each layer starts, `swarm.cancel`, and the `maxAgents` 15 refusal. | A flaky task retried once and passing; a layer refused before starting when the budget cannot afford its worst case; a 16-task packet refused. |
-| S5    | ○     | Measurement: `bench/swarm` on a fixture with at least 15 disjoint files, arms N=1, 1b, 5, 15 (paired runs), the prefix-broken arm only at the winning N, and one scripted claim escape; the table lands in this file and the plugin README. | The numbers in §5, from a command that ran, with observed concurrency and cache share per arm; the claim escape proven with the scripted model. |
+| S4    | ✓     | Retries and the budget: one retry policy (`retry.attempts`, max 2) whose retry is a **fresh attempt** (new thread, fresh workspace off the same input revision, the failure after the suffix, attempt ids `…/task:<key>/a<n>`), checked against the failure kind so a claim escape, a budget refusal (read from budgets' hold) and a cancellation never retry; the person-supplied `budget` in the packet, checked against `budgets.status` and the layer's worst case **before each layer starts and before the join**, with the verdict recorded per layer; `swarm.cancel`; and the `maxAgents` 15 refusal in `swarm.plan` and `swarm.start`. | A flaky task retried once and passing (two attempts in the tree, the retried one on its own thread and workspace); a layer refused before starting when the budget cannot afford its worst case; a start with no budget refused; a budget write by an agent refused; a 16-task packet refused by both operations; a cancel that refuses the landing; and one real Flash run (§5.3). |
+| S5    | ✓     | Measurement: `bench/swarm` ([bench/swarm](../../bench/swarm/README.md)) on a fixture with fifteen disjoint modules and a checked-in test each, two work scales (`small`: one function per module; `medium`: three), arms N=1 (the control on the swarm's own executor, the plan's `1b`), 5 and 15, the prefix-broken arm at the winning swarm width, paired interleaved runs, a person-written $3.00 budget for the whole bench, and the success check on the landed tree (`node --test`, `RESULT.md`, no escape) instead of a self-report. Arm 1 with the coordinator's wide catalog is not run: the gate's token claim is read like-for-like against `1b` (O6), and the wall claim is unaffected. | The numbers in §5.4 from a command that ran (`bench/swarm/results/*.json`): 3/3 and 5/5 successes, zero retries, zero escapes, observed concurrency 5 of 5 and 6 of 15, cache share per arm; the gate fails both branches (21 % faster, 28 % more expensive), so the feature stays off and S6 is not started. The claimed escape is pinned by S3's scripted-model test (`plugins/swarm/test/land.system.test.ts`), not by a paid arm. |
 | S6    | ○     | Only if S5 clears the gate: web panel (task rows, claim and landing state), palette, TUI, phone width, screenshots; a new screen also needs the visual council median ≥ 8.                                                                                         | Panel and palette on desktop and phone with screenshots; the gate's own verdict table.                                      |
 
 ## 5. Measurement plan
@@ -212,10 +210,110 @@ Two things the run corrected in S3's code:
    `b` escaping `api.txt` *after* the check had correctly passed before the stack. S3 now freezes each task's changed
    paths and escape list at acceptance (`swarm_acceptances`) and `swarm.status` reports the receipt; a scripted test
    with two tasks in one layer pins it.
-2. **`runs.children` can answer empty right after a fan-out commits.** The child journals its run row on its own drive,
-   so a read in the same breath as the start can miss it (seen with a single child), while `runs.get` on the
-   deterministic id sees it a moment later. The swarm addresses every child by that id and waits at most 2 s in
-   `swarm.start`; it never depends on `runs.children` for the rows it returns. G12 is the `runs` test to pin it.
+2. **`runs.children` can answer empty right after a fan-out commits.** ✓ closed in S4 at the cause: `agent.run` forked the whole `follow` loop, row creation included, so a caller that read the tree in the same breath as the start missed the child. `runs.start` now takes `deferDrive`: `agent.run` journals the row in the caller's fiber and forks only the drive, `follow` starts the same id again (which finds the row and kicks it), and recovery drives a row a crash left `queued`. `plugins/runs/test/deferred-child-start.test.ts` pins the visibility; `swarm.start` dropped its 2 s wait and reads the tree with none.
+
+### 5.3 S4's real run (2026-12-08)
+
+One `swarm.start` and two `swarm.land` calls on a scratch home and a scratch jj repository, DeepSeek 4.1 Flash only
+(`opencode-go/deepseek-v4.1-flash`, account `opencode-go_mathias`), three tasks of one layer on three disjoint files, one
+person-written budget of **$0.30** (`metric costMicros`, `limit 300 000`, `onExceed: deny`, in the installation config),
+a one-line executor preset with three file tools (`fs.list`, `fs.read`, `fs.write`), retry policy `attempts: 2`. The
+forced failure: a local OpenAI-compatible proxy in front of the gateway answered **401** to the calls of the task whose
+prompt carried `FLAKY-SENTINEL`, until a retry's prompt said `attempt 1 failed`; every other call was forwarded to the
+real gateway (7 calls: 6 forwarded, 1 refused).
+
+| What | Value |
+| ---- | ----- |
+| Tasks / agent turns | 3 tasks, **4 turns**: `api` and `b` completed their first attempt, `flaky` failed it |
+| Forced failure | `flaky` attempt 1: `ModelError: opencode-go rejected the credentials (InvalidKey)` (the injected 401) |
+| Retry | `swarm.land` → `retry-started`: `…/task:flaky/a2`, a **fresh thread** (`76d2f010`) and a fresh workspace off `main`, the failure in its suffix; it completed and the swarm landed |
+| Run tree | 4 `agent.turn` children at depth 1 (3 attempts of the first layer + the failed one), one `swarm.run` |
+| Claims | each task changed exactly its own file (`api.txt`, `b.txt`, `flaky.txt`), **0 escapes**, 3 accepted |
+| Landing | `main` `0a4a30da` → `209a466a`, **once**; one review gate, **3 files**; no bookmark left behind |
+| Observed concurrency | peak **2** (three fast turns, staggered) |
+| Budget check | layer 0 needed **7 411 µ$** at worst, **300 000 µ$** left, verdict `affordable`, recorded per layer |
+| Cost | **251 µ$** ($0.000251) of the 300 000 µ$ cap; 6 calls, per task 72 / 91 / 88 µ$ |
+| Tokens | **6 266 input / 5 632 cached (89.9 %)**, 231 output |
+| Prefix proof | one hash on all three children (`9a7e9fee`, 626 prefix tokens); the second task's first call **896 / 987 cached (90.8 %)**, passes |
+
+What the run corrected in S4's code: a retried **layer-0** task used to branch from the packet's base *commit*, and
+`workspaces.stackLand` then moved a bookmark named after that commit instead of `main`, reporting `baseAdvanced` while the
+landing bookmark stayed put. The retry now branches from the landing **bookmark** (the ref the landing moves), the
+receipt records the commit `stackLand` reports rather than the pre-move candidate, and
+`plugins/swarm/test/budget-and-retry.system.test.ts` pins both.
+
+Not proven here: the N=1 / N=5 gate (§5's arms), a retry beyond one (the policy caps at two attempts), a budget
+refusal on a *later* layer (the check is one per layer and the scripted test pins layer 0), and the join under a retry.
+
+### 5.4 S5's measurement (2026-12-08, cachyos)
+
+`bench/swarm` (new, S5) on a scratch home and a scratch jj repository: fifteen disjoint modules under `src/`, each with a
+**checked-in test**, a stub that throws and one writing join (`RESULT.md`). A run is a success only when the landed tree
+passes every checked-in test (`node --test --test-reporter=tap`), `RESULT.md` exists and no task escaped its claim.
+DeepSeek 4.1 Flash only (`opencode-go/deepseek-v4.1-flash`, account `opencode-go_alex`), the swarm's own `executor`
+preset and tool list for every arm (so the measured N=1 control is the plan's `1b`; arm 1 with the coordinator's
+wide catalog is not part of the gate, O6), the same spec head and join, retry policy `attempts: 2`, one person-written budget of **$3.00** (`costMicros`, `window: total`, `onExceed: deny`), and the arms **interleaved** (`n1`, `n5`, `n15`, repeated).
+Wall time runs from `swarm.start` to the `landed` stage (every task turn, the layer stack, the join and the landing; the
+runtime boot is outside it); cost and tokens are `usage.thread` over every attempt's thread plus the join's, and the
+budget's own `spent` cross-checks them. Measured on cachyos (`Linux 6.18.65-1-cachyos-lts`, 12 cores) while the lander
+shared it (load 18–36), so two runs landed 3–4× over their arm's median (236 s for `n1` #1, 176 s for the broken arm's
+last run): medians and IQRs, never a single sample. The three invocations spent **342 186 µ$** of the $3.00 cap.
+
+Two scales of the same fixture, so the answer names what it depends on: `small` (one exported function per module,
+3 assertions) is the granularity floor, and `medium` (three functions, 9 assertions) is the gate's read. `small` ran the
+3 repetitions this slice's brief asks for (a pilot); `medium` ran the plan's 5.
+
+| Fixture | Arm (tasks) | Success | Wall median, IQR | Cost/success median, IQR | Input / cached / output tokens | Cache share | Retries | Escapes | Peak concurrency | Second call cached |
+| ------- | ----------- | ------- | ---------------- | ------------------------ | ------------------------------ | ----------- | ------- | ------- | ---------------- | ------------------ |
+| small   | n1 (1)  | 3/3 | 64.9 s, 58.4–78.7 | $0.0061, $0.0039–0.0075 | 200 114 / 170 880 / 4 292 | 92 % | 0 | 0 | 1 | — |
+| small   | n5 (5)  | 3/3 | 60.9 s, 53.2–92.2 | $0.0061, $0.0058–0.0062 | 320 174 / 306 304 / 5 144 | 96 % | 0 | 0 | 5 | 99.1 % |
+| small   | n15 (15) | 3/3 | 99.6 s, 74.8–196.7 | $0.0076, $0.0075–0.0082 | 599 591 / 584 320 / 6 058 | 97 % | 0 | 0 | 5 | 99.3 % |
+| small   | n5, prefix control (5) | 3/3 | 70.3 s, 51.3–80.9 | $0.0058, $0.0052–0.0066 | 289 810 / 277 376 / 5 191 | 96 % | 0 | 0 | 5 | 99.1 % |
+| medium  | n1 (1)  | 5/5 | 66.8 s, 52.6–69.8 | $0.0062, $0.0052–0.0062 | 181 452 / 165 248 / 4 598 | 91 % | 0 | 0 | 1 | — |
+| medium  | n5 (5)  | 5/5 | **52.5 s, 48.8–57.9** | $0.0079, $0.0072–0.0079 | 337 214 / 307 072 / 6 645 | 95 % | 0 | 0 | 5 | 99.1 % |
+| medium  | n15 (15) | 5/5 | 112.3 s, 92.8–112.4 | $0.0108, $0.0102–0.0112 | 648 993 / 616 960 / 8 775 | 96 % | 0 | 0 | 6 | 99.3 % |
+| medium  | n5, prefix control (5) | 5/5 | 64.3 s, 62.9–176.1 | $0.0077, $0.0072–0.0080 | 367 146 / 349 056 / 6 548 | 95 % | 0 | 0 | 5 | 99.1 % |
+
+The rows are `bench/swarm/results/swarm-bench-2026-12-08T22-44-57-619Z.json` (medium) and
+`…T22-11-47-045Z.json` (small); a first medium pilot of 3 repetitions reported 72.8 / 55.5 / 99.0 / 42.9 s at the same
+costs and the same verdict, and is not kept as an artifact because its success flags were computed with a stale check.
+
+**The gate (N=5 against N=1, on `medium`).** Wall: **21 % faster** (52.5 s against 66.8 s, needs ≥ 30 %), and the
+threshold is 46.8 s, so `n5` fails it at its median and at its lower quartile (48.8 s), though its fastest run reached
+45.4 s. Cost: **27.6 % more expensive** per successful run ($0.0079 against $0.0062; the wall branch allows at most
+1.1×, and the cost branch needs ≥ 25 % *cheaper*). Success: 5/5 against 5/5, zero retries, zero escapes, both fixtures.
+**The go rule is not met: the swarm does not continue as built.** S6 (the panel) is not started, and the plugin stays
+off by default (`plugins.builtin.swarm.enabled: false`).
+
+The numbers say why, and each is a measured fact rather than a guess:
+
+1. **A task's fixed cost dominates its work.** One agent turn costs 45–65 s whatever it carries: `n1` writes all fifteen
+   files in 66.8 s while one `n5` task writes three in a turn whose share of the 52.5 s is most of it. Splitting saves a
+   fraction of one turn, not a multiple of the sequential work.
+2. **The stagger serializes the starts.** Observed peak concurrency is **5 of 5** and only **6 of 15**: each start waits
+   for the previous task's first call to complete (`releaseOn: 'call-completed'`), so `n15` pays a serial chain of first
+   calls (112.3 s, 68 % slower than `n1`, 1.75× its cost).
+3. **The stagger does not buy the cache here.** The broken-prefix control (stagger off) still reports the second task's
+   first call **99.1 % cached**, the same as with the stagger, so the S2 conclusion that a completed first call is what
+   warms the prefix does not hold for a 5-wide burst on this provider: the provider serves the shared prefix anyway. The
+   control's wall time did not improve under the same load (64.3 s against 52.5 s; the 3-rep pilot had 42.9 s against
+   55.5 s), so removing the stagger is a **candidate**, not a measured win.
+4. **Every extra task re-sends the ~7 k-token spec head.** Cache reads are cheap, not free: the fan-out's input goes
+   181 k → 337 k → 649 k tokens, which is the whole cost gap (+28 % at `n5`, +75 % at `n15`), even at 95 % cached.
+
+Recorded as `CANDIDATE`, not folded (a second round would measure them at the gate's width): (a) fan out only when each
+task's own expected work exceeds the per-task turn cost measured here; (b) drop the completed-call stagger and let a
+layer start together, since it does not buy the cache at 5 wide; (c) shrink the spec head, or make one task's suffix
+carry more of the shared context, so the per-task copy is not the cost floor.
+
+**Not landable yet, and not S5's own defect.** The line's precheck refuses on `features:check` (`surfaces 131 > 130`,
+cap in `verification/features/surfaces-cap.json`): `swarm`'s `retry-budget` feature declares a `cli` surface with no
+recording, and the CLI channel it claims is not built — `plugins/swarm/src/exposures.ts` declares only `swarm.plan`, the
+generated command table has no `swarm` row (`grep -c swarm apps/cli/src/contributed.gen.ts` → 0), and `mao swarm --help`
+answers "the swarm plugin is installed, but its commands are not loaded". Declaring the four operations' CLI exposures
+(start, land, status, cancel) and recording one session is S1–S4's fix. The other refusal, a stale
+`docs/catalog/best-of.md` entry naming `best-of.staggerMillis`, is fixed in this line's last commit (the setting is
+`best-of.stagger`), and `node --run regen -- --check` is green after it.
 
 ## 6. Limits
 
@@ -290,12 +388,12 @@ status, and a person closes.
 | S1 `swarm.plan`            | ✓ built; tests and a recorded `mao swarm plan` | S2: the changed-paths read (G10) and the two-child prefix probe — the second child's first call reports `cachedTokens` ≥ `tokens(system + tools + spec)`, with its spec-moved control run inside S2. |
 | S2 fan-out + prefix        | ✓ built, real run proven | S3: claims at the merge (`escaped` is reported, refuse the landing), the stack per layer, the join. The prefix is proven: one hash on every child, the second child's first call 98 % cached against a spec-moved control's 38 % (§5.1). |
 | S3 claims + landing + join | ✓ built, real run proven | `swarm.land` (one step per call), `SwarmClaimEscaped`, the per-layer stack, the writing/read-only join, one landing and one review gate; S4 next. |
-| S4 retries + budget        | ○                        | After S3.                                                                                                              |
-| S5 measurement             | ○                        | After S4: `bench/swarm` + `evals` arms, numbers in §5.                                                                  |
-| S6 UI                      | ○                        | Only if §5 clears the gate.                                                                                            |
+| S4 retries + budget        | ✓ built, real run proven | `retry.attempts` (one policy, max 2) with a fresh attempt per failure, the packet's person-written `budget` checked per layer before it starts, `swarm.cancel`, the 15-agent cap, and G12 fixed in `runs.start`; §5.3 has the numbers, S5 next. |
+| S5 measurement             | ✓ measured; the gate fails | `bench/swarm` ran on cachyos: N=1, 5 and 15 over 15 modules at two work scales, plus the prefix control at the winning swarm width, 3 and 5 interleaved repetitions, one $3.00 person budget (spent $0.342). §5.4 holds the table: 21 % faster and 28 % more expensive at N=5, so neither branch of the go rule is met; observed concurrency 5 of 5 and 6 of 15; the stagger does not buy the cache. |
+| S6 UI                      | ○                        | Not started: §5's gate failed (§5.4). Reopen only with a measured change to the three candidates (spec head, stagger, per-task work floor). |
 | Item link (option A, §7)   | ◐ S1: the packet fields and the read-only refusal | With S2: the `attempt` + `workstream.link` wiring at `swarm.start`, once per swarm, never per task. |
 
-**Resume here:** S1, S2 and S3 are built. S1: `swarm.plan`, one read-only operation on every channel, a packet pinned to the
+**Resume here:** S1–S4 are built. S1: `swarm.plan`, one read-only operation on every channel, a packet pinned to the
 repository, the landing bookmark and its expected commit, `vcs.log` refusing a stale one, `backlog.get` and
 `workstream.nodes` validating `itemId` / `workItems` without linking, and the answer is the canonical packet, one SHA-256
 digest, the layers, the start order and a token estimate; D12's shared home is `@maocode/task-graph`. S2: `swarm.start`
@@ -311,8 +409,27 @@ landing bookmark **once** with `workspaces.stackLand` under `expectedBaseCommit`
 landing receipt (`swarm_landings`, the only state outside the run tree) and opens one review gate on everything that
 landed; `SwarmClaimEscaped` names the task and paths and lands nothing, and a resumed call answers `already-landed`
 instead of moving the base twice. The real run (§5.2) stacked two layers, carried `api.txt`'s content into the dependent's
-`docs.txt`, landed once and opened one 3-file review for 852 µ$. Next is S4: per-task attempts through `runs.retry`, the
-person-supplied budget checked before each layer, `swarm.cancel`, and the `maxAgents` 15 refusal; then S5's measurement.
+`docs.txt`, landed once and opened one 3-file review for 852 µ$. S4: one retry policy (`retry.attempts`, default 1, max 2)
+whose retry is a **fresh attempt** — its own thread, a fresh workspace branched from the landing bookmark (layer 0) or the
+layer's input revision, the failure appended after the suffix, attempt ids `…/task:<key>/a<n>` read back from the run tree
+— with a cancellation, a budget refusal (read from budgets' `refused` hold) and a claim escape never retried; the packet's
+`budget` (a person's, `budgets.set` refuses an agent) checked against `budgets.status` and the layer's worst case before
+every layer and before the join, one verdict per layer in `swarm_budget_checks`; `swarm.cancel` stopping the whole tree and
+refusing the landing after it; the `maxAgents` 15 refusal in `swarm.plan` and `swarm.start`; and G12 fixed at its cause —
+`runs.start` takes `deferDrive`, `agent.run` journals the row before it forks the drive, and `swarm.start` dropped its 2 s
+wait. The real run (§5.3) forced one task's first attempt to fail, retried it as `…/task:flaky/a2` on a fresh thread and
+workspace, landed once with one 3-file review for 251 µ$ under the $0.30 cap. S5 measured the gate and it fails: `bench/swarm`
+(§5.4) ran the N=1, 5 and 15 arms on cachyos over fifteen modules at two work scales plus the prefix control at the
+winning swarm width, 3 and 5 interleaved repetitions, one person-written $3.00 budget (spent $0.342), and checked the
+landed tree rather than a self-report: every arm succeeded (3/3, 5/5), zero retries and zero escapes. N=5 against N=1 is
+**21 % faster** (needs ≥ 30 %) and **27.6 % more expensive** per successful run, so neither branch of the go rule is met;
+N=15 is 68 % slower and 1.75× the cost, with observed concurrency only 6 of 15 because starts wait on each previous
+task's completed first call, and that stagger did not buy the cache at all (the prefix control still served 99.1 % of
+the second task's first call from cache). The feature therefore stays off by default and S6 is not started; §5.4 names
+the three candidates a second round would measure (a work floor per task, the stagger, a smaller spec head).
+
+The bench, its README and the three result files are the artifact: `node bench/swarm/main.ts --fixture medium --reps 5`
+reproduces the gate's read, on cachyos only (the M4 never runs a fan-out).
 
 ## 9. Council round 2: the Opus seat (2026-12-08)
 
