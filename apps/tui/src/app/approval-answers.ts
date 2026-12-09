@@ -1,4 +1,5 @@
-import { type ApprovalButton, type ApprovalView, ApprovalViews, UiContribution } from '@maocode/runtime-contracts/ui'
+import type { ApprovalButton } from '@maocode/runtime-contracts/approval-buttons'
+import { type ApprovalView, ApprovalViews, UiContribution } from '@maocode/runtime-contracts/ui'
 import { Option, Schema } from 'effect'
 import type { Model } from './model.ts'
 

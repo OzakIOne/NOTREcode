@@ -1,5 +1,5 @@
 import type { AgentEvent } from '@maocode/agent-loop/contracts'
-import type { ApprovalButton } from '@maocode/runtime-contracts/ui'
+import type { ApprovalButton } from '@maocode/runtime-contracts/approval-buttons'
 import type { PendingApproval } from '@maocode/runs/contracts'
 import { SlashArgv } from '@maocode/cli-plugin/argv'
 import { ComposerCommands } from '@maocode/cli-plugin/composer-commands'
