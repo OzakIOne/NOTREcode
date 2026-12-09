@@ -66,40 +66,39 @@ interface Options {
 }
 
 /** `--base <rev>`, `--base=<rev>`, `--json`, `--run`, `--help`; anything else is a usage error, never a silent default. */
-const options = (args: ReadonlyArray<string>): Effect.Effect<Options, UsageError> =>
-  Effect.gen(function* () {
-    const parsed: Options = { json: false, run: false, help: false, maxFile: 90, fileOverhead: 0, advise: false }
-    const seconds = (flag: string, value: string | undefined) => {
-      const number = Number(value)
-      return value === undefined || !Number.isFinite(number) || number < 0 ? Effect.fail(unknown(`${flag} needs a number of seconds`)) : Effect.succeed(number)
-    }
-    for (let index = 0; index < args.length; index += 1) {
-      const arg = args[index] ?? ''
-      if (arg === '--budget' || arg === '--max-file' || arg === '--file-overhead') {
-        const value = yield* seconds(arg, args[index + 1])
-        if (arg === '--budget') parsed.budget = value
-        else if (arg === '--max-file') parsed.maxFile = value
-        else parsed.fileOverhead = value
-        index += 1
-      } else if (arg === '--durations') {
-        const value = args[index + 1]
-        if (value === undefined) return yield* unknown('--durations needs a results.json path')
-        parsed.durations = value
-        index += 1
-      } else if (arg === '--base') {
-        const value = args[index + 1]
-        if (value === undefined) return yield* unknown('--base needs a revision')
-        parsed.base = value
-        index += 1
-      } else if (arg.startsWith('--base=')) parsed.base = arg.slice('--base='.length)
-      else if (arg === '--json') parsed.json = true
-      else if (arg === '--run') parsed.run = true
-      else if (arg === '--advise') parsed.advise = true
-      else if (arg === '--help') parsed.help = true
-      else return yield* unknown(arg)
-    }
-    return parsed
-  })
+const options = Effect.fn('test-select options')(function* (args: ReadonlyArray<string>) {
+  const parsed: Options = { json: false, run: false, help: false, maxFile: 90, fileOverhead: 0, advise: false }
+  const seconds = (flag: string, value: string | undefined) => {
+    const number = Number(value)
+    return value === undefined || !Number.isFinite(number) || number < 0 ? Effect.fail(unknown(`${flag} needs a number of seconds`)) : Effect.succeed(number)
+  }
+  for (let index = 0; index < args.length; index += 1) {
+    const arg = args[index] ?? ''
+    if (arg === '--budget' || arg === '--max-file' || arg === '--file-overhead') {
+      const value = yield* seconds(arg, args[index + 1])
+      if (arg === '--budget') parsed.budget = value
+      else if (arg === '--max-file') parsed.maxFile = value
+      else parsed.fileOverhead = value
+      index += 1
+    } else if (arg === '--durations') {
+      const value = args[index + 1]
+      if (value === undefined) return yield* unknown('--durations needs a results.json path')
+      parsed.durations = value
+      index += 1
+    } else if (arg === '--base') {
+      const value = args[index + 1]
+      if (value === undefined) return yield* unknown('--base needs a revision')
+      parsed.base = value
+      index += 1
+    } else if (arg.startsWith('--base=')) parsed.base = arg.slice('--base='.length)
+    else if (arg === '--json') parsed.json = true
+    else if (arg === '--run') parsed.run = true
+    else if (arg === '--advise') parsed.advise = true
+    else if (arg === '--help') parsed.help = true
+    else return yield* unknown(arg)
+  }
+  return parsed
+})
 
 const unknown = (arg: string) =>
   new UsageError({

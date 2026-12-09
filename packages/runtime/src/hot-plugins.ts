@@ -65,12 +65,10 @@ const heapWindow = 3
 const megabytes = (bytes: number) => Math.round(bytes / 1_048_576)
 
 /** A non-negative number of megabytes from the option, else the variable, else `fallback`. */
-const megabytesSetting = (option: number | undefined, variable: string, fallback: number) =>
-  Effect.gen(function* () {
-    const configured =
-      option ?? Option.getOrUndefined(yield* Config.option(Config.Number(variable)).pipe(Effect.orElseSucceed(() => Option.none<number>())))
-    return configured !== undefined && Number.isFinite(configured) && configured >= 0 ? configured : fallback
-  })
+const megabytesSetting = Effect.fn('hot megabytes setting read')(function* (option: number | undefined, variable: string, fallback: number) {
+  const configured = option ?? Option.getOrUndefined(yield* Config.option(Config.Number(variable)).pipe(Effect.orElseSucceed(() => Option.none<number>())))
+  return configured !== undefined && Number.isFinite(configured) && configured >= 0 ? configured : fallback
+})
 
 /**
  * A built-in package `--hot` reloads: one the runtime loads through `loadPlugin` (`loader`, its root module), or one that
@@ -160,27 +158,26 @@ const hotPackages = Effect.gen(function* () {
  * What a save may touch that only a new process can serve: every package's `src/` that is not a built-in plugin's, the
  * CLI's, and the lockfile beside them. Watched from the checkout this module runs from.
  */
-const coreSources = (packages: ReadonlyArray<HotPackage>) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem
-    const path = yield* Path.Path
-    const root = yield* path.fromFileUrl(new URL('../../..', import.meta.url))
-    const pluginRoots = new Set(packages.map(hot => hot.root))
-    const names = yield* fs.readDirectory(path.join(root, 'packages')).pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []))
-    const candidates = [...names.map(name => path.join(root, 'packages', name)), path.join(root, 'apps', 'cli')].filter(each => !pluginRoots.has(each))
-    const sources = yield* Effect.filter(
-      candidates.map(each => path.join(each, 'src')),
-      directory => fs.exists(directory).pipe(Effect.orElseSucceed(() => false)),
-    )
-    const watched: Array<{ readonly directory: string; readonly recursive: boolean; readonly matches: (file: string) => boolean }> = sources.map(directory => ({
-      directory,
-      recursive: true,
-      matches: file => isSourceFile(path.relative(directory, file)),
-    }))
-    if (yield* fs.exists(path.join(root, 'pnpm-lock.yaml')).pipe(Effect.orElseSucceed(() => false)))
-      watched.push({ directory: root, recursive: false, matches: file => path.basename(file) === 'pnpm-lock.yaml' })
-    return { root, watched }
-  })
+const coreSources = Effect.fn('hot core sources list')(function* (packages: ReadonlyArray<HotPackage>) {
+  const fs = yield* FileSystem.FileSystem
+  const path = yield* Path.Path
+  const root = yield* path.fromFileUrl(new URL('../../..', import.meta.url))
+  const pluginRoots = new Set(packages.map(hot => hot.root))
+  const names = yield* fs.readDirectory(path.join(root, 'packages')).pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []))
+  const candidates = [...names.map(name => path.join(root, 'packages', name)), path.join(root, 'apps', 'cli')].filter(each => !pluginRoots.has(each))
+  const sources = yield* Effect.filter(
+    candidates.map(each => path.join(each, 'src')),
+    directory => fs.exists(directory).pipe(Effect.orElseSucceed(() => false)),
+  )
+  const watched: Array<{ readonly directory: string; readonly recursive: boolean; readonly matches: (file: string) => boolean }> = sources.map(directory => ({
+    directory,
+    recursive: true,
+    matches: file => isSourceFile(path.relative(directory, file)),
+  }))
+  if (yield* fs.exists(path.join(root, 'pnpm-lock.yaml')).pipe(Effect.orElseSucceed(() => false)))
+    watched.push({ directory: root, recursive: false, matches: file => path.basename(file) === 'pnpm-lock.yaml' })
+  return { root, watched }
+})
 
 /** What a handover started from: when, and every core file then (unknown to a successor its predecessor left none for). */
 type Baseline = { readonly since: number; readonly paths: ReadonlyArray<string> | undefined }
