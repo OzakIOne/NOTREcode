@@ -1,6 +1,7 @@
 import { contribute, defineOperation, Kernel, whenLoaded } from '@maocode/kernel'
 import { Effect, Schema } from 'effect'
 import { ContextCard as ContextCardEntry, ContextCards, ContextCardView } from './context-cards.ts'
+import { approvalButtons, approvalFactNames, approvalFacts } from './approval-buttons.ts'
 import { SettingsCategory } from './settings-category.ts'
 import { countOf, FieldPath, fieldOf, StatusItem as StatusItemEntry, StatusItemText, StatusItems } from './status-items.ts'
 
@@ -535,16 +536,6 @@ const CodeBlockAction = Schema.TaggedStruct('CodeBlockAction', {
   }),
 )
 
-/** The facts an `ApprovalView` action's input names as `$runId` and `$threadId`: the waiting run and its thread. */
-const approvalFacts: ReadonlyArray<string> = ['runId', 'threadId']
-
-/** The `$name` facts in a JSON value's strings, at any depth. */
-const approvalFactNames = (value: Schema.Json): ReadonlyArray<string> => {
-  if (typeof value === 'string') return [...value.matchAll(/\$([A-Za-z]+)/gu)].flatMap(match => (match[1] === undefined ? [] : [match[1]]))
-  if (Array.isArray(value)) return value.flatMap(approvalFactNames)
-  return value !== null && typeof value === 'object' ? Object.values(value).flatMap(approvalFactNames) : []
-}
-
 /**
  * One answer an `ApprovalView` offers in place of Approve and Reject: its words, and the page command (`page.*`) or
  * operation id it runs with `input`, whose `$runId` and `$threadId` are filled from the waiting run. `primary` draws it
@@ -588,77 +579,8 @@ const ApprovalView = Schema.TaggedStruct('ApprovalView', {
 )
 export type ApprovalView = typeof ApprovalView.Type
 
-/** One declared answer ready to draw on a waiting run: its input and its terminal line filled. */
-export interface ApprovalButton {
-  readonly label: string
-  readonly command: string
-  readonly input: Readonly<Record<string, Schema.Json>>
-  readonly primary: boolean
-  readonly quiet: boolean
-  readonly cli: string | undefined
-}
-
-const isJsonList = (value: Schema.JsonArray | Schema.JsonObject): value is Schema.JsonArray => Array.isArray(value)
-
-const fillApprovalFacts = (value: Schema.Json, facts: Readonly<Record<string, string>>): Schema.Json | undefined => {
-  if (typeof value === 'string') {
-    const names = approvalFactNames(value)
-    if (names.some(name => (facts[name] ?? '') === '')) return undefined
-    return value.replace(/\$([A-Za-z]+)/gu, (_, name: string) => facts[name] ?? '')
-  }
-  if (value === null || typeof value !== 'object') return value
-  if (isJsonList(value)) {
-    const items = value.map(item => fillApprovalFacts(item, facts))
-    return items.some(item => item === undefined) ? undefined : items.flatMap(item => (item === undefined ? [] : [item]))
-  }
-  return fillApprovalInput(value, facts)
-}
-
-/** An action's input with its facts filled, or undefined when it names one that is empty here. */
-const fillApprovalInput = (
-  input: Readonly<Record<string, Schema.Json>>,
-  facts: Readonly<Record<string, string>>,
-): Readonly<Record<string, Schema.Json>> | undefined => {
-  const filled: Record<string, Schema.Json> = {}
-  for (const [key, item] of Object.entries(input)) {
-    const next = fillApprovalFacts(item, facts)
-    if (next === undefined) return undefined
-    filled[key] = next
-  }
-  return filled
-}
-
 export class ApprovalViews {
-  /**
-   * The answers the view declared for `tool` offers on the run waiting on it, filled from `runId` and `threadId`; an
-   * action naming a fact that is empty here (a run with no thread) is left out. `undefined`: nobody declared the tool,
-   * so the surface keeps its approval buttons.
-   */
-  static readonly buttons = (options: {
-    readonly views: ReadonlyArray<ApprovalView>
-    readonly tool: string | undefined
-    readonly runId: string
-    readonly threadId: string
-  }): ReadonlyArray<ApprovalButton> | undefined => {
-    const view = options.tool === undefined ? undefined : options.views.find(candidate => candidate.tool === options.tool)
-    if (view === undefined) return undefined
-    const facts = { runId: options.runId, threadId: options.threadId }
-    return view.actions.flatMap(action => {
-      const input = fillApprovalInput(action.input, facts)
-      const cli = action.cli === undefined ? undefined : fillApprovalFacts(action.cli, facts)
-      if (input === undefined) return []
-      return [
-        {
-          label: action.label,
-          command: action.command,
-          input,
-          primary: action.primary === true,
-          quiet: action.quiet === true,
-          cli: typeof cli === 'string' ? cli : undefined,
-        },
-      ]
-    })
-  }
+  static readonly buttons = approvalButtons
 
   /** The approval views among `entries` (`ui.contributions`). */
   static readonly of = (entries: ReadonlyArray<UiContribution>): ReadonlyArray<ApprovalView> =>
