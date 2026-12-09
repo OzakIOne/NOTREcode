@@ -1,6 +1,7 @@
 import * as NodeRuntime from '@effect/platform-node/NodeRuntime'
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { Account } from '@maocode/models'
+import { testOwnerLoss } from '@maocode/host'
 import { OwnerTokens, Runtime, server, withLocalParticipant } from '@maocode/runtime'
 import { Config, ConfigProvider, Console, Context, Effect, FileSystem, Layer, Option, Path, Schema, Stdio } from 'effect'
 import { Command, Flag } from 'effect/cli'
@@ -387,26 +388,31 @@ const dev = Command.make(
   },
   flags =>
     Effect.gen(function* () {
-      const accountsText = Option.getOrUndefined(flags['models-accounts'])
-      const modelsAccounts =
-        accountsText === undefined ? undefined : yield* Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Array(Account)))(accountsText)
-      const started = yield* startDev({
-        port: flags.port,
-        serverPort: flags['server-port'],
-        home: flags.home,
-        project: Option.getOrUndefined(flags.project),
-        token: Option.getOrUndefined(flags.token),
-        reviewMode: Option.getOrUndefined(flags['review-mode']),
-        modelsAccounts,
-        defaultModel: Option.getOrUndefined(flags['default-model']),
-        profile: Option.getOrUndefined(flags.profile),
-        coreTools: flags['core-tools'],
-        safe: flags.safe,
-        keepConfig: flags['keep-config'],
-      })
-      yield* Console.log(`READY ${JSON.stringify({ url: started.url, wsUrl: started.wsUrl, home: started.home, safe: started.safe })}`)
-      return yield* Effect.never
-    }).pipe(Effect.scoped),
+      // A dev server a test spawned stops when that test run is gone, even when the run was killed before its finalizers.
+      const ownerLoss = yield* testOwnerLoss
+      const serving = Effect.gen(function* () {
+        const accountsText = Option.getOrUndefined(flags['models-accounts'])
+        const modelsAccounts =
+          accountsText === undefined ? undefined : yield* Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Array(Account)))(accountsText)
+        const started = yield* startDev({
+          port: flags.port,
+          serverPort: flags['server-port'],
+          home: flags.home,
+          project: Option.getOrUndefined(flags.project),
+          token: Option.getOrUndefined(flags.token),
+          reviewMode: Option.getOrUndefined(flags['review-mode']),
+          modelsAccounts,
+          defaultModel: Option.getOrUndefined(flags['default-model']),
+          profile: Option.getOrUndefined(flags.profile),
+          coreTools: flags['core-tools'],
+          safe: flags.safe,
+          keepConfig: flags['keep-config'],
+        })
+        yield* Console.log(`READY ${JSON.stringify({ url: started.url, wsUrl: started.wsUrl, home: started.home, safe: started.safe })}`)
+        return yield* Effect.never
+      }).pipe(Effect.scoped)
+      return yield* Option.match(ownerLoss, { onNone: () => serving, onSome: loss => Effect.raceFirst(serving, loss) })
+    }),
 )
 
 if (import.meta.main) {

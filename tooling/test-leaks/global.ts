@@ -1,4 +1,5 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
+import { testOwnerVariable } from '@maocode/host'
 import { Effect, FileSystem, Option } from 'effect'
 import { TestLeaks, TestLeakScanFailed } from './leaks.ts'
 
@@ -60,6 +61,9 @@ const claimRunRoot = () =>
       shared[runRootKey] = { path, users: 1 }
       globalThis.process.env[runRootVariable] = path
       globalThis.process.env['TMPDIR'] = path
+      // Every `mao serve` and dev server a test spawns watches this pid and stops once it is gone: a run killed before its
+      // finalizers ran left them reparented to init, ~6 GB in swap for days (2026-12-10).
+      globalThis.process.env[testOwnerVariable] = String(globalThis.process.pid)
       return path
     }).pipe(
       Effect.mapError(error => new Error(`the test-leak check could not make this run's temporary root: ${error.message} Check TMPDIR and free space.`)),
