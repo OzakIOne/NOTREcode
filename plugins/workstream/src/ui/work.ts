@@ -1,12 +1,14 @@
 import { Command, Component, Subscription, UiSchema } from '@effect/ui'
 import { Html, HtmlCommand } from '@effect/ui/html'
 import { Button } from '@effect/ui-kit'
+import { AgentTones } from '@maocode/agents/agent-glyphs'
 import { css } from '@maocode/design/css'
 import { TextKit } from '@maocode/runtime-contracts/text'
 import { IslandEvents, type IslandModule, IslandParams } from '@maocode/web-plugin'
 import { buttonClasses } from '@maocode/web-plugin/button-classes'
 import { KernelClient } from '@maocode/web-plugin/client'
 import { copyText } from '@maocode/web-plugin/clipboard'
+import { CountBadge } from '@maocode/web-plugin/count-badge'
 import { classes, phoneTargets, srOnly, truncate } from '@maocode/web-plugin/design'
 import { closeButton, dialogClasses } from '@maocode/web-plugin/dialog-chrome'
 import { iconMasks } from '@maocode/web-plugin/icons'
@@ -94,6 +96,8 @@ export const WorkMessage = UiSchema.TaggedEnum({
   Collapsed: { stage: BoardStage },
   /** Open or close the phone's Filters sheet. */
   ToggledFilters: {},
+  /** Open or close one board lane's menu. */
+  ToggledLaneMenu: { stage: BoardStage },
   Focused: {},
   ClosedDetail: {},
   OpenedThread: { threadId: Schema.String },
@@ -188,6 +192,8 @@ const WorkModel = Schema.Struct({
   collapsed: Schema.Array(BoardStage),
   /** The phone's Filters sheet is open. Transient. */
   filtersOpen: Schema.Boolean,
+  /** The board lane whose menu is open, `''` when none. Transient. */
+  laneMenu: Schema.Literals(['', ...BoardStage.literals]),
   /** The close or decline being worded for the selected ask, `''` when none. */
   resolving: Schema.Literals(['', 'closed-by-owner', 'declined']),
   words: Schema.String,
@@ -261,10 +267,9 @@ const groupCap = 20
 
 /** One stage's drawn rows: all when expanded or short, else its first cap, stretched to reach the open row. */
 const drawnIn = (input: { readonly rows: ReadonlyArray<BoardRow>; readonly expanded: boolean; readonly item: string }) => {
-  const cap = groupCap
-  if (input.expanded || input.rows.length <= cap) return input.rows
+  if (input.expanded || input.rows.length <= groupCap) return input.rows
   const open = input.rows.findIndex(row => keyOf(row) === input.item)
-  return input.rows.slice(0, Math.max(cap, open + 1))
+  return input.rows.slice(0, Math.max(groupCap, open + 1))
 }
 
 /** The rows as drawn, top to bottom: stage by stage, the board's order within one. What j/k walk. */
@@ -399,22 +404,54 @@ const styles = {
     paneCompact: { $raw: { paddingInlineEnd: '0px' } },
     phone: { $raw: { paddingInlineEnd: '0px' } },
   }),
+  /** A quiet Filter field: a search glyph inside a borderless field that shows its edge on hover and focus. */
   searchBox: css.class({
+    position: 'relative',
     display: 'flex',
+    alignItems: 'center',
     flex: '1 1 200px',
     minWidth: 0,
     maxWidth: '320px',
-    // As tall as the view switch beside it: its 44 px segments sit in a 2 px track on a phone.
-    '& > input': { maxWidth: 'none', phone: { height: '48px' } },
-    // A phone: the Filter field and the Filters button share the one row.
-    phone: { maxWidth: 'none', flex: '1 1 160px' },
+    phone: { maxWidth: 'none', flex: '1 1 0' },
   }),
-  /** The phone's Filters button: as tall as the Filter field beside it. */
+  searchGlyph: css.class({ position: 'absolute', left: '8px', width: '14px', height: '14px', color: 'fg-subtle', pointerEvents: 'none' }),
+  searchInput: css.class({
+    maxWidth: 'none',
+    width: '100%',
+    paddingInlineStart: '28px',
+    borderColor: 'transparent',
+    backgroundColor: 'bg-muted',
+    _hover: { borderColor: 'border' },
+    _focus: { borderColor: 'field-edge', backgroundColor: 'bg-raised' },
+    phone: { height: '48px' },
+  }),
+  /** The phone's Filters button: as tall as the Filter field beside it, with the number of filters set as a badge. */
   filtersButton: css.class({ display: 'none', phone: { display: 'inline-flex', alignItems: 'center', gap: 0.75, height: '48px', flex: 'none' } }),
   /** On a desktop the filters sit in the toolbar's own row; on a phone they wait behind the Filters button. */
   filtersClosed: css.class({ display: 'contents', phone: { display: 'none' } }),
+  needsToggle: css.class({ display: 'inline-flex', alignItems: 'center', gap: 0.75, '&[aria-pressed="true"]': { borderColor: 'accent', color: 'accent-ink' } }),
+  filtersSheet: css.class({ gap: 1.5, phone: { paddingTop: 1 } }),
+  /** The bottom sheet's drag handle (the drawer kit's): it reads as a sheet that goes back down. */
+  sheetHandle: css.class({ width: '36px', height: '4px', marginInline: 'auto', borderRadius: 'full', backgroundColor: 'border-strong', flex: 'none' }),
+  filtersHead: css.class({
+    display: 'grid',
+    gridTemplateColumns: '1fr auto 1fr',
+    alignItems: 'center',
+    gap: 1,
+    '& > :last-child': { justifySelf: 'end' },
+    '& > :first-child': { justifySelf: 'start' },
+  }),
+  filtersTitle: css.class({ textAlign: 'center' }),
   /** The Filters sheet's controls: one per line, full width, in thumb reach. */
-  filtersBody: css.class({ display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: 1.5, '& > *': { width: '100%' } }),
+  /** The Filters sheet's controls: one per line, full width and 44 px tall each, in thumb reach. */
+  filtersBody: css.class({
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    gap: 1,
+    '& > *': { width: '100%', minHeight: '44px', boxSizing: 'border-box' },
+    '& > button': { justifyContent: 'space-between' },
+  }),
   group: css.class({ margin: 0, padding: 0, listStyle: 'none' }),
   /** Air between groups (council round 11): the next stage's header starts 12 px under the last row. */
   groupSection: css.class({ '&:not(:first-child)': { marginTop: 1.5 } }),
@@ -441,7 +478,7 @@ const styles = {
     color: 'fg-muted',
     phone: { paddingInline: 1.5, backgroundColor: 'bg' },
   }),
-  /** The header's whole line folds its group: Linear's group header, with the chevron showing on hover. */
+  /** The header's whole line folds its group: Linear's group header, its chevron always drawn so the fold is visible. */
   groupToggle: css.class({
     display: 'inline-flex',
     alignItems: 'center',
@@ -456,27 +493,38 @@ const styles = {
     cursor: 'pointer',
     _hover: { color: 'fg' },
     _focusVisible: focusRing,
-    '&:hover > [data-work-chevron]': { opacity: 1 },
-    '&:focus-visible > [data-work-chevron]': { opacity: 1 },
-    '&[aria-expanded="false"] > [data-work-chevron]': { opacity: 1, transform: 'rotate(-90deg)' },
+    '&[aria-expanded="false"] > [data-work-chevron]': { transform: 'rotate(-90deg)' },
     phone: { minHeight: '44px' },
   }),
-  groupChevron: css.class({ width: '12px', height: '12px', opacity: 0 }),
-  groupCount: css.class({ color: 'fg-subtle', fontWeight: 'normal', fontVariantNumeric: 'tabular-nums' }),
-  /**
-   * One row: id, the stage's glyph, the title, then the meta packed against the right edge in fixed-width cells (council
-   * round 9): a field the row lacks is not drawn, so the rest closes up instead of leaving a dead band beside the title.
-   */
+  groupChevron: css.class({ width: '12px', height: '12px', color: 'fg-subtle' }),
+  /** A group's or a lane's count: a quiet badge, so the number reads as a count and not as part of the name. */
+  groupCount: css.class({
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    minWidth: '18px',
+    height: '18px',
+    paddingInline: 0.5,
+    boxSizing: 'border-box',
+    borderRadius: 'sm',
+    backgroundColor: 'bg-muted',
+    color: 'fg-muted',
+    fontSize: '2xs',
+    fontWeight: 'medium',
+    fontVariantNumeric: 'tabular-nums',
+    lineHeight: 'none',
+  }),
+  /** One row: the quiet id, the stage's glyph, then the title with its chips packed right after it (council round 12). */
   row: css.class({
     ...rowFrame,
-    gridTemplateColumns: '60px auto minmax(0, 1fr) auto',
+    gridTemplateColumns: '52px auto minmax(0, 1fr)',
   }),
-  /** The mono id stays quiet so the title leads the row. */
+  /** The mono id stays quieter and smaller than the title, so the title anchors the row. */
   rowId: css.class({
     color: 'fg-subtle',
-    opacity: 0.7,
+    opacity: 0.55,
     fontFamily: 'mono',
-    fontSize: '2xs',
+    fontSize: '3xs',
     fontVariantNumeric: 'tabular-nums',
     whiteSpace: 'nowrap',
     paneCompact: { display: 'none' },
@@ -497,16 +545,25 @@ const styles = {
   /** A narrow pane or a phone keeps the glyph alone in the first column. */
   compactGlyph: css.class({ display: 'none', paneCompact: { display: 'inline-flex', marginTop: 0.5 }, phone: { display: 'inline-flex', marginTop: 0.5 } }),
   title: css.class({ display: 'flex', flexDirection: 'column', gap: 0.25, minWidth: 0 }),
-  titleLine: css.class({ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }),
+  /** The title and its chips on one line; a phone wraps the chips under a full-width title. */
+  titleLine: css.class({
+    display: 'flex',
+    alignItems: 'center',
+    gap: 1.5,
+    minWidth: 0,
+    paneCompact: { flexWrap: 'wrap', rowGap: 0.5 },
+    phone: { flexWrap: 'wrap', rowGap: 0.5 },
+  }),
   titleText: css.class({
+    flex: '0 1 auto',
     minWidth: 0,
     overflow: 'hidden',
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
     fontWeight: 'medium',
     // A phone wraps a long title to two lines rather than cutting it (Linear's mobile list).
-    paneCompact: { whiteSpace: 'normal', display: '-webkit-box', $raw: { WebkitLineClamp: '2', WebkitBoxOrient: 'vertical' } },
-    phone: { whiteSpace: 'normal', display: '-webkit-box', $raw: { WebkitLineClamp: '2', WebkitBoxOrient: 'vertical' } },
+    paneCompact: { flexBasis: '100%', whiteSpace: 'normal', display: '-webkit-box', $raw: { WebkitLineClamp: '2', WebkitBoxOrient: 'vertical' } },
+    phone: { flexBasis: '100%', whiteSpace: 'normal', display: '-webkit-box', $raw: { WebkitLineClamp: '2', WebkitBoxOrient: 'vertical' } },
   }),
   more: css.class({
     display: 'flex',
@@ -547,59 +604,10 @@ const styles = {
     _focusVisible: focusRing,
     phone: { minHeight: '44px' },
   }),
-  /**
-   * The row's meta: one right-aligned cluster in the row's last track on a desktop; one wrapped muted line under the title
-   * on a phone, as Linear's mobile row.
-   */
-  metaCell: css.class({
-    display: 'inline-flex',
-    alignItems: 'center',
-    justifyContent: 'flex-end',
-    gap: 1.5,
-    minWidth: 0,
-    paneCompact: {
-      $raw: { gridColumn: '2 / 4', gridRow: '2' },
-      display: 'flex',
-      alignItems: 'center',
-      flexWrap: 'wrap',
-      gap: 1,
-      paddingBlock: 0.25,
-    },
-    phone: {
-      $raw: { gridColumn: '2 / 4', gridRow: '2' },
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'flex-start',
-      flexWrap: 'wrap',
-      gap: 0.5,
-      paddingBlock: 0.25,
-    },
-  }),
-  /** A column's cell a row has no value for: blank space on a desktop so the column lines up, nothing on a phone's meta line. */
-  emptyCell: css.class({ paneCompact: { display: 'none' }, phone: { display: 'none' } }),
-  cellQueue: css.class({
-    display: 'inline-flex',
-    justifyContent: 'flex-end',
-    flex: 'none',
-    width: '76px',
-    paneCompact: { display: 'none' },
-    phone: { display: 'none' },
-  }),
-  /** The owner's cell: the thread's mark and its name, one fixed width so the column lines up down a group. */
-  cellOwner: css.class({
-    display: 'inline-flex',
-    justifyContent: 'flex-start',
-    flex: 'none',
-    width: '128px',
-    minWidth: 0,
-    paneCompact: { width: 'auto', maxWidth: '50%' },
-    phone: { width: 'auto', maxWidth: '50%' },
-  }),
-  /** Under an open sheet the owner keeps its mark alone. */
-  cellOwnerNarrow: css.class({ display: 'inline-flex', justifyContent: 'center', flex: 'none', width: '24px' }),
-  owner: css.class({ display: 'inline-flex', alignItems: 'center', gap: 0.75, minWidth: 0, color: 'fg-muted', fontSize: 'xs' }),
-  ownerName: css.class({ minWidth: 0 }),
-  /** A thread's mark: its initial in an 18 px disc on the quiet ramp (no identity hue ships yet). */
+  /** The row's chips, right after its title: never shrinking, so the title gives way before a chip does. */
+  metaCell: css.class({ display: 'inline-flex', alignItems: 'center', flex: 'none', gap: 1, minWidth: 0 }),
+  owner: css.class({ display: 'inline-flex', alignItems: 'center', flex: 'none' }),
+  /** A thread's identity tile: its initial on its identity colour (`AgentTones`), 18 px with the page's small radius. */
   avatar: css.class({
     display: 'inline-flex',
     alignItems: 'center',
@@ -607,34 +615,23 @@ const styles = {
     flex: 'none',
     width: '18px',
     height: '18px',
-    borderRadius: 'full',
-    backgroundColor: 'bg-muted',
-    color: 'fg-muted',
+    borderRadius: 'sm',
     fontSize: '2xs',
-    fontWeight: 'medium',
+    fontWeight: 'semibold',
     lineHeight: 'none',
   }),
-  /** The kind and state chip before a title and on a card: small, never wrapping. */
+  /** The kind and state chip after a title and on a card: small, never wrapping. */
   kindChip: css.class({ flex: 'none', whiteSpace: 'nowrap' }),
-  /** A card's owner slot, fixed in its top-right corner on every card, blank when nobody holds it. */
-  cardOwner: css.class({ display: 'inline-flex', flex: 'none', width: '18px', height: '18px', marginInlineStart: 'auto' }),
-  /** The source's words fill their cell, so the label's box is the column's. */
-  sourceText: css.class({ flex: '1 1 auto', minWidth: 0 }),
-  /** The row's source: the plan (or workstream) it comes from, in a fixed cell on a desktop so the labels form a column. */
+  /** The plan (or workstream) a row comes from, when the header does not name it: a quiet word chip. */
   source: css.class({
-    display: 'inline-flex',
     flex: 'none',
-    width: '120px',
+    maxWidth: '160px',
     overflow: 'hidden',
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
     color: 'fg-subtle',
     fontSize: 'xs',
-    paneCompact: { width: 'auto', maxWidth: '60%' },
-    phone: { width: 'auto', maxWidth: '60%' },
   }),
-  /** The `·` between the plan and its position: only on the phone's one muted meta line (`Asks · #4 in plan`). */
-  metaDot: css.class({ display: 'none', color: 'fg-subtle', fontSize: 'xs', paneCompact: { display: 'inline' }, phone: { display: 'inline' } }),
   /** The threads and commits on a row, as small icons and their counts; a count of 0 draws nothing at all. */
   activity: css.class({
     display: 'inline-flex',
@@ -661,18 +658,8 @@ const styles = {
     paneCompact: { display: 'none' },
     phone: { display: 'none' },
   }),
-  /** The row's last cell, its age or else its place in the plan: one fixed width on a desktop, so the column lines up. */
-  when: css.class({
-    flex: 'none',
-    width: '84px',
-    color: 'fg-subtle',
-    fontSize: 'xs',
-    fontVariantNumeric: 'tabular-nums',
-    textAlign: 'end',
-    whiteSpace: 'nowrap',
-    paneCompact: { width: 'auto', textAlign: 'start' },
-    phone: { width: 'auto', textAlign: 'start' },
-  }),
+  /** The row's age, or else its place in the plan: the last chip. */
+  when: css.class({ flex: 'none', color: 'fg-subtle', fontSize: 'xs', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }),
   /** The same cell on a card: left-aligned in the card's foot, never floating at a fixed width. */
   cardWhen: css.class({ flex: 'none', color: 'fg-subtle', fontSize: 'xs', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }),
   you: css.class({ flex: 'none', fontSize: 'xs', fontWeight: 'medium' }),
@@ -725,31 +712,76 @@ const styles = {
     minHeight: 0,
     borderRadius: 'md',
     backgroundColor: 'bg-sidebar',
-    phone: { flex: '0 0 calc(100% - 32px)', minWidth: 0, $raw: { scrollSnapAlign: 'start' } },
+    // A phone shows one lane and 48 px of the next, so the sideways scroll reads as more lanes.
+    phone: { flex: '0 0 calc(100% - 56px)', minWidth: 0, $raw: { scrollSnapAlign: 'start' } },
   }),
+  /** A lane's head: its name and count, its place among the lanes on a phone, and its menu. */
   columnHead: css.class({
+    position: 'relative',
+    display: 'flex',
+    alignItems: 'center',
+    gap: 1,
+    flex: 'none',
+    minHeight: '40px',
+    paddingBlock: 0.5,
+    paddingInlineStart: '12px',
+    paddingInlineEnd: '4px',
+    margin: 0,
+  }),
+  columnTitle: css.class({ display: 'flex', alignItems: 'center', gap: 1, flex: '1 1 auto', minWidth: 0, margin: 0, fontSize: 'sm', fontWeight: 'medium' }),
+  columnName: css.class({ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }),
+  laneMenuButton: css.class({ flex: 'none', color: 'fg-subtle' }),
+  /** Dots under the lane's name on a phone, the current lane filled (iOS's page control). */
+  laneDots: css.class({ display: 'none', phone: { display: 'inline-flex', alignItems: 'center', gap: 0.5, flex: 'none' } }),
+  laneDot: css.class({
+    width: '6px',
+    height: '6px',
+    borderRadius: 'full',
+    backgroundColor: 'border-strong',
+    '&[data-current="true"]': { backgroundColor: 'fg-muted' },
+  }),
+  laneMenu: css.class({
+    position: 'absolute',
+    top: '100%',
+    right: '4px',
+    zIndex: 4,
     display: 'flex',
     flexDirection: 'column',
-    alignItems: 'flex-start',
-    gap: 0.25,
-    flex: 'none',
-    paddingBlock: 1,
-    paddingInline: 1.5,
-    margin: 0,
-    fontSize: 'md',
-    fontWeight: 'medium',
+    gap: 'px',
+    minWidth: '200px',
+    padding: 0.5,
+    borderWidth: '1px',
+    borderStyle: 'solid',
+    borderColor: 'border',
+    borderRadius: 'lg',
+    backgroundColor: 'bg-raised',
+    boxShadow: 'popover',
   }),
-  columnTitle: css.class({ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }),
-  /**
-   * An empty lane collapses to a narrow strip: its glyph, its count and its name read vertically, instead of a tall empty
-   * column with a full header (council round 7). The name comes before the count in the DOM and after it on screen.
-   */
+  laneHint: css.class({ margin: 0, paddingInline: 1.25, paddingBlock: 0.75, color: 'fg-subtle', fontSize: 'xs' }),
+  laneMenuItem: css.class({
+    display: 'flex',
+    alignItems: 'center',
+    minHeight: '32px',
+    paddingInline: 1.25,
+    border: 'none',
+    borderRadius: 'md',
+    background: 'none',
+    color: 'fg',
+    font: 'inherit',
+    fontSize: 'sm',
+    textAlign: 'start',
+    cursor: 'pointer',
+    _hover: { backgroundColor: 'bg-hover' },
+    _focusVisible: focusRing,
+    phone: { minHeight: '44px' },
+  }),
+  /** An empty lane folds to a 44 px strip that still reads as a lane: glyph, count, then its name turned to read upward. */
   columnEmpty: css.class({
     display: 'flex',
-    flex: '0 0 56px',
-    minWidth: '56px',
+    flex: '0 0 44px',
+    minWidth: '44px',
     minHeight: 0,
-    alignItems: 'center',
+    justifyContent: 'center',
     paddingBlock: 1,
     borderRadius: 'md',
     backgroundColor: 'bg-sidebar',
@@ -760,14 +792,11 @@ const styles = {
     alignItems: 'center',
     gap: 1,
     margin: 0,
-    color: 'fg-subtle',
-    fontSize: 'xs',
-    fontWeight: 'normal',
+    color: 'fg-muted',
+    fontSize: 'sm',
+    fontWeight: 'medium',
   }),
-  columnEmptyCount: css.class({ order: 1, color: 'fg-muted', fontVariantNumeric: 'tabular-nums' }),
-  columnEmptyName: css.class({ order: 2, $raw: { writingMode: 'vertical-rl', textOrientation: 'mixed' } }),
-  /** What the lane waits on, under its name: GitHub's board description. */
-  columnWaits: css.class({ color: 'fg-subtle', fontSize: 'xs', fontWeight: 'normal' }),
+  columnEmptyName: css.class({ whiteSpace: 'nowrap', $raw: { writingMode: 'vertical-rl', transform: 'rotate(180deg)' } }),
   columnCards: css.class({
     display: 'flex',
     flexDirection: 'column',
@@ -778,7 +807,7 @@ const styles = {
     paddingInline: 0.75,
     paddingBottom: 0.75,
   }),
-  /** Plane's and Linear's card: two lines of title at most, then the status and what it waits on; the plan under it. */
+  /** One card anatomy (council round 12): the id and source line, two lines of title, the chip row; every card as tall. */
   card: css.class({
     display: 'flex',
     flexDirection: 'column',
@@ -792,8 +821,6 @@ const styles = {
     borderColor: 'border',
     borderRadius: 'md',
     backgroundColor: 'bg-raised',
-    // Its own title decides the height inside one clamp (council round 8): a short card never ends on a blank foot.
-    maxHeight: '112px',
     color: 'fg',
     font: 'inherit',
     fontSize: 'sm',
@@ -805,39 +832,31 @@ const styles = {
     '&[aria-current="true"]': { borderColor: 'accent' },
     overflow: 'hidden',
   }),
-  /** Two lines are the most a card's title takes, so a long title never pushes the foot out of the clamp. */
+  /** The title always holds two lines' height, so a one-line title keeps every card the same height. */
   cardTitle: css.class({
     display: '-webkit-box',
     overflow: 'hidden',
     lineHeight: 'snug',
-    $raw: { WebkitLineClamp: '2', WebkitBoxOrient: 'vertical', overflowWrap: 'anywhere' },
+    $raw: { WebkitLineClamp: '2', WebkitBoxOrient: 'vertical', overflowWrap: 'anywhere', minHeight: 'calc(2lh)' },
   }),
-  /** The card's top line: its id, which truncates, and its state, which never collides with it. */
-  cardTop: css.class({ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, minHeight: '18px' }),
-  /** The card's foot: one left-aligned line under the title on every card, holding only the marks the card has. */
+  /** The card's top line: its whole id, then the plan it comes from, which is what gives way. */
+  cardTop: css.class({ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, minHeight: '16px' }),
+  /** The card's chip row: its kind, marks and age, its owner's tile at the end. */
   cardMeta: css.class({
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'flex-start',
     flexWrap: 'nowrap',
     overflow: 'hidden',
-    minHeight: '16px',
+    minHeight: '20px',
     gap: 1.25,
     color: 'fg-subtle',
     fontSize: 'xs',
     minWidth: 0,
   }),
-  cardId: css.class({
-    display: 'block',
-    flex: '0 1 auto',
-    minWidth: 0,
-    color: 'fg-subtle',
-    fontFamily: 'mono',
-    fontSize: 'xs',
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-    whiteSpace: 'nowrap',
-  }),
+  cardId: css.class({ flex: 'none', color: 'fg-subtle', fontFamily: 'mono', fontSize: '2xs', whiteSpace: 'nowrap' }),
+  cardSource: css.class({ flex: '0 1 auto', minWidth: 0, color: 'fg-subtle', fontSize: 'xs' }),
+  cardOwner: css.class({ display: 'inline-flex', flex: 'none', marginInlineStart: 'auto' }),
   /**
    * The item's sheet: docked to the right edge of the body at full height, as Linear's peek and GitHub's issue pane, so the
    * list keeps its width and a long item never clips the rows under it. A narrow pane or a phone gives the sheet the whole
@@ -923,6 +942,7 @@ const styles = {
     phone: { paddingInline: 1.5 },
   }),
   linkMono: css.class({ fontFamily: 'mono' }),
+  activityAge: css.class({ marginInlineStart: 'auto', color: 'fg-subtle', fontSize: 'xs', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }),
   /**
    * A Related row (council round 9): one hoverable row with the stage's glyph, the item's title (two lines at most), its
    * stage on the right of the same line, then the way into its thread when it has one.
@@ -962,27 +982,45 @@ const styles = {
   relatedStage: css.class({ flex: 'none', color: 'fg-subtle', fontSize: 'xs', whiteSpace: 'nowrap' }),
   back: css.class({ display: 'none', phone: { display: 'inline-flex' } }),
   backGlyph: css.class({ width: '16px', height: '16px' }),
-  /** The sheet's labelled properties: small label/value pairs in a wrapping row, each value one line with its whole text in a tip. */
+  /**
+   * The sheet's labelled properties (council round 12): pairs at their natural width that wrap to a second row, never a
+   * truncated value; labels share one baseline and every value sits in a 20 px line after its icon, so the values share
+   * one too. A phone gives each property its own label/value row.
+   */
   props: css.class({
-    display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fill, minmax(96px, 1fr))',
-    gap: 1.5,
+    display: 'flex',
+    flexWrap: 'wrap',
+    alignItems: 'baseline',
+    columnGap: 3,
+    rowGap: 1.5,
     margin: 0,
     minWidth: 0,
+    phone: { flexDirection: 'column', alignItems: 'stretch', rowGap: 1 },
   }),
-  prop: css.class({ display: 'flex', flexDirection: 'column', gap: 0.25, minWidth: 0 }),
-  propLabel: css.class({ color: 'fg-subtle', fontSize: 'xs' }),
+  prop: css.class({
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 0.25,
+    flex: '0 1 auto',
+    minWidth: 0,
+    maxWidth: '100%',
+    phone: { flexDirection: 'row', alignItems: 'center', gap: 1.5 },
+  }),
+  propLabel: css.class({ color: 'fg-subtle', fontSize: 'xs', phone: { flex: '0 0 72px', fontSize: 'sm', $raw: { lineHeight: '20px' } } }),
   propValue: css.class({
     display: 'flex',
     alignItems: 'center',
     gap: 0.75,
     minWidth: 0,
+    minHeight: '20px',
     margin: 0,
-    overflow: 'hidden',
-    whiteSpace: 'nowrap',
     color: 'fg',
     fontSize: 'sm',
+    $raw: { lineHeight: '20px' },
   }),
+  /** A value's words: whole, wrapping inside a long path or title rather than cut. */
+  propText: css.class({ minWidth: 0, whiteSpace: 'normal', overflowWrap: 'anywhere' }),
+  factGlyph: css.class({ width: '14px', height: '14px', color: 'fg-subtle' }),
   /** Previous and next in the sheet's bar. */
   stepper: css.class({ display: 'inline-flex', alignItems: 'center', gap: 0.25, flex: 'none' }),
   chevronUp: css.class({ transform: 'rotate(180deg)' }),
@@ -1017,7 +1055,6 @@ const styles = {
   }),
   /** The sheet's description: the ledger line's own words, prose under the property grid (Plane's description block). */
   note: css.class({ margin: 0, fontSize: 'sm', lineHeight: 'base', color: 'fg-muted', overflowWrap: 'anywhere' }),
-  phoneRefresh: css.class({ display: 'none', phone: { display: 'inline-flex' } }),
   peekSectionTitle: css.class({ margin: 0, fontSize: 'sm', fontWeight: 'medium', color: 'fg' }),
   peekList: css.class({ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column' }),
   linkRow: css.class({
@@ -1071,8 +1108,11 @@ const styles = {
   entryLines: css.class({ margin: 0, paddingInlineStart: '20px', fontSize: 'sm' }),
   entryMeta: css.class({ display: 'flex', alignItems: 'center', gap: 1, color: 'fg-subtle', fontSize: 'xs', minWidth: 0 }),
   hideOnPhone: css.class({ phone: { display: 'none' } }),
-  /** The board needs width: a phone offers List and Changelog only. */
-  views: css.class({ display: 'flex', order: -1 }),
+  /** The view switch: three icon segments, 44 px wide targets on a phone. */
+  views: css.class({ display: 'inline-flex', flex: 'none' }),
+  viewSegment: css.class({ minWidth: '32px', paddingInline: 0.75, phone: { minWidth: '44px', minHeight: '44px' } }),
+  /** The toolbar stays one row on a phone: the switch, the Filter field and the Filters button. */
+  toolbar: css.class({ phone: { flexWrap: 'nowrap', gap: 1 } }),
 }
 
 const rowRef = (key: string) => Html.ref(`WorkRow-${key}`, 'button')
@@ -1162,7 +1202,8 @@ interface SheetFact {
 
 /**
  * The sheet's labelled properties that have a value (council round 11: Stage, Owner, Age, Source, File as small
- * label/value pairs under the title); an empty one draws nothing, so the row reads dense instead of half dashed.
+ * label/value pairs under the title); an empty one draws nothing, so the row reads dense instead of half dashed. Every
+ * value is whole (council round 12): the source is its full title, never a clipped one.
  */
 const sheetFacts = (row: BoardRow, model: Pick<WorkModel, 'now'>): ReadonlyArray<SheetFact> => {
   const date = rowDate(row)
@@ -1181,9 +1222,17 @@ const sheetFacts = (row: BoardRow, model: Pick<WorkModel, 'now'>): ReadonlyArray
             tip: TextKit.timestamp({ at: date.at }),
           },
         ]),
-    { key: 'source', label: 'Source', value: sourceName(row), tip: sourceTitle(row) },
+    { key: 'source', label: 'Source', value: sourceTitle(row) },
     { key: 'file', label: 'File', value: file, copy: `${row.path}:${String(row.line)}` },
   ]
+}
+
+/** The icon before a property's value: the stage's glyph, the owner's tile, a clock, the plan, the file. */
+const factIcon = (h: Html.H<typeof WorkMessage.Type>, row: BoardRow, fact: SheetFact) => {
+  if (fact.key === 'stage') return h.span.attr('aria-hidden', 'true').class(stageGlyphs[row.stage])
+  if (fact.key === 'owner') return avatarOf(h, fact.value)
+  const icon = { age: iconMasks.clock, source: iconMasks.plan, file: iconMasks.file }[fact.key]
+  return h.span.attr('aria-hidden', 'true').class(`${icon} ${styles.factGlyph}`)
 }
 
 /** The threads and commits on a row as small icons and their counts; a count of 0 draws nothing at all. */
@@ -1233,15 +1282,19 @@ const ownerOf = (row: BoardRow): { readonly name: string; readonly you: boolean 
   return thread === undefined ? null : { name: thread.title, you: false }
 }
 
-/** The owner's mark: their initial in a small disc, the thread's own mark (DESIGN "identity"). */
-const avatarOf = (h: Html.H<typeof WorkMessage.Type>, name: string) =>
-  h.span.attr('aria-hidden', 'true').attr('data-work-avatar', '').class(styles.avatar).children(name.trim().slice(0, 1).toUpperCase())
-
 /**
- * The row's owner: `You` as a chip when the row waits on the person, else the thread's mark and its name; `compact`
- * keeps the mark alone (an open sheet narrows the list's meta, never hides it).
+ * The owner's identity tile: the thread's initial on its identity colour, the same tones the agents directory and the
+ * mention chips paint (`AgentTones`), hashed from the thread's title so one thread keeps one colour everywhere.
  */
-const ownerCellOf = (h: Html.H<typeof WorkMessage.Type>, row: BoardRow, compact = false) => {
+const avatarOf = (h: Html.H<typeof WorkMessage.Type>, name: string) =>
+  h.span
+    .attr('aria-hidden', 'true')
+    .attr('data-work-avatar', '')
+    .class(`${styles.avatar} ${AgentTones.tiles[AgentTones.of({ handle: name, tone: null })] ?? ''}`)
+    .children(name.trim().slice(0, 1).toUpperCase())
+
+/** The row's owner: `You` as a chip when the row waits on the person, else the thread's identity tile with its name in a tip. */
+const ownerCellOf = (h: Html.H<typeof WorkMessage.Type>, row: BoardRow) => {
   const owner = ownerOf(row)
   if (owner === null) return []
   if (owner.you && row.attention !== null)
@@ -1257,10 +1310,7 @@ const ownerCellOf = (h: Html.H<typeof WorkMessage.Type>, row: BoardRow, compact 
       .attr('data-work-owner', owner.name)
       .attr('data-tip', owner.name)
       .class(styles.owner)
-      .children(
-        avatarOf(h, owner.name),
-        compact ? h.span.class(srOnly).children(owner.name) : h.span.class(`${truncate} ${styles.ownerName}`).children(owner.name),
-      ),
+      .children(avatarOf(h, owner.name), h.span.class(srOnly).children(owner.name)),
   ]
 }
 
@@ -1315,72 +1365,45 @@ const whenCell = (h: Html.H<typeof WorkMessage.Type>, model: WorkModel, row: Boa
   ]
 }
 
-/** A row's last cell has something to say: a date, or a queued row's place in its plan. */
-const hasWhen = (rows: ReadonlyArray<BoardRow>, row: BoardRow) => rowDate(row) !== null || (row.stage === 'queued' && placeOf(rows, row) !== null)
-
-/** The meta columns one group draws: a column only when some row of that group has a value for it (never a dash column). */
-interface MetaColumns {
-  readonly owner: boolean
-  readonly queue: boolean
-  readonly source: boolean
-  readonly when: boolean
-}
-
-const metaColumns = (group: ReadonlyArray<BoardRow>, all: ReadonlyArray<BoardRow>, shared: string | null): MetaColumns => ({
-  owner: group.some(row => ownerOf(row) !== null),
-  queue: group.some(row => row.queue !== null),
-  source: group.some(row => shared === null || sourceTitle(row) !== shared),
-  when: group.some(row => hasWhen(all, row)),
-})
-
 /**
- * The row's meta, packed right in fixed-width cells on a desktop and one muted line under the title on a phone
- * (`Asks · #4 in plan`). Owner and age earn the space (council round 11); a group draws a column only when one of its rows
- * fills it, and a row without that value keeps a blank cell so the column lines up, never a dash. Under an open sheet the
- * meta narrows to the owner's mark and the age, so the sheet never covers it.
+ * The row's meta as compact chips packed right after the title (council round 12): its kind and state, the plan it comes
+ * from when the header does not name it, its queue place, its owner's tile and its age (or its place in the plan). A row
+ * draws only the chips it has, so no reserved track sits empty beside a title, and the title gives way first when the
+ * row narrows, so an open sheet never covers a chip.
  */
-const rowFields = (h: Html.H<typeof WorkMessage.Type>, model: WorkModel, row: BoardRow, shared: string | null, columns: MetaColumns) => {
-  const narrow = model.item !== ''
+const rowChips = (h: Html.H<typeof WorkMessage.Type>, model: WorkModel, row: BoardRow, shared: string | null) => {
   const showsSource = shared === null || sourceTitle(row) !== shared
-  const when = whenCell(h, model, row, '', showsSource)
-  const cell = (name: string, width: string, content: ReadonlyArray<ReturnType<typeof queueOf>[number]>) =>
-    content.length > 0
-      ? h.span
-          .attr('data-work-cell', name)
-          .class(width)
-          .children(...content)
-      : h.span.attr('data-work-cell', name).attr('data-work-cell-empty', '').attr('aria-hidden', 'true').class(`${width} ${styles.emptyCell}`)
   return h.span
     .attr('data-work-row-meta', '')
-    .attr('data-work-meta-narrow', String(narrow))
     .class(styles.metaCell)
     .children(
-      columns.source && !narrow
-        ? cell(
-            'source',
-            styles.source,
-            showsSource
-              ? [h.span.attr('data-work-source', '').attr('data-tip', sourceTitle(row)).class(`${truncate} ${styles.sourceText}`).children(sourceName(row))]
-              : [],
-          )
-        : [],
-      columns.queue && !narrow ? cell('queue', styles.cellQueue, queueOf(h, row)) : [],
-      columns.owner ? cell('owner', narrow ? styles.cellOwnerNarrow : styles.cellOwner, ownerCellOf(h, row, narrow)) : [],
-      showsSource && !narrow && when.length > 0 ? h.span.attr('aria-hidden', 'true').class(styles.metaDot).children('·') : [],
-      columns.when ? cell('when', styles.when, when) : [],
+      ...kindChip(h, row),
+      showsSource ? h.span.attr('data-work-source', '').attr('data-tip', sourceTitle(row)).class(styles.source).children(sourceName(row)) : [],
+      ...queueOf(h, row),
+      ...ownerCellOf(h, row),
+      ...whenCell(h, model, row, styles.when, showsSource),
     )
 }
 
 /**
- * A card's foot, on every card (council round 10: one card anatomy, id, title, foot): its activity, its queue place and
- * its age or its place in the plan, and the plan it comes from when it has none of those. The owner sits in the card's
- * top-right corner.
+ * A card's chip row (council round 12: one card anatomy, source/id line, title, chip row, on every card): its kind and
+ * state, its activity, its queue place and its age or place in the plan, then its owner's identity tile at the row's end.
  */
-const cardFields = (h: Html.H<typeof WorkMessage.Type>, model: WorkModel, row: BoardRow) => {
-  const marks = [...activityOf(h, row), ...queueOf(h, row), ...whenCell(h, model, row, styles.cardWhen)]
-  return marks.length > 0
-    ? marks
-    : [h.span.attr('data-work-card-source', '').attr('data-tip', sourceTitle(row)).class(`${styles.cardWhen} ${truncate}`).children(sourceName(row))]
+const cardChips = (h: Html.H<typeof WorkMessage.Type>, model: WorkModel, row: BoardRow) => {
+  const owner = ownerOf(row)
+  return [
+    ...kindChip(h, row),
+    ...activityOf(h, row),
+    ...queueOf(h, row),
+    ...whenCell(h, model, row, styles.cardWhen),
+    owner === null
+      ? []
+      : h.span
+          .attr('data-work-card-owner', owner.name)
+          .attr('data-tip', owner.name)
+          .class(styles.cardOwner)
+          .children(owner.you ? h.span.class(`${panelClasses.chipAccent} ${styles.you}`).children('You') : avatarOf(h, owner.name)),
+  ]
 }
 
 /** What a stage's rows wait on, under its name (GitHub's board descriptions, the council's round 3 note). */
@@ -1407,7 +1430,7 @@ const moreButton = (h: Html.H<typeof WorkMessage.Type>, stage: BoardStage, hidde
 
 /** The plans a stage's rows come from are not repeated in its band: it names the stage and its count alone. */
 
-const rowView = WorkDef.fragment((h, model: WorkModel, row: BoardRow, shared: string | null, columns: MetaColumns) => {
+const rowView = WorkDef.fragment((h, model: WorkModel, row: BoardRow, shared: string | null) => {
   const key = keyOf(row)
   return h.li.key(key).children(
     h.button
@@ -1425,23 +1448,23 @@ const rowView = WorkDef.fragment((h, model: WorkModel, row: BoardRow, shared: st
         h.span.class(styles.rowId).children(row.id),
         h.span.attr('aria-hidden', 'true').class(styles.compactGlyph).children(h.span.class(stageGlyphs[row.stage])),
         h.span.attr('data-work-status', statusOf(row)).class(styles.status).children(h.span.attr('aria-hidden', 'true').class(stageGlyphs[row.stage])),
-        h.span.class(styles.title).children(
-          h.span.class(styles.titleLine).children(
-            h.span.class(srOnly).children(`${stageWords[row.stage]}:`),
-            // The kind and state chip only where it says something: a plain item's title starts at the row's edge, so
-            // titles and the phone's meta line share one x (council round 11).
-            ...kindChip(h, row),
-            h.span.attr('data-work-text', '').class(styles.titleText).children(row.title),
+        h.span
+          .class(styles.title)
+          .children(
+            h.span
+              .class(styles.titleLine)
+              .children(
+                h.span.class(srOnly).children(`${stageWords[row.stage]}:`),
+                h.span.attr('data-work-text', '').class(styles.titleText).children(row.title),
+                rowChips(h, model, row, shared),
+              ),
           ),
-        ),
-        rowFields(h, model, row, shared, columns),
       ),
   )
 })
 
-const listView = WorkDef.fragment((h, model: WorkModel, rows: ReadonlyArray<BoardRow>, shared: string | null) => {
-  const all = model.board?.rows ?? rows
-  return h.div
+const listView = WorkDef.fragment((h, model: WorkModel, rows: ReadonlyArray<BoardRow>, shared: string | null) =>
+  h.div
     .attr('data-work-list', '')
     .attr('data-work-under-sheet', String(model.item !== ''))
     .attr('data-work-shared-source', shared ?? undefined)
@@ -1452,7 +1475,6 @@ const listView = WorkDef.fragment((h, model: WorkModel, rows: ReadonlyArray<Boar
         if (inStage.length === 0) return []
         const drawn = drawnIn({ rows: inStage, expanded: model.expanded.includes(stage), item: model.item })
         const open = !model.collapsed.includes(stage)
-        const columns = metaColumns(drawn, all, shared)
         return [
           h.section
             .key(stage)
@@ -1460,27 +1482,72 @@ const listView = WorkDef.fragment((h, model: WorkModel, rows: ReadonlyArray<Boar
             .class(styles.groupSection)
             .children(
               h.h2.class(styles.groupHead).children(
-                // Linear's group header: the stage, its count, and a chevron that shows on hover and folds the group.
+                // Linear's group header: a visible fold chevron, the stage, and its count as a badge.
                 h.button
                   .attr('type', 'button')
                   .attr('data-work-collapse', stage)
                   .attr('aria-expanded', String(open))
                   .class(styles.groupToggle)
                   .on('click', WorkMessage.Collapsed({ stage }))
+                  .attr('aria-label', `${open ? 'Fold' : 'Unfold'} ${stageWords[stage]}, ${TextKit.plural({ count: inStage.length, one: 'row' })}`)
                   .children(
+                    h.span.attr('aria-hidden', 'true').attr('data-work-chevron', '').class(`${iconMasks.chevronDown} ${styles.groupChevron}`),
                     h.span.attr('aria-hidden', 'true').class(stageGlyphs[stage]),
                     stageWords[stage],
-                    h.span.class(styles.groupCount).children(String(inStage.length)),
-                    h.span.attr('aria-hidden', 'true').attr('data-work-chevron', '').class(`${iconMasks.chevronDown} ${styles.groupChevron}`),
+                    h.span.attr('data-work-group-count', String(inStage.length)).class(styles.groupCount).children(String(inStage.length)),
                   ),
               ),
-              open ? h.ul.class(styles.group).children(...drawn.map(row => rowView(h, model, row, shared, columns))) : [],
+              open ? h.ul.class(styles.group).children(...drawn.map(row => rowView(h, model, row, shared))) : [],
               open ? moreButton(h, stage, inStage.length - drawn.length) : [],
             ),
         ]
       }),
+    ),
+)
+
+/** A lane's menu: what the lane waits on (the hint its subtitle used to say), its rest, and the stage on its own. */
+const laneMenuView = (h: Html.H<typeof WorkMessage.Type>, model: WorkModel, stage: BoardStage, hidden: number) =>
+  model.laneMenu !== stage
+    ? []
+    : h.div
+        .attr('role', 'menu')
+        .attr('aria-label', `${stageWords[stage]} lane`)
+        .attr('data-work-lane-menu', stage)
+        .class(styles.laneMenu)
+        .children(
+          h.p.attr('data-work-lane-hint', stage).class(styles.laneHint).children(columnWaits[stage]),
+          hidden <= 0
+            ? []
+            : h.button
+                .attr('type', 'button')
+                .attr('role', 'menuitem')
+                .attr('data-work-lane-action', 'show-all')
+                .class(styles.laneMenuItem)
+                .on('click', WorkMessage.Expanded({ stage }))
+                .children(`Show all ${String(hidden)} more`),
+          h.button
+            .attr('type', 'button')
+            .attr('role', 'menuitem')
+            .attr('data-work-lane-action', 'only')
+            .class(styles.laneMenuItem)
+            .on('click', WorkMessage.Picked({ patch: { stage, view: 'list' } }))
+            .children(`List ${stageWords[stage]} only`),
+        )
+
+/** Where a lane sits among the lanes, as dots under its name: a phone sees one lane at a time and knows which. */
+const laneDots = (h: Html.H<typeof WorkMessage.Type>, stage: BoardStage) =>
+  h.span
+    .attr('aria-hidden', 'true')
+    .attr('data-work-lane-dots', String(BoardStage.literals.indexOf(stage) + 1))
+    .class(styles.laneDots)
+    .children(
+      ...BoardStage.literals.map(each =>
+        h.span
+          .key(each)
+          .attr('data-current', String(each === stage))
+          .class(styles.laneDot),
+      ),
     )
-})
 
 const boardView = WorkDef.fragment((h, model: WorkModel, rows: ReadonlyArray<BoardRow>) =>
   h.div
@@ -1493,27 +1560,38 @@ const boardView = WorkDef.fragment((h, model: WorkModel, rows: ReadonlyArray<Boa
         const empty = inStage.length === 0
         const lane = empty
           ? [
+              // An empty lane folds to a strip that still reads as a lane: its glyph, its count, its name turned on its side.
               h.h2
+                .attr('data-tip', `${stageWords[stage]}: nothing here`)
                 .class(styles.columnEmptyHead)
                 .children(
                   h.span.attr('aria-hidden', 'true').class(stageGlyphs[stage]),
+                  h.span.attr('data-work-group-count', '0').class(styles.groupCount).children('0'),
                   h.span.class(styles.columnEmptyName).children(stageWords[stage]),
-                  h.span.class(styles.columnEmptyCount).children(String(0)),
                 ),
             ]
           : [
-              h.h2
-                .class(styles.columnHead)
-                .children(
-                  h.span
-                    .class(styles.columnTitle)
-                    .children(
-                      h.span.attr('aria-hidden', 'true').class(stageGlyphs[stage]),
-                      stageWords[stage],
-                      h.span.class(styles.groupCount).children(String(inStage.length)),
-                    ),
-                  h.span.class(styles.columnWaits).children(columnWaits[stage]),
-                ),
+              h.div.class(styles.columnHead).children(
+                h.h2
+                  .class(styles.columnTitle)
+                  .children(
+                    h.span.attr('aria-hidden', 'true').class(stageGlyphs[stage]),
+                    h.span.class(styles.columnName).children(stageWords[stage]),
+                    h.span.attr('data-work-group-count', String(inStage.length)).class(styles.groupCount).children(String(inStage.length)),
+                  ),
+                laneDots(h, stage),
+                h.button
+                  .attr('type', 'button')
+                  .attr('data-work-lane-menu-button', stage)
+                  .attr('aria-label', `${stageWords[stage]} lane menu`)
+                  .attr('aria-haspopup', 'menu')
+                  .attr('aria-expanded', String(model.laneMenu === stage))
+                  .attr('data-tip', columnWaits[stage])
+                  .class(`${buttonClasses.iconSm} ${styles.laneMenuButton}`)
+                  .on('click', WorkMessage.ToggledLaneMenu({ stage }))
+                  .children(h.span.attr('aria-hidden', 'true').class(iconMasks.dots)),
+                laneMenuView(h, model, stage, inStage.length - drawn.length),
+              ),
               h.div
                 .attr('data-work-cards', '')
                 .class(styles.columnCards)
@@ -1531,22 +1609,24 @@ const boardView = WorkDef.fragment((h, model: WorkModel, rows: ReadonlyArray<Boa
                       .on('click', WorkMessage.Selected({ key }))
                       .on('focus', WorkMessage.FocusedRow({ key }))
                       .children(
-                        // One anatomy per card: the id and its kind chip, the owner's slot fixed in the top-right corner
-                        // (blank when nobody holds it), the title, the foot.
-                        h.span.class(styles.cardTop).children(
-                          h.span.class(styles.cardId).children(row.id),
-                          ...kindChip(h, row),
-                          h.span
-                            .attr('data-work-card-owner', ownerOf(row)?.name ?? '')
-                            .attr('data-tip', ownerOf(row)?.name)
-                            .class(styles.cardOwner)
-                            .children(ownerOf(row) === null ? [] : avatarOf(h, ownerOf(row)?.name ?? '')),
-                        ),
+                        // One anatomy on every card, the same three rows so the heights match: the id whole and the plan
+                        // it comes from, the title in two lines, the chip row.
+                        h.span
+                          .attr('data-work-card-top', '')
+                          .class(styles.cardTop)
+                          .children(
+                            h.span.attr('data-work-card-id', '').class(styles.cardId).children(row.id),
+                            h.span
+                              .attr('data-work-card-source', '')
+                              .attr('data-tip', sourceTitle(row))
+                              .class(`${styles.cardSource} ${truncate}`)
+                              .children(sourceName(row)),
+                          ),
                         h.span.attr('data-work-text', '').class(styles.cardTitle).children(row.title),
                         h.span
                           .attr('data-work-card-meta', '')
                           .class(styles.cardMeta)
-                          .children(...cardFields(h, model, row)),
+                          .children(...cardChips(h, model, row)),
                       )
                   }),
                   // The lane's rest comes after its last card, in the cards' own flow: it never sits over one.
@@ -1557,6 +1637,7 @@ const boardView = WorkDef.fragment((h, model: WorkModel, rows: ReadonlyArray<Boa
           .key(stage)
           .attr('data-work-column', stage)
           .attr('data-work-column-empty', String(empty))
+          .attr('aria-label', `${stageWords[stage]}, ${TextKit.plural({ count: inStage.length, one: 'card' })}`)
           .class(empty ? styles.columnEmpty : styles.column)
           .children(...lane)
       }),
@@ -1747,13 +1828,14 @@ const detailView = WorkDef.fragment((h, model: WorkModel, row: BoardRow) => {
                     .attr('data-tip', fact.tip)
                     .class(styles.propValue)
                     .children(
-                      fact.key === 'stage' ? h.span.attr('aria-hidden', 'true').class(stageGlyphs[row.stage]) : [],
+                      factIcon(h, row, fact),
                       fact.copy === undefined
-                        ? h.span.class(truncate).children(fact.value)
+                        ? h.span.attr('data-work-fact-text', '').class(styles.propText).children(fact.value)
                         : h.button
                             .attr('type', 'button')
+                            .attr('data-work-fact-text', '')
                             .attr('data-tip', `Copy ${fact.copy}`)
-                            .class(`${styles.linkButton} ${styles.linkMono} ${truncate}`)
+                            .class(`${styles.linkButton} ${styles.linkMono} ${styles.propText}`)
                             .on('click', WorkMessage.ClickedCopy({ text: fact.copy, what: 'location' }))
                             .children(fact.value),
                     ),
@@ -1864,46 +1946,52 @@ const detailView = WorkDef.fragment((h, model: WorkModel, row: BoardRow) => {
               ),
             )
           : [],
-        row.threads.length === 0
+        // Under Related, the item's real activity when it has some: the threads on it, then its commits newest first, each
+        // with its age; an item with neither ends at Related (council round 12).
+        row.threads.length === 0 && row.commits.length === 0
           ? []
-          : h.section.class(styles.peekSection).children(
-              h.h3.class(styles.peekSectionTitle).children('Threads'),
-              h.ul.class(styles.peekList).children(
-                ...row.threads.map(thread =>
-                  h.li.key(thread.id).children(
-                    h.button
-                      .attr('type', 'button')
-                      .attr('data-work-thread', thread.id)
-                      .class(styles.linkRow)
-                      .on('click', WorkMessage.OpenedThread({ threadId: thread.id }))
-                      .children(h.span.class(truncate).children(thread.title)),
+          : h.section
+              .attr('data-work-activity-section', '')
+              .class(styles.peekSection)
+              .children(
+                h.h3.class(styles.peekSectionTitle).children('Activity'),
+                h.ul.class(styles.peekList).children(
+                  ...row.threads.map(thread =>
+                    h.li.key(`thread-${thread.id}`).children(
+                      h.button
+                        .attr('type', 'button')
+                        .attr('data-work-thread', thread.id)
+                        .class(styles.linkRow)
+                        .on('click', WorkMessage.OpenedThread({ threadId: thread.id }))
+                        .children(
+                          h.span.attr('aria-hidden', 'true').class(`${iconMasks.chat} ${styles.factGlyph}`),
+                          h.span.class(truncate).children(thread.title),
+                        ),
+                    ),
                   ),
-                ),
-              ),
-            ),
-        row.commits.length === 0
-          ? []
-          : h.section.class(styles.peekSection).children(
-              h.h3.class(styles.peekSectionTitle).children('Commits'),
-              h.ul.class(styles.peekList).children(
-                ...row.commits.map(commit =>
-                  h.li.key(commit.id).children(
-                    h.button
-                      .attr('type', 'button')
-                      .attr('data-tip', `Copy ${commit.id}`)
-                      .class(styles.linkRow)
-                      .on('click', WorkMessage.ClickedCopy({ text: commit.id, what: 'commit id' }))
-                      .children(
-                        h.span.class(styles.mono).children(commit.id.slice(0, 8)),
-                        h.span
-                          .attr('data-work-on-trunk', String(commit.onTrunk))
-                          .class(commit.onTrunk ? panelClasses.chipSuccess : panelClasses.chip)
-                          .children(commit.onTrunk ? 'on trunk' : 'not on trunk'),
+                  ...row.commits
+                    .toSorted((left, right) => (right.at ?? 0) - (left.at ?? 0))
+                    .map(commit =>
+                      h.li.key(`commit-${commit.id}`).children(
+                        h.button
+                          .attr('type', 'button')
+                          .attr('data-work-commit', commit.id)
+                          .attr('data-tip', `Copy ${commit.id}`)
+                          .class(styles.linkRow)
+                          .on('click', WorkMessage.ClickedCopy({ text: commit.id, what: 'commit id' }))
+                          .children(
+                            h.span.attr('aria-hidden', 'true').class(`${iconMasks.branch} ${styles.factGlyph}`),
+                            h.span.class(styles.mono).children(commit.id.slice(0, 8)),
+                            h.span
+                              .attr('data-work-on-trunk', String(commit.onTrunk))
+                              .class(commit.onTrunk ? panelClasses.chipSuccess : panelClasses.chip)
+                              .children(commit.onTrunk ? 'on trunk' : 'not on trunk'),
+                            commit.at === null ? [] : h.span.class(styles.activityAge).children(ageOf(model, commit.at)),
+                          ),
                       ),
-                  ),
+                    ),
                 ),
               ),
-            ),
       ),
       row.kind === 'ask' ? resolveActions() : itemActions(),
     )
@@ -1913,85 +2001,107 @@ const detailView = WorkDef.fragment((h, model: WorkModel, row: BoardRow) => {
 const filtersSet = (model: Pick<WorkModel, 'stage' | 'kind' | 'needs' | 'project' | 'thread'>) =>
   [model.stage !== 'all', model.kind !== 'all', model.needs !== '', model.project !== '', model.thread !== ''].filter(Boolean).length
 
+/** The filters Reset clears: every one the Filters sheet holds, and the query. */
+const clearedFilters = { q: '', stage: 'all', kind: 'all', needs: '', thread: '', project: '' }
+
+const viewIcons = { list: iconMasks.listChecks, board: iconMasks.kanban, changelog: iconMasks.history } as const
+
 const toolbarView = WorkDef.fragment((h, model: WorkModel) => {
   const board = model.board
   const projects = board?.projects ?? []
-  const viewSwitch = h.div.class(styles.views).children(
-    PanelParts.segmented(h, {
-      label: 'View',
-      value: model.view,
-      marker: 'data-work-view',
-      options: [
-        { value: 'list', label: 'List' },
-        { value: 'board', label: 'Board' },
-        { value: 'changelog', label: 'Changelog' },
-      ],
-      onPick: value => WorkMessage.Picked({ patch: { view: value } }),
-    }),
-  )
-  const filters = [
-    h.button
-      .attr('type', 'button')
-      .attr('data-work-needs-filter', '')
-      .attr('aria-pressed', String(model.needs === 'yes'))
-      .class(buttonClasses.secondarySm)
-      .on('click', WorkMessage.Picked({ patch: { needs: model.needs === 'yes' ? '' : 'yes' } }))
-      .children(`Needs you ${String(board?.counts.needsYou ?? 0)}`),
-    SelectField(h, {
-      key: 'stage',
-      props: {
-        id: 'work-stage',
-        label: 'Stage',
-        value: model.stage,
-        options: [{ value: 'all', label: 'Every stage' }, ...BoardStage.literals.map(stage => ({ value: stage, label: stageWords[stage] }))],
-      },
-      onEmit: ({ value }) => WorkMessage.Picked({ patch: { stage: value } }),
-    }),
-    SelectField(h, {
-      key: 'kind',
-      props: {
-        id: 'work-kind',
-        label: 'Kind',
-        value: model.kind,
-        options: [
-          { value: 'all', label: 'Items and asks' },
-          { value: 'item', label: 'Items' },
-          { value: 'ask', label: 'Asks' },
-        ],
-      },
-      onEmit: ({ value }) => WorkMessage.Picked({ patch: { kind: value } }),
-    }),
-  ]
+  // One control language (council round 12): the view is an icon switch with its names in tips, beside the quiet Filter.
+  const viewSwitch = h.div
+    .attr('role', 'group')
+    .attr('aria-label', 'View')
+    .attr('data-work-views', '')
+    .class(`${panelClasses.segmented} ${styles.views}`)
+    .children(
+      ...(['list', 'board', 'changelog'] as const).map(view => {
+        const label = view === 'list' ? 'List' : view === 'board' ? 'Board' : 'Changelog'
+        return h.button
+          .key(view)
+          .attr('type', 'button')
+          .attr('aria-pressed', String(model.view === view))
+          .attr('aria-label', label)
+          .attr('data-tip', label)
+          .attr('data-work-view', view)
+          .class(`${panelClasses.segment} ${styles.viewSegment}`)
+          .on('click', WorkMessage.Picked({ patch: { view } }))
+          .children(h.span.attr('aria-hidden', 'true').class(viewIcons[view]))
+      }),
+    )
+  const needsYou = board?.counts.needsYou ?? 0
+  // The filters, desktop toolbar or phone sheet (`wide`: full width, every control the same height).
+  const filters = (wide: boolean) =>
+    model.view === 'changelog'
+      ? [
+          PanelParts.segmented(h, {
+            label: 'Window',
+            value: model.window,
+            marker: 'data-work-window',
+            options: [
+              { value: '7d', label: '7 days' },
+              { value: '30d', label: '30 days' },
+              { value: '90d', label: '90 days' },
+            ],
+            onPick: value => WorkMessage.Picked({ patch: { window: value } }),
+          }),
+        ]
+      : [
+          h.button
+            .attr('type', 'button')
+            .attr('data-work-needs-filter', '')
+            .attr('aria-pressed', String(model.needs === 'yes'))
+            .class(`${buttonClasses.secondarySm} ${styles.needsToggle}`)
+            .on('click', WorkMessage.Picked({ patch: { needs: model.needs === 'yes' ? '' : 'yes' } }))
+            .children(
+              'Needs you',
+              needsYou === 0 ? [] : h.span.attr('data-work-needs-count', String(needsYou)).class(CountBadge.pill).children(CountBadge.text(needsYou)),
+            ),
+          SelectField(h, {
+            key: 'stage',
+            props: {
+              id: 'work-stage',
+              label: 'Stage',
+              value: model.stage,
+              wide,
+              options: [{ value: 'all', label: 'Every stage' }, ...BoardStage.literals.map(stage => ({ value: stage, label: stageWords[stage] }))],
+            },
+            onEmit: ({ value }) => WorkMessage.Picked({ patch: { stage: value } }),
+          }),
+          SelectField(h, {
+            key: 'kind',
+            props: {
+              id: 'work-kind',
+              label: 'Kind',
+              value: model.kind,
+              wide,
+              options: [
+                { value: 'all', label: 'Items and asks' },
+                { value: 'item', label: 'Items' },
+                { value: 'ask', label: 'Asks' },
+              ],
+            },
+            onEmit: ({ value }) => WorkMessage.Picked({ patch: { kind: value } }),
+          }),
+        ]
   const search =
     model.view === 'changelog'
       ? []
       : h.label.class(styles.searchBox).children(
           h.span.class(srOnly).children('Filter work'),
+          h.span.attr('aria-hidden', 'true').class(`${panelIcons.search} ${styles.searchGlyph}`),
           h.input
             .attr('data-work-search', '')
             .attr('type', 'search')
             .attr('autocomplete', 'off')
             .attr('placeholder', 'Filter')
-            .class(panelClasses.search)
+            .class(`${panelClasses.search} ${styles.searchInput}`)
             .value(model.q)
             .on('input', ({ value }) => WorkMessage.Picked({ patch: { q: value } })),
         )
   const set = filtersSet(model)
-  const controls = [
-    viewSwitch,
-    model.view === 'changelog'
-      ? PanelParts.segmented(h, {
-          label: 'Window',
-          value: model.window,
-          marker: 'data-work-window',
-          options: [
-            { value: '7d', label: '7 days' },
-            { value: '30d', label: '30 days' },
-            { value: '90d', label: '90 days' },
-          ],
-          onPick: value => WorkMessage.Picked({ patch: { window: value } }),
-        })
-      : filters,
+  const extras = [
     projects.length > 1
       ? SelectField(h, {
           key: 'project',
@@ -1999,6 +2109,7 @@ const toolbarView = WorkDef.fragment((h, model: WorkModel) => {
             id: 'work-project',
             label: 'Project',
             value: model.project,
+            wide: model.filtersOpen,
             options: [{ value: '', label: 'Every project' }, ...projects.map(project => ({ value: project.root, label: project.name }))],
           },
           onEmit: ({ value }) => WorkMessage.Picked({ patch: { project: value } }),
@@ -2013,25 +2124,28 @@ const toolbarView = WorkDef.fragment((h, model: WorkModel) => {
           .class(buttonClasses.secondarySm)
           .on('click', WorkMessage.Picked({ patch: { thread: '' } }))
           .children(`Thread: ${board?.rows.flatMap(row => row.threads).find(thread => thread.id === model.thread)?.title ?? 'this thread'} ×`),
-    h.span.class(styles.phoneRefresh).children(refreshButton(h, model)),
   ]
   return h.div
     .attr('data-work-toolbar', '')
-    .class(panelClasses.toolbar)
+    .class(`${panelClasses.toolbar} ${styles.toolbar}`)
     .children(
+      viewSwitch,
       search,
-      // A phone keeps one row of controls (council round 10): the Filter field and one Filters button; the view, the
-      // filters and Refresh open in a sheet under it.
+      // A phone keeps one row of controls: the view switch, the Filter field and one Filters button with the number set;
+      // the filters themselves open in a bottom sheet (council round 12: filters only, no view switch, no refresh).
       h.button
         .attr('type', 'button')
-        .attr('data-work-filters', '')
+        .attr('data-work-filters', String(set))
         .attr('aria-expanded', String(model.filtersOpen))
         .attr('aria-controls', 'work-filters')
+        .attr('aria-label', set === 0 ? 'Filters' : `Filters, ${String(set)} set`)
         .class(`${buttonClasses.secondarySm} ${styles.filtersButton}`)
         .on('click', WorkMessage.ToggledFilters())
-        .children(h.span.attr('aria-hidden', 'true').class(iconMasks.filter), set === 0 ? 'Filters' : `Filters ${String(set)}`),
-      // A phone's Filters open a bottom sheet (the shared dialog frame, as Settings' sheets): never an inline block that
-      // pushes the list down (council round 11). A desktop keeps them in the toolbar's own row.
+        .children(
+          h.span.attr('aria-hidden', 'true').class(iconMasks.filter),
+          'Filters',
+          set === 0 ? [] : h.span.attr('data-work-filters-count', String(set)).class(CountBadge.pill).children(String(set)),
+        ),
       model.filtersOpen
         ? h.div
             .attr('data-work-filters-layer', '')
@@ -2044,27 +2158,38 @@ const toolbarView = WorkDef.fragment((h, model: WorkModel) => {
                 .attr('aria-modal', 'true')
                 .attr('aria-labelledby', 'work-filters-title')
                 .attr('data-work-filters-sheet', 'true')
-                .class(`${dialogClasses.sheet} ${phoneTargets}`)
+                .class(`${dialogClasses.sheet} ${phoneTargets} ${styles.filtersSheet}`)
                 .children(
-                  h.div.class(dialogClasses.head).children(
-                    h.h2
-                      .attr('id', 'work-filters-title')
-                      .class(dialogClasses.title)
-                      .children(set === 0 ? 'Filters' : `Filters · ${String(set)} set`),
-                    closeButton(h, { onPress: WorkMessage.ToggledFilters(), label: 'Close filters' }),
+                  h.div.attr('aria-hidden', 'true').attr('data-work-sheet-handle', '').class(styles.sheetHandle),
+                  // iOS's sheet head: Reset on the left, the title, Done on the right.
+                  h.div.class(styles.filtersHead).children(
+                    h.button
+                      .attr('type', 'button')
+                      .attr('data-work-filters-reset', '')
+                      .attr('disabled', set === 0 && model.q === '' ? '' : undefined)
+                      .class(buttonClasses.ghostSm)
+                      .on('click', WorkMessage.Picked({ patch: clearedFilters }))
+                      .children('Reset'),
+                    h.h2.attr('id', 'work-filters-title').class(`${dialogClasses.title} ${styles.filtersTitle}`).children('Filters'),
+                    h.button
+                      .attr('type', 'button')
+                      .attr('data-work-filters-done', '')
+                      .class(buttonClasses.primarySm)
+                      .on('click', WorkMessage.ToggledFilters())
+                      .children('Done'),
                   ),
-                  h.div.class(styles.filtersBody).children(...controls),
+                  h.div.class(styles.filtersBody).children(...filters(true), ...extras),
                 ),
             )
         : h.div
             .attr('id', 'work-filters')
             .attr('data-work-filters-sheet', 'false')
             .class(styles.filtersClosed)
-            .children(...controls),
+            .children(...filters(false), ...extras),
     )
 })
 
-/** Refresh, an icon with its name in the tooltip (Linear's view header): in the header, and on a phone at the toolbar's end. */
+/** Refresh, an icon with its name in the tooltip (Linear's view header), in the page header on a desktop. */
 const refreshButton = (h: Html.H<typeof WorkMessage.Type>, model: WorkModel) =>
   h.button
     .attr('type', 'button')
@@ -2130,7 +2255,7 @@ const keyHandler =
   ({ key, editable, ctrl, meta, alt }: Html.KeyPayload): typeof WorkMessage.Type | undefined => {
     if (!answered.has(key) || ctrl || meta || alt) return undefined
     if (editable && key !== 'Escape') return undefined
-    if (key === 'Escape' && model.item === '' && model.resolving === '' && !model.filtersOpen) return undefined
+    if (key === 'Escape' && model.item === '' && model.resolving === '' && !model.filtersOpen && model.laneMenu === '') return undefined
     if (key === 'Enter' && model.caret === '') return undefined
     return WorkMessage.Keyed({ key })
   }
@@ -2151,6 +2276,7 @@ export const WorkNoDeps = WorkDef.make({
       expanded: [],
       collapsed: [],
       filtersOpen: false,
+      laneMenu: '',
       resolving: '',
       words: '',
     }).run(
@@ -2174,7 +2300,7 @@ export const WorkNoDeps = WorkDef.make({
       const decoded = Schema.decodeUnknownOption(WorkUrlValues)({ ...workUrlValues($.model), ...patch })
       if (Option.isNone(decoded)) return $
       const values = decoded.value
-      const next = $.evolve({ ...values }).run(workUrl.save(values))
+      const next = $.evolve({ ...values, laneMenu: '' }).run(workUrl.save(values))
       return values.window === $.model.window ? next : next.evolve({ busy: true }).run(LoadBoard.make({ window: values.window }))
     },
     ClickedRefresh: $ => $.evolve({ busy: true, error: '' }).run(LoadBoard.make({ window: $.model.window })),
@@ -2184,13 +2310,15 @@ export const WorkNoDeps = WorkDef.make({
     },
     FocusedRow: ($, { key }) => (key === $.model.caret ? $ : $.evolve({ caret: key })),
     Focused: $ => $,
-    Expanded: ($, { stage }) => ($.model.expanded.includes(stage) ? $ : $.evolve({ expanded: [...$.model.expanded, stage] })),
+    Expanded: ($, { stage }) => $.evolve({ laneMenu: '', expanded: $.model.expanded.includes(stage) ? $.model.expanded : [...$.model.expanded, stage] }),
     Collapsed: ($, { stage }) =>
       $.evolve({ collapsed: $.model.collapsed.includes(stage) ? $.model.collapsed.filter(each => each !== stage) : [...$.model.collapsed, stage] }),
     ToggledFilters: $ => $.evolve({ filtersOpen: !$.model.filtersOpen }),
+    ToggledLaneMenu: ($, { stage }) => $.evolve({ laneMenu: $.model.laneMenu === stage ? '' : stage }),
     Keyed: ($, { key }) => {
       if (key === 'Escape') {
         if ($.model.filtersOpen) return $.evolve({ filtersOpen: false })
+        if ($.model.laneMenu !== '') return $.evolve({ laneMenu: '' })
         if ($.model.resolving !== '') return $.evolve({ resolving: '', words: '' })
         const back = $.model.item
         const closed = $.evolve({ item: '', resolving: '', words: '' }).run(workUrl.save({ ...workUrlValues($.model), item: '' }))
@@ -2258,6 +2386,7 @@ export const WorkNoDeps = WorkDef.make({
                       .children('Copy as Markdown'),
                   ]
                 : []),
+              // A phone's header keeps its one line: the list reads again when the window changes or the panel reopens.
               h.span.class(styles.hideOnPhone).children(refreshButton(h, model)),
             ],
           }),
