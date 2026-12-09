@@ -57,7 +57,7 @@ import {
   threadsWatch,
   ThreadsStorageFailure,
 } from './contracts.ts'
-import { seenOperations, threadsSee, threadsSeen } from './seen-contracts.ts'
+import { seenOperations, threadsSee, threadsSeen, threadsSeenMany } from './seen-contracts.ts'
 import { emptyFacts, threadsCounts, threadsFacts, threadsMark } from './facts-contracts.ts'
 import { ThreadLineage } from './lineage.ts'
 import { ThreadModels } from './thread-model.ts'
@@ -322,6 +322,17 @@ export const makePortableThreadsPlugin = (
               const invocation = yield* CurrentInvocation
               const seen = yield* store.seenOf({ thread: thread.id, participant: invocation.participant.id })
               return { thread: thread.id, ...seen }
+            }),
+        }),
+        // Many readers' places at once is still the caller's own: one read for a list that marks each row by its thread.
+        contribute(threadsSeenMany).impl({
+          name: 'sqlite',
+          strength: 'default',
+          run: input =>
+            Effect.gen(function* () {
+              const invocation = yield* CurrentInvocation
+              const places = yield* store.seenOfMany({ threads: input.threads, participant: invocation.participant.id })
+              return { seen: input.threads.map(thread => ({ thread, ...(places.get(thread) ?? { seq: 0, at: null }) })) }
             }),
         }),
         // A row's facts: unread is this plugin's own (the caller's place against the newest message someone else posted);
