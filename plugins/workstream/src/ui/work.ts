@@ -23,17 +23,22 @@ import { type BoardRow, BoardStage, BoardView, workstreamAsksClose, workstreamBo
  *
  * - List (default): Linear's list grouped by stage (36 px rows, a quiet band per stage with its count), each row the
  *   stage's glyph, the clean title and a fixed meta column on the right that every row carries: the plan it comes from,
- *   its threads and commits as small icons, its queue place, "You" when it needs the person, and its age (an em dash
- *   where the read knows none). The author's own `Not started` / `In flight` is never repeated here: it stages the row.
- * - Board: Linear's and Plane's board, one column per stage, compact cards that scroll inside their column, each
+ *   its threads and commits as small icons, its queue place, "You" when it needs the person, its age when any date is
+ *   known (a commit, what the person owes, a missed handoff), and otherwise the line's place in its plan (`#12 in plan`),
+ *   so the right column is never blank in the 143-row queue. The author's own `Not started` / `In flight` is never
+ *   repeated here: it stages the row.
+ * - Board: Linear's and Plane's board, one column per stage, cards of one height (two lines reserved for the title, one
+ *   for the foot) that scroll inside their column, an empty lane folded to a narrow header strip with its count, each
  *   column's `+N` footer outside that scroll so it never covers a card, and a fade where the right edge cuts a lane.
  * - Changelog: the landed `Changelog:` lines by day, then project.
  *
  * A row opens a docked side sheet at the panel's right edge, full height: the list keeps its scroll and gives the sheet
- * its width, so a long title ellipsizes before the sheet's edge instead of running under it. The sheet has a fixed
- * property grid (Stage, Plan, Threads, Commits, Age, File, an em dash where the row has nothing), the ledger line's own
- * words as prose under it (Plane's description block), and an ask's Close and Decline in its header. A narrow pane or a
- * phone gives the sheet the whole body. j/k move, Enter opens, Esc closes (Linear), and an open sheet follows the caret.
+ * its width, so a long title ellipsizes before the sheet's edge instead of running under it. The sheet has a property grid
+ * that keeps only what has a value (Stage, Threads, Commits, Age, File, and Plan only when the page header does not name
+ * it), the ledger line's own words as prose under it (Plane's description block), the row's words in the header (Copy id,
+ * Open in thread), up to three related rows of the same plan or file, and an ask's Close and Decline in its header. A
+ * narrow pane or a phone gives the sheet the whole body. j/k move, Enter opens, Esc closes (Linear), and an open sheet
+ * follows the caret.
  * The page is the shared document column, so the shell's width handle draws beside it.
  *
  * Every read is one `workstream.board` call; every filter is the panel's own URL state, so two panels keep their own
@@ -540,6 +545,14 @@ const styles = {
     textAlign: 'end',
     whiteSpace: 'nowrap',
   }),
+  /** The row's place in its plan, when no date exists to put there: quiet, never a made-up age. */
+  place: css.class({
+    flex: 'none',
+    color: 'fg-subtle',
+    fontSize: 'xs',
+    fontVariantNumeric: 'tabular-nums',
+    whiteSpace: 'nowrap',
+  }),
   you: css.class({ flex: 'none', fontSize: 'xs', fontWeight: 'medium' }),
   /** A row's `Ask` tag, before its title. */
   kind: css.class({ flex: 'none', color: 'fg-subtle', fontSize: 'xs' }),
@@ -583,9 +596,10 @@ const styles = {
   column: css.class({
     display: 'flex',
     flexDirection: 'column',
-    flex: '1 1 240px',
-    // Five lanes fit a 1280 pane; a narrower pane or a phone scrolls sideways instead of squeezing a card.
-    minWidth: '240px',
+    flex: '1 1 200px',
+    // Five lanes fit the panel's ~930 px body (four filled lanes and a collapsed one); a narrower pane or a phone
+    // scrolls sideways instead of squeezing a card.
+    minWidth: '200px',
     minHeight: 0,
     borderRadius: 'md',
     backgroundColor: 'bg-sidebar',
@@ -603,6 +617,32 @@ const styles = {
     fontWeight: 'medium',
   }),
   columnTitle: css.class({ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }),
+  /**
+   * An empty lane collapses to a narrow strip: its glyph, its count and its name read vertically, instead of a tall empty
+   * column with a full header (council round 7). The name comes before the count in the DOM and after it on screen.
+   */
+  columnEmpty: css.class({
+    display: 'flex',
+    flex: '0 0 56px',
+    minWidth: '56px',
+    minHeight: 0,
+    alignItems: 'center',
+    paddingBlock: 1,
+    borderRadius: 'md',
+    backgroundColor: 'bg-sidebar',
+  }),
+  columnEmptyHead: css.class({
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    gap: 1,
+    margin: 0,
+    color: 'fg-subtle',
+    fontSize: 'xs',
+    fontWeight: 'normal',
+  }),
+  columnEmptyCount: css.class({ order: 1, color: 'fg-muted', fontVariantNumeric: 'tabular-nums' }),
+  columnEmptyName: css.class({ order: 2, $raw: { writingMode: 'vertical-rl', textOrientation: 'mixed' } }),
   /** What the lane waits on, under its name: GitHub's board description. */
   columnWaits: css.class({ color: 'fg-subtle', fontSize: 'xs', fontWeight: 'normal' }),
   columnCards: css.class({
@@ -629,6 +669,8 @@ const styles = {
     borderColor: 'border',
     borderRadius: 'md',
     backgroundColor: 'bg-raised',
+    // One height for every card: the council compared cards of 103–108 px and read the uneven lane as noise.
+    height: '108px',
     color: 'fg',
     font: 'inherit',
     fontSize: 'sm',
@@ -640,10 +682,27 @@ const styles = {
     '&[aria-current="true"]': { borderColor: 'accent' },
     overflow: 'hidden',
   }),
-  cardTitle: css.class({ display: '-webkit-box', overflow: 'hidden', lineHeight: 'snug', $raw: { WebkitLineClamp: '2', WebkitBoxOrient: 'vertical' } }),
+  /** Two lines are always reserved, so a one-line title never draws a shorter card than its neighbour (council round 7). */
+  cardTitle: css.class({
+    display: '-webkit-box',
+    overflow: 'hidden',
+    lineHeight: 'snug',
+    minHeight: '2.6em',
+    $raw: { WebkitLineClamp: '2', WebkitBoxOrient: 'vertical' },
+  }),
   /** The card's top line: its id, which truncates, and its state, which never collides with it. */
-  cardTop: css.class({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, minWidth: 0 }),
-  cardMeta: css.class({ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, color: 'fg-subtle', fontSize: 'xs', minWidth: 0 }),
+  cardTop: css.class({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, minWidth: 0, minHeight: '18px' }),
+  /** The card's foot keeps its line even with nothing in it, so every card ends at the same height. */
+  cardMeta: css.class({
+    display: 'flex',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 1,
+    color: 'fg-subtle',
+    fontSize: 'xs',
+    minWidth: 0,
+    minHeight: '16px',
+  }),
   cardId: css.class({
     display: 'block',
     flex: '1 1 auto',
@@ -728,6 +787,10 @@ const styles = {
     phone: { display: 'flex' },
   }),
   linkMono: css.class({ fontFamily: 'mono' }),
+  /** A Related row: the stage's glyph, the title, then the stage in a word, so the sheet shows more than properties. */
+  relatedGlyph: css.class({ flex: 'none', width: '12px', height: '12px' }),
+  relatedStage: css.class({ flex: 'none', marginInlineStart: 'auto', color: 'fg-subtle', fontSize: 'xs' }),
+  relatedTitle: css.class({ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }),
   back: css.class({ display: 'none', phone: { display: 'inline-flex' } }),
   backGlyph: css.class({ width: '16px', height: '16px' }),
   /** Linear's properties: a muted name column, the value beside it. */
@@ -878,6 +941,32 @@ const sheetNote = (row: Pick<BoardRow, 'title' | 'note'>): string => {
     .trim()
 }
 
+/**
+ * The rows of the same plan (else the same file) around one row, the nearest three by line: the sheet's Related block, so
+ * an item never sits over an empty half with nothing else of its plan in reach (council round 7).
+ */
+const relatedOf = (rows: ReadonlyArray<BoardRow>, row: BoardRow, max = 3): ReadonlyArray<BoardRow> => {
+  const groupKey = (each: BoardRow) => each.plan?.id ?? each.path
+  return rows
+    .filter(each => each.key !== row.key && groupKey(each) === groupKey(row))
+    .toSorted((left, right) => Math.abs(left.line - row.line) - Math.abs(right.line - row.line) || left.line - right.line)
+    .slice(0, max)
+    .toSorted((left, right) => left.line - right.line)
+}
+
+/**
+ * The row's place in the order its own plan (else its ledger file) lists it, 1 first: what fills a queued row's right
+ * column when no date exists, instead of guessing one (never invented: it is a position, not a time).
+ */
+const placeOf = (rows: ReadonlyArray<BoardRow>, row: BoardRow): { readonly position: number; readonly label: string } | null => {
+  const groupKey = (each: BoardRow) => each.plan?.id ?? each.path
+  const group = rows.filter(each => groupKey(each) === groupKey(row)).toSorted((left, right) => left.line - right.line || (left.id < right.id ? -1 : 1))
+  const position = group.findIndex(each => each.key === row.key) + 1
+  if (position === 0) return null
+  const label = row.plan === null ? TextKit.clip({ text: row.workstream?.title ?? nameOf(row.path), max: 16 }) : 'plan'
+  return { position, label }
+}
+
 /** One row of the sheet's property grid, drawn only when it has a value (council round 6). */
 interface SheetFact {
   readonly key: 'stage' | 'plan' | 'threads' | 'commits' | 'age' | 'file'
@@ -888,14 +977,18 @@ interface SheetFact {
   readonly copy?: string | undefined
 }
 
-/** The sheet's properties that have a value: an empty one draws no row, so the grid reads dense instead of half dashed. */
-const sheetFacts = (row: BoardRow, model: Pick<WorkModel, 'now'>): ReadonlyArray<SheetFact> => {
+/**
+ * The sheet's properties that have a value: an empty one draws no row, so the grid reads dense instead of half dashed. The
+ * Plan row is dropped when the page header already names that plan (council round 7): only a row from another plan keeps
+ * its own line, and the header names nothing when the visible rows are split.
+ */
+const sheetFacts = (row: BoardRow, model: Pick<WorkModel, 'now'>, shared: string | null = null): ReadonlyArray<SheetFact> => {
   const date = rowDate(row)
   const countWord = (count: number, one: string, many: string) => `${String(count)} ${count === 1 ? one : many}`
   const file = `${row.path.split('/').at(-1) ?? row.path}:${String(row.line)}`
   return [
     { key: 'stage', label: 'Stage', value: `${row.stageText}${row.stalled === null ? '' : ` · ${stalledWords[row.stalled.kind]}`}` },
-    ...(row.plan === null ? [] : [{ key: 'plan' as const, label: 'Plan', value: row.plan.title }]),
+    ...(row.plan === null || (shared !== null && row.plan.title === shared) ? [] : [{ key: 'plan' as const, label: 'Plan', value: row.plan.title }]),
     ...(row.threads.length === 0 ? [] : [{ key: 'threads' as const, label: 'Threads', value: countWord(row.threads.length, 'thread', 'threads') }]),
     ...(row.commits.length === 0 ? [] : [{ key: 'commits' as const, label: 'Commits', value: countWord(row.commits.length, 'commit', 'commits') }]),
     ...(date === null
@@ -971,26 +1064,39 @@ const ageCell = (h: Html.H<typeof WorkMessage.Type>, model: WorkModel, row: Boar
     .children(date === null ? '' : date.waiting ? `waiting ${ageOf(model, date.at)}` : ageOf(model, date.at))
 }
 
-/** Whether a card has anything to say under its title: a card is not a row, and keeps its foot only when it has one. */
-const hasMeta = (row: BoardRow) => row.threads.length > 0 || row.commits.length > 0 || row.queue !== null || row.attention !== null || rowDate(row) !== null
+/** A card always keeps its foot line, even empty, so every card ends at the same height. */
 
 /**
  * The row's right column, drawn on every row that keeps it: its source (unless the header already names the shared plan),
- * its activity, its queue place, the person, its age. An open sheet folds the whole column, so the title runs to its edge.
+ * its activity, its queue place, the person, its age. A row with no date and nothing else there gets its place in the plan
+ * (`#12 in plan`) instead of a blank column. An open sheet folds the whole column, so the title runs to its edge.
  */
-const rowFields = (h: Html.H<typeof WorkMessage.Type>, model: WorkModel, row: BoardRow, shared: string | null) =>
-  h.span
+const rowFields = (h: Html.H<typeof WorkMessage.Type>, model: WorkModel, row: BoardRow, shared: string | null) => {
+  const date = rowDate(row)
+  const showsSource = shared === null || sourceTitle(row) !== shared
+  const hasActivity = row.threads.length > 0 || row.commits.length > 0
+  const place =
+    row.stage === 'queued' && date === null && !showsSource && !hasActivity && row.queue === null && row.attention === null
+      ? placeOf(model.board?.rows ?? [row], row)
+      : null
+  return h.span
     .attr('data-work-row-meta', '')
     .class(`${styles.fields} ${styles.rowMeta}`)
     .children(
-      shared === null || sourceTitle(row) !== shared
-        ? h.span.attr('data-work-source', '').attr('data-tip', sourceTitle(row)).class(styles.source).children(sourceName(row))
-        : [],
+      showsSource ? h.span.attr('data-work-source', '').attr('data-tip', sourceTitle(row)).class(styles.source).children(sourceName(row)) : [],
       ...activityOf(h, row),
       ...queueOf(h, row),
       ...youOf(h, row),
       ageCell(h, model, row),
+      place === null
+        ? []
+        : h.span
+            .attr('data-work-place', '')
+            .attr('data-tip', `#${String(place.position)} in the ${place.label}`)
+            .class(styles.place)
+            .children(`#${String(place.position)} in ${place.label}`),
     )
+}
 
 /** A card's foot: its activity, its queue place, the person and its age, never the source its lane header implies. */
 const cardFields = (h: Html.H<typeof WorkMessage.Type>, model: WorkModel, row: BoardRow) =>
@@ -1012,13 +1118,15 @@ const columnWaits = {
 const moreButton = (h: Html.H<typeof WorkMessage.Type>, stage: BoardStage, hidden: number, extra: string | undefined = undefined) =>
   hidden <= 0
     ? []
-    : h.button
-        .attr('type', 'button')
-        .attr('data-work-more', stage)
-        .attr('aria-label', `Show ${String(hidden)} more`)
-        .class(extra === undefined ? styles.more : `${styles.more} ${extra}`)
-        .on('click', WorkMessage.Expanded({ stage }))
-        .children(`+${String(hidden)}`)
+    : [
+        h.button
+          .attr('type', 'button')
+          .attr('data-work-more', stage)
+          .attr('aria-label', `Show ${String(hidden)} more`)
+          .class(extra === undefined ? styles.more : `${styles.more} ${extra}`)
+          .on('click', WorkMessage.Expanded({ stage }))
+          .children(`+${String(hidden)}`),
+      ]
 
 /** The plans a stage's rows come from are not repeated in its band: it names the stage and its count alone. */
 
@@ -1057,8 +1165,7 @@ const rowView = WorkDef.fragment((h, model: WorkModel, row: BoardRow, shared: st
   )
 })
 
-const listView = WorkDef.fragment((h, model: WorkModel, rows: ReadonlyArray<BoardRow>) => {
-  const shared = sharedSource(rows)
+const listView = WorkDef.fragment((h, model: WorkModel, rows: ReadonlyArray<BoardRow>, shared: string | null) => {
   return h.div
     .attr('data-work-list', '')
     .attr('data-work-under-sheet', String(model.item !== ''))
@@ -1097,54 +1204,67 @@ const boardView = WorkDef.fragment((h, model: WorkModel, rows: ReadonlyArray<Boa
       ...BoardStage.literals.map(stage => {
         const inStage = rows.filter(row => row.stage === stage)
         const drawn = drawnIn({ rows: inStage, expanded: model.expanded.includes(stage), item: model.item, stage })
+        const empty = inStage.length === 0
+        const lane = empty
+          ? [
+              h.h2
+                .class(styles.columnEmptyHead)
+                .children(
+                  h.span.attr('aria-hidden', 'true').class(stageGlyphs[stage]),
+                  h.span.class(styles.columnEmptyName).children(stageWords[stage]),
+                  h.span.class(styles.columnEmptyCount).children(String(0)),
+                ),
+            ]
+          : [
+              h.h2
+                .class(styles.columnHead)
+                .children(
+                  h.span
+                    .class(styles.columnTitle)
+                    .children(
+                      h.span.attr('aria-hidden', 'true').class(stageGlyphs[stage]),
+                      stageWords[stage],
+                      h.span.class(styles.groupCount).children(String(inStage.length)),
+                    ),
+                  h.span.class(styles.columnWaits).children(columnWaits[stage]),
+                ),
+              h.div
+                .attr('data-work-cards', '')
+                .class(styles.columnCards)
+                .children(
+                  ...drawn.map(row => {
+                    const key = keyOf(row)
+                    return h.button
+                      .key(key)
+                      .attr('type', 'button')
+                      .attr('data-work-card', row.id)
+                      .attr('data-caret', String(model.caret === key))
+                      .attr('aria-current', String(model.item === key))
+                      .ref(rowRef(key))
+                      .class(styles.card)
+                      .on('click', WorkMessage.Selected({ key }))
+                      .on('focus', WorkMessage.FocusedRow({ key }))
+                      .children(
+                        h.span
+                          .class(styles.cardTop)
+                          .children(
+                            h.span.class(styles.cardId).children(row.id),
+                            statusWord(row) === '' ? [] : h.span.attr('data-work-status', statusWord(row)).class(panelClasses.chip).children(statusWord(row)),
+                          ),
+                        h.span.attr('data-work-text', '').class(styles.cardTitle).children(row.title),
+                        h.span.class(styles.cardMeta).children(cardFields(h, model, row)),
+                      )
+                  }),
+                ),
+              // The lane's rest sits under its scrolling cards, never over them.
+              ...moreButton(h, stage, inStage.length - drawn.length, styles.laneMore),
+            ]
         return h.section
           .key(stage)
           .attr('data-work-column', stage)
-          .class(styles.column)
-          .children(
-            h.h2
-              .class(styles.columnHead)
-              .children(
-                h.span
-                  .class(styles.columnTitle)
-                  .children(
-                    h.span.attr('aria-hidden', 'true').class(stageGlyphs[stage]),
-                    stageWords[stage],
-                    h.span.class(styles.groupCount).children(String(inStage.length)),
-                  ),
-                h.span.class(styles.columnWaits).children(columnWaits[stage]),
-              ),
-            h.div
-              .attr('data-work-cards', '')
-              .class(styles.columnCards)
-              .children(
-                ...drawn.map(row => {
-                  const key = keyOf(row)
-                  return h.button
-                    .key(key)
-                    .attr('type', 'button')
-                    .attr('data-work-card', row.id)
-                    .attr('data-caret', String(model.caret === key))
-                    .attr('aria-current', String(model.item === key))
-                    .ref(rowRef(key))
-                    .class(styles.card)
-                    .on('click', WorkMessage.Selected({ key }))
-                    .on('focus', WorkMessage.FocusedRow({ key }))
-                    .children(
-                      h.span
-                        .class(styles.cardTop)
-                        .children(
-                          h.span.class(styles.cardId).children(row.id),
-                          statusWord(row) === '' ? [] : h.span.attr('data-work-status', statusWord(row)).class(panelClasses.chip).children(statusWord(row)),
-                        ),
-                      h.span.attr('data-work-text', '').class(styles.cardTitle).children(row.title),
-                      hasMeta(row) ? h.span.class(styles.cardMeta).children(cardFields(h, model, row)) : [],
-                    )
-                }),
-              ),
-            // The lane's rest sits under its scrolling cards, never over them.
-            moreButton(h, stage, inStage.length - drawn.length, styles.laneMore),
-          )
+          .attr('data-work-column-empty', String(empty))
+          .class(empty ? styles.columnEmpty : styles.column)
+          .children(...lane)
       }),
     ),
 )
@@ -1200,10 +1320,30 @@ const changelogView = WorkDef.fragment((h, model: WorkModel) => {
     )
 })
 
-const detailView = WorkDef.fragment((h, model: WorkModel, row: BoardRow) => {
+const detailView = WorkDef.fragment((h, model: WorkModel, row: BoardRow, shared: string | null) => {
   const resolvable = row.kind === 'ask' && row.stage !== 'closed'
-  const facts = sheetFacts(row, model)
+  const facts = sheetFacts(row, model, shared)
   const note = sheetNote(row)
+  const related = relatedOf(model.board?.rows ?? [], row)
+  // An item's words in the header, where the ask sheet keeps its verbs: Copy id always, Open in thread when it has one.
+  const itemActions = (slot: 'bar' | 'footer') =>
+    row.kind !== 'item'
+      ? []
+      : h.span
+          .attr('data-work-actions', slot === 'footer' ? 'footer' : 'bar')
+          .class(slot === 'footer' ? styles.peekFooter : styles.barActions)
+          .children(
+            row.threads.length === 0
+              ? []
+              : Button(h, { props: { type: 'button' }, onPress: WorkMessage.OpenedThread({ threadId: row.threads[0]?.id ?? '' }) })
+                  .attr(slot === 'footer' ? 'data-work-footer-action' : 'data-work-action', 'open-thread')
+                  .class(buttonClasses.secondarySm)
+                  .children('Open in thread'),
+            Button(h, { props: { type: 'button' }, onPress: WorkMessage.ClickedCopy({ text: row.id, what: 'id' }) })
+              .attr(slot === 'footer' ? 'data-work-footer-action' : 'data-work-action', 'copy-id')
+              .class(buttonClasses.secondarySm)
+              .children('Copy id'),
+          )
   const resolveActions = (slot: string) =>
     resolvable && model.resolving === ''
       ? h.span
@@ -1239,7 +1379,7 @@ const detailView = WorkDef.fragment((h, model: WorkModel, row: BoardRow) => {
           .class(`${styles.peekStage} ${styles.closeX}`)
           .children(h.span.class(styles.peekId).children(`${row.id} · ${row.kind === 'ask' ? 'Ask' : 'Item'}`)),
         // The person's two verbs sit in the bar on a desktop and in the thumb-reachable footer on a phone.
-        resolveActions('bar'),
+        row.kind === 'ask' ? resolveActions('bar') : itemActions('bar'),
         h.span
           .attr('data-work-action', 'close-detail')
           .class(styles.closeX)
@@ -1306,6 +1446,28 @@ const detailView = WorkDef.fragment((h, model: WorkModel, row: BoardRow) => {
                 ),
               )
           : [],
+        // The rest of the item's plan (or file) in reach: three rows that fill the sheet instead of leaving it empty.
+        related.length === 0
+          ? []
+          : h.section.class(styles.peekSection).children(
+              h.h3.class(styles.peekSectionTitle).children('Related'),
+              h.ul.class(styles.peekList).children(
+                ...related.map(each =>
+                  h.li.key(each.key).children(
+                    h.button
+                      .attr('type', 'button')
+                      .attr('data-work-related', each.id)
+                      .class(styles.linkRow)
+                      .on('click', WorkMessage.Selected({ key: each.key }))
+                      .children(
+                        h.span.attr('aria-hidden', 'true').class(`${stageGlyphs[each.stage]} ${styles.relatedGlyph}`),
+                        h.span.class(styles.relatedTitle).children(each.title),
+                        h.span.class(styles.relatedStage).children(stageWords[each.stage]),
+                      ),
+                  ),
+                ),
+              ),
+            ),
         resolvable && model.resolving !== ''
           ? h.div.class(styles.words).children(
               h.label
@@ -1372,7 +1534,7 @@ const detailView = WorkDef.fragment((h, model: WorkModel, row: BoardRow) => {
               ),
             ),
       ),
-      resolveActions('footer'),
+      row.kind === 'ask' ? resolveActions('footer') : itemActions('footer'),
     )
 })
 
@@ -1517,6 +1679,7 @@ const bodyView = WorkDef.fragment((h, model: WorkModel) => {
       action: { label: 'Clear filters', onPress: WorkMessage.Picked({ patch: { q: '', stage: 'all', kind: 'all', needs: '', thread: '', project: '' } }) },
     })
   const selected = model.board.rows.find(row => keyOf(row) === model.item)
+  const shared = sharedSource(rows)
   return h.div.class(styles.body).children(
     model.view === 'board'
       ? h.div
@@ -1530,9 +1693,9 @@ const bodyView = WorkDef.fragment((h, model: WorkModel) => {
       : h.div
           .key('list')
           .class(styles.scroller)
-          .children(listView(h, model, rows)),
+          .children(listView(h, model, rows, shared)),
     // The peek floats over the list's right: it is out of the list's flow, so opening an item never moves a row.
-    h.div.key('peek-slot').children(...(selected === undefined ? [] : [detailView(h, model, selected)])),
+    h.div.key('peek-slot').children(...(selected === undefined ? [] : [detailView(h, model, selected, shared)])),
   )
 })
 
@@ -1702,6 +1865,8 @@ export class WorkRows {
   static readonly sharedSource = sharedSource
   static readonly sheetNote = sheetNote
   static readonly sheetFacts = sheetFacts
+  static readonly relatedOf = relatedOf
+  static readonly placeOf = placeOf
 }
 
 export const WorkEvents = IslandEvents

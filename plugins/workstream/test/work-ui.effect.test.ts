@@ -226,11 +226,40 @@ describe('Workstreams panel', () => {
         ['stage', 'plan', 'threads', 'file'],
         'a property with no value draws no row',
       )
+      assert.deepStrictEqual(
+        WorkRows.sheetFacts(waiting, { now }, 'Highlighting').map(fact => fact.key),
+        ['stage', 'threads', 'file'],
+        'the Plan row is dropped when the page header already names it',
+      )
+      assert.deepStrictEqual(
+        WorkRows.sheetFacts(waiting, { now }, 'Another plan').map(fact => fact.key),
+        ['stage', 'plan', 'threads', 'file'],
+        'a row from another plan keeps its own Plan row',
+      )
       const landed = rowById('tm000001')
       assert.deepStrictEqual(
         WorkRows.sheetFacts(landed, { now }).map(fact => fact.key),
         ['stage', 'plan', 'commits', 'age', 'file'],
       )
+    }),
+  )
+
+  it.effect('the sheet’s Related block and a queued row’s place come from the plan it belongs to', () =>
+    Effect.sync(() => {
+      const ledger = Array.from({ length: 5 }, (_, index) =>
+        row({ id: `nw0000${String(index)}`, text: `Line ${String(index)}`, stage: 'queued', line: 10 + index }),
+      )
+      const chosen = ledger[2]
+      assert.ok(chosen !== undefined)
+      assert.deepStrictEqual(
+        WorkRows.relatedOf(ledger, chosen).map(each => each.id),
+        ['nw00000', 'nw00001', 'nw00003'],
+        'at most three, nearest by line, back in plan order',
+      )
+      assert.deepStrictEqual(WorkRows.placeOf(ledger, chosen), { position: 3, label: 'plan' })
+      const ask = row({ id: 'ak000010', kind: 'ask', text: 'An ask', stage: 'queued', plan: null, path: '/dev/maocode/plans/work/asks.md' })
+      assert.deepStrictEqual(WorkRows.placeOf([ask, ...ledger], ask), { position: 1, label: 'Files panel' })
+      assert.strictEqual(WorkRows.placeOf([chosen], row({ ...chosen, key: '/dev/maocode:missing', id: 'missing' })), null)
     }),
   )
 
@@ -276,9 +305,14 @@ describe('Workstreams panel', () => {
         .resolve(workUrl.writing, undefined)
         .expect(Locator.attr('data-work-detail', 'tm000002'))
         .toHaveAttribute('data-work-sheet', 'true')
-      for (const fact of ['stage', 'plan', 'threads', 'file'])
-        s.expect(Locator.attr('data-work-fact', fact)).toHaveText(fact === 'file' ? /files\.md:3/u : /./u)
+      for (const fact of ['stage', 'threads', 'file']) s.expect(Locator.attr('data-work-fact', fact)).toHaveText(fact === 'file' ? /files\.md:3/u : /./u)
       s.expect(Locator.attr('data-work-fact', 'stage')).toHaveText('In progress')
+      // The header names the plan, so the sheet drops its Plan row; the row's own words are actions in the bar.
+      s.expect(Locator.attr('data-work-fact', 'plan')).toBeAbsent()
+      s.expect(Locator.attr('data-work-action', 'copy-id')).toExist()
+      s.expect(Locator.attr('data-work-action', 'open-thread')).toExist()
+      // Related fills the sheet with the plan's other rows, each one a way to open it.
+      s.expect(Locator.attr('data-work-related')).toExist()
       // An empty property draws no row at all: no em dash line in the sheet.
       s.expect(Locator.attr('data-work-fact', 'commits')).toBeAbsent()
       s.expect(Locator.attr('data-work-fact', 'age')).toBeAbsent()
@@ -308,6 +342,9 @@ describe('Workstreams panel', () => {
         .toBeAbsent()
         .expect(Locator.inside(Locator.attr('data-work-row', 'tm000010'), Locator.attr('data-work-age')))
         .toHaveText('')
+        // With no date the right column keeps the line's place in its plan, never an invented age.
+        .expect(Locator.inside(Locator.attr('data-work-row', 'tm000010'), Locator.attr('data-work-place')))
+        .toHaveText('#1 in plan')
         .expect(Locator.inside(Locator.attr('data-work-row', 'tm000010'), Locator.attr('data-work-activity')))
         .toBeAbsent()
         .expect(Locator.inside(Locator.attr('data-work-row', 'tm000010'), Locator.attr('data-work-text')))
@@ -406,12 +443,12 @@ describe('Workstreams panel', () => {
   it.effect('scene: the board draws one column per stage, and the changelog view reads the window it names', () =>
     Effect.gen(function* () {
       const s = yield* opened({ view: 'board' })
-      s.expect(Locator.attr('data-work-column', 'built'))
-        .toHaveText(/Built\s*2.*Waiting on the land.*Diff tree or flat list/u)
-        .expect(Locator.attr('data-work-column', 'closed'))
-        .toHaveText(/Closed\s*0/u)
-        .expect(Locator.attr('data-work-board-fade'))
-        .toExist()
+      s.expect(Locator.attr('data-work-column', 'built')).toHaveText(/Built\s*2.*Waiting on the land.*Diff tree or flat list/u)
+      // A lane with no row folds to a narrow strip that keeps its name and its count.
+      s.expect(Locator.attr('data-work-column', 'closed')).toHaveAttribute('data-work-column-empty', 'true')
+      s.expect(Locator.attr('data-work-column', 'closed')).toHaveText(/Closed\s*0/u)
+      s.expect(Locator.inside(Locator.attr('data-work-column', 'closed'), Locator.attr('data-work-cards'))).toBeAbsent()
+      s.expect(Locator.attr('data-work-board-fade')).toExist()
       const c = yield* opened({ view: 'changelog' })
       c.expect(Locator.attr('data-work-entry', 'aaaaaaaa1111'))
         .toHaveText(/Highlighted lines stay lit/u)

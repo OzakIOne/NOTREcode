@@ -75,7 +75,6 @@ const asksFile = (landedRev: string) =>
     '- [ ] Diffs: a folder tree or a flat list ^ak000002 state:decided seen:#7 answer:#9 owner:person',
     '- [ ] Thread titles are too long on a phone ^ak000003 state:answered seen:#4 answer:#5',
     '- [ ] Dark mode for diagrams ^ak000004 state:open seen:#11',
-    '- [ ] Remove the sound when a run finishes ^ak000005 state:declined seen:#2 reason:"kept as a setting"',
     '',
   ].join('\n')
 
@@ -197,6 +196,11 @@ describe('web: the Workstreams panel and the thread Workstream card', () => {
               yield* seeAttached(page, '[data-work-row="tm000001"] [data-work-commits="1"]')
             }
             yield* seeText(page, '[data-work-row="tm000001"] [data-work-age]', 'now')
+            // A queued row with no date says its place in the plan, so its right column is never blank.
+            if (viewport.width >= 768) {
+              const place = yield* Effect.promise(() => page.locator('[data-work-row="n3khr430"] [data-work-place]').innerText())
+              assert.match(place, /^#\d+ in plan$/u, `a queued row says its place (${place})`)
+            }
             yield* seeText(page, '[data-work-more="queued"]', '+')
             yield* seeAttached(page, '[data-work-row="tm000002"][data-work-stage="built"]')
             yield* seeAttached(page, '[data-work-row="tm000004"][data-work-stage="in-progress"]')
@@ -219,7 +223,23 @@ describe('web: the Workstreams panel and the thread Workstream card', () => {
             yield* seeAttached(page, '[data-work-detail="n3khr430"]')
             // The sheet keeps only the properties that have a value, and its note drops the title it repeats.
             yield* seeText(page, '[data-work-detail="n3khr430"] [data-work-fact="stage"]', 'Queued')
-            yield* seeText(page, '[data-work-detail="n3khr430"] [data-work-fact="plan"]', 'Open work ledger, 2026-12-07')
+            // The page header already names the plan, so the sheet does not repeat it as a row.
+            assert.strictEqual(
+              yield* Effect.promise(() => page.locator('[data-work-detail="n3khr430"] [data-work-fact="plan"]').count()),
+              0,
+              'no Plan row when the header names the plan',
+            )
+            // The item's words sit in the sheet's bar (desktop) or footer (phone) instead of no action at all.
+            assert.strictEqual(
+              yield* Effect.promise(() => page.locator('[data-work-detail="n3khr430"] [data-work-action="copy-id"]').isVisible()),
+              viewport.width >= 768,
+            )
+            // Related rows fill the sheet with the plan it belongs to, at most three.
+            assert.strictEqual(
+              yield* Effect.promise(() => page.locator('[data-work-detail="n3khr430"] [data-work-related]').count()),
+              3,
+              'three related rows of the same plan',
+            )
             assert.strictEqual(
               yield* Effect.promise(() => page.locator('[data-work-detail="n3khr430"] [data-work-fact="commits"]').count()),
               0,
@@ -292,6 +312,13 @@ describe('web: the Workstreams panel and the thread Workstream card', () => {
               // A lane the right edge cuts fades out over 24 px, instead of ending as a clipped card.
               yield* seeAttached(page, '[data-work-board-fade]')
               assert.strictEqual(yield* Effect.promise(() => page.locator('[data-work-board-fade]').evaluate(node => getComputedStyle(node).width)), '24px')
+              // Every card is the same height: two lines are reserved for the title, one for the foot.
+              const heights = yield* Effect.promise(() =>
+                page.locator('[data-work-card]').evaluateAll(nodes => nodes.map(node => Math.round(node.getBoundingClientRect().height))),
+              )
+              assert.deepStrictEqual([...new Set(heights)], heights.length === 0 ? [] : [heights[0]], `one card height (${heights.join(', ')})`)
+              // A lane with no item folds to a narrow header strip that keeps its name and count.
+              yield* seeAttached(page, '[data-work-column="closed"][data-work-column-empty="true"]')
               yield* workShot(page, `work-${viewport.name}-04-board.png`)
             } else {
               // A phone reaches the board too, as lanes that scroll sideways.
