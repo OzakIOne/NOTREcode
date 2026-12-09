@@ -381,6 +381,9 @@ const rawTokenDebt: ReadonlyArray<RawEscape> = [
     value: 'max(12px, env(safe-area-inset-bottom))',
     count: 1,
   },
+  // A context row's text clamps at two lines: line-clamp has no token and still needs its -webkit-box pair.
+  { file: 'src/web/views/context-column-component.ts', recipe: 'styles.rowClamp', property: 'WebkitLineClamp', value: '2', count: 1 },
+  { file: 'src/web/views/context-column-component.ts', recipe: 'styles.rowClamp', property: 'WebkitBoxOrient', value: 'vertical', count: 1 },
   // Discover's filter sheet is a phone sheet on the home bar: its last group keeps clear of it (no token spells an
   // env() inset, and the spacing scale is numeric).
   {

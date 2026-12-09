@@ -129,6 +129,7 @@ export const questionRowOf = (question: Question): QuestionRow => {
     cardWhoName: '',
     cardMark: '',
     cardNewAt: null,
+    othersAnsweredAt: null,
     age: '',
     latestAnswer: false,
     mark: questionMark(question),
@@ -235,6 +236,7 @@ export const questionBoardOf = (rows: ReadonlyArray<QuestionRow>, options: { rea
     ...row,
     cardValue: shownAskers.size > 1 ? `${QuestionNames.asker(row, viewer)} · ${row.age}` : row.age,
     cardNewAt: row.updatedAt,
+    othersAnsweredAt: row.answer === null || row.answer.by === viewer ? null : row.answer.at,
     cardWho: row.direction === 'me-asked' ? viewer : (row.participant ?? ''),
     cardWhoName: QuestionNames.asker(row, viewer),
   }))

@@ -30,7 +30,7 @@ describe('TextKit', () => {
     assert.strictEqual(TextKit.timestamp({ at: null }), 'unknown')
   })
 
-  it('names a "new since" moment always with its day: Today, the weekday this week, the date before', () => {
+  it('names a "new since" moment with its day: today, the weekday within six days, the bare date past them', () => {
     const now = new Date(2026, 11, 9, 14, 0).getTime()
     const time = (at: number) => new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' }).format(at)
     const today = new Date(2026, 11, 9, 12, 44).getTime()
@@ -38,7 +38,7 @@ describe('TextKit', () => {
     const older = new Date(2026, 11, 1, 12, 44).getTime()
     assert.strictEqual(TextKit.moment({ at: today, now }), `today ${time(today)}`)
     assert.strictEqual(TextKit.moment({ at: monday, now }), `${new Intl.DateTimeFormat(undefined, { weekday: 'short' }).format(monday)} ${time(monday)}`)
-    assert.strictEqual(TextKit.moment({ at: older, now }), `${TextKit.date({ at: older, now })} ${time(older)}`)
+    assert.strictEqual(TextKit.moment({ at: older, now }), TextKit.date({ at: older, now }))
   })
 
   it('counts a noun', () => {

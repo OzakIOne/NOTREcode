@@ -80,7 +80,7 @@ const ContextColumnModel = Schema.Struct({
   order: Schema.Array(Schema.String),
   now: Schema.Number,
   sheet: Schema.Boolean,
-  /** The sheet dragged to its second stop (92%): the conversation stays visible at the first (50%). */
+  /** The sheet dragged to its second stop (92%): the conversation stays visible at the first (60%). */
   sheetTall: Schema.Boolean,
   /** The panel action whose places menu is open (`<card>:<action>`), `''` for none. */
   placing: Schema.String,
@@ -283,7 +283,8 @@ const styles = {
   cardSummary: css.class({ flex: 1, minWidth: 0, color: 'fg-muted', fontSize: 'xs', fontWeight: 'normal' }),
   /** A card that needs the person says so in its own header, once: the count is its only accent. */
   // Never cut: a narrow pane moves the day marker under it instead ("3 question…" hid the one number that mattered).
-  cardNeeds: css.class({ flex: 'none', color: 'warning', fontSize: 'xs', fontWeight: 'normal', whiteSpace: 'nowrap' }),
+  // The count in ink, one emphasis: the new dot is the header's only colour, as in the Questions panel.
+  cardNeeds: css.class({ flex: 'none', color: 'fg', fontSize: 'xs', fontWeight: 'medium', whiteSpace: 'nowrap' }),
   delta: css.class({ flex: 'none', color: 'fg-subtle', fontSize: 'xs', fontWeight: 'normal', whiteSpace: 'nowrap' }),
   /**
    * The title, what it needs and what is new, as one line that never wraps ("Questions · 3 waiting · 1 new"): a wrapped
@@ -387,13 +388,15 @@ const styles = {
   }),
   // A settled row's answer is the content, in the body colour, and the question above an answer steps back; other details stay quiet.
   rowLabel: css.class({ '[data-state="done"] &': { color: 'fg-muted' } }),
+  /** A question wraps to a second line before it is cut: two lines, then an ellipsis, the whole in the tip. */
+  rowClamp: css.class({ display: '-webkit-box', overflow: 'hidden', overflowWrap: 'anywhere', $raw: { WebkitLineClamp: '2', WebkitBoxOrient: 'vertical' } }),
   // Under "Latest answer" the quoted answer is the strongest line: the body ink, one step larger than the question above it.
   // The answer under a quote rule, the Answered tab's own: a 2 px rule and 8 px to the words.
   rowDetail: css.class({
     color: 'fg-subtle',
+    // The rows' own type scale: the answer differs by ink and its rule, not by size, so the card keeps one rhythm.
     '[data-state="done"] &': {
       color: 'fg',
-      fontSize: 'sm',
       marginBlock: 0.25,
       paddingInlineStart: '8px',
       borderInlineStartWidth: '2px',
@@ -577,8 +580,9 @@ const styles = {
     display: 'flex',
     flexDirection: 'column',
     boxSizing: 'border-box',
-    // The first stop leaves the newest turn in view; the grabber takes it to 92% when the person wants the whole list.
-    maxHeight: '50dvh',
+    // The first stop leaves the newest turn in view and a three-question card whole, its latest answer's meta line
+    // included (at 50% the fade sat on it); the grabber takes it to 92% when the person wants the whole list.
+    maxHeight: '60dvh',
     borderTopWidth: '1px',
     borderTopStyle: 'solid',
     borderTopColor: 'border',
@@ -659,7 +663,7 @@ const rowView = (h: H, row: Cards[number]['rows'][number], now: number) => {
     h.span.class(styles.rowText).children(
       // One line each, cut with an ellipsis and whole in the tip, so the value column stays one straight edge.
       h.span
-        .class(row.detail === null ? truncate : classes(styles.rowLabel, truncate))
+        .class(row.detail === null ? styles.rowClamp : classes(styles.rowLabel, styles.rowClamp))
         .attr('data-tip', row.label)
         .attr('data-tip-when', 'cut')
         .children(row.label),
@@ -1047,6 +1051,9 @@ const stripView = (h: H, model: ContextColumnModel, props: Props) => {
   if (cards.length === 0) return h.div.attr('data-part', 'context-strip').attr('data-empty', '')
   const needs = cards.some(card => card.needs !== null)
   const text = stripText(cards, props.phone)
+  // "since Sun 19:54, your last visit": what the strip's "new" counts from, in its name and its tip, as the card says it.
+  const anchor = cards.find(card => card.needs !== null && card.deltaTip !== null)?.deltaTip ?? null
+  const named = anchor === null ? text : `${text}, ${anchor}`
   const pinned = cards[0]
   return h.div.attr('data-part', 'context-strip').children(
     h.button
@@ -1054,7 +1061,8 @@ const stripView = (h: H, model: ContextColumnModel, props: Props) => {
       .class(styles.strip)
       .attr('aria-haspopup', 'dialog')
       .attr('aria-expanded', model.sheet ? 'true' : 'false')
-      .attr('aria-label', `Thread context: ${text}`)
+      .attr('aria-label', `Thread context: ${named}`)
+      .attr('data-tip', named)
       .attr('data-context-strip', props.panel)
       .ref(StripButton)
       .on('click', ContextColumnMessage.OpenedSheet({ open: true }))

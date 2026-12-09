@@ -16,7 +16,7 @@ describe('the select field', () => {
       ]
       const s = yield* HtmlScene.make(SelectField, { id: 'thread-sort', label: 'Sort threads', value: 'recent', options })
       s.expect(Locator.attr('id', 'thread-sort')).toHaveAttribute('aria-label', 'Sort threads')
-      s.expect(Locator.attr('id', 'thread-sort')).toHaveText('Newest▾')
+      s.expect(Locator.attr('id', 'thread-sort')).toHaveText('Newest')
       s.childEmit(Select, 'select', SelectEvents.RequestedOpen({ reason: 'trigger-press' }))
       s.expect(Locator.attr('data-value', 'title')).toExist()
       s.childEmit(Select, 'select', SelectEvents.Picked({ value: 'title', reason: 'item-press' })).emitted(SelectFieldEvents.Changed({ value: 'title' }))
