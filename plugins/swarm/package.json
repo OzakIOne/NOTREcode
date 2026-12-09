@@ -1,0 +1,31 @@
+{
+  "name": "@maocode/swarm",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./builtin": "./src/builtin.ts",
+    "./contracts": "./src/contracts.ts"
+  },
+  "dependencies": {
+    "@maocode/backlog": "workspace:*",
+    "@maocode/kernel": "workspace:*",
+    "@maocode/mcp": "workspace:*",
+    "@maocode/task-graph": "workspace:*",
+    "@maocode/workspace-jj": "workspace:*",
+    "@maocode/workstream": "workspace:*",
+    "effect": "catalog:"
+  },
+  "maocode": {
+    "id": "swarm",
+    "name": "Swarm",
+    "description": "Plan a DAG of cheap tasks over one shared prompt prefix, each owning exact files on its own workspace. Off by default; S1 plans only and spends nothing.",
+    "capabilities": {
+      "operations": [
+        "swarm.*"
+      ]
+    }
+  }
+}

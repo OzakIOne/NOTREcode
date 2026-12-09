@@ -1,0 +1,46 @@
+{
+  "plugin": "swarm",
+  "features": [
+    {
+      "id": "plan",
+      "title": "Plan a swarm of tasks over one shared prompt prefix",
+      "summary": "swarm.plan validates a packet without starting anything: the spec every task shares, a base pinned to the repository, the landing bookmark and its expected commit, and 1–15 tasks that each claim exact POSIX files and may depend on another. It refuses a cycle, overlapping or empty ownership, more tasks than maxAgents, a stale packet (the landing bookmark moved past base), and a backlog item or work id nothing holds. It answers the canonical packet, one digest, the task layers and start order, and a token estimate. Read-only: no thread, workspace or token is spent.",
+      "surfaces": ["agent", "cli", "mcp"],
+      "operations": ["swarm.plan"],
+      "settings": ["swarm.maxAgents"],
+      "proof": [
+        {
+          "kind": "unit",
+          "file": "plugins/swarm/test/plan.test.ts",
+          "test": "refuses a cycle, naming the tasks that wait for each other"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/swarm/test/plan.test.ts",
+          "test": "refuses two tasks that own one file"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/swarm/test/plan.test.ts",
+          "test": "refuses more tasks than maxAgents, naming the cap and the ceiling"
+        },
+        {
+          "kind": "system",
+          "file": "plugins/swarm/test/swarm.system.test.ts",
+          "test": "refuses a stale packet: the landing bookmark is not at the commit the packet pins"
+        },
+        {
+          "kind": "cli",
+          "recording": "apps/cli/artifacts/swarm.txt"
+        }
+      ],
+      "evidence": {
+        "cli": {
+          "scenes": [],
+          "screenshots": [],
+          "recordings": ["apps/cli/artifacts/swarm.txt"]
+        }
+      }
+    }
+  ]
+}

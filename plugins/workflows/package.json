@@ -13,6 +13,7 @@
     "@maocode/kernel": "workspace:*",
     "@maocode/mcp": "workspace:*",
     "@maocode/runs": "workspace:*",
+    "@maocode/task-graph": "workspace:*",
     "@maocode/threads": "workspace:*",
     "@maocode/triggers": "workspace:*",
     "effect": "catalog:"

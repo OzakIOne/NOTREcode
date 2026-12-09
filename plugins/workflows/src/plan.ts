@@ -1,3 +1,4 @@
+import { type DagRefusal, DagLayers } from '@maocode/task-graph'
 import { Effect } from 'effect'
 import { WorkflowInvalid, type WorkflowStep } from './contracts.ts'
 
@@ -13,73 +14,49 @@ const placeholdersOf = (prompt: string): ReadonlyArray<string> => [...prompt.mat
 
 const invalid = (message: string, hint: string) => new WorkflowInvalid({ message, hint })
 
-/**
- * The cycle a set of steps still holds, as `a → b → a`: from the first step left, follow the dependency it is waiting
- * for until one repeats.
- */
-const cycleOf = (steps: ReadonlyArray<WorkflowStep>): ReadonlyArray<string> => {
-  const byId = new Map(steps.map(step => [step.id, step]))
-  const walked: Array<string> = []
-  const seen = new Map<string, number>()
-  let current = steps.at(0)?.id
-  while (current !== undefined) {
-    const repeated = seen.get(current)
-    if (repeated !== undefined) return [...walked.slice(repeated), current]
-    seen.set(current, walked.length)
-    walked.push(current)
-    const step = byId.get(current)
-    current = step === undefined ? undefined : (step.dependsOn ?? []).find(dependency => byId.has(dependency))
+/** The workflow's wording of a DAG refusal the shared planner reported (duplicate id, unknown step, cycle). */
+const invalidOf = (refusal: DagRefusal): WorkflowInvalid => {
+  switch (refusal._tag) {
+    case 'DuplicateId':
+      return invalid(`two steps share the id ${refusal.id}`, 'Give every step its own id: dependsOn and {{steps.<id>.answer}} name it.')
+    case 'UnknownDependency':
+      return invalid(
+        `step ${refusal.id} depends on ${refusal.dependency}, which is not a step of this workflow`,
+        `Name a step id from steps, or drop ${refusal.dependency} from ${refusal.id}’s dependsOn.`,
+      )
+    case 'Cycle':
+      return invalid(
+        `workflow steps form a cycle: ${refusal.path.join(' → ')}`,
+        'Remove one dependsOn, so every step can start once the steps before it finished.',
+      )
   }
-  return walked
 }
 
-/** The shape check: ids are unique, every dependency is a step of this workflow, and a prompt only reads an answer it declared. */
-const shapeProblemOf = (steps: ReadonlyArray<WorkflowStep>): WorkflowInvalid | undefined => {
-  const byId = new Map<string, WorkflowStep>()
-  for (const step of steps) {
-    if (byId.has(step.id)) return invalid(`two steps share the id ${step.id}`, 'Give every step its own id: dependsOn and {{steps.<id>.answer}} name it.')
-    byId.set(step.id, step)
-  }
-  for (const step of steps) {
-    for (const dependency of step.dependsOn ?? [])
-      if (!byId.has(dependency))
-        return invalid(
-          `step ${step.id} depends on ${dependency}, which is not a step of this workflow`,
-          `Name a step id from steps, or drop ${dependency} from ${step.id}’s dependsOn.`,
-        )
+/** The step's own rule: a prompt only reads an answer it declared a dependency on. */
+const embedProblemOf = (steps: ReadonlyArray<WorkflowStep>): WorkflowInvalid | undefined => {
+  for (const step of steps)
     for (const embedded of placeholdersOf(step.prompt))
       if (!(step.dependsOn ?? []).includes(embedded))
         return invalid(
           `step ${step.id} embeds {{steps.${embedded}.answer}} but does not depend on ${embedded}`,
           `Add ${embedded} to ${step.id}’s dependsOn, so its answer exists before ${step.id} starts.`,
         )
-  }
   return undefined
 }
 
 /**
- * The workflow as layers: a step is ready when every step it dependsOn sits in an earlier layer. A plan that cannot
- * finish is a `WorkflowInvalid`, so the caller never starts a workflow that would stall.
+ * The workflow as layers: shared ids, known dependencies, a prompt that reads only what it waits for, and no cycle. A
+ * plan that cannot finish is a `WorkflowInvalid`, so the caller never starts a workflow that would stall. The DAG rules
+ * themselves live in `@maocode/task-graph`, so a swarm plans its tasks with the same code.
  */
 const planOf = (steps: ReadonlyArray<WorkflowStep>): WorkflowPlan | WorkflowInvalid => {
-  const problem = shapeProblemOf(steps)
-  if (problem !== undefined) return problem
-  const layers: Array<ReadonlyArray<WorkflowStep>> = []
-  const finished = new Set<string>()
-  let remaining: ReadonlyArray<WorkflowStep> = steps
-  while (remaining.length > 0) {
-    const ready = remaining.filter(step => (step.dependsOn ?? []).every(dependency => finished.has(dependency)))
-    if (ready.length === 0)
-      return invalid(
-        `workflow steps form a cycle: ${cycleOf(remaining).join(' → ')}`,
-        'Remove one dependsOn, so every step can start once the steps before it finished.',
-      )
-    const readyIds = new Set(ready.map(step => step.id))
-    for (const id of readyIds) finished.add(id)
-    remaining = remaining.filter(step => !readyIds.has(step.id))
-    layers.push(ready)
-  }
-  return { layers }
+  const shape = DagLayers.shapeRefusalOf(steps)
+  if (shape !== undefined) return invalidOf(shape)
+  const embed = embedProblemOf(steps)
+  if (embed !== undefined) return embed
+  const cycle = DagLayers.cycleRefusalOf(steps)
+  if (cycle !== undefined) return invalidOf(cycle)
+  return { layers: DagLayers.layersOf(steps) }
 }
 
 export const plan = (input: { readonly steps: ReadonlyArray<WorkflowStep> }): Effect.Effect<WorkflowPlan, WorkflowInvalid> => {

@@ -23,6 +23,7 @@
     "@maocode/runs": "workspace:*",
     "@maocode/runtime-contracts": "workspace:*",
     "@maocode/storage": "workspace:*",
+    "@maocode/task-graph": "workspace:*",
     "@maocode/threads": "workspace:*",
     "@maocode/triggers": "workspace:*",
     "@maocode/web-plugin": "workspace:*",

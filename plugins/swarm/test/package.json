@@ -1,0 +1,19 @@
+{
+  "name": "@maocode/swarm-test",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "devDependencies": {
+    "@effect/platform-node": "catalog:",
+    "@effect/vitest": "catalog:",
+    "@maocode/backlog": "workspace:*",
+    "@maocode/events-bus": "workspace:*",
+    "@maocode/kernel": "workspace:*",
+    "@maocode/kernel-test": "workspace:*",
+    "@maocode/runs": "workspace:*",
+    "@maocode/swarm": "workspace:*",
+    "@maocode/workspace-jj": "workspace:*",
+    "@maocode/workstream": "workspace:*"
+  }
+}

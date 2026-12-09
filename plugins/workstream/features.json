@@ -46,7 +46,7 @@
         }
       },
       "evidenceVersion": 1,
-      "operations": ["workstream.check"],
+      "operations": ["workstream.check", "workstream.nodes"],
       "settings": [],
       "proof": [
         {

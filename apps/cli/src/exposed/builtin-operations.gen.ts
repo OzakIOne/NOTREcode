@@ -644,6 +644,7 @@ export const builtinPlacements: ReadonlyArray<BuiltinPlacement> = [
   {"id":"best-of","enabled":false,"conditional":false,"operations":["bestof.*"]},
   {"id":"evals","enabled":false,"conditional":false,"operations":["evals.*"]},
   {"id":"workflows","enabled":true,"conditional":false,"operations":["workflows.run"]},
+  {"id":"swarm","enabled":false,"conditional":false,"operations":["swarm.*"]},
   {"id":"agent-browser","enabled":false,"conditional":false,"operations":["browser.*"]},
   {"id":"integration-queue","enabled":false,"conditional":false,"operations":["integrations.*","landing.*"]},
   {"id":"cache","enabled":false,"conditional":false,"operations":["cache.*"]},
