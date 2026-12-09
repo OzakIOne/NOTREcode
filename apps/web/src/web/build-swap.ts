@@ -47,20 +47,53 @@ const servedTables = (build: string): Tables => {
   return { islands: () => islands, plugins: () => plugins }
 }
 
-/** The new stylesheet linked and loaded before the old one goes, so no frame draws a view without its rules. */
-const swapStylesheet = (from: string | null, to: string | null): Promise<void> => {
+/**
+ * The stylesheet the page links now: `undefined` while it is its own build's. A swap that only reached the stylesheet (a
+ * new shell) leaves the page on its own build's views, so the build it runs no longer names the stylesheet it shows.
+ */
+let linkedStylesheet: string | null | undefined
+
+/** How many times a stylesheet is linked before the swap gives up, and the wait before each retry (times the attempt). */
+const stylesheetAttempts = 3
+const stylesheetRetryMs = 250
+
+/**
+ * One stylesheet linked and loaded, linked again after a failure (a server that was still taking over, a dropped
+ * connection) up to `stylesheetAttempts` times. A link that failed is removed: left in the head, a later look would take
+ * it for the loaded stylesheet.
+ */
+const linkStylesheet = (href: string, attempt = 1): Promise<void> =>
+  new Promise<void>((resolve, reject) => {
+    const next = document.createElement('link')
+    next.rel = 'stylesheet'
+    next.href = href
+    next.addEventListener('load', () => resolve())
+    next.addEventListener('error', () => {
+      next.remove()
+      reject(new Error(`the stylesheet ${href} did not load`))
+    })
+    document.head.append(next)
+  }).catch((error: unknown) =>
+    attempt >= stylesheetAttempts
+      ? Promise.reject(error)
+      : new Promise<void>(resolve => setTimeout(resolve, stylesheetRetryMs * attempt)).then(() => linkStylesheet(href, attempt + 1)),
+  )
+
+/**
+ * The new stylesheet linked and loaded before the one the page links now (`linkedStylesheet`, else `own`) goes, so no
+ * frame draws a view without its rules.
+ */
+const swapStylesheet = (own: string | null, to: string | null): Promise<void> => {
+  const from = linkedStylesheet === undefined ? own : linkedStylesheet
   if (to === null || from === to) return Promise.resolve()
   const old = from === null ? null : document.querySelector(`link[rel="stylesheet"][href="/${from}"]`)
+  const swapped = () => {
+    old?.remove()
+    linkedStylesheet = to
+  }
   // Already linked by an earlier look at this build: only the link it replaces goes.
-  if (document.querySelector(`link[rel="stylesheet"][href="/${to}"]`) !== null) return Promise.resolve(old?.remove())
-  const next = document.createElement('link')
-  next.rel = 'stylesheet'
-  next.href = `/${to}`
-  return new Promise<void>((resolve, reject) => {
-    next.addEventListener('load', () => resolve())
-    next.addEventListener('error', () => reject(new Error(`the stylesheet ${to} did not load`)))
-    document.head.append(next)
-  }).then(() => old?.remove())
+  if (document.querySelector(`link[rel="stylesheet"][href="/${to}"]`) !== null) return Promise.resolve(swapped())
+  return linkStylesheet(`/${to}`).then(swapped)
 }
 
 /** Loads one changed view from the new build's table, so its drawn body is replaced only by one that loaded. */
@@ -100,8 +133,14 @@ export const look = (options: {
   const booted = decoded(options.own)
   const own = swappedTo ?? (booted?.build === options.ownBuild ? booted : undefined)
   if (served === undefined) return Promise.resolve('current')
-  if (own === undefined) return Promise.resolve(served.build === options.ownBuild ? 'current' : 'update')
-  if (served.build === own.build) return Promise.resolve('current')
+  // The build the page runs again (an edit undone): its stylesheet comes back too, wherever an earlier look left it.
+  const current = () =>
+    swapStylesheet(served.stylesheet, served.stylesheet).then(
+      () => 'current' as const,
+      () => 'update' as const,
+    )
+  if (own === undefined) return served.build === options.ownBuild ? current() : Promise.resolve('update')
+  if (served.build === own.build) return current()
   if (own.shell !== served.shell) {
     // The stylesheet is not module state: it can reach this page even when the JS that changed cannot be swapped (a design
     // token edit renames the shared tokens chunk, so the shell moved). The rules and tokens the person sees update now; the
