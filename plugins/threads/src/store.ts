@@ -429,6 +429,19 @@ export const makeStore = (options: { readonly sql: SqlClient.SqlClient; readonly
         Effect.mapError(storageFailure),
       ),
 
+    /** Where `participant` last read each of `threads`, by thread id; a thread never read is absent. */
+    seenOfMany: (input: { readonly threads: ReadonlyArray<string>; readonly participant: string }) =>
+      input.threads.length === 0
+        ? Effect.succeed(new Map<string, { readonly seq: number; readonly at: number }>())
+        : sql<{
+            readonly thread_id: string
+            readonly seq: number
+            readonly seen_at: number
+          }>`SELECT thread_id, seq, seen_at FROM thread_seen WHERE participant = ${input.participant} AND ${sql.in('thread_id', input.threads)}`.pipe(
+            Effect.map(rows => new Map(rows.map(row => [row.thread_id, { seq: row.seq, at: row.seen_at }] as const))),
+            Effect.mapError(storageFailure),
+          ),
+
     /** The thread `thread` was made from (`threads.link`), or `null` for a root. */
     parentOf: (thread: string) =>
       sql<{ readonly parent_thread: string }>`SELECT parent_thread FROM thread_links WHERE thread_id = ${thread}`.pipe(
