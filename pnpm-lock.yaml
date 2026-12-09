@@ -2588,6 +2588,9 @@ importers:
       '@maocode/workstream':
         specifier: workspace:*
         version: link:../../workstream
+      happy-dom:
+        specifier: 'catalog:'
+        version: 21.0.4
 
   plugins/agent-mail:
     dependencies:
