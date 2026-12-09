@@ -61,6 +61,8 @@ HB_STALE=${LANDQ_HEARTBEAT_STALE:-300}
 MAX_SELECTED=${LANDQ_MAX_SELECTED:-600}
 MAX_FULL=${LANDQ_MAX_FULL:-1500}
 POLL=${LANDQ_POLL:-30}
+# The lander's own lock dir (land-git.sh writes its pid there); a test points it at a scratch dir.
+LANDER_LOCK=${LANDQ_LANDER_LOCK:-/tmp/land-git.lock}
 BATCH=${LANDQ_BATCH:-4}
 # A line whose own change trips the selector's toolchain rule runs the whole unit project: it is gated alone, so the
 # lines around it keep their selection and no batch pays its full run (council 2026-12-07, Sol and DeepSeek Flash).
@@ -316,12 +318,15 @@ owner_alive() { # 0 when the lock's owner runs, answers, beats and has no batch 
 }
 
 take_lock() {
+  local why="left running by a consumer that exited mid-batch"
   if mkdir "$LOCK" 2>/dev/null; then :; elif owner_alive; then return 1; else
-    # Taken over: whatever the dead owner left running did not finish, so it goes back to the queue.
-    latest | awk -F'\t' '$4=="running"{print $1"\t"$3}' | while IFS=$'\t' read -r s b; do event "$s" "$b" queued "requeued: consumer $(cut -d' ' -f1,2 "$LOCK/owner" 2>/dev/null) gone"; done
+    why="consumer $(cut -d' ' -f1,2 "$LOCK/owner" 2>/dev/null) gone"
     rm -rf "$LOCK" && mkdir "$LOCK" || return 1
   fi
   echo "$$ $(hostname -s) $(date +%s) landq run" >"$LOCK/owner"
+  # Only the lock holder starts batches and this one has not: anything still running was left by a consumer that is
+  # gone, whether it was taken over or released the lock on its way out, so it goes back to the queue.
+  latest | awk -F'\t' '$4=="running"{print $1"\t"$3}' | while IFS=$'\t' read -r s b; do event "$s" "$b" queued "requeued: $why"; done
   date +%s >"$LOCK/heartbeat"
   # The heartbeat runs beside the landing, so a long gate never looks like a dead consumer; it stops with the lock.
   (while sleep "$HB_EVERY"; do [ -d "$LOCK" ] && [ "$(cut -d' ' -f1 "$LOCK/owner" 2>/dev/null)" = "$$" ] || exit 0; date +%s >"$LOCK/heartbeat"; done) &
@@ -426,7 +431,9 @@ land_batch() {
   push_lock_begin "${1%%:*}" "$branches" "$budget"
   # Every run names the lander's own config: land-git reads every path from it, never from a home directory.
   local run="LANDQ_TOKEN=$PUSH_TOKEN LANDER_CONFIG=$(config_of "$LANDER") $(cmd_of "$LANDER") $branches"
-  if local_host "$LANDER"; then bash -c "$run" >"$out" 2>&1 &
+  # Job control gives a local lander its own process group: the budget kill below ends that group, and without it the
+  # group is this consumer's, which then died between the READY verdicts and the push (2026-12-09, twice).
+  if local_host "$LANDER"; then set -m; bash -c "$run" >"$out" 2>&1 </dev/null & set +m
   else ssh -o ServerAliveInterval=30 "$(ssh_of "$LANDER")" "$run" >"$out" 2>&1 & fi
   sp=$!
   while kill -0 "$sp" 2>/dev/null; do
@@ -434,7 +441,7 @@ land_batch() {
     if [ "$mode" = selected ] && rssh "$LANDER" "grep -q FULL '$(henv "$LANDER" LANDER_GATES)/select.note'" >/dev/null 2>&1; then mode=full; budget=$MAX_FULL; fi
     if [ $(($(date +%s) - start)) -gt "$budget" ] && kill -0 "$sp" 2>/dev/null; then
       OVER="gate over its ${budget} s budget ($mode)"
-      rssh "$LANDER" 'p=$(cat /tmp/land-git.lock/pid 2>/dev/null) && [ -n "$p" ] && kill -- -$(ps -o pgid= -p "$p" | tr -d " ") 2>/dev/null; true' >/dev/null 2>&1
+      rssh "$LANDER" "p=\$(cat '$LANDER_LOCK/pid' 2>/dev/null) && [ -n \"\$p\" ] && kill -- -\$(ps -o pgid= -p \"\$p\" | tr -d ' ') 2>/dev/null; true" >/dev/null 2>&1
       kill "$sp" 2>/dev/null
       break
     fi
@@ -569,7 +576,8 @@ case $cmd in
     [ ${#bs[@]} = 0 ] && { echo "usage: landq.sh enqueue <branch>... [--by <who>]" >&2; exit 64; }
     for b in "${bs[@]}"; do with_seq_lock enqueue_one "$b" "$by"; done
     # The consumer starts itself; a second start exits at once when one already holds the lock.
-    [ "${LANDQ_NO_START:-0}" = 1 ] || (nohup "$0" run >>"$Q/consumer.log" 2>&1 &)
+    # Its own process group (job control), so a signal to the caller's group (a tool call that ends) does not reach it.
+    [ "${LANDQ_NO_START:-0}" = 1 ] || (set -m; nohup "$0" run >>"$Q/consumer.log" 2>&1 </dev/null &)
     ;;
   status) status "$@" ;;
   cancel) cancel "$@" ;;

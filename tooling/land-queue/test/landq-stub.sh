@@ -92,6 +92,12 @@ mkdir "$LANDQ_DIR/consumer.lock"; echo "999999 $(hostname -s) $(date +%s) landq 
 ok "status says the dead owner is stale" 'bash "$LQ" status | grep -q "(stale)"'
 bash "$LQ" run >/dev/null 2>&1
 ok "a stale lock is taken over and its running entry lands" '[ "$(st d)" = pushed ] && grep -q "requeued: consumer 999999" "$LANDQ_DIR/ledger.tsv" && ! [ -d "$LANDQ_DIR/consumer.lock" ]'
+# A consumer that exited mid-batch released its lock on the way out: the next one takes it with a plain mkdir, and what
+# the last one left running still goes back to the queue (2026-12-09: two READY entries sat `running` for half an hour).
+bash "$LQ" enqueue o1 >/dev/null; printf '%s\t%s\to1\trunning\tx\n' "$(awk -F'\t' '$3=="o1"{print $1}' "$LANDQ_DIR/ledger.tsv" | tail -1)" "$(date '+%F %T')" >>"$LANDQ_DIR/ledger.tsv"
+[ -d "$LANDQ_DIR/consumer.lock" ] && echo "FAIL setup: a lock is held"
+bash "$LQ" run >/dev/null 2>&1
+ok "an entry left running with no lock is requeued, with the reason, and lands" '[ "$(st o1)" = pushed ] && grep -q "	o1	queued	requeued: left running by a consumer that exited" "$LANDQ_DIR/ledger.tsv"'
 # A live consumer: enqueue returns at once, run exits at once.
 mkdir "$LANDQ_DIR/consumer.lock"; echo "$$ $(hostname -s) $(date +%s) landq run" >"$LANDQ_DIR/consumer.lock/owner"
 t0=$(date +%s); bash "$LQ" enqueue e >/dev/null; r=$(bash "$LQ" run)
@@ -233,5 +239,14 @@ lrun run
 ok "with every earlier lander unreachable, the queue host lands the batch" '[ "$(st m5)" = pushed ] && grep -q "	m5	running	batch of 1 on local" "$LANDQ_DIR/ledger.tsv"'
 ok "its run reads its own lander.conf: no shards, four workers" 'grep -qx "$T/local/lander.conf no-shard=1 workers=4 m5" "$T/local/runs"'
 ok "its gate record lands in the gates file its config names" 'grep -q "\"verdict\":\"PUSHED\"" "$T/local/gates.jsonl"'
+# A local lander past its budget: the consumer ends the lander's process group, never its own. It shares one when the
+# lander is started without job control, so it killed itself after READY and before the push (2026-12-09, twice).
+cat >"$T/local/land-git.sh" <<'FAKE'
+mkdir -p "$LANDQ_LANDER_LOCK"; echo $$ >"$LANDQ_LANDER_LOCK/pid"
+echo "LANDED $LANDQ_TOKEN deadbeefcafe"; for b in "$@"; do echo "VERDICT agent-imp-$b READY (git batch of $#) deadbeefcafe gate 1m00s"; done
+sleep 8
+FAKE
+lrun enqueue m6; ( set -m; LANDQ_LANDER_LOCK=$T/lgl LANDQ_MAX_SELECTED=1 lrun run & wait $! )
+ok "a local lander over budget is ended alone: its READY verdict is pushed" '[ "$(st m6)" = pushed ] && ! [ -d "$LANDQ_DIR/consumer.lock" ]'
 : >"$T/deadhosts"
 echo "pass=$pass fail=$fail"; [ $fail = 0 ]

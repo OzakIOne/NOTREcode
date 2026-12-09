@@ -24,11 +24,11 @@ verdict or sat in its own wait.
    seq.
 2. **One consumer, a heartbeat, budgets.** `consumer.lock/owner` holds `<pid> <host> <start epoch> landq run` and
    `consumer.lock/heartbeat` is rewritten every 60 s beside the landing. The lock is taken over at once when its pid is
-   gone or its host does not answer, and after 5 min without a heartbeat; every entry it left `running` is requeued with
-   the reason written down. A running batch has its own budget: 10 min while the lander runs a test selection, 25 min
+   gone or its host does not answer, and after 5 min without a heartbeat. However a consumer takes the lock, takeover or
+   a free lock dir, every entry still `running` was left by one that is gone and is requeued with the reason written down. A running batch has its own budget: 10 min while the lander runs a test selection, 25 min
    when it runs the whole unit project (a full-lane line, or the lander's `select.note` says FULL). Past it the consumer
-   ends the land-git process group it started (the pid the lander's lock names, never a pattern) and the batch is
-   `host-failed` and requeued.
+   ends the land-git process group it started (the pid the lander's lock names, never a pattern; a local lander runs in
+   its own group, so the consumer never ends itself) and the batch is `host-failed` and requeued.
 3. **Batches and lander failover.** The consumer takes the queue's FIFO prefix, up to `LANDQ_BATCH` lines (default 4),
    without waiting to fill it, and hands it to `land-git.sh` on the first host of `LANDQ_LANDERS` that answers, has the
    clone and proves it can push (`git push --dry-run` through its own ssh alias). A candidate it skips is named in the
