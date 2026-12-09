@@ -3,6 +3,7 @@ import { createRegistry, slotItemKey } from '@maocode/docklayout/ui/body'
 import { slotWhenHolds } from '@maocode/runtime-contracts/slot-when'
 import { pageMenuItems } from '@maocode/web-plugin/menu-items'
 import { pagePanels } from '@maocode/web-plugin/page-panels'
+import { pageApprovalViews } from '@maocode/web-plugin/approval-views'
 import { pageCodeBlockActions } from '@maocode/web-plugin/code-block-actions'
 import { pagePathOpeners } from '@maocode/web-plugin/path-openers'
 import { pageOperations, pageSlots, pageTurns, type SlotSource } from '@maocode/web-plugin/page-sources'
@@ -73,6 +74,9 @@ pagePathOpeners.provide(pageRegistry.pathOpeners)
 
 // The buttons plugins put in a fenced code block's bar, by the block's language.
 pageCodeBlockActions.provide(pageRegistry.codeBlockActions)
+
+// The answers a run waiting on a tool offers in place of Approve and Reject, by the tool it waits on.
+pageApprovalViews.provide(pageRegistry.approvalViews)
 
 // The turns a plugin's thread list follows, read from `agent.events` only once a view subscribes.
 pageTurns.provide(() => Stream.unwrap(Effect.promise(() => import('./turn-steps.ts')).pipe(Effect.map(module => module.turnSteps))))

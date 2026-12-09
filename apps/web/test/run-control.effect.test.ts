@@ -32,6 +32,7 @@ const parked: RunControlFacts = {
   answering: false,
   error: '',
   mayDecide: true,
+  declared: null,
 }
 
 const opened = (panel: string, facts: RunControlFacts) =>
@@ -337,4 +338,68 @@ describe('an approval binds to the request the card showed (multiplayer M6)', ()
       viewer.expect(Locator.attr('id', 'approval-where')).toHaveText('builder · /work/app')
     }),
   )
+})
+
+/**
+ * A run waiting on a question the agent asked is not a call to approve: the plugin that parks it declares the answers
+ * (`ApprovalView`), and the card draws those in place of Reject · Allow for this thread · Allow once.
+ */
+describe('a wait whose tool declares its answers draws them instead of the approval buttons', () => {
+  const asked: RunControlFacts = {
+    ...parked,
+    pendingApproval: {
+      key: 'approval:cli-question:1',
+      reason: 'codex asks: Which style should the docs use?',
+      request: { tool: 'question', agent: 'codex', cwd: '/work', digest: 'd-q' },
+      live: true,
+    },
+    call: null,
+    declared: [
+      {
+        label: 'Answer',
+        command: 'page.panel.open',
+        input: { kind: 'questions.questions', params: { thread: 'thread-1' } },
+        primary: true,
+        quiet: false,
+      },
+      { label: 'Skip', command: 'runs.approve', input: { runId: 'run-1' }, primary: false, quiet: true },
+    ],
+  }
+
+  it.effect('the question is the title, Skip then Answer replace the three answers, and each press reports its place', () =>
+    Effect.gen(function* () {
+      const s = yield* opened('rc-question', asked)
+      s.expect(Locator.attr('id', 'approval-title')).toHaveText('codex asks: Which style should the docs use?')
+      s.expect(Locator.attr('id', 'approval-reason')).toBeAbsent()
+      s.expect(Locator.attr('id', 'approve')).toBeAbsent()
+      s.expect(Locator.attr('id', 'approve-thread')).toBeAbsent()
+      s.expect(Locator.attr('id', 'reject')).toBeAbsent()
+      s.expect(Locator.attr('id', 'approval-actions')).toHaveText('SkipAnswer')
+      s.click(Locator.attr('id', 'approval-declared-0')).emitted(RunControlEvents.Declared({ index: 0 }))
+      s.click(Locator.attr('id', 'approval-declared-1')).emitted(RunControlEvents.Declared({ index: 1 }))
+      // ⌘/Ctrl+Enter presses the primary answer, never an approval nobody offered.
+      s.keydown(Locator.attr('id', 'approval'), 'Enter', { meta: true }).emitted(RunControlEvents.Declared({ index: 0 }))
+    }),
+  )
+
+  it.effect('a tool nobody declares keeps the approval buttons', () =>
+    Effect.gen(function* () {
+      const s = yield* opened('rc-undeclared', { ...asked, declared: null })
+      s.expect(Locator.attr('id', 'approve')).toHaveText('Allow once')
+      s.expect(Locator.attr('id', 'approval-declared-0')).toBeAbsent()
+    }),
+  )
+
+  it('an operation answer is sent once and waits; a page answer opens without waiting; neither runs without a wait', () => {
+    const waiting = { ...RunControlPart.init('run-1'), state: 'waitingApproval', pendingApproval: asked.pendingApproval }
+    const skip = RunControlPart.update(waiting, PartMessage.RanDeclared({ command: 'runs.approve', input: { runId: 'run-1' } }))
+    assert.strictEqual(skip.commands.length, 1)
+    assert.isTrue(skip.model.answering)
+    assert.strictEqual(RunControlPart.update(skip.model, PartMessage.RanDeclared({ command: 'runs.approve', input: { runId: 'run-1' } })).commands.length, 0)
+    const answer = RunControlPart.update(waiting, PartMessage.RanDeclared({ command: 'page.panel.open', input: { kind: 'questions.questions' } }))
+    assert.strictEqual(answer.commands.length, 1)
+    assert.isFalse(answer.model.answering)
+    const idle = { ...waiting, pendingApproval: null }
+    assert.strictEqual(RunControlPart.update(idle, PartMessage.RanDeclared({ command: 'runs.approve', input: {} })).commands.length, 0)
+  })
 })

@@ -17,6 +17,8 @@ export const InboxMessage = UiSchema.TaggedEnum({
   Loaded: { items: Schema.Array(InboxItem) },
   LoadFailed: { message: Schema.String },
   Chose: { item: Schema.String, action: Schema.String },
+  /** One of the answers a row waiting on a tool declares (`answers`), by its place in the row. */
+  Answered: { item: Schema.String, index: Schema.Int },
   Decided: { notice: Schema.String },
   Refused: { message: Schema.String },
 })
@@ -45,6 +47,28 @@ export class Decide extends Command.Service<Decide>()('notification-inbox/Decide
       KernelClient,
       client => input =>
         client.invoke(inboxAct, { id: input.id, eventId: input.eventId, action: input.action }).pipe(
+          Effect.match({
+            onSuccess: () => InboxMessage.Decided({ notice: input.notice }),
+            onFailure: error => InboxMessage.Refused({ message: describeError(error) }),
+          }),
+        ),
+    ),
+  )
+}
+
+/**
+ * A declared answer that runs an operation (Skip's `runs.approve`), by id: what it runs is the plugin's data, decoded by
+ * that operation on the server. A page command (`page.panel.open`) goes to the page instead, as an island event.
+ */
+export class RunAnswer extends Command.Service<RunAnswer>()('notification-inbox/RunAnswer', {
+  args: { operation: Schema.String, input: Schema.Record(Schema.String, Schema.Json), notice: Schema.String },
+  success: InboxMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.map(
+      KernelClient,
+      client => input =>
+        client.invokeById(input.operation, input.input).pipe(
           Effect.match({
             onSuccess: () => InboxMessage.Decided({ notice: input.notice }),
             onFailure: error => InboxMessage.Refused({ message: describeError(error) }),
@@ -182,6 +206,15 @@ export const NotificationInboxNoDeps = Definition.make({
       const notice = action === 'approve' ? 'Approved.' : action === 'deny' ? 'Denied.' : 'Action complete.'
       return $.evolve({ busy: true, notice: '', refusal: '' }).run(Decide.make({ ...call, notice }))
     },
+    Answered: ($, { item, index }) => {
+      if ($.model.busy) return $.evolve({})
+      const answer = $.model.items.find(candidate => candidate.id === item)?.answers?.[index]
+      if (answer === undefined) return $.run(Load.make())
+      if (answer.command.startsWith('page.')) return $.emit(IslandEvents.RunCommand({ command: answer.command.slice('page.'.length), input: answer.input }))
+      return $.evolve({ busy: true, notice: '', refusal: '' }).run(
+        RunAnswer.make({ operation: answer.command, input: answer.input, notice: `${answer.label}: done.` }),
+      )
+    },
     Decided: ($, { notice }) => $.evolve({ notice, busy: false }).run(Load.make()),
     Refused: ($, { message }) => $.evolve({ refusal: message, busy: false }).run(Load.make()),
   },
@@ -230,6 +263,7 @@ export const NotificationInboxNoDeps = Definition.make({
       h.ul.class(panelClasses.list).children(
         model.items.map(item => {
           const actions = InboxActions.oneClick(item, now)
+          const answers = item.answers ?? []
           return h.li
             .key(item.id)
             .attr('data-inbox-item', item.id)
@@ -265,7 +299,7 @@ export const NotificationInboxNoDeps = Definition.make({
                 .attr('role', 'group')
                 .attr('aria-labelledby', partId(item, 'title'))
                 .class(styles.evidence)
-                .children(bodyFor(item, actions)),
+                .children(bodyFor(item, [...actions, ...answers])),
               // Only the decisions the row carries as data: a surface never invents an answer for it.
               actions.length === 0
                 ? []
@@ -283,6 +317,24 @@ export const NotificationInboxNoDeps = Definition.make({
                           .attr('data-decision-style', action.style)
                           .class(decisionButtons[action.style], styles.touch)
                           .children(action.label),
+                      ),
+                    ),
+              // The answers the tool the run waits on declares (a question's Answer and Skip), in place of a decision.
+              answers.length === 0
+                ? []
+                : h.div
+                    .attr('data-part', 'answers')
+                    .class(styles.actions)
+                    .children(
+                      answers.map((answer, index) =>
+                        Button(h, {
+                          props: { type: 'button', disabled: model.busy },
+                          onPress: InboxMessage.Answered({ item: item.id, index }),
+                        })
+                          .key(`answer-${index}`)
+                          .attr('data-answer', answer.label)
+                          .class(answer.primary ? buttonClasses.primarySm : answer.quiet ? buttonClasses.ghostSm : buttonClasses.secondarySm, styles.touch)
+                          .children(answer.label),
                       ),
                     ),
             )
@@ -306,8 +358,8 @@ export const NotificationInboxNoDeps = Definition.make({
   },
 })
 
-/** Notifications on Effect UI: its two Commands read the inbox and decide one row through the page's connection. */
-export const NotificationInbox = NotificationInboxNoDeps.pipe(Component.provide([Load.layer, Decide.layer]))
+/** Notifications on Effect UI: its Commands read the inbox, decide one row and run a row's declared answer through the page's connection. */
+export const NotificationInbox = NotificationInboxNoDeps.pipe(Component.provide([Load.layer, Decide.layer, RunAnswer.layer]))
 
 export const NotificationInboxEvents = IslandEvents
 

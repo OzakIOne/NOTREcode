@@ -87,6 +87,7 @@ const parked = (content: string): RunControlFacts => ({
   answering: false,
   error: '',
   mayDecide: true,
+  declared: null,
 })
 
 /** Mounts the card in the document and waits for the approval it draws. */

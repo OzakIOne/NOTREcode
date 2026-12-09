@@ -242,6 +242,7 @@ const endsTurn = (message: ServerMessage) => message.method === 'turn/completed'
 export const codexAppServerProtocol: ExternalProtocol = {
   id: codexAppServerProtocolId,
   toolViews: codexToolViews,
+  asksQuestions: true,
   binary: 'codex',
   defaultModel: 'codex',
   args: () => ['app-server'],
