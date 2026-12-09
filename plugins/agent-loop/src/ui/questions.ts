@@ -13,7 +13,7 @@ import { PanelParts } from '@maocode/web-plugin/panel'
 import { SelectField } from '@maocode/web-plugin/select-field'
 import { PanelUrl } from '@maocode/web-plugin/url-state'
 import { Effect, Schema, Stream } from 'effect'
-import { QuestionState } from '../question-board.ts'
+import { QuestionNames, QuestionState } from '../question-board.ts'
 import { QuestionBoard as QuestionBoardSchema, type QuestionRow, questionsAnswer, questionsBoard } from '../question-contracts.ts'
 
 /**
@@ -159,6 +159,9 @@ export class LoadBoard extends Command.Service<LoadBoard>()('questions-island/Lo
   )
 }
 
+/** The question a row stands for: a row id is `q:<question id>`, and `questions.answer` takes the bare id. */
+export const questionIdOf = (rowId: string): string => (rowId.startsWith('q:') ? rowId.slice('q:'.length) : rowId)
+
 /** `questions.answer`: the person's choice, or a skip with nothing chosen. */
 export class AnswerQuestion extends Command.Service<AnswerQuestion>()('questions-island/Answer', {
   args: { id: Schema.String, selected: Schema.Array(Schema.String), custom: Schema.String },
@@ -169,10 +172,10 @@ export class AnswerQuestion extends Command.Service<AnswerQuestion>()('questions
       const client = yield* KernelClient
       return ({ id, selected, custom }) => {
         const text = custom.trim()
-        const input = text === '' ? { id, selected } : { id, selected, custom: text }
+        const input = text === '' ? { id: questionIdOf(id), selected } : { id: questionIdOf(id), selected, custom: text }
         return client.invoke(questionsAnswer, input).pipe(
           Effect.match({
-            onSuccess: question => QuestionsMessage.Answered({ id: question.id }),
+            onSuccess: () => QuestionsMessage.Answered({ id }),
             onFailure: error => QuestionsMessage.Failed({ message: describeError(error) }),
           }),
         )
@@ -190,9 +193,9 @@ export class UseReplyCommand extends Command.Service<UseReplyCommand>()('questio
     Effect.gen(function* () {
       const client = yield* KernelClient
       return ({ id, messageId }) =>
-        client.invoke(questionsAnswer, { id, fromMessageId: messageId }).pipe(
+        client.invoke(questionsAnswer, { id: questionIdOf(id), fromMessageId: messageId }).pipe(
           Effect.match({
-            onSuccess: question => QuestionsMessage.Answered({ id: question.id }),
+            onSuccess: () => QuestionsMessage.Answered({ id }),
             onFailure: error => QuestionsMessage.Failed({ message: describeError(error) }),
           }),
         )
@@ -246,7 +249,7 @@ const styles = {
     flex: '1 1 auto',
   }),
   header: css.class({ display: 'flex', alignItems: 'center', gap: 2, minWidth: 0 }),
-  title: css.class({ margin: 0, fontSize: 'sm', fontWeight: 'medium', flex: 'none' }),
+  title: css.class({ margin: 0, fontSize: 'lg', fontWeight: 'semibold', flex: 'none' }),
   // The search sits beside the title, so the filter bar stays one row on a phone.
   search: css.class({
     boxSizing: 'border-box',
@@ -280,7 +283,17 @@ const styles = {
     },
   }),
   // GitHub's list rhythm: one 720 px lane, a 44-48 px row, the state in one fixed column, sections that fold.
-  frame: css.class({ display: 'flex', flexDirection: 'column', width: '100%', minWidth: 0, overflowY: 'auto' }),
+  // The list scrolls, so it reaches 16 px into the gutter left of the column: the new dots hang there, unclipped.
+  frame: css.class({
+    display: 'flex',
+    flexDirection: 'column',
+    minWidth: 0,
+    marginInlineStart: '-16px',
+    marginInlineEnd: '-16px',
+    paddingInlineStart: '16px',
+    paddingInlineEnd: '16px',
+    overflowY: 'auto',
+  }),
   list: css.class({ display: 'flex', flexDirection: 'column', margin: 0, padding: 0, listStyle: 'none' }),
   /** A group's header ("Needs you (3)"): the state said once, not on every row under it. */
   group: css.class({
@@ -303,16 +316,28 @@ const styles = {
     borderBottomStyle: 'solid',
     borderBottomColor: 'border',
     // The open row is one bounded block: its question, its answer area and its actions inside one hairline.
-    '&[data-open="true"]': { borderWidth: '1px', borderStyle: 'solid', borderColor: 'border', borderRadius: 'md', marginBlock: 0.5 },
+    // Its box reaches 8 px past the text edge on each side, so the words inside stay on the column's one edge.
+    '&[data-open="true"]': {
+      borderWidth: '1px',
+      borderStyle: 'solid',
+      borderColor: 'border',
+      borderRadius: 'md',
+      marginBlock: 0.5,
+      marginInlineStart: '-9px',
+      marginInlineEnd: '-9px',
+      paddingInline: 1,
+    },
   }),
   // Two lines, 44-48 px: the question, then who asked, where, when and the state, one short text block.
   rowHead: css.class({
+    position: 'relative',
     display: 'flex',
     alignItems: 'center',
     gap: 1.5,
     width: '100%',
     minHeight: '48px',
     paddingBlock: 0.5,
+    paddingInline: 0,
     border: 'none',
     backgroundColor: 'transparent',
     color: 'inherit',
@@ -333,9 +358,12 @@ const styles = {
     transform: 'rotate(-90deg)',
     '[aria-expanded="true"] > &': { transform: 'none' },
   }),
-  /** A 6 px dot before a row that changed since this device last looked: the same gutter on every row keeps titles aligned. */
+  /** A 6 px dot hanging in the gutter left of a new row: the row's words keep the header's text edge. */
   newDot: css.class({
-    flex: 'none',
+    position: 'absolute',
+    left: '-12px',
+    top: '50%',
+    transform: 'translateY(-50%)',
     width: '6px',
     height: '6px',
     borderRadius: 'full',
@@ -367,8 +395,8 @@ const styles = {
     '&[data-tone="waiting"]': { color: 'warning' },
     '&[data-tone="history"]': { color: 'fg-subtle' },
   }),
-  // The open row's body starts at the question's own text edge: past the 6 px dot and the head's gap (24 px measured).
-  body: css.class({ display: 'flex', flexDirection: 'column', gap: 0.5, paddingInlineStart: '24px', paddingInlineEnd: '12px', paddingBottom: 1.5 }),
+  // The open row's body starts at the question's own text edge.
+  body: css.class({ display: 'flex', flexDirection: 'column', gap: 0.5, paddingBottom: 1.5 }),
   answerArea: css.class({ display: 'flex', flexDirection: 'column', gap: 1 }),
   answeredBy: css.class({ margin: 0, fontSize: '2xs', color: 'fg-muted' }),
   detail: css.class({ margin: 0, fontSize: 'xs', color: 'fg-muted', overflowWrap: 'anywhere' }),
@@ -394,7 +422,8 @@ const styles = {
     gap: 1.5,
     width: '100%',
     minHeight: '32px',
-    // The ring sits on the textarea's text edge: both indent 8 px inside their own border.
+    // The ring starts on the question's text edge: the row reaches back over its own 8 px padding and hairline.
+    marginInlineStart: '-9px',
     paddingInline: 1,
     paddingBlock: 0.5,
     textAlign: 'left',
@@ -421,9 +450,9 @@ const styles = {
     width: '14px',
     height: '14px',
     marginTop: 0.25,
-    borderWidth: '1px',
+    borderWidth: '1.5px',
     borderStyle: 'solid',
-    borderColor: 'border',
+    borderColor: 'border-strong',
     borderRadius: 'full',
   }),
   choiceDotOn: css.class({ borderWidth: '5px', borderColor: 'accent' }),
@@ -486,9 +515,10 @@ const styles = {
     borderRadius: 'sm',
     borderWidth: '1px',
     borderStyle: 'solid',
-    borderColor: 'bg-inverse',
-    backgroundColor: 'bg-inverse',
-    color: 'fg-inverse',
+    // Filled accent once there is something to send: the one primary action of the open row.
+    borderColor: 'accent',
+    backgroundColor: 'accent',
+    color: 'accent-fg',
     font: 'inherit',
     fontSize: 'xs',
     cursor: 'pointer',
@@ -536,29 +566,18 @@ const toggled = (row: QuestionRow, draft: Draft, label: string): Draft => {
 /** The words beside a row, and the one tone its state reads in: attention, a result, or the quiet past. */
 const stateOf = (row: QuestionRow) => ({ text: QuestionState.text(row), tone: QuestionState.tone(row) })
 
-/** Who asked it, relative to the person reading: the agent's name, or you for what you asked for. */
-const askerOf = (row: QuestionRow): string => {
-  if (row.direction === 'me-asked') return 'You'
-  const who = row.participant ?? ''
-  if (who.startsWith('agent:')) return who.slice('agent:'.length)
-  if (who.startsWith('person:')) return 'You'
-  return who
-}
-
 /** Where a row was asked, only when the list spans threads: a panel pinned to one thread never repeats its title. */
 const titleOf = (model: QuestionsModel, threadId: string | null): string =>
   threadId === null || model.url.thread !== '' ? '' : (model.threads.find(thread => thread.id === threadId)?.title ?? '')
 
 /** The row's one meta line: who asked, where and when, never an eyebrow above the question. */
 const metaOf = (model: QuestionsModel, row: QuestionRow): string =>
-  [askerOf(row), titleOf(model, row.threadId), row.age].filter(piece => piece !== '').join(' · ')
+  [QuestionNames.asker(row, model.board?.viewer ?? ''), titleOf(model, row.threadId), row.age].filter(piece => piece !== '').join(' · ')
 
 /** Who settled an answered row, and when: "You answered · 12m", a date past a day. */
 const answeredByOf = (model: QuestionsModel, row: QuestionRow): string => {
   if (row.answer === null) return ''
-  const by = row.answer.by
-  const who = by.startsWith('agent:') ? by.slice('agent:'.length) : by.startsWith('person:') || by === '' ? 'You' : by
-  return `${who} answered · ${TextKit.recent({ now: model.now, at: row.answer.at })}`
+  return `${QuestionNames.of(row.answer.by, model.board?.viewer ?? '')} answered · ${TextKit.recent({ now: model.now, at: row.answer.at })}`
 }
 
 /**
@@ -566,9 +585,16 @@ const answeredByOf = (model: QuestionsModel, row: QuestionRow): string => {
  * ("Needs you (3)") instead of on every row. The other tabs are one group the tab already names.
  */
 const sectionOf = (row: QuestionRow): { readonly id: string; readonly title: string } =>
-  row.needsPerson ? { id: 'needs', title: 'Needs you' } : row.direction === 'me-asked' ? { id: 'asked', title: 'You asked' } : { id: 'waiting', title: 'Waiting' }
+  row.needsPerson
+    ? { id: 'needs', title: 'Needs you' }
+    : row.direction === 'me-asked'
+      ? { id: 'asked', title: 'You asked' }
+      : { id: 'waiting', title: 'Waiting' }
 
-const sectionsOf = (rows: ReadonlyArray<QuestionRow>, status: Group): ReadonlyArray<{ readonly id: string; readonly title: string | null; readonly rows: ReadonlyArray<QuestionRow> }> => {
+const sectionsOf = (
+  rows: ReadonlyArray<QuestionRow>,
+  status: Group,
+): ReadonlyArray<{ readonly id: string; readonly title: string | null; readonly rows: ReadonlyArray<QuestionRow> }> => {
   if (status !== 'open') return [{ id: status, title: null, rows }]
   const order = ['needs', 'asked', 'waiting']
   return order.flatMap(id => {
@@ -668,7 +694,7 @@ export const QuestionsNoDeps = QuestionsDef.make({
     // list across threads counts from this device's last look at the panel.
     const baseline = model.url.thread === '' ? model.lastSeen : (model.threadSeen ?? 0)
     const isNew = (row: QuestionRow): boolean => baseline !== 0 && (row.updatedAt ?? 0) > baseline
-    const since = baseline === 0 ? '' : TextKit.since({ at: baseline, now: model.now })
+    const since = baseline === 0 ? '' : TextKit.clock({ at: baseline, now: model.now })
     const dividerView = (label: string, marker: string) =>
       h.li
         .key(`divider:${marker}`)
@@ -684,8 +710,7 @@ export const QuestionsNoDeps = QuestionsDef.make({
         row.proposal === null ? null : [...row.proposal.selected, ...(row.proposal.custom === null ? [] : [`“${row.proposal.custom}”`])].join(', ')
       const answerable = row.source === 'question' && row.status === 'open'
       const stated = statedBy(section, state.text)
-      // The row the person has open is being read: it carries no "new" dot.
-      const fresh = isNew(row) && !expanded
+      const fresh = isNew(row)
       return h.li
         .key(row.id)
         .class(styles.row)
@@ -851,15 +876,29 @@ export const QuestionsNoDeps = QuestionsDef.make({
               .attr('data-questions-group', section.id)
               .attr('aria-label', section.title ?? active.title)
               .children(
+                // A titled group says its new count in its own header ("Needs you (3) · 1 new since 13:02"); a tab
+                // that is one group says it on the divider above its new rows. Either way "Earlier" is the one rule.
                 section.title === null
                   ? null
                   : h.h3
                       .class(styles.group)
-                      .children(section.title, h.span.class(styles.groupCount).children(`(${String(section.rows.length)})`)),
+                      .attr('data-questions-group-head', section.id)
+                      .children(
+                        section.title,
+                        h.span.class(styles.groupCount).children(`(${String(section.rows.length)})`),
+                        ...(fresh.length === 0
+                          ? []
+                          : [
+                              h.span
+                                .class(styles.groupCount)
+                                .attr('data-questions-new', section.id)
+                                .children(`· ${String(fresh.length)} new since ${since}`),
+                            ]),
+                      ),
                 h.ul
                   .class(styles.list)
                   .children(
-                    ...(fresh.length === 0 ? [] : [dividerView(`${String(fresh.length)} new since ${since}`, `${section.id}-new`)]),
+                    ...(fresh.length === 0 || section.title !== null ? [] : [dividerView(`${String(fresh.length)} new since ${since}`, `${section.id}-new`)]),
                     ...fresh.map(row => rowView(row, section.id)),
                     ...(fresh.length === 0 || earlier.length === 0 ? [] : [dividerView('Earlier', `${section.id}-earlier`)]),
                     ...earlier.map(row => rowView(row, section.id)),
@@ -874,16 +913,16 @@ export const QuestionsNoDeps = QuestionsDef.make({
       .class(styles.panel)
       .children(
         h.div.class(styles.column).children(
-        h.div.class(styles.header).children(
-          h.h2.class(styles.title).children('Questions'),
-          h.input
-            .attr('type', 'search')
-            .attr('aria-label', 'Search questions')
-            .attr('placeholder', 'Search')
-            .class(styles.search)
-            .value(model.url.q)
-            .on('input', ({ value }) => QuestionsMessage.Searched({ value })),
-        ),
+          h.div.class(styles.header).children(
+            h.h2.class(styles.title).children('Questions'),
+            h.input
+              .attr('type', 'search')
+              .attr('aria-label', 'Search questions')
+              .attr('placeholder', 'Search')
+              .class(styles.search)
+              .value(model.url.q)
+              .on('input', ({ value }) => QuestionsMessage.Searched({ value })),
+          ),
           h.div.class(styles.filters).children(
             h.div.class(styles.tabs).children(
               PanelParts.segmented(h, {
@@ -912,8 +951,8 @@ export const QuestionsNoDeps = QuestionsDef.make({
               }),
             ),
           ),
-        model.error === '' ? [] : h.p.attr('role', 'alert').attr('data-questions-error', '').class(styles.error).children(model.error),
-        body(),
+          model.error === '' ? [] : h.p.attr('role', 'alert').attr('data-questions-error', '').class(styles.error).children(model.error),
+          body(),
         ),
       )
   },

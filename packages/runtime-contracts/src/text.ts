@@ -16,7 +16,6 @@ const formatter = (options: Intl.DateTimeFormatOptions) => {
 }
 const hourMinute = formatter({ hour: '2-digit', minute: '2-digit' })
 const monthDay = formatter({ month: 'short', day: 'numeric' })
-const weekday = formatter({ weekday: 'short' })
 const monthDayYear = formatter({ month: 'short', day: 'numeric', year: 'numeric' })
 const dateTimeFull = formatter({ dateStyle: 'full', timeStyle: 'medium' })
 
@@ -54,13 +53,9 @@ export class TextKit {
 
   /** An age within the last day (`now`, `5m`, `3h`), the date past it (`Nov 27`): a row that never says `3d`. */
   static readonly recent = (options: { readonly now: number; readonly at: number | null | undefined }): string =>
-    missing(options.at) || options.now - options.at < 86_400_000 ? TextKit.age({ ...options, style: 'row' }) : TextKit.date({ at: options.at, now: options.now })
-
-  /** The day a "new since" baseline names: `today` while it is today, the date before (`Nov 27`), never a weekday. */
-  static readonly since = (options: { readonly at: number | null | undefined; readonly now: number }): string => {
-    if (missing(options.at)) return 'unknown'
-    return new Date(options.at).toDateString() === new Date(options.now).toDateString() ? 'today' : TextKit.date({ at: options.at, now: options.now })
-  }
+    missing(options.at) || options.now - options.at < 86_400_000
+      ? TextKit.age({ ...options, style: 'row' })
+      : TextKit.date({ at: options.at, now: options.now })
 
   /** The absolute moment a tooltip shows beside an age: `2026-11-22 14:05 UTC`. */
   static readonly timestamp = (options: { readonly at: number | null | undefined }): string =>
@@ -82,22 +77,6 @@ export class TextKit {
 
   /** The whole date and the time to the second, in the reader's locale: a row clock's tooltip. */
   static readonly fullDate = (options: { readonly at: number }): string => dateTimeFull().format(options.at)
-
-  /**
-   * A day named from another one, the way a "new since" marker reads: `today`, `yesterday`, a weekday within the week
-   * (`Mon`) and the date from 7 days (`Nov 27`, with the year when it is not this year's).
-   */
-  static readonly day = (options: { readonly at: number | null | undefined; readonly now: number }): string => {
-    const at = options.at
-    if (missing(at) || !Number.isFinite(options.now)) return 'unknown'
-    const date = new Date(at)
-    const today = new Date(options.now)
-    if (date.toDateString() === today.toDateString()) return 'today'
-    if (date.toDateString() === new Date(options.now - 86_400_000).toDateString()) return 'yesterday'
-    if (options.now - at < 6 * 86_400_000) return weekday().format(date)
-    const year = date.getUTCFullYear() === today.getUTCFullYear() ? '' : `, ${date.getUTCFullYear()}`
-    return `${monthDay().format(date)}${year}`
-  }
 
   /** `1 file`, `0 files`, `2 processes`: the count and the noun that agrees with it. */
   static readonly plural = (options: { readonly count: number; readonly one: string; readonly many?: string }): string =>

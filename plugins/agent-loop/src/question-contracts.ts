@@ -387,6 +387,8 @@ export type QuestionBoardCounts = typeof QuestionBoardCounts.Type
  * projection is the same list whether or not that plugin is loaded.
  */
 export const QuestionBoard = Schema.Struct({
+  /** Who read it (the person behind the caller): rows they asked or answered read "You", never their own name. */
+  viewer: Schema.String,
   rows: Schema.Array(QuestionRow),
   card: Schema.Array(QuestionRow),
   counts: QuestionBoardCounts,

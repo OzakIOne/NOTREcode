@@ -85,8 +85,6 @@ export const ContextCard = Schema.TaggedStruct('ContextCard', {
        */
       divider: Schema.optionalKey(Schema.Struct({ field: FieldPath, label: Templates })),
       state: Schema.optionalKey(FieldPath),
-      /** Where the row waits on the person (an open question): its detail line reads in the attention tone. */
-      needs: Schema.optionalKey(FieldPath),
       since: Schema.optionalKey(FieldPath),
       /** The row's own timestamp: when it is later than `{since}`, the row reads as new with a dot. */
       newer: Schema.optionalKey(FieldPath),
@@ -151,8 +149,6 @@ export const ContextCardView = Schema.Struct({
       since: Schema.NullOr(Schema.Number),
       /** Changed since this viewer last read the thread: the row carries a dot, as the panel's rows do. */
       new: Schema.Boolean,
-      /** Waits on the person: the detail carries the state word ("Needs you") in the attention tone, never a dot. */
-      needs: Schema.Boolean,
       divider: Schema.NullOr(Schema.String),
       open: Schema.NullOr(CardCommand),
       links: Schema.Array(Schema.Struct({ label: Schema.String, ...CardCommand.fields })),
@@ -257,7 +253,7 @@ const view = (options: {
   const deltaValues =
     options.since === null || options.since === undefined
       ? answer
-      : Object.assign({}, isJsonObject(answer) ? answer : {}, { sinceDay: TextKit.since({ at: options.since, now: Date.now() }) })
+      : Object.assign({}, isJsonObject(answer) ? answer : {}, { sinceDay: TextKit.clock({ at: options.since, now: Date.now() }) })
   return {
     id: `${card.plugin}.${card.id}`,
     plugin: card.plugin,
@@ -321,7 +317,6 @@ const rowOf = (rows: ContextCard['rows'], row: Schema.Json, threadId: string, vi
       state: state === '' ? null : state,
       since: typeof since === 'number' ? since : null,
       new: viewerSince !== null && typeof newerAt === 'number' && newerAt > viewerSince,
-      needs: rows.needs !== undefined && holds(at(row, rows.needs)),
       open: rows.open === undefined ? null : { command: rows.open.command, input: inputOf(rows.open.input, values) },
       links:
         rowLinks === undefined

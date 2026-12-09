@@ -241,15 +241,16 @@ const styles = {
     _hover: { backgroundColor: 'bg-hover', color: 'fg' },
     '&:focus-visible': { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent' },
   }),
-  // Linear's issue sidebar: sections under a quiet title, a hairline between them, no boxes.
+  // DESIGN's card: a hairline box on the raised surface, so each card reads as one container in the column.
   card: css.class({
     display: 'flex',
     flexDirection: 'column',
-    paddingBottom: 1,
-    borderBottomWidth: '1px',
-    borderBottomStyle: 'solid',
-    borderBottomColor: 'border',
-    '&:last-child': { borderBottomWidth: 0 },
+    paddingBlock: 0.5,
+    borderWidth: '1px',
+    borderStyle: 'solid',
+    borderColor: 'border',
+    borderRadius: 'md',
+    backgroundColor: 'bg-raised',
   }),
   cardHead: css.class({
     display: 'flex',
@@ -351,7 +352,7 @@ const styles = {
     '&:is(button)': { cursor: 'pointer', _hover: { backgroundColor: 'bg-hover' } },
     '&:focus-visible': { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent', outlineOffset: '-2px' },
   }),
-  rowText: css.class({ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0, overflowWrap: 'break-word' }),
+  rowText: css.class({ display: 'flex', flexDirection: 'column', flex: 1, minWidth: 0 }),
   /** The 6 px mark on a row that changed since this viewer last looked: the panel draws the same dot. */
   rowNew: css.class({
     flex: 'none',
@@ -361,22 +362,23 @@ const styles = {
     backgroundColor: 'accent',
     '&[data-new="false"]': { visibility: 'hidden' },
   }),
-  rowDetail: css.class({ color: 'fg-subtle', overflowWrap: 'break-word', '&[data-needs="true"]': { color: 'warning' } }),
+  rowDetail: css.class({ color: 'fg-subtle' }),
   /** The work a row points at (the commit it was answered with), under its words: an id reads as a link and is one. */
   // Under the row's words, aligned with them past the dot's gutter: one more meta line, not a second control row.
   rowLinks: css.class({ display: 'flex', flexWrap: 'wrap', gap: 1, margin: 0, paddingInlineStart: '22px', paddingInlineEnd: '8px', listStyle: 'none' }),
+  // A revision it names is a link: the link colour, underlined on hover, and a press opens the graph on it.
   rowLink: css.class({
     padding: 0,
     border: 'none',
     backgroundColor: 'transparent',
-    color: 'fg-subtle',
+    color: 'accent',
     font: 'inherit',
     fontSize: 'xs',
     fontVariantNumeric: 'tabular-nums',
     textDecorationLine: 'none',
     textUnderlineOffset: '2px',
     cursor: 'pointer',
-    _hover: { color: 'fg', textDecorationLine: 'underline' },
+    _hover: { textDecorationLine: 'underline' },
     '&:focus-visible': { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent', outlineOffset: '2px' },
     phone: { minHeight: '44px', minWidth: '44px' },
   }),
@@ -395,7 +397,7 @@ const styles = {
     paddingTop: 1,
     paddingInline: 1,
     borderTopWidth: '1px',
-    borderTopStyle: 'dashed',
+    borderTopStyle: 'solid',
     borderTopColor: 'border',
   }),
   actionGroup: css.class({ position: 'relative', display: 'inline-flex', alignItems: 'stretch' }),
@@ -475,6 +477,32 @@ const styles = {
     '&:focus-visible': { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent' },
   }),
   stripText: css.class({ flex: 1, minWidth: 0 }),
+  // The sheet's scroll: room under the last card so its action is never cut, and a fade at the bottom edge that says the
+  // list scrolls on while it does.
+  sheetFooter: css.class({
+    display: 'flex',
+    flexWrap: 'wrap',
+    gap: 0.75,
+    flex: 'none',
+    paddingBlock: 1,
+    paddingInline: 2,
+    borderTopWidth: '1px',
+    borderTopStyle: 'solid',
+    borderTopColor: 'border',
+  }),
+  sheetColumn: css.class({
+    paddingBottom: 1,
+    // Its own 24 px after the last card at the end of the scroll; stuck over the cards' bottom edge before that.
+    '&::after': {
+      content: '""',
+      position: 'sticky',
+      bottom: 0,
+      flex: 'none',
+      height: '24px',
+      pointerEvents: 'none',
+      backgroundImage: 'linear-gradient(to bottom, transparent, var(--mao-color-bg))',
+    },
+  }),
   scrim: css.class({ position: 'fixed', inset: 0, zIndex: 40, backgroundColor: 'backdrop' }),
   sheet: css.class({
     position: 'fixed',
@@ -539,19 +567,13 @@ const rowView = (h: H, row: Cards[number]['rows'][number], now: number) => {
       .attr('data-part', 'context-row-new')
       .attr('aria-hidden', 'true'),
     ...(row.state === null ? [] : [h.span.class(marks[tone]).attr('aria-hidden', 'true'), h.span.class(srOnly).children(row.state)]),
-    h.span
-      .class(styles.rowText)
-      .children(
-        h.span.attr('data-tip', row.label).attr('data-tip-when', 'cut').children(row.label),
-        row.detail === null
-          ? null
-          : h.span
-              .class(styles.rowDetail)
-              .attr('data-needs', row.needs ? 'true' : 'false')
-              .attr('data-tip', row.detail)
-              .attr('data-tip-when', 'cut')
-              .children(row.detail),
-      ),
+    h.span.class(styles.rowText).children(
+      // One line each, cut with an ellipsis and whole in the tip, so the value column stays one straight edge.
+      h.span.class(truncate).attr('data-tip', row.label).attr('data-tip-when', 'cut').children(row.label),
+      row.detail === null
+        ? null
+        : h.span.class(classes(styles.rowDetail, truncate)).attr('data-tip', row.detail).attr('data-tip-when', 'cut').children(row.detail),
+    ),
     h.span
       .class(styles.rowValue)
       .attr('data-part', 'context-row-value')
@@ -597,7 +619,15 @@ const rowsShown = 8
 const cardView = (
   h: H,
   card: Cards[number],
-  options: { readonly folded: boolean; readonly now: number; readonly id: string; readonly placing: string; readonly copied: string; readonly phone: boolean },
+  options: {
+    readonly folded: boolean
+    readonly now: number
+    readonly id: string
+    readonly placing: string
+    readonly copied: string
+    readonly phone: boolean
+    readonly pinned: string
+  },
 ) => {
   const icon = iconOf(card.icon)
   return h.section
@@ -738,7 +768,11 @@ const actionView = (h: H, card: Cards[number], action: Cards[number]['actions'][
   return h.span.class(styles.actionGroup).children(button, segment, menu)
 }
 
-const bodyView = (h: H, card: Cards[number], options: { readonly now: number; readonly placing: string; readonly copied: string; readonly phone: boolean }) => {
+const bodyView = (
+  h: H,
+  card: Cards[number],
+  options: { readonly now: number; readonly placing: string; readonly copied: string; readonly phone: boolean; readonly pinned: string },
+) => {
   const shown = card.rows.slice(0, rowsShown)
   return h.div
     .class(styles.body)
@@ -748,7 +782,8 @@ const bodyView = (h: H, card: Cards[number], options: { readonly now: number; re
       card.facts.length > 0 && shown.length > 0 ? h.div.class(styles.rule).attr('aria-hidden', 'true') : null,
       shown.length === 0 ? null : h.ul.class(styles.rows).children(...shown.map(row => rowView(h, row, options.now))),
       card.rows.length > rowsShown ? h.span.class(styles.more).children(`${card.rows.length - rowsShown} more`) : null,
-      card.actions.length === 0
+      // A card whose actions the phone sheet pins in its footer does not draw them a second time.
+      card.actions.length === 0 || options.pinned === card.id
         ? null
         : h.div.class(styles.actions).children(...card.actions.map(action => actionView(h, card, action, options.placing, options.phone))),
     )
@@ -757,9 +792,13 @@ const bodyView = (h: H, card: Cards[number], options: { readonly now: number; re
 /** The one line a phone shows above the composer: what needs you first, then the first card's line. */
 const stripText = (cards: Cards, phone: boolean): string => {
   // A need that starts with a count ("3 wait") names no subject: the strip, with no header, adds its card's name.
+  // What is new rides with its need ("Questions · 3 wait · 2 new"), as the card's header says it.
   const needing = cards
     .filter(card => card.needs !== null)
-    .map(card => (/^\d/u.test(card.needs ?? '') ? `${card.title} · ${card.needs ?? ''}` : (card.needs ?? '')))
+    .map(card => {
+      const need = /^\d/u.test(card.needs ?? '') ? `${card.title} · ${card.needs ?? ''}` : (card.needs ?? '')
+      return card.delta === null ? need : `${need} · ${card.delta}`
+    })
   const inStrip = (card: Cards[number]) => card.strip === 'always' || (card.strip === 'phone' && phone)
   const lines = cards.filter(card => card.needs === null && inStrip(card) && card.summary !== null).map(card => card.summary ?? '')
   const said = [...needing, ...lines].slice(0, 2)
@@ -767,7 +806,11 @@ const stripText = (cards: Cards, phone: boolean): string => {
   return (said.length > 0 ? said : cards.map(card => card.title).slice(0, 3)).join(' · ')
 }
 
-const cardsView = (h: H, model: ContextColumnModel, options: { readonly id: string; readonly folded: ReadonlyArray<string>; readonly phone: boolean }) => {
+const cardsView = (
+  h: H,
+  model: ContextColumnModel,
+  options: { readonly id: string; readonly folded: ReadonlyArray<string>; readonly phone: boolean; readonly pinned?: string },
+) => {
   const cards = ordered(model)
   return cards.map(card =>
     cardView(h, card, {
@@ -777,6 +820,7 @@ const cardsView = (h: H, model: ContextColumnModel, options: { readonly id: stri
       placing: model.placing,
       copied: model.copied,
       phone: options.phone,
+      pinned: options.pinned ?? '',
     }),
   )
 }
@@ -851,6 +895,7 @@ const stripView = (h: H, model: ContextColumnModel, props: Props) => {
   if (cards.length === 0) return h.div.attr('data-part', 'context-strip').attr('data-empty', '')
   const needs = cards.some(card => card.needs !== null)
   const text = stripText(cards, props.phone)
+  const pinned = cards[0]
   return h.div.attr('data-part', 'context-strip').children(
     h.button
       .attr('type', 'button')
@@ -900,7 +945,16 @@ const stripView = (h: H, model: ContextColumnModel, props: Props) => {
                   .on('click', ContextColumnMessage.OpenedSheet({ open: false }))
                   .children(h.span.class(classes(styles.icon, iconMasks.close)).attr('aria-hidden', 'true')),
               ),
-              h.div.class(styles.column).children(...cardsView(h, model, { id: `context-sheet-${props.panel}`, folded: props.folded, phone: props.phone })),
+              h.div
+                .class(classes(styles.column, styles.sheetColumn))
+                .children(...cardsView(h, model, { id: `context-sheet-${props.panel}`, folded: props.folded, phone: props.phone, pinned: pinned?.id ?? '' })),
+              // The first card's actions (what the strip named) sit in the sheet's footer: never cut by the first stop.
+              pinned === undefined || pinned.actions.length === 0
+                ? null
+                : h.div
+                    .class(styles.sheetFooter)
+                    .attr('data-part', 'context-sheet-footer')
+                    .children(...pinned.actions.map(action => actionView(h, pinned, action, model.placing, true))),
             ),
         )
       : null,
