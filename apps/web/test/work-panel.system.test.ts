@@ -146,6 +146,16 @@ const shoot = (options: { readonly fs: FileSystem.FileSystem; readonly path: Pat
 
 const click = (page: Page, selector: string) => Effect.promise(() => page.locator(selector).first().click())
 
+/** A filter or view control: in the toolbar on a desktop, behind the Filters bottom sheet on a phone, which closes after. */
+const pick = (page: Page, selector: string) =>
+  Effect.gen(function* () {
+    const phone = (page.viewportSize()?.width ?? 1280) < 768
+    if (!phone) return yield* click(page, selector)
+    if ((yield* Effect.promise(() => page.locator('[data-work-filters-layer]').count())) === 0) yield* click(page, '[data-work-filters]')
+    yield* click(page, `[data-work-filters-sheet="true"] ${selector}`)
+    yield* click(page, '[data-work-filters-sheet="true"] [aria-label="Close filters"]')
+  })
+
 describe('web: the Workstreams panel and the thread Workstream card', () => {
   it.layer(platform, { excludeTestServices: true })(it => {
     it.effect(
@@ -202,9 +212,9 @@ describe('web: the Workstreams panel and the thread Workstream card', () => {
                   return label === null ? -1 : row.getBoundingClientRect().right - label.getBoundingClientRect().right
                 }),
               )
-              assert.ok(fromRight >= 0 && fromRight < 140, `the plan label sits in the right cluster (${String(fromRight)} px from the edge)`)
-              yield* seeText(page, '[data-work-row="tm000004"] [data-work-threads]', '1')
-              yield* seeAttached(page, '[data-work-row="tm000001"] [data-work-commits="1"]')
+              assert.ok(fromRight >= 0 && fromRight < 400, `the plan label sits in the right cluster (${String(fromRight)} px from the edge)`)
+              // The thread holding a row is its owner: its mark and its name in the owner column (council round 11).
+              yield* seeAttached(page, '[data-work-row="tm000004"] [data-work-owner] [data-work-avatar]')
             }
             // A landed row carries its commit's age; the seed's commits are minutes old at most, however slow the host.
             yield* seeAttached(page, '[data-work-row="tm000001"] [data-work-age]')
@@ -267,7 +277,7 @@ describe('web: the Workstreams panel and the thread Workstream card', () => {
             )
             // Copy id is a small header action on every viewport, not the sheet's main verb (council round 9).
             assert.isTrue(yield* Effect.promise(() => page.locator('[data-work-detail="n3khr430"] [data-work-action="copy-id"]').isVisible()))
-            yield* seeAttached(page, '[data-work-detail="n3khr430"] [data-work-strip] [data-work-fact="stage"]')
+            yield* seeAttached(page, '[data-work-detail="n3khr430"] [data-work-props] [data-work-fact="stage"]')
             // Related rows fill the sheet with the plan it belongs to, at most three, each title given the row's full width
             // (council round 8: a 370 px sheet cut every title) and a way into the item's thread when it has one.
             assert.strictEqual(
@@ -282,14 +292,13 @@ describe('web: the Workstreams panel and the thread Workstream card', () => {
                 .evaluateAll(nodes => nodes.filter(node => node.getBoundingClientRect().height > 24).length),
             )
             assert.strictEqual(tall, 0, 'every related title keeps to one line')
-            // The property strip never wraps: one line, however narrow the sheet.
-            const stripLines = yield* Effect.promise(() =>
-              page.locator('[data-work-detail="n3khr430"] [data-work-strip] [data-work-fact]').evaluateAll(nodes => {
-                const centers = nodes.map(node => (node.getBoundingClientRect().top + node.getBoundingClientRect().bottom) / 2)
-                return Math.max(...centers) - Math.min(...centers) <= 2 ? 1 : centers.length
-              }),
+            // Every labelled value keeps to one line: a long one ellipsizes inside its pair (council round 11).
+            const tallProps = yield* Effect.promise(() =>
+              page
+                .locator('[data-work-detail="n3khr430"] [data-work-props] [data-work-fact]')
+                .evaluateAll(nodes => nodes.filter(node => getComputedStyle(node).whiteSpace !== 'nowrap' || node.getBoundingClientRect().height > 48).length),
             )
-            assert.strictEqual(stripLines, 1, 'the property strip keeps to one line')
+            assert.strictEqual(tallProps, 0, 'every property value keeps to one line')
             assert.strictEqual(
               yield* Effect.promise(() => page.locator('[data-work-detail="n3khr430"] [data-work-fact="commits"]').count()),
               0,
@@ -314,11 +323,14 @@ describe('web: the Workstreams panel and the thread Workstream card', () => {
               )
               assert.ok(edge >= -1, `a row under the open sheet ends at its edge (${String(edge)} px past it)`)
               assert.ok(edge <= 24, `a row runs to the sheet edge, not a meta column short of it (${String(edge)} px)`)
-              assert.strictEqual(
-                yield* Effect.promise(() => page.locator('[data-work-row="n3khr430"] [data-work-row-meta]').count()),
-                0,
-                'the sheet names the plan, so the rows fold their meta column',
+              // The sheet never covers the meta: the rows keep a narrow one (owner's mark, age) left of its edge (council round 11).
+              const metaPast = yield* Effect.promise(() =>
+                page.locator('[data-work-row="n3khr430"] [data-work-row-meta]').evaluate(meta => {
+                  const sheet = document.querySelector('[data-work-sheet="true"]')?.getBoundingClientRect().left ?? 0
+                  return meta.getBoundingClientRect().right - sheet
+                }),
               )
+              assert.ok(metaPast <= 1, `the narrow meta ends before the sheet (${String(metaPast)} px past it)`)
             }
             yield* workShot(page, `work-${viewport.name}-02-peek.png`)
             yield* pressKey(page, 'j')
@@ -342,34 +354,39 @@ describe('web: the Workstreams panel and the thread Workstream card', () => {
               yield* seeAttached(page, '[data-work-filters-sheet="true"] [data-work-needs-filter]')
               yield* workShot(page, `work-${viewport.name}-07-filters.png`)
             }
-            yield* click(page, '[data-work-needs-filter]')
+            yield* pick(page, '[data-work-needs-filter]')
             yield* seeAttached(page, '[data-work-row="ak000002"]')
             yield* click(page, '[data-work-row="ak000001"]')
-            yield* seeAttached(page, '[data-work-detail="ak000001"] [data-work-action="close-ask"]')
+            yield* seeAttached(page, '[data-work-detail="ak000001"] [data-work-footer-action="close-ask"]')
             yield* seeText(page, '[data-work-detail="ak000001"] [data-work-on-trunk="true"]', 'on trunk')
-            // The bar's verbs are icons on a desktop; the footer says them in words on every viewport, in thumb reach on a phone.
-            assert.strictEqual(
-              yield* Effect.promise(() => page.locator('[data-work-actions="bar"] [data-work-action="close-ask"]').isVisible()),
-              viewport.width >= 768,
-            )
-            assert.strictEqual(
-              (yield* Effect.promise(() => page.locator('[data-work-actions="bar"] [data-work-action="close-ask"]').innerText())).trim(),
-              '',
-              'the bar\u2019s Close ask is an icon',
-            )
+            // The header never repeats the footer's verbs (council round 11): Close and Decline are words in the footer only.
+            assert.strictEqual(yield* Effect.promise(() => page.locator('[data-work-detail="ak000001"] [data-work-action="close-ask"]').count()), 0)
             assert.isTrue(yield* Effect.promise(() => page.locator('[data-work-actions="footer"] [data-work-footer-action="close-ask"]').isVisible()))
+            // Close ask and Decline share the footer's width: full-width targets.
+            const footerWidths = yield* Effect.promise(() =>
+              page
+                .locator('[data-work-actions="footer"] [data-work-footer-action]')
+                .evaluateAll(nodes => nodes.map(node => Math.round(node.getBoundingClientRect().width))),
+            )
+            assert.ok(Math.abs((footerWidths[0] ?? 0) - (footerWidths[1] ?? -9)) <= 1, `the footer's verbs share its width (${footerWidths.join(', ')})`)
             yield* workShot(page, `work-${viewport.name}-03-needs-you.png`)
             // A phone's peek leaves by its labelled Back; a desktop's by its ×.
             yield* click(page, viewport.width >= 768 ? '[data-work-action="close-detail"] button' : '[data-work-action="back"]')
-            yield* click(page, '[data-work-needs-filter]')
+            yield* pick(page, '[data-work-needs-filter]')
 
             if (viewport.width >= 768) {
               yield* click(page, '[data-work-view="board"]')
               yield* seeAttached(page, '[data-work-column="built"] [data-work-card="tm000002"]')
               // Each lane says what it waits on, and a card carries its own state only when it adds to the lane.
               yield* seeText(page, '[data-work-column="built"]', 'waits on the land')
-              yield* seeText(page, '[data-work-card="ak000002"] [data-work-status]', 'Decided')
-              assert.strictEqual(yield* Effect.promise(() => page.locator('[data-work-card="tm000002"] [data-work-status]').count()), 0)
+              // A card's state is folded into its kind chip, the list's own language (council round 11).
+              yield* seeText(page, '[data-work-card="ak000002"] [data-work-kind]', 'decided')
+              assert.strictEqual(yield* Effect.promise(() => page.locator('[data-work-card="tm000002"] [data-work-kind]').count()), 0)
+              // Every card has its owner slot at the same top-right spot.
+              assert.strictEqual(
+                yield* Effect.promise(() => page.locator('[data-work-card-owner]').count()),
+                yield* Effect.promise(() => page.locator('[data-work-card]').count()),
+              )
               // A lane's Show N more comes after its last card, in the cards' flow, never over one (council round 10).
               assert.strictEqual(
                 yield* Effect.promise(() => page.locator('[data-work-cards] [data-work-more]').count()),
@@ -393,18 +410,19 @@ describe('web: the Workstreams panel and the thread Workstream card', () => {
                 page.locator('[data-work-card-meta]').evaluateAll(nodes => nodes.filter(node => (node.textContent ?? '').trim() === '').length),
               )
               assert.strictEqual(emptyFeet, 0, 'no card ends on an empty foot line')
-              // A state (`decided`, `answered`) is a dot and a word, never a chip: no chip class, a dot inside it.
-              assert.strictEqual(
-                yield* Effect.promise(() => page.locator('[data-work-card="ak000002"] [data-work-status] span[aria-hidden="true"]').count()),
-                1,
-                'the state carries its own dot',
-              )
               // A lane with no item folds to a narrow header strip that keeps its name and count.
               yield* seeAttached(page, '[data-work-column="closed"][data-work-column-empty="true"]')
               yield* workShot(page, `work-${viewport.name}-04-board.png`)
+              // The lane's end: scrolled to its Show N more, so the capture proves the rest is one click away.
+              const laneMore = page.locator('[data-work-cards] [data-work-more]').first()
+              if ((yield* Effect.promise(() => laneMore.count())) > 0) {
+                yield* Effect.promise(() => laneMore.scrollIntoViewIfNeeded())
+                assert.isTrue(yield* Effect.promise(() => laneMore.isVisible()))
+                yield* workShot(page, `work-${viewport.name}-08-board-lane-end.png`)
+              }
             } else {
               // A phone reaches the board too, as lanes that scroll sideways.
-              yield* click(page, '[data-work-view="board"]')
+              yield* pick(page, '[data-work-view="board"]')
               yield* seeAttached(page, '[data-work-column="queued"]')
               yield* seeAttached(page, '[data-work-board-fade]')
               // A lane snaps to the viewport, so the first one is whole on screen and no card's state is cut.
@@ -413,14 +431,14 @@ describe('web: the Workstreams panel and the thread Workstream card', () => {
               )
               assert.ok(overflow <= 0, `the first lane fits the phone (${String(overflow)} px past the edge)`)
               yield* workShot(page, `work-${viewport.name}-04-board.png`)
-              yield* click(page, '[data-work-view="list"]')
+              yield* pick(page, '[data-work-view="list"]')
             }
 
-            yield* click(page, '[data-work-view="changelog"]')
+            yield* pick(page, '[data-work-view="changelog"]')
             yield* seeText(page, '[data-work-changelog]', 'Highlighted lines stay lit while you scroll')
             yield* seeText(page, '[data-work-changelog]', "Copy a file's path")
             yield* workShot(page, `work-${viewport.name}-05-changelog.png`)
-            yield* click(page, '[data-work-view="list"]')
+            yield* pick(page, '[data-work-view="list"]')
 
             // Both threads are drafts (nothing sent yet), folded in the list: the palette finds a thread by its title.
             yield* pressKey(page, `${modKey}+k`)
