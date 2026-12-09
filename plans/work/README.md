@@ -84,6 +84,12 @@ A plan rewritten after its first snapshot carries its date in the file name (`<n
 | [web-ui-ownership-audit](web-ui-ownership-audit.md)                       | In progress                           | Which plugin owns each web UI piece, and the batches that move the misplaced ones into their plugins (owner round 6).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | [lazy-builtins](lazy-builtins.md)                                         | REJECTED (owner, 2026-12-08)          | Load a built-in on first use: deferring setup saves ≤ 130 ms and the import 0.5–0.7 s for 7 of 50 packages, which the owner judged not worth it; the measurements stay as the record of why.                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 
+## 2026-12-08 — true HMR (r93)
+
+| Plan                    | Status                         | What this file decides or records                                                                                                     |
+| ----------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| [true-hmr](true-hmr.md) | Built on `l-r93-hmr`, landing | `mao serve --hot`: a built-in or web view edit swaps in the running server and the open page; a core edit hands over through the takeover. |
+
 ## 2026-12-06 — blind review: composability, themes, portability, solo and team
 
 A three-seat blind review (Opus, Sol, Flash) read maocode as a third-party harness; each plan verifies its claims against

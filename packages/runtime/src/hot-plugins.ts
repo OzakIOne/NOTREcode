@@ -1,3 +1,4 @@
+import { Host } from '@maocode/host'
 import { importClosure, makeModuleGraph, type ModuleGraph } from '@maocode/plugin-host'
 import { hotSinceVariable } from '@maocode/runtime-contracts/serve-restart'
 import { Clock, Config, Deferred, Effect, FileSystem, Option, Path, Ref, Schema, Scope, Stream } from 'effect'
@@ -272,9 +273,12 @@ export const watchHotBuiltins = (options: HotBuiltinsOptions) =>
     type Prepared = Effect.Success<ReturnType<typeof prepare>>
 
     /** The RSS this server booted with, and the bound it may grow over it before handing the address to a fresh one. */
-    const bootRss = globalThis.process.memoryUsage().rss
-    const configuredBound = options.memoryBoundMb ?? Number(globalThis.process.env['MAOCODE_HOT_MEMORY_BOUND_MB'])
-    const memoryBoundMb = Number.isFinite(configuredBound) && configuredBound >= 0 ? configuredBound : 150
+    const host = yield* Host
+    const bootRss = (yield* host.memory).rss
+    const configuredBound =
+      options.memoryBoundMb ??
+      Option.getOrUndefined(yield* Config.option(Config.Number('MAOCODE_HOT_MEMORY_BOUND_MB')).pipe(Effect.orElseSucceed(() => Option.none<number>())))
+    const memoryBoundMb = configuredBound !== undefined && Number.isFinite(configuredBound) && configuredBound >= 0 ? configuredBound : 150
     const memoryHandedOver = yield* Ref.make(false)
 
     /**
@@ -285,7 +289,7 @@ export const watchHotBuiltins = (options: HotBuiltinsOptions) =>
     const checkMemory = Effect.gen(function* () {
       if (memoryBoundMb === 0 || options.onCoreEdit === undefined) return
       if (yield* Ref.get(memoryHandedOver)) return
-      const rss = globalThis.process.memoryUsage().rss
+      const rss = (yield* host.memory).rss
       const grewMb = Math.round((rss - bootRss) / 1_048_576)
       if (grewMb < memoryBoundMb) return
       yield* Ref.set(memoryHandedOver, true)
