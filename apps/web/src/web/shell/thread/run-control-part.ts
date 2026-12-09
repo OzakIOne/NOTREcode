@@ -9,7 +9,7 @@ import { KernelClient } from '../../kernel-client.ts'
 import { makeKeptStreams } from '../../kept-streams.ts'
 import type { RunControlEvents } from '../../views/run-control-component.ts'
 import { composerRequest } from '../../views/composer-requests.ts'
-import { Decided, type DeclaredAnswer, type RunControlCall, runControlChannels } from '../../views/run-control-facts.ts'
+import { Decided, type DeclaredAnswer, type RunControlCall, runControlChannels, WaitingQuestion } from '../../views/run-control-facts.ts'
 import { pageCommandId } from '../../ui-control/palette-command.ts'
 import { pageApprovalViews } from '@maocode/web-plugin/approval-views'
 
@@ -36,6 +36,8 @@ export const RunControlModel = Schema.Struct({
   error: Schema.String,
   /** The wire tag behind `error`, drawn as `data-error-tag`; empty when nothing failed. */
   errorTag: Schema.String,
+  /** The open question the run waits on (`ApprovalView.question`), read once per wait; null otherwise. */
+  question: Schema.NullOr(WaitingQuestion),
 })
 export type RunControlModel = typeof RunControlModel.Type
 
@@ -61,6 +63,10 @@ export const RunControlMessage = UiSchema.TaggedEnum({
    * `runs.approve`) is sent and the run's own events move the card.
    */
   RanDeclared: { command: Schema.String, input: Schema.Record(Schema.String, Schema.Json) },
+  /** `questions.list` answered for the question wait: the question it asked, or null when none matches. */
+  ReadQuestion: { question: Schema.NullOr(WaitingQuestion) },
+  /** The person answered the question in the card: `questions.answer`, and the run's own events move the card. */
+  AnswerQuestion: { selected: Schema.Array(Schema.String), custom: Schema.String },
   /** The signal or the stop was delivered; the run's own events move the line. */
   Delivered: {},
   Failed: { message: Schema.String, tag: Schema.String },
@@ -211,9 +217,59 @@ const RunDeclaredPage = Command.make(
     }),
 )
 
+/**
+ * The open question a run parked with, newest first as `questions.list` lists them; null when the questions plugin is
+ * off or nothing matches, and the card keeps its declared answers. The reading is loaded with the first question wait.
+ */
+class ReadWaitingQuestion extends Command.Service<ReadWaitingQuestion>()('ReadWaitingQuestion', {
+  args: { reason: Schema.String, agent: Schema.String },
+  success: RunControlMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* KernelClient
+      return ({ reason, agent }) =>
+        client.invokeById('questions.list', { status: 'open' }).pipe(
+          Effect.flatMap(answer =>
+            Effect.promise(() => import('../../views/waiting-question.ts')).pipe(
+              Effect.map(module => RunControlMessage.ReadQuestion({ question: module.waitingQuestionOf({ answer, reason, agent }) })),
+            ),
+          ),
+          Effect.orElseSucceed(() => RunControlMessage.ReadQuestion({ question: null })),
+        )
+    }),
+  )
+}
+
+/** The person's answer, through the same `questions.answer` the Questions panel and `mao questions answer` call. */
+class AnswerWaitingQuestion extends Command.Service<AnswerWaitingQuestion>()('AnswerWaitingQuestion', {
+  args: { id: Schema.String, selected: Schema.Array(Schema.String), custom: Schema.String },
+  success: RunControlMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* KernelClient
+      return ({ id, selected, custom }) =>
+        client.invokeById('questions.answer', custom.trim() === '' ? { id, selected } : { id, selected, custom: custom.trim() }).pipe(
+          Effect.as(RunControlMessage.Delivered()),
+          Effect.catch(error => Effect.succeed(failed(error))),
+        )
+    }),
+  )
+}
+
+/** The run waits on a question it asked (`ApprovalView.question`): every surface says "Needs your answer". */
+const waitsOnAnswer = (model: RunControlModel): boolean =>
+  model.state === 'waitingApproval' && model.pendingApproval !== null && pageApprovalViews.asksQuestion(model.pendingApproval.request?.tool)
+
 interface RunControlStep {
   readonly model: RunControlModel
-  readonly commands: ReadonlyArray<Command.Command<RunControlMessage, AnswerApproval | RetryRun | NameDecider | SignalRun | StopRun | InvokeDeclared>>
+  readonly commands: ReadonlyArray<
+    Command.Command<
+      RunControlMessage,
+      AnswerApproval | RetryRun | NameDecider | SignalRun | StopRun | InvokeDeclared | ReadWaitingQuestion | AnswerWaitingQuestion
+    >
+  >
 }
 
 const init = (runId: string): RunControlModel => ({
@@ -226,6 +282,7 @@ const init = (runId: string): RunControlModel => ({
   decided: null,
   error: '',
   errorTag: '',
+  question: null,
 })
 
 const answer = (model: RunControlModel, approve: boolean, remember = false): RunControlStep =>
@@ -256,15 +313,25 @@ const update = (model: RunControlModel, message: RunControlMessage): RunControlS
         pendingApproval: event.pendingApproval,
         pendingWait: event.state === 'waiting' ? (event.pendingWait ?? null) : null,
         answering: event.state === 'waiting' || event.state === model.state ? model.answering : false,
+        question: event.pendingApproval !== null && event.pendingApproval.key === model.pendingApproval?.key ? model.question : null,
       }
+      // A new question wait: read the question it asked once, so the card offers its choices in place.
+      const asks =
+        event.pendingApproval !== null &&
+        event.pendingApproval.key !== model.pendingApproval?.key &&
+        pageApprovalViews.asksQuestion(event.pendingApproval.request?.tool)
+      const reading =
+        asks && event.pendingApproval !== null
+          ? [ReadWaitingQuestion.make({ reason: event.pendingApproval.reason, agent: event.pendingApproval.request?.agent ?? '' })]
+          : []
       // Everyone's receipt (Slack's "Approved by @x" in place of the buttons): it stays after the turn ends, until
       // another approval waits.
       if (event.answered !== undefined)
         return {
           model: { ...moved, decided: { kind: event.answered.kind, name: event.answered.by, race: false } },
-          commands: [NameDecider.make({ by: event.answered.by })],
+          commands: [NameDecider.make({ by: event.answered.by }), ...reading],
         }
-      return { model: { ...moved, decided: event.pendingApproval === null ? model.decided : null }, commands: [] }
+      return { model: { ...moved, decided: event.pendingApproval === null ? model.decided : null }, commands: reading }
     }
     case 'NamedDecider':
       return model.decided !== null && model.decided.name === message.by
@@ -305,6 +372,14 @@ const update = (model: RunControlModel, message: RunControlMessage): RunControlS
             model: { ...model, answering: true, error: '', errorTag: '' },
             commands: [InvokeDeclared.make({ operation: message.command, input: message.input })],
           }
+    case 'ReadQuestion':
+      return { model: { ...model, question: model.pendingApproval === null ? null : message.question }, commands: [] }
+    case 'AnswerQuestion':
+      if (model.question === null || model.answering) return { model, commands: [] }
+      return {
+        model: { ...model, answering: true, error: '', errorTag: '' },
+        commands: [AnswerWaitingQuestion.make({ id: model.question.id, selected: message.selected, custom: message.custom })],
+      }
     case 'Delivered':
       return { model: { ...model, answering: false }, commands: [] }
     case 'Failed':
@@ -346,6 +421,8 @@ interface RunControlInputs<M> {
 
 const answerOf = (event: typeof RunControlEvents.Type, declared: ReadonlyArray<DeclaredAnswer> | null): RunControlMessage | undefined => {
   switch (event._tag) {
+    case 'AnsweredQuestion':
+      return RunControlMessage.AnswerQuestion({ selected: event.selected, custom: event.custom })
     case 'Declared': {
       const pressed = declared?.[event.index]
       return pressed === undefined ? undefined : RunControlMessage.RanDeclared({ command: pressed.command, input: pressed.input })
@@ -370,9 +447,15 @@ const view = <M>(h: Html.H<M>, model: RunControlModel, inputs: RunControlInputs<
   const declared =
     model.pendingApproval === null
       ? null
-      : (pageApprovalViews
-          .buttons({ tool: model.pendingApproval.request?.tool, runId: model.runId, threadId: inputs.threadId })
-          ?.map(button => ({ label: button.label, command: button.command, input: button.input, primary: button.primary, quiet: button.quiet })) ?? null)
+      : (pageApprovalViews.buttons({ tool: model.pendingApproval.request?.tool, runId: model.runId, threadId: inputs.threadId })?.map(button => ({
+          label: button.label,
+          command: button.command,
+          input: button.input,
+          primary: button.primary,
+          quiet: button.quiet,
+          hint: button.hint ?? '',
+          formLabel: button.formLabel ?? '',
+        })) ?? null)
   runControlChannels.of(inputs.panel).publish({
     scope: scopedId('').replace(/^--/u, ''),
     state: model.state,
@@ -385,6 +468,8 @@ const view = <M>(h: Html.H<M>, model: RunControlModel, inputs: RunControlInputs<
     error: model.error,
     mayDecide: inputs.mayDecide,
     declared,
+    asksQuestion: waitsOnAnswer(model),
+    question: model.question,
   })
   return h.div
     .key(`run-control:${inputs.panel}`)
@@ -405,7 +490,17 @@ const view = <M>(h: Html.H<M>, model: RunControlModel, inputs: RunControlInputs<
 /** The run control part: what the shell root calls for each thread panel. */
 export class RunControlPart {
   /** What the run control's Command needs: the page's connection. */
-  static readonly layer = Layer.mergeAll(AnswerApproval.layer, RetryRun.layer, NameDecider.layer, SignalRun.layer, StopRun.layer, InvokeDeclared.layer)
+  static readonly layer = Layer.mergeAll(
+    AnswerApproval.layer,
+    RetryRun.layer,
+    NameDecider.layer,
+    SignalRun.layer,
+    StopRun.layer,
+    InvokeDeclared.layer,
+    ReadWaitingQuestion.layer,
+    AnswerWaitingQuestion.layer,
+  )
+  static readonly waitsOnAnswer = waitsOnAnswer
   static readonly init = init
   static readonly update = update
   static readonly subscriptions = subscriptions

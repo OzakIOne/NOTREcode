@@ -1,6 +1,6 @@
 import { Effect, Option, Schema } from 'effect'
-import { TextKit } from './text.ts'
 import { FieldPath, fieldOf } from './status-items.ts'
+import { TextKit } from './text.ts'
 
 /**
  * A card of the thread's context column as data (`ContextCard`, golden rule 16) and the one reader that evaluates it, in

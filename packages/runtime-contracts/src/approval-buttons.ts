@@ -23,6 +23,8 @@ interface ApprovalActionFacts {
   readonly primary?: boolean
   readonly quiet?: boolean
   readonly cli?: string
+  readonly hint?: string
+  readonly formLabel?: string
 }
 
 /** One declared answer ready to draw on a waiting run: its input and its terminal line filled. */
@@ -33,6 +35,15 @@ export interface ApprovalButton {
   readonly primary: boolean
   readonly quiet: boolean
   readonly cli: string | undefined
+  readonly hint: string | undefined
+  readonly formLabel: string | undefined
+}
+
+/** One declared view, as far as filling it needs. */
+interface ApprovalViewFacts {
+  readonly tool: string
+  readonly question?: boolean
+  readonly actions: ReadonlyArray<ApprovalActionFacts>
 }
 
 const isJsonList = (value: Schema.JsonArray | Schema.JsonObject): value is Schema.JsonArray => Array.isArray(value)
@@ -71,7 +82,7 @@ const fillApprovalInput = (
  * the surface keeps its approval buttons.
  */
 export const approvalButtons = (options: {
-  readonly views: ReadonlyArray<{ readonly tool: string; readonly actions: ReadonlyArray<ApprovalActionFacts> }>
+  readonly views: ReadonlyArray<ApprovalViewFacts>
   readonly tool: string | undefined
   readonly runId: string
   readonly threadId: string
@@ -91,7 +102,25 @@ export const approvalButtons = (options: {
         primary: action.primary === true,
         quiet: action.quiet === true,
         cli: typeof cli === 'string' ? cli : undefined,
+        hint: action.hint,
+        formLabel: action.formLabel,
       },
     ]
   })
+}
+
+/** A wait on a question the run asked (`ApprovalView.question`), as every surface reads it. */
+export class ApprovalQuestions {
+  /** Whether the run waiting on `tool` waits on a question it asked: "Needs your answer", never "Needs approval". */
+  static readonly asks = (options: { readonly views: ReadonlyArray<ApprovalViewFacts>; readonly tool: string | undefined }): boolean =>
+    options.tool !== undefined && options.views.some(view => view.tool === options.tool && view.question === true)
+
+  /**
+   * A question a CLI asked, as a person reads it beside "codex asked you": the asker's own `<agent> asks: ` prefix (how
+   * the question is stored, so the Questions panel and the terminal still say who asked) comes off.
+   */
+  static readonly text = (options: { readonly text: string; readonly agent: string | null | undefined }): string => {
+    const prefix = options.agent === null || options.agent === undefined || options.agent === '' ? '' : `${options.agent} asks: `
+    return prefix !== '' && options.text.startsWith(prefix) ? options.text.slice(prefix.length) : options.text
+  }
 }

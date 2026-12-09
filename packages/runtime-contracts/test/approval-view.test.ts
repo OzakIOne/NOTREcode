@@ -1,6 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Schema } from 'effect'
 import { ApprovalViews, UiContribution } from '../src/ui.ts'
+import { ApprovalQuestions } from '../src/approval-buttons.ts'
 
 /**
  * A run waiting on a question is not a yes or a no: the plugin that parks it declares the answers the card, the TUI and
@@ -59,8 +60,19 @@ describe('ApprovalView', () => {
         primary: true,
         quiet: false,
         cli: 'mao questions list --thread thread-1',
+        hint: undefined,
+        formLabel: undefined,
       },
-      { label: 'Skip', command: 'runs.approve', input: { runId: 'run-1' }, primary: false, quiet: true, cli: 'mao runs approve run-1' },
+      {
+        label: 'Skip',
+        command: 'runs.approve',
+        input: { runId: 'run-1' },
+        primary: false,
+        quiet: true,
+        cli: 'mao runs approve run-1',
+        hint: undefined,
+        formLabel: undefined,
+      },
     ])
     assert.isUndefined(ApprovalViews.buttons({ views, tool: 'fs.write', runId: 'run-1', threadId: 'thread-1' }))
     assert.isUndefined(ApprovalViews.buttons({ views, tool: undefined, runId: 'run-1', threadId: 'thread-1' }))
@@ -69,5 +81,25 @@ describe('ApprovalView', () => {
       ApprovalViews.buttons({ views, tool: 'question', runId: 'run-1', threadId: '' })?.map(button => button.label),
       ['Skip'],
     )
+  })
+
+  it('a view that says its wait is a question makes every surface ask for an answer; its hint and form label travel with the answer', () => {
+    const views = decodeView({
+      ...question,
+      question: true,
+      actions: [
+        { ...question.actions[0], formLabel: 'Open in Questions' },
+        { ...question.actions[1], hint: 'Skip: the agent continues without an answer' },
+      ],
+    })
+    assert.isTrue(ApprovalQuestions.asks({ views, tool: 'question' }))
+    assert.isFalse(ApprovalQuestions.asks({ views, tool: 'fs.write' }))
+    assert.isFalse(ApprovalQuestions.asks({ views: decodeView(question), tool: 'question' }), 'a view without question keeps "Needs approval"')
+    const [answer, skip] = ApprovalViews.buttons({ views, tool: 'question', runId: 'run-1', threadId: 'thread-1' }) ?? []
+    assert.strictEqual(answer?.formLabel, 'Open in Questions')
+    assert.strictEqual(skip?.hint, 'Skip: the agent continues without an answer')
+    assert.strictEqual(ApprovalQuestions.text({ text: 'codex asks: Which style?', agent: 'codex' }), 'Which style?')
+    assert.strictEqual(ApprovalQuestions.text({ text: 'Which style?', agent: 'codex' }), 'Which style?')
+    assert.strictEqual(ApprovalQuestions.text({ text: 'codex asks: Which style?', agent: null }), 'codex asks: Which style?')
   })
 })

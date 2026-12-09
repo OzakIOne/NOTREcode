@@ -817,7 +817,17 @@ export const QuestionsNoDeps = QuestionsDef.make({
     // A panel scoped to one thread names it on its tab ("Release notes"), as the header chip does.
     Loaded: ($, { board, threads, now }) => {
       const tabTitle = tabTitleOf({ url: $.model.url, threads: threads ?? [] })
-      const next = $.evolve({ board, threads: threads ?? [], now: now ?? 0, loaded: true, error: '', tabTitle }).run(...seenRead($.model, board.rows))
+      // Opened on a thread without a row (a waiting run's Answer): the question that waits on the person opens expanded.
+      const first = $.model.loaded || $.model.url.thread === '' || $.model.open.length > 0 ? undefined : board.rows.find(row => row.needsPerson)
+      const next = $.evolve({
+        board,
+        threads: threads ?? [],
+        now: now ?? 0,
+        loaded: true,
+        error: '',
+        tabTitle,
+        ...(first === undefined ? {} : { open: [first.id] }),
+      }).run(...seenRead($.model, board.rows))
       return tabTitle === $.model.tabTitle ? next : next.emit(IslandEvents.TitleChanged({ title: tabTitle }))
     },
     Unscoped: $ => {

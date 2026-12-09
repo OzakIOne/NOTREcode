@@ -33,6 +33,8 @@ const parked: RunControlFacts = {
   error: '',
   mayDecide: true,
   declared: null,
+  asksQuestion: false,
+  question: null,
 }
 
 const opened = (panel: string, facts: RunControlFacts) =>
@@ -361,26 +363,98 @@ describe('a wait whose tool declares its answers draws them instead of the appro
         input: { kind: 'questions.questions', params: { thread: 'thread-1' } },
         primary: true,
         quiet: false,
+        hint: '',
+        formLabel: 'Open in Questions',
       },
-      { label: 'Skip', command: 'runs.approve', input: { runId: 'run-1' }, primary: false, quiet: true },
+      {
+        label: 'Skip',
+        command: 'runs.approve',
+        input: { runId: 'run-1' },
+        primary: false,
+        quiet: true,
+        hint: 'Skip: the agent continues without an answer',
+        formLabel: '',
+      },
     ],
   }
 
-  it.effect('the question is the title, Skip then Answer replace the three answers, and each press reports its place', () =>
+  it.effect('the question is the title, Answer then Skip replace the three answers, and each press reports its place', () =>
     Effect.gen(function* () {
       const s = yield* opened('rc-question', asked)
-      s.expect(Locator.attr('id', 'approval-title')).toHaveText('codex asks: Which style should the docs use?')
+      s.expect(Locator.attr('id', 'approval-title')).toHaveText('Which style should the docs use?')
       s.expect(Locator.attr('id', 'approval-reason')).toBeAbsent()
       s.expect(Locator.attr('id', 'approve')).toBeAbsent()
       s.expect(Locator.attr('id', 'approve-thread')).toBeAbsent()
       s.expect(Locator.attr('id', 'reject')).toBeAbsent()
-      s.expect(Locator.attr('id', 'approval-actions')).toHaveText('SkipAnswer')
+      s.expect(Locator.attr('id', 'approval-actions')).toHaveText('AnswerSkip')
+      // Skip says what happens next.
+      s.expect(Locator.attr('id', 'approval-declared-1')).toHaveAttribute('data-tip', 'Skip: the agent continues without an answer')
       s.click(Locator.attr('id', 'approval-declared-0')).emitted(RunControlEvents.Declared({ index: 0 }))
       s.click(Locator.attr('id', 'approval-declared-1')).emitted(RunControlEvents.Declared({ index: 1 }))
       // ⌘/Ctrl+Enter presses the primary answer, never an approval nobody offered.
       s.keydown(Locator.attr('id', 'approval'), 'Enter', { meta: true }).emitted(RunControlEvents.Declared({ index: 0 }))
     }),
   )
+
+  const question = {
+    id: 'q-1',
+    text: 'Which style should the docs use?',
+    asker: 'codex',
+    options: [
+      { label: 'Concise', description: 'short pages' },
+      { label: 'Detailed', description: '' },
+    ],
+    multiSelect: false,
+    allowCustom: false,
+  }
+
+  it.effect('a question wait says "Needs your answer", shows its choices, and one choice answers it in place', () =>
+    Effect.gen(function* () {
+      const s = yield* opened('rc-question-form', { ...asked, asksQuestion: true, question })
+      s.expect(Locator.attr('id', 'approval-asking')).toHaveText('Needs your answer· codex asked you')
+      s.expect(Locator.attr('id', 'approval')).toHaveAttribute('data-waiting-on', 'answer')
+      s.expect(Locator.attr('id', 'approval-where')).toBeAbsent()
+      s.expect(Locator.attr('id', 'approval-choices')).toHaveText('Conciseshort pagesDetailed')
+      s.expect(Locator.attr('id', 'approval-typed')).toBeAbsent()
+      // Beside the choices the panel's door is a quiet link, then Skip; there is no Send for a single choice.
+      s.expect(Locator.attr('id', 'approval-actions')).toHaveText('Open in QuestionsSkip')
+      s.expect(Locator.attr('id', 'approval-send')).toBeAbsent()
+      s.click(Locator.attr('id', 'approval-choice-0')).emitted(RunControlEvents.AnsweredQuestion({ selected: ['Concise'], custom: '' }))
+      s.click(Locator.attr('id', 'approval-declared-0')).emitted(RunControlEvents.Declared({ index: 0 }))
+    }),
+  )
+
+  it.effect('a question that takes its own words or several choices answers with Send', () =>
+    Effect.gen(function* () {
+      const s = yield* opened('rc-question-send', { ...asked, asksQuestion: true, question: { ...question, multiSelect: true, allowCustom: true } })
+      s.click(Locator.attr('id', 'approval-choice-1'))
+      s.expect(Locator.attr('id', 'approval-choice-1')).toHaveAttribute('aria-pressed', 'true')
+      s.type(Locator.attr('id', 'approval-typed'), 'Both, short first')
+      s.expect(Locator.attr('id', 'approval-actions')).toHaveText('SendOpen in QuestionsSkip')
+      s.click(Locator.attr('id', 'approval-send')).emitted(RunControlEvents.AnsweredQuestion({ selected: ['Detailed'], custom: 'Both, short first' }))
+    }),
+  )
+
+  it.effect('a question wait whose question is not read yet still says "Needs your answer" and keeps its declared answers', () =>
+    Effect.gen(function* () {
+      const s = yield* opened('rc-question-unread', { ...asked, asksQuestion: true, question: null })
+      s.expect(Locator.attr('id', 'approval-asking')).toHaveText('Needs your answer· codex asked you')
+      s.expect(Locator.attr('id', 'approval-choices')).toBeAbsent()
+      s.expect(Locator.attr('id', 'approval-actions')).toHaveText('AnswerSkip')
+    }),
+  )
+
+  it('the card answers the question it read once, through questions.answer, and forgets it when the wait ends', () => {
+    const waiting = { ...RunControlPart.init('run-1'), state: 'waitingApproval', pendingApproval: asked.pendingApproval }
+    assert.strictEqual(RunControlPart.update(waiting, PartMessage.AnswerQuestion({ selected: ['Concise'], custom: '' })).commands.length, 0)
+    const read = RunControlPart.update(waiting, PartMessage.ReadQuestion({ question })).model
+    assert.deepStrictEqual(read.question, question)
+    const sent = RunControlPart.update(read, PartMessage.AnswerQuestion({ selected: ['Concise'], custom: '' }))
+    assert.strictEqual(sent.commands.length, 1)
+    assert.isTrue(sent.model.answering)
+    assert.strictEqual(RunControlPart.update(sent.model, PartMessage.AnswerQuestion({ selected: ['Concise'], custom: '' })).commands.length, 0)
+    assert.isNull(RunControlPart.update({ ...read, pendingApproval: null }, PartMessage.ReadQuestion({ question })).model.question)
+  })
 
   it.effect('a tool nobody declares keeps the approval buttons', () =>
     Effect.gen(function* () {

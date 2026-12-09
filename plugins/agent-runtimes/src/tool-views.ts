@@ -25,8 +25,9 @@ export const cliToolViews = (plugin: string, protocol: ExternalProtocol): Readon
 export const cliQuestionTool = 'question'
 
 /**
- * A run waiting on a CLI's question is answered in the questions panel, not approved: Answer opens the thread's
- * questions, Skip approves the wait, which withdraws the question and hands the CLI an empty answer.
+ * A run waiting on a CLI's question is answered, not approved: the web card shows the question's choices in place
+ * (`question: true`), Answer opens the thread's Questions panel on it, and Skip approves the wait, which withdraws the
+ * question and hands the CLI an empty answer.
  */
 export const cliQuestionApprovalView = (plugin: string): ApprovalView => ({
   _tag: 'ApprovalView',
@@ -34,6 +35,7 @@ export const cliQuestionApprovalView = (plugin: string): ApprovalView => ({
   id: `${plugin}.approval.${cliQuestionTool}`,
   tool: cliQuestionTool,
   decide: false,
+  question: true,
   actions: [
     {
       label: 'Answer',
@@ -41,7 +43,15 @@ export const cliQuestionApprovalView = (plugin: string): ApprovalView => ({
       input: { kind: 'questions.questions', params: { thread: '$threadId' } },
       primary: true,
       cli: 'mao questions list --thread $threadId',
+      formLabel: 'Open in Questions',
     },
-    { label: 'Skip', command: 'runs.approve', input: { runId: '$runId' }, quiet: true, cli: 'mao runs approve $runId' },
+    {
+      label: 'Skip',
+      command: 'runs.approve',
+      input: { runId: '$runId' },
+      quiet: true,
+      cli: 'mao runs approve $runId',
+      hint: 'Skip: the agent continues without an answer',
+    },
   ],
 })
