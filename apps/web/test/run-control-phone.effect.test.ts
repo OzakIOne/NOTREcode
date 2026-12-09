@@ -4,7 +4,7 @@ import { maocodePreset } from '@maocode/design/preset'
 import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
 import { createStylesheet } from 'yumcss/css/create-stylesheet'
-import { answerSeat, answersRow, RunControl } from '../src/web/views/run-control-component.ts'
+import { answerSeat, answersRow, declaredRow, declaredSeat, RunControl } from '../src/web/views/run-control-component.ts'
 import { type RunControlFacts, runControlChannels } from '../src/web/views/run-control-facts.ts'
 import { appeared } from './fixtures/appeared.ts'
 
@@ -57,7 +57,7 @@ const rulesOf = (text: string): Map<string, ReadonlyArray<SheetRule>> => {
   return rules
 }
 
-const sheet = createStylesheet(maocodePreset, { tokenVariableNames: 'authored' }).generate([answersRow, answerSeat])
+const sheet = createStylesheet(maocodePreset, { tokenVariableNames: 'authored' }).generate([answersRow, answerSeat, declaredRow, declaredSeat])
 const rules = rulesOf(sheet)
 
 /** A class name as CSS writes it: a name that starts with a digit is escaped (`3obni5` → `\33 obni5`). */
@@ -88,6 +88,8 @@ const parked = (content: string): RunControlFacts => ({
   error: '',
   mayDecide: true,
   declared: null,
+  asksQuestion: false,
+  question: null,
 })
 
 /** Mounts the card in the document and waits for the approval it draws. */
@@ -120,6 +122,41 @@ describe('the approval card on a phone', () => {
         assert.include(answer.phone, 'width:100%', `${id} takes the width of the card under the phone condition`)
         assert.include(answer.phone, 'min-height:44px', `${id} is a 44 px target under the phone condition`)
         assert.notInclude(answer.base, 'width:100%', `${id} keeps its own width on a wide screen`)
+      }
+    }).pipe(Effect.scoped),
+  )
+
+  it.effect('a question wait keeps Answer then Skip on one row at 390, each a 44 px half of it', () =>
+    Effect.gen(function* () {
+      const host = yield* mounted('rc-phone-question', {
+        ...parked('notes.txt'),
+        pendingApproval: { key: 'approval-q', reason: 'codex asks: Which style?', request: { tool: 'question', agent: 'codex', cwd: null, digest: 'd' } },
+        call: null,
+        asksQuestion: true,
+        declared: [
+          {
+            label: 'Skip',
+            command: 'runs.approve',
+            input: {},
+            primary: false,
+            quiet: true,
+            hint: 'Skip: the agent continues without an answer',
+            formLabel: '',
+          },
+          { label: 'Answer', command: 'page.panel.open', input: {}, primary: true, quiet: false, hint: '', formLabel: 'Open in Questions' },
+        ],
+      })
+      const actions = element(host, '#approval-actions')
+      assert.deepStrictEqual(
+        [...actions.querySelectorAll('button')].map(button => button.textContent),
+        ['Answer', 'Skip'],
+        'the main answer comes first, in the DOM and on screen',
+      )
+      assert.notInclude(drawn(actions).phone, 'flex-direction:column', 'one row on a phone')
+      for (const id of ['#approval-declared-0', '#approval-declared-1']) {
+        const answer = drawn(element(host, id))
+        assert.include(answer.phone, 'min-height:44px', `${id} is a 44 px target under the phone condition`)
+        assert.include(answer.phone, 'flex:1 1 0', `${id} takes half the row under the phone condition`)
       }
     }).pipe(Effect.scoped),
   )

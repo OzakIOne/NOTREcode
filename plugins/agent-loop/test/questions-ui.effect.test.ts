@@ -401,6 +401,21 @@ describe('Questions panel', () => {
     }),
   )
 
+  it.effect("scene: opened on a thread with no row (a waiting run's Answer), the question that waits on you opens expanded", () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(Questions, {})
+      s.resolve(questionsUrl.reading, { ...questionsUrl.defaults })
+        .resolve(ReadOpening, QuestionsMessage.Opened({ thread: 't-1', item: '' }))
+        .resolve(questionsUrl.writing, undefined)
+        .resolve(LoadBoard, QuestionsMessage.Loaded({ board }))
+        .resolve(ReadThreadsSeen, QuestionsMessage.SawThreads({ seen: [{ thread: 't-1', at: null }] }))
+        .expect(Locator.attr('data-question-row', 'q:bbbbbbbb'))
+        .toHaveAttribute('aria-expanded', 'true')
+        .expect(Locator.attr('data-question-answer', 'q:bbbbbbbb'))
+        .toHaveText(/yes/u)
+    }),
+  )
+
   it.effect('scene: an open row answers in place through questions.answer, then the list reads again', () =>
     Effect.gen(function* () {
       const s = yield* opened()

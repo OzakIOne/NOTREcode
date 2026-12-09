@@ -99,7 +99,7 @@ describe('questions (ask the user)', () => {
         const inbox = yield* kernel.invoke(inboxList, {}).pipe(withInvocation(alice))
         assert.include(
           inbox.items.map(item => item.title),
-          'Question: Which database should the tests use?',
+          'Which database should the tests use?',
         )
         // One neutral row carrying the declared kind; a question waits on a person, so it needs them.
         assert.strictEqual(inbox.items[0]?.notification?.kind, 'questions.asked')
@@ -234,7 +234,7 @@ describe('questions (ask the user)', () => {
         )
         assert.strictEqual((yield* kernel.invoke(questionsGet, { threadId: parent.id, callId: call?.callId ?? '' }).pipe(withInvocation(alice))).id, pending.id)
         const inbox = yield* kernel.invoke(inboxList, {}).pipe(withInvocation(alice))
-        const item = inbox.items.find(each => each.title === 'Question: Ship it today?')
+        const item = inbox.items.find(each => each.title === 'Ship it today?')
         assert.strictEqual(item?.thread, parent.id)
         assert.include(item?.body, `Asked by a subagent in thread ${grandchild.id}.`)
 

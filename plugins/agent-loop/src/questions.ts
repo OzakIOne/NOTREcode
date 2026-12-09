@@ -426,12 +426,14 @@ export const questionContributions = (options: QuestionsOptions = {}) =>
           participant: question.recipient,
           questionId: question.id,
           choices: question.options.map(option => option.label),
-          title: `Question: ${question.question.split('\n')[0] ?? ''}`,
+          // The question is the row's title (Linear's and GitHub's inbox lead with the thing itself, not its type).
+          title: question.question.split('\n')[0] ?? '',
           body: [
             question.question,
             ...choices,
             ...(question.relayThreadId === undefined ? [] : [`Asked by a subagent in thread ${question.threadId}.`]),
-            `Answer in the thread, or: mao questions answer ${question.id} --selected '["…"]'`,
+            // Backticked: a surface that draws the row's own answers drops the terminal's line (`inbox/src/ui/notifications.ts`).
+            `Answer in the thread, or: \`mao questions answer ${question.id} --selected '["…"]'\``,
           ].join('\n'),
           thread,
         }).pipe(Effect.provideService(Kernel, kernel))

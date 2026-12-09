@@ -35,8 +35,27 @@ export const DeclaredAnswer = Schema.Struct({
   input: Schema.Record(Schema.String, Schema.Json),
   primary: Schema.Boolean,
   quiet: Schema.Boolean,
+  /** What the press does next, as the button's tooltip ("Skip: the agent continues without an answer"). */
+  hint: Schema.String,
+  /** The label beside an in-place question (a secondary link); empty keeps `label`. */
+  formLabel: Schema.String,
 })
 export type DeclaredAnswer = typeof DeclaredAnswer.Type
+
+/**
+ * The open question a run waits on (`ApprovalView.question`), read with `questions.list` and answered in place with
+ * `questions.answer`: its words without the asker's prefix, who asked, and how it may be answered.
+ */
+export const WaitingQuestion = Schema.Struct({
+  id: Schema.String,
+  text: Schema.String,
+  /** The agent that asked ("codex"), from the wait's request; empty when the wait names none. */
+  asker: Schema.String,
+  options: Schema.Array(Schema.Struct({ label: Schema.String, description: Schema.String })),
+  multiSelect: Schema.Boolean,
+  allowCustom: Schema.Boolean,
+})
+export type WaitingQuestion = typeof WaitingQuestion.Type
 
 export const RunControlFacts = Schema.Struct({
   /** The panel's id scope (`id-scope.ts`): empty for the focused thread tab, the panel id for every other. */
@@ -55,6 +74,10 @@ export const RunControlFacts = Schema.Struct({
   mayDecide: Schema.Boolean,
   /** The answers the waiting tool's `ApprovalView` declares; null keeps Approve, Allow for this thread and Reject. */
   declared: Schema.NullOr(Schema.Array(DeclaredAnswer)),
+  /** The run waits on a question it asked (`ApprovalView.question`): the card says "Needs your answer". */
+  asksQuestion: Schema.Boolean,
+  /** That question once read: the card draws its choices; null until `questions.list` answers, or when none matched. */
+  question: Schema.NullOr(WaitingQuestion),
 })
 export type RunControlFacts = typeof RunControlFacts.Type
 
@@ -70,6 +93,8 @@ const emptyFacts: RunControlFacts = {
   error: '',
   mayDecide: true,
   declared: null,
+  asksQuestion: false,
+  question: null,
 }
 
 const sameCall = (left: RunControlFacts['call'], right: RunControlFacts['call']): boolean =>
@@ -97,7 +122,9 @@ const sameFacts = (left: RunControlFacts, right: RunControlFacts): boolean =>
   left.answering === right.answering &&
   left.error === right.error &&
   left.mayDecide === right.mayDecide &&
-  sameDeclared(left.declared, right.declared)
+  sameDeclared(left.declared, right.declared) &&
+  left.asksQuestion === right.asksQuestion &&
+  JSON.stringify(left.question) === JSON.stringify(right.question)
 
 /** One channel per thread tab, by the layout's panel id. */
 export const runControlChannels = makePanelChannels({ empty: emptyFacts, same: sameFacts })

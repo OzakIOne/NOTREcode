@@ -1,4 +1,4 @@
-import { type ApprovalButton, approvalButtons } from '@maocode/runtime-contracts/approval-buttons'
+import { type ApprovalButton, ApprovalQuestions, approvalButtons } from '@maocode/runtime-contracts/approval-buttons'
 import type { ApprovalView } from '@maocode/runtime-contracts/ui'
 
 /**
@@ -12,6 +12,7 @@ let source = (): ReadonlyArray<ApprovalView> => []
 export const pageApprovalViews = {
   buttons: (facts: { readonly tool: string | undefined; readonly runId: string; readonly threadId: string }): ReadonlyArray<ApprovalButton> | undefined =>
     approvalButtons({ views: source(), ...facts }),
+  asksQuestion: (tool: string | undefined): boolean => ApprovalQuestions.asks({ views: source(), tool }),
   provide: (views: () => ReadonlyArray<ApprovalView>): void => {
     source = views
   },

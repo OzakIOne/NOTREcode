@@ -911,7 +911,12 @@ import { type BuiltChunk, type BuiltFile, buildWeb } from './build.ts'
 // against main's 352 621 (entry 75 013, under its 75 100). The new boot code is ~2.4 kB rendered across the registry,
 // page sources and the picker registration; the lazy chunk split was measured and cannot shed it, so initial
 // 352 800 → 353 900 (the next hundred above the measurement).
-export const webBudgets = { entryGzipBytes: 78_100, initialGzipBytes: 357_900 } as const
+// A question wait answered in place (codex-ask6): the run control part reads and answers the open question
+// (`ReadWaitingQuestion`, `AnswerWaitingQuestion`, two messages, the facts' `WaitingQuestion`) and the header says "Needs
+// your answer". The decode moved to a lazy chunk (`views/waiting-question.ts`, −64 B gz); the rest is boot state the
+// shell model holds. Measured on cachyos: initial 358 677 B gz against its base's pass under 357 900, so initial
+// 357 900 → 358 700.
+export const webBudgets = { entryGzipBytes: 78_100, initialGzipBytes: 358_700 } as const
 
 /** The gzip size a server sends, with the platform's `CompressionStream` (browsers and Node alike). */
 const gzipBytes = (text: string) =>

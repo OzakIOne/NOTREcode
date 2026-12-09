@@ -397,7 +397,8 @@ const update = (current: ThreadPanelModel, message: ThreadPanelMessage): ThreadP
     case 'GotRunControlMessage': {
       const step = RunControlPart.update(model.runControl, message.message)
       const answered = answeredApproval(model.threadView, model.runControl, step.model)
-      const waitingOut = step.model.state === 'waiting' && step.model.pendingWait?.reason !== undefined
+      // A rate limit's countdown, or a question the run asked: the turn does no work, so the timeline draws no Working clock.
+      const waitingOut = (step.model.state === 'waiting' && step.model.pendingWait?.reason !== undefined) || RunControlPart.waitsOnAnswer(step.model)
       const next = {
         ...model,
         runControl: step.model,
@@ -1047,7 +1048,8 @@ const replayDock = <M>(
 
 const headerView = <M, RS>(h: Html.H<M>, model: ThreadPanelModel, inputs: ThreadPanelInputs<M, RS>) => {
   const { threadView, runControl } = model
-  const words = runStateWords.get(runControl.state)
+  const answerWait = RunControlPart.waitsOnAnswer(runControl)
+  const words = answerWait ? 'Needs your answer' : runStateWords.get(runControl.state)
   threadHeaderChannels.of(inputs.panel).publish({
     scope: scopedId('').replace(/^--/u, ''),
     threadId: threadView.threadId,
@@ -1075,6 +1077,7 @@ const headerView = <M, RS>(h: Html.H<M>, model: ThreadPanelModel, inputs: Thread
             .attr('id', scopedId('run-state'))
             .class(styles.runState)
             .attr('data-state', runControl.state)
+            .attr('data-waiting-on', answerWait ? 'answer' : undefined)
             .attr('aria-live', 'polite')
             .children(
               ...(words === undefined
@@ -1177,7 +1180,11 @@ const view = <M, RS = never>(h: Html.H<M>, model: ThreadPanelModel, inputs: Thre
                                         LiveWork(h, {
                                           key: `live:${inputs.panel}:${model.threadView.threadId}`,
                                           // A turn parked on a person shows its approval card, not a Working row (dogfood 2026-12-04 #6).
-                                          props: { threadId: model.threadView.threadId, runId: model.threadView.runId, busy: working(model.threadView) },
+                                          props: {
+                                            threadId: model.threadView.threadId,
+                                            runId: model.threadView.runId,
+                                            busy: working(model.threadView) && !RunControlPart.waitsOnAnswer(model.runControl),
+                                          },
                                           onEmit: event => inputs.wrap(ThreadPanelMessage.OpenedPanel({ kind: event.kind, params: event.params })),
                                         }),
                                       ),

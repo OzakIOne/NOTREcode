@@ -170,9 +170,15 @@ const bodyFor = (item: InboxItem, actions: ReadonlyArray<unknown>): string =>
   actions.length === 0
     ? item.body
     : item.body
-        .split(/(?<=\.)\s+/u)
-        .filter(sentence => !sentence.includes('`'))
-        .join(' ')
+        .split('\n')
+        .map(line =>
+          line
+            .split(/(?<=\.)\s+/u)
+            .filter(sentence => !sentence.includes('`'))
+            .join(' '),
+        )
+        .filter(line => line !== '')
+        .join('\n')
 
 const Definition = Html.component({
   name: 'NotificationInbox',
