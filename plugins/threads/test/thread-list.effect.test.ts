@@ -326,6 +326,17 @@ describe('the thread list empty drafts', () => {
     }),
   )
 
+  // Council round 5 (codex-ask13): the first paint said "Loading…" beside a live ask.
+  it.effect('scene: before the facts are read the list holds a quiet skeleton, never Loading…, and no next-page sentinel', () =>
+    Effect.gen(function* () {
+      const s = yield* loadedScene([thread('asks', 2)], { facts: 'pending' })
+      s.expect(Locator.attr('data-threads-loading')).toHaveAttribute('aria-busy', 'true')
+      s.expect(Locator.text('Loading…')).toBeAbsent()
+      s.subscription(Subscription.keyOf('facts', ['asks', 0]), ThreadListMessage.LoadedFacts({ facts: [] }))
+      s.expect(Locator.attr('data-threads-loading')).toBeAbsent()
+    }),
+  )
+
   it.effect('scene: a row is never drawn under Idle before its facts are read, so a waiting run lands under Needs you (codex-ask10 #2)', () =>
     Effect.gen(function* () {
       const s = yield* loadedScene([thread('asks', 2)], { facts: 'pending' })
