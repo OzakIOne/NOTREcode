@@ -414,8 +414,8 @@ export const QuestionBoard = Schema.Struct({
   card: Schema.Array(QuestionRow),
   counts: QuestionBoardCounts,
   /**
-   * `answered` once every question on the board is answered, `''` otherwise: the card's summary reads "answered ✓"
-   * instead of "1 answered of 1" (council round 5, codex-ask13).
+   * `answered` once every question on the board is answered, `''` otherwise: the card's summary reads "answered", with
+   * the answered check its `settled` declares, instead of "1 answered of 1" (council round 5, codex-ask13).
    */
   settled: Schema.Literals(['answered', '']),
 })

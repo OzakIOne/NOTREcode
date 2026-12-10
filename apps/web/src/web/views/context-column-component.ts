@@ -301,6 +301,7 @@ const styles = {
   icon: css.class(iconBox),
   cardTitle: css.class({ flex: 'none' }),
   cardSummary: css.class({ flex: 1, minWidth: 0, color: 'fg-muted', fontSize: 'xs', fontWeight: 'normal' }),
+  settled: css.class({ width: '12px', height: '12px', marginRight: 0.5, verticalAlign: '-2px' }),
   /** A card that needs the person says so in its own header, once: the count is its only accent. */
   // Never cut: a narrow pane moves the day marker under it instead ("3 question…" hid the one number that mattered).
   // The count in ink, one emphasis: the new dot is the header's only colour, as in the Questions panel.
@@ -810,8 +811,14 @@ const cardView = (
                 .attr('data-part', 'context-card-summary')
                 .attr('data-tip', card.needs ?? card.summary ?? undefined)
                 .attr('data-tip-when', 'cut')
-                // The count that needs the person is the card's one accent; its other line takes the quiet spot.
-                .children(summary),
+                // The count that needs the person is the card's one accent; its other line takes the quiet spot. A card
+                // that declares its work done (`settled`) leads it with the answered check, as the strip does.
+                .children(
+                  card.needs === null && card.settled !== undefined
+                    ? h.span.class(classes(marks.done, styles.settled)).attr('data-part', 'context-card-settled').attr('aria-hidden', 'true')
+                    : null,
+                  summary,
+                ),
           card.delta === null
             ? null
             : h.span
@@ -988,9 +995,6 @@ const bodyView = (
     )
 }
 
-/** A card says its work is done by ending its summary with "✓" (Questions, once every question is answered). */
-const settledLine = (text: string) => text.endsWith('✓')
-
 /**
  * The one line a phone shows above the composer: what needs you first, then the first card's line. The first need's
  * short anchor ("since Sun") follows its count, apart, so the line can cut the anchor before the count.
@@ -1005,26 +1009,36 @@ const stripText = (cards: Cards, phone: boolean) => {
       return card.delta === null ? need : `${need} · ${card.delta}`
     })
   const inStrip = (card: Cards[number]) => card.strip === 'always' || (card.strip === 'phone' && phone)
-  // A card's "done" summary ("answered ✓") names no subject: it gets its card's name, as a need does.
+  // A settled card's summary ("answered") names no subject: it gets its card's name, as a need does.
   const lines = cards
     .filter(card => card.needs === null && inStrip(card) && card.summary !== null)
-    .map(card => (settledLine(card.summary ?? '') ? `${card.title} · ${card.summary ?? ''}` : (card.summary ?? '')))
-  const said = [...needing, ...lines].slice(0, 2)
+    .map(card => ({ text: card.settled === undefined ? (card.summary ?? '') : `${card.title} · ${card.summary ?? ''}`, settled: card.settled !== undefined }))
+  const said = [...needing.map(text => ({ text, settled: false })), ...lines].slice(0, 2)
+  const settled = said.some(line => line.settled)
   // Nothing left to say beyond what the header shows: the strip names the cards its sheet opens.
   if (said.length === 0) {
     const titles = cards
       .map(card => card.title)
       .slice(0, 3)
       .join(' · ')
-    return { whole: titles, text: titles, anchor: null, rest: '' }
+    return { whole: titles, text: titles, anchor: null, rest: '', settled }
   }
-  const whole = said.join(' · ')
+  const whole = said.map(line => line.text).join(' · ')
   const first = cards.find(card => card.needs !== null)
   const anchor = first?.deltaShort ?? null
-  if (anchor === null || first === undefined) return { whole, text: whole, anchor, rest: '' }
+  if (anchor === null || first === undefined) return { whole, text: whole, anchor, rest: '', settled }
   // With its anchor the count needs the room: "3 waiting · 1 new since Sun", the card's name kept for its accessible name.
   const own = first.delta === null ? (first.needs ?? '') : `${first.needs ?? ''} · ${first.delta}`
-  return { whole, text: own, anchor, rest: said.slice(1).join(' · ') }
+  return {
+    whole,
+    text: own,
+    anchor,
+    rest: said
+      .slice(1)
+      .map(line => line.text)
+      .join(' · '),
+    settled,
+  }
 }
 
 const cardsView = (
@@ -1133,7 +1147,7 @@ const stripView = (h: H, model: ContextColumnModel, props: Props) => {
   const anchor = cards.find(card => card.needs !== null && card.deltaTip !== null)?.deltaTip ?? null
   const named = anchor === null ? text : `${text}, ${anchor}`
   const pinned = cards[0]
-  const mark = needs ? 'waiting' : strip.whole.split(' · ').slice(0, 2).some(settledLine) ? 'done' : 'idle'
+  const mark = needs ? 'waiting' : strip.settled ? 'done' : 'idle'
   return h.div.attr('data-part', 'context-strip').children(
     h.button
       .attr('type', 'button')
@@ -1146,8 +1160,8 @@ const stripView = (h: H, model: ContextColumnModel, props: Props) => {
       .ref(StripButton)
       .on('click', ContextColumnMessage.OpenedSheet({ open: true }))
       .children(
-        // A card that says its work is done ends its summary with "✓" (the Questions card once every one is answered):
-        // the strip wears the answered check, not the hollow pending ring.
+        // A card that declares its work done (`settled`, the Questions card once every one is answered) gives the strip the
+        // answered check, not the hollow pending ring.
         h.span.class(marks[mark]).attr('data-part', 'context-strip-mark').attr('data-mark', mark).attr('aria-hidden', 'true'),
         // One line: the short anchor gives way first ("since S…"), then what follows it, the count last.
         h.span

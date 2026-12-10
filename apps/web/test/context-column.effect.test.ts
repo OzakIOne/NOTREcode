@@ -307,13 +307,35 @@ it.effect('a row with an avatar has one leading marker and says who and when und
 
 describe("a phone's context strip", () => {
   // Council round 5 (codex-ask13): "1 answered of 1" wore the hollow pending ring.
-  it.effect('reads Questions · answered ✓ with the answered check once every question is answered', () =>
+  // Codex-ask14: the check comes from the card's declared `settled`, never from a "✓" at the end of its words.
+  it.effect('reads Questions · answered with the answered check once every question is answered', () =>
     Effect.gen(function* () {
-      const questions = card('agent-loop.questions', { title: 'Questions', summary: 'answered ✓' })
+      const questions = card('agent-loop.questions', { title: 'Questions', summary: 'answered', settled: 'answered' })
       const strip = yield* HtmlScene.make(ContextColumnNoDeps, { ...props, part: 'strip', phone: true })
       strip.subscription(Subscription.keyOf('cards'), ContextColumnMessage.Received({ cards: [questions] }))
-      strip.expect(Locator.attr('data-part', 'context-strip-text')).toHaveText('Questions · answered ✓')
+      strip.expect(Locator.attr('data-part', 'context-strip-text')).toHaveText('Questions · answered')
       strip.expect(Locator.attr('data-part', 'context-strip-mark')).toHaveAttribute('data-mark', 'done')
+    }),
+  )
+
+  it.effect('keeps the pending ring for a line that only ends in a check mark', () =>
+    Effect.gen(function* () {
+      const plan = card('plan.steps', { title: 'Plan', summary: 'step 2 ✓' })
+      const strip = yield* HtmlScene.make(ContextColumnNoDeps, { ...props, part: 'strip', phone: true })
+      strip.subscription(Subscription.keyOf('cards'), ContextColumnMessage.Received({ cards: [plan] }))
+      strip.expect(Locator.attr('data-part', 'context-strip-text')).toHaveText('step 2 ✓')
+      strip.expect(Locator.attr('data-part', 'context-strip-mark')).toHaveAttribute('data-mark', 'idle')
+    }),
+  )
+
+  it.effect('leads a settled folded card with the answered check, and an unsettled one with none', () =>
+    Effect.gen(function* () {
+      const folded = ['agent-loop.questions']
+      const settled = yield* loaded([card('agent-loop.questions', { title: 'Questions', summary: 'answered', settled: 'answered' })], { folded })
+      settled.expect(Locator.attr('data-part', 'context-card-summary')).toHaveText('answered')
+      settled.expect(Locator.attr('data-part', 'context-card-settled')).toHaveCount(1)
+      const open = yield* loaded([card('agent-loop.questions', { title: 'Questions', summary: '1 answered of 2' })], { folded })
+      open.expect(Locator.attr('data-part', 'context-card-settled')).toBeAbsent()
     }),
   )
 

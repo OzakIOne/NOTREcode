@@ -21,6 +21,9 @@ type JsonObject = typeof JsonObject.Type
  */
 const Templates = Schema.NonEmptyArray(Schema.NonEmptyString)
 
+/** How a card's work is done: `answered` once every question it lists is answered. */
+const SettledAs = Schema.Literals(['answered'])
+
 const PageCommandId = Schema.String.check(Schema.isPattern(/^page(\.[a-z][a-z0-9]*){2,}$/))
 
 /**
@@ -62,6 +65,11 @@ export const ContextCard = Schema.TaggedStruct('ContextCard', {
    */
   answeredInPlace: Schema.optionalKey(Templates),
   summary: Templates,
+  /**
+   * The card's work is done while this test holds, and how (`as`): the folded card and the phone's strip wear the
+   * check instead of the pending ring, and the strip names the card before its line ("Questions · answered").
+   */
+  settled: Schema.optionalKey(Schema.Struct({ ...Check.fields, as: SettledAs })),
   delta: Schema.optionalKey(
     Schema.Struct({
       list: Schema.optionalKey(FieldPath),
@@ -152,6 +160,8 @@ export const ContextCardView = Schema.Struct({
   /** The counter it folds to while the run card answers a question in place; absent when it declares none. */
   answeredInPlace: Schema.optionalKey(Schema.String),
   summary: Schema.NullOr(Schema.String),
+  /** How its work is done, when its `settled` test holds; absent while it is not. */
+  settled: Schema.optionalKey(SettledAs),
   delta: Schema.NullOr(Schema.String),
   /** The delta's whole anchor, when the card names one: the header's tip and the quiet line under it. */
   deltaTip: Schema.NullOr(Schema.String),
@@ -289,6 +299,12 @@ const answeredInPlaceOf = (card: ContextCard, answer: Schema.Json, count: number
   return text === null ? {} : { answeredInPlace: text }
 }
 
+/** How the card's work is done, while its `settled` test holds. */
+const settledOf = (card: ContextCard, answer: Schema.Json) => {
+  if (card.settled === undefined || !passes(card.settled, answer)) return {}
+  return { settled: card.settled.as }
+}
+
 const view = (options: {
   readonly card: ContextCard
   readonly answer: Schema.Json
@@ -319,6 +335,7 @@ const view = (options: {
     needs: card.needs !== undefined && passes(card.needs, answer) ? (filled(card.needs.reason, answer, count) ?? card.title) : null,
     ...answeredInPlaceOf(card, answer, count),
     summary: filled(card.summary, answer, count),
+    ...settledOf(card, answer),
     delta: deltaOf({ card, values: deltaValues, changed, alsoChanged }),
     deltaTip: card.delta?.tip === undefined || changed + alsoChanged === 0 ? null : filled(card.delta.tip, deltaValues, changed),
     deltaShort: card.delta?.short === undefined || changed + alsoChanged === 0 ? null : filled(card.delta.short, deltaValues, changed),
