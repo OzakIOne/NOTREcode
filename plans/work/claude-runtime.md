@@ -2,7 +2,10 @@
 
 Owner goal: maocode is an excellent daily driver with a flawless Claude implementation. Planner: d3-runtime for the
 web-ux lead. Read-only research on `main@origin` (`8a6ee224`); every `file:line` below was read for this plan. Status
-tags: `PREFERRED` until the Sol council and the owner confirm.
+tags: `PREFERRED` until the owner confirms. Council round 1 (Sol, 6/10 for S0–S2 readiness,
+`lead-tools/council/claude-runtime-sol-r1.md`) is folded in: durable inbox first with per-turn as the fallback,
+correlation by `command_lifecycle` and `user_message_uuids`, no automatic redispatch, delivery pulled into S1/S2, an
+atomic message+inbox before any live write, Now hidden until drain is proven, and the failure matrix (§2a).
 
 ## 0. The six failures, with their measured causes
 
@@ -38,34 +41,49 @@ as a model provider for the native loop" stays a separate `CANDIDATE`, not this 
 
 ## 2. Target design
 
-### D1 Process model — one live `claude` per thread (PREFERRED)
+### D1 Process model — one warm `claude` per thread/account/launch generation, behind a durable inbox (PREFERRED)
+
+The inbox (D2) and delivery (D6) land first on today's **per-turn** process and stay as its fallback: simpler
+recovery, but no mid-turn steer and no task survival. The warm CLI then buys both. One serialized writer per thread;
+process lifetime is not turn lifetime.
 
 1. A **thread session** = one `claude -p --input-format stream-json --output-format stream-json --verbose
-   --replay-user-messages [--resume <session>]` per (thread, account, launch signature). The signature hashes what the
-   CLI fixes at spawn (model when no live `set_model`, permission mode, MCP gateway, effort, profile dir). A change of
-   signature restarts the process at the next turn boundary — refused while background tasks run (t3code `:969`).
+   --replay-user-messages [--resume <session>]` per (thread, account, launch **generation**). A generation is a durable
+   row: its nonce, the signature it hashes (model when no live `set_model`, permission mode, MCP gateway, effort,
+   profile dir) and its epoch. A signature change means a new generation at the next turn boundary. It is refused
+   while background tasks run (t3code `:969`). A session id is never resumed under another account's profile.
 2. It runs **under a keeper** (`keeper-main.ts`), now per thread session instead of per run, so a server restart or
    hand-over keeps it. The keeper is titled `mao keeper claude <thread> for <home>` (rule 13).
-3. **Turns are seq ranges** on the keeper's numbered stdout: a turn starts at the `user` echo of its message uuid and
-   ends at a `result` with no background task outstanding (existing `turnEnds`, `protocols.ts:462-471`). Each turn is
-   still one `agent.external.claude-code` run with its own receipt; the receipt stores `{sessionKeeper, fromSeq, toSeq}`.
-4. **Idle reap**: `agentRuntimes.claude.idleMs` default 10 min (dshfiles 30, t3code 2, opencode 5: 10 is the middle;
+3. **Turns are correlated by message uuid, not by seq range.** The CLI emits `command_lifecycle` for each input uuid,
+   and each `result` lists the `user_message_uuids` it answered (Sol r1, measured on CLI 2.1.314). A run owns the
+   uuids of its inbox rows. It settles at the `result` that lists them. A `result` listing two uuids (a steer merged
+   into the turn) settles both rows. Echo means acknowledged, never committed or executed exactly once. The keeper's
+   seq numbers stay a transport cursor only.
+4. **Foreground and tasks are split.** A `result` ends the foreground turn. Background tasks are tracked by task id
+   (from `task_started` / `task_notification`), not by today's counter (`protocols.ts:462-471`). Late task output goes
+   to a wake run correlated to that task id (D5).
+5. **Idle reap**: `agentRuntimes.claude.idleMs` default 10 min (dshfiles 30, t3code 2, opencode 5: 10 is the middle;
    config). Deferred while a background task is outstanding, capped by `backgroundPinMs` default 4 h (t3code). Reap =
    close stdin, wait for exit (opencode drain), keeper exits.
-5. **Max concurrency**: `maxLiveSessions` default 6 (dshfiles, ~150 MB each). Over the cap the least recently used
+6. **Max concurrency**: `maxLiveSessions` default 6 (dshfiles, ~150 MB each). Over the cap the least recently used
    *settled* session is reaped; a running one never is; the 7th start waits in `queued` with a visible reason.
-6. Codex's app-server joins the same pool in a later plan (one `SessionPool` service, rule 15), not in these slices.
+7. Codex's app-server joins the same pool in a later plan (one `SessionPool` service, rule 15), not in these slices.
 
 ### D2 Durable inbound queue — nothing typed is ever lost (PREFERRED)
 
-1. **Journal before dispatch.** A person's send is `messages.send` first (the thread row is the journal), then one
-   `inbound` row `{id(uuid), threadId, messageSeq, mode, state, runId?, error?}` in the queue plugin's table
-   (`queue.ts`'s `message_queue` grows these columns; pre-release, reshape in place). Only then is anything written to
-   a CLI. The uuid is the stream-json message `uuid`, so the CLI's echo acknowledges *that* row.
+1. **Atomic journal before dispatch.** A person's send commits the thread message and one inbox row
+   `{id(uuid), threadId, messageSeq, mode, state, runId?, generation?, error?}` in **one transaction**, keyed by the
+   client's request id so a double click or a second client posts once. This is a single `agent.send` that owns both
+   writes. Today the queue deletes a row before it dispatches (`queue.ts:52-118`, Sol r1). Instead, a row is claimed by a
+   state change and kept until its result. Only then is anything written to a CLI. The uuid is the stream-json message
+   `uuid`, so `command_lifecycle` and the result's `user_message_uuids` name *that* row.
+   No live write ships before this transaction and the boot drain (D6) pass.
 2. **Modes** (one vocabulary on every channel, `agent.send {threadId, text, mode}`):
    1. `next-step` (default while a turn runs, t3code's default): written to the live stdin with `priority:"next"`;
       state `written` → `read` on the uuid echo → `answered` at the turn's result.
-   2. `now`: `control_request {subtype:"interrupt"}`, wait for the drain (opencode), then write it. Never refused.
+   2. `now`: `control_request {subtype:"interrupt"}` with a unique `request_id`, wait for the **drain** (an
+      interrupted `result`, not just the control ack; opencode), then write it. **Hidden in the UI and refused on
+      the channels** until S9's drain tests pass (a running tool, a held permission). Until then Now = queue + Stop.
    3. `queue`: held until the thread's current turn settles in **any** terminal state, then sent as the next turn.
    4. No live process (reaped, crashed, remote): `next-step`/`now` fall back to `queue` semantics and start a run; the
       row says so (`delivered: 'new-run'`).
@@ -74,46 +92,75 @@ as a model provider for the native loop" stays a separate `CANDIDATE`, not this 
    (`thread-view-part.ts:95`, states `queued|delivered|applied`) fed from `agent.queue.list`, which now lists every
    unanswered row; an error clears on the next state change of that row.
 4. **One queue for every runtime** (rule 15): the follower in `queue.ts` keys on the `agent.` kind prefix, not
-   `agent.turn`, and on every terminal state; a row whose turn failed stays visible with Send now / Remove.
+   `agent.turn`, and on every terminal state. On boot it drains rows whose turn ended while it was down, instead of
+   only watching future completions. A row whose turn failed stays visible with Send now / Remove.
+5. **Delivery uncertain** is a visible row state: written, but no lifecycle event or echo before a crash or a lost
+   keeper. It is never silently re-sent. The person picks Resend or Drop (t3code's unconfirmed-steer notice).
 
 ### D3 Keeper attach-before-spawn (DECIDED by the F2 root cause)
 
-1. The keeper binds, writes its record, and spawns the CLI **only after the first authenticated `Hello`** (t3code's
-   fd-4 gate, same idea). `KeeperClient.start` that times out kills the keeper pid it launched: no CLI ever ran.
-2. The `Welcome` frame carries `childPid` only once spawned; the server records `external-spawned` (D4) on it.
+1. The keeper binds, writes its record, and spawns the CLI **only after an authenticated `Hello` carrying the launch
+   nonce** (t3code's fd-4 gate, same idea). The server commits a nonce-bound **launch authorization** row *before* it
+   sends that Hello. A keeper spawns only for the nonce it was started with and only once. A start that times out
+   kills the keeper pid it launched.
+2. Before starting a keeper, the server first looks for an existing keeper of that generation and attaches to it.
+   Hello→spawn→Welcome→DB still has a crash gap: a missing `spawned` row does **not** prove no spawn (Sol r1).
 3. New client frame `Write {text}` forwards stdin lines (steers, permission answers, interrupts); `KeeperSpec.stdin`
    goes away. This also lifts the "asks never run under a keeper" exclusion (`turn.ts:757,772`).
 4. On boot the server attaches every keeper record of its home (sweep), so lines printed while no server listened are
-   applied once (acks already make replay idempotent, `client.ts:129-138`).
+   applied once. A takeover holds an exclusive epoch, so a stale server's writes and Stop are fenced: no second writer.
+5. **Delivery is part of S1, not a later slice.** Today the client applies a line before its socket Ack and sends
+   `Done` on `Exit`, before the run's receipt commits (`client.ts:125-142`). A crash there can duplicate output or lose
+   recovery. The keeper keeps a durable spool and exit record until the server confirms the receipt. Output writes
+   are idempotent, keyed by (generation, seq, event), with the cursor and the terminal event in the same transaction.
+   `Done` is sent only after the receipt. A run surfaces success, failure, cancellation or **uncertain** even when the
+   CLI wrote no `result`.
 
-### D4 Retry that starts fresh when the CLI never spoke (DECIDED)
+### D4 No automatic redispatch; a reviewed fresh Retry (DECIDED, council r1)
 
-1. The fence becomes two-phase: `external-intent` (before the keeper start, as today) and `external-spawned {nonce,
-   childPid}` (at `Welcome` with a pid). A drive that finds an intent **without** spawned evidence dispatches again with a
-   new nonce: attach-before-spawn proves no CLI ran. `lostDispatch` stays only for intent+spawned+no receipt.
-2. On a live session a turn's "spoke" evidence is the uuid echo: a steer row still `written` (no echo) at a crash is
-   re-sent; one `read` is not (t3code's unconfirmed-steer notice instead).
-3. Retry on a `lostDispatch` failure starts a **new run** with `freshSession: true` (the hint's own advice,
-   `external-receipt.ts:55-56`) instead of re-driving the dead run.
+1. The fence keeps `external-intent` and adds the launch authorization (D3.1). A drive **never** redispatches on its
+   own. It first looks for the generation's keeper and attaches to it. Only an attempt positively known to be
+   pre-launch or cancelled may be dispatched again: the authorization was revoked and acknowledged, or the keeper
+   pid is dead with no spawn record in its spool. Everything else ends in **delivery uncertain**, never a guess.
+2. A message with no lifecycle event or echo at a crash becomes `uncertain` (D2.5), never re-sent automatically.
+3. Retry on an uncertain or `lostDispatch` run opens a **review**: what ran (`runs.show`, the spool tail,
+   `git status`). The person then starts a **new run** with `freshSession: true`. The dead run is never re-driven, and
+   no session id is resumed blind.
 
 ### D5 Background-task survival (PREFERRED)
 
-The process outlives the turn (D1), so tasks keep running. A `task_notification` that arrives after the turn settled
-opens a **wake run** (`agent.external.claude-code`, trigger `background`) that posts the CLI's next output to the thread
-(t3code wake turns). The thread shows "1 background task" while the pin holds; Stop on the thread interrupts it.
+The process outlives the turn (D1), so tasks keep running, tracked by task id. A `task_notification` that arrives
+after the turn settled is journaled first. It then opens a **wake run** (`agent.external.claude-code`, trigger
+`background`, correlated to the task id) that posts the CLI's next output to the thread (t3code wake turns). The
+thread shows "1 background task" while the pin holds; Stop on the thread interrupts it. ⚠ Unproven until the S0
+subscription capture shows a background Agent's late notification on a live process.
 
 ### D6 Turn-end delivery guarantee (DECIDED)
 
-A turn settles only after every assistant message of its seq range is committed to the thread (`messages.send`
-answered) and acknowledged to the keeper. A server that dies first leaves the lines un-acked; the boot sweep (D3.4)
-replays them. Test: kill the server between the result line and its commit, restart, the message appears exactly once.
+A turn settles only after every assistant message of its correlated uuids is committed to the thread, acknowledged
+to the keeper, and its receipt is written (D3.5). A server that dies first leaves the lines un-acked; the boot sweep
+replays them idempotently. This lands **in S1/S2**. The tests kill the server before commit, after commit before
+Ack, and after Ack before Done; each time the message appears exactly once.
 
 ### D7 Routing — a model id picks its runtime (DECIDED)
 
 `agent.run` and `delegation.delegate` resolve the runtime from the model's namespace (`claude-code/…` → `claude-code`)
 when `agent` is absent or inherited; an explicit `agent` that cannot run an explicit `model` is refused at the call (an
 `admit` contribution), before a thread or run exists. Delegation stops inheriting the coordinator's agent when the task
-names a model (`delegation/src/plugin.ts:277,290`).
+names a model (`delegation/src/plugin.ts:277,290`). It also preflights the **whole batch** (agent, model, account)
+before it creates any child thread, because today a child exists before its run can be refused
+(`delegation/src/plugin.ts:253-297`).
+
+## 2a. Failure matrix (council r1; each row is a test in the slice named)
+
+| Failure | Required behaviour | Slice |
+| ------- | ------------------ | ----- |
+| Crash mid-tool | Keep the partial output and tool rows. Mark the run uncertain and reconcile external side effects in review. Never rerun the tool blindly. | S1/S2 |
+| Account switch or revocation | Pin the generation. Drain, or stop explicitly. Never resume one profile's session id under another. | S8 |
+| Missing or corrupt session (`No conversation found`, t3code `:426`) | Keep the old session file aside. Start a fresh session rebuilt from the thread journal, without replaying tools. | S8 |
+| Two clients send at once | Dedupe by request id and serialize by durable thread order. Fence stale run/generation ids, Stop included. | S5/S6 |
+| Server restart with a live CLI | Exclusive epoch takeover. Resume the cursor and the pending asks; no second writer. | S1, S7 |
+| Lost keeper, or a missing echo | The run or message shows **delivery uncertain**. Never a silent requeue. | S2, S6 |
 
 ### D8 Meter (DECIDED)
 
@@ -127,28 +174,30 @@ Remote turns keep `fleet.exec` per turn in this plan. Add one liveness rule: a r
 
 ## 3. Slices (≤ 1 day each, each lands alone, failing test first)
 
-Fake CLI: extend `plugins/agent-runtimes/test/fixtures/fake-cli.mjs` (already the fake `claude` on PATH for
-`apps/cli/test/repl-external-agent.system.test.ts:28-48`). Every system test spawns it once per file and shares it.
+Fake CLI: a fake `claude` on PATH, as `apps/cli/test/repl-external-agent.system.test.ts:28-48` already does. Its
+behaviour is **derived from S0's recorded captures**, never from assumptions. Every system test spawns it once per
+file and shares it.
 
 | # | Slice | Files | Failing-first test (fails today because…) |
 | - | ----- | ----- | ------------------------------------------ |
-| S0 | Fake live Claude + protocol capture | `test/fixtures/fake-cli.mjs` (`FAKE_CLAUDE_LIVE=1`: keep reading stdin, answer each `user` line, echo `uuid` under `--replay-user-messages`, honour `priority`, answer `control_request interrupt`, `FAKE_CLI_TASK=<gate>` emits `task_started` then `task_notification` after the gate file, `FAKE_CLI_SPAWNS=<file>` appends one line per start); `test/fixtures/claude-live.jsonl` recorded once from a real `claude` 2.x on the owner's Mac | `protocols.test.ts` "decodes a recorded live session: echo, steer, interrupt, background task" — fails: fixture absent. ⚠ `--replay-user-messages`, `priority` and `interrupt` are taken from the Agent SDK's use; this capture proves them. |
-| S1 | Keeper attach-before-spawn | `keeper/keeper-main.ts`, `keeper/client.ts` | new `test/keeper.system.test.ts`: "a keeper nobody attaches never starts its CLI" (no line in `FAKE_CLI_SPAWNS` after `attachTimeoutMs`) and "a start that times out kills its keeper" — fail: the CLI starts at `keeper-main.ts:41`. |
-| S2 | Two-phase dispatch fence + fresh Retry | `external-receipt.ts`, `turn.ts:1071-1086`, web Retry in `apps/web/src/web/shell-actions.ts:1696` | `test/external-receipt-recovery.system.test.ts`: "intent without spawned evidence dispatches again" (fails: `lostDispatch`); "intent with spawned and no receipt still refuses"; "Retry on lostDispatch starts a new run with freshSession". |
+| S0 | Spike: pinned-binary captures + a replaying fake | `plugins/agent-runtimes/test/fixtures/claude-live/` (NDJSON captures with the pinned `claude` version, gated on events, against a loopback scripted model; plus one scratch subscription capture of a background Agent and its late notification) and a fake `claude` that replays them by scenario (it also appends one line per start to `FAKE_CLI_SPAWNS`) | `claude-live-captures.test.ts` checks each capture's lifecycle, uuid and priority invariants and that the fake replays them line for line. It fails today because the fixtures are absent. Scenarios: `next`/`later`/`now` at a tool barrier; interrupt during a held permission and during a running tool; the same uuid sent again across `--resume`; a background Agent's late `task_notification`. |
+| S1 | Keeper attach-before-spawn, plus a durable spool and Done-after-receipt | `keeper/keeper-main.ts`, `keeper/client.ts`, `keeper/wire.ts`, `turn.ts` settle | new `test/keeper.system.test.ts`: "a keeper nobody attaches never starts its CLI" (fails: the CLI starts at `keeper-main.ts:41`); "a Hello with the wrong nonce spawns nothing"; "a start that times out kills its keeper"; fault injection kills the server before commit, after commit, after Ack and before Done, and the final message appears exactly once (fails: Done on Exit, `client.ts:140-142`). |
+| S2 | Launch authorization, no auto-redispatch, uncertain state, reviewed fresh Retry | `external-receipt.ts`, `turn.ts:1071-1086`, `apps/web/src/web/shell-actions.ts:1696` | `test/external-receipt-recovery.system.test.ts`: "a drive finding a live keeper of its generation attaches instead of starting"; "an unknown launch ends as delivery uncertain, not lostDispatch and not a second CLI"; "a revoked pre-launch authorization may dispatch again"; "Retry opens a review, and its confirm starts a new freshSession run". |
 | S3 | Meter counts external turns | `plugins/observability/src/usage-plugin.ts`, `plugins/runs` (`kindPrefix` if missing) | `plugins/observability/test/usage-thread.test.ts` "an agent.external run counts as a turn" — fails: 0. |
 | S4 | Model picks its runtime | `plugins/agent-runtimes/src/plugin.ts` (admit on `agent.run`), `plugins/delegation/src/plugin.ts:277-297` | `thread-model.system.test.ts` "agent.run with model claude-code/x and no agent runs claude-code"; `plugins/delegation/test/…` "a codex coordinator delegating model claude-code/x starts a claude-code child" — fails: "codex cannot run". |
-| S5 | Composer never drops a draft | `apps/web/src/web/shell/thread/thread-view-part.ts:1139-1175,1555` | `apps/web/test/thread-view-steer.test.ts` (pure update): "a refused steer puts the text back and its error clears on the next send"; "an external run's busy send uses next-step, never now" — fail: draft `''`. |
-| S6 | One durable queue for every runtime | `plugins/agent-loop/src/queue.ts`, `queue-contracts.ts` (`agent.send`, mode, row state), `agent-runtimes/src/plugin.ts:449-489` | `plugins/agent-loop/test/queue.test.ts`: "a queued message on an external thread sends when its turn completes" (fails: kind filter), "…stays listed after the turn failed"; `agent-runtimes/test/external.system.test.ts` "a next-step steer survives a server restart" (fails: in-memory fork). Delete the `forkIn` follow-up. |
+| S5 | Composer never drops a draft (ship now) | `apps/web/src/web/shell/thread/thread-view-part.ts:1139-1175,1555` | `apps/web/test/thread-view-steer.test.ts` (pure update): "a refused steer puts the text back and its error clears on the next send"; "Now is hidden for a runtime without proven drain"; "a send carries a request id, and two presses post once". All fail today: the draft is `''`. |
+| S6 | Atomic message+inbox, one queue for every runtime, boot drain | `plugins/agent-loop/src/queue.ts`, `queue-contracts.ts` (`agent.send`, request id, row state incl. `uncertain`), `agent-runtimes/src/plugin.ts:449-489` | `plugins/agent-loop/test/queue.test.ts`: "message and inbox row commit together or not at all"; "a queued message on an external thread sends when its turn completes" (fails: kind filter); "…stays listed after the turn failed"; "a turn that ended while the server was down drains on boot"; `external.system.test.ts` "a next-step steer survives a server restart" (fails: in-memory fork). Delete the `forkIn` follow-up. |
 | S7 | Keeper stdin `Write` frames | `keeper/wire.ts`, `keeper-main.ts`, `client.ts`, `process.ts:345-394`, `turn.ts:750-773` | `keeper.system.test.ts` "a line written after Welcome reaches the CLI" and "a permission ask is answered under a keeper" — fail: no frame; asks excluded. |
 | S8 | Thread session pool | new `agent-runtimes/src/claude-session.ts` (`SessionPool` service: key, signature, idle, cap, LRU-settled), `turn.ts` path for `claude-code`, config Schema (`idleMs`, `maxLiveSessions`, `backgroundPinMs`) | new `test/claude-live.system.test.ts`: "two turns on one thread start one claude" (`FAKE_CLI_SPAWNS` has 1 line; fails: 2); "an idle session is reaped and the next turn resumes with --resume" (TestClock or `idleMs: 0`); "the 7th session evicts the LRU settled one, never a running one". |
-| S9 | Real steering | `claude-session.ts`, `plugin.ts` steer contribution for claude-code | `claude-live.system.test.ts` "a next-step steer is read by the running turn: one run, the uuid echoed" (fails: `delivered: 'new-run'`); "now interrupts and then answers the steer" (fails: `SteerUnsupported`). |
-| S10 | Background survival + wake runs | `claude-session.ts`, `turn.ts` turn-end, threads status | `claude-live.system.test.ts` "a task finishing after the result posts its output in a wake run" and "idle reap waits for an outstanding task" — fail: process gone. |
-| S11 | Delivery guarantee + boot sweep | `turn.ts` settle, `agent-runtimes/src/plugin.ts` boot, `apps/cli/test/serve-takeover.system.test.ts` pattern | "a server killed after the result line posts the final message once after restart" — fails: lines never applied. |
+| S9 | Real steering; Now after drain | `claude-session.ts`, `plugin.ts` steer contribution for claude-code | `claude-live.system.test.ts`: "a next-step steer is answered in the running turn, and its result lists both uuids" (fails: `delivered: 'new-run'`); "Now during a running tool and a held permission drains, then answers" (fails: `SteerUnsupported`). Now is shown only after this passes. |
+| S10 | Background survival + wake runs by task id | `claude-session.ts`, `protocols.ts:462-471` (counter → task ids), threads status | `claude-live.system.test.ts`: "a task finishing after the result posts its output in a wake run correlated to its id"; "idle reap waits for an outstanding task". Both fail today: the process is gone. |
 | S12 | Remote stall line (after a `traces-first` capture of F6) | `remote-process.ts`, `work-status.ts` | `remote.system.test.ts` "a remote turn with no output for stallMs reports a stall" — fails: stays Working. |
 
-Order: S1 → S2 (stop F2 today), S3, S4, S5 in parallel (disjoint files), then S6 → S7 → S8 → S9 → S10 → S11; S12
-after its capture. S0 lands first or with S1. Chunks for executors: {S1,S2,S7} keeper owner; {S3}; {S4}; {S5} web;
-{S6}; {S8–S11} one Claude-tier executor in sequence (same new file). S5 and S9 change UX: Claude review before dispatch.
+Order (council r1): the real S0 spike first. Then S1 + S2 with delivery cuts. S5 lands now. S6 (atomic
+message+inbox, boot drain) lands before any live write. S3 and S4 are independent. Then S7 → S8 → S9 → S10. S12
+waits for its capture. Old S11 is folded into S1/S2. S2's redispatch rule stays blocked until S1's fault injection
+proves launch fencing. Chunks: {S1,S2,S7} keeper owner; {S3}; {S4}; {S5} web; {S6}; {S8–S10} one Claude-tier executor
+in sequence. S5 and S9 change UX, so a Claude review precedes dispatch.
 
 Delete as each slice lands (no shims, pre-release): `KeeperSpec.stdin` and the one-shot stdin write (`keeper-main.ts:52-53`,
 S7); the asks-under-keeper exclusions (`turn.ts:757,772`, S7); the `SteerUnsupported` branch and the `forkIn`
@@ -158,12 +207,13 @@ has no CLI to kill); `claudeStdin` as a per-spawn prompt (`protocols.ts:411-421`
 
 ## 4. Risks
 
-1. **Undocumented CLI surface.** `--replay-user-messages`, `priority`, `control_request interrupt` are what the Agent
-   SDK uses, not a public contract. Mitigation: S0's recorded capture, a `mao doctor` line naming the tested `claude`
-   version, and a fallback to D2.2.4 (queue semantics) when the echo never comes within `echoMs`.
-2. **Durable-run model vs a process spanning runs.** A receipt per run with a seq range keeps replay exact; a crash
-   mid-turn leaves one run whose range is open — it settles from the keeper's lines on re-attach, or fails once with
-   the fresh-session Retry. No second CLI (rule 14).
+1. **Thinly documented CLI surface.** `--replay-user-messages` is in `claude --help`. `priority` and `interrupt()`
+   are in the Agent SDK docs. The raw interrupt envelope is implementation, not a promise (Sol r1, CLI 2.1.314).
+   Mitigation: the pinned-binary captures in S0, a `mao doctor` line naming the tested version, and the per-turn +
+   inbox fallback (D1) when a newer CLI breaks a capture invariant.
+2. **Durable-run model vs a process spanning runs.** Receipts are keyed by uuid sets, not seq ranges. A crash
+   mid-turn leaves the run **uncertain** until re-attach settles it from the spool, or a reviewed fresh Retry
+   replaces it. No second CLI (rule 14).
 3. **Memory and quota.** ~150 MB per live process (dshfiles `:41-42`, ⚠ not measured here): cap 6, measure in S8 on
    the M4. dshfiles labels `CLAUDE_CODE_ENTRYPOINT` because the default `sdk-cli` label drains the 5-hour window faster
    (`claude-cli.ts:488`, ⚠ unverified claim); maocode sets none today — measure, then decide (separate slice).
