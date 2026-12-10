@@ -73,7 +73,7 @@ export const threadsCounts = defineOperation({
   id: 'threads.counts',
   kind: 'query',
   description:
-    "How many threads the caller's thread list holds per preset and section: all unarchived, archived, pinned, done (and not pinned), unread and working (a turn queued, running, waiting or parked). `project` counts that project's threads only. Read-only.",
+    "How many threads the caller's thread list holds per preset and section: all unarchived, archived, pinned, done (and not pinned), unread and working (a turn queued, running, waiting, parked or waiting on the person). `project` counts that project's threads only. Read-only.",
   input: Schema.Struct({ project: Schema.optionalKey(Schema.String).annotate({ description: "A project's path; `''` counts the threads with no project." }) }),
   output: ThreadCounts,
   error: ReadError,
