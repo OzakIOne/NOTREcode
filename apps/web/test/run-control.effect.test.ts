@@ -5,8 +5,9 @@ import { describe, it } from '@effect/vitest'
 import { onTestFinished } from 'vitest'
 import { assert } from '@effect/vitest'
 import type { RunState } from '@maocode/runs/contracts'
+import type { ApprovalView } from '@maocode/runtime-contracts/ui'
 import { pageApprovalViews } from '@maocode/web-plugin/approval-views'
-import { Effect } from 'effect'
+import { Effect, Stream } from 'effect'
 import { RunControlMessage as PartMessage, RunControlPart } from '../src/web/shell/thread/run-control-part.ts'
 import { ThreadPanelMessage, ThreadPanelPart } from '../src/web/shell/thread/thread-panel-part.ts'
 import { RunControl, RunControlEvents, RunControlMessage } from '../src/web/views/run-control-component.ts'
@@ -480,19 +481,19 @@ describe('a wait whose tool declares its answers draws them instead of the appro
     assert.deepStrictEqual(RunControlPart.update(next, PartMessage.ReadQuestion({ approval: 'approval:cli-question:2', question })).model.question, question)
   })
 
+  const questionView: ApprovalView = {
+    _tag: 'ApprovalView',
+    plugin: 'codex',
+    id: 'codex.approval.question',
+    tool: 'question',
+    decide: false,
+    question: true,
+    actions: [{ label: 'Skip', command: 'runs.approve', input: { runId: '$runId' } }],
+  }
+
   it('a new question wait reads the question of its own run and wait', () => {
-    pageApprovalViews.provide(() => [
-      {
-        _tag: 'ApprovalView',
-        plugin: 'codex',
-        id: 'codex.approval.question',
-        tool: 'question',
-        decide: false,
-        question: true,
-        actions: [{ label: 'Skip', command: 'runs.approve', input: { runId: '$runId' } }],
-      },
-    ])
-    onTestFinished(() => pageApprovalViews.provide(() => []))
+    pageApprovalViews.provide({ views: () => [questionView], subscribe: () => () => undefined })
+    onTestFinished(() => pageApprovalViews.provide({ views: () => [], subscribe: () => () => undefined }))
     const parkedOn = RunControlPart.update(
       { ...RunControlPart.init('run-1'), state: 'running' },
       PartMessage.ReceivedRunEvent({
@@ -508,6 +509,64 @@ describe('a wait whose tool declares its answers draws them instead of the appro
     assert.strictEqual(read?.name, 'ReadWaitingQuestion')
     assert.deepInclude(read?._tag === 'Interrupt' ? undefined : read?.args, { runId: 'run-1', approval: 'approval:cli-question:1' })
   })
+
+  it('a question wait that arrives before the approval views load reads its question once the views load (codex-ask10 #1)', () => {
+    onTestFinished(() => pageApprovalViews.provide({ views: () => [], subscribe: () => () => undefined }))
+    pageApprovalViews.provide({ views: () => [], subscribe: () => () => undefined })
+    const parkedOn = RunControlPart.update(
+      { ...RunControlPart.init('run-1'), state: 'running' },
+      PartMessage.ReceivedRunEvent({
+        event: {
+          cursor: 2,
+          runId: 'run-1',
+          at: 2,
+          event: { _tag: 'Lifecycle', state: 'waitingApproval', reason: null, pendingApproval: asked.pendingApproval },
+        },
+      }),
+    )
+    assert.strictEqual(parkedOn.commands.length, 0)
+    pageApprovalViews.provide({ views: () => [questionView], subscribe: () => () => undefined })
+    const loaded = RunControlPart.update(parkedOn.model, PartMessage.ApprovalViewsChanged())
+    const [read] = loaded.commands
+    assert.strictEqual(read?.name, 'ReadWaitingQuestion')
+    assert.deepInclude(read?._tag === 'Interrupt' ? undefined : read?.args, { runId: 'run-1', approval: 'approval:cli-question:1' })
+    // The views changing again while the read is on its way asks nothing more.
+    assert.strictEqual(RunControlPart.update(loaded.model, PartMessage.ApprovalViewsChanged()).commands.length, 0)
+    assert.deepStrictEqual(
+      RunControlPart.update(loaded.model, PartMessage.ReadQuestion({ approval: 'approval:cli-question:1', question })).model.question,
+      question,
+    )
+  })
+
+  it.effect('the run control hears the approval views change while a run is watched', () =>
+    Effect.gen(function* () {
+      const listeners = new Set<() => void>()
+      onTestFinished(() => pageApprovalViews.provide({ views: () => [], subscribe: () => () => undefined }))
+      pageApprovalViews.provide({
+        views: () => [],
+        subscribe: listener => {
+          listeners.add(listener)
+          return () => listeners.delete(listener)
+        },
+      })
+      const waiting = { ...RunControlPart.init('run-1'), state: 'waitingApproval', pendingApproval: asked.pendingApproval }
+      assert.strictEqual(RunControlPart.subscriptions(waiting, message => message)[1]?.name, 'approval-views')
+      // The first element says the views may already be there; a plugin's views loading after it says so again.
+      const heard = yield* RunControlPart.approvalViewChanges.pipe(
+        Stream.tap(() =>
+          Effect.sync(() => {
+            for (const listener of listeners) listener()
+          }),
+        ),
+        Stream.take(2),
+        Stream.runCollect,
+      )
+      assert.deepStrictEqual(
+        heard.map(message => message._tag),
+        ['ApprovalViewsChanged', 'ApprovalViewsChanged'],
+      )
+    }),
+  )
 
   it.effect('a tool nobody declares keeps the approval buttons', () =>
     Effect.gen(function* () {
