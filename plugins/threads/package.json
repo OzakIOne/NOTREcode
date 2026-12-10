@@ -16,6 +16,7 @@
     "./tui/purge": "./src/tui/purge.ts",
     "./seen": "./src/seen-contracts.ts",
     "./facts": "./src/facts-contracts.ts",
+    "./page-merge": "./src/page-merge.ts",
     "./projects": "./src/projects-contracts.ts",
     "./ui/thread-list": "./src/ui/thread-list.ts",
     "./ui/thread-list-landing": "./src/ui/thread-list-landing.ts",

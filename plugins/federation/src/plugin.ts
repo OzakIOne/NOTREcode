@@ -102,7 +102,8 @@ import {
   workersShare,
 } from './sharing-contracts.ts'
 import { Records } from './records.ts'
-import { SharedThread, mergeThreadPages } from './remote-thread-list.ts'
+import { ThreadPages } from '@maocode/threads/page-merge'
+import { SharedThread } from './remote-thread-list.ts'
 import { ResourceIds } from './resources.ts'
 import { type FederationDeps, RemoteThreads } from './remote.ts'
 import { FederationEvents, LocalInstallation } from './services.ts'
@@ -1154,7 +1155,7 @@ export const makeFederationPlugin = (options: FederationOptions = {}) =>
               const invocation = yield* CurrentInvocation
               const remote = yield* remoteThreadsFor(invocation.participant)
               if (remote.length === 0) return output
-              return mergeThreadPages({
+              return ThreadPages.merge({
                 local: output,
                 remote,
                 limit: input.limit ?? defaultThreadPageSize,
