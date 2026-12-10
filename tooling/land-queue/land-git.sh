@@ -789,14 +789,17 @@ land() { # land <branch>...
   fi
   if [ ${#MEMBERS[@]} = 1 ]; then
     A=$LANDER_GATE_LOGS/$(date +%Y%m%d-%H%M%S)-${MEMBERS[0]}; mkdir -p "$A" && cp "$G"/*.log "$A"/ 2>/dev/null; find "$LANDER_GATE_LOGS" -mindepth 1 -maxdepth 1 -mtime +7 -exec rm -rf {} + 2>/dev/null
-    local v="VERDICT agent-imp-${MEMBERS[0]} NOT_PUSHED agent-imp-${MEMBERS[0]} gate=${FAILGATE:-gates} first=${FAILLINE:-} ${GATETIME:-}${NOTESNOTE:-}" slow="" repro="" tailfile=$G/refusal.tail extra=()
+    local headline="VERDICT agent-imp-${MEMBERS[0]} NOT_PUSHED agent-imp-${MEMBERS[0]} gate=${FAILGATE:-gates} first=${FAILLINE:-} ${GATETIME:-}${NOTESNOTE:-}" v="" slow="" repro="" tailfile=$G/refusal.tail extra=()
     # The kept output and the runnable repro: written before the verdict names the commit, and kept beside the gate logs.
     log_tail "${FAILGATE:-gates}" >"$tailfile"
     if [ -s "$tailfile" ]; then cp "$tailfile" "$A/tail-40.log"; extra=(--tail-file "$tailfile"); else tailfile=""; fi
     repro=$(repro_command "${FAILGATE:-gates}")
-    [ -n "$repro" ] && v="$v repro=$repro"
+    v="$headline${repro:+ repro=$repro}"
     [ -n "${GATETIME:-}" ] && { gate_record "$v" ${extra[@]+"${extra[@]}"} >"$G/gate.out" 2>&1; slow=$(grep -v '^GATE_RECORD ' "$G/gate.out" | head -1); cat "$G/gate.out"; }
-    echo "$v$FRAMESNOTE${slow:+; $slow}"
+    # `repro=<sha> <command>` ends the line (gates.ts reads the command as everything after the sha), so the words that
+    # follow it, the Mac-only frames note on a Linux lander and the SLOW note, go before it: the printed refusal keeps
+    # the repro a helper can paste, and `backfill --log` rereads the same line.
+    echo "$headline$FRAMESNOTE${slow:+; $slow}${repro:+ repro=$repro}"
     return
   fi
   # Bisect: a red batch of N costs about log2(N) more gate runs to find the culprit, and every other half still lands.
