@@ -183,11 +183,14 @@ describe('the Questions card and the panel across threads dot the same rows', ()
       const texts = (part: string) => Locator.all(column.root, Locator.attr('data-part', part)).map(node => Locator.textOf(node))
       assert.lengthOf(texts('context-row-meta'), 1)
       assert.match(texts('context-row-meta')[0] ?? '', /^\S+·2d$/u)
-      assert.deepStrictEqual(texts('context-row-value'), ['You·5m'])
+      assert.deepStrictEqual(texts('context-row-value'), ['You answered·5m'])
       // The latest answer is three lines (after its screen-reader state): the question, the answer's words, then when · the commit.
       const latest = Locator.all(column.root, Locator.attr('data-state', 'done'))[0]
       assert.isDefined(latest)
-      assert.strictEqual(Locator.textOf(latest ?? { text: '' }), 'Latest answerdoneYYouKeep the old API?“no”You·5m·commit 373bd54b')
+      // Council round 7 (codex-ask16): the transcript's record, not an initial tile: the answered glyph, then "You answered".
+      assert.strictEqual(Locator.textOf(latest ?? { text: '' }), 'Latest answerdoneKeep the old API?“no”You answered·5m·commit 373bd54b')
+      assert.lengthOf(Locator.all(latest ?? column.root, Locator.attr('data-part', 'context-row-avatar')), 0)
+      assert.lengthOf(Locator.all(latest ?? column.root, Locator.attr('data-part', 'context-row-mark')), 1)
       column.expect(Locator.attr('data-context-action', 'open-questions')).toHaveAttribute('data-quiet', '')
       const panel = yield* HtmlScene.make(Questions, {})
       panel

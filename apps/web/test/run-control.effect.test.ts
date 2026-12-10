@@ -383,7 +383,7 @@ describe('a wait whose tool declares its answers draws them instead of the appro
         command: 'page.panel.open',
         input: { kind: 'questions.questions', params: { thread: '$threadId' } },
         primary: true,
-        formLabel: 'Open in Questions',
+        formLabel: 'See all questions',
       },
       { label: 'Skip', command: 'runs.approve', input: { runId: '$runId' }, quiet: true, hint: 'The agent continues without an answer' },
     ],
@@ -421,23 +421,29 @@ describe('a wait whose tool declares its answers draws them instead of the appro
     allowCustom: false,
   }
 
-  it.effect('a question wait says "Needs your answer", shows its choices, and one choice answers it in place', () =>
+  it.effect('a question wait names who asked with their mark, shows its choices, and one choice answers it in place', () =>
     Effect.gen(function* () {
       const s = yield* opened('rc-question-form', { ...asked, asksQuestion: true, question }, [askedView])
-      s.expect(Locator.attr('id', 'approval-asking')).toHaveText('Needs your answer· codex asked you')
+      // Council round 7 (codex-ask16): the sidebar group and the tab dot say it waits; the card says who asked, once.
+      s.expect(Locator.attr('id', 'approval-asking')).toHaveText('codex asked you')
+      s.expect(Locator.inside(Locator.attr('id', 'approval-asking'), Locator.attr('data-part', 'asker-mark'))).toExist()
       s.expect(Locator.attr('id', 'approval')).toHaveAttribute('data-waiting-on', 'answer')
       s.expect(Locator.attr('id', 'approval-where')).toBeAbsent()
       s.expect(Locator.attr('id', 'approval-choices')).toHaveText('Conciseshort pagesDetailed')
       s.expect(Locator.attr('id', 'approval-typed')).toBeAbsent()
       // One press answers: the choices say it themselves, with no helper line above them.
       s.expect(Locator.attr('id', 'approval-how')).toBeAbsent()
-      // Beside the choices the panel's door and Skip are quiet buttons; there is no Send for a single choice.
-      s.expect(Locator.attr('id', 'approval-actions')).toHaveText('Open in QuestionsSkip')
-      s.expect(Locator.attr('id', 'approval-skip-hint')).toHaveText('Skip — the agent continues without an answer')
+      // Beside the choices the panel's door and Skip are 32 px secondaries; Skip says where it leads in its tooltip, with
+      // no orphan line under the actions; there is no Send for a single choice.
+      s.expect(Locator.attr('id', 'approval-actions')).toHaveText('See all questionsSkip')
+      s.expect(Locator.attr('id', 'approval-declared-0')).toHaveAttribute('class', new RegExp(`^${buttonClasses.secondary} `, 'u'))
+      s.expect(Locator.attr('id', 'approval-declared-1')).toHaveAttribute('class', new RegExp(`^${buttonClasses.secondary} `, 'u'))
+      s.expect(Locator.attr('id', 'approval-declared-1')).toHaveAttribute('data-tip', 'The agent continues without an answer')
+      s.expect(Locator.attr('id', 'approval-skip-hint')).toBeAbsent()
       s.expect(Locator.attr('id', 'approval-send')).toBeAbsent()
-      // Council round 6 (codex-ask15): a choice that answers alone is the card's main decision, filled at rest.
+      // Council round 7 (codex-ask16): every choice is the inbox's strong secondary, its hint in the muted ink.
       s.expect(Locator.attr('id', 'approval-choice-0')).toHaveAttribute('data-answers', 'true')
-      s.expect(Locator.attr('id', 'approval-choice-0')).toHaveAttribute('class', new RegExp(`^${buttonClasses.primarySm} `, 'u'))
+      s.expect(Locator.attr('id', 'approval-choice-0')).toHaveAttribute('class', buttonClasses.choice)
       s.click(Locator.attr('id', 'approval-declared-0')).emitted(answerPressed)
       // One click answers: the choice stays pressed, the others stop answering, and the card says what it sent.
       s.click(Locator.attr('id', 'approval-choice-0')).emitted(RunControlEvents.AnsweredQuestion({ selected: ['Concise'], custom: '' }))
@@ -446,8 +452,7 @@ describe('a wait whose tool declares its answers draws them instead of the appro
       s.expect(Locator.attr('id', 'approval-choice-1')).toHaveAttribute('disabled', '')
       // Council round 4: once answered, the header says so in place of "Needs your answer", and Skip has nothing left to skip.
       s.expect(Locator.attr('id', 'approval-asking')).toHaveText('Answered · Concise')
-      s.expect(Locator.attr('id', 'approval-actions')).toHaveText('Open in Questions')
-      s.expect(Locator.attr('id', 'approval-skip-hint')).toBeAbsent()
+      s.expect(Locator.attr('id', 'approval-actions')).toHaveText('See all questions')
     }),
   )
 
@@ -456,25 +461,27 @@ describe('a wait whose tool declares its answers draws them instead of the appro
       const s = yield* opened('rc-question-send', { ...asked, asksQuestion: true, question: { ...question, multiSelect: true, allowCustom: true } }, [
         askedView,
       ])
-      // Council round 6 (codex-ask15): Send is secondary and stays away until there is something to send.
-      s.expect(Locator.attr('id', 'approval-send')).toBeAbsent()
-      s.expect(Locator.attr('id', 'approval-choice-1')).toHaveAttribute('class', new RegExp(`^${buttonClasses.secondarySm} `, 'u'))
+      // Council round 7 (codex-ask16): Send keeps its seat inside the field from the start, so typing moves nothing; it
+      // wakes once there is something to send.
+      s.expect(Locator.attr('id', 'approval-send')).toBeDisabled()
+      s.expect(Locator.attr('id', 'approval-choice-1')).toHaveAttribute('class', buttonClasses.choice)
       s.click(Locator.attr('id', 'approval-choice-1'))
       s.expect(Locator.attr('id', 'approval-choice-1')).toHaveAttribute('aria-pressed', 'true')
-      s.expect(Locator.attr('id', 'approval-send')).toHaveAttribute('class', new RegExp(`^${buttonClasses.secondarySm} `, 'u'))
+      s.expect(Locator.attr('id', 'approval-send')).toBeDisabled(false)
+      s.expect(Locator.attr('id', 'approval-send')).toHaveAttribute('class', buttonClasses.secondarySm)
       s.type(Locator.attr('id', 'approval-typed'), 'Both, short first')
-      // Send sits beside the field it sends, not among the ways out.
+      // Send sits in the field it sends, not among the ways out.
       s.expect(Locator.attr('id', 'approval-how')).toHaveText('Pick any, then Send')
-      s.expect(Locator.attr('id', 'approval-actions')).toHaveText('Open in QuestionsSkip')
+      s.expect(Locator.attr('id', 'approval-actions')).toHaveText('See all questionsSkip')
       s.expect(Locator.inside(Locator.attr('id', 'approval-actions'), Locator.attr('id', 'approval-send'))).toBeAbsent()
       s.click(Locator.attr('id', 'approval-send')).emitted(RunControlEvents.AnsweredQuestion({ selected: ['Detailed'], custom: 'Both, short first' }))
     }),
   )
 
-  it.effect('a question wait whose question is not read yet still says "Needs your answer" and keeps its declared answers', () =>
+  it.effect('a question wait whose question is not read yet still names who asked and keeps its declared answers', () =>
     Effect.gen(function* () {
       const s = yield* opened('rc-question-unread', { ...asked, asksQuestion: true, question: null }, [askedView])
-      s.expect(Locator.attr('id', 'approval-asking')).toHaveText('Needs your answer· codex asked you')
+      s.expect(Locator.attr('id', 'approval-asking')).toHaveText('codex asked you')
       s.expect(Locator.attr('id', 'approval-choices')).toBeAbsent()
       s.expect(Locator.attr('id', 'approval-actions')).toHaveText('AnswerSkip')
     }),
@@ -637,6 +644,8 @@ describe('a wait whose tool declares its answers draws them instead of the appro
       s.expect(Locator.attr('data-part', 'who')).toHaveText('You answered')
       s.expect(Locator.attr('data-part', 'answer')).toHaveText('Concise')
       s.expect(Locator.attr('data-part', 'age')).toHaveText('now')
+      // Council round 7 (codex-ask16): a decision row, its result glyph in a column of its own before the question.
+      s.expect(Locator.inside(Locator.attr('id', 'run-decided'), Locator.attr('data-part', 'glyph'))).toExist()
     }),
   )
 

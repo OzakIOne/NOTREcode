@@ -210,26 +210,32 @@ const countsOf = (rows: ReadonlyArray<QuestionRow>): QuestionBoardCounts => ({
   missingWorkLink: rows.filter(row => row.missingWorkLink).length,
 })
 
-/** The row under "Latest answer": the answer's glyph, and whose it is is who answered ("You · now · commit 373bd54b"). */
+/**
+ * The row under "Latest answer" reads as the transcript's record: the answered glyph in the tile's place, the question,
+ * the answer, then "You answered · now" (one identity everywhere, no initial tile that the transcript does not draw).
+ */
 const latestOf = (latest: QuestionRow, viewer: string): QuestionRow => {
   const by = latest.answer?.by ?? latest.participant ?? ''
-  const name = QuestionNames.of(by, viewer)
+  const who = `${QuestionNames.of(by, viewer)} answered`
   return {
     ...latest,
     latestAnswer: true,
     cardMark: 'done',
     cardNewAt: null,
-    cardWho: by,
-    cardWhoName: name,
-    cardValue: latest.age === '' ? name : `${name} · ${latest.age}`,
+    cardWho: '',
+    cardWhoName: '',
+    cardValue: latest.age === '' ? who : `${who} · ${latest.age}`,
   }
 }
+
+/** A CLI's stored "codex asks: …" reads in the past once nothing waits on it: "codex asked: …", as the transcript says. */
+const textOf = (row: QuestionRow): string => (row.needsPerson || row.status === 'open' ? row.text : row.text.replace(/^(\S+) asks: /u, '$1 asked: '))
 
 /** A list of rows as the board reads: ordering, the card's short list and the counts, from the rows alone. */
 export const questionBoardOf = (rows: ReadonlyArray<QuestionRow>, options: { readonly now?: number; readonly viewer: string }): QuestionBoard => {
   const now = options.now ?? Date.now()
   const viewer = options.viewer
-  const aged = ordered(rows).map(row => ({ ...row, updatedAt: row.updatedAt ?? row.askedAt, cardDetail: cardDetailOf(row), age: ageOfRow(row, now) }))
+  const aged = ordered(rows).map(row => ({ ...row, text: textOf(row), updatedAt: row.updatedAt ?? row.askedAt, cardDetail: cardDetailOf(row), age: ageOfRow(row, now) }))
   // Who asked and when, the card row's meta line under its question ("coder · 40m"), as the panel's rows say it.
   const sorted = aged.map(row => ({
     ...row,

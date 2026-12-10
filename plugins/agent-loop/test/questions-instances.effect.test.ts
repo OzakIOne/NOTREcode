@@ -19,7 +19,7 @@ import { Questions } from '../src/ui/questions.ts'
 
 /**
  * Two Questions panels on one page, as the dock layout hosts them: each instance gets its own panel params
- * (`IslandParams`) and panel id. With an unscoped panel already open, "Open in Questions" from thread A's card opens a
+ * (`IslandParams`) and panel id. With an unscoped panel already open, "See all questions" from thread A's card opens a
  * second panel on `{ thread: A }`: it must list only A's questions, drop "where", and name the "since" baseline.
  */
 

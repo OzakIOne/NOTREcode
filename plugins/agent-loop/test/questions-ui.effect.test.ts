@@ -349,7 +349,7 @@ describe('Questions panel', () => {
     }),
   )
 
-  it.effect('scene: "Open in Questions" re-scopes a panel to its thread: its rows, its dots and its baseline, no "where"', () =>
+  it.effect('scene: "See all questions" re-scopes a panel to its thread: its rows, its dots and its baseline, no "where"', () =>
     Effect.gen(function* () {
       const now = new Date(2026, 11, 9, 14, 0).getTime()
       const readAt = new Date(2026, 11, 9, 12, 44).getTime()

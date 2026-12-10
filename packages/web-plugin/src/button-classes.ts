@@ -128,6 +128,26 @@ export const buttonClasses = {
     borderColor: 'border-strong',
     _hover: { backgroundColor: 'bg-hover' },
   }),
+  /**
+   * A choice that answers a question in one press, on the run card and in the inbox alike: a strong secondary, its label
+   * over its hint (`choiceHint`), bordered at rest, filled under the pointer, the accent edge once pressed.
+   */
+  choice: css.class(base, press, sizeMd, raisedEdge, {
+    flexDirection: 'column',
+    alignItems: 'flex-start',
+    gap: 0.25,
+    paddingBlock: 0.5,
+    lineHeight: 'snug',
+    textAlign: 'start',
+    whiteSpace: 'normal',
+    backgroundColor: 'bg-raised',
+    color: 'fg',
+    borderColor: 'border-strong',
+    _hover: { backgroundColor: 'bg-hover', borderColor: 'fg-subtle' },
+    '&[aria-pressed="true"]': { borderColor: 'accent' },
+  }),
+  /** A choice's hint under its label: the muted ink, which keeps 4.5:1 on the choice's rest and hover fills. */
+  choiceHint: css.class({ color: 'fg-muted', fontSize: '2xs', fontWeight: 'normal' }),
   /** Text on the page: toolbars, rows, the dialog's dismissive action. */
   ghost: css.class(base, press, sizeMd, { color: 'fg', _hover: { backgroundColor: 'bg-hover' } }),
   ghostSm: css.class(base, press, sizeSm, { color: 'fg', _hover: { backgroundColor: 'bg-hover' } }),

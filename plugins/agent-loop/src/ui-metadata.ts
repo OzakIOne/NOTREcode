@@ -75,8 +75,8 @@ export const questionsCard = {
   actions: [
     {
       id: 'open-questions',
-      title: 'Open in Questions',
-      icon: 'chat',
+      title: 'See all questions',
+      icon: 'panel',
       command: 'page.panel.open',
       input: { kind: 'questions.questions', params: { thread: '{threadId}' } },
       // One quiet text button: the dock's places menu beside it read as an unlabelled caret, and a box beside the rows

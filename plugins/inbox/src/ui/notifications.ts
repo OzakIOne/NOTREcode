@@ -119,10 +119,7 @@ const styles = {
   mark: css.class({ flex: '0 0 auto', inlineSize: '6px', blockSize: '6px', borderRadius: 'round' }),
   separator: css.class({ color: 'fg-subtle' }),
   // A question's choices, answered in place: small labelled buttons under the title, where the body would be.
-  choices: css.class({ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: 0.5 }),
-  /** A chip: its label, then the option's own hint in small muted words under it. */
-  chip: css.class({ display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-start', height: 'auto', paddingBlock: 0.5, textAlign: 'start' }),
-  chipHint: css.class({ color: 'fg-muted', fontSize: '2xs', fontWeight: 'normal' }),
+  choices: css.class({ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: 1 }),
   /** Skip follows the last chip (Slack's actions block): a quiet ghost button beside the choices, not at the row's far edge. */
   skip: css.class({ alignSelf: 'center', flexShrink: 0, color: 'fg-muted' }),
   age: css.class({ color: 'fg-subtle', fontVariantNumeric: 'tabular-nums' }),
@@ -324,7 +321,7 @@ export const NotificationInboxNoDeps = Definition.make({
         .attr('data-tip', answer.hint)
         .attr('aria-description', answer.hint)
         .class(
-          answer.quiet ? buttonClasses.ghostSm : answer.primary ? buttonClasses.primarySm : buttonClasses.secondarySm,
+          answer.quiet ? buttonClasses.ghost : answer.primary ? buttonClasses.primarySm : buttonClasses.secondarySm,
           styles.touch,
           answer.quiet && styles.skip,
         )
@@ -400,12 +397,12 @@ export const NotificationInboxNoDeps = Definition.make({
                             .key(`choice-${index}`)
                             .attr('data-choice', choice.label)
                             .attr('data-tip', `Answer: ${choice.label}`)
-                            .class(buttonClasses.secondarySm, styles.touch, styles.chip)
+                            .class(buttonClasses.choice)
                             .children(
                               h.span.attr('data-part', 'choice-label').children(choice.label),
                               choice.hint === undefined || choice.hint === ''
                                 ? []
-                                : h.span.attr('data-part', 'choice-hint').class(styles.chipHint).children(choice.hint),
+                                : h.span.attr('data-part', 'choice-hint').class(buttonClasses.choiceHint).children(choice.hint),
                             ),
                         ),
                         // The quiet answers (Skip) end the chip row, never on a line of their own.

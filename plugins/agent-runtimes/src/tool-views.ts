@@ -43,7 +43,8 @@ export const cliQuestionApprovalView = (plugin: string): ApprovalView => ({
       input: { kind: 'questions.questions', params: { thread: '$threadId' } },
       primary: true,
       cli: 'mao questions list --thread $threadId',
-      formLabel: 'Open in Questions',
+      hint: 'Opens this thread’s Questions panel',
+      formLabel: 'See all questions',
     },
     {
       label: 'Skip',

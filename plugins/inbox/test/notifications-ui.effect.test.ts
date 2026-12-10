@@ -6,6 +6,9 @@ import type { InboxItem } from '../src/contracts.ts'
 import { IslandEvents } from '@maocode/web-plugin'
 import Island, { InboxMessage, Load, NotificationInboxEvents, NotificationInboxNoDeps, RunAnswer } from '../src/ui/notifications.ts'
 import { notificationsPanel } from '../src/ui-metadata.ts'
+import { buttonClasses } from '@maocode/web-plugin/button-classes'
+
+const holding = (className: string) => new RegExp(className.replaceAll(/[.*+?^${}()|[\]\\]/gu, '\\$&'), 'u')
 
 /**
  * The Notifications panel is the inbox plugin's own view (audit finding 3): the bell opens it as `notification-inbox`,
@@ -111,6 +114,9 @@ describe('the Notifications panel', () => {
       s.expect(Locator.inside(concise, Locator.attr('data-part', 'choice-hint'))).toHaveText('Short pages.')
       s.expect(Locator.inside(Locator.attr('data-choice', 'Detailed'), Locator.attr('data-part', 'choice-hint'))).toBeAbsent()
       s.expect(concise).toHaveAttribute('data-tip', 'Answer: Concise')
+      // Council round 7 (codex-ask16): the run card's choices and these chips are one style, the hint in the muted ink.
+      s.expect(concise).toHaveAttribute('class', holding(buttonClasses.choice))
+      s.expect(Locator.inside(concise, Locator.attr('data-part', 'choice-hint'))).toHaveAttribute('class', buttonClasses.choiceHint)
       const lead = Locator.inside(Locator.attr('data-inbox-item', 'row-1'), Locator.attr('data-part', 'lead'))
       s.expect(Locator.inside(lead, Locator.attr('data-part', 'unread'))).toExist()
       s.expect(Locator.inside(lead, Locator.attr('data-actor', 'codex'))).toExist()
@@ -137,6 +143,8 @@ describe('the Notifications panel', () => {
       s.expect(Locator.inside(row, Locator.attr('data-part', 'answers'))).toBeAbsent()
       const skip = Locator.inside(Locator.inside(row, Locator.attr('data-part', 'choices')), Locator.attr('data-answer', 'Skip'))
       s.expect(skip).toHaveAttribute('data-answer-style', 'ghost')
+      // At least 32 px on a desktop, as the card's Skip.
+      s.expect(skip).toHaveAttribute('class', holding(buttonClasses.ghost))
       s.expect(Locator.attr('data-answer', 'Skip')).toHaveAttribute('data-tip', 'The agent continues without an answer')
       s.click(Locator.attr('data-answer', 'Skip'))
       s.expectHas(RunAnswer.make({ operation: 'runs.approve', input: { runId: 'run-1' }, notice: 'Skip: done.' }))
