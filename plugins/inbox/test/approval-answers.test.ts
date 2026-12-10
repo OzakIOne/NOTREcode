@@ -44,11 +44,13 @@ const asker = definePlugin({
     ...runKind({
       kind: 'fixture.asks',
       description: 'Waits on a tool the person answers.',
-      input: Schema.Struct({ tool: Schema.String }),
+      input: Schema.Struct({ tool: Schema.String, question: Schema.optionalKey(Schema.String) }),
       output: Schema.Struct({}),
       run: input =>
         Effect.as(
-          awaitApproval('codex asks: Which style?', { request: { tool: input.tool, input: { question: 'Which style?' }, cwd: null, agent: 'codex' } }),
+          awaitApproval(`codex asks: ${input.question ?? 'Which style?'}`, {
+            request: { tool: input.tool, input: { question: input.question ?? 'Which style?' }, cwd: null, agent: 'codex' },
+          }),
           {},
         ),
     }),
@@ -77,6 +79,7 @@ const questionsGet = defineOperation({
   input: Schema.Struct({ id: Schema.String }),
   output: Schema.Struct({
     id: Schema.String,
+    question: Schema.String,
     status: Schema.String,
     multiSelect: Schema.Boolean,
     options: Schema.Array(Schema.Struct({ label: Schema.String })),
@@ -91,7 +94,14 @@ const questionsFixture = (multiSelect: boolean) =>
       contribute(questionsGet).impl({
         name: 'fixture',
         strength: 'default',
-        run: input => Effect.succeed({ id: input.id, status: 'open', multiSelect, options: [{ label: 'Concise' }, { label: 'Detailed' }] }),
+        run: input =>
+          Effect.succeed({
+            id: input.id,
+            question: 'codex asks: Which style?',
+            status: 'open',
+            multiSelect,
+            options: [{ label: 'Concise' }, { label: 'Detailed' }],
+          }),
       }),
     ]),
   })
@@ -231,6 +241,22 @@ describe('a row waiting on a tool that declares its answers', () => {
         ['Concise', 'questions.answer', { id: 'q-1', selected: ['Concise'] }],
         ['Detailed', 'questions.answer', { id: 'q-1', selected: ['Detailed'] }],
       ])
+    }).pipe(Effect.provide(database)),
+  )
+
+  it.live('two runs of one thread wait on questions: the notice answers the run that asked its own question', () =>
+    Effect.gen(function* () {
+      const kernel = yield* makeKernelWithBus([...askingPlugins(), questionsFixture(false)])
+      const thread = yield* createThread(kernel)
+      const inbox = yield* watchInbox(kernel, {})
+      const asking = yield* startRun(kernel, { kind: 'fixture.asks', input: { tool: 'question' }, threadId: thread.id })
+      yield* takeUntil(inbox.next, upsertedByKind('needsApproval'))
+      const other = yield* startRun(kernel, { kind: 'fixture.asks', input: { tool: 'question', question: 'Ship it?' }, threadId: thread.id })
+      yield* takeUntil(inbox.next, upsertedByKind('needsApproval'))
+      assert.notStrictEqual(other.runId, asking.runId)
+      assert.strictEqual((yield* ask(kernel, thread.id))._tag, 'Accepted')
+      const row = (yield* listInbox(kernel, {})).items.find(item => item.notification?.subject.kind === 'question')
+      assert.deepStrictEqual(row?.answers?.find(answer => answer.label === 'Skip')?.input, { runId: asking.runId })
     }).pipe(Effect.provide(database)),
   )
 
