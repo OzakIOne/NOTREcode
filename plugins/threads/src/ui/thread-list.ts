@@ -1835,6 +1835,9 @@ const makeThreadList = (compact: boolean) =>
       const loadedIds = new Set(model.threads.map(thread => thread.id))
       const childrenOf = (threadId: string) => model.threads.filter(thread => model.facts[thread.id]?.parent === threadId)
 
+      /** One project's list would repeat the same avatar on every row: it tells rows apart only across projects. */
+      const spansProjects = new Set(model.threads.flatMap(thread => (thread.project === null ? [] : [thread.project]))).size > 1
+
       const metaLine = (thread: Thread) => {
         const facts = model.facts[thread.id]
         const state = stateOf(thread.id)
@@ -1844,11 +1847,12 @@ const makeThreadList = (compact: boolean) =>
           .class(styles.meta)
           .attr('data-part', 'row-meta')
           .children(
-            ...(project === ''
+            ...(project === '' || !spansProjects
               ? []
               : [
                   h.span
                     .class(classes(styles.avatar, avatarTone(project)))
+                    .attr('data-part', 'row-avatar')
                     .attr('aria-hidden', 'true')
                     .children(project.slice(0, 2).toUpperCase()),
                 ]),

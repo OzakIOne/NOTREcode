@@ -245,6 +245,26 @@ describe('the thread list Unread preset', () => {
   )
 })
 
+describe('the thread list project avatar', () => {
+  const inProject = (id: string, project: string): Thread => ({ ...thread(id, 1), project })
+
+  it.effect('scene: a list of one project draws no avatar, since every row would repeat it', () =>
+    Effect.gen(function* () {
+      const s = yield* loadedScene([inProject('a', '/home/me/project'), inProject('b', '/home/me/project')])
+      s.expect(Locator.inside(Locator.attr('data-thread', 'a'), Locator.attr('data-part', 'row-activity'))).toExist()
+      s.expect(Locator.attr('data-part', 'row-avatar')).toBeAbsent()
+    }),
+  )
+
+  it.effect('scene: a list that spans projects draws each row its project avatar', () =>
+    Effect.gen(function* () {
+      const s = yield* loadedScene([inProject('a', '/home/me/project'), inProject('b', '/home/me/other')])
+      s.expect(Locator.inside(Locator.attr('data-thread', 'a'), Locator.attr('data-part', 'row-avatar'))).toHaveText('PR')
+      s.expect(Locator.inside(Locator.attr('data-thread', 'b'), Locator.attr('data-part', 'row-avatar'))).toHaveText('OT')
+    }),
+  )
+})
+
 describe('the thread list empty drafts', () => {
   it.effect('scene: a page that names its empty threads draws a draft in Empty drafts on the first draw, under Idle never', () =>
     Effect.gen(function* () {
