@@ -137,6 +137,8 @@ export const InboxItem = Schema.Struct({
   answers: Schema.optionalKey(Schema.Array(InboxAnswer)),
   /** `inbox.list` only: who asks, on a notice that is the one row of a run's question (`codex asked you`). */
   reason: Schema.optionalKey(Schema.String),
+  /** `inbox.list` only: the agent that asks (`codex`), drawn as the row's avatar. */
+  actor: Schema.optionalKey(Schema.String),
   /** `inbox.list` only: the title of the thread an ask's row waits in ("Docs style"). */
   threadTitle: Schema.optionalKey(Schema.String),
   /** `inbox.list` only: a question one choice answers, each choice as its answer in place (`questions.answer`). */

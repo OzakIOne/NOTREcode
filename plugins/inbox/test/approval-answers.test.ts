@@ -82,7 +82,7 @@ const questionsGet = defineOperation({
     question: Schema.String,
     status: Schema.String,
     multiSelect: Schema.Boolean,
-    options: Schema.Array(Schema.Struct({ label: Schema.String })),
+    options: Schema.Array(Schema.Struct({ label: Schema.String, description: Schema.optionalKey(Schema.String) })),
   }),
 })
 const questionsFixture = (multiSelect: boolean) =>
@@ -100,7 +100,7 @@ const questionsFixture = (multiSelect: boolean) =>
             question: 'codex asks: Which style?',
             status: 'open',
             multiSelect,
-            options: [{ label: 'Concise' }, { label: 'Detailed' }],
+            options: [{ label: 'Concise', description: 'Short pages.' }, { label: 'Detailed' }],
           }),
       }),
     ]),
@@ -233,7 +233,12 @@ describe('a row waiting on a tool that declares its answers', () => {
       assert.strictEqual((yield* ask(kernel, thread.id))._tag, 'Accepted')
       const [row] = (yield* listInbox(kernel, {})).items
       assert.strictEqual(row?.threadTitle, 'Docs style')
-      return { choices: row?.choices?.map(choice => [choice.label, choice.command, choice.input]), answers: row?.answers?.map(answer => answer.label) }
+      return {
+        choices: row?.choices?.map(choice => [choice.label, choice.command, choice.input]),
+        hints: row?.choices?.map(choice => choice.hint),
+        actor: row?.actor,
+        answers: row?.answers?.map(answer => answer.label),
+      }
     })
 
   it.live('an ask one choice answers names its thread and carries each choice as its answer in place', () =>
@@ -245,6 +250,9 @@ describe('a row waiting on a tool that declares its answers', () => {
       ])
       // Codex-ask12: the chips are the answer, so the row offers no Answer button beside them; Skip stays.
       assert.deepStrictEqual(row.answers, ['Skip'])
+      // Codex-ask13: each chip keeps its option's description as its hint, and the row names who asks for its avatar.
+      assert.deepStrictEqual(row.hints, ['Short pages.', undefined])
+      assert.strictEqual(row.actor, 'codex')
     }).pipe(Effect.provide(database)),
   )
 

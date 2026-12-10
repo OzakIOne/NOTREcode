@@ -180,7 +180,7 @@ const decodeAskedQuestion = Schema.decodeUnknownOption(
     question: Schema.String,
     status: Schema.String,
     multiSelect: Schema.Boolean,
-    options: Schema.Array(Schema.Struct({ label: Schema.String })),
+    options: Schema.Array(Schema.Struct({ label: Schema.String, description: Schema.optionalKey(Schema.String) })),
   }),
 )
 
@@ -777,6 +777,7 @@ export const makeInboxPlugin = (options: InboxOptions = {}) =>
               title: ApprovalQuestions.text({ text: item.title, agent }),
               body: ApprovalQuestions.text({ text: item.body, agent }),
               reason: `${agent} asked you`,
+              actor: agent,
             }
             const ask = askById.get(item.id)
             if (ask === undefined) return named
@@ -807,13 +808,17 @@ export const makeInboxPlugin = (options: InboxOptions = {}) =>
             onSome: found =>
               found.status !== 'open' || found.multiSelect
                 ? []
-                : found.options.map(option => ({
-                    label: option.label,
-                    command: 'questions.answer',
-                    input: { id: found.id, selected: [option.label] },
-                    primary: false,
-                    quiet: false,
-                  })),
+                : found.options.map((option): InboxAnswer => {
+                    const chip = {
+                      label: option.label,
+                      command: 'questions.answer',
+                      input: { id: found.id, selected: [option.label] },
+                      primary: false,
+                      quiet: false,
+                    }
+                    // The option's description stays under its chip ("Short pages."), as the card shows it.
+                    return option.description === undefined || option.description.trim() === '' ? chip : { ...chip, hint: option.description }
+                  }),
           })
           return { threadTitle, choices, question: text }
         }).pipe(Effect.orElseSucceed(() => ({ threadTitle: undefined, choices: [], question: undefined })))

@@ -3,6 +3,7 @@ import { Locator } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
 import type { InboxItem } from '../src/contracts.ts'
+import { IslandEvents } from '@maocode/web-plugin'
 import Island, { InboxMessage, Load, NotificationInboxEvents, NotificationInboxNoDeps, RunAnswer } from '../src/ui/notifications.ts'
 import { notificationsPanel } from '../src/ui-metadata.ts'
 
@@ -67,9 +68,10 @@ describe('the Notifications panel', () => {
     resolvedAt: null,
     resolution: null,
     reason: 'codex asked you',
+    actor: 'codex',
     threadTitle: 'Docs style',
     choices: [
-      { label: 'Concise', command: 'questions.answer', input: { id: 'q-1', selected: ['Concise'] }, primary: false, quiet: false },
+      { label: 'Concise', command: 'questions.answer', input: { id: 'q-1', selected: ['Concise'] }, primary: false, quiet: false, hint: 'Short pages.' },
       { label: 'Detailed', command: 'questions.answer', input: { id: 'q-1', selected: ['Detailed'] }, primary: false, quiet: false },
     ],
     answers: [
@@ -89,7 +91,7 @@ describe('the Notifications panel', () => {
       s.expect(Locator.inside(row, Locator.tag('a'))).toBeAbsent()
       s.expect(Locator.inside(row, Locator.attr('data-part', 'evidence'))).toBeAbsent()
       s.expect(Locator.text('- Concise: short pages')).toBeAbsent()
-      s.expect(Locator.inside(row, Locator.attr('data-part', 'choices'))).toHaveText('ConciseDetailed')
+      s.expect(Locator.inside(row, Locator.attr('data-part', 'choices'))).toHaveText('ConciseShort pages.DetailedSkip')
       s.click(Locator.attr('data-choice', 'Concise'))
       s.expectHas(RunAnswer.make({ operation: 'questions.answer', input: { id: 'q-1', selected: ['Concise'] }, notice: 'Answered · Concise' }))
       s.resolve(RunAnswer, InboxMessage.Decided({ notice: 'Answered · Concise' }))
@@ -97,13 +99,42 @@ describe('the Notifications panel', () => {
     }),
   )
 
-  // Codex-ask12: the chips are the answer; Skip says its consequence in a tooltip and runs on one press, unconfirmed.
-  it.effect('an ask with chips offers only Skip beside them, its consequence in its tooltip, answered on one press', () =>
+  // Codex-ask13: a chip keeps its hint under its label and says what a press does; the dot and who asks lead the row.
+  it.effect('an ask chip keeps its hint under its label, says "Answer: <label>" on hover, and the unread dot and avatar lead', () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(NotificationInboxNoDeps, {})
       s.resolve(Load, InboxMessage.Loaded({ items: [ask] }))
-      const answers = Locator.inside(Locator.attr('data-inbox-item', 'row-1'), Locator.attr('data-part', 'answers'))
-      s.expect(answers).toHaveText('Skip')
+      const concise = Locator.attr('data-choice', 'Concise')
+      s.expect(Locator.inside(concise, Locator.attr('data-part', 'choice-label'))).toHaveText('Concise')
+      s.expect(Locator.inside(concise, Locator.attr('data-part', 'choice-hint'))).toHaveText('Short pages.')
+      s.expect(Locator.inside(Locator.attr('data-choice', 'Detailed'), Locator.attr('data-part', 'choice-hint'))).toBeAbsent()
+      s.expect(concise).toHaveAttribute('data-tip', 'Answer: Concise')
+      const lead = Locator.inside(Locator.attr('data-inbox-item', 'row-1'), Locator.attr('data-part', 'lead'))
+      s.expect(Locator.inside(lead, Locator.attr('data-part', 'unread'))).toExist()
+      s.expect(Locator.inside(lead, Locator.attr('data-actor', 'codex'))).toExist()
+    }),
+  )
+
+  it.effect('the title of an ask opens its thread', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(NotificationInboxNoDeps, {})
+      s.resolve(Load, InboxMessage.Loaded({ items: [ask] }))
+      s.click(Locator.inside(Locator.attr('data-inbox-item', 'row-1'), Locator.attr('data-part', 'title'))).emitted(
+        IslandEvents.RunCommand({ command: 'thread.open', input: { threadId: 'thread-1' } }),
+      )
+    }),
+  )
+
+  // Codex-ask12/13: the chips are the answer; Skip ends their row as a ghost button, its consequence in its tooltip,
+  // and runs on one press, unconfirmed.
+  it.effect('an ask with chips ends their row with a ghost Skip, its consequence in its tooltip, answered on one press', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(NotificationInboxNoDeps, {})
+      s.resolve(Load, InboxMessage.Loaded({ items: [ask] }))
+      const row = Locator.attr('data-inbox-item', 'row-1')
+      s.expect(Locator.inside(row, Locator.attr('data-part', 'answers'))).toBeAbsent()
+      const skip = Locator.inside(Locator.inside(row, Locator.attr('data-part', 'choices')), Locator.attr('data-answer', 'Skip'))
+      s.expect(skip).toHaveAttribute('data-answer-style', 'ghost')
       s.expect(Locator.attr('data-answer', 'Skip')).toHaveAttribute('data-tip', 'The agent continues without an answer')
       s.click(Locator.attr('data-answer', 'Skip'))
       s.expectHas(RunAnswer.make({ operation: 'runs.approve', input: { runId: 'run-1' }, notice: 'Skip: done.' }))
