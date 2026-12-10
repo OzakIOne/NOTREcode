@@ -1,5 +1,5 @@
 import { readFileSettings } from '@maocode/runtime-contracts/cli-settings'
-import { Host, type HostShape, titleProcess } from '@maocode/host'
+import { Host, type HostShape, testOwnerLoss, titleProcess } from '@maocode/host'
 import { runtimePaths } from '@maocode/runtime'
 import { makeNodeHttpServer } from '@maocode/transport'
 import { SecureRandom } from 'effect/crypto'
@@ -384,7 +384,9 @@ export const runServer = (): Effect.Effect<number, CliFailure, CliRequirements> 
     const environmentKey = yield* envKey({ key, env })
     const paths = yield* slotPaths({ home, build, envKey: environmentKey })
     const settings = yield* readSettings({ home, env })
-    return yield* runDaemon({ home, build, envKey: environmentKey, paths, env, settings })
+    const serving = runDaemon({ home, build, envKey: environmentKey, paths, env, settings })
+    // A daemon a test run started goes with that run, even one killed before its finalizers ran (`testOwnerLoss`).
+    return yield* Option.match(yield* testOwnerLoss, { onNone: () => serving, onSome: loss => Effect.raceFirst(serving, Effect.as(loss, 0)) })
   }).pipe(
     Effect.scoped,
     Effect.mapError(cliErrors.renderError),

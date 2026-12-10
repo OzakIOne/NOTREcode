@@ -22,6 +22,7 @@
  * Every row carries the CPU, the cores and `/usr/bin/uptime` before and after, because this machine runs a dozen other
  * agents and wall time swings with the load. Results append to `results/measurements.jsonl`.
  */
+import { testOwnerEnv } from '@maocode/host'
 import * as NodeRuntime from '@effect/platform-node/NodeRuntime'
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { Clock, Console, Duration, Effect, FileSystem, Option, Path, Schema, Stdio, Stream } from 'effect'
@@ -250,7 +251,7 @@ const program = Effect.gen(function* () {
         const handle = yield* spawner.spawn(
           ChildProcess.make(variant.command[0] ?? '', [...variant.command.slice(1), 'serve', '--port', '0'], {
             cwd: project,
-            env: { ...serveVariant(variant).env },
+            env: { ...serveVariant(variant).env, ...(yield* testOwnerEnv) },
             extendEnv: true,
           }),
         )

@@ -6,6 +6,7 @@
  * and the same mock LLM, so a run measures the build, not the machine's provider latency. A scenario returns its samples;
  * `run.ts` keeps the median across them and every run.
  */
+import { testOwnerEnv } from '@maocode/host'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import { HttpClient, HttpClientRequest } from 'effect/http'
 import { Deferred, type Duration, Effect, FileSystem, Option, Path, Queue, Ref, Schema, type Scope, Stream } from 'effect'
@@ -320,7 +321,10 @@ const serve =
       Effect.gen(function* () {
         const home = yield* freshHome(context, `serve.${mode}`)
         yield* writeHome(context, home, { serve: true })
-        const handle = yield* spawnBench({ command: [...context.runtime.command, 'serve'], env: yield* envOf(context, home) })
+        const handle = yield* spawnBench({
+          command: [...context.runtime.command, 'serve'],
+          env: { ...(yield* envOf(context, home)), ...(yield* testOwnerEnv) },
+        })
         yield* Effect.addFinalizer(() => stopTree(Number(handle.pid)))
         const ready = yield* Deferred.make<void>()
         const text = yield* watch({ stream: handle.stdout, markers: [{ needle: 'http://', deferred: ready }] })

@@ -15,6 +15,7 @@
  * the user sees the first painted frame, while `ms` adds a frame of pure scheduling on a click that lands at a frame
  * start. A switch that never draws fails after 10 s instead of hanging (the page's guard, not the script's).
  */
+import { testOwnerEnv } from '@maocode/host'
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { Clock, Console, Effect, FileSystem, Option, Path, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
@@ -93,7 +94,7 @@ const program = Effect.gen(function* () {
         const started = yield* spawner.spawn(
           ChildProcess.make(process.execPath ?? 'node', [path.join(repo, 'apps/web/src/dev.ts'), '--port', '0', '--server-port', '0', '--home', home], {
             cwd: path.join(repo, 'apps/web'),
-            env: { MAOCODE_OPEN: '0', NODE_NO_WARNINGS: '1' },
+            env: { MAOCODE_OPEN: '0', NODE_NO_WARNINGS: '1', ...(yield* testOwnerEnv) },
             extendEnv: true,
           }),
         )

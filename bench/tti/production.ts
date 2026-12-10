@@ -1,4 +1,4 @@
-import { Host } from '@maocode/host'
+import { Host, testOwnerEnv } from '@maocode/host'
 import { Duration, Effect, FileSystem, Option, Path, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 
@@ -16,7 +16,9 @@ export const productionServer = (entry: string) =>
     yield* Effect.forkScoped(Stream.runDrain(seed.stdout))
     yield* Effect.forkScoped(Stream.runDrain(seed.stderr))
     if ((yield* seed.exitCode) !== 0) return yield* Effect.fail(new Error('Could not seed benchmark thread'))
-    const child = yield* spawner.spawn(ChildProcess.make(host.execPath, [entry, 'serve', '--port', '0'], { cwd: root, env, killSignal: 'SIGTERM' }))
+    const child = yield* spawner.spawn(
+      ChildProcess.make(host.execPath, [entry, 'serve', '--port', '0'], { cwd: root, env: { ...env, ...(yield* testOwnerEnv) }, killSignal: 'SIGTERM' }),
+    )
     yield* Effect.forkScoped(Stream.runDrain(child.stderr))
     const link = yield* child.stdout.pipe(
       Stream.decodeText(),

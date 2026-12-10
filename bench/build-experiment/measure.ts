@@ -10,6 +10,7 @@
  *
  * Results are appended to `dist/results.jsonl` (one object per measurement, with `uptime` before and after).
  */
+import { testOwnerEnv } from '@maocode/host'
 import * as NodeRuntime from '@effect/platform-node/NodeRuntime'
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { Cause, Clock, Console, Duration, Effect, FileSystem, Option, Path, Schema, Stdio, Stream } from 'effect'
@@ -198,7 +199,7 @@ const program = Effect.gen(function* () {
         const handle = yield* spawner.spawn(
           ChildProcess.make(probe.variant.command[0] ?? node, [...probe.variant.command.slice(1), ...probe.args], {
             cwd: probe.cwd,
-            env: { ...baseEnv, ...probe.variant.env },
+            env: { ...baseEnv, ...probe.variant.env, ...(yield* testOwnerEnv) },
             extendEnv: true,
           }),
         )

@@ -5,7 +5,7 @@ import * as NodeSocket from '@effect/platform-node/NodeSocket'
 import { connect } from '@maocode/transport/client'
 import { Clock, Console, Deferred, Effect, FileSystem, Option, Path, Schema, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
-import { Host } from '@maocode/host'
+import { Host, testOwnerEnv } from '@maocode/host'
 
 /**
  * Memory this harness attributes to one scratch `mao serve` and the processes it started, read from `/proc` before and
@@ -339,6 +339,7 @@ const run = Effect.gen(function* () {
         cwd: project,
         env: {
           ...inherited,
+          ...(yield* testOwnerEnv),
           HOME: user,
           MAOCODE_HOME: home,
           MAOCODE_PROJECT: project,

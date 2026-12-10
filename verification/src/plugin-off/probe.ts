@@ -1,5 +1,5 @@
 import { chromium, type Browser } from '@playwright/test'
-import { Host } from '@maocode/host'
+import { Host, testOwnerEnv } from '@maocode/host'
 import { Deferred, Effect, FileSystem, Option, Path, Queue, Ref, Schema, type Scope, Stream } from 'effect'
 import { FetchHttpClient, HttpClient, HttpClientRequest } from 'effect/http'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
@@ -75,6 +75,7 @@ const install = Effect.fn('plugin-off install')(function* (options: { readonly r
       MAOCODE_SCRIPTED_MODEL: script,
       MAOCODE_SHARED_SERVER: 'off',
       MAOCODE_OPEN: '0',
+      ...(yield* testOwnerEnv),
       NO_COLOR: '1',
       CI: '1',
     },

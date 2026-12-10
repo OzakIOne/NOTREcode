@@ -1,3 +1,4 @@
+import { testOwnerEnv } from '@maocode/host'
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { Clock, Console, Duration, Effect, FileSystem, Option, Path, Schema, Stream, Stdio } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
@@ -195,7 +196,7 @@ const program = Effect.gen(function* () {
         const handle = yield* spawner.spawn(
           ChildProcess.make(node, [variant.bundle, 'serve', '--host', '127.0.0.1', '--port', '0'], {
             cwd: project,
-            env: envFor(serveEnv, variant),
+            env: { ...envFor(serveEnv, variant), ...(yield* testOwnerEnv) },
             extendEnv: true,
           }),
         )
@@ -267,7 +268,7 @@ const program = Effect.gen(function* () {
         const handle = yield* spawner.spawn(
           ChildProcess.make(node, [variant.bundle, 'serve', '--host', '127.0.0.1', '--port', '0'], {
             cwd: project,
-            env: envFor(serveEnv, variant),
+            env: { ...envFor(serveEnv, variant), ...(yield* testOwnerEnv) },
             extendEnv: true,
           }),
         )

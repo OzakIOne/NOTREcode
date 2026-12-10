@@ -21,3 +21,12 @@ export const testOwnerLoss: Effect.Effect<Option.Option<Effect.Effect<void>>> = 
   const host = yield* Host
   return Option.some(host.isAlive(owner.value).pipe(Effect.repeat({ schedule: Schedule.spaced('1 second'), while: alive => alive }), Effect.asVoid))
 })
+
+/**
+ * The environment entry a bench or check entry point gives each server it spawns, so the server goes with the process
+ * that started it however that process ends. A run that already has an owner (a bench started by a test) keeps it.
+ */
+export const testOwnerEnv: Effect.Effect<Readonly<Record<string, string>>> = Effect.gen(function* () {
+  const host = yield* Host
+  return { [testOwnerVariable]: (yield* host.env)[testOwnerVariable] ?? String(host.pid) }
+})

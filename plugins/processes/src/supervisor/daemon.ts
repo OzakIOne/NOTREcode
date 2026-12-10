@@ -1,6 +1,6 @@
 import * as NodeRuntime from '@effect/platform-node/NodeRuntime'
 import * as NodeServices from '@effect/platform-node/NodeServices'
-import { claimProcessName, Host, titleProcess } from '@maocode/host'
+import { claimProcessName, Host, testOwnerLoss, titleProcess } from '@maocode/host'
 import { migrate } from '@maocode/storage'
 import { SqlitePlatform } from '@maocode/storage-sqlite'
 import { Cause, Clock, Context, Deferred, Duration, Effect, Exit, Fiber, FileSystem, Layer, Option, Path, Ref, Schema, Scope, Semaphore, Stdio } from 'effect'
@@ -643,7 +643,9 @@ const program = Effect.gen(function* () {
   yield* Effect.addFinalizer(() => releaseLock(fs, paths, control))
   const sqlite = yield* Layer.build(SqlitePlatform.open({ filename: paths.database }))
   const registry = makeRegistry(Context.get(sqlite, SqlClient.SqlClient))
-  return yield* supervisorProgram(paths, registry, control).pipe(Effect.provide(base), Effect.provide(sqlite))
+  const supervising = supervisorProgram(paths, registry, control).pipe(Effect.provide(base), Effect.provide(sqlite))
+  // A supervisor a test run started goes with that run, even one killed before its finalizers ran (`testOwnerLoss`).
+  return yield* Option.match(yield* testOwnerLoss, { onNone: () => supervising, onSome: loss => Effect.raceFirst(supervising, loss) })
 })
 
 /**

@@ -20,6 +20,7 @@
  *
  * JSON line, no timing assertion. The page, the timeline and the thread panel are measured here, not edited.
  */
+import { testOwnerEnv } from '@maocode/host'
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { Console, Effect, FileSystem, Option, Path, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
@@ -136,7 +137,7 @@ const program = Effect.gen(function* () {
   const started = yield* spawner.spawn(
     ChildProcess.make(process.execPath ?? 'node', [path.join(repo, 'apps/web/src/dev.ts'), '--port', '0', '--server-port', '0', '--home', home], {
       cwd: path.join(repo, 'apps/web'),
-      env: { MAOCODE_OPEN: '0', NODE_NO_WARNINGS: '1' },
+      env: { MAOCODE_OPEN: '0', NODE_NO_WARNINGS: '1', ...(yield* testOwnerEnv) },
       extendEnv: true,
     }),
   )

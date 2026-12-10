@@ -15,6 +15,7 @@
  * interaction (open it in Chrome DevTools › Performance) and prints the top self-time functions. JSON lines, no timing
  * assertion.
  */
+import { testOwnerEnv } from '@maocode/host'
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { Console, Effect, FileSystem, Option, Path, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
@@ -158,7 +159,9 @@ const program = Effect.gen(function* () {
     yield* Effect.forkScoped(Stream.runDrain(set.stderr))
     yield* set.exitCode
   }
-  const server = yield* spawner.spawn(ChildProcess.make(globalThis.process.execPath, [cli, 'serve', '--port', '0'], { cwd: home, env, extendEnv: true }))
+  const server = yield* spawner.spawn(
+    ChildProcess.make(globalThis.process.execPath, [cli, 'serve', '--port', '0'], { cwd: home, env: { ...env, ...(yield* testOwnerEnv) }, extendEnv: true }),
+  )
   yield* Effect.addFinalizer(() => Effect.ignore(server.kill({ killSignal: 'SIGTERM' })))
   yield* Effect.forkScoped(Stream.runDrain(server.stderr))
   const address = yield* server.stdout.pipe(

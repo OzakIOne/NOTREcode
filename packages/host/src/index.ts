@@ -12,4 +12,4 @@ export {
 } from './network-sandbox.ts'
 export { silenceWarnings } from './node.ts'
 export { claimProcessName, titleProcess } from './process-name.ts'
-export { testOwnerLoss, testOwnerVariable } from './test-owner.ts'
+export { testOwnerEnv, testOwnerLoss, testOwnerVariable } from './test-owner.ts'
