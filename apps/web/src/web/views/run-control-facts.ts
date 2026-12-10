@@ -22,6 +22,8 @@ export const Decided = Schema.NullOr(
     race: Schema.Boolean,
     /** A question wait's question ("Which style should the docs use?"), drawn muted above its record; absent otherwise. */
     question: Schema.optionalKey(Schema.String),
+    /** Who asked it ("codex"), named before the question ("codex asked: …"); absent or `''` when unknown. */
+    asker: Schema.optionalKey(Schema.String),
     /** The answer this page sent ("Concise"); `''` when it was answered elsewhere. */
     answer: Schema.optionalKey(Schema.String),
     /** When the run heard the answer, epoch milliseconds: the record's age ("now", "4m"). */

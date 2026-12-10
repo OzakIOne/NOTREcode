@@ -363,7 +363,12 @@ const update = (model: RunControlModel, message: RunControlMessage): RunControlS
         // The run may hear the answer before `questions.answer` returns here: an answer still on its way is this page's too.
         const mine = byQuestion && model.answeredWith !== '' && (model.answering || model.answeredWait === model.pendingApproval?.key)
         const decided = { kind, name: mine ? 'You' : byQuestion ? '' : event.answered.by, race: false }
-        const record = { question: model.question?.text ?? '', answer: mine ? model.answeredWith : '', at: message.event.at }
+        const record = {
+          question: model.question?.text ?? '',
+          asker: model.question?.asker ?? '',
+          answer: mine ? model.answeredWith : '',
+          at: message.event.at,
+        }
         return {
           model: { ...read.model, decided: asked ? { ...decided, ...record } : decided },
           commands: byQuestion ? read.commands : [NameDecider.make({ by: event.answered.by }), ...read.commands],

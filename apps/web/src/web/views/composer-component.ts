@@ -178,7 +178,7 @@ export const Composer = ComposerDef.make({
               'placeholder',
               facts.busy
                 ? facts.answerWait
-                  ? 'Answer above, or write a message'
+                  ? 'Or write a message'
                   : facts.busyEnter === 'queue'
                     ? 'Queue a message for after this turn'
                     : 'Steer the turn at its next step'

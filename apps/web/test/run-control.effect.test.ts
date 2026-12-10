@@ -13,6 +13,7 @@ import { ThreadPanelMessage, ThreadPanelPart } from '../src/web/shell/thread/thr
 import { RunControl, RunControlEvents, RunControlMessage } from '../src/web/views/run-control-component.ts'
 import { type RunControlFacts, runControlChannels } from '../src/web/views/run-control-facts.ts'
 import { compactAge } from '../src/web/ui/compact-age.ts'
+import { buttonClasses } from '../src/web/ui/button-classes.ts'
 
 /**
  * The run control's card as an Effect UI component (`plans/30-effect-ui.md`, 3b.4): the approval the thread
@@ -434,6 +435,9 @@ describe('a wait whose tool declares its answers draws them instead of the appro
       s.expect(Locator.attr('id', 'approval-actions')).toHaveText('Open in QuestionsSkip')
       s.expect(Locator.attr('id', 'approval-skip-hint')).toHaveText('Skip — the agent continues without an answer')
       s.expect(Locator.attr('id', 'approval-send')).toBeAbsent()
+      // Council round 6 (codex-ask15): a choice that answers alone is the card's main decision, filled at rest.
+      s.expect(Locator.attr('id', 'approval-choice-0')).toHaveAttribute('data-answers', 'true')
+      s.expect(Locator.attr('id', 'approval-choice-0')).toHaveAttribute('class', new RegExp(`^${buttonClasses.primarySm} `, 'u'))
       s.click(Locator.attr('id', 'approval-declared-0')).emitted(answerPressed)
       // One click answers: the choice stays pressed, the others stop answering, and the card says what it sent.
       s.click(Locator.attr('id', 'approval-choice-0')).emitted(RunControlEvents.AnsweredQuestion({ selected: ['Concise'], custom: '' }))
@@ -452,8 +456,12 @@ describe('a wait whose tool declares its answers draws them instead of the appro
       const s = yield* opened('rc-question-send', { ...asked, asksQuestion: true, question: { ...question, multiSelect: true, allowCustom: true } }, [
         askedView,
       ])
+      // Council round 6 (codex-ask15): Send is secondary and stays away until there is something to send.
+      s.expect(Locator.attr('id', 'approval-send')).toBeAbsent()
+      s.expect(Locator.attr('id', 'approval-choice-1')).toHaveAttribute('class', new RegExp(`^${buttonClasses.secondarySm} `, 'u'))
       s.click(Locator.attr('id', 'approval-choice-1'))
       s.expect(Locator.attr('id', 'approval-choice-1')).toHaveAttribute('aria-pressed', 'true')
+      s.expect(Locator.attr('id', 'approval-send')).toHaveAttribute('class', new RegExp(`^${buttonClasses.secondarySm} `, 'u'))
       s.type(Locator.attr('id', 'approval-typed'), 'Both, short first')
       // Send sits beside the field it sends, not among the ways out.
       s.expect(Locator.attr('id', 'approval-how')).toHaveText('Pick any, then Send')
@@ -555,10 +563,10 @@ describe('a wait whose tool declares its answers draws them instead of the appro
         }),
       )
     const answered = moved('question')
-    assert.deepStrictEqual(answered.model.decided, { kind: 'answer', name: '', race: false, question: question.text, answer: '', at: 3 })
+    assert.deepStrictEqual(answered.model.decided, { kind: 'answer', name: '', race: false, question: question.text, asker: question.asker, answer: '', at: 3 })
     assert.strictEqual(answered.commands.length, 0, 'no person to name')
     const skipped = moved('bea')
-    assert.deepStrictEqual(skipped.model.decided, { kind: 'skip', name: 'bea', race: false, question: question.text, answer: '', at: 3 })
+    assert.deepStrictEqual(skipped.model.decided, { kind: 'skip', name: 'bea', race: false, question: question.text, asker: question.asker, answer: '', at: 3 })
     assert.strictEqual(skipped.commands[0]?.name, 'NameDecider')
   })
 
@@ -580,7 +588,15 @@ describe('a wait whose tool declares its answers draws them instead of the appro
         },
       }),
     )
-    assert.deepStrictEqual(moved.model.decided, { kind: 'answer', name: 'You', race: false, question: question.text, answer: 'Concise', at: 1_000 })
+    assert.deepStrictEqual(moved.model.decided, {
+      kind: 'answer',
+      name: 'You',
+      race: false,
+      question: question.text,
+      asker: question.asker,
+      answer: 'Concise',
+      at: 1_000,
+    })
     // The run can hear the answer before `questions.answer` returns here: the record is still this page's.
     const early = RunControlPart.update(
       sent,
@@ -593,22 +609,31 @@ describe('a wait whose tool declares its answers draws them instead of the appro
         },
       }),
     )
-    assert.deepStrictEqual(early.model.decided, { kind: 'answer', name: 'You', race: false, question: question.text, answer: 'Concise', at: 1_000 })
+    assert.deepStrictEqual(early.model.decided, {
+      kind: 'answer',
+      name: 'You',
+      race: false,
+      question: question.text,
+      asker: question.asker,
+      answer: 'Concise',
+      at: 1_000,
+    })
   })
 
-  it.effect('the record of an answered question reads the question muted, then You answered · Concise · now', () =>
+  it.effect('the record of an answered question names who asked it, muted, then You answered · Concise · now', () =>
     Effect.gen(function* () {
       const decided = {
         kind: 'answer',
         name: 'You',
         race: false,
         question: 'Which style should the docs use?',
+        asker: 'codex',
         answer: 'Concise',
         at: Number.MAX_SAFE_INTEGER,
       } as const
       const s = yield* opened('rc-question-receipt', { ...parked, pendingApproval: null, call: null, decided })
       s.expect(Locator.attr('id', 'run-decided')).toHaveAttribute('data-decided', 'answer')
-      s.expect(Locator.attr('data-part', 'asked')).toHaveText('Which style should the docs use?')
+      s.expect(Locator.attr('data-part', 'asked')).toHaveText('codex asked: Which style should the docs use?')
       s.expect(Locator.attr('data-part', 'who')).toHaveText('You answered')
       s.expect(Locator.attr('data-part', 'answer')).toHaveText('Concise')
       s.expect(Locator.attr('data-part', 'age')).toHaveText('now')

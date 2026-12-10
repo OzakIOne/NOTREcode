@@ -2,6 +2,8 @@
 import { Command, UiSchema } from '@effect/ui'
 import { BrowserHost, Html } from '@effect/ui/html'
 import { assert, describe, it } from '@effect/vitest'
+import type { ApprovalView } from '@maocode/runtime-contracts/ui'
+import { pageApprovalViews } from '@maocode/web-plugin/approval-views'
 import { Effect, Layer, Schema } from 'effect'
 import { SceneKernel } from '../../../tooling/ui-scenes/kernel.ts'
 import { KernelClient } from '../src/web/kernel-client.ts'
@@ -25,42 +27,58 @@ const HostMessage = UiSchema.TaggedEnum({
 
 const toHost = <C extends Command.Command<ThreadPanelMessage, unknown>>(command: C) => Command.map(command, message => HostMessage.Panel({ message }))
 
-const Host = Html.component({ name: 'ThreadPanelHost', model: ThreadPanelModel, message: HostMessage }).make({
-  init: $ => {
-    const step = ThreadPanelPart.init()
-    return $.set(showThread(step.model, { threadId: 't1', title: 'Fix login', choice: undefined, runId: '' })).run(...step.commands.map(toHost))
+/** The host, its first thread shown, then `seed` applied: a run's state the scene kernel never sends. */
+const hostWith = (name: string, seed: (model: ThreadPanelModel) => ThreadPanelModel) =>
+  Html.component({ name, model: ThreadPanelModel, message: HostMessage }).make({
+    init: $ => {
+      const step = ThreadPanelPart.init()
+      return $.set(seed(showThread(step.model, { threadId: 't1', title: 'Fix login', choice: undefined, runId: '' }))).run(...step.commands.map(toHost))
+    },
+    update: ($, message) => {
+      if (message._tag === 'Showed') return $.set(showThread($.model, { threadId: message.threadId, title: message.title, choice: undefined, runId: '' }))
+      const step = ThreadPanelPart.update($.model, message.message)
+      return $.set(step.model).run(...step.commands.map(toHost))
+    },
+    subscriptions: $ => ThreadPanelPart.subscriptions($.model, message => HostMessage.Panel({ message }), `${panel}/`),
+    view: (h, model) =>
+      ThreadPanelPart.view(h, model, {
+        trail: () => h.span.attr('data-trail', ''),
+        launchers: () => null,
+        context: () => null,
+        contextColumn: 'column',
+        lead: () =>
+          h.button
+            .attr('id', 'show-other')
+            .on('click', HostMessage.Showed({ threadId: 't2', title: 'Other' }))
+            .children('Other'),
+        model: () => h.span.attr('id', 'model-chip').children('scripted'),
+        popover: () => null,
+        headerSlot: () => null,
+        headerLead: () => null,
+        onboarding: () => null,
+        landing: () => null,
+        showStarters: false,
+        // The panel's three regions (`thread-regions.ts`), drawn as the shell draws them: each core item in its own wrapper.
+        region: (name, core) =>
+          h.div.attr('data-ui-region', name).children(Object.entries(core).map(([id, draw]) => h.div.key(id).attr('data-ui-item', id).children(draw()))),
+        panel,
+        wrap: message => HostMessage.Panel({ message }),
+      }),
+  })
+
+const Host = hostWith('ThreadPanelHost', model => model)
+
+/** The run parked on a question its agent asked, as the run control holds it once the question view loaded. */
+const QuestionHost = hostWith('ThreadPanelQuestionHost', model => ({
+  ...model,
+  runControl: {
+    ...model.runControl,
+    runId: 'run-1',
+    state: 'waitingApproval',
+    pendingApproval: { key: 'approval:q-1', reason: 'codex asks: Which style?', request: { tool: 'question', agent: 'codex', cwd: null, digest: 'd-1' } },
   },
-  update: ($, message) => {
-    if (message._tag === 'Showed') return $.set(showThread($.model, { threadId: message.threadId, title: message.title, choice: undefined, runId: '' }))
-    const step = ThreadPanelPart.update($.model, message.message)
-    return $.set(step.model).run(...step.commands.map(toHost))
-  },
-  subscriptions: $ => ThreadPanelPart.subscriptions($.model, message => HostMessage.Panel({ message }), `${panel}/`),
-  view: (h, model) =>
-    ThreadPanelPart.view(h, model, {
-      trail: () => h.span.attr('data-trail', ''),
-      launchers: () => null,
-      context: () => null,
-      contextColumn: 'column',
-      lead: () =>
-        h.button
-          .attr('id', 'show-other')
-          .on('click', HostMessage.Showed({ threadId: 't2', title: 'Other' }))
-          .children('Other'),
-      model: () => h.span.attr('id', 'model-chip').children('scripted'),
-      popover: () => null,
-      headerSlot: () => null,
-      headerLead: () => null,
-      onboarding: () => null,
-      landing: () => null,
-      showStarters: false,
-      // The panel's three regions (`thread-regions.ts`), drawn as the shell draws them: each core item in its own wrapper.
-      region: (name, core) =>
-        h.div.attr('data-ui-region', name).children(Object.entries(core).map(([id, draw]) => h.div.key(id).attr('data-ui-item', id).children(draw()))),
-      panel,
-      wrap: message => HostMessage.Panel({ message }),
-    }),
-})
+  threadView: { ...model.threadView, runId: 'run-1', busy: true, answerWait: true },
+}))
 
 describe('the thread panel part drawn by an Effect UI host', () => {
   it.effect('draws the header ids, mounts the timeline and the composer card, and resets the header facts for another thread', () =>
@@ -94,6 +112,34 @@ describe('the thread panel part drawn by an Effect UI host', () => {
       yield* appeared(element, '[data-thread-panel="t2"]')
       assert.strictEqual(threadHeaderChannels.of(panel).current().threadId, 't2', 'the context meter reads another thread')
       element.remove()
+    }).pipe(Effect.scoped),
+  )
+
+  // Council round 6 (codex-ask15): the run card says "Needs your answer" once; the header and the composer step back.
+  it.effect('a question wait is said by the card alone: the header keeps it for screen readers and the composer steps back', () =>
+    Effect.gen(function* () {
+      const questionView: ApprovalView = {
+        _tag: 'ApprovalView',
+        plugin: 'codex',
+        id: 'codex.approval.question',
+        tool: 'question',
+        decide: false,
+        question: true,
+        actions: [],
+      }
+      pageApprovalViews.provide({ views: () => [questionView], subscribe: () => () => undefined })
+      yield* Effect.addFinalizer(() => Effect.sync(() => pageApprovalViews.provide({ views: () => [], subscribe: () => () => undefined })))
+      const scene = yield* SceneKernel.make({ scene: 'thread-panel-question', fixtures: [] })
+      const kernel = Layer.succeed(KernelClient, KernelClient.of(scene.client))
+      const element = document.createElement('div')
+      document.body.append(element)
+      yield* Effect.addFinalizer(() => Effect.sync(() => element.remove()))
+      yield* BrowserHost.mountEffect(QuestionHost, {}, element, { head: false }).pipe(Effect.provide(Layer.provideMerge(ThreadPanelPart.layer, kernel)))
+
+      const state = yield* appeared(element, '#run-state[data-waiting-on="answer"]')
+      assert.strictEqual(state.textContent, 'Needs your answer')
+      assert.strictEqual(state.children.length, 1, 'one screen-reader line, no dot and no visible words')
+      assert.strictEqual(element.querySelector('[data-part="composer-card"]')?.getAttribute('data-quiet'), 'true')
     }).pipe(Effect.scoped),
   )
 

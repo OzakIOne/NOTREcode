@@ -370,6 +370,8 @@ export const maocodePreset = define.preset(
       /** Overlays enter with a short fade and a few pixels of rise; never from scale(0). */
       enter: { from: { opacity: 0, transform: 'translateY(4px) scale(0.98)' } },
       fade: { from: { opacity: 0 } },
+      /** A decision just recorded (an answered question): a success tint that fades back to the row's own ground. */
+      settled: { from: { backgroundColor: 'success-subtle' } },
       /** A working spinner (the composer's running tool, the stack's Working row): one turn, linear, repeated. */
       spin: { to: { transform: 'rotate(360deg)' } },
       /** A toast rising from the list's bottom edge: it moves sideways, so it cannot land on a control above it. */
