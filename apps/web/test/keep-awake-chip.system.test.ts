@@ -83,6 +83,20 @@ describe('web: keep-awake chip', () => {
               assert.isNotNull(box, 'the chip is drawn before it is measured')
               assert.isAtLeast(box.height, 44, `the chip keeps a 44 px target on a phone (height ${box.height})`)
               assert.isAtLeast(box.width, 44, `the chip keeps a 44 px target on a phone (width ${box.width})`)
+              // Council round 10 (codex-ask20): a narrow bar drops whole items, never cuts one mid-word ("Keeping awak").
+              const cut = yield* Effect.promise(() =>
+                page.evaluate(() => {
+                  const region = document.querySelector('[data-statusbar] > [data-ui-region]')
+                  if (region === null) return ['no plugin region']
+                  const bounds = region.getBoundingClientRect()
+                  return [...region.children].flatMap(item => {
+                    const box = item.getBoundingClientRect()
+                    const shown = box.width > 0 && box.top < bounds.bottom && box.bottom > bounds.top
+                    return shown && (box.right > bounds.right + 0.5 || item.scrollWidth > item.clientWidth + 0.5) ? [item.textContent ?? ''] : []
+                  })
+                }),
+              )
+              assert.deepStrictEqual(cut, [], 'every status item a phone shows is whole')
             }
 
             // Clicking names the work: its own words, never a command line or a path.

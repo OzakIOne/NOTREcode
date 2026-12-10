@@ -139,7 +139,14 @@ export const shellStyles = {
     '& > [data-ui-region] > [data-ui-item]': { overflow: 'hidden' },
     // A plugin's status control is a target like the shell's own: 44 px wherever the pointer is a finger.
     touch: { '& :is(button, a, [role="button"])': { minWidth: '44px', minHeight: '44px' } },
-    phone: { '& :is(button, a, [role="button"])': { minWidth: '44px', minHeight: '44px' } },
+    // A phone drops whole items instead of cutting words ("Keeping awak"): the plugins' items wrap inside one 44 px line
+    // whose overflow is hidden, so the last in the person's order (the lowest priority) goes first, and the menu at the
+    // bar's end still lists it. VS Code's and Android's status bars hide the items that do not fit, never half of one.
+    phone: {
+      '& :is(button, a, [role="button"])': { minWidth: '44px', minHeight: '44px' },
+      '& > [data-ui-region]': { display: 'flex', flexWrap: 'wrap', flex: '1 1 0', minWidth: 0, height: '44px', overflow: 'hidden' },
+      '& > [data-ui-region] > [data-ui-item]': { flexShrink: 0, minHeight: '44px' },
+    },
   }),
   // The status bar's items menu (VS Code's status bar menu): a quiet 20 px icon at the bar's end.
   statusMenuButton: css.class({
