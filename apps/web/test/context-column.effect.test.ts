@@ -303,10 +303,11 @@ describe("a phone's context strip", () => {
       const landing = { ...changes, needs: null, summary: '2 to land', strip: 'phone' as const }
       const narrow = yield* HtmlScene.make(ContextColumnNoDeps, { ...props, part: 'strip', phone: false })
       narrow.subscription(Subscription.keyOf('cards'), ContextColumnMessage.Received({ cards: [landing, subagents] }))
-      narrow.expect(Locator.attr('data-part', 'context-strip-text')).toHaveText('1 running')
+      // A count alone names no subject: the line adds its card's name.
+      narrow.expect(Locator.attr('data-part', 'context-strip-text')).toHaveText('Subagents · 1 running')
       const phone = yield* HtmlScene.make(ContextColumnNoDeps, { ...props, part: 'strip', phone: true })
       phone.subscription(Subscription.keyOf('cards'), ContextColumnMessage.Received({ cards: [landing, subagents] }))
-      phone.expect(Locator.attr('data-part', 'context-strip-text')).toHaveText('2 to land · 1 running')
+      phone.expect(Locator.attr('data-part', 'context-strip-text')).toHaveText('Changes · 2 to land · Subagents · 1 running')
       // With nothing else to say, the line names the cards its sheet opens.
       const quiet = yield* HtmlScene.make(ContextColumnNoDeps, { ...props, part: 'strip', phone: false })
       quiet.subscription(Subscription.keyOf('cards'), ContextColumnMessage.Received({ cards: [landing, where] }))
@@ -319,7 +320,7 @@ describe("a phone's context strip", () => {
       const scene = yield* HtmlScene.make(ContextColumnNoDeps, { ...props, part: 'strip' })
       scene.subscription(Subscription.keyOf('cards'), ContextColumnMessage.Received({ cards: [changes, where, subagents] }))
       // Where the thread runs stays out of the line (`strip: false`); the sheet still shows it.
-      scene.expect(Locator.attr('data-part', 'context-strip-text')).toHaveText('A revision has conflicts: resolve them before landing · 1 running')
+      scene.expect(Locator.attr('data-part', 'context-strip-text')).toHaveText('A revision has conflicts: resolve them before landing · Subagents · 1 running')
       // The sheet takes the focus as it opens and gives it back to the strip as it closes.
       scene
         .click(Locator.inside(Locator.attr('data-part', 'context-strip'), Locator.tag('button')))

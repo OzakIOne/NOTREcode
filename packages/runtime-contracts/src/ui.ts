@@ -67,6 +67,7 @@ export const slotCatalog: ReadonlyArray<SlotCatalogEntry> = [
   { name: 'thread.composer.start', params: ['threadId'], what: "The composer card's control row, before the model chip." },
   { name: 'thread.composer.end', params: ['threadId'], what: "The composer card's control row, the model chip, the context ring and Send." },
   { name: 'thread.composer.dock', params: ['threadId', 'context'], what: 'The stack above the composer card: live work, the goal, reminders, plan steps.' },
+  { name: 'thread.composer.working', params: ['threadId', 'runId'], what: "The running turn's Working line." },
   {
     name: 'thread.composer.meter',
     params: ['threadId', 'anchor'],
@@ -96,7 +97,7 @@ export const slotCatalog: ReadonlyArray<SlotCatalogEntry> = [
     what: "Beside a message's Copy; an item marked `data-meta-pinned` keeps the row's actions visible without hover.",
   },
   { name: 'timeline.turn.footer', params: ['threadId', 'runId'], what: 'Under a finished turn.' },
-  { name: 'timeline.turn.live', params: ['threadId', 'runId'], what: "Under a running turn's Working line." },
+  { name: 'timeline.turn.live', params: ['threadId', 'runId', 'turn'], what: "Under a running turn's Working line." },
   { name: 'timeline.rail.meta', params: ['threadId', 'at'], what: "A turn rail mark's card, beside the turn's kind." },
   { name: 'markdown.inline:<scheme>', params: ['threadId', 'value'], what: 'A `<scheme>:<value>` token inside a message line (inline).' },
   {

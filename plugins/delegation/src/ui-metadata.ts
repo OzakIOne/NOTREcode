@@ -39,6 +39,17 @@ export const subagentRowsItem = {
 } satisfies UiContribution
 
 /**
+ * The same word on the Working row's line while the delegating turn runs (subagents round 4): "Working 7s · 3 subagents,
+ * 1 running ↗", one running line; the dock's own line speaks only once that turn is over.
+ */
+export const subagentWorkingItem = {
+  ...subagentRowsItem,
+  slot: 'thread.composer.working',
+  id: 'delegation.working',
+  rank: 100,
+} satisfies UiContribution
+
+/**
  * DSH's per-turn subagent rows (owner item 2): under a finished turn, every subagent it started — a maocode delegation
  * or the external CLI's own `Agent` call — with its state, its task and its outcome or elapsed time; a press opens it.
  */

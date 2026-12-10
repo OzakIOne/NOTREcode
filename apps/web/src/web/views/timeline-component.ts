@@ -1779,7 +1779,8 @@ export const Timeline = TimelineDef.make({
               ? []
               : slotItems(h, {
                   slot: 'timeline.turn.live',
-                  params: { threadId: facts.threadId, runId: item.runId },
+                  // `turn: running` tells an item it draws under a turn still at work, not under one that ended.
+                  params: { threadId: facts.threadId, runId: item.runId, turn: 'running' },
                   key: `live:${item.runId}`,
                   onEmit: openedPanel,
                 })

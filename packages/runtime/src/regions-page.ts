@@ -19,6 +19,7 @@ const arranged: ReadonlyArray<readonly [slot: string, title: string]> = [
   ['thread.composer.start', 'Composer · start'],
   ['thread.composer.end', 'Composer · end'],
   ['thread.composer.dock', 'Composer · dock'],
+  ['thread.composer.working', 'Composer · working'],
   ['thread.composer.meter', 'Composer · meter'],
 ]
 

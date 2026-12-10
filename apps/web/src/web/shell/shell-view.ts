@@ -240,6 +240,7 @@ export const makeShellView = (options: ShellViewOptions) => {
     const regionExtra = (name: ThreadRegionName) => {
       // The plan's step line gives way to the column's Plan card while it is on screen.
       if (name === ThreadRegions.composerDock) return { context }
+      if (name === ThreadRegions.composerWorking) return { runId: threadView.runId }
       return {}
     }
     // The first-run card belongs to the machine that runs the installation: its steps are that machine's own shell work.

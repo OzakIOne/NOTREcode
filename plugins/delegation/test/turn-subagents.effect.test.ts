@@ -62,10 +62,10 @@ const cli: TurnChild = {
 const row = (id: string) => Locator.attr('data-turn-subagent', id)
 const part = (id: string, value: string) => Locator.inside(row(id), Locator.attr('data-part', value))
 
-const loaded = (rows: ReadonlyArray<TurnChild>) =>
+const loaded = (rows: ReadonlyArray<TurnChild>, ended = false) =>
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(TurnSubagentsNoDeps, {})
-    s.expectHas(LoadTurnSubagents.make()).resolve(LoadTurnSubagents, TurnSubagentsMessage.Loaded({ threadId: 'parent', rows, now: 66_000 }))
+    s.expectHas(LoadTurnSubagents.make()).resolve(LoadTurnSubagents, TurnSubagentsMessage.Loaded({ threadId: 'parent', rows, now: 66_000, ended }))
     return s
   })
 
@@ -90,9 +90,9 @@ describe('the subagents under a turn', () => {
     }),
   )
 
-  it.effect('the summary names the total, then problems, then routine counts', () =>
+  it.effect("the summary names the total, then each state in the rows' order", () =>
     Effect.sync(() => {
-      assert.strictEqual(TurnSubagentRows.summary([delegated, crashed, cli]), '3 subagents · 1 failed · 1 running · 1 finished')
+      assert.strictEqual(TurnSubagentRows.summary([delegated, crashed, cli]), '3 subagents · 1 running · 1 failed · 1 finished')
       assert.strictEqual(TurnSubagentRows.summary([delegated]), '1 subagent · 1 finished')
     }),
   )
@@ -112,10 +112,10 @@ describe('the subagents under a turn', () => {
     }),
   )
 
-  it.effect('each row: name, task, outcome and duration, in that order, the running one ticking', () =>
+  it.effect('each row: name, outcome and duration, then its task; the running one ticking with no outcome word', () =>
     Effect.gen(function* () {
       const s = yield* loaded([delegated, crashed, cli])
-      s.expect(Locator.attr('data-part', 'summary')).toHaveAttribute('aria-label', '3 subagents · 1 failed · 1 running · 1 finished')
+      s.expect(Locator.attr('data-part', 'summary')).toHaveAttribute('aria-label', '3 subagents · 1 running · 1 failed · 1 finished')
       s.expect(Locator.attr('data-part', 'count')).toHaveText('3')
       s.expect(row('run-a')).toHaveAttribute('data-state', 'finished')
       s.expect(part('run-a', 'name')).toHaveText('apples')
@@ -124,14 +124,24 @@ describe('the subagents under a turn', () => {
       s.expect(part('run-a', 'duration')).toHaveText('8s')
       s.expect(row('run-b')).toHaveAttribute('data-state', 'failed')
       s.expect(part('run-b', 'outcome')).toHaveText('model refused')
-      s.expect(row('run-b')).toHaveAttribute('data-tip', 'model refused\n\nCount the pears')
-      s.expect(part('toolu_1', 'outcome')).toHaveText('running')
+      s.expect(part('run-b', 'outcome')).toHaveAttribute('data-state', 'failed')
+      // The spinner and the live clock say it runs: no word repeats it while its turn still works.
+      s.expect(part('toolu_1', 'outcome')).toHaveText('')
+      s.expect(row('toolu_1')).toHaveAttribute('aria-label', 'Map delegation, running, 1m 05s: Map the delegation plugin')
       s.expect(part('toolu_1', 'duration')).toHaveText('1m 05s')
       // Every row shows whether it is open: a chevron, turned by its aria-expanded.
       for (const id of ['run-a', 'run-b', 'toolu_1']) s.expect(part(id, 'chevron')).toExist()
       assert.includeMembers([...s.subscriptions], ['tick', 'poll'])
       s.subscription('tick', TurnSubagentsMessage.Ticked({ now: 70_000 }))
       s.expect(part('toolu_1', 'duration')).toHaveText('1m 09s')
+    }),
+  )
+
+  it.effect('a child still running after its turn ended says so, muted', () =>
+    Effect.gen(function* () {
+      const s = yield* loaded([cli, delegated], true)
+      s.expect(part('toolu_1', 'outcome')).toHaveText('still running after the turn')
+      s.expect(part('run-a', 'outcome')).toHaveText('apples: 3')
     }),
   )
 
@@ -156,8 +166,10 @@ describe('the subagents under a turn', () => {
       s.click(row('run-a'))
       s.expect(row('run-a')).toHaveAttribute('aria-expanded', 'true')
       s.expect(row('run-a')).toHaveAttribute('aria-controls', 'turn-subagent-body-run-a')
-      // The full text replaces the cut line: the row no longer repeats it.
+      // The whole task and closing message replace the cut lines: the row no longer repeats them.
       s.expect(part('run-a', 'outcome')).toHaveText('')
+      s.expect(part('run-a', 'task')).toHaveText('')
+      s.expect(Locator.inside(Locator.attr('id', 'turn-subagent-body-run-a'), Locator.attr('data-part', 'full-task'))).toHaveText('Count the apples')
       s.expect(Locator.inside(Locator.attr('id', 'turn-subagent-body-run-a'), Locator.attr('data-part', 'detail'))).toHaveText(
         'apples: 3 Counted in the basket.',
       )
@@ -168,6 +180,7 @@ describe('the subagents under a turn', () => {
       s.click(row('run-a'))
       s.expect(row('run-a')).toHaveAttribute('aria-expanded', 'false')
       s.expect(part('run-a', 'outcome')).toHaveText('apples: 3')
+      s.expect(part('run-a', 'task')).toHaveText('Count the apples')
       // Each row opens on its own.
       s.expect(row('run-b')).toHaveAttribute('aria-expanded', 'true')
     }),
@@ -205,7 +218,12 @@ describe('the subagents under a turn', () => {
       s.expectHas(StopTurnSubagent.make({ id: 'run-c' })).resolve(StopTurnSubagent, TurnSubagentsMessage.Stopped())
       s.expectHas(LoadTurnSubagents.make()).resolve(
         LoadTurnSubagents,
-        TurnSubagentsMessage.Loaded({ threadId: 'parent', rows: [{ ...working, state: 'failed', finishedAt: 67_000 }, delegated, cli], now: 67_000 }),
+        TurnSubagentsMessage.Loaded({
+          threadId: 'parent',
+          rows: [{ ...working, state: 'failed', finishedAt: 67_000 }, delegated, cli],
+          now: 67_000,
+          ended: false,
+        }),
       )
       s.expect(row('run-c')).toHaveAttribute('data-state', 'failed')
     }),

@@ -886,6 +886,30 @@ const styles = {
     // A narrow pane pads its column 16 px, and the button grows to a 44 px target there.
     paneNarrow: { right: '16px', top: '-56px' },
   }),
+  // The Working row and its line's items (`thread.composer.working`) as one card: the row's own card gives its frame to it.
+  live: css.class({
+    display: 'flex',
+    alignItems: 'flex-start',
+    minWidth: 0,
+    '& > [data-part="live-work"]': { flex: 1, minWidth: 0 },
+    '&:has([data-part="working"])': {
+      borderWidth: '1px',
+      borderStyle: 'solid',
+      borderColor: 'border-strong',
+      borderRadius: 'lg',
+      backgroundColor: 'bg-raised',
+    },
+    '& [data-part="working"]': { borderWidth: 0, borderRadius: 0, backgroundColor: 'transparent' },
+  }),
+  // As tall as the Working line, so its items centre on the line's words; empty, it takes no room.
+  liveLine: css.class({
+    display: 'flex',
+    flex: 'none',
+    alignItems: 'center',
+    minHeight: '36px',
+    phone: { minHeight: '44px' },
+    '&:not(:has(button))': { display: 'none' },
+  }),
   // DSH's input dock: the plan, the goal and live work stacked above the card, flush with its edges.
   dock: css.class({
     display: 'flex',
@@ -1173,19 +1197,31 @@ const view = <M, RS = never>(h: Html.H<M>, model: ThreadPanelModel, inputs: Thre
                                 'core:live': () =>
                                   model.threadView.threadId === ''
                                     ? null
-                                    : h.div.key(`live:${inputs.panel}:${model.threadView.threadId}`).children(
-                                        LiveWork(h, {
-                                          key: `live:${inputs.panel}:${model.threadView.threadId}`,
-                                          // A turn parked on a person shows its approval card, not a Working row (dogfood 2026-12-04 #6).
-                                          props: {
-                                            threadId: model.threadView.threadId,
-                                            runId: model.threadView.runId,
-                                            busy: working(model.threadView),
-                                            since: TimelineRead.workingSince(model.threadView.messages),
-                                          },
-                                          onEmit: event => inputs.wrap(ThreadPanelMessage.OpenedPanel({ kind: event.kind, params: event.params })),
-                                        }),
-                                      ),
+                                    : h.div
+                                        .key(`live:${inputs.panel}:${model.threadView.threadId}`)
+                                        .class(styles.live)
+                                        .children(
+                                          LiveWork(h, {
+                                            key: `live:${inputs.panel}:${model.threadView.threadId}`,
+                                            // A turn parked on a person shows its approval card, not a Working row (dogfood 2026-12-04 #6).
+                                            props: {
+                                              threadId: model.threadView.threadId,
+                                              runId: model.threadView.runId,
+                                              busy: working(model.threadView),
+                                              since: TimelineRead.workingSince(model.threadView.messages),
+                                            },
+                                            onEmit: event => inputs.wrap(ThreadPanelMessage.OpenedPanel({ kind: event.kind, params: event.params })),
+                                          }),
+                                          // One running line (subagents round 4): what else the turn keeps at work sits on the Working
+                                          // row's line, keyed by the turn so a new turn's items read their own.
+                                          working(model.threadView)
+                                            ? h.div
+                                                .key(`working:${model.threadView.runId}`)
+                                                .class(styles.liveLine)
+                                                .attr('data-part', 'working-items')
+                                                .children(inputs.region(ThreadRegions.composerWorking, {}))
+                                            : null,
+                                        ),
                                 'core:reminders': () =>
                                   model.threadView.threadId === '' || !ThreadAccess.may(model.threadView.rights, 'queue')
                                     ? null

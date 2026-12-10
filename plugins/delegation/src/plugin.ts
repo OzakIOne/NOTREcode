@@ -28,7 +28,15 @@ import {
   type TurnChild,
 } from './contracts.ts'
 import { cliTurnChildren, oneLine } from './turn-children.ts'
-import { resultsNoticeItem, subagentRowsItem, subagentsCard, subagentsPanel, turnSubagentsItem, turnSubagentsLiveItem } from './ui-metadata.ts'
+import {
+  resultsNoticeItem,
+  subagentRowsItem,
+  subagentsCard,
+  subagentsPanel,
+  subagentWorkingItem,
+  turnSubagentsItem,
+  turnSubagentsLiveItem,
+} from './ui-metadata.ts'
 import { RunStates } from '@maocode/runs/contracts'
 import { TextKit } from '@maocode/runtime-contracts/text'
 
@@ -146,7 +154,7 @@ const describeFailure = (what: string, error: { readonly _tag: string; readonly 
  * subagent rows of the composer stack, the notices of its reports in the timeline).
  */
 const slotEntries = (input: { readonly entries: ReadonlyArray<unknown>; readonly slot: string | undefined }): ReadonlyArray<unknown> => {
-  const items = [subagentRowsItem, resultsNoticeItem, turnSubagentsItem, turnSubagentsLiveItem]
+  const items = [subagentRowsItem, subagentWorkingItem, resultsNoticeItem, turnSubagentsItem, turnSubagentsLiveItem]
   if (input.slot === undefined) return [...input.entries, subagentsPanel, subagentsCard, ...items]
   return [...input.entries, ...items.filter(item => item.slot === input.slot)]
 }

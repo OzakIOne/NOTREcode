@@ -30,6 +30,7 @@ const regions = {
   'thread.composer.end': ['core:more', 'core:model', 'core:running', 'core:context', 'core:send'],
   'thread.composer.attachments': ['core:files'],
   'thread.composer.dock': ['core:live', 'core:reminders', 'core:queue', 'core:context'],
+  'thread.composer.working': [],
   'thread.composer.meter': [],
   'thread.start': ['core:project', 'core:where'],
   'thread.rail': ['core:rail'],
@@ -43,8 +44,11 @@ type Region = keyof typeof regions
 // SAFETY: the keys of `regions` are its `Region`s by construction.
 const names = Object.keys(regions) as ReadonlyArray<Region>
 
-/** Replay mode's dock is drawn only while the thread replays, in the composer's place (`thread-view-replay.test.ts`). */
-const drawnAlways = names.filter(name => name !== 'thread.replay')
+/**
+ * Replay mode's dock is drawn only while the thread replays, in the composer's place (`thread-view-replay.test.ts`); the
+ * Working line's items only while a turn runs, on its line.
+ */
+const drawnAlways = names.filter(name => name !== 'thread.replay' && name !== 'thread.composer.working')
 
 /** The panel's regions no fixture touches: their items stay the panel's own, in every tab. */
 const untouched: ReadonlyArray<Region> = drawnAlways.filter(name => name !== 'thread.header')

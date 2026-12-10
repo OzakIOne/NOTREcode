@@ -977,16 +977,17 @@ const bodyView = (
  * short anchor ("since Sun") follows its count, apart, so the line can cut the anchor before the count.
  */
 const stripText = (cards: Cards, phone: boolean) => {
-  // A need that starts with a count ("3 wait") names no subject: the strip, with no header, adds its card's name.
-  // What is new rides with its need ("Questions · 3 wait · 2 new"), as the card's header says it.
+  // A need or a summary that starts with a count ("3 wait", "1 running") names no subject: the strip, with no header,
+  // adds its card's name. What is new rides with its need ("Questions · 3 wait · 2 new"), as the card's header says it.
+  const named = (card: Cards[number], text: string) => (/^\d/u.test(text) ? `${card.title} · ${text}` : text)
   const needing = cards
     .filter(card => card.needs !== null)
     .map(card => {
-      const need = /^\d/u.test(card.needs ?? '') ? `${card.title} · ${card.needs ?? ''}` : (card.needs ?? '')
+      const need = named(card, card.needs ?? '')
       return card.delta === null ? need : `${need} · ${card.delta}`
     })
   const inStrip = (card: Cards[number]) => card.strip === 'always' || (card.strip === 'phone' && phone)
-  const lines = cards.filter(card => card.needs === null && inStrip(card) && card.summary !== null).map(card => card.summary ?? '')
+  const lines = cards.filter(card => card.needs === null && inStrip(card) && card.summary !== null).map(card => named(card, card.summary ?? ''))
   const said = [...needing, ...lines].slice(0, 2)
   // Nothing left to say beyond what the header shows: the strip names the cards its sheet opens.
   if (said.length === 0) {

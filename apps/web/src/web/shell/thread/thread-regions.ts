@@ -31,6 +31,12 @@ export const ThreadRegions = {
    */
   composerDock: 'thread.composer.dock',
   /**
+   * The Working row's own line, after its clock (subagents round 4: one running line, "Working 7s · 3 subagents, 1
+   * running ↗"): what else the running turn keeps at work, said where the turn's time is. Drawn only while a turn runs;
+   * `runId` is that turn. It has no core item.
+   */
+  composerWorking: 'thread.composer.working',
+  /**
    * DSH's meter line under the composer card: what the thread has run and cost so far (the usage plugin's Thread statistics
    * and Token usage). It has no core item: every reading on it is a plugin's.
    */

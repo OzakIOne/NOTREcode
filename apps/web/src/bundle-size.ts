@@ -916,7 +916,12 @@ import { type BuiltChunk, type BuiltFile, buildWeb } from './build.ts'
 // (`TimelineRead.workingSince` read by the composer stack). `node apps/web/src/bundle-size.ts` on cachyos: initial
 // 357 922 B gz against 357 836 on its parent (+86), entry 77 948 against 77 954. One shared lazy-reveal helper for the
 // three reveal commands measured worse (357 944): gzip prefers the repeated shape.
-export const webBudgets = { entryGzipBytes: 78_100, initialGzipBytes: 358_000 } as const
+// Initial 358 000 → 358 100 for subagents round 4: the Working row's own slot (`thread.composer.working`, its region, its
+// `runId` input and the card the row shares with its items), so "Working 7s · 3 subagents, 1 running ↗" is one line.
+// `node apps/web/src/bundle-size.ts` on cachyos: initial 358 089 B gz against 357 922 on its parent (+167), entry 77 972.
+// Trimmed first: the slot's catalog and page labels shortened, the strip's naming shared with its needs, the line's
+// style cut to its phone height (358 100 → 358 089); the rest is the panel's region call and the card's rules.
+export const webBudgets = { entryGzipBytes: 78_100, initialGzipBytes: 358_100 } as const
 
 /** The gzip size a server sends, with the platform's `CompressionStream` (browsers and Node alike). */
 const gzipBytes = (text: string) =>

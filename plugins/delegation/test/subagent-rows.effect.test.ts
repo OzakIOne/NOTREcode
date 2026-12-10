@@ -4,22 +4,26 @@ import { Locator } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
 import { IslandEvents } from '@maocode/web-plugin'
 import { Effect } from 'effect'
-import { subagentRowsItem } from '../src/ui-metadata.ts'
+import { subagentRowsItem, subagentWorkingItem } from '../src/ui-metadata.ts'
 import subagentRowsIsland, { LoadSubagentRows, SubagentRows, SubagentRowsMessage, SubagentRowsNoDeps } from '../src/ui/subagent-rows.ts'
 
 /**
- * The composer stack's one line for the working subagents: "3 subagents · 1 running ↗", a jump to the list of the turn
- * that delegated them (`page.timeline.turn.reveal`). The list holds each child's row, so the stack repeats none of them.
+ * The composer stack's word for the working subagents: "3 subagents, 1 running ↗", a jump to the list of the turn that
+ * delegated them (`page.timeline.turn.reveal`), on the Working line while that turn runs and on its own line after.
  */
 
 const link = Locator.attr('data-subagent-link', 'turn-1')
 
-const loaded = (input: { readonly runId: string | null; readonly waiting?: boolean }) =>
+const loaded = (input: { readonly runId: string | null; readonly waiting?: boolean; readonly covered?: boolean; readonly inline?: boolean }) =>
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(SubagentRowsNoDeps, {})
     s.expectHas(LoadSubagentRows.make()).resolve(
       LoadSubagentRows,
-      SubagentRowsMessage.Loaded({ threadId: 'parent', link: { runId: input.runId, total: 3, running: 1, waiting: input.waiting ?? false } }),
+      SubagentRowsMessage.Loaded({
+        threadId: 'parent',
+        link: { runId: input.runId, total: 3, running: 1, waiting: input.waiting ?? false, covered: input.covered ?? false },
+        inline: input.inline ?? false,
+      }),
     )
     return s
   })
@@ -36,6 +40,11 @@ describe('the subagent line of the composer stack', () => {
         title: 'Subagents',
         source: { _tag: 'Island', module: '@maocode/delegation/ui/subagent-rows' },
       })
+      assert.deepStrictEqual(
+        [subagentWorkingItem.slot, subagentWorkingItem.id, subagentWorkingItem.source],
+        ['thread.composer.working', 'delegation.working', subagentRowsItem.source],
+        'the same word on the Working line',
+      )
       assert.strictEqual(subagentRowsIsland.component, SubagentRows)
       assert.strictEqual(subagentRowsIsland.events, IslandEvents)
     }),
@@ -44,10 +53,23 @@ describe('the subagent line of the composer stack', () => {
   it.effect("one line names the turn's total and how many still run, and jumps to that turn's list", () =>
     Effect.gen(function* () {
       const s = yield* loaded({ runId: 'turn-1' })
-      s.expect(link).toHaveText('3 subagents · 1 running')
+      s.expect(link).toHaveText('3 subagents, 1 running')
       s.expect(Locator.attr('data-subagent-row', 'run-1')).toBeAbsent()
       assert.includeMembers([...s.subscriptions], [Subscription.keyOf('thread', 'parent'), 'poll'])
       s.click(link).emitted(IslandEvents.RunCommand({ command: 'timeline.turn.reveal', input: { runId: 'turn-1' } }))
+    }),
+  )
+
+  it.effect("on the Working line it is one quiet link after the clock; the dock's line stays quiet while that turn runs", () =>
+    Effect.gen(function* () {
+      const inline = yield* loaded({ runId: 'turn-1', inline: true })
+      inline.expect(link).toHaveText('·3 subagents, 1 running')
+      inline.expect(Locator.attr('data-dock-approval', '')).toBeAbsent()
+      inline.click(link).emitted(IslandEvents.RunCommand({ command: 'timeline.turn.reveal', input: { runId: 'turn-1' } }))
+      const covered = yield* loaded({ runId: 'turn-1', covered: true })
+      covered.expect(link).toBeAbsent()
+      covered.expect(Locator.attr('data-subagent-rows', '0')).toHaveAttribute('hidden', '')
+      assert.includeMembers([...covered.subscriptions], ['poll'], 'it keeps reading, to speak once the turn is over')
     }),
   )
 
@@ -67,7 +89,10 @@ describe('the subagent line of the composer stack', () => {
       quiet.subscription('poll', SubagentRowsMessage.Refresh())
       quiet
         .expectHas(LoadSubagentRows.make())
-        .resolve(LoadSubagentRows, SubagentRowsMessage.Loaded({ threadId: 'parent', link: { runId: null, total: 0, running: 0, waiting: false } }))
+        .resolve(
+          LoadSubagentRows,
+          SubagentRowsMessage.Loaded({ threadId: 'parent', link: { runId: null, total: 0, running: 0, waiting: false, covered: false }, inline: false }),
+        )
       quiet.expect(Locator.attr('data-subagent-rows', '0')).toHaveAttribute('hidden', '')
       assert.deepStrictEqual([...quiet.subscriptions], [Subscription.keyOf('thread', 'parent')])
     }),
