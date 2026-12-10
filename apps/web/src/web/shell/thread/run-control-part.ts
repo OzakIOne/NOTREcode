@@ -45,6 +45,8 @@ export const RunControlModel = Schema.Struct({
    * the composer, the tab and the context column stop asking at once.
    */
   answeredWait: Schema.String,
+  /** What this page answered that wait with ("Concise"), for the record the transcript keeps once the run moves on. */
+  answeredWith: Schema.String,
 })
 export type RunControlModel = typeof RunControlModel.Type
 
@@ -75,11 +77,11 @@ export const RunControlMessage = UiSchema.TaggedEnum({
   /** `questions.list` answered for the question wait: the question it asked, or null when none matches. */
   ReadQuestion: { approval: Schema.String, question: Schema.NullOr(WaitingQuestion) },
   /** The person answered the question in the card: `questions.answer`, and the run's own events move the card. */
-  AnswerQuestion: { selected: Schema.Array(Schema.String), custom: Schema.String },
+  AnswerQuestion: { selected: Schema.Array(Schema.String), custom: Schema.String, threadId: Schema.String },
   /** The signal or the stop was delivered; the run's own events move the line. */
   Delivered: {},
   /** `questions.answer` took the answer to the question this wait asked. */
-  AnsweredQuestion: { approval: Schema.String },
+  AnsweredQuestion: { approval: Schema.String, answer: Schema.String },
   Failed: { message: Schema.String, tag: Schema.String },
 })
 export type RunControlMessage = typeof RunControlMessage.Type
@@ -254,15 +256,19 @@ class ReadWaitingQuestion extends Command.Service<ReadWaitingQuestion>()('ReadWa
 
 /** The person's answer, through the same `questions.answer` the Questions panel and `mao questions answer` call. */
 class AnswerWaitingQuestion extends Command.Service<AnswerWaitingQuestion>()('AnswerWaitingQuestion', {
-  args: { id: Schema.String, approval: Schema.String, selected: Schema.Array(Schema.String), custom: Schema.String },
+  args: { id: Schema.String, approval: Schema.String, threadId: Schema.String, selected: Schema.Array(Schema.String), custom: Schema.String },
   success: RunControlMessage,
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* KernelClient
-      return ({ id, approval, selected, custom }) =>
+      return ({ id, approval, threadId, selected, custom }) =>
         client.invokeById('questions.answer', custom.trim() === '' ? { id, selected } : { id, selected, custom: custom.trim() }).pipe(
-          Effect.as(RunControlMessage.AnsweredQuestion({ approval })),
+          // The sidebar leaves "Needs you" with the header, not when the run's driver hears the answer.
+          Effect.tap(() =>
+            threadId === '' ? Effect.void : Effect.promise(() => import('../turn-steps.ts')).pipe(Effect.map(module => module.TurnSteps.answered(threadId))),
+          ),
+          Effect.as(RunControlMessage.AnsweredQuestion({ approval, answer: [...selected, custom.trim()].filter(part => part !== '').join(', ') })),
           Effect.catch(error => Effect.succeed(failed(error))),
         )
     }),
@@ -300,6 +306,7 @@ const init = (runId: string): RunControlModel => ({
   question: null,
   questionReadFor: '',
   answeredWait: '',
+  answeredWith: '',
 })
 
 /** Reads the question the run waits on, once per wait, as soon as both the wait and its declared views are known. */
@@ -357,9 +364,14 @@ const update = (model: RunControlModel, message: RunControlMessage): RunControlS
         // it (`by: 'question'`) is no person to name.
         const asked = parkedOnQuestion(model)
         const byQuestion = asked && event.answered.by === 'question'
-        const kind = !asked || event.answered.kind === 'reject' ? event.answered.kind : byQuestion ? 'answer' : 'skip'
+        const kind: 'approve' | 'reject' | 'answer' | 'skip' = !asked || event.answered.kind === 'reject' ? event.answered.kind : byQuestion ? 'answer' : 'skip'
+        // The transcript keeps what was asked and what this page answered (GitHub's "approved these changes" record).
+        // The run may hear the answer before `questions.answer` returns here: an answer still on its way is this page's too.
+        const mine = byQuestion && model.answeredWith !== '' && (model.answering || model.answeredWait === model.pendingApproval?.key)
+        const decided = { kind, name: mine ? 'You' : byQuestion ? '' : event.answered.by, race: false }
+        const record = { question: model.question?.text ?? '', answer: mine ? model.answeredWith : '', at: message.event.at }
         return {
-          model: { ...read.model, decided: { kind, name: byQuestion ? '' : event.answered.by, race: false } },
+          model: { ...read.model, decided: asked ? { ...decided, ...record } : decided },
           commands: byQuestion ? read.commands : [NameDecider.make({ by: event.answered.by }), ...read.commands],
         }
       }
@@ -413,11 +425,18 @@ const update = (model: RunControlModel, message: RunControlMessage): RunControlS
     case 'AnswerQuestion':
       if (model.question === null || model.answering) return { model, commands: [] }
       return {
-        model: { ...model, answering: true, error: '', errorTag: '' },
+        model: {
+          ...model,
+          answering: true,
+          answeredWith: [...message.selected, message.custom.trim()].filter(part => part !== '').join(', '),
+          error: '',
+          errorTag: '',
+        },
         commands: [
           AnswerWaitingQuestion.make({
             id: model.question.id,
             approval: model.pendingApproval?.key ?? '',
+            threadId: message.threadId,
             selected: message.selected,
             custom: message.custom,
           }),
@@ -426,7 +445,7 @@ const update = (model: RunControlModel, message: RunControlMessage): RunControlS
     case 'Delivered':
       return { model: { ...model, answering: false }, commands: [] }
     case 'AnsweredQuestion':
-      return { model: { ...model, answering: false, answeredWait: message.approval }, commands: [] }
+      return { model: { ...model, answering: false, answeredWait: message.approval, answeredWith: message.answer }, commands: [] }
     case 'Failed':
       return { model: { ...model, answering: false, error: message.message, errorTag: message.tag }, commands: [] }
   }
@@ -483,10 +502,10 @@ interface RunControlInputs<M> {
   readonly wrap: (message: RunControlMessage) => M
 }
 
-const answerOf = (event: typeof RunControlEvents.Type, declared: ReadonlyArray<DeclaredAnswer> | null): RunControlMessage | undefined => {
+const answerOf = (event: typeof RunControlEvents.Type, declared: ReadonlyArray<DeclaredAnswer> | null, threadId: string): RunControlMessage | undefined => {
   switch (event._tag) {
     case 'AnsweredQuestion':
-      return RunControlMessage.AnswerQuestion({ selected: event.selected, custom: event.custom })
+      return RunControlMessage.AnswerQuestion({ selected: event.selected, custom: event.custom, threadId })
     case 'Declared': {
       const pressed = declared?.[event.index]
       return pressed === undefined ? undefined : RunControlMessage.RanDeclared({ command: pressed.command, input: pressed.input })
@@ -544,7 +563,7 @@ const view = <M>(h: Html.H<M>, model: RunControlModel, inputs: RunControlInputs<
         key: `run-control:${inputs.panel}`,
         props: { panel: inputs.panel },
         onEmit: event => {
-          const message = answerOf(event, declared)
+          const message = answerOf(event, declared, inputs.threadId)
           return message === undefined ? undefined : inputs.wrap(message)
         },
       }),

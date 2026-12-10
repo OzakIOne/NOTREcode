@@ -6,6 +6,7 @@ import { classes, inlineError } from '../design/common.ts'
 import { css } from '../design/css.ts'
 import { iconMasks } from '@maocode/web-plugin/icons'
 import { buttonClasses } from '../ui/button-classes.ts'
+import { compactAge } from '../ui/compact-age.ts'
 import { ApprovalQuestions } from '@maocode/runtime-contracts/approval-buttons'
 import { describeApproval, type PreviewLine, shortPath } from './approval-preview.ts'
 import { type DeclaredAnswer, RunControlFacts, runControlChannels, type WaitingQuestion } from './run-control-facts.ts'
@@ -82,6 +83,11 @@ const countingDown = (facts: typeof RunControlModel.Type): boolean =>
   facts.state === 'waiting' && facts.pendingWait?.reason !== undefined && facts.pendingWait.until !== null
 
 const ticks = Stream.fromSchedule(Schedule.spaced('1 second')).pipe(
+  Stream.mapEffect(() => Clock.currentTimeMillis),
+  Stream.map(now => RunControlMessage.Ticked({ now })),
+)
+
+const minuteTicks = Stream.fromSchedule(Schedule.spaced('1 minute')).pipe(
   Stream.mapEffect(() => Clock.currentTimeMillis),
   Stream.map(now => RunControlMessage.Ticked({ now })),
 )
@@ -225,6 +231,15 @@ const styles = {
   }),
   // The answer a lost race leaves where the buttons were (Slack replaces approval buttons with "Approved by @x"): the
   // action row's height and alignment, the muted tone, no new colour.
+  // A question's record reads as a line of the transcript, left-aligned like the messages around it.
+  record: css.class({ display: 'flex', flexDirection: 'column', gap: 0.25, marginTop: 0.5, fontSize: 'sm', minWidth: 0 }),
+  recordAsked: css.class({ margin: 0, color: 'fg-muted', overflowWrap: 'anywhere' }),
+  recordLine: css.class({ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.75, margin: 0, minHeight: '1.5rem', color: 'fg' }),
+  recordGlyph: css.class({ display: 'inline-flex', flex: 'none', color: 'fg-muted' }),
+  recordAnswered: css.class({ color: 'success-ink' }),
+  recordSep: css.class({ color: 'fg-subtle' }),
+  recordAnswer: css.class({ fontWeight: 'medium' }),
+  recordAge: css.class({ color: 'fg-muted', fontVariantNumeric: 'tabular-nums' }),
   decided: css.class({
     display: 'flex',
     justifyContent: 'flex-end',
@@ -234,6 +249,17 @@ const styles = {
     color: 'fg-muted',
     fontSize: 'sm',
   }),
+}
+
+/**
+ * A question wait's record in the transcript once it is answered or skipped (GitHub's "approved these changes"): the
+ * question muted above, then "✓ You answered · Concise · now". Null for an approval's receipt, which keeps its words.
+ */
+const questionRecord = (decided: NonNullable<(typeof RunControlModel.Type)['decided']>, now: number) => {
+  if (decided.question === undefined || (decided.kind !== 'answer' && decided.kind !== 'skip')) return null
+  const verb = decided.kind === 'answer' ? 'answered' : 'skipped'
+  const who = decided.name === '' ? `${verb[0]?.toUpperCase()}${verb.slice(1)}` : `${decided.name} ${verb}`
+  return { question: decided.question, who, answer: decided.answer ?? '', age: compactAge(decided.at, now) }
 }
 
 /** How one declared answer is drawn: its words, its button style and its tooltip. */
@@ -265,6 +291,8 @@ export const RunControl = RunControlDef.make({
   subscriptions: $ => [
     Subscription.make('facts', runControlChannels.of($.props.panel).changes.pipe(Stream.map(facts => RunControlMessage.Received({ facts })))),
     ...(countingDown($.model) ? [Subscription.make('tick', ticks)] : []),
+    // A question's record says its age ("now", "4m"): it moves once a minute, never per second.
+    ...($.model.decided?.at === undefined ? [] : [Subscription.make('age', minuteTicks)]),
   ],
   update: {
     // Another question (or none) starts a fresh draft; the same question keeps what the person picked and typed.
@@ -360,18 +388,46 @@ export const RunControl = RunControlDef.make({
                   .map(text => h.p.class(styles.waitDetail).children(text)),
               ),
           ]
+    const record = facts.decided === null ? null : questionRecord(facts.decided, facts.now)
     const decided =
       facts.decided === null
         ? []
-        : [
-            h.p
-              .attr('id', id('run-decided'))
-              .class(styles.decided)
-              .attr('role', 'status')
-              .children(
-                `${decidedWords[facts.decided.kind][facts.decided.race ? 'race' : 'receipt']}${facts.decided.name === '' ? '' : ` by ${facts.decided.name}`}`,
-              ),
-          ]
+        : record !== null
+          ? [
+              h.div
+                .attr('id', id('run-decided'))
+                .class(styles.record)
+                .attr('role', 'status')
+                .attr('data-decided', facts.decided.kind)
+                .children(
+                  ...(record.question === '' ? [] : [h.p.class(styles.recordAsked).attr('data-part', 'asked').children(record.question)]),
+                  h.p.class(styles.recordLine).children(
+                    h.span
+                      .class(classes(styles.recordGlyph, facts.decided.kind === 'answer' ? styles.recordAnswered : false))
+                      .attr('aria-hidden', 'true')
+                      .children(h.span.class(facts.decided.kind === 'answer' ? iconMasks.check : iconMasks.close)),
+                    h.span.attr('data-part', 'who').children(record.who),
+                    ...(record.answer === ''
+                      ? []
+                      : [
+                          h.span.class(styles.recordSep).children('·'),
+                          h.strong.class(styles.recordAnswer).attr('data-part', 'answer').children(record.answer),
+                        ]),
+                    ...(record.age === ''
+                      ? []
+                      : [h.span.class(styles.recordSep).children('·'), h.span.class(styles.recordAge).attr('data-part', 'age').children(record.age)]),
+                  ),
+                ),
+            ]
+          : [
+              h.p
+                .attr('id', id('run-decided'))
+                .class(styles.decided)
+                .attr('role', 'status')
+                .children(
+                  `${decidedWords[facts.decided.kind][facts.decided.race ? 'race' : 'receipt']}${facts.decided.name === '' ? '' : ` by ${facts.decided.name}`}`,
+                ),
+            ]
     const pending = facts.pendingApproval
     if (pending === null)
       return h.div

@@ -16,7 +16,17 @@ import { makePanelChannels } from '../effect-ui/panel-channel.ts'
  * or skipped. `name` is `''` when the answer came from the question itself rather than from a person's press here.
  */
 export const Decided = Schema.NullOr(
-  Schema.Struct({ kind: Schema.Literals(['approve', 'reject', 'answer', 'skip']), name: Schema.String, race: Schema.Boolean }),
+  Schema.Struct({
+    kind: Schema.Literals(['approve', 'reject', 'answer', 'skip']),
+    name: Schema.String,
+    race: Schema.Boolean,
+    /** A question wait's question ("Which style should the docs use?"), drawn muted above its record; absent otherwise. */
+    question: Schema.optionalKey(Schema.String),
+    /** The answer this page sent ("Concise"); `''` when it was answered elsewhere. */
+    answer: Schema.optionalKey(Schema.String),
+    /** When the run heard the answer, epoch milliseconds: the record's age ("now", "4m"). */
+    at: Schema.optionalKey(Schema.Number),
+  }),
 )
 
 /** The call the run is parked on, read from the thread view. */

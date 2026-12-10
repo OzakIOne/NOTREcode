@@ -2,7 +2,7 @@ import { agentEvents, isAgentProgress, type AgentEvent } from '@maocode/agent-lo
 import { type RunEvent, RunStates, runsGet, runsWatch } from '@maocode/runs/contracts'
 import { KernelClient } from '@maocode/web-plugin/client'
 import type { TurnStep } from '@maocode/web-plugin/page-sources'
-import { Effect, Stream } from 'effect'
+import { Effect, Queue, Stream } from 'effect'
 
 /** What one `agent.events` step says a thread is doing: a turn that ended is idle again, one parked on an approval waits. */
 const stateOf = (event: AgentEvent): TurnStep['state'] => (event._tag === 'TurnFinished' ? null : event._tag === 'ApprovalNeeded' ? 'waiting' : 'running')
@@ -60,11 +60,34 @@ const lifecycleSteps = <E, R>(options: {
     Stream.filter((step): step is TurnStep => step !== undefined),
   )
 
+const answeredListeners = new Set<(threadId: string) => void>()
+
+/**
+ * A question this page answered moves its thread's row out of "Needs you" in the frame the answer is accepted, as the
+ * header does (S1, optimistic): the run's own `answered` lifecycle follows once its driver hears the answer, and a run
+ * that parks again moves the row back.
+ */
+const answeredHere = Stream.callback<TurnStep>(queue =>
+  Effect.acquireRelease(
+    Effect.sync(() => {
+      const listener = (threadId: string) => void Queue.offerUnsafe(queue, { threadId, state: 'running', refresh: false })
+      answeredListeners.add(listener)
+      return listener
+    }),
+    listener => Effect.sync(() => answeredListeners.delete(listener)),
+  ),
+)
+
 /** How the page reads a turn's steps and its run's lifecycle as the thread list's rows. */
 export class TurnSteps {
   static readonly ofEvent = turnStepOf
   static readonly ofLifecycle = lifecycleStepOf
   static readonly ofLifecycles = lifecycleSteps
+  static readonly answeredHere = answeredHere
+  /** `questions.answer` took this page's answer for a question a run on `threadId` waits on. */
+  static readonly answered = (threadId: string): void => {
+    for (const listener of answeredListeners) listener(threadId)
+  }
 }
 
 /**
@@ -91,7 +114,7 @@ export const turnSteps = Stream.unwrap(
             Effect.orElseSucceed(() => null),
           ),
       })
-      return Stream.merge(turns, answers)
+      return Stream.merge(Stream.merge(turns, answers), answeredHere)
     }),
   ),
 )
