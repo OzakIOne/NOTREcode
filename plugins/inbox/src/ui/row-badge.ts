@@ -62,12 +62,19 @@ export class MarkRead extends Command.Service<MarkRead>()('inbox-row-badge/MarkR
   )
 }
 
+/**
+ * A row still worth a count: unread and not settled. An ask answered anywhere is resolved while its row stays unread,
+ * and a "1" on a thread that no longer waits reads as a question still open (council round 5, codex-ask13).
+ */
+const counts = (item: { readonly status: string; readonly resolvedAt?: number | null | undefined }) =>
+  item.status === 'unread' && (item.resolvedAt === undefined || item.resolvedAt === null)
+
 /** Applies one `inbox.watch` element to the row's unread ids: a snapshot replaces them, deltas add or drop one. */
 const applied = (ids: ReadonlyArray<string>, event: InboxEvent): ReadonlyArray<string> => {
-  if (event._tag === 'Snapshot') return event.items.flatMap(item => (item.status === 'unread' ? [item.id] : []))
+  if (event._tag === 'Snapshot') return event.items.flatMap(item => (counts(item) ? [item.id] : []))
   const id = event._tag === 'Removed' ? event.id : event.item.id
   const rest = ids.filter(known => known !== id)
-  return event._tag === 'Upserted' && event.item.status === 'unread' ? [...rest, id] : rest
+  return event._tag === 'Upserted' && counts(event.item) ? [...rest, id] : rest
 }
 
 const watch = (threadId: string) =>
