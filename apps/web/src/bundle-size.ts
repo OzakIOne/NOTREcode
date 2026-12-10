@@ -935,7 +935,15 @@ import { type BuiltChunk, type BuiltFile, buildWeb } from './build.ts'
 // (`composer-requests` stays initial and joins the entry chunk); one lazy `RunQuestionCall` for the declared, read and
 // answer calls 359 739 (thread-view-part's chunk +442); the same with the page command kept in the part 359 513 (−25).
 // The rest is the run card's synchronous question state, so initial 359 000 → 359 600.
-export const webBudgets = { entryGzipBytes: 78_100, initialGzipBytes: 359_600 } as const
+// One text input while a question waits (codex-ask19): the composer answers the question, the card adds its picks.
+// Measured on cachyos (entry / initial B gz): main@origin 610c59c2 77 918 / 357 750; ask18 78 099 / 359 541; the answer
+// routed through the thread panel, thread view and run control parts 78 102 / 359 823; routed through the tab's
+// `composerAnswers` channel instead, those parts back to ask18's bytes, 78 103 / 359 740. What stays initial: the channel
+// in composer-facts' own small chunk (+502 B rendered) and the bar's Send seat submitting the composer form (+153).
+// Trims tried and reverted: the channel as its own lazy module 78 130 / 359 667, inside composer-component 78 180 /
+// 359 764 (each new import between lazy chunks grows the preload map the entry and initial chunks carry). Entry 78 100
+// → 78 200 and initial 359 600 → 359 800.
+export const webBudgets = { entryGzipBytes: 78_200, initialGzipBytes: 359_800 } as const
 
 /** The gzip size a server sends, with the platform's `CompressionStream` (browsers and Node alike). */
 const gzipBytes = (text: string) =>
