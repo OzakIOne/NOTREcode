@@ -23,6 +23,7 @@ import { pageApprovalViews } from '@maocode/web-plugin/approval-views'
 import { pageSlots, pageTurns } from '@maocode/web-plugin/page-sources'
 import { registryVersions, slotItems } from '@maocode/web-plugin/slot-items'
 import { ReachEdge } from '@maocode/web-plugin/reach-edge'
+import { PanelParts } from '@maocode/web-plugin/panel'
 import { describeError } from '@maocode/web-plugin/errors'
 import { IslandEvents, type IslandModule } from '@maocode/web-plugin'
 import { iconMasks, isMask } from '@maocode/web-plugin/icons'
@@ -2796,17 +2797,26 @@ const makeThreadList = (compact: boolean) =>
                 .attr('role', 'list')
                 .attr('aria-label', 'Search results')
                 .children(...model.hits.map(hitRow))
+        const stateUnread = model.group === 'state' && !model.factsRead && listed.sections.length === 0
         return h.ul
           .attr('id', 'threads')
           .class(styles.groups)
           .attr('role', 'list')
           .attr('aria-label', 'Threads')
           .children(
-            ...(model.group === 'state'
-              ? listed.sections.map(entry => stateSection(entry.section, entry.inside, entry.count))
-              : listed.groups.map(projectSection)),
+            ...(stateUnread
+              ? [
+                  // The facts are not read yet: a quiet skeleton holds the sections' place (S2/S3), never "Loading…"
+                  // beside a row that may be waiting on the person.
+                  h.li
+                    .key('threads-facts-loading')
+                    .children(PanelParts.loading(h, { label: 'Reading what each thread is doing', rows: 3, marker: 'data-threads-loading' })),
+                ]
+              : model.group === 'state'
+                ? listed.sections.map(entry => stateSection(entry.section, entry.inside, entry.count))
+                : listed.groups.map(projectSection)),
             ...listed.extras.map(extra => extraGroup(extra.key, extra.title, extra.threads)),
-            ...(model.next === null
+            ...(model.next === null || stateUnread
               ? []
               : [
                   // Keyed by the cursor: each page mounts a fresh observer, which reports at once while the end is still in reach.
