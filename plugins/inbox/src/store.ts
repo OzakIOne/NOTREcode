@@ -555,6 +555,20 @@ export const makeStore = (options: { readonly sql: SqlClient.SqlClient }) => {
         storageFailure,
       ),
 
+    /**
+     * Whether `participant` settled a notice in `thread` (answered or skipped an asked question) at `since` or later: the
+     * run that waited on that answer then ends already read for them.
+     */
+    settledNoticeSince: (input: { readonly participant: ParticipantRef; readonly thread: string; readonly since: number }) =>
+      Effect.mapError(
+        Effect.map(
+          sql`SELECT id FROM inbox_items WHERE ${ownedBy(input.participant)} AND thread = ${input.thread} AND notice IS NOT NULL
+            AND resolved_at IS NOT NULL AND resolved_at >= ${input.since} LIMIT 1`,
+          rows => rows.length > 0,
+        ),
+        storageFailure,
+      ),
+
     /** The run rows in `thread` waiting on `tool` for `participant`: a notice about that tool's subject replaces them. */
     runRowsWaitingOn: (input: { readonly participant: ParticipantRef; readonly thread: string; readonly tool: string }) =>
       Effect.mapError(

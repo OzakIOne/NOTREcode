@@ -2,12 +2,12 @@ import { makeKernelWithBus } from '@maocode/events-bus/testing'
 import { assert, describe, it } from '@effect/vitest'
 import { contribute, defineOperation, definePlugin, type KernelShape, withInvocation } from '@maocode/kernel'
 import { awaitApproval, runKind, runsPlugin } from '@maocode/runs'
-import { NotificationKinds, notifyPublish } from '@maocode/runtime-contracts/notifications'
+import { NotificationKinds, notifyPublish, notifyResolve } from '@maocode/runtime-contracts/notifications'
 import { type ApprovalView, contributeUi, uiContributions } from '@maocode/runtime-contracts/ui'
 import { threadsPlugin } from '@maocode/threads'
-import { Effect, Schema } from 'effect'
+import { Clock, Effect, Schema } from 'effect'
 import { inboxPlugin, makeInboxPlugin } from '../src/index.ts'
-import { alice, aliceRef, bob, countsInbox, createThread, database, listInbox, startRun, takeUntil, upsertedByKind, watchInbox } from './harness.ts'
+import { alice, aliceRef, approve, bob, countsInbox, createThread, database, listInbox, startRun, takeUntil, upsertedByKind, watchInbox } from './harness.ts'
 
 /**
  * A run waiting on a question its agent asked: the inbox row keeps the tool it waits on, and `inbox.list` hands it the
@@ -277,6 +277,39 @@ describe('a row waiting on a tool that declares its answers', () => {
       const row = yield* askedWith(true)
       assert.isUndefined(row.choices)
       assert.deepStrictEqual(row.answers, ['Open', 'Skip'])
+    }).pipe(Effect.provide(database)),
+  )
+
+  /** Answers (or not) the question its run waits on, lets the run go on, and reads the finished row it ends with. */
+  const finishedAfter = (answered: boolean) =>
+    Effect.gen(function* () {
+      const kernel = yield* makeKernelWithBus(askingPlugins())
+      const thread = yield* createThread(kernel, { title: 'Docs style' })
+      const inbox = yield* watchInbox(kernel, { status: 'all' })
+      const run = yield* startRun(kernel, { kind: 'fixture.asks', input: { tool: 'question' }, threadId: thread.id })
+      yield* takeUntil(inbox.next, upsertedByKind('needsApproval'))
+      assert.strictEqual((yield* ask(kernel, thread.id))._tag, 'Accepted')
+      if (answered) {
+        const resolvedAt = yield* Clock.currentTimeMillis
+        const receipt = yield* kernel
+          .invoke(notifyResolve, { schemaVersion: 1, producer: asked.producer, kind: asked.id, dedupeKey: 'q-1', resolution: 'resolved', resolvedAt })
+          .pipe(withInvocation(alice))
+        assert.strictEqual(receipt._tag, 'Accepted')
+      }
+      yield* approve(kernel, run.runId)
+      const finished = yield* takeUntil(inbox.next, upsertedByKind('finished'))
+      return { status: finished._tag === 'Upserted' ? finished.item.status : undefined, unread: (yield* countsInbox(kernel)).unread }
+    })
+
+  it.live('a run whose question the person just answered ends read: its thread keeps no badge for it', () =>
+    Effect.gen(function* () {
+      assert.deepStrictEqual(yield* finishedAfter(true), { status: 'read', unread: 0 })
+    }).pipe(Effect.provide(database)),
+  )
+
+  it.live('a run nobody answered here still ends unread', () =>
+    Effect.gen(function* () {
+      assert.strictEqual((yield* finishedAfter(false)).status, 'unread')
     }).pipe(Effect.provide(database)),
   )
 })
