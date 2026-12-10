@@ -11,7 +11,13 @@ import { makePanelChannels } from '../effect-ui/panel-channel.ts'
  * Who answered the run's approval, drawn where the buttons were: its kind and the name it resolved to. `race`: this page
  * pressed too and lost ("Already approved by"); otherwise it is everyone's receipt ("Approved by").
  */
-export const Decided = Schema.NullOr(Schema.Struct({ kind: Schema.Literals(['approve', 'reject']), name: Schema.String, race: Schema.Boolean }))
+/**
+ * Who answered the wait the run rested on: an approval approved or rejected, or a question answered (where it was asked)
+ * or skipped. `name` is `''` when the answer came from the question itself rather than from a person's press here.
+ */
+export const Decided = Schema.NullOr(
+  Schema.Struct({ kind: Schema.Literals(['approve', 'reject', 'answer', 'skip']), name: Schema.String, race: Schema.Boolean }),
+)
 
 /** The call the run is parked on, read from the thread view. */
 export const RunControlCall = Schema.Struct({

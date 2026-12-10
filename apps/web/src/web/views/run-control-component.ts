@@ -25,6 +25,8 @@ const RunControlProps = Schema.Struct({
 const decidedWords = {
   approve: { race: 'Already approved', receipt: 'Approved' },
   reject: { race: 'Already rejected', receipt: 'Rejected' },
+  answer: { race: 'Already answered', receipt: 'Answered' },
+  skip: { race: 'Already skipped', receipt: 'Skipped' },
 } as const
 
 export const RunControlMessage = UiSchema.TaggedEnum({
@@ -366,7 +368,9 @@ export const RunControl = RunControlDef.make({
               .attr('id', id('run-decided'))
               .class(styles.decided)
               .attr('role', 'status')
-              .children(`${decidedWords[facts.decided.kind][facts.decided.race ? 'race' : 'receipt']} by ${facts.decided.name}`),
+              .children(
+                `${decidedWords[facts.decided.kind][facts.decided.race ? 'race' : 'receipt']}${facts.decided.name === '' ? '' : ` by ${facts.decided.name}`}`,
+              ),
           ]
     const pending = facts.pendingApproval
     if (pending === null)
