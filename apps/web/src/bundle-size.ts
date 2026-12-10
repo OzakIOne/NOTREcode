@@ -953,7 +953,11 @@ import { type BuiltChunk, type BuiltFile, buildWeb } from './build.ts'
 // question waits the context strip sits under the composer (thread-panel-part). Measured on cachyos: 78 156 / 360 013.
 // Trims kept: the strip under the composer reuses the strip's class (360 012), no key name in the closed seat's label
 // (78 152 / 359 999). Initial 359 900 → 360 000.
-export const webBudgets = { entryGzipBytes: 78_200, initialGzipBytes: 360_000 } as const
+// The coordinator's round-11 decisions: a phone or touch screen keeps the seat's round arrow (the word hides), the
+// strip under the composer keeps an 8 px gap, and the bell and thread badges fold a repeated ask (`foldRepeatedAsks`
+// in the inbox contracts). Measured on cachyos: 78 153 / 360 050; without the touch rules 78 147 / 360 033, kept since
+// a touch tablet's 44 px seat would cut the word. Initial 360 000 → 360 100.
+export const webBudgets = { entryGzipBytes: 78_200, initialGzipBytes: 360_100 } as const
 
 /** The gzip size a server sends, with the platform's `CompressionStream` (browsers and Node alike). */
 const gzipBytes = (text: string) =>

@@ -600,6 +600,8 @@ const styles = {
     '@container (inline-size >= 56rem)': { display: 'none' },
     '&:not(:has(button))': { display: 'none' },
   }),
+  /** Under the composer while a question waits: one gap token between the two, so the strip does not read as its footer. */
+  stripBelow: css.class({ marginTop: 1 }),
   /**
    * The drop mask while files are dragged over the panel (DSH's and Claude.ai's full-page mask, VS Code's per-editor drop
    * overlay): it covers this panel only, so with two threads side by side the one under the pointer says it takes them.
@@ -1319,7 +1321,10 @@ const view = <M, RS = never>(h: Html.H<M>, model: ThreadPanelModel, inputs: Thre
                                     ),
                           }),
                           model.threadView.threadId !== '' && model.threadView.answerWait
-                            ? h.div.class(styles.contextStrip).attr('data-part', 'context-strip-below').children(inputs.context('strip'))
+                            ? h.div
+                                .class(classes(styles.contextStrip, styles.stripBelow))
+                                .attr('data-part', 'context-strip-below')
+                                .children(inputs.context('strip'))
                             : null,
                           model.threadView.threadId === ''
                             ? h.div

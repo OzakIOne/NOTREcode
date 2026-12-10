@@ -658,6 +658,32 @@ export const questionContributions = (options: QuestionsOptions = {}) =>
           })
       })
 
+    /** Settles an open question as withdrawn and returns its waiting call; null when it settled meanwhile. */
+    const withdrawOpen = (question: Question, reason?: string) =>
+      Effect.gen(function* () {
+        const withdrawn: Question = reason === undefined ? { ...question, status: 'withdrawn' } : { ...question, status: 'withdrawn', withdrawnReason: reason }
+        if (!(yield* settle(withdrawn, 'open'))) return null
+        yield* closeRelay(withdrawn, outcomeOf(withdrawn))
+        const waiter = pending.get(question.id)
+        if (waiter !== undefined) yield* Deferred.succeed(waiter, undefined)
+        return withdrawn
+      })
+
+    /**
+     * The older open asks of the same question in the same thread, to the same person: once the newest is answered they
+     * are withdrawn as `asked again`, so the agent that asked twice gets one answer and the person answers once.
+     */
+    const askedBefore = (question: Question) =>
+      question.threadId === null
+        ? Effect.succeed<ReadonlyArray<Question>>([])
+        : Effect.map(
+            rows(
+              sql<{ readonly question: string }>`SELECT question FROM inbox_questions
+                WHERE thread_id = ${question.threadId} AND recipient = ${question.recipient} AND status = 'open' AND id != ${question.id}`,
+            ),
+            found => found.filter(each => each.question === question.question && each.createdAt <= question.createdAt),
+          )
+
     const answer = (input: typeof questionsAnswer.input.Type) =>
       Effect.gen(function* () {
         const invocation = yield* CurrentInvocation
@@ -724,6 +750,7 @@ export const questionContributions = (options: QuestionsOptions = {}) =>
         }
         const waiter = pending.get(question.id)
         if (waiter !== undefined) yield* Deferred.succeed(waiter, undefined)
+        yield* Effect.forEach(yield* askedBefore(answered), older => withdrawOpen(older, 'asked again'), { discard: true })
         return answered
       })
 
@@ -791,12 +818,9 @@ export const questionContributions = (options: QuestionsOptions = {}) =>
             message: `question ${question.id} is already ${question.status}`,
             hint: 'Nothing to withdraw; read it with `mao questions get`.',
           })
-        const withdrawn: Question = { ...question, status: 'withdrawn' }
-        if (!(yield* settle(withdrawn, 'open')))
+        const withdrawn = yield* withdrawOpen(question)
+        if (withdrawn === null)
           return yield* new QuestionRefused({ message: `question ${question.id} changed meanwhile`, hint: 'Read it with `mao questions get`.' })
-        yield* closeRelay(withdrawn, outcomeOf(withdrawn))
-        const waiter = pending.get(question.id)
-        if (waiter !== undefined) yield* Deferred.succeed(waiter, undefined)
         return withdrawn
       })
 

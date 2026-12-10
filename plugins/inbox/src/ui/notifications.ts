@@ -10,7 +10,7 @@ import { KernelClient } from '@maocode/web-plugin/client'
 import { BrandMarks } from '@maocode/web-plugin/provider-icon'
 import { Identity } from '@maocode/web-plugin/identity'
 import { describeError } from '@maocode/web-plugin/errors'
-import { inboxAct, InboxActions, InboxItem, inboxList } from '../contracts.ts'
+import { inboxAct, InboxActions, InboxItem, inboxList, RepeatedAsks } from '../contracts.ts'
 import { TextKit } from '@maocode/runtime-contracts/text'
 import { unreadInbox } from './inbox-feed.ts'
 
@@ -244,34 +244,6 @@ const bodyFor = (item: InboxItem, actions: ReadonlyArray<unknown>): string =>
         .filter(line => line !== '')
         .join('\n')
 
-/** One drawn row: the newest of the asks that repeat one question in one thread, how many there are and when the first came. */
-interface InboxRow {
-  readonly item: InboxItem
-  readonly repeats: number
-  readonly firstAt: number
-}
-
-/**
- * The rows the inbox draws: two open asks of the same question in one thread (an agent that asked again) are one row,
- * the newest, counted, so the person answers once (Linear's grouped notifications, GitHub's "and 1 more").
- */
-export const collapseRepeatedAsks = (items: ReadonlyArray<InboxItem>): ReadonlyArray<InboxRow> => {
-  const rows: Array<InboxRow> = []
-  const seat = new Map<string, number>()
-  for (const item of items) {
-    const key = item.reason === undefined || item.thread === null ? null : `${item.thread}\u0000${item.title}`
-    const at = key === null ? undefined : seat.get(key)
-    const row = at === undefined ? undefined : rows[at]
-    if (at === undefined || row === undefined) {
-      if (key !== null) seat.set(key, rows.length)
-      rows.push({ item, repeats: 1, firstAt: item.createdAt })
-      continue
-    }
-    rows[at] = { item: item.createdAt > row.item.createdAt ? item : row.item, repeats: row.repeats + 1, firstAt: Math.min(row.firstAt, item.createdAt) }
-  }
-  return rows
-}
-
 const separator = <M>(h: Html.H<M>) => h.span.attr('aria-hidden', 'true').class(styles.separator).children('·')
 
 const Definition = Html.component({
@@ -340,7 +312,7 @@ export const NotificationInboxNoDeps = Definition.make({
   ],
   view: (h, model) => {
     const now = Date.now()
-    const drawn = collapseRepeatedAsks(model.items)
+    const drawn = RepeatedAsks.fold(model.items)
     /** The read that broke and the one way back: the inbox is unread, never empty. */
     const failedRead = () =>
       model.error === ''

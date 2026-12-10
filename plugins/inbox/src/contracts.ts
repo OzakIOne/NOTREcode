@@ -146,6 +146,49 @@ export const InboxItem = Schema.Struct({
 })
 export type InboxItem = typeof InboxItem.Type
 
+/** What a fold needs of a row: the thread it waits in, its words, when it came, and the notice that says it is an ask. */
+interface FoldableRow {
+  readonly thread: string | null
+  readonly title: string
+  readonly createdAt: number
+  readonly notification?: { readonly kind: string } | null | undefined
+}
+
+/** One row as drawn and counted: the newest of the asks that repeat one question in one thread, how many, and the first's time. */
+interface FoldedRow<Row extends FoldableRow> {
+  readonly item: Row
+  readonly repeats: number
+  readonly firstAt: number
+}
+
+/**
+ * An agent that asked the same question again in one thread: the Notifications page, the bell and the thread row's badge
+ * fold the asks on one key, so each counts a repeated ask once (Linear's grouped notifications, GitHub's "and 1 more").
+ */
+export class RepeatedAsks {
+  /** The key two rows share when they ask the same question in one thread; null for every other row. */
+  static readonly key = (row: Omit<FoldableRow, 'createdAt'>): string | null =>
+    row.notification?.kind === 'questions.asked' && row.thread !== null ? `${row.thread}\u0000${row.title}` : null
+
+  /** One row per repeated ask, the newest, counted; every other row stands alone, in the order given. */
+  static readonly fold = <Row extends FoldableRow>(items: ReadonlyArray<Row>): ReadonlyArray<FoldedRow<Row>> => {
+    const rows: Array<FoldedRow<Row>> = []
+    const seat = new Map<string, number>()
+    for (const item of items) {
+      const key = RepeatedAsks.key(item)
+      const at = key === null ? undefined : seat.get(key)
+      const row = at === undefined ? undefined : rows[at]
+      if (at === undefined || row === undefined) {
+        if (key !== null) seat.set(key, rows.length)
+        rows.push({ item, repeats: 1, firstAt: item.createdAt })
+        continue
+      }
+      rows[at] = { item: item.createdAt > row.item.createdAt ? item : row.item, repeats: row.repeats + 1, firstAt: Math.min(row.firstAt, item.createdAt) }
+    }
+    return rows
+  }
+}
+
 /** Client affordances only. The transport and target operation still authorize and validate the invocation. */
 export class InboxActions {
   /** The actions a surface may offer as one press: no typed confirmation, no field to fill, on an open item. */

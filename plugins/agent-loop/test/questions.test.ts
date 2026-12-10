@@ -12,7 +12,7 @@ import { messagesList, threadsArchiveHolds, threadsLink } from '@maocode/threads
 import { Deferred, Effect, Fiber, Schema, type Scope } from 'effect'
 import { SqlClient } from 'effect/sql'
 import { makeInboxPlugin } from '@maocode/inbox'
-import { inboxList } from '@maocode/inbox/contracts'
+import { inboxCounts, inboxList } from '@maocode/inbox/contracts'
 import { temporaryDatabase } from '@maocode/kernel-test/database'
 import { threadsCreate } from '@maocode/threads/contracts'
 import {
@@ -299,6 +299,36 @@ describe('questions (ask the user)', () => {
         yield* kernel.invoke(questionsWithdraw, { id: pending.id }).pipe(withInvocation(alice))
         const after = (yield* kernel.invoke(inboxList, {}).pipe(withInvocation(alice))).items.find(item => item.title === 'Skip me?')
         assert.isTrue(after === undefined || (after.resolvedAt ?? null) !== null, 'the notice closed with the question')
+      }),
+    ),
+  )
+
+  // Council round 11 (codex-ask21): an agent that asked the same question again in one thread gets one answer; the older
+  // ask is withdrawn as `asked again`, and while both wait the bell counts them once.
+  it.live('answering the newest of two identical asks in one thread withdraws the older one as asked again', () =>
+    withQuestions({}, kernel =>
+      Effect.gen(function* () {
+        const thread = yield* createThread(kernel)
+        const ask = (runId: string) =>
+          kernel
+            .invoke(questionsAsk, { question: 'Which style?', options: [{ label: 'Concise' }, { label: 'Detailed' }] })
+            .pipe(withInvocation(agentIn(thread.id, runId)), Effect.forkScoped)
+        const first = yield* ask('run-1')
+        yield* pendingOf(kernel)
+        const second = yield* ask('run-2')
+        // oxlint-disable-next-line effect-antislop/no-sequential-effect-yield-in-loop -- waits for the second fiber's insert
+        while ((yield* kernel.invoke(questionsList, {}).pipe(withInvocation(alice))).length < 2) yield* Effect.yieldNow
+        const [newest, older] = yield* kernel.invoke(questionsList, {}).pipe(withInvocation(alice))
+        assert.isDefined(newest)
+        assert.isDefined(older)
+        assert.strictEqual((yield* kernel.invoke(inboxCounts, {}).pipe(withInvocation(alice))).unread, 1, 'a repeated ask counts once')
+        yield* kernel.invoke(questionsAnswer, { id: newest?.id ?? '', selected: ['Concise'] }).pipe(withInvocation(alice))
+        const withdrawn = yield* kernel.invoke(questionsGet, { id: older?.id ?? '' }).pipe(withInvocation(alice))
+        assert.strictEqual(withdrawn.status, 'withdrawn')
+        assert.strictEqual(withdrawn.withdrawnReason, 'asked again')
+        assert.deepStrictEqual((yield* Fiber.join(second)).selected, ['Concise'])
+        assert.strictEqual((yield* Fiber.join(first)).status, 'withdrawn')
+        assert.deepStrictEqual(yield* kernel.invoke(questionsList, {}).pipe(withInvocation(alice)), [])
       }),
     ),
   )

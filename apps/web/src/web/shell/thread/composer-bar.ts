@@ -65,9 +65,11 @@ const styles = {
     paddingInline: 1.5,
     fontSize: 'sm',
     fontWeight: 'medium',
-    phone: { width: 'auto' },
-    touch: { width: 'auto' },
+    // A phone or a touch screen keeps the round 44 px arrow (the composer row has no room for the word); the label stays for screen readers.
+    phone: { width: '44px', paddingInline: 0 },
+    touch: { width: '44px', paddingInline: 0 },
   }),
+  sendWord: css.class({ phone: { display: 'none' }, touch: { display: 'none' } }),
 }
 
 interface ButtonSpec {
@@ -97,7 +99,7 @@ const iconButton = <M>(h: Html.H<M>, spec: ButtonSpec, wrap: (message: ThreadVie
     .on('click', spec.message === null ? noClick : wrap(spec.message))
     .children(
       h.span.class(spec.icon).attr('aria-hidden', 'true'),
-      spec.words === undefined ? h.span.class(srOnly).children(spec.label) : h.span.attr('aria-hidden', 'true').children(spec.words),
+      spec.words === undefined ? h.span.class(srOnly).children(spec.label) : h.span.attr('aria-hidden', 'true').class(styles.sendWord).children(spec.words),
     )
 
 /**

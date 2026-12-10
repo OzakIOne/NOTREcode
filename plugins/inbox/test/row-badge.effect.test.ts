@@ -71,6 +71,36 @@ describe('the inbox row badge', () => {
     }),
   )
 
+  // Council round 11 (codex-ask21): a question asked again in the thread counts once, as the Notifications page folds it.
+  it.effect('counts a question asked again in its thread once', () =>
+    Effect.gen(function* () {
+      const asked = (id: string, title: string) => ({
+        ...item(id),
+        kind: 'needsApproval' as const,
+        title,
+        notification: {
+          producer: 'agent-loop',
+          kind: 'questions.asked',
+          kindVersion: 1,
+          eventId: id,
+          severity: 'blocking' as const,
+          subject: { kind: 'question', id, thread: 't1' },
+          actions: [],
+          groupKey: 'questions',
+        },
+      })
+      const s = yield* HtmlScene.make(RowBadgeNoDeps, {})
+      s.expectHas(Configure.make()).resolve(Configure, configured())
+      s.subscription(
+        inbox,
+        RowBadgeMessage.Received({
+          event: { _tag: 'Snapshot', items: [asked('q1', 'Which style?'), asked('q2', 'Which style?'), asked('q3', 'Ship it?'), item('n1')], cursor: 1 },
+        }),
+      )
+      s.expect(pill).toHaveText('3')
+    }),
+  )
+
   // Council round 5 (codex-ask13): an answered ask left a "1" on its now idle thread.
   it.effect('an ask settled anywhere leaves the count though its row stays unread', () =>
     Effect.gen(function* () {

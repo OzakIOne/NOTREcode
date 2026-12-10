@@ -112,6 +112,8 @@ export const Question = Schema.Struct({
   /** Self-contained HTML the UI shows in a sandboxed frame (no network, no access to the page); null without one. */
   preview: Schema.NullOr(Schema.String),
   status: QuestionStatus,
+  /** Why a withdrawn question was withdrawn when the agent did not: `asked again`, once a newer identical ask was answered. */
+  withdrawnReason: Schema.optionalKey(Schema.String),
   answer: Schema.NullOr(Answer),
   /** The agent's proposed reading of a chat reply; the question stays `open` until the person confirms it. */
   proposal: Schema.optionalKey(AnswerProposal),

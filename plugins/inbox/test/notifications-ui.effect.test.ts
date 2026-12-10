@@ -2,9 +2,9 @@ import { HtmlScene } from '@effect/ui/html/testing'
 import { Locator } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
-import type { InboxItem } from '../src/contracts.ts'
+import { type InboxItem, RepeatedAsks } from '../src/contracts.ts'
 import { IslandEvents } from '@maocode/web-plugin'
-import Island, { collapseRepeatedAsks, InboxMessage, Load, NotificationInboxEvents, NotificationInboxNoDeps, RunAnswer } from '../src/ui/notifications.ts'
+import Island, { InboxMessage, Load, NotificationInboxEvents, NotificationInboxNoDeps, RunAnswer } from '../src/ui/notifications.ts'
 import { notificationsPanel } from '../src/ui-metadata.ts'
 import { buttonClasses } from '@maocode/web-plugin/button-classes'
 
@@ -186,7 +186,7 @@ describe('the Notifications panel', () => {
 
   it('collapses only open asks that share a thread and a question', () => {
     const notice: InboxItem = { ...ask, id: 'n-1', thread: null }
-    const rows = collapseRepeatedAsks([
+    const rows = RepeatedAsks.fold([
       ask,
       { ...ask, id: 'row-2', createdAt: 9 },
       { ...ask, id: 'row-3', title: 'Another question?' },

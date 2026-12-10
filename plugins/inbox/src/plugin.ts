@@ -52,6 +52,7 @@ import {
   inboxAct,
   inboxArchive,
   inboxCounts,
+  RepeatedAsks,
   inboxGet,
   type InboxItem,
   inboxList,
@@ -1214,7 +1215,8 @@ export const makeInboxPlugin = (options: InboxOptions = {}) =>
               const filter = yield* filterFor({})
               const items = yield* visible(yield* store.list({ ...filter, status: 'all' }))
               const active = items.filter(item => item.archivedAt === null && item.snooze === null && item.resolvedAt === null)
-              const unread = active.filter(item => item.status === 'unread')
+              // A question asked again in one thread is one row on the page, so the badges count it once.
+              const unread = RepeatedAsks.fold(active.filter(item => item.status === 'unread')).map(row => row.item)
               return {
                 unread: unread.length,
                 unseen: active.filter(item => item.seenAt === null).length,

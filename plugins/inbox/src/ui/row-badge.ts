@@ -5,7 +5,7 @@ import { IslandEvents, type IslandModule, IslandParams } from '@maocode/web-plug
 import { KernelClient } from '@maocode/web-plugin/client'
 import { describeError } from '@maocode/web-plugin/errors'
 import { Effect, Schema, Stream } from 'effect'
-import { InboxEvent, inboxMarkRead } from '../contracts.ts'
+import { InboxEvent, inboxMarkRead, RepeatedAsks } from '../contracts.ts'
 import { threadInbox } from './inbox-feed.ts'
 
 /**
@@ -69,12 +69,18 @@ export class MarkRead extends Command.Service<MarkRead>()('inbox-row-badge/MarkR
 const counts = (item: { readonly status: string; readonly resolvedAt?: number | null | undefined }) =>
   item.status === 'unread' && (item.resolvedAt === undefined || item.resolvedAt === null)
 
-/** Applies one `inbox.watch` element to the row's unread ids: a snapshot replaces them, deltas add or drop one. */
-const applied = (ids: ReadonlyArray<string>, event: InboxEvent): ReadonlyArray<string> => {
-  if (event._tag === 'Snapshot') return event.items.flatMap(item => (counts(item) ? [item.id] : []))
+/** One unread row and what it folds on: a question asked again in this thread shares its first ask's key. */
+const Unread = Schema.Struct({ id: Schema.String, fold: Schema.String })
+type Unread = typeof Unread.Type
+
+const unreadOf = (item: Parameters<typeof RepeatedAsks.key>[0] & { readonly id: string }): Unread => ({ id: item.id, fold: RepeatedAsks.key(item) ?? item.id })
+
+/** Applies one `inbox.watch` element to the row's unread rows: a snapshot replaces them, deltas add or drop one. */
+const applied = (rows: ReadonlyArray<Unread>, event: InboxEvent): ReadonlyArray<Unread> => {
+  if (event._tag === 'Snapshot') return event.items.flatMap(item => (counts(item) ? [unreadOf(item)] : []))
   const id = event._tag === 'Removed' ? event.id : event.item.id
-  const rest = ids.filter(known => known !== id)
-  return event._tag === 'Upserted' && counts(event.item) ? [...rest, id] : rest
+  const rest = rows.filter(known => known.id !== id)
+  return event._tag === 'Upserted' && counts(event.item) ? [...rest, unreadOf(event.item)] : rest
 }
 
 const watch = (threadId: string) =>
@@ -101,12 +107,12 @@ const styles = {
   }),
 }
 
-const Model = Schema.Struct({ params: Schema.NullOr(RowParams), ids: Schema.Array(Schema.String), error: Schema.String })
+const Model = Schema.Struct({ params: Schema.NullOr(RowParams), unread: Schema.Array(Unread), error: Schema.String })
 
 const Def = Html.component({ name: 'InboxRowBadge', model: Model, message: RowBadgeMessage, events: IslandEvents })
 
 export const RowBadgeNoDeps = Def.make({
-  init: $ => $.set({ params: null, ids: [], error: '' }).run(Configure.make()),
+  init: $ => $.set({ params: null, unread: [], error: '' }).run(Configure.make()),
   subscriptions: $ => {
     const threadId = $.model.params?.threadId ?? ''
     return threadId === '' ? [] : [Subscription.make('inbox', threadId, watch)]
@@ -114,17 +120,18 @@ export const RowBadgeNoDeps = Def.make({
   update: {
     Configured: ($, { params }) => $.evolve({ params }),
     Received: ($, { event }) => {
-      const ids = [...applied($.model.ids, event)]
-      const before = new Set($.model.ids)
+      const unread = [...applied($.model.unread, event)]
+      const before = new Set($.model.unread.map(row => row.id))
       // Only rows new to this badge: one already asked for is read once its removal arrives.
-      const [first, ...rest] = $.model.params?.selected === true ? ids.filter(id => !before.has(id)) : []
-      return first === undefined ? $.evolve({ ids }) : $.evolve({ ids }).run(MarkRead.make({ ids: [first, ...rest] }))
+      const [first, ...rest] = $.model.params?.selected === true ? unread.map(row => row.id).filter(id => !before.has(id)) : []
+      return first === undefined ? $.evolve({ unread }) : $.evolve({ unread }).run(MarkRead.make({ ids: [first, ...rest] }))
     },
     MarkedRead: $ => $.evolve({ error: '' }),
     Failed: ($, { message }) => $.evolve({ error: message }),
   },
   view: (h, model) => {
-    const count = model.ids.length
+    // A question asked again in this thread counts once, as the Notifications page draws it.
+    const count = new Set(model.unread.map(row => row.fold)).size
     if (count === 0 || model.params === null || model.params.inPanel) return h.span.attr('hidden', '')
     return h.span
       .attr('data-part', 'unread')
