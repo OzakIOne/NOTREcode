@@ -4,6 +4,7 @@ import { agentEvents, isAgentProgress } from '@maocode/agent-loop/contracts'
 import { runsGet } from '@maocode/runs/contracts'
 import { stackCard, stackIcons, stackReadable, stackRow, stackText } from '@maocode/web-plugin/stack-card'
 import { Clock, Effect, Option, Schema, Stream } from 'effect'
+import { wallSeconds } from '@maocode/web-plugin/live-clock'
 import { classes, phoneTargets, srOnly } from '../design/common.ts'
 import { css } from '../design/css.ts'
 import { Format } from '../format.ts'
@@ -102,7 +103,7 @@ const watchCalls = ([threadId]: readonly [string]) =>
     Stream.catch(() => Stream.empty),
   )
 
-const ticks = Stream.tick('1 second').pipe(Stream.mapEffect(() => Effect.map(Clock.currentTimeMillis, now => LiveWorkMessage.Ticked({ now }))))
+const ticks = wallSeconds.pipe(Stream.map(now => LiveWorkMessage.Ticked({ now })))
 
 /** The call the turn is in now, else the last one it made; none before its first call. */
 const currentStep = (steps: ReadonlyArray<Step>): Step | undefined =>
@@ -202,7 +203,7 @@ const workingView = (h: Html.H<typeof LiveWorkMessage.Type>, model: typeof LiveW
   const current = currentStep(steps)
   const live = current !== undefined && (current.status === 'running' || current.status === 'approval')
   const since = live ? current.startedAt : model.turn.startedAt
-  const duration = since > 0 ? TextKit.duration({ millis: model.now - since }) : ''
+  const duration = since > 0 ? TextKit.elapsed({ since, now: model.now }) : ''
   return h.div
     .key('working')
     .class(classes(stackCard, stackRow.card))

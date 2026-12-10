@@ -680,6 +680,7 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
                 const answer = settled ? yield* lastResult(row.child_thread) : null
                 const reason = Option.getOrNull(Option.flatMap(run, detail => Option.fromNullishOr(detail.reason)))
                 const result = answer === null ? (state === 'failed' ? reason : null) : oneLine(answer)
+                const detail = state === 'failed' ? (reason ?? answer) : answer
                 const child: TurnChild = {
                   source: 'maocode',
                   id: row.run_id,
@@ -687,6 +688,7 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
                   task: oneLine(row.task),
                   state,
                   result: result === '' ? null : result,
+                  detail: detail === null || detail.trim() === '' ? null : TextKit.clip({ text: detail.trim(), max: 4_000 }),
                   startedAt: Option.match(run, { onNone: () => row.created_at, onSome: detail => detail.createdAt }),
                   finishedAt: settled ? Option.match(run, { onNone: () => null, onSome: detail => detail.updatedAt }) : null,
                   threadId: row.child_thread,

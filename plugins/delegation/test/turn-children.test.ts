@@ -47,6 +47,8 @@ describe('the CLI subagents of a turn', () => {
         ],
       )
       assert.isTrue(rows.every(row => row.source === 'cli' && row.threadId === null && row.startedAt === 100))
+      assert.strictEqual(rows[0]?.detail, 'Found 3 slots.\nMore detail', 'a row opens to the whole answer')
+      assert.strictEqual(rows[3]?.detail, null)
     }),
   )
 

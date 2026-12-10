@@ -9,7 +9,7 @@ import { classes, inlineError, truncate } from '@maocode/web-plugin/design'
 import { describeError } from '@maocode/web-plugin/errors'
 import { iconMasks } from '@maocode/web-plugin/icons'
 import { wallSeconds } from '@maocode/web-plugin/live-clock'
-import { stackRow } from '@maocode/web-plugin/stack-card'
+import { stackIcons, stackRow } from '@maocode/web-plugin/stack-card'
 import { Clock, Effect, Schema, Stream } from 'effect'
 import { delegationTurnChildren, TurnChild } from '../contracts.ts'
 
@@ -19,8 +19,8 @@ import { delegationTurnChildren, TurnChild } from '../contracts.ts'
  * folds the list ("Subagents 3 · 1 failed · 2 finished", problems first), then one row each in fixed tracks: a glyph by
  * state, its short name (the label every other view of it uses), its task, its outcome and how long it ran. Failed rows
  * come first, tinted; a running row has an accent spinner and a live whole-second timer on the page's wall-second tick,
- * so it agrees with the composer stack and the context column. A press opens its rows: a delegation's own thread, or
- * the `Agent` call's row in this thread. A slot item of `timeline.turn.footer`; a turn that started none draws nothing.
+ * so it agrees with the composer stack and the context column. A press opens a row in place: its full closing message
+ * (a failed one's error) and Open thread, a delegation's own thread, or Show its call, the `Agent` call's row here. A slot item of `timeline.turn.footer`; a turn that started none draws nothing.
  *
  * Also under a running turn's Working line (`timeline.turn.live`), where a Claude Code turn waits on its `Agent` calls.
  * Every value is `delegation.turnChildren` for the slot's thread and run, read at mount, on each new message of the
@@ -32,7 +32,10 @@ export const TurnSubagentsMessage = UiSchema.TaggedEnum({
   Failed: { message: Schema.String },
   Refresh: {},
   Ticked: { now: Schema.Number },
+  /** A row's Open thread or Show its call. */
   Pressed: { id: Schema.String },
+  /** A row pressed: its closing message opens in place, or closes. */
+  RowToggled: { id: Schema.String },
   /** The header pressed: the list folds to it, or opens. */
   Toggled: {},
 })
@@ -195,6 +198,54 @@ const styles = {
     '&[data-state="running"]': { color: 'accent-ink' },
     phone: { fontSize: 'xs' },
   }),
+  body: css.class({
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'flex-start',
+    gap: 1,
+    paddingBlock: 1,
+    paddingRight: 1.5,
+    // Under the name: the row's inset, the glyph's track and the gap.
+    $raw: { paddingLeft: '38px' },
+    borderTopWidth: '1px',
+    borderTopStyle: 'solid',
+    borderTopColor: 'border',
+    '&[data-state="failed"] > [data-part="detail"]': { color: 'danger-ink' },
+  }),
+  // The closing message as the child wrote it: its own line breaks, scrollable past 320 px.
+  text: css.class({
+    alignSelf: 'stretch',
+    maxHeight: '320px',
+    margin: 0,
+    overflow: 'auto',
+    color: 'fg-muted',
+    fontSize: 'sm',
+    lineHeight: 'normal',
+    whiteSpace: 'pre-wrap',
+    overflowWrap: 'anywhere',
+    _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
+  }),
+  open: css.class({
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 0.5,
+    minHeight: '28px',
+    paddingInline: 1,
+    borderWidth: '1px',
+    borderStyle: 'solid',
+    borderColor: 'border',
+    borderRadius: 'sm',
+    backgroundColor: 'transparent',
+    color: 'fg',
+    font: 'inherit',
+    fontSize: 'xs',
+    cursor: 'pointer',
+    _hover: { backgroundColor: 'bg-hover' },
+    _active: { backgroundColor: 'bg-active' },
+    _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
+    phone: { minHeight: '44px' },
+  }),
+  openIcon: css.class({ width: '12px', height: '12px', color: 'fg-subtle' }),
   time: css.class({ gridArea: 'time', justifySelf: 'end', color: 'fg-subtle', fontSize: 'xs', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }),
 }
 
@@ -205,6 +256,8 @@ const Model = Schema.Struct({
   threadId: Schema.String,
   /** The list folded to its header: this instance's own, so two turns fold apart. */
   folded: Schema.Boolean,
+  /** The rows opened in place, by id. */
+  open: Schema.Array(Schema.String),
 })
 type Model = typeof Model.Type
 
@@ -223,6 +276,8 @@ const outcomeOf = (row: TurnChild): string => (row.state === 'running' ? 'runnin
 const rowView = Def.fragment((h, model: Model, row: TurnChild) => {
   const outcome = outcomeOf(row)
   const duration = TurnSubagentRows.duration(row, model.now)
+  const open = model.open.includes(row.id)
+  const bodyId = `turn-subagent-body-${row.id}`
   return h.li.key(row.id).children(
     h.button
       .attr('type', 'button')
@@ -230,10 +285,12 @@ const rowView = Def.fragment((h, model: Model, row: TurnChild) => {
       .attr('data-turn-subagent', row.id)
       .attr('data-state', row.state)
       .attr('data-source', row.source)
-      .attr('aria-label', `${row.name}, ${outcome}, ${duration}: ${row.task}. ${row.threadId === null ? 'Show its call' : 'Open its thread'}`)
+      .attr('aria-expanded', open ? 'true' : 'false')
+      .attr('aria-controls', bodyId)
+      .attr('aria-label', `${row.name}, ${outcome}, ${duration}: ${row.task}`)
       // The whole outcome on hover: a failure's error reads in full however narrow the column.
       .attr('data-tip', row.state === 'running' ? row.task : `${outcome}\n\n${row.task}`)
-      .on('click', TurnSubagentsMessage.Pressed({ id: row.id }))
+      .on('click', TurnSubagentsMessage.RowToggled({ id: row.id }))
       .children(
         glyphOf(h, row),
         h.span.class(classes(styles.name, truncate)).attr('data-part', 'name').children(row.name),
@@ -241,17 +298,43 @@ const rowView = Def.fragment((h, model: Model, row: TurnChild) => {
         h.span.class(classes(styles.outcome, truncate)).attr('data-part', 'outcome').attr('data-state', row.state).children(outcome),
         h.span.class(styles.time).attr('data-part', 'duration').children(duration),
       ),
+    open
+      ? h.div
+          .attr('id', bodyId)
+          .class(styles.body)
+          .attr('data-part', 'body')
+          .attr('data-state', row.state)
+          .children(
+            h.p
+              .class(styles.text)
+              .attr('tabindex', '0')
+              .attr('data-part', 'detail')
+              .children(
+                row.detail ?? (row.state === 'running' ? 'Still running: its answer shows here once it reports.' : 'It ended without a closing message.'),
+              ),
+            h.button
+              .attr('type', 'button')
+              .class(styles.open)
+              .attr('data-part', 'open')
+              .on('click', TurnSubagentsMessage.Pressed({ id: row.id }))
+              .children(
+                row.threadId === null ? 'Show its call' : 'Open thread',
+                h.span.class(classes(stackIcons.external, styles.openIcon)).attr('aria-hidden', 'true'),
+              ),
+          )
+      : h.div.attr('id', bodyId).attr('hidden', ''),
   )
 })
 
 export const TurnSubagentsNoDeps = Def.make({
-  init: $ => $.set({ rows: [], now: 0, error: '', threadId: '', folded: false }).run(LoadTurnSubagents.make()),
+  init: $ => $.set({ rows: [], now: 0, error: '', threadId: '', folded: false, open: [] }).run(LoadTurnSubagents.make()),
   update: {
     Loaded: ($, { threadId, rows, now }) => $.evolve({ threadId, rows, now: Math.max($.model.now, now), error: '' }),
     Failed: ($, { message }) => $.evolve({ error: message }),
     Refresh: $ => $.run(LoadTurnSubagents.make()),
     Ticked: ($, { now }) => $.evolve({ now }),
     Toggled: $ => $.evolve({ folded: !$.model.folded }),
+    RowToggled: ($, { id }) => $.evolve({ open: $.model.open.includes(id) ? $.model.open.filter(each => each !== id) : [...$.model.open, id] }),
     Pressed: ($, { id }) => {
       const row = $.model.rows.find(each => each.id === id)
       if (row === undefined) return $

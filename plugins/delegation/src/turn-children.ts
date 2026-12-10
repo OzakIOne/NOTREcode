@@ -1,4 +1,5 @@
 import type { Message } from '@maocode/threads/contracts'
+import { TextKit } from '@maocode/runtime-contracts/text'
 import { Option, Schema } from 'effect'
 import type { TurnChild } from './contracts.ts'
 
@@ -44,13 +45,13 @@ const stampOf = (message: Message) => {
   return Option.none()
 }
 
-const outcomeOf = (output: Schema.Json): string | null => {
+/** The answer's whole text, as the CLI reported it; null when it reported none. */
+const answerText = (output: Schema.Json): string | null => {
   const decoded = decodeOutput(output)
   if (Option.isNone(decoded)) return null
   const value = decoded.value
-  const text = 'summary' in value ? value.summary : 'text' in value ? value.text : value.content.map(block => block.text ?? '').join('\n')
-  const line = oneLine(text)
-  return line === '' ? null : line
+  const text = ('summary' in value ? value.summary : 'text' in value ? value.text : value.content.map(block => block.text ?? '').join('\n')).trim()
+  return text === '' ? null : text
 }
 
 /** The call's label (its short description, else the subagent type) and its task (the prompt, else the description). */
@@ -84,6 +85,7 @@ export const cliTurnChildren = (input: {
     .map(call => {
       const result = results.get(call.callId)
       const asked = askedOf(call.input)
+      const answer = result === undefined ? null : answerText(result.output)
       const state: TurnChild['state'] = result === undefined ? (input.turnSettled ? 'failed' : 'running') : result.isError ? 'failed' : 'finished'
       return {
         source: 'cli',
@@ -91,7 +93,8 @@ export const cliTurnChildren = (input: {
         name: asked.name,
         task: asked.task,
         state,
-        result: result === undefined ? null : outcomeOf(result.output),
+        result: answer === null ? null : oneLine(answer) || null,
+        detail: answer === null ? null : TextKit.clip({ text: answer, max: 4_000 }),
         startedAt: call.at,
         finishedAt: result?.at ?? null,
         threadId: null,

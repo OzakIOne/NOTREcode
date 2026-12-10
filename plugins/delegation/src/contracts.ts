@@ -111,6 +111,8 @@ export const TurnChild = Schema.Struct({
   state: Schema.Literals(['running', 'finished', 'failed']),
   /** Its outcome on one line; null while it runs or when it left none. */
   result: Schema.NullOr(Schema.String),
+  /** What a row opens to: its full closing message, or for a failed one its error; null while it runs or when it left none. */
+  detail: Schema.NullOr(Schema.String),
   startedAt: Schema.Number,
   finishedAt: Schema.NullOr(Schema.Number),
   /** The child's own thread (maocode); null for a CLI subagent. */

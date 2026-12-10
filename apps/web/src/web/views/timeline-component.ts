@@ -6,7 +6,8 @@ import { ToolViews } from '@maocode/runtime-contracts/tool-view'
 import { Html } from '@effect/ui/html'
 import { Menu, MenuTrigger, PreviewCard, type PreviewCardTriggerElement } from '@effect/ui-kit'
 import { pageMenuItems } from '@maocode/web-plugin/menu-items'
-import { Clock, Effect, Schema, Stream } from 'effect'
+import { wallSeconds } from '@maocode/web-plugin/live-clock'
+import { Effect, Schema, Stream } from 'effect'
 import { classes, srOnly, truncate } from '../design/common.ts'
 import { css } from '../design/css.ts'
 import { registryVersions, slotItems } from '@maocode/web-plugin/slot-items'
@@ -1076,7 +1077,8 @@ export const Timeline = TimelineDef.make({
       $.model.facts.items.some(item => item._tag === 'Working')
         ? Subscription.make(
             'working-clock',
-            Stream.tick('1 second').pipe(Stream.mapEffect(() => Effect.map(Clock.currentTimeMillis, now => TimelineMessage.Ticked({ now })))),
+            // The page's wall-second tick: the Working line agrees with every subagent timer on the page.
+            wallSeconds.pipe(Stream.map(now => TimelineMessage.Ticked({ now }))),
           )
         : false,
       // The labels of the references nobody has read yet: one read, restarted when another message names a new one.
@@ -1790,7 +1792,7 @@ export const Timeline = TimelineDef.make({
               .attr('role', 'status')
               .children(
                 h.span.class(styles.workingLabel).children('Working'),
-                h.span.class(styles.workingClock).children(item.since === 0 ? '' : `for ${TextKit.duration({ millis: model.now - item.since })}`),
+                h.span.class(styles.workingClock).children(item.since === 0 ? '' : `for ${TextKit.elapsed({ since: item.since, now: model.now })}`),
                 ...(item.thought === '' ? [] : [h.span.class(classes(styles.workingThought, truncate)).children(item.thought)]),
               ),
             ...(live.length === 0

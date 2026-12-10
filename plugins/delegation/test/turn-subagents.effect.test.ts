@@ -13,7 +13,7 @@ import turnSubagentsIsland, { LoadTurnSubagents, TurnSubagentRows, TurnSubagents
  * subagent, failed first, with its name, task, outcome and duration in fixed tracks, and a press that opens it.
  */
 
-const base = { startedAt: 1_000, finishedAt: null, result: null } as const
+const base = { startedAt: 1_000, finishedAt: null, result: null, detail: null } as const
 const delegated: TurnChild = {
   ...base,
   source: 'maocode',
@@ -22,6 +22,7 @@ const delegated: TurnChild = {
   task: 'Count the apples',
   state: 'finished',
   result: 'apples: 3',
+  detail: 'apples: 3\n\nCounted in the basket.',
   finishedAt: 9_000,
   threadId: 'child-a',
   callId: null,
@@ -34,6 +35,7 @@ const crashed: TurnChild = {
   task: 'Count the pears',
   state: 'failed',
   result: 'model refused',
+  detail: 'model refused: the request did not match',
   finishedAt: 4_000,
   threadId: 'child-b',
   callId: null,
@@ -132,11 +134,40 @@ describe('the subagents under a turn', () => {
     }),
   )
 
-  it.effect("a delegation opens its thread; a CLI subagent reveals its Agent call's row", () =>
+  it.effect('a row opens in place to its closing message, a failed one to its error, and closes again', () =>
+    Effect.gen(function* () {
+      const s = yield* loaded([delegated, crashed, cli])
+      s.expect(row('run-a')).toHaveAttribute('aria-expanded', 'false')
+      s.expect(Locator.inside(Locator.attr('id', 'turn-subagent-body-run-a'), Locator.attr('data-part', 'detail'))).toBeAbsent()
+      s.click(row('run-a'))
+      s.expect(row('run-a')).toHaveAttribute('aria-expanded', 'true')
+      s.expect(row('run-a')).toHaveAttribute('aria-controls', 'turn-subagent-body-run-a')
+      s.expect(Locator.inside(Locator.attr('id', 'turn-subagent-body-run-a'), Locator.attr('data-part', 'detail'))).toHaveText(
+        'apples: 3 Counted in the basket.',
+      )
+      s.click(row('run-b'))
+      s.expect(Locator.inside(Locator.attr('id', 'turn-subagent-body-run-b'), Locator.attr('data-part', 'detail'))).toHaveText(
+        'model refused: the request did not match',
+      )
+      s.click(row('run-a'))
+      s.expect(row('run-a')).toHaveAttribute('aria-expanded', 'false')
+      // Each row opens on its own.
+      s.expect(row('run-b')).toHaveAttribute('aria-expanded', 'true')
+    }),
+  )
+
+  it.effect("open, a delegation's Open thread opens its thread; a CLI subagent's Show its call reveals the call's row", () =>
     Effect.gen(function* () {
       const s = yield* loaded([delegated, cli])
-      s.click(row('run-a')).emitted(IslandEvents.OpenPanel({ kind: 'thread', params: { threadId: 'child-a' } }))
-      s.click(row('toolu_1')).emitted(IslandEvents.RunCommand({ command: 'timeline.tool.reveal', input: { callId: 'toolu_1' } }))
+      s.click(row('run-a'))
+      s.click(Locator.inside(Locator.attr('id', 'turn-subagent-body-run-a'), Locator.attr('data-part', 'open'))).emitted(
+        IslandEvents.OpenPanel({ kind: 'thread', params: { threadId: 'child-a' } }),
+      )
+      s.click(row('toolu_1'))
+      s.expect(Locator.inside(Locator.attr('id', 'turn-subagent-body-toolu_1'), Locator.attr('data-part', 'open'))).toHaveText('Show its call')
+      s.click(Locator.inside(Locator.attr('id', 'turn-subagent-body-toolu_1'), Locator.attr('data-part', 'open'))).emitted(
+        IslandEvents.RunCommand({ command: 'timeline.tool.reveal', input: { callId: 'toolu_1' } }),
+      )
     }),
   )
 

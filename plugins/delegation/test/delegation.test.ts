@@ -199,6 +199,7 @@ describe('coordinator and subagents', () => {
               'the delegating turn lists the subagents it started, settled, with their one-line outcome',
             )
             assert.isTrue(ofTurn.every(child => child.threadId !== null && child.finishedAt !== null))
+            assert.deepStrictEqual(ofTurn.map(child => child.detail).toSorted(), ['apples: 3', 'pears: 5'], 'each row opens to its closing message')
             const wake = (yield* kernel.invoke(runsList, { kind: 'agent.turn', threadId: thread.id })).find(run => run.runId !== first.runId)
             assert.deepStrictEqual(
               wake === undefined ? ['no wake turn'] : yield* kernel.invoke(delegationTurnChildren, { threadId: thread.id, runId: wake.runId }),
