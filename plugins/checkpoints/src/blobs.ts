@@ -57,6 +57,13 @@ const ioFailure = (input: { readonly path: string; readonly message: string }) =
     hint: 'Check that the path is readable and writable, then retry; a checkpoint never leaves the tree half-restored.',
   })
 
+const overLimit = (path: string, message: string) =>
+  new CheckpointIoFailure({
+    path,
+    message: `Automatic checkpoint skipped: ${message}`,
+    hint: 'Use a version-controlled thread workspace, or raise the checkpoint snapshot limits.',
+  })
+
 const ioError = (path: string) => (cause: { readonly message: string }) => ioFailure({ path, message: cause.message })
 
 /** Relative paths of the files under `root`, sorted, skipping the ignored directories and symbolic links. */
@@ -90,15 +97,16 @@ const readFile = (deps: BlobDeps, root: string, relative: string): Effect.Effect
 
 /**
  * Content-addressed snapshot of every file under `root` (the fallback for a project without JJ). Files are read and
- * hashed; the caller stores the bytes by hash. Stops at the limits and marks itself truncated, which a rewind refuses.
+ * hashed; the caller stores the bytes by hash. An automatic checkpoint must fit before any file body is read: a partial
+ * checkpoint cannot rewind files and is not worth making every turn wait. A manual capture can still keep a partial diff.
  */
-export const captureTree = (deps: BlobDeps, root: string): Effect.Effect<CapturedTree, CheckpointIoFailure> =>
+export const captureTree = (deps: BlobDeps, root: string, options?: { readonly requireComplete: boolean }): Effect.Effect<CapturedTree, CheckpointIoFailure> =>
   Effect.gen(function* () {
     const paths = [...(yield* walk(deps, root, ''))].sort()
-    const files: Array<CapturedFile> = []
-    let byteCount = 0
+    const planned: Array<string> = []
+    let bytesPlanned = 0
     let truncated = paths.length > deps.limits.maxFiles
-    // One file at a time: the cumulative byte budget decides where the capture stops.
+    if (truncated && options?.requireComplete) return yield* overLimit(root, `the folder exceeds ${deps.limits.maxFiles} files`)
     // oxlint-disable-next-line effect-antislop/no-sequential-effect-yield-in-loop -- the budget is cumulative
     for (const relative of paths.slice(0, deps.limits.maxFiles)) {
       const absolute = deps.path.join(root, relative)
@@ -106,18 +114,20 @@ export const captureTree = (deps: BlobDeps, root: string): Effect.Effect<Capture
       if (info.type !== 'File') continue
       const size = Number(info.size ?? 0)
       if (size > deps.limits.maxFileBytes) {
+        if (options?.requireComplete) return yield* overLimit(absolute, `a file exceeds ${deps.limits.maxFileBytes} bytes`)
         truncated = true
         continue
       }
-      if (byteCount + size > deps.limits.maxTotalBytes) {
+      if (bytesPlanned + size > deps.limits.maxTotalBytes) {
+        if (options?.requireComplete) return yield* overLimit(root, `the folder exceeds ${deps.limits.maxTotalBytes} bytes`)
         truncated = true
         break
       }
-      const file = yield* readFile(deps, root, relative)
-      files.push(file)
-      byteCount += file.size
+      planned.push(relative)
+      bytesPlanned += size
     }
-    return { files, byteCount, truncated }
+    const files = yield* Effect.forEach(planned, relative => readFile(deps, root, relative))
+    return { files, byteCount: files.reduce((total, file) => total + file.size, 0), truncated }
   })
 
 /** Hash of a file, `null` when it does not exist. */

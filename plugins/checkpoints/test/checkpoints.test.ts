@@ -2,8 +2,9 @@ import { makeKernelWithBus } from '@maocode/events-bus/testing'
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { type KernelShape, withInvocation } from '@maocode/kernel'
-import { runsPlugin } from '@maocode/runs'
+import { runsPlugin, runsStart } from '@maocode/runs'
 import { threadsPlugin } from '@maocode/threads'
+import { threadsCreate } from '@maocode/threads/contracts'
 import { toolsCorePlugin } from '@maocode/tools-core'
 import { Effect, FileSystem, Path } from 'effect'
 import { checkpointsCreate, checkpointsDiff, checkpointsList, checkpointsRewind } from '../src/contracts.ts'
@@ -57,6 +58,41 @@ const withScratch = <A, E>(options: CheckpointsOptions, use: (scratch: Scratch) 
   )
 
 describe.concurrent('per-turn checkpoints and rewind (blob fallback)', () => {
+  it.live('a folderless turn started from the installation scope never snapshots the server’s working directory', () =>
+    withScratch({}, scratch =>
+      Effect.gen(function* () {
+        const kernel = scratch.kernel
+        const thread = yield* kernel.invoke(threadsCreate, { title: 'Plain chat', folder: 'none' })
+        yield* scratch.write('server.txt', 'not this thread’s file')
+        yield* send(kernel, thread.id, 'hello')
+        const run = yield* kernel.invoke(runsStart, {
+          kind: 'agent.turn',
+          threadId: thread.id,
+          deferDrive: true,
+          input: { threadId: thread.id, path: 'unused.txt', content: '' },
+        })
+        assert.strictEqual(run.state, 'queued')
+        assert.deepStrictEqual(yield* list(kernel, thread.id), [])
+        const diff = yield* Effect.flip(kernel.invoke(checkpointsDiff, { since: { turn: run.runId } }))
+        assert.strictEqual(diff._tag, 'CheckpointSinceUnavailable')
+      }),
+    ),
+  )
+
+  it.live('a turn still completes when its non-VCS workspace exceeds the automatic snapshot budget', () =>
+    withScratch({ blobs: { maxTotalBytes: 8 } }, scratch =>
+      Effect.gen(function* () {
+        const kernel = scratch.kernel
+        const thread = yield* createThread(kernel, 'Large folder')
+        yield* scratch.write('before.txt', 'already more than eight bytes')
+        yield* send(kernel, thread.id, 'hello')
+        const run = yield* runTurn(kernel, { threadId: thread.id, path: 'work.txt', content: 'done' })
+        assert.strictEqual(run.state, 'completed')
+        assert.deepStrictEqual(yield* list(kernel, thread.id), [])
+        assert.strictEqual(yield* scratch.read('work.txt'), 'done')
+      }),
+    ),
+  )
   it.live(
     'a turn start records the newest message seq and the file tree; rewind restores files, needs confirm and diffs what changed',
     () =>

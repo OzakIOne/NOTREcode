@@ -1,4 +1,4 @@
-import { type InvokeError, Kernel } from '@maocode/kernel'
+import { CurrentInvocation, type InvokeError, Kernel, withInvocation } from '@maocode/kernel'
 import { messagesList, ThreadNotFound, ThreadsStorageFailure } from '@maocode/threads/contracts'
 import { workspaceRoot } from '@maocode/tools-core/contracts'
 import { type WorkspaceRepo, workspacesGet, workspaceRepos } from '@maocode/workspace-jj/contracts'
@@ -99,7 +99,7 @@ const blobsOf = (files: ReadonlyArray<{ readonly hash: string; readonly bytes: U
  */
 export const makeRecorder = (deps: RecorderDeps) => {
   /** Records unconditionally; a manual save point is never deduplicated. */
-  const record = (input: RecordInput): Effect.Effect<Checkpoint, CheckpointCaptureError, Kernel> =>
+  const record = (input: RecordInput, automatic = false): Effect.Effect<Checkpoint, CheckpointCaptureError, Kernel> =>
     Effect.gen(function* () {
       const kernel = yield* Kernel
       // Newest message first: `messageSeq` is what the turn is about to answer, and where a rewind forks.
@@ -154,14 +154,14 @@ export const makeRecorder = (deps: RecorderDeps) => {
       }
 
       // A plain chat has no folder to cover (the threads plugin refuses its root): the refusal says so, never the server's.
-      const root = yield* kernel
-        .invoke(workspaceRoot, {})
-        .pipe(
-          Effect.mapError(error =>
-            error._tag === 'OperationDenied' ? new CheckpointWorkspaceUnavailable({ threadId: input.threadId, hint: error.reason }) : noRoot(input.threadId),
-          ),
-        )
-      const tree = yield* captureTree(deps.blobs, root.root)
+      const caller = yield* CurrentInvocation
+      const root = yield* kernel.invoke(workspaceRoot, {}).pipe(
+        withInvocation({ ...caller, scope: { ...caller.scope, thread: input.threadId } }),
+        Effect.mapError(error =>
+          error._tag === 'OperationDenied' ? new CheckpointWorkspaceUnavailable({ threadId: input.threadId, hint: error.reason }) : noRoot(input.threadId),
+        ),
+      )
+      const tree = yield* captureTree(deps.blobs, root.root, { requireComplete: automatic })
       const checkpoint: Checkpoint = {
         ...base,
         kind: 'blobs',
@@ -178,7 +178,7 @@ export const makeRecorder = (deps: RecorderDeps) => {
       const files: ReadonlyArray<StoredFile> = tree.files.map(file => ({ path: file.path, hash: file.hash, size: file.size }))
       yield* deps.store.insert({ checkpoint, files, blobs: blobsOf(tree.files) })
       return checkpoint
-    })
+    }).pipe(Effect.withSpan('checkpoint capture', { attributes: { 'thread.id': input.threadId } }))
 
   /** A turn's checkpoint: skipped when the thread already has one at its newest seq (a resumed turn adds nothing). */
   const recordAtTurnStart = (threadId: string, runId?: string): Effect.Effect<Option.Option<Checkpoint>, CheckpointCaptureError, Kernel> =>
@@ -187,7 +187,7 @@ export const makeRecorder = (deps: RecorderDeps) => {
       const page = yield* kernel.invoke(messagesList, { thread: threadId, order: 'desc', limit: 1 })
       const messageSeq = page.messages[0]?.seq ?? 0
       if (yield* deps.store.has(threadId, messageSeq)) return Option.none()
-      return Option.some(yield* record({ threadId, label: undefined, runId }))
+      return Option.some(yield* record({ threadId, label: undefined, runId }, true))
     })
 
   return { record, recordAtTurnStart }
