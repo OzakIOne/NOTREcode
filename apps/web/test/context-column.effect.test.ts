@@ -306,6 +306,17 @@ it.effect('a row with an avatar has one leading marker and says who and when und
 )
 
 describe("a phone's context strip", () => {
+  // Council round 5 (codex-ask13): "1 answered of 1" wore the hollow pending ring.
+  it.effect('reads Questions · answered ✓ with the answered check once every question is answered', () =>
+    Effect.gen(function* () {
+      const questions = card('agent-loop.questions', { title: 'Questions', summary: 'answered ✓' })
+      const strip = yield* HtmlScene.make(ContextColumnNoDeps, { ...props, part: 'strip', phone: true })
+      strip.subscription(Subscription.keyOf('cards'), ContextColumnMessage.Received({ cards: [questions] }))
+      strip.expect(Locator.attr('data-part', 'context-strip-text')).toHaveText('Questions · answered ✓')
+      strip.expect(Locator.attr('data-part', 'context-strip-mark')).toHaveAttribute('data-mark', 'done')
+    }),
+  )
+
   it.effect('names the card of a need that starts with a count, and leaves a need that names its subject as it is', () =>
     Effect.gen(function* () {
       const questions = card('agent-loop.questions', { title: 'Questions', needs: '3 waiting' })
