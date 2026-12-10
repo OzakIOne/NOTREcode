@@ -223,13 +223,13 @@ describe('Workstreams panel', () => {
       const waiting = rowById('tm000002')
       assert.deepStrictEqual(
         WorkRows.sheetFacts(waiting, { now }).map(fact => fact.key),
-        ['stage', 'owner', 'source', 'file'],
+        ['stage', 'owner', 'source', 'file', 'id'],
         'an unknown age is left out of the strip, never a dash or an invented one (council round 16)',
       )
       const landed = rowById('tm000001')
       assert.deepStrictEqual(
         WorkRows.sheetFacts(landed, { now }).map(fact => fact.key),
-        ['stage', 'age', 'source', 'file'],
+        ['stage', 'age', 'source', 'file', 'id'],
         'no owner is invented when no thread holds it and it waits on nobody: the strip drops it',
       )
       assert.strictEqual(WorkRows.sheetFacts(rowById('ak000001'), { now }).find(fact => fact.key === 'owner')?.value, 'You')
@@ -286,18 +286,20 @@ describe('Workstreams panel', () => {
         ['qa000001', 'qa000002', 'qa000003', 'qa000004', 'qb000004'],
         'plan by plan by name, each in its rank order, never #4, #3, #1, #2',
       )
-      // The ledger's #4 and the roadmap's #4 share a number: each names its plan; a unique rank stays bare.
+      // One rule for one fact (council round 18): the rank column is always bare, and the source column beside it names
+      // every row's plan in a group that mixes plans, so the two #4 rows say whose each is in their own cell.
       s.expect(Locator.inside(Locator.attr('data-work-row', 'qa000001'), Locator.attr('data-work-place')))
         .toHaveText('#1')
         .expect(Locator.inside(Locator.attr('data-work-row', 'qa000004'), Locator.attr('data-work-place')))
-        .toHaveText('Ledger #4')
+        .toHaveText('#4')
         .expect(Locator.inside(Locator.attr('data-work-row', 'qb000004'), Locator.attr('data-work-place')))
-        .toHaveText('Roadmap #4')
-        // The ledger dominates Queued: its rows drop their source tag, the roadmap's row keeps its own.
-        .expect(Locator.inside(Locator.attr('data-work-row', 'qa000001'), Locator.attr('data-work-source')))
-        .toBeAbsent()
+        .toHaveText('#4')
+        .expect(Locator.inside(Locator.attr('data-work-row', 'qa000004'), Locator.attr('data-work-source')))
+        .toHaveText('Ledger')
         .expect(Locator.inside(Locator.attr('data-work-row', 'qb000004'), Locator.attr('data-work-source')))
-        .toExist()
+        .toHaveText('Roadmap')
+        .expect(Locator.inside(Locator.attr('data-work-row', 'qa000001'), Locator.attr('data-work-source')))
+        .toHaveText('Ledger')
     }),
   )
 
@@ -321,7 +323,7 @@ describe('Workstreams panel', () => {
     }),
   )
 
-  it.effect('scene: the sheet shows the item’s description, Related stages as a tinted dot and word, and a stage-tinted chip', () =>
+  it.effect('scene: the sheet shows the item’s description and Related stages as stage-tinted chips', () =>
     Effect.gen(function* () {
       const described = rows.map(each => (each.id === 'tm000003' ? { ...each, body: 'Draw a minimap beside the file.\nIt follows the scroll.' } : each))
       const s = yield* HtmlScene.make(WorkNoDeps, {})
@@ -330,12 +332,10 @@ describe('Workstreams panel', () => {
         .resolve(LoadBoard, WorkMessage.Loaded({ board: { ...board, rows: described }, now }))
         .expect(Locator.inside(Locator.attr('data-work-section', 'description'), Locator.attr('data-work-detail-body')))
         .toHaveCount(2)
-        .expect(Locator.inside(Locator.attr('data-work-related-stage', 'landed'), Locator.attr('aria-hidden', 'true')))
-        .toExist()
+        // A Related stage is a chip in its stage's tint (council round 18), the landed green.
         .expect(Locator.attr('data-work-related-stage', 'landed'))
         .toHaveText('Landed')
-        // A landed ask's chip takes the landed stage's green, not the ask's amber.
-        .expect(Locator.inside(Locator.attr('data-work-row', 'ak000001'), Locator.attr('data-work-kind')))
+        .expect(Locator.attr('data-work-related-stage', 'landed'))
         .toHaveAttribute('class', new RegExp(panelClasses.chipSuccess.split(' ').join('.*'), 'u'))
     }),
   )
@@ -351,14 +351,19 @@ describe('Workstreams panel', () => {
         .resolve(workUrl.writing, undefined)
         .expect(Locator.attr('data-work-detail-title'))
         .toHaveText('Minimap')
-        // The note drops the title the sheet already shows above it; the rest is the line's own words.
-        .expect(Locator.attr('data-work-detail-note'))
+        // The note drops the title the sheet already shows above it; raw ledger shorthand is a quiet Ledger property in
+        // the strip, never a body section (council round 18).
+        .expect(Locator.inside(Locator.attr('data-work-fact', 'ledger'), Locator.attr('data-work-fact-text')))
         .toHaveText('queue C; in agent-web-ux')
-        // Raw ledger shorthand reads as one muted mono line, not as prose under a Note heading (council round 16).
         .expect(Locator.attr('data-work-detail-note'))
-        .toHaveAttribute('data-work-detail-note', 'ledger')
+        .toBeAbsent()
         .expect(Locator.text('Note'))
         .toBeAbsent()
+        // The sheet heads with the kind's glyph and the title; the id is a copyable property, not the header.
+        .expect(Locator.attr('data-work-detail-kind', 'item'))
+        .toExist()
+        .expect(Locator.inside(Locator.attr('data-work-fact', 'id'), Locator.attr('data-work-fact-text')))
+        .toHaveText('tm000003')
     }),
   )
 
@@ -394,7 +399,8 @@ describe('Workstreams panel', () => {
       // One strip of properties near the top (council round 16): each label is for screen readers and in the value's tip.
       s.expect(Locator.inside(Locator.attr('data-work-props'), Locator.attr('data-work-prop', 'stage'))).toHaveText(/^Stage/u)
       s.expect(Locator.attr('data-work-fact', 'source')).toHaveAttribute('data-tip', 'Source')
-      s.expect(Locator.attr('data-work-action', 'copy-id')).toExist()
+      s.expect(Locator.attr('data-work-action', 'copy-id')).toBeAbsent()
+      s.expect(Locator.inside(Locator.attr('data-work-prop', 'id'), Locator.text('Id'))).toExist()
       s.expect(Locator.attr('data-work-action', 'open-thread')).toExist()
       // Related fills the sheet with the plan's other rows, each one a way to open it.
       s.expect(Locator.attr('data-work-related')).toExist()
@@ -589,11 +595,17 @@ describe('Workstreams panel', () => {
         .toBeAbsent()
         .expect(Locator.inside(Locator.attr('data-work-row', 'tm000003'), Locator.attr('data-work-kind')))
         .toBeAbsent()
-        // The kind chip follows the title, inside the chips.
-        .expect(Locator.inside(Locator.attr('data-work-row-chips'), Locator.attr('data-work-kind', 'ask')))
-        .toExist()
+        // A plain ask in a group that mixes sources draws no bare `Ask` chip: its source column already says so (council
+        // round 18), one fact in one cell.
         .expect(Locator.inside(Locator.attr('data-work-row', 'ak000001'), Locator.attr('data-work-kind')))
-        .toHaveText('Ask')
+        .toBeAbsent()
+        .expect(Locator.inside(Locator.attr('data-work-row', 'ak000001'), Locator.attr('data-work-source')))
+        .toExist()
+        // A narrow row with a chip (You) puts its meta on a second line; a row with none keeps one line (council round 18).
+        .expect(Locator.attr('data-work-row', 'ak000001'))
+        .toHaveAttribute('data-work-chipped', 'true')
+        .expect(Locator.attr('data-work-row', 'tm000003'))
+        .toHaveAttribute('data-work-chipped', 'false')
         // The group header's fold is a labelled control with its count as a badge.
         .expect(Locator.attr('data-work-collapse', 'built'))
         .toHaveAttribute('aria-label', 'Fold Built, 2 rows')
@@ -801,7 +813,7 @@ describe('Workstreams panel', () => {
     }),
   )
 
-  it.effect('scene: a card reads source · id with its owner at the corner, then the title, then chips without a bare Ask', () =>
+  it.effect('scene: a card reads its quiet source with its owner at the corner, then the title, then chips without a bare Ask', () =>
     Effect.gen(function* () {
       const s = yield* opened({ view: 'board' })
       // One anatomy on every card: the id line, the title, the chip row (council round 12).
@@ -812,13 +824,17 @@ describe('Workstreams panel', () => {
         .toHaveCount(board.rows.length - 1)
         .expect(Locator.inside(Locator.attr('data-work-card', 'tm000003'), Locator.attr('data-work-card-meta')))
         .toBeAbsent()
-        .expect(Locator.inside(Locator.attr('data-work-card', 'tm000002'), Locator.attr('data-work-card-id')))
-        .toHaveText('tm000002')
+        // The id lives in the title's tip and the sheet, not on the meta line (council round 18).
+        .expect(Locator.attr('data-work-card-id'))
+        .toBeAbsent()
+        .expect(Locator.inside(Locator.attr('data-work-card', 'tm000002'), Locator.attr('data-work-text')))
+        .toHaveAttribute('data-tip', 'tm000002 · Wrap long lines')
         // The owner is a real identity tile, or nothing at all.
         .expect(Locator.inside(Locator.attr('data-work-card', 'tm000002'), Locator.attr('data-work-card-owner')))
         .toHaveAttribute('data-work-card-owner', 'Wrap lines')
+        // A two-letter identity tile, the name in its tip and for screen readers (council round 18).
         .expect(Locator.inside(Locator.attr('data-work-card', 'tm000002'), Locator.attr('data-work-avatar')))
-        .toHaveText('W')
+        .toHaveText('WL')
         .expect(Locator.inside(Locator.attr('data-work-card', 'tm000003'), Locator.attr('data-work-card-owner')))
         .toBeAbsent()
         // The owner sits on the meta line, at the card's top-right corner (council round 15).
@@ -827,12 +843,10 @@ describe('Workstreams panel', () => {
         // A plain ask draws no `Ask` chip: its source and its id already say it (council round 15).
         .expect(Locator.inside(Locator.attr('data-work-card', 'ak000003'), Locator.attr('data-work-kind')))
         .toBeAbsent()
-        // Source and id share one meta line above the title.
-        .expect(Locator.inside(Locator.attr('data-work-card-top'), Locator.attr('data-work-card-id')))
-        .toHaveCount(board.rows.length)
+        // The source is quiet text on the meta line above the title, never a tinted chip.
         .expect(Locator.attr('data-work-card', 'tm000002'))
-        .toHaveText(/Highlighting\s*·\s*tm000002\s*W\s*Wrap long lines/u)
-        // The rank is bare (`#4`) and folds into the meta line (council round 16): `Highlighting · tm000003 · #4`.
+        .toHaveText(/Highlighting\s*WL\s*Wrap lines\s*Wrap long lines/u)
+        // The rank is bare (`#4`) on the meta line (council round 16): `Highlighting · #4`.
         .expect(Locator.inside(Locator.inside(Locator.attr('data-work-card', 'tm000003'), Locator.attr('data-work-card-top')), Locator.attr('data-work-place')))
         .toHaveText('#4')
         // Counts are plain text with icons, never a boxed chip (council round 16).

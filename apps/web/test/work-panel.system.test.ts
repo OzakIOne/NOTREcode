@@ -214,16 +214,24 @@ describe('web: the Workstreams panel and the thread Workstream card', () => {
             yield* openWork(page)
             yield* seeText(page, '[data-work-group="landed"]', 'Landed')
             yield* seeText(page, '[data-work-needs="close"]', 'You')
-            // The plan most rows share is named once in the page header; a group that mixes sources tags each row in a fixed
-            // slot, except an ask, whose Ask chip already says it (council round 16).
+            // The plan most rows share is named once in the page header; a group that mixes sources names every row's source
+            // in a fixed slot, an ask included, and the ask then draws no bare Ask chip (council round 18).
             if (viewport.width >= 768) {
               yield* seeText(page, '[data-panel-header]', 'Open work ledger, 2026-12-07')
               yield* seeText(page, '[data-work-row="tm000003"] [data-work-source]', 'Highlighting')
+              yield* seeText(page, '[data-work-row="ak000004"] [data-work-source]', 'Asks')
               assert.strictEqual(
-                yield* Effect.promise(() => page.locator('[data-work-row="ak000004"] [data-work-source]').count()),
+                yield* Effect.promise(() => page.locator('[data-work-row="ak000004"] [data-work-kind]').count()),
                 0,
                 'an ask row never shows both its Ask chip and the Asks source',
               )
+              // The source and the rank are two fixed columns: the source column starts on one line down the group.
+              const sourceStarts = yield* Effect.promise(() =>
+                page
+                  .locator('[data-work-group="queued"] [data-work-meta-source]')
+                  .evaluateAll(cells => [...new Set(cells.map(cell => Math.round(cell.getBoundingClientRect().left)))]),
+              )
+              assert.strictEqual(sourceStarts.length, 1, `the source column lines up (${sourceStarts.join(', ')})`)
               // Status leads, then the title and its chips packed after it; no id column (council round 17).
               const gaps = yield* Effect.promise(() =>
                 page.locator('[data-work-row="ak000004"]').evaluate(row => {
@@ -297,10 +305,10 @@ describe('web: the Workstreams panel and the thread Workstream card', () => {
             yield* seeAttached(page, '[data-work-row="tm000001"] [data-work-age]')
             const landedAge = yield* Effect.promise(() => page.locator('[data-work-row="tm000001"] [data-work-age]').innerText())
             assert.match(landedAge, /^(now|\d+m)$/u, `a landed row says its commit's age (${landedAge})`)
-            // A queued row with no date says its place in the plan in the right column, on every viewport: bare (`#4`) when
-            // the group's other plans have no #4, else with the plan's short label (`Ledger #1`, council round 17).
+            // A queued row with no date says its bare place in the plan in the right column, on every viewport (`#4`): the
+            // source column beside it says whose (council round 18).
             const place = yield* Effect.promise(() => page.locator('[data-work-row="n3khr430"] [data-work-meta-age] [data-work-place]').innerText())
-            assert.match(place, /^(Ledger )?#\d+$/u, `a queued row says its place (${place})`)
+            assert.match(place, /^#\d+$/u, `a queued row says its place (${place})`)
             const rankEdges = yield* Effect.promise(() =>
               page.locator('[data-work-group="queued"] [data-work-row]').evaluateAll(rows =>
                 rows.map(row => {
@@ -359,8 +367,9 @@ describe('web: the Workstreams panel and the thread Workstream card', () => {
               0,
               'no Plan row when the header names the plan',
             )
-            // Copy id is a small header action on every viewport, not the sheet's main verb (council round 9).
-            assert.isTrue(yield* Effect.promise(() => page.locator('[data-work-detail="n3khr430"] [data-work-action="copy-id"]').isVisible()))
+            // The id is a copyable property in the strip, never the header (council round 18); the kind's glyph heads the title.
+            yield* seeText(page, '[data-work-detail="n3khr430"] [data-work-fact="id"]', 'n3khr430')
+            yield* seeAttached(page, '[data-work-detail="n3khr430"] [data-work-detail-kind="item"]')
             yield* seeAttached(page, '[data-work-detail="n3khr430"] [data-work-props] [data-work-fact="stage"]')
             // An unheld, undated item leaves Owner and Age out of its strip: no dash, no clock (council round 16).
             assert.strictEqual(
@@ -369,13 +378,13 @@ describe('web: the Workstreams panel and the thread Workstream card', () => {
               ),
               0,
             )
-            // One property strip under the title: every property sits on its first line or wraps onto a second (council round 16).
-            const stripLines = yield* Effect.promise(() =>
+            // The properties are one aligned label and value list: every value starts on one line (council round 18).
+            const valueStarts = yield* Effect.promise(() =>
               page
-                .locator('[data-work-detail="n3khr430"] [data-work-prop]')
-                .evaluateAll(nodes => new Set(nodes.map(node => Math.round(node.getBoundingClientRect().top))).size),
+                .locator('[data-work-detail="n3khr430"] [data-work-prop] [data-work-fact]')
+                .evaluateAll(nodes => new Set(nodes.map(node => Math.round(node.getBoundingClientRect().left))).size),
             )
-            assert.ok(stripLines <= 2, `the property strip takes at most two lines (${String(stripLines)})`)
+            assert.strictEqual(valueStarts, 1, `the property values align (${String(valueStarts)} starts)`)
             // The title is one step larger than before (xl, 22 px).
             const titleSize = yield* Effect.promise(() =>
               page.locator('[data-work-detail-title]').evaluate(node => parseFloat(getComputedStyle(node).fontSize)),
@@ -425,8 +434,8 @@ describe('web: the Workstreams panel and the thread Workstream card', () => {
               0,
               'no em dash row for a property the item lacks',
             )
-            // Under the strip, the ledger line's own words without its title: raw ledger shorthand, so a muted mono line.
-            yield* seeText(page, '[data-work-detail="n3khr430"] [data-work-detail-note="ledger"]', 'queue C; no workspace')
+            // The ledger line's own words without its title: raw ledger shorthand, so a quiet Ledger property, no body section.
+            yield* seeText(page, '[data-work-detail="n3khr430"] [data-work-fact="ledger"]', 'queue C; no workspace')
             if (viewport.width >= 768) {
               // The row's own box runs to the sheet's edge: with the meta column folded there, a long title ellipsizes right
               // at the cut instead of a column short of it.
@@ -445,11 +454,11 @@ describe('web: the Workstreams panel and the thread Workstream card', () => {
               assert.strictEqual(placesShown, 0, 'no plan-ref chip under an open sheet')
               const titleWidth = yield* Effect.promise(() => title.evaluate(node => node.getBoundingClientRect().width))
               assert.ok(titleWidth >= 300, `a title under the open sheet keeps its width (${String(titleWidth)} px)`)
-              // The strip's Stage value reads on one line (council round 16: properties sit side by side, never a grid cell).
+              // The Stage property reads on one 32 px line of the label and value list (council round 18).
               const stageHeight = yield* Effect.promise(() =>
                 page.locator('[data-work-detail="n3khr430"] [data-work-prop="stage"]').evaluate(node => Math.round(node.getBoundingClientRect().height)),
               )
-              assert.ok(stageHeight <= 24, `Stage reads on one line (${String(stageHeight)} px)`)
+              assert.ok(stageHeight <= 34, `Stage reads on one line (${String(stageHeight)} px)`)
               assert.ok(edge <= 24, `a row runs to the sheet edge, not a meta column short of it (${String(edge)} px)`)
               // The sheet never covers the meta: the rows keep a narrow one (owner's mark, age) left of its edge (council round 11).
               const metaPast = yield* Effect.promise(() =>
@@ -631,10 +640,10 @@ describe('web: the Workstreams panel and the thread Workstream card', () => {
                           )
                           .join(' '),
                       )
-                      .filter(order => order !== 'top+id title chips' && order !== 'top+id title'),
+                      .filter(order => order !== 'top title chips' && order !== 'top title'),
                   ),
               )
-              assert.deepStrictEqual(anatomy, [], 'every card reads source · id, its title, then its chips')
+              assert.deepStrictEqual(anatomy, [], 'every card reads its source with no id, its title, then its chips')
               // The title is the card's heaviest line.
               const weights = yield* Effect.promise(() =>
                 page
@@ -642,7 +651,7 @@ describe('web: the Workstreams panel and the thread Workstream card', () => {
                   .first()
                   .evaluate(card => [
                     Number(getComputedStyle(card.querySelector('[data-work-text]') ?? card).fontWeight),
-                    Number(getComputedStyle(card.querySelector('[data-work-card-id]') ?? card).fontWeight),
+                    Number(getComputedStyle(card.querySelector('[data-work-card-source]') ?? card).fontWeight),
                   ]),
               )
               assert.ok((weights[0] ?? 0) > (weights[1] ?? 0), `the title outweighs the meta line (${weights.join(' vs ')})`)
@@ -661,13 +670,8 @@ describe('web: the Workstreams panel and the thread Workstream card', () => {
               )
               assert.ok(closedClear >= 16, `the Closed strip ends clear of the edge fade (${String(closedClear)} px)`)
               yield* Effect.promise(() => page.locator('[data-work-board]').evaluate(board => board.scrollTo({ left: 0 })))
-              // No card's id is cut.
-              const cutIds = yield* Effect.promise(() =>
-                page.locator('[data-work-card-id]').evaluateAll(nodes => nodes.filter(node => node.scrollWidth > node.clientWidth + 1).length),
-              )
-              assert.strictEqual(cutIds, 0, 'every card id is whole')
-              // A card's source is its short name, whole, with the full title in its tip; each source has its own hue and the
-              // queued card's rank sits on the meta line (council round 16).
+              // A card's source is its short name, whole, with the full title in its tip, as quiet neutral text: colour is
+              // for state chips only (council round 18). The queued card's rank sits on the meta line.
               const sources = yield* Effect.promise(() =>
                 page.locator('[data-work-card-source]').evaluateAll(nodes =>
                   nodes.map(node => ({
@@ -682,8 +686,7 @@ describe('web: the Workstreams panel and the thread Workstream card', () => {
                 [],
                 'no source label is cut',
               )
-              const hues = new Map(sources.map(each => [each.title, each.color]))
-              assert.strictEqual(new Set(hues.values()).size, hues.size, `every source has its own hue (${[...hues].join('; ')})`)
+              assert.strictEqual(new Set(sources.map(each => each.color)).size, 1, 'every source reads in one quiet neutral tone')
               yield* seeText(page, '[data-work-card="ak000004"] [data-work-card-top] [data-work-place]', '#')
               // A lane with no item folds to a narrow header strip that keeps its name and count.
               yield* seeAttached(page, '[data-work-column="closed"][data-work-column-empty="true"]')
@@ -694,13 +697,20 @@ describe('web: the Workstreams panel and the thread Workstream card', () => {
               yield* workShot(page, `work-${viewport.name}-10-lane-menu.png`)
               yield* pressKey(page, 'Escape')
               yield* waitStep({ page, step: 'the lane menu closed', locator: page.locator('[data-work-lane-menu]'), state: 'detached' })
-              // The lane's end: scrolled to its Show N more, so the capture proves the rest is one click away.
-              const laneMore = page.locator('[data-work-column] > [data-work-more]').first()
-              if ((yield* Effect.promise(() => laneMore.count())) > 0) {
-                yield* Effect.promise(() => laneMore.scrollIntoViewIfNeeded())
-                assert.isTrue(yield* Effect.promise(() => laneMore.isVisible()))
-                yield* workShot(page, `work-${viewport.name}-08-board-lane-end.png`)
-              }
+              // The lane's end: the Queued lane's cards scrolled to their last one, so the capture shows the lane's end and its
+              // Show N more one click away, not the board's top again.
+              const laneMore = page.locator('[data-work-column="queued"] > [data-work-more]')
+              const scrolled = yield* Effect.promise(() =>
+                page.locator('[data-work-column="queued"] [data-work-cards]').evaluate(cards => {
+                  cards.scrollTop = cards.scrollHeight
+                  return cards.scrollTop
+                }),
+              )
+              assert.ok(scrolled > 0, `the Queued lane scrolls to its end (${String(scrolled)} px)`)
+              const lastCard = page.locator('[data-work-column="queued"] [data-work-card]').last()
+              yield* waitStep({ page, step: 'the lane shows its last card', locator: lastCard })
+              assert.isTrue(yield* Effect.promise(() => laneMore.isVisible()))
+              yield* workShot(page, `work-${viewport.name}-08-board-lane-end.png`)
             } else {
               // A phone reaches the board too, as lanes that scroll sideways.
               yield* pick(page, '[data-work-view="board"]')
