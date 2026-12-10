@@ -213,7 +213,8 @@ describe('web: the Workstreams panel and the thread Workstream card', () => {
             const page = yield* open(viewport)
             yield* openWork(page)
             yield* seeText(page, '[data-work-group="landed"]', 'Landed')
-            yield* seeText(page, '[data-work-needs="close"]', 'You')
+            // The marked `You` sits after the title; a phone shows the meta line's unmarked copy instead (council round 19).
+            yield* seeText(page, viewport.width >= 768 ? '[data-work-needs="close"]' : '[data-work-meta-owner]', 'You')
             // The plan most rows share is named once in the page header; a group that mixes sources names every row's source
             // in a fixed slot, an ask included, and the ask then draws no bare Ask chip (council round 18).
             if (viewport.width >= 768) {
@@ -496,7 +497,7 @@ describe('web: the Workstreams panel and the thread Workstream card', () => {
             yield* seeAttached(page, '[data-work-detail="p5b6ng1z"]')
             yield* pressKey(page, 'Escape')
             yield* waitStep({ page, step: 'the peek closed', locator: page.locator('[data-work-row="p5b6ng1z"][data-caret="true"]') })
-            assert.strictEqual(yield* Effect.promise(() => page.locator('[data-work-detail]').count()), 0)
+            yield* waitStep({ page, step: 'the sheet left', locator: page.locator('[data-work-detail]'), state: 'detached' })
 
             // A Related row whose item has a thread offers the way into it, beside the stage it sits at.
             yield* click(page, '[data-work-row="tm000004"]')
