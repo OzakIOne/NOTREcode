@@ -100,8 +100,24 @@ describe('the rows the runs’ lifecycle moves', () => {
 
   it.effect('a run on no thread moves nothing', () =>
     Effect.gen(function* () {
-      const steps = yield* TurnSteps.ofLifecycles({ entries: Stream.make(answered), threads: new Map(), threadOf: () => Effect.succeed(null) }).pipe(Stream.runCollect)
+      const steps = yield* TurnSteps.ofLifecycles({ entries: Stream.make(answered), threads: new Map(), threadOf: () => Effect.succeed(null) }).pipe(
+        Stream.runCollect,
+      )
       assert.strictEqual(Array.from(steps).length, 0)
+    }),
+  )
+
+  // Council round 5 (codex-ask13): the sidebar kept "Needs you" until the run's driver heard the answer, while the
+  // header had already moved on.
+  it.effect('a question this page answered moves its row at once, before the run says so', () =>
+    Effect.gen(function* () {
+      const steps = yield* TurnSteps.answeredHere.pipe(
+        // The answer may land before the list listens: it repeats until the first step arrives.
+        Stream.merge(Stream.fromEffectRepeat(Effect.sync(() => TurnSteps.answered('thread-1'))).pipe(Stream.drain)),
+        Stream.take(1),
+        Stream.runCollect,
+      )
+      assert.deepStrictEqual(Array.from(steps), [{ threadId: 'thread-1', state: 'running', refresh: false }])
     }),
   )
 })
