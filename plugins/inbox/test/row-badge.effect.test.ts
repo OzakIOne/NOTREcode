@@ -71,6 +71,20 @@ describe('the inbox row badge', () => {
     }),
   )
 
+  // Council round 5 (codex-ask13): an answered ask left a "1" on its now idle thread.
+  it.effect('an ask settled anywhere leaves the count though its row stays unread', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(RowBadgeNoDeps, {})
+      s.resolve(Configure, configured())
+      s.subscription(inbox, snapshot('i1'))
+      s.expect(pill).toHaveText('1')
+      s.subscription(inbox, RowBadgeMessage.Received({ event: { _tag: 'Upserted', item: { ...item('i1'), resolvedAt: 5 }, cursor: 2 } }))
+      s.expect(pill).toBeAbsent()
+      s.subscription(inbox, RowBadgeMessage.Received({ event: { _tag: 'Snapshot', items: [{ ...item('i2'), resolvedAt: 5 }], cursor: 3 } }))
+      s.expect(pill).toBeAbsent()
+    }),
+  )
+
   it.effect('a thread open in a panel wears no pill', () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(RowBadgeNoDeps, {})
