@@ -2703,18 +2703,25 @@ const makeThreadList = (compact: boolean) =>
         const counted = model.filter === 'all' && model.counts !== null ? model.counts : null
         const elsewhere = threads.filter(thread => thread.archivedAt === null && placeOf(thread) !== 'row').length
         // Never below the rows drawn: a count read a moment before a turn started must not hide the row it now holds.
-        const needsYou = ordered.filter(thread => sectionOf(thread) === 'needs-you').length
+        const waitsOnYou = ordered.filter(thread => sectionOf(thread) === 'needs-you')
+        const needsYou = waitsOnYou.length
+        // The server counts these as pinned, or as working, while the list draws them elsewhere.
+        const pinnedNeedsYou = waitsOnYou.filter(thread => model.facts[thread.id]?.pinned === true).length
+        const pinnedWorking = ordered.filter(
+          thread => sectionOf(thread) === 'pinned' && (stateOf(thread.id) === 'working' || stateOf(thread.id) === 'waiting'),
+        ).length
         const countOf = (section: Section, inside: number) => {
           if (counted === null) return inside
-          // The server counts a turn waiting on the person as working: here it sits in Needs you instead.
+          // The server counts a turn waiting on the person as working: here it sits in Needs you instead, pinned or not.
+          const active = Math.max(0, counted.working - needsYou - pinnedWorking)
           const server = {
             'needs-you': needsYou,
-            pinned: counted.pinned,
-            active: Math.max(0, counted.working - needsYou),
+            pinned: Math.max(0, counted.pinned - pinnedNeedsYou),
+            active,
             done: counted.done,
             archived: 0,
             // Subagents under their parent, orphans and drafts are drawn in their own places, not in Idle.
-            idle: counted.all - counted.pinned - Math.max(counted.working, needsYou) - counted.done - elsewhere,
+            idle: counted.all - Math.max(0, counted.pinned - pinnedNeedsYou) - needsYou - active - counted.done - elsewhere,
           }[section]
           return Math.max(inside, server)
         }
