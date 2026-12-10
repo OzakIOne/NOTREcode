@@ -2,6 +2,8 @@
 import { BrowserHost } from '@effect/ui/html'
 import { maocodePreset } from '@maocode/design/preset'
 import { assert, describe, it } from '@effect/vitest'
+import type { ApprovalView } from '@maocode/runtime-contracts/ui'
+import { pageApprovalViews } from '@maocode/web-plugin/approval-views'
 import { Effect } from 'effect'
 import { createStylesheet } from 'yumcss/css/create-stylesheet'
 import { answerSeat, answersRow, declaredRow, declaredSeat, RunControl } from '../src/web/views/run-control-component.ts'
@@ -87,14 +89,17 @@ const parked = (content: string): RunControlFacts => ({
   answering: false,
   error: '',
   mayDecide: true,
-  declared: null,
+  runId: '',
+  threadId: '',
   asksQuestion: false,
   question: null,
 })
 
 /** Mounts the card in the document and waits for the approval it draws. */
-const mounted = (panel: string, facts: RunControlFacts) =>
+const mounted = (panel: string, facts: RunControlFacts, views: ReadonlyArray<ApprovalView> = []) =>
   Effect.gen(function* () {
+    pageApprovalViews.provide({ views: () => views, subscribe: () => () => undefined })
+    yield* Effect.addFinalizer(() => Effect.sync(() => pageApprovalViews.provide({ views: () => [], subscribe: () => () => undefined })))
     runControlChannels.of(panel).publish(facts)
     const host = document.createElement('div')
     document.body.append(host)
@@ -128,24 +133,29 @@ describe('the approval card on a phone', () => {
 
   it.effect('a question wait keeps Answer then Skip on one row at 390, each a 44 px half of it', () =>
     Effect.gen(function* () {
-      const host = yield* mounted('rc-phone-question', {
-        ...parked('notes.txt'),
-        pendingApproval: { key: 'approval-q', reason: 'codex asks: Which style?', request: { tool: 'question', agent: 'codex', cwd: null, digest: 'd' } },
-        call: null,
-        asksQuestion: true,
-        declared: [
+      const host = yield* mounted(
+        'rc-phone-question',
+        {
+          ...parked('notes.txt'),
+          pendingApproval: { key: 'approval-q', reason: 'codex asks: Which style?', request: { tool: 'question', agent: 'codex', cwd: null, digest: 'd' } },
+          call: null,
+          asksQuestion: true,
+        },
+        [
           {
-            label: 'Skip',
-            command: 'runs.approve',
-            input: {},
-            primary: false,
-            quiet: true,
-            hint: 'The agent continues without an answer',
-            formLabel: '',
+            _tag: 'ApprovalView',
+            plugin: 'codex',
+            id: 'codex.approval.question',
+            tool: 'question',
+            decide: false,
+            question: true,
+            actions: [
+              { label: 'Skip', command: 'runs.approve', input: {}, quiet: true, hint: 'The agent continues without an answer' },
+              { label: 'Answer', command: 'page.panel.open', input: {}, primary: true, formLabel: 'Open in Questions' },
+            ],
           },
-          { label: 'Answer', command: 'page.panel.open', input: {}, primary: true, quiet: false, hint: '', formLabel: 'Open in Questions' },
         ],
-      })
+      )
       const actions = element(host, '#approval-actions')
       assert.deepStrictEqual(
         [...actions.querySelectorAll('button')].map(button => button.textContent),

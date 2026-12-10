@@ -36,13 +36,17 @@ const parked: RunControlFacts = {
   answering: false,
   error: '',
   mayDecide: true,
-  declared: null,
+  runId: '',
+  threadId: '',
   asksQuestion: false,
   question: null,
 }
 
-const opened = (panel: string, facts: RunControlFacts) =>
+/** Opens the card on `facts`, with the tools' `views` the page knows (none by default). */
+const opened = (panel: string, facts: RunControlFacts, views: ReadonlyArray<ApprovalView> = []) =>
   Effect.gen(function* () {
+    pageApprovalViews.provide({ views: () => views, subscribe: () => () => undefined })
+    onTestFinished(() => pageApprovalViews.provide({ views: () => [], subscribe: () => () => undefined }))
     runControlChannels.of(panel).publish(facts)
     return yield* HtmlScene.make(RunControl, { panel })
   })
@@ -360,31 +364,35 @@ describe('a wait whose tool declares its answers draws them instead of the appro
       live: true,
     },
     call: null,
-    declared: [
+    runId: 'run-1',
+    threadId: 'thread-1',
+  }
+
+  /** Answer opens the thread's questions, Skip lets the run go on: the codex plugin's view of its question tool. */
+  const askedView: ApprovalView = {
+    _tag: 'ApprovalView',
+    plugin: 'codex',
+    id: 'codex.approval.asked',
+    tool: 'question',
+    decide: false,
+    question: true,
+    actions: [
       {
         label: 'Answer',
         command: 'page.panel.open',
-        input: { kind: 'questions.questions', params: { thread: 'thread-1' } },
+        input: { kind: 'questions.questions', params: { thread: '$threadId' } },
         primary: true,
-        quiet: false,
-        hint: '',
         formLabel: 'Open in Questions',
       },
-      {
-        label: 'Skip',
-        command: 'runs.approve',
-        input: { runId: 'run-1' },
-        primary: false,
-        quiet: true,
-        hint: 'The agent continues without an answer',
-        formLabel: '',
-      },
+      { label: 'Skip', command: 'runs.approve', input: { runId: '$runId' }, quiet: true, hint: 'The agent continues without an answer' },
     ],
   }
+  const answerPressed = RunControlEvents.Declared({ command: 'page.panel.open', input: { kind: 'questions.questions', params: { thread: 'thread-1' } } })
+  const skipPressed = RunControlEvents.Declared({ command: 'runs.approve', input: { runId: 'run-1' } })
 
-  it.effect('the question is the title, Answer then Skip replace the three answers, and each press reports its place', () =>
+  it.effect('the question is the title, Answer then Skip replace the three answers, and each press reports what it runs', () =>
     Effect.gen(function* () {
-      const s = yield* opened('rc-question', asked)
+      const s = yield* opened('rc-question', asked, [askedView])
       s.expect(Locator.attr('id', 'approval-title')).toHaveText('Which style should the docs use?')
       s.expect(Locator.attr('id', 'approval-reason')).toBeAbsent()
       s.expect(Locator.attr('id', 'approve')).toBeAbsent()
@@ -393,10 +401,10 @@ describe('a wait whose tool declares its answers draws them instead of the appro
       s.expect(Locator.attr('id', 'approval-actions')).toHaveText('AnswerSkip')
       // Skip says what happens next.
       s.expect(Locator.attr('id', 'approval-declared-1')).toHaveAttribute('data-tip', 'The agent continues without an answer')
-      s.click(Locator.attr('id', 'approval-declared-0')).emitted(RunControlEvents.Declared({ index: 0 }))
-      s.click(Locator.attr('id', 'approval-declared-1')).emitted(RunControlEvents.Declared({ index: 1 }))
+      s.click(Locator.attr('id', 'approval-declared-0')).emitted(answerPressed)
+      s.click(Locator.attr('id', 'approval-declared-1')).emitted(skipPressed)
       // ⌘/Ctrl+Enter presses the primary answer, never an approval nobody offered.
-      s.keydown(Locator.attr('id', 'approval'), 'Enter', { meta: true }).emitted(RunControlEvents.Declared({ index: 0 }))
+      s.keydown(Locator.attr('id', 'approval'), 'Enter', { meta: true }).emitted(answerPressed)
     }),
   )
 
@@ -414,7 +422,7 @@ describe('a wait whose tool declares its answers draws them instead of the appro
 
   it.effect('a question wait says "Needs your answer", shows its choices, and one choice answers it in place', () =>
     Effect.gen(function* () {
-      const s = yield* opened('rc-question-form', { ...asked, asksQuestion: true, question })
+      const s = yield* opened('rc-question-form', { ...asked, asksQuestion: true, question }, [askedView])
       s.expect(Locator.attr('id', 'approval-asking')).toHaveText('Needs your answer· codex asked you')
       s.expect(Locator.attr('id', 'approval')).toHaveAttribute('data-waiting-on', 'answer')
       s.expect(Locator.attr('id', 'approval-where')).toBeAbsent()
@@ -426,7 +434,7 @@ describe('a wait whose tool declares its answers draws them instead of the appro
       s.expect(Locator.attr('id', 'approval-actions')).toHaveText('Open in QuestionsSkip')
       s.expect(Locator.attr('id', 'approval-skip-hint')).toHaveText('Skip — the agent continues without an answer')
       s.expect(Locator.attr('id', 'approval-send')).toBeAbsent()
-      s.click(Locator.attr('id', 'approval-declared-0')).emitted(RunControlEvents.Declared({ index: 0 }))
+      s.click(Locator.attr('id', 'approval-declared-0')).emitted(answerPressed)
       // One click answers: the choice stays pressed, the others stop answering, and the card says what it sent.
       s.click(Locator.attr('id', 'approval-choice-0')).emitted(RunControlEvents.AnsweredQuestion({ selected: ['Concise'], custom: '' }))
       s.expect(Locator.attr('id', 'approval-choice-0')).toHaveAttribute('aria-pressed', 'true')
@@ -441,7 +449,9 @@ describe('a wait whose tool declares its answers draws them instead of the appro
 
   it.effect('a question that takes its own words or several choices answers with Send', () =>
     Effect.gen(function* () {
-      const s = yield* opened('rc-question-send', { ...asked, asksQuestion: true, question: { ...question, multiSelect: true, allowCustom: true } })
+      const s = yield* opened('rc-question-send', { ...asked, asksQuestion: true, question: { ...question, multiSelect: true, allowCustom: true } }, [
+        askedView,
+      ])
       s.click(Locator.attr('id', 'approval-choice-1'))
       s.expect(Locator.attr('id', 'approval-choice-1')).toHaveAttribute('aria-pressed', 'true')
       s.type(Locator.attr('id', 'approval-typed'), 'Both, short first')
@@ -455,7 +465,7 @@ describe('a wait whose tool declares its answers draws them instead of the appro
 
   it.effect('a question wait whose question is not read yet still says "Needs your answer" and keeps its declared answers', () =>
     Effect.gen(function* () {
-      const s = yield* opened('rc-question-unread', { ...asked, asksQuestion: true, question: null })
+      const s = yield* opened('rc-question-unread', { ...asked, asksQuestion: true, question: null }, [askedView])
       s.expect(Locator.attr('id', 'approval-asking')).toHaveText('Needs your answer· codex asked you')
       s.expect(Locator.attr('id', 'approval-choices')).toBeAbsent()
       s.expect(Locator.attr('id', 'approval-actions')).toHaveText('AnswerSkip')
@@ -703,7 +713,7 @@ describe('a wait whose tool declares its answers draws them instead of the appro
 
   it.effect('a tool nobody declares keeps the approval buttons', () =>
     Effect.gen(function* () {
-      const s = yield* opened('rc-undeclared', { ...asked, declared: null })
+      const s = yield* opened('rc-undeclared', asked)
       s.expect(Locator.attr('id', 'approve')).toHaveText('Allow once')
       s.expect(Locator.attr('id', 'approval-declared-0')).toBeAbsent()
     }),
