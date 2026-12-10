@@ -352,11 +352,17 @@ const update = (model: RunControlModel, message: RunControlMessage): RunControlS
       const read = readQuestion(moved)
       // Everyone's receipt (Slack's "Approved by @x" in place of the buttons): it stays after the turn ends, until
       // another approval waits.
-      if (event.answered !== undefined)
+      if (event.answered !== undefined) {
+        // A question wait reads as answered or skipped, never "Approved by question": the question surface that settled
+        // it (`by: 'question'`) is no person to name.
+        const asked = parkedOnQuestion(model)
+        const byQuestion = asked && event.answered.by === 'question'
+        const kind = !asked || event.answered.kind === 'reject' ? event.answered.kind : byQuestion ? 'answer' : 'skip'
         return {
-          model: { ...read.model, decided: { kind: event.answered.kind, name: event.answered.by, race: false } },
-          commands: [NameDecider.make({ by: event.answered.by }), ...read.commands],
+          model: { ...read.model, decided: { kind, name: byQuestion ? '' : event.answered.by, race: false } },
+          commands: byQuestion ? read.commands : [NameDecider.make({ by: event.answered.by }), ...read.commands],
         }
+      }
       return { model: { ...read.model, decided: event.pendingApproval === null ? model.decided : null }, commands: read.commands }
     }
     case 'ApprovalViewsChanged': {

@@ -520,6 +520,43 @@ describe('a wait whose tool declares its answers draws them instead of the appro
     )
   })
 
+  // Codex-ask12: the receipt a question wait left read "Approved by question".
+  it('a question wait the question settled reads Answered; one a person approved reads Skipped by them', () => {
+    pageApprovalViews.provide({ views: () => [questionView], subscribe: () => () => undefined })
+    onTestFinished(() => pageApprovalViews.provide({ views: () => [], subscribe: () => () => undefined }))
+    const waiting = {
+      ...RunControlPart.init('run-1'),
+      state: 'waitingApproval',
+      pendingApproval: asked.pendingApproval,
+      questionReadFor: 'approval:cli-question:1',
+    }
+    const moved = (by: string) =>
+      RunControlPart.update(
+        waiting,
+        PartMessage.ReceivedRunEvent({
+          event: {
+            cursor: 3,
+            runId: 'run-1',
+            at: 3,
+            event: { _tag: 'Lifecycle', state: 'running', reason: null, pendingApproval: null, answered: { kind: 'approve', by } },
+          },
+        }),
+      )
+    const answered = moved('question')
+    assert.deepStrictEqual(answered.model.decided, { kind: 'answer', name: '', race: false })
+    assert.strictEqual(answered.commands.length, 0, 'no person to name')
+    const skipped = moved('bea')
+    assert.deepStrictEqual(skipped.model.decided, { kind: 'skip', name: 'bea', race: false })
+    assert.strictEqual(skipped.commands[0]?.name, 'NameDecider')
+  })
+
+  it.effect('the receipt of an answered question says Answered, with no name', () =>
+    Effect.gen(function* () {
+      const s = yield* opened('rc-question-receipt', { ...parked, pendingApproval: null, call: null, decided: { kind: 'answer', name: '', race: false } })
+      s.expect(Locator.attr('id', 'run-decided')).toHaveText('Answered')
+    }),
+  )
+
   it('a new question wait reads the question of its own run and wait', () => {
     pageApprovalViews.provide({ views: () => [questionView], subscribe: () => () => undefined })
     onTestFinished(() => pageApprovalViews.provide({ views: () => [], subscribe: () => () => undefined }))
