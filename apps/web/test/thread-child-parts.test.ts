@@ -67,9 +67,13 @@ describe('run control part', () => {
     assert.deepInclude(answered, { state: 'running', pendingApproval: null, answering: false })
   })
 
-  it('watches the run under the panel prefix, and nothing without a run', () => {
+  it('watches the run under the panel prefix, the approval views while a wait is unread, and nothing without a run', () => {
     assert.deepStrictEqual(
       RunControlPart.subscriptions(parked, message => message, 'p1/').map(subscription => subscription.key),
+      ['p1/runs:"run-1"', 'p1/approval-views:"approval-1"'],
+    )
+    assert.deepStrictEqual(
+      RunControlPart.subscriptions({ ...parked, questionReadFor: 'approval-1' }, message => message, 'p1/').map(subscription => subscription.key),
       ['p1/runs:"run-1"'],
     )
     assert.deepStrictEqual(

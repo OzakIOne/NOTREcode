@@ -2,7 +2,7 @@ import { Command, Component, Subscription, UiSchema } from '@effect/ui'
 import type { Html } from '@effect/ui/html'
 import { agentInterrupt } from '@maocode/agent-loop/contracts'
 import { PendingApproval, PendingWait, RunEvent, runsApprove, runsReject, runsRetry, runsSignal, runsWatch } from '@maocode/runs/contracts'
-import { Effect, Layer, Option, Schema, Stream } from 'effect'
+import { Effect, Layer, Option, Queue, Schema, Stream } from 'effect'
 import { explainError } from '../../errors.ts'
 import { scopedId } from '../../id-scope.ts'
 import { KernelClient } from '../../kernel-client.ts'
@@ -38,6 +38,8 @@ export const RunControlModel = Schema.Struct({
   errorTag: Schema.String,
   /** The open question the run waits on (`ApprovalView.question`), read once per wait; null otherwise. */
   question: Schema.NullOr(WaitingQuestion),
+  /** The wait whose question was asked for: each question wait is read once, whichever of its event or its views came last. */
+  questionReadFor: Schema.String,
 })
 export type RunControlModel = typeof RunControlModel.Type
 
@@ -63,6 +65,8 @@ export const RunControlMessage = UiSchema.TaggedEnum({
    * `runs.approve`) is sent and the run's own events move the card.
    */
   RanDeclared: { command: Schema.String, input: Schema.Record(Schema.String, Schema.Json) },
+  /** The approval views may have changed: a question wait drawn before its plugin's views loaded is read now. */
+  ApprovalViewsChanged: {},
   /** `questions.list` answered for the question wait: the question it asked, or null when none matches. */
   ReadQuestion: { approval: Schema.String, question: Schema.NullOr(WaitingQuestion) },
   /** The person answered the question in the card: `questions.answer`, and the run's own events move the card. */
@@ -283,7 +287,24 @@ const init = (runId: string): RunControlModel => ({
   error: '',
   errorTag: '',
   question: null,
+  questionReadFor: '',
 })
+
+/** Reads the question the run waits on, once per wait, as soon as both the wait and its declared views are known. */
+const readQuestion = (model: RunControlModel): RunControlStep =>
+  model.pendingApproval === null || model.questionReadFor === model.pendingApproval.key || !waitsOnAnswer(model)
+    ? { model, commands: [] }
+    : {
+        model: { ...model, questionReadFor: model.pendingApproval.key },
+        commands: [
+          ReadWaitingQuestion.make({
+            runId: model.runId,
+            approval: model.pendingApproval.key,
+            reason: model.pendingApproval.reason,
+            agent: model.pendingApproval.request?.agent ?? '',
+          }),
+        ],
+      }
 
 const answer = (model: RunControlModel, approve: boolean, remember = false): RunControlStep =>
   model.pendingApproval === null || model.answering
@@ -316,29 +337,18 @@ const update = (model: RunControlModel, message: RunControlMessage): RunControlS
         question: event.pendingApproval !== null && event.pendingApproval.key === model.pendingApproval?.key ? model.question : null,
       }
       // A new question wait: read the question it asked once, so the card offers its choices in place.
-      const asks =
-        event.pendingApproval !== null &&
-        event.pendingApproval.key !== model.pendingApproval?.key &&
-        pageApprovalViews.asksQuestion(event.pendingApproval.request?.tool)
-      const reading =
-        asks && event.pendingApproval !== null
-          ? [
-              ReadWaitingQuestion.make({
-                runId: model.runId,
-                approval: event.pendingApproval.key,
-                reason: event.pendingApproval.reason,
-                agent: event.pendingApproval.request?.agent ?? '',
-              }),
-            ]
-          : []
+      const read = readQuestion(moved)
       // Everyone's receipt (Slack's "Approved by @x" in place of the buttons): it stays after the turn ends, until
       // another approval waits.
       if (event.answered !== undefined)
         return {
-          model: { ...moved, decided: { kind: event.answered.kind, name: event.answered.by, race: false } },
-          commands: [NameDecider.make({ by: event.answered.by }), ...reading],
+          model: { ...read.model, decided: { kind: event.answered.kind, name: event.answered.by, race: false } },
+          commands: [NameDecider.make({ by: event.answered.by }), ...read.commands],
         }
-      return { model: { ...moved, decided: event.pendingApproval === null ? model.decided : null }, commands: reading }
+      return { model: { ...read.model, decided: event.pendingApproval === null ? model.decided : null }, commands: read.commands }
+    }
+    case 'ApprovalViewsChanged': {
+      return readQuestion(model)
     }
     case 'NamedDecider':
       return model.decided !== null && model.decided.name === message.by
@@ -407,13 +417,32 @@ const watchRun = (runId: string): Stream.Stream<RunControlMessage, never, Kernel
     ),
   )
 
+/** One element on start (the views may have loaded before the subscription did), then one per change. */
+const approvalViewChanges: Stream.Stream<RunControlMessage> = Stream.callback<RunControlMessage>(queue =>
+  Effect.acquireRelease(
+    Effect.sync(() => {
+      Queue.offerUnsafe(queue, RunControlMessage.ApprovalViewsChanged())
+      return pageApprovalViews.subscribe(() => void Queue.offerUnsafe(queue, RunControlMessage.ApprovalViewsChanged()))
+    }),
+    stop => Effect.sync(stop),
+  ),
+)
+
 /** `prefix` keeps two panels' keys apart in one shell instance (a key may appear once per instance). */
 const subscriptions = <M>(
   model: RunControlModel,
   wrap: (message: RunControlMessage) => M,
   prefix = '',
 ): ReadonlyArray<Subscription.Subscription<M, KernelClient>> =>
-  model.runId === '' ? [] : [Subscription.make(`${prefix}runs`, model.runId, runId => watchRun(runId).pipe(Stream.map(wrap)))]
+  model.runId === ''
+    ? []
+    : [
+        Subscription.make(`${prefix}runs`, model.runId, runId => watchRun(runId).pipe(Stream.map(wrap))),
+        // Only while a wait's question is unread: the views a plugin declares can load after the run's event.
+        ...(model.pendingApproval === null || model.questionReadFor === model.pendingApproval.key
+          ? []
+          : [Subscription.make(`${prefix}approval-views`, model.pendingApproval.key, () => approvalViewChanges.pipe(Stream.map(wrap)))]),
+      ]
 
 interface RunControlInputs<M> {
   /** The call the run is parked on, read from the thread view; absent until its event arrives. */
@@ -512,5 +541,6 @@ export class RunControlPart {
   static readonly init = init
   static readonly update = update
   static readonly subscriptions = subscriptions
+  static readonly approvalViewChanges = approvalViewChanges
   static readonly view = view
 }
