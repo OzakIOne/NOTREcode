@@ -18,6 +18,13 @@ const OpenQuestions = Schema.Array(
   }),
 )
 
+/** The thread a `runs.get` answer names; null for a run on no thread. */
+export const threadOfRun = (options: { readonly answer: unknown }): string | null =>
+  Option.match(Schema.decodeUnknownOption(Schema.Struct({ threadId: Schema.NullOr(Schema.String) }))(options.answer), {
+    onNone: () => null,
+    onSome: run => run.threadId,
+  })
+
 /** The open question the run parked with (`reason` is its own words), newest first; null when none matches. */
 export const waitingQuestionOf = (options: { readonly answer: unknown; readonly reason: string; readonly agent: string }): WaitingQuestion | null => {
   const found = Option.getOrUndefined(Schema.decodeUnknownOption(OpenQuestions)(options.answer))?.find(each => each.question === options.reason)

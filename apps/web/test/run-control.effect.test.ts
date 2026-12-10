@@ -2,8 +2,10 @@
 import { HtmlScene } from '@effect/ui/html/testing'
 import { Locator } from '@effect/ui/testing'
 import { describe, it } from '@effect/vitest'
+import { onTestFinished } from 'vitest'
 import { assert } from '@effect/vitest'
 import type { RunState } from '@maocode/runs/contracts'
+import { pageApprovalViews } from '@maocode/web-plugin/approval-views'
 import { Effect } from 'effect'
 import { RunControlMessage as PartMessage, RunControlPart } from '../src/web/shell/thread/run-control-part.ts'
 import { ThreadPanelMessage, ThreadPanelPart } from '../src/web/shell/thread/thread-panel-part.ts'
@@ -457,13 +459,54 @@ describe('a wait whose tool declares its answers draws them instead of the appro
   it('the card answers the question it read once, through questions.answer, and forgets it when the wait ends', () => {
     const waiting = { ...RunControlPart.init('run-1'), state: 'waitingApproval', pendingApproval: asked.pendingApproval }
     assert.strictEqual(RunControlPart.update(waiting, PartMessage.AnswerQuestion({ selected: ['Concise'], custom: '' })).commands.length, 0)
-    const read = RunControlPart.update(waiting, PartMessage.ReadQuestion({ question })).model
+    const read = RunControlPart.update(waiting, PartMessage.ReadQuestion({ approval: 'approval:cli-question:1', question })).model
     assert.deepStrictEqual(read.question, question)
     const sent = RunControlPart.update(read, PartMessage.AnswerQuestion({ selected: ['Concise'], custom: '' }))
     assert.strictEqual(sent.commands.length, 1)
     assert.isTrue(sent.model.answering)
     assert.strictEqual(RunControlPart.update(sent.model, PartMessage.AnswerQuestion({ selected: ['Concise'], custom: '' })).commands.length, 0)
-    assert.isNull(RunControlPart.update({ ...read, pendingApproval: null }, PartMessage.ReadQuestion({ question })).model.question)
+    assert.isNull(
+      RunControlPart.update({ ...read, pendingApproval: null }, PartMessage.ReadQuestion({ approval: 'approval:cli-question:1', question })).model.question,
+    )
+  })
+
+  it('a read that lands after its wait moved on is dropped, so the next wait never shows the last question', () => {
+    const next = {
+      ...RunControlPart.init('run-1'),
+      state: 'waitingApproval',
+      pendingApproval: { key: 'approval:cli-question:2', reason: 'codex asks: Which style should the docs use?' },
+    }
+    assert.isNull(RunControlPart.update(next, PartMessage.ReadQuestion({ approval: 'approval:cli-question:1', question })).model.question)
+    assert.deepStrictEqual(RunControlPart.update(next, PartMessage.ReadQuestion({ approval: 'approval:cli-question:2', question })).model.question, question)
+  })
+
+  it('a new question wait reads the question of its own run and wait', () => {
+    pageApprovalViews.provide(() => [
+      {
+        _tag: 'ApprovalView',
+        plugin: 'codex',
+        id: 'codex.approval.question',
+        tool: 'question',
+        decide: false,
+        question: true,
+        actions: [{ label: 'Skip', command: 'runs.approve', input: { runId: '$runId' } }],
+      },
+    ])
+    onTestFinished(() => pageApprovalViews.provide(() => []))
+    const parkedOn = RunControlPart.update(
+      { ...RunControlPart.init('run-1'), state: 'running' },
+      PartMessage.ReceivedRunEvent({
+        event: {
+          cursor: 2,
+          runId: 'run-1',
+          at: 2,
+          event: { _tag: 'Lifecycle', state: 'waitingApproval', reason: null, pendingApproval: asked.pendingApproval },
+        },
+      }),
+    )
+    const [read] = parkedOn.commands
+    assert.strictEqual(read?.name, 'ReadWaitingQuestion')
+    assert.deepInclude(read?._tag === 'Interrupt' ? undefined : read?.args, { runId: 'run-1', approval: 'approval:cli-question:1' })
   })
 
   it.effect('a tool nobody declares keeps the approval buttons', () =>
