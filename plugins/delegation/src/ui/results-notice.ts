@@ -86,9 +86,11 @@ const styles = {
     cursor: 'pointer',
     _hover: { color: 'fg', backgroundColor: 'bg-hover' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
-    // A finger's target on a phone or any touch screen: the whole line, 44 px tall.
-    touch: { minHeight: '44px' },
-    phone: { minHeight: '44px', width: '100%' },
+    _active: { backgroundColor: 'bg-active' },
+    // A finger's target on a phone or any touch screen: the whole line, 44 px tall, drawn as one (a quiet fill with no
+    // hover to reveal it), so it reads as something to press and not as a caption.
+    touch: { minHeight: '44px', paddingInline: 1.5, backgroundColor: 'bg-hover' },
+    phone: { minHeight: '44px', width: '100%', paddingInline: 1.5, backgroundColor: 'bg-hover' },
   }),
   linkIcon: css.class({ width: '12px', height: '12px' }),
   time: css.class({ flex: 'none', color: 'fg-subtle', fontSize: 'xs', fontVariantNumeric: 'tabular-nums' }),

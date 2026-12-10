@@ -84,9 +84,10 @@ export const resultsNoticeItem = {
 } satisfies UiContribution
 
 /**
- * The context column's Subagents card (owner round 39, t3code's "Lineage · 4 running"), one line since the subagents
- * round 3: how many still work and a quiet way to the panel that lists every child. Each child's own row is the list of
- * the turn that delegated it, so the column does not repeat it.
+ * The context column's Subagents card (owner round 39, t3code's "Lineage · 4 running"): since the subagents round 6 only
+ * a quiet way to the panel that lists every child, shown while one works. How many still work is the composer stack's
+ * one line ("3 subagents, 1 running ↗") and each child's row is the list of the turn that delegated it, so the column
+ * repeats neither.
  */
 export const subagentsCard = {
   _tag: 'ContextCard',
@@ -96,11 +97,8 @@ export const subagentsCard = {
   icon: 'users',
   rank: 300,
   query: { operation: 'delegation.activity', input: { threadId: '{threadId}' } },
-  summary: ['{count} running'],
-  // The composer stack already says it on a phone ("3 subagents, 1 running ↗" on the Working line or the dock's own):
-  // the one-line strip above it does not repeat it. The desktop column keeps the card as navigation.
+  // Nothing for the phone's one-line strip to say, nor its name: the composer stack's line is the phone's way there.
   strip: false,
-  delta: { at: 'startedAt', label: ['{count} started since you looked'] },
   actions: [
     {
       id: 'all',

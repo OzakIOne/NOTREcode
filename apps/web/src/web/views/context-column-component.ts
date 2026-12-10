@@ -989,9 +989,11 @@ const stripText = (cards: Cards, phone: boolean) => {
   const inStrip = (card: Cards[number]) => card.strip === 'always' || (card.strip === 'phone' && phone)
   const lines = cards.filter(card => card.needs === null && inStrip(card) && card.summary !== null).map(card => named(card, card.summary ?? ''))
   const said = [...needing, ...lines].slice(0, 2)
-  // Nothing left to say beyond what the header shows: the strip names the cards its sheet opens.
+  // Nothing left to say beyond what the header shows: the strip names the cards its sheet opens that say something, not
+  // one that is only a way elsewhere (Subagents, whose count the composer stack already says).
   if (said.length === 0) {
     const titles = cards
+      .filter(card => card.summary !== null)
       .map(card => card.title)
       .slice(0, 3)
       .join(' · ')

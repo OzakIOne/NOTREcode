@@ -34,7 +34,8 @@ type Check = typeof Check.Type
  * A card with no code of its own: `query` is read with `{threadId}` (the thread the column shows) and `{since}` (when this
  * viewer last read it, `threads.seen`; left out for a first visit) in its `input`, re-read on every `watch` event. The card
  * shows while `has` holds (default: always, once the query answers); `needs` says it needs the person now, and `reason` the
- * words the column's attention line shows. `summary` is its one line (the folded card, the phone's strip); `{count}` is
+ * words the column's attention line shows. `summary` is its one line (the folded card, the phone's strip), left out by a
+ * card that is only a way somewhere else (one count shown elsewhere is not repeated); `{count}` is
  * the number of rows (of the answer's entries for a card that draws none). `delta` is what changed since the viewer last read the thread ("2 done since you looked"), drawn
  * beside the title: the entries of `list` (default: the answer itself; an answer that is no list is one entry) whose `at` (epoch ms) is later than
  * `{since}`, counted into `label`'s `{count}`; nothing on a first visit or with none newer. `facts` are fixed
@@ -56,7 +57,7 @@ export const ContextCard = Schema.TaggedStruct('ContextCard', {
   query: Schema.Struct({ operation: Schema.NonEmptyString, input: Schema.optionalKey(JsonObject), watch: Schema.optionalKey(Schema.NonEmptyString) }),
   has: Schema.optionalKey(Check),
   needs: Schema.optionalKey(Schema.Struct({ ...Check.fields, reason: Templates })),
-  summary: Templates,
+  summary: Schema.optionalKey(Templates),
   delta: Schema.optionalKey(
     Schema.Struct({
       list: Schema.optionalKey(FieldPath),

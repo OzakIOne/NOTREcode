@@ -3,6 +3,7 @@ import { HtmlScene } from '@effect/ui/html/testing'
 import { Locator } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
 import { IslandEvents } from '@maocode/web-plugin'
+import { iconMasks } from '@maocode/web-plugin/icons'
 import { Effect } from 'effect'
 import type { TurnChild } from '../src/contracts.ts'
 import { turnSubagentsItem, turnSubagentsLiveItem } from '../src/ui-metadata.ts'
@@ -18,7 +19,7 @@ import turnSubagentsIsland, {
 
 /**
  * DSH's per-turn subagent rows under a turn (`timeline.turn.footer`): a header that folds the list, then one row per
- * subagent in the order they started, with its name, outcome, duration and task in fixed tracks, and a press that opens it.
+ * subagent in the order they started, with its task, slug, duration and outcome in fixed tracks, and a press that opens it.
  */
 
 const base = { startedAt: 1_000, finishedAt: null, result: null, detail: null } as const
@@ -90,9 +91,10 @@ describe('the subagents under a turn', () => {
     }),
   )
 
-  it.effect("the summary names the total, then each state in the rows' order", () =>
+  it.effect('the summary names the total with its noun, then the failed, the running and the finished counts', () =>
     Effect.sync(() => {
-      assert.strictEqual(TurnSubagentRows.summary([delegated, crashed, cli]), '3 subagents · 1 running · 1 failed · 1 finished')
+      assert.strictEqual(TurnSubagentRows.summary([delegated, crashed, cli]), '3 subagents · 1 failed · 1 running · 1 finished')
+      assert.strictEqual(TurnSubagentRows.summary([delegated, crashed, { ...delegated, id: 'run-c' }]), '3 subagents · 1 failed · 2 finished')
       assert.strictEqual(TurnSubagentRows.summary([delegated]), '1 subagent · 1 finished')
     }),
   )
@@ -100,7 +102,7 @@ describe('the subagents under a turn', () => {
   it.effect('rows keep the order they started in: a failed or running one is marked, never moved', () =>
     Effect.gen(function* () {
       const s = yield* loaded([delegated, crashed, cli])
-      s.expect(Locator.attr('id', 'turn-subagents-run-a')).toHaveText(/^apples.*pears.*Map delegation/su)
+      s.expect(Locator.attr('id', 'turn-subagents-run-a')).toHaveText(/^Count the apples.*Count the pears.*Map the delegation plugin/su)
     }),
   )
 
@@ -115,12 +117,15 @@ describe('the subagents under a turn', () => {
     }),
   )
 
-  it.effect('each row: name, outcome and duration, then its task; the running one ticking with no outcome word', () =>
+  it.effect('each row: its task as the title, its slug a tag after it, the duration, then its outcome; the running one ticking with no outcome word', () =>
     Effect.gen(function* () {
       const s = yield* loaded([delegated, crashed, cli])
-      s.expect(Locator.attr('data-part', 'summary')).toHaveAttribute('aria-label', '3 subagents · 1 running · 1 failed · 1 finished')
-      s.expect(Locator.attr('data-part', 'count')).toHaveText('3')
+      s.expect(Locator.attr('data-part', 'summary')).toHaveAttribute('aria-label', '3 subagents · 1 failed · 1 running · 1 finished')
+      s.expect(Locator.attr('data-part', 'summary')).toHaveText(/^3 subagents\s*1 failed\s*1 running\s*1 finished$/u)
+      s.expect(Locator.attr('data-part', 'count')).toHaveText('3 subagents')
       s.expect(row('run-a')).toHaveAttribute('data-state', 'finished')
+      // The task first, the slug after it: the row reads as what it was asked, then which one.
+      s.expect(row('run-a')).toHaveText(/^Count the apples\s*apples\s*8s\s*apples: 3$/u)
       s.expect(part('run-a', 'name')).toHaveText('apples')
       s.expect(part('run-a', 'task')).toHaveText('Count the apples')
       s.expect(part('run-a', 'outcome')).toHaveText('apples: 3')
@@ -130,10 +135,11 @@ describe('the subagents under a turn', () => {
       s.expect(part('run-b', 'outcome')).toHaveAttribute('data-state', 'failed')
       // The spinner and the live clock say it runs: no word repeats it while its turn still works.
       s.expect(part('toolu_1', 'outcome')).toHaveText('')
-      s.expect(row('toolu_1')).toHaveAttribute('aria-label', 'Map delegation, running, 1m 05s: Map the delegation plugin')
+      s.expect(row('toolu_1')).toHaveAttribute('aria-label', 'Map the delegation plugin (Map delegation), running, 1m 05s')
       s.expect(part('toolu_1', 'duration')).toHaveText('1m 05s')
-      // Every row shows whether it is open: a chevron, turned by its aria-expanded.
-      for (const id of ['run-a', 'run-b', 'toolu_1']) s.expect(part(id, 'chevron')).toExist()
+      // Every row shows whether it is open: a chevron that points down (opens here), turned up by its aria-expanded, never
+      // a right arrow (that one would promise a page).
+      for (const id of ['run-a', 'run-b', 'toolu_1']) s.expect(part(id, 'chevron')).toHaveAttribute('class', new RegExp(iconMasks.chevronDown, 'u'))
       assert.includeMembers([...s.subscriptions], ['tick', 'poll'])
       s.subscription('tick', TurnSubagentsMessage.Ticked({ now: 70_000 }))
       s.expect(part('toolu_1', 'duration')).toHaveText('1m 09s')
@@ -143,7 +149,7 @@ describe('the subagents under a turn', () => {
   it.effect('a child still running after its turn ended says so, muted', () =>
     Effect.gen(function* () {
       const s = yield* loaded([cli, delegated], true)
-      s.expect(part('toolu_1', 'outcome')).toHaveText('still running after the turn')
+      s.expect(part('toolu_1', 'outcome')).toHaveText('Still running after the turn')
       s.expect(part('run-a', 'outcome')).toHaveText('apples: 3')
     }),
   )
@@ -161,7 +167,7 @@ describe('the subagents under a turn', () => {
     }),
   )
 
-  it.effect('a row opens in place to its closing message, a failed one to its error, and closes again', () =>
+  it.effect('a row opens in place to its whole task and closing message; a failed one keeps its verdict, its raw error below', () =>
     Effect.gen(function* () {
       const s = yield* loaded([delegated, crashed, cli])
       s.expect(row('run-a')).toHaveAttribute('aria-expanded', 'false')
@@ -169,14 +175,16 @@ describe('the subagents under a turn', () => {
       s.click(row('run-a'))
       s.expect(row('run-a')).toHaveAttribute('aria-expanded', 'true')
       s.expect(row('run-a')).toHaveAttribute('aria-controls', 'turn-subagent-body-run-a')
-      // The whole task and closing message replace the cut lines: the row no longer repeats them.
-      s.expect(part('run-a', 'outcome')).toHaveText('')
-      s.expect(part('run-a', 'task')).toHaveText('')
-      s.expect(Locator.inside(Locator.attr('id', 'turn-subagent-body-run-a'), Locator.attr('data-part', 'full-task'))).toHaveText('Count the apples')
+      // The title reads whole in place; the body does not repeat it.
+      s.expect(part('run-a', 'outcome')).toHaveText('apples: 3')
+      s.expect(part('run-a', 'task')).toHaveText('Count the apples')
+      s.expect(Locator.inside(Locator.attr('id', 'turn-subagent-body-run-a'), Locator.attr('data-part', 'full-task'))).toBeAbsent()
       s.expect(Locator.inside(Locator.attr('id', 'turn-subagent-body-run-a'), Locator.attr('data-part', 'detail'))).toHaveText(
         'apples: 3 Counted in the basket.',
       )
       s.click(row('run-b'))
+      // Opened, a failed row's header still says how it ended in words; the raw error is the detail under it.
+      s.expect(part('run-b', 'outcome')).toHaveText('Failed · the model rejected the request')
       s.expect(Locator.inside(Locator.attr('id', 'turn-subagent-body-run-b'), Locator.attr('data-part', 'detail'))).toHaveText(
         'ModelError: the request did not match',
       )

@@ -312,6 +312,11 @@ describe("a phone's context strip", () => {
       const quiet = yield* HtmlScene.make(ContextColumnNoDeps, { ...props, part: 'strip', phone: false })
       quiet.subscription(Subscription.keyOf('cards'), ContextColumnMessage.Received({ cards: [landing, where] }))
       quiet.expect(Locator.attr('data-part', 'context-strip-text')).toHaveText('Changes · Where')
+      // A card that says nothing, only a way elsewhere (Subagents since round 6), is not named: the stack says it.
+      const linkOnly = { ...subagents, summary: null, delta: null, rows: [], strip: 'never' as const }
+      const phoneQuiet = yield* HtmlScene.make(ContextColumnNoDeps, { ...props, part: 'strip', phone: true })
+      phoneQuiet.subscription(Subscription.keyOf('cards'), ContextColumnMessage.Received({ cards: [where, linkOnly] }))
+      phoneQuiet.expect(Locator.attr('data-part', 'context-strip-text')).toHaveText('Where')
     }),
   )
 
