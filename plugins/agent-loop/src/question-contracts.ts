@@ -1,5 +1,5 @@
 import { defineOperation } from '@maocode/kernel'
-import { Effect, Schema } from 'effect'
+import { Context, Effect, Schema } from 'effect'
 
 /**
  * Questions an agent asks the user, with choices and an optional HTML preview; the asking call waits for the answer.
@@ -178,6 +178,15 @@ export const questionsAsk = defineOperation({
   }),
   output: AskOutcome,
   error: QuestionError,
+})
+
+/**
+ * Told the stored question as soon as `questions.ask` has it, before the call waits for the answer. An in-process caller
+ * that must not act before the question is readable (a CLI turn parks its run, and the card reads the question once)
+ * provides it around the call; the default, for every other caller, does nothing.
+ */
+export const QuestionStored = Context.Reference<(question: Question) => Effect.Effect<void>>('maocode/agent-loop/QuestionStored', {
+  defaultValue: () => () => Effect.void,
 })
 
 export const questionsAnswer = defineOperation({
