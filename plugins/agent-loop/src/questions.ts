@@ -22,6 +22,7 @@ import {
   questionsLink,
   questionsList,
   questionsProposeAnswer,
+  QuestionStored,
   questionsUnlink,
   questionsWithdraw,
   QuestionsOptions,
@@ -478,6 +479,7 @@ export const questionContributions = (options: QuestionsOptions = {}) =>
         const key = callKey({ runId: invocation.correlationId, threadId, question: input.question })
         const known = yield* byKey(key)
         if (Option.isSome(known)) {
+          yield* (yield* QuestionStored)(known.value)
           const outcome = yield* wait(known.value)
           yield* closeRelay(known.value, outcome)
           return outcome
@@ -502,6 +504,7 @@ export const questionContributions = (options: QuestionsOptions = {}) =>
         }
         const question: Question = relay === null ? asked : { ...asked, relayThreadId: relay }
         yield* insert(question, key)
+        yield* (yield* QuestionStored)(question)
         yield* anchorAsk(question, { question: input.question })
         if (relay !== null)
           yield* postRelay(

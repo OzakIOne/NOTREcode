@@ -9,7 +9,7 @@ import { toolsExposed } from '@maocode/mcp/contracts'
 import { runsPlugin } from '@maocode/runs'
 import { threadsPlugin } from '@maocode/threads'
 import { messagesList, threadsArchiveHolds, threadsLink } from '@maocode/threads/contracts'
-import { Effect, Fiber, Schema, type Scope } from 'effect'
+import { Deferred, Effect, Fiber, Schema, type Scope } from 'effect'
 import { SqlClient } from 'effect/sql'
 import { makeInboxPlugin } from '@maocode/inbox'
 import { inboxList } from '@maocode/inbox/contracts'
@@ -21,6 +21,7 @@ import {
   questionsAsk,
   questionsGet,
   questionsList,
+  QuestionStored,
   questionsWithdraw,
   type QuestionsOptions,
 } from '../src/question-contracts.ts'
@@ -134,6 +135,33 @@ describe('questions (ask the user)', () => {
         // The same call asked again (a resumed turn re-runs it) gets the stored answer instead of a second question.
         const again = yield* kernel.invoke(questionsAsk, { question: 'Which database should the tests use?' }).pipe(withInvocation(agentIn(thread.id)))
         assert.deepStrictEqual([again.questionId, again.status], [pending.id, 'answered'])
+      }),
+    ),
+  )
+
+  it.live('a caller providing QuestionStored hears of the question once it is stored, before the answer, also when a resumed call finds it', () =>
+    withQuestions({ pollMillis: 10 }, kernel =>
+      Effect.gen(function* () {
+        const thread = yield* createThread(kernel)
+        const askHeard = Effect.fn(function* () {
+          const heard = yield* Deferred.make<string>()
+          const asking = yield* kernel.invoke(questionsAsk, { question: 'Ship on Friday?', options: [{ label: 'Yes' }, { label: 'No' }] }).pipe(
+            Effect.provideService(QuestionStored, question => Effect.asVoid(Deferred.succeed(heard, question.id))),
+            withInvocation(agentIn(thread.id)),
+            Effect.forkScoped,
+          )
+          return { id: yield* Deferred.await(heard), asking }
+        })
+        const first = yield* askHeard()
+        // Heard means readable: one read finds it, no retry.
+        const [open] = yield* kernel.invoke(questionsList, {}).pipe(withInvocation(alice))
+        assert.strictEqual(open?.id, first.id)
+        // The same call asked again while it waits (a resumed turn) finds the stored question and says so too.
+        const resumed = yield* askHeard()
+        assert.strictEqual(resumed.id, first.id)
+        yield* kernel.invoke(questionsAnswer, { id: first.id, selected: ['Yes'] }).pipe(withInvocation(alice))
+        assert.deepStrictEqual((yield* Fiber.join(first.asking)).selected, ['Yes'])
+        assert.deepStrictEqual((yield* Fiber.join(resumed.asking)).selected, ['Yes'])
       }),
     ),
   )
