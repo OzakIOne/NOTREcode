@@ -5,6 +5,7 @@ import { Clock, Schedule, Schema, Stream } from 'effect'
 import { classes, inlineError } from '../design/common.ts'
 import { css } from '../design/css.ts'
 import { iconMasks } from '@maocode/web-plugin/icons'
+import { providerIcon } from '@maocode/web-plugin/provider-icon'
 import { buttonClasses } from '../ui/button-classes.ts'
 import { compactAge } from '../ui/compact-age.ts'
 import { ApprovalQuestions, approvalButtons } from '@maocode/runtime-contracts/approval-buttons'
@@ -235,61 +236,70 @@ const styles = {
   answer: css.class(answerSeat),
   declaredActions: css.class(declaredRow),
   declaredAnswer: css.class(declaredSeat),
-  // "Needs your answer": the amber mark the inbox and the header draw for a wait on the person, then who asked.
-  asking: css.class({ display: 'flex', alignItems: 'center', gap: 1, margin: 0, color: 'warning-ink', fontSize: 'xs', fontWeight: 'medium' }),
-  askingDot: css.class({ flex: 'none', width: '7px', height: '7px', borderRadius: 'round', backgroundColor: 'warning' }),
-  askedBy: css.class({ color: 'fg-muted', fontWeight: 'normal' }),
+  // Who asked, with the agent's mark: the sidebar group and the tab dot already say it waits on the person.
+  asking: css.class({ display: 'flex', alignItems: 'center', gap: 0.75, margin: 0, color: 'fg-muted', fontSize: 'xs' }),
   // "Answered · Concise" in the header's place: the wait is over for the person, so the amber mark goes with it.
   answeredHead: css.class({ margin: 0, color: 'fg-muted', fontSize: 'xs', fontWeight: 'medium' }),
   choices: css.class({ display: 'flex', flexWrap: 'wrap', gap: 1, phone: { flexDirection: 'column', alignItems: 'stretch' } }),
-  choice: css.class({ gap: 1, phone: { minHeight: '44px', justifyContent: 'flex-start' }, '&[aria-pressed="true"]': { borderColor: 'accent' } }),
-  choiceText: css.class({ color: 'fg-muted', fontWeight: 'normal' }),
-  // On a filled choice the hint keeps the fill's own ink, a step quieter than the label.
-  choiceHint: css.class({ color: 'inherit', opacity: 0.72, fontWeight: 'normal' }),
   how: css.class({ margin: 0, color: 'fg-muted', fontSize: 'xs' }),
-  typedRow: css.class({ display: 'flex', alignItems: 'flex-end', gap: 1, phone: { flexDirection: 'column', alignItems: 'stretch' } }),
+  typedRow: css.class({ display: 'flex', justifyContent: 'flex-end', gap: 1 }),
   answerIcon: css.class({ width: '14px', height: '14px' }),
-  // What Skip leads to, one muted line under the answers (GitHub's "Skip" carries no essay on its face either).
-  skipHint: css.class({ margin: 0, color: 'fg-muted', fontSize: 'xs', textAlign: 'end', phone: { textAlign: 'start' } }),
+  // The own answer is a small composer: the field and its Send in one box, Send on the bottom row, so typing moves nothing.
+  field: css.class({
+    display: 'flex',
+    flexDirection: 'column',
+    borderWidth: '1px',
+    borderStyle: 'solid',
+    borderColor: 'border-strong',
+    borderRadius: 'md',
+    backgroundColor: 'bg',
+    _focusWithin: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '1px' },
+  }),
+  fieldRow: css.class({ display: 'flex', justifyContent: 'flex-end', paddingInline: 0.5, paddingBottom: 0.5 }),
   typed: css.class({
     boxSizing: 'border-box',
     width: '100%',
     minHeight: '2.5rem',
     paddingBlock: 0.75,
     paddingInline: 1,
-    borderWidth: '1px',
-    borderStyle: 'solid',
-    borderColor: 'border',
-    borderRadius: 'sm',
-    backgroundColor: 'bg',
+    border: 'none',
+    outline: 'none',
+    backgroundColor: 'transparent',
     color: 'fg',
     font: 'inherit',
     fontSize: 'sm',
-    resize: 'vertical',
+    resize: 'none',
   }),
   // The answer a lost race leaves where the buttons were (Slack replaces approval buttons with "Approved by @x"): the
   // action row's height and alignment, the muted tone, no new colour.
   // A question's record reads as a line of the transcript, left-aligned like the messages around it.
   // It lands with a brief success tint that fades back (GitHub's highlighted new comment); reduced motion keeps it still.
+  // A decision row (GitHub's review event): the result glyph in its own column, the question and the answer beside it,
+  // and a left rule that keeps it findable once the tint is gone.
   record: css.class({
-    display: 'flex',
-    flexDirection: 'column',
-    gap: 0.25,
+    display: 'grid',
+    gridTemplateColumns: 'auto minmax(0, 1fr)',
+    columnGap: 1,
+    rowGap: 0.25,
+    alignItems: 'baseline',
     marginTop: 0.5,
-    paddingBlock: 0.5,
-    paddingInline: 1,
+    paddingBlock: 0.75,
+    paddingInline: 1.25,
+    borderInlineStartWidth: '2px',
+    borderInlineStartStyle: 'solid',
+    borderInlineStartColor: 'border-strong',
     borderRadius: 'sm',
     fontSize: 'sm',
     minWidth: 0,
     animation: 'settled 1.6s ease-out',
     '@media (prefers-reduced-motion: reduce)': { animation: 'none' },
   }),
-  recordAsked: css.class({ margin: 0, color: 'fg-muted', overflowWrap: 'anywhere' }),
-  recordLine: css.class({ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.75, margin: 0, minHeight: '1.5rem', color: 'fg' }),
-  recordGlyph: css.class({ display: 'inline-flex', flex: 'none', color: 'fg-muted' }),
+  recordAsked: css.class({ gridColumn: '2', margin: 0, color: 'fg-muted', overflowWrap: 'anywhere' }),
+  recordLine: css.class({ gridColumn: '2', display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.75, margin: 0, minHeight: '1.5rem', color: 'fg-muted' }),
+  recordGlyph: css.class({ gridColumn: '1', gridRow: '1', alignSelf: 'start', display: 'inline-flex', flex: 'none', paddingTop: 0.25, color: 'fg-muted' }),
   recordAnswered: css.class({ color: 'success-ink' }),
   recordSep: css.class({ color: 'fg-subtle' }),
-  recordAnswer: css.class({ fontWeight: 'medium' }),
+  recordAnswer: css.class({ color: 'fg', fontWeight: 'medium' }),
   recordAge: css.class({ color: 'fg-muted', fontVariantNumeric: 'tabular-nums' }),
   decided: css.class({
     display: 'flex',
@@ -461,12 +471,13 @@ export const RunControl = RunControlDef.make({
                 .attr('role', 'status')
                 .attr('data-decided', facts.decided.kind)
                 .children(
+                  h.span
+                    .class(classes(styles.recordGlyph, facts.decided.kind === 'answer' ? styles.recordAnswered : false))
+                    .attr('aria-hidden', 'true')
+                    .attr('data-part', 'glyph')
+                    .children(h.span.class(facts.decided.kind === 'answer' ? iconMasks.check : iconMasks.close)),
                   ...(record.question === '' ? [] : [h.p.class(styles.recordAsked).attr('data-part', 'asked').children(record.question)]),
                   h.p.class(styles.recordLine).children(
-                    h.span
-                      .class(classes(styles.recordGlyph, facts.decided.kind === 'answer' ? styles.recordAnswered : false))
-                      .attr('aria-hidden', 'true')
-                      .children(h.span.class(facts.decided.kind === 'answer' ? iconMasks.check : iconMasks.close)),
                     h.span.attr('data-part', 'who').children(record.who),
                     ...(record.answer === ''
                       ? []
@@ -599,10 +610,19 @@ export const RunControl = RunControlDef.make({
         .class(`${style} ${seat}`)
         .on('click', message)
         .children(...(icon === undefined ? [] : [h.span.attr('aria-hidden', 'true').class(`${icon} ${styles.answerIcon}`)]), label)
-    // Send is secondary to the choices: it shows once there is something to send (typed words, or picked choices).
-    const sendButton = () =>
-      answer('Send', buttonClasses.secondarySm, 'approval-send', RunControlMessage.ClickedSend(), 'Send (⌘/Ctrl+Enter)', styles.declaredAnswer)
+    // Send keeps its seat (the field's bottom row, or under the toggles) and wakes once there is something to send.
     const hasDraft = facts.typed.trim() !== '' || facts.picked.length > 0
+    const sendButton = () =>
+      h.button
+        .attr('type', 'button')
+        .attr('id', id('approval-send'))
+        .attr('data-tip', 'Send (⌘/Ctrl+Enter)')
+        .attr('aria-description', 'Send (⌘/Ctrl+Enter)')
+        .disabled(facts.answering || !hasDraft)
+        .attr('aria-busy', facts.answering ? 'true' : undefined)
+        .class(buttonClasses.secondarySm)
+        .on('click', RunControlMessage.ClickedSend())
+        .children('Send')
     // Above the choices of a question that takes several: one press answers any other, so its choices say it themselves.
     const questionLine = (asked: WaitingQuestion) =>
       facts.sent !== '' || asked.options.length === 0 || !asked.multiSelect
@@ -613,7 +633,7 @@ export const RunControl = RunControlDef.make({
       if (facts.sent !== '') return []
       if (asked.allowCustom)
         return [
-          h.div.class(styles.typedRow).children(
+          h.div.class(styles.field).children(
             h.textarea
               .attr('id', id('approval-typed'))
               .attr('aria-label', 'Your answer')
@@ -622,10 +642,10 @@ export const RunControl = RunControlDef.make({
               .class(styles.typed)
               .value(facts.typed)
               .on('input', ({ value }) => RunControlMessage.TypedAnswer({ text: value })),
-            ...(hasDraft ? [sendButton()] : []),
+            h.div.class(styles.fieldRow).children(sendButton()),
           ),
         ]
-      return asked.multiSelect && hasDraft ? [h.div.class(styles.typedRow).children(sendButton())] : []
+      return asked.multiSelect ? [h.div.class(styles.typedRow).children(sendButton())] : []
     }
     // The question the run waits on, answered here: how to answer it, its choices as labelled buttons, then its own-answer
     // field with Send beside it. Once answered, the pressed choice stays and the card says what it sent.
@@ -648,16 +668,13 @@ export const RunControl = RunControlDef.make({
                     .attr('data-choice', option.label)
                     .attr('aria-pressed', facts.picked.includes(option.label) || facts.sent === option.label ? 'true' : 'false')
                     .disabled(facts.answering || facts.sent !== '')
-                    // A choice that answers on its own is the card's main decision, filled so it reads pressable at rest
-                    // on touch; the toggles of a question that takes several stay bordered until Send.
+                    // One look for every choice, the inbox's too: a strong secondary, the label over its hint.
                     .attr('data-answers', question.multiSelect ? undefined : 'true')
-                    .class(`${question.multiSelect ? buttonClasses.secondarySm : buttonClasses.primarySm} ${styles.choice}`)
+                    .class(buttonClasses.choice)
                     .on('click', RunControlMessage.ClickedChoice({ label: option.label }))
                     .children(
-                      option.label,
-                      ...(option.description === ''
-                        ? []
-                        : [h.span.class(question.multiSelect ? styles.choiceText : styles.choiceHint).children(option.description)]),
+                      h.span.children(option.label),
+                      ...(option.description === '' ? [] : [h.span.class(buttonClasses.choiceHint).children(option.description)]),
                     ),
                 ),
               ),
@@ -670,8 +687,9 @@ export const RunControl = RunControlDef.make({
     const declaredLook = (each: DeclaredAnswer): DeclaredLook => {
       const main = each.primary && question === null
       if (question !== null && each.formLabel !== '')
-        return { label: each.formLabel, style: buttonClasses.secondarySm, tip: each.hint === '' ? undefined : each.hint, icon: iconMasks.chat }
-      if (facts.asksQuestion && each.quiet) return { label: each.label, style: buttonClasses.secondarySm, tip: each.hint === '' ? undefined : each.hint }
+        return { label: each.formLabel, style: buttonClasses.secondary, tip: each.hint === '' ? undefined : each.hint, icon: iconMasks.panel }
+      // Skip's consequence is its tooltip and its description, never a line of its own under the answers.
+      if (facts.asksQuestion && each.quiet) return { label: each.label, style: buttonClasses.secondary, tip: each.hint === '' ? undefined : each.hint }
       if (main) return { label: each.label, style: buttonClasses.primarySm, tip: each.hint === '' ? `${each.label} (⌘/Ctrl+Enter)` : each.hint }
       return { label: each.label, style: each.quiet ? buttonClasses.ghostSm : buttonClasses.secondarySm, tip: each.hint === '' ? undefined : each.hint }
     }
@@ -691,13 +709,6 @@ export const RunControl = RunControlDef.make({
           look.icon,
         )
       })
-    // A question's Skip says what it leads to in one muted line under the answers, not on its face.
-    const skipHint = (list: ReadonlyArray<DeclaredAnswer>) => {
-      const skip = facts.asksQuestion ? shownDeclared(list).find(({ answer: each }) => each.quiet && each.hint !== '') : undefined
-      if (skip === undefined) return []
-      const consequence = `${skip.answer.hint.charAt(0).toLowerCase()}${skip.answer.hint.slice(1)}`
-      return [h.p.attr('id', id('approval-skip-hint')).class(styles.skipHint).children(`${skip.answer.label} — ${consequence}`)]
-    }
     return h.div
       .attr('id', id('run-control'))
       .class(styles.runControl)
@@ -719,17 +730,12 @@ export const RunControl = RunControlDef.make({
                     .class(styles.answeredHead)
                     .children(facts.answering ? `Answering · ${facts.sent}…` : `Answered · ${facts.sent}`),
                 ]
-              : facts.asksQuestion
+              : facts.asksQuestion && agent !== null && agent !== ''
                 ? [
                     h.p
                       .attr('id', id('approval-asking'))
-                      .attr('role', 'status')
                       .class(styles.asking)
-                      .children(
-                        h.span.attr('aria-hidden', 'true').class(styles.askingDot),
-                        'Needs your answer',
-                        ...(agent === null || agent === '' ? [] : [h.span.class(styles.askedBy).children(`· ${agent} asked you`)]),
-                      ),
+                      .children(providerIcon(h, { agent, provider: '', model: '' }).attr('data-part', 'asker-mark'), h.span.children(`${agent} asked you`)),
                   ]
                 : []),
             h.div.class(styles.head).children(
@@ -769,7 +775,6 @@ export const RunControl = RunControlDef.make({
                   .class(styles.decided)
                   .attr('role', 'status')
                   .children(facts.asksQuestion ? 'Waiting for an answer' : 'Waiting for approval'),
-            ...(facts.mayDecide && declared !== null ? skipHint(declared) : []),
           ),
         ...error,
       )

@@ -115,8 +115,9 @@ describe('the thread panel part drawn by an Effect UI host', () => {
     }).pipe(Effect.scoped),
   )
 
-  // Council round 6 (codex-ask15): the run card says "Needs your answer" once; the header and the composer step back.
-  it.effect('a question wait is said by the card alone: the header keeps it for screen readers and the composer steps back', () =>
+  // Council rounds 6 and 7 (codex-ask15, ask16): the sidebar group and the tab dot say it waits; the header keeps the words
+  // for screen readers and the composer steps back.
+  it.effect('a question wait keeps its words for screen readers in the header and the composer steps back', () =>
     Effect.gen(function* () {
       const questionView: ApprovalView = {
         _tag: 'ApprovalView',
@@ -125,7 +126,7 @@ describe('the thread panel part drawn by an Effect UI host', () => {
         tool: 'question',
         decide: false,
         question: true,
-        actions: [],
+        actions: [{ label: 'Skip', command: 'runs.approve', input: { runId: '$runId' }, quiet: true }],
       }
       pageApprovalViews.provide({ views: () => [questionView], subscribe: () => () => undefined })
       yield* Effect.addFinalizer(() => Effect.sync(() => pageApprovalViews.provide({ views: () => [], subscribe: () => () => undefined })))

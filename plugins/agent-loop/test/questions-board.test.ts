@@ -97,6 +97,27 @@ describe("the panel's answer command", () => {
 })
 
 describe('questions.board: the questions list without the workstream', () => {
+  // Council round 7 (codex-ask16): the card's latest answer said "codex asks:" after it was answered, unlike the transcript.
+  it.live('a CLI question reads "asks" while it waits and "asked" once answered', () =>
+    withQuestions({}, kernel =>
+      Effect.gen(function* () {
+        const thread = yield* createThread(kernel)
+        yield* asked(kernel, thread.id, 'codex asks: Ship on Friday?', 'run-ship')
+        const second = yield* asked(kernel, thread.id, 'codex asks: Tag the release?', 'run-tag')
+        yield* kernel.invoke(questionsAnswer, { id: second.question.id, selected: ['yes'] }).pipe(withInvocation(alice))
+        yield* Fiber.join(second.asking)
+        const board = yield* kernel.invoke(questionsBoard, { threadId: thread.id }).pipe(withInvocation(alice))
+        assert.deepStrictEqual(
+          board.card.map(row => [row.text, row.cardWhoName, row.cardValue]),
+          [
+            ['codex asks: Ship on Friday?', 'coder', 'coder · now'],
+            ['codex asked: Tag the release?', '', 'You answered · now'],
+          ],
+        )
+      }),
+    ),
+  )
+
   it.live('reads the direction, the answer, the anchor and the counts, open first', () =>
     withQuestions({}, kernel =>
       Effect.gen(function* () {
@@ -125,7 +146,7 @@ describe('questions.board: the questions list without the workstream', () => {
           board.card.map(row => [row.cardDetail, row.cardValue, row.cardMark]),
           [
             ['', 'coder · now', ''],
-            ['yes', 'You · now', 'done'],
+            ['yes', 'You answered · now', 'done'],
           ],
           'each open row names who asked and when, as the panel does; the answer carries the answered glyph and who gave it',
         )

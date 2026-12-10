@@ -679,8 +679,11 @@ const rowView = (h: H, row: Cards[number]['rows'][number], now: number) => {
   const tone = markTone(row.state)
   const linked = row.links.length > 0
   const value = timerOf(row.since, now) ?? row.value ?? ''
-  // A row with an avatar reads as the panel's: who and when on a meta line under its words, no right-hand column.
-  const metaUnder = linked || row.avatar !== null
+  // A row with an avatar reads as the panel's: who and when on a meta line under its words, no right-hand column. So does a
+  // settled row with its answer (the transcript's record): its glyph, the question, the answer, then "You answered · now".
+  const decision = row.avatar === null && tone === 'done' && row.detail !== null
+  const withMeta = row.avatar !== null || decision
+  const metaUnder = linked || withMeta
   const valuePieces = () =>
     Meta.join(
       value
@@ -716,7 +719,7 @@ const rowView = (h: H, row: Cards[number]['rows'][number], now: number) => {
       row.detail === null
         ? null
         : h.span.class(classes(styles.rowDetail, truncate)).attr('data-tip', row.detail).attr('data-tip-when', 'cut').children(row.detail),
-      row.avatar === null || linked || value === ''
+      !withMeta || linked || value === ''
         ? null
         : h.span
             .class(styles.rowMeta)
