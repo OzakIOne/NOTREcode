@@ -120,6 +120,15 @@ export class TextKit {
     return `${Math.floor(minutes / 60)}h ${twoDigits(minutes % 60)}m`
   }
 
+  /**
+   * A live timer of something still running: whole seconds (`0s`, `5s`, `1m 05s`), so every view that ticks on the same
+   * wall second (`@maocode/web-plugin/live-clock`) shows the same value for the same start.
+   */
+  static readonly elapsed = (options: { readonly since: number; readonly now: number }): string => {
+    const seconds = Math.floor(Math.max(0, options.now - options.since) / 1_000)
+    return seconds === 0 ? '0s' : TextKit.duration({ millis: seconds * 1_000 })
+  }
+
   /** The text cut to at most `max` characters, the last one an ellipsis when anything was cut. */
   static readonly clip = (options: { readonly text: string; readonly max: number }): string => {
     if (options.text.length <= options.max) return options.text

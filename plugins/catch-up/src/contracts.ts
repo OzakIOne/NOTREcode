@@ -20,7 +20,7 @@ export const Recap = Schema.Struct({
   /** Files those turns edited (`turns.summary`); empty when the agent loop is off. */
   changedFiles: Schema.Array(Schema.String),
   status: CatchUpStatus,
-  /** The first line of the newest answer after the place; empty when there is none. */
+  /** The first line of the newest agent answer after the place (a turn's stamped message); empty when there is none. */
   lastAnswer: Schema.String,
   /** When the first new message was posted; null when nothing is new. */
   since: Schema.NullOr(Schema.Number),

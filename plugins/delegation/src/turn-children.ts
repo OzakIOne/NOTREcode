@@ -14,7 +14,11 @@ const subagentTools: ReadonlySet<string> = new Set(['Agent', 'Task'])
 const StepStamp = Schema.Struct({ runId: Schema.String, step: Schema.Int })
 const decodeStamp = Schema.decodeUnknownOption(StepStamp)
 
-const AgentInput = Schema.Struct({ description: Schema.optionalKey(Schema.String), prompt: Schema.optionalKey(Schema.String) })
+const AgentInput = Schema.Struct({
+  description: Schema.optionalKey(Schema.String),
+  prompt: Schema.optionalKey(Schema.String),
+  subagent_type: Schema.optionalKey(Schema.String),
+})
 const decodeInput = Schema.decodeUnknownOption(AgentInput)
 
 /** A background subagent's notification (`summary`), a plain answer (`text`) or the CLI's content blocks. */
@@ -49,10 +53,11 @@ const outcomeOf = (output: Schema.Json): string | null => {
   return line === '' ? null : line
 }
 
-const taskOf = (input: Schema.Json): string => {
-  const decoded = decodeInput(input)
-  const text = Option.match(decoded, { onNone: () => '', onSome: value => value.description ?? value.prompt ?? '' })
-  return oneLine(text) || 'Subagent'
+/** The call's label (its short description, else the subagent type) and its task (the prompt, else the description). */
+const askedOf = (input: Schema.Json) => {
+  const decoded = Option.getOrNull(decodeInput(input))
+  const name = oneLine(decoded?.description ?? decoded?.subagent_type ?? '', 60) || 'Agent'
+  return { name, task: oneLine(decoded?.prompt ?? decoded?.description ?? '') || name }
 }
 
 /**
@@ -78,11 +83,13 @@ export const cliTurnChildren = (input: {
     .toSorted((a, b) => a.at - b.at)
     .map(call => {
       const result = results.get(call.callId)
+      const asked = askedOf(call.input)
       const state: TurnChild['state'] = result === undefined ? (input.turnSettled ? 'failed' : 'running') : result.isError ? 'failed' : 'finished'
       return {
         source: 'cli',
         id: call.callId,
-        task: taskOf(call.input),
+        name: asked.name,
+        task: asked.task,
         state,
         result: result === undefined ? null : outcomeOf(result.output),
         startedAt: call.at,

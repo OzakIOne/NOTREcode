@@ -6,11 +6,11 @@ import { IslandEvents } from '@maocode/web-plugin'
 import { Effect } from 'effect'
 import type { TurnChild } from '../src/contracts.ts'
 import { turnSubagentsItem, turnSubagentsLiveItem } from '../src/ui-metadata.ts'
-import turnSubagentsIsland, { LoadTurnSubagents, summaryOf, TurnSubagents, TurnSubagentsMessage, TurnSubagentsNoDeps } from '../src/ui/turn-subagents.ts'
+import turnSubagentsIsland, { LoadTurnSubagents, TurnSubagentRows, TurnSubagents, TurnSubagentsMessage, TurnSubagentsNoDeps } from '../src/ui/turn-subagents.ts'
 
 /**
- * DSH's per-turn subagent rows under a finished turn (`timeline.turn.footer`): a summary in the run fold's words, then
- * one row per subagent with a glyph by state, its task, its outcome or a live elapsed time, and a press that opens it.
+ * DSH's per-turn subagent rows under a turn (`timeline.turn.footer`): a header that folds the list, then one row per
+ * subagent, failed first, with its name, task, outcome and duration in fixed tracks, and a press that opens it.
  */
 
 const base = { startedAt: 1_000, finishedAt: null, result: null } as const
@@ -18,6 +18,7 @@ const delegated: TurnChild = {
   ...base,
   source: 'maocode',
   id: 'run-a',
+  name: 'apples',
   task: 'Count the apples',
   state: 'finished',
   result: 'apples: 3',
@@ -29,6 +30,7 @@ const crashed: TurnChild = {
   ...base,
   source: 'maocode',
   id: 'run-b',
+  name: 'pears',
   task: 'Count the pears',
   state: 'failed',
   result: 'model refused',
@@ -40,6 +42,7 @@ const cli: TurnChild = {
   ...base,
   source: 'cli',
   id: 'toolu_1',
+  name: 'Map delegation',
   task: 'Map the delegation plugin',
   state: 'running',
   threadId: null,
@@ -79,24 +82,53 @@ describe('the subagents under a turn', () => {
 
   it.effect('the summary names the total, then problems, then routine counts', () =>
     Effect.sync(() => {
-      assert.strictEqual(summaryOf([delegated, crashed, cli]), '3 subagents · 1 failed · 1 running · 1 finished')
-      assert.strictEqual(summaryOf([delegated]), '1 subagent · 1 finished')
+      assert.strictEqual(TurnSubagentRows.summary([delegated, crashed, cli]), '3 subagents · 1 failed · 1 running · 1 finished')
+      assert.strictEqual(TurnSubagentRows.summary([delegated]), '1 subagent · 1 finished')
     }),
   )
 
-  it.effect('each row: state, task, outcome or a live elapsed time that ticks', () =>
+  it.effect('failed rows first, then running, then finished; a duration for every row, live while it runs', () =>
+    Effect.sync(() => {
+      assert.deepStrictEqual(
+        TurnSubagentRows.order([delegated, cli, crashed]).map(row => row.id),
+        ['run-b', 'toolu_1', 'run-a'],
+      )
+      assert.strictEqual(TurnSubagentRows.duration(delegated, 66_000), '8s', 'a settled row keeps its measured run')
+      assert.strictEqual(TurnSubagentRows.duration(cli, 66_500), '1m 05s', 'a running row counts whole seconds')
+    }),
+  )
+
+  it.effect('each row: name, task, outcome and duration, in that order, the running one ticking', () =>
     Effect.gen(function* () {
       const s = yield* loaded([delegated, crashed, cli])
-      s.expect(Locator.attr('data-part', 'summary')).toHaveText('3 subagents · 1 failed · 1 running · 1 finished')
+      s.expect(Locator.attr('data-part', 'summary')).toHaveAttribute('aria-label', '3 subagents · 1 failed · 1 running · 1 finished')
+      s.expect(Locator.attr('data-part', 'count')).toHaveText('3')
       s.expect(row('run-a')).toHaveAttribute('data-state', 'finished')
+      s.expect(part('run-a', 'name')).toHaveText('apples')
       s.expect(part('run-a', 'task')).toHaveText('Count the apples')
       s.expect(part('run-a', 'outcome')).toHaveText('apples: 3')
+      s.expect(part('run-a', 'duration')).toHaveText('8s')
       s.expect(row('run-b')).toHaveAttribute('data-state', 'failed')
       s.expect(part('run-b', 'outcome')).toHaveText('model refused')
-      s.expect(part('toolu_1', 'outcome')).toHaveText('1m 05s')
+      s.expect(row('run-b')).toHaveAttribute('data-tip', 'model refused\n\nCount the pears')
+      s.expect(part('toolu_1', 'outcome')).toHaveText('running')
+      s.expect(part('toolu_1', 'duration')).toHaveText('1m 05s')
       assert.includeMembers([...s.subscriptions], ['tick', 'poll'])
       s.subscription('tick', TurnSubagentsMessage.Ticked({ now: 70_000 }))
-      s.expect(part('toolu_1', 'outcome')).toHaveText('1m 09s')
+      s.expect(part('toolu_1', 'duration')).toHaveText('1m 09s')
+    }),
+  )
+
+  it.effect('the header folds the list to itself and opens it again', () =>
+    Effect.gen(function* () {
+      const s = yield* loaded([delegated, crashed])
+      const head = Locator.attr('data-part', 'summary')
+      s.expect(head).toHaveAttribute('aria-expanded', 'true')
+      s.click(head)
+      s.expect(head).toHaveAttribute('aria-expanded', 'false')
+      s.expect(row('run-a')).toBeAbsent()
+      s.click(head)
+      s.expect(row('run-a')).toHaveAttribute('data-state', 'finished')
     }),
   )
 

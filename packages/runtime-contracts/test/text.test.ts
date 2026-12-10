@@ -62,6 +62,13 @@ describe('TextKit', () => {
     for (const [millis, text] of cases) assert.strictEqual(TextKit.duration({ millis }), text, String(millis))
   })
 
+  it('writes a live timer in whole seconds, so two views on the same tick agree', () => {
+    assert.strictEqual(TextKit.elapsed({ since: 1_000, now: 1_400 }), '0s')
+    assert.strictEqual(TextKit.elapsed({ since: 1_000, now: 6_999 }), '5s')
+    assert.strictEqual(TextKit.elapsed({ since: 1_000, now: 66_000 }), '1m 05s')
+    assert.strictEqual(TextKit.elapsed({ since: 9_000, now: 1_000 }), '0s')
+  })
+
   it('clips to at most max characters, ending in an ellipsis', () => {
     assert.strictEqual(TextKit.clip({ text: 'hello', max: 5 }), 'hello')
     assert.strictEqual(TextKit.clip({ text: 'hello world', max: 6 }), 'hello…')

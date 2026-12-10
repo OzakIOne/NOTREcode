@@ -7,7 +7,8 @@ import { uiContextCards } from '@maocode/runtime-contracts/ui'
 import { copyText } from '@maocode/web-plugin/clipboard'
 import { iconMasks } from '@maocode/web-plugin/icons'
 import { Identity, Meta } from '@maocode/web-plugin/identity'
-import { Clock, Effect, Schema, Stream } from 'effect'
+import { wallSeconds } from '@maocode/web-plugin/live-clock'
+import { Effect, Schema, Stream } from 'effect'
 import { classes, phoneTargets, srOnly, truncate } from '../design/common.ts'
 import { css } from '../design/css.ts'
 import { makePanelChannels } from '../effect-ui/panel-channel.ts'
@@ -138,7 +139,7 @@ const escapes = Stream.suspend(() =>
   ),
 )
 
-const ticks = Stream.tick('1 second').pipe(Stream.mapEffect(() => Effect.map(Clock.currentTimeMillis, now => ContextColumnMessage.Ticked({ now }))))
+const ticks = wallSeconds.pipe(Stream.map(now => ContextColumnMessage.Ticked({ now })))
 
 /** The new order: the ids already shown keep their place, new ones join in the answer's order (needs first). */
 const orderOf = (order: ReadonlyArray<string>, cards: Cards): ReadonlyArray<string> => {
@@ -639,7 +640,7 @@ const ContextColumnDef = Html.component({
 type H = Html.H<ContextColumnMessage>
 type Props = typeof ContextColumnProps.Type
 
-const timerOf = (since: number | null, now: number) => (since === null || now === 0 || now < since ? null : TextKit.duration({ millis: now - since }))
+const timerOf = (since: number | null, now: number) => (since === null || now === 0 || now < since ? null : TextKit.elapsed({ since, now }))
 
 /** The one `·` of a meta line, inline: the same spacing as between the line's own items. */
 const sepOf = (h: H) => () => h.span.class(Meta.sep).attr('aria-hidden', 'true').children('·')

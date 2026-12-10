@@ -104,6 +104,8 @@ export const TurnChild = Schema.Struct({
   source: Schema.Literals(['maocode', 'cli']),
   /** The child's run id (maocode) or the `Agent` call id (cli). */
   id: Schema.String,
+  /** Its short label, the one every view of it uses: the delegation's title (`suite`), or the `Agent` call's description. */
+  name: Schema.String,
   /** What it was asked, on one line. */
   task: Schema.String,
   state: Schema.Literals(['running', 'finished', 'failed']),

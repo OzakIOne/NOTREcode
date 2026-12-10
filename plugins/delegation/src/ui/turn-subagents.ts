@@ -8,16 +8,19 @@ import { KernelClient } from '@maocode/web-plugin/client'
 import { classes, inlineError, truncate } from '@maocode/web-plugin/design'
 import { describeError } from '@maocode/web-plugin/errors'
 import { iconMasks } from '@maocode/web-plugin/icons'
-import { stackIcons, stackRow } from '@maocode/web-plugin/stack-card'
+import { wallSeconds } from '@maocode/web-plugin/live-clock'
+import { stackRow } from '@maocode/web-plugin/stack-card'
 import { Clock, Effect, Schema, Stream } from 'effect'
 import { delegationTurnChildren, TurnChild } from '../contracts.ts'
 
 /**
- * DSH's per-turn subagent rows (`@dshfiles/chat` run fold, MIT): under a finished turn, every subagent that turn started,
- * a maocode delegation or the external CLI's own `Agent` call alike. A summary line in DSH's words ("3 subagents ·
- * 1 failed · 2 finished", problems first), then one row each: a glyph by state, what it was asked, and its one-line
- * outcome or, while it runs, a live elapsed time. A press opens its rows: a delegation's own thread, or the `Agent`
- * call's row in this thread. A slot item of `timeline.turn.footer`; a turn that started none draws nothing.
+ * DSH's per-turn subagent rows (`@dshfiles/chat` run fold, MIT), laid out as GitHub Actions' job list: under a turn,
+ * every subagent that turn started, a maocode delegation or the external CLI's own `Agent` call alike. A header that
+ * folds the list ("Subagents 3 · 1 failed · 2 finished", problems first), then one row each in fixed tracks: a glyph by
+ * state, its short name (the label every other view of it uses), its task, its outcome and how long it ran. Failed rows
+ * come first, tinted; a running row has an accent spinner and a live whole-second timer on the page's wall-second tick,
+ * so it agrees with the composer stack and the context column. A press opens its rows: a delegation's own thread, or
+ * the `Agent` call's row in this thread. A slot item of `timeline.turn.footer`; a turn that started none draws nothing.
  *
  * Also under a running turn's Working line (`timeline.turn.live`), where a Claude Code turn waits on its `Agent` calls.
  * Every value is `delegation.turnChildren` for the slot's thread and run, read at mount, on each new message of the
@@ -30,6 +33,8 @@ export const TurnSubagentsMessage = UiSchema.TaggedEnum({
   Refresh: {},
   Ticked: { now: Schema.Number },
   Pressed: { id: Schema.String },
+  /** The header pressed: the list folds to it, or opens. */
+  Toggled: {},
 })
 
 export class LoadTurnSubagents extends Command.Service<LoadTurnSubagents>()('turn-subagents/Load', {
@@ -63,61 +68,134 @@ const watchThread = (threadId: string) =>
     Stream.catchCause(() => Stream.empty),
   )
 
-const ticks = Stream.tick('1 second').pipe(Stream.mapEffect(() => Effect.map(Clock.currentTimeMillis, now => TurnSubagentsMessage.Ticked({ now }))))
+const ticks = wallSeconds.pipe(Stream.map(now => TurnSubagentsMessage.Ticked({ now })))
 const polls = Stream.tick('3 seconds').pipe(Stream.map(() => TurnSubagentsMessage.Refresh()))
 
-/** DSH's run-fold summary: the total, then the problems, then the routine counts, so a narrow row cuts the routine. */
-export const summaryOf = (rows: ReadonlyArray<TurnChild>): string => {
-  const count = (state: TurnChild['state']) => rows.filter(row => row.state === state).length
-  const failed = count('failed')
-  const running = count('running')
-  const finished = count('finished')
-  return [
-    TextKit.plural({ count: rows.length, one: 'subagent' }),
-    ...(failed === 0 ? [] : [`${failed} failed`]),
-    ...(running === 0 ? [] : [`${running} running`]),
-    ...(finished === 0 ? [] : [`${finished} finished`]),
-  ].join(' · ')
+/** The problems first, then the routine counts: `1 failed`, `1 running`, `2 finished`; a state nobody is in says nothing. */
+const countsOf = (rows: ReadonlyArray<TurnChild>): ReadonlyArray<{ readonly state: TurnChild['state']; readonly text: string }> =>
+  (['failed', 'running', 'finished'] as const).flatMap(state => {
+    const count = rows.filter(row => row.state === state).length
+    return count === 0 ? [] : [{ state, text: `${count} ${state}` }]
+  })
+
+const stateRank = { failed: 0, running: 1, finished: 2 } as const
+
+/** What the list reads from its rows: the summary, the order and each row's duration. */
+export class TurnSubagentRows {
+  /** DSH's run-fold summary: the total, then the problems, then the routine counts, so a narrow row cuts the routine. */
+  static readonly summary = (rows: ReadonlyArray<TurnChild>): string =>
+    [TextKit.plural({ count: rows.length, one: 'subagent' }), ...countsOf(rows).map(count => count.text)].join(' · ')
+
+  /** Failed first, then running, then finished (GitHub Actions' job list): each group in the order they started. */
+  static readonly order = (rows: ReadonlyArray<TurnChild>): ReadonlyArray<TurnChild> =>
+    rows.toSorted((a, b) => stateRank[a.state] - stateRank[b.state] || a.startedAt - b.startedAt)
+
+  /** How long it ran: a live whole-second timer while it runs, its measured run once it settled. */
+  static readonly duration = (row: TurnChild, now: number): string =>
+    row.finishedAt === null ? TextKit.elapsed({ since: row.startedAt, now }) : TextKit.duration({ millis: row.finishedAt - row.startedAt })
 }
 
 const styles = {
-  list: css.class({ display: 'flex', flexDirection: 'column', gap: 0, margin: 0, padding: 0, listStyle: 'none', minWidth: 0 }),
+  // A quiet card (GitHub Actions' job list, Linear's sub-issues): its border keeps the turn's stats line below apart.
+  card: css.class({
+    display: 'flex',
+    flexDirection: 'column',
+    minWidth: 0,
+    marginBlock: 1,
+    borderWidth: '1px',
+    borderStyle: 'solid',
+    borderColor: 'border',
+    borderRadius: 'md',
+    overflow: 'hidden',
+  }),
   head: css.class({
     display: 'flex',
     alignItems: 'center',
     gap: 1,
-    minHeight: '24px',
-    color: 'fg-subtle',
-    fontSize: 'xs',
-  }),
-  row: css.class({
-    display: 'flex',
-    alignItems: 'center',
-    gap: 1,
     width: '100%',
-    minWidth: 0,
-    minHeight: '28px',
-    marginLeft: '-1',
-    paddingInline: 1,
+    minHeight: '32px',
+    paddingInline: 1.5,
     border: 0,
-    borderRadius: 'md',
-    backgroundColor: 'transparent',
-    color: 'fg-muted',
+    backgroundColor: 'bg-muted',
+    color: 'fg',
     font: 'inherit',
     fontSize: 'sm',
     textAlign: 'left',
     cursor: 'pointer',
-    _hover: { backgroundColor: 'bg-hover', color: 'fg' },
-    _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
+    _hover: { backgroundColor: 'bg-hover' },
+    _active: { backgroundColor: 'bg-active' },
+    _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '-2px' },
+    '& > [data-part="chevron"]': { width: '14px', height: '14px', color: 'fg-subtle', transitionProperty: 'transform', transitionDuration: 'fast' },
+    '&[aria-expanded="true"] > [data-part="chevron"]': { transform: 'rotate(90deg)' },
     phone: { minHeight: '44px' },
   }),
-  glyph: css.class({ width: '14px', height: '14px', flex: 'none' }),
-  finished: css.class({ color: 'fg-subtle' }),
+  title: css.class({ fontWeight: 'semibold' }),
+  count: css.class({
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    minWidth: '18px',
+    height: '18px',
+    paddingInline: 0.5,
+    borderRadius: 'sm',
+    backgroundColor: 'bg-active',
+    color: 'fg-muted',
+    fontSize: 'xs',
+    fontWeight: 'medium',
+    fontVariantNumeric: 'tabular-nums',
+  }),
+  counts: css.class({ display: 'flex', gap: 1, minWidth: 0, color: 'fg-subtle', fontSize: 'xs', '& > [data-state="failed"]': { color: 'danger-ink' } }),
+  list: css.class({ display: 'flex', flexDirection: 'column', margin: 0, padding: 0, listStyle: 'none', minWidth: 0 }),
+  // One grid per row, the same tracks in every row: the duration column lines up, finished rows included.
+  row: css.class({
+    display: 'grid',
+    gridTemplateColumns: '14px fit-content(12rem) minmax(0, 1fr) minmax(0, 38%) 4rem',
+    gridTemplateAreas: '"glyph name task outcome time"',
+    alignItems: 'center',
+    columnGap: 1.5,
+    width: '100%',
+    minWidth: 0,
+    minHeight: '32px',
+    paddingInline: 1.5,
+    border: 0,
+    borderTopWidth: '1px',
+    borderTopStyle: 'solid',
+    borderTopColor: 'border',
+    backgroundColor: 'transparent',
+    color: 'fg',
+    font: 'inherit',
+    fontSize: 'sm',
+    textAlign: 'left',
+    cursor: 'pointer',
+    _hover: { backgroundColor: 'bg-hover' },
+    _active: { backgroundColor: 'bg-active' },
+    _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '-2px' },
+    '&[data-state="failed"]': { backgroundColor: 'danger-subtle' },
+    // The whole row is the target on a phone; the outcome reads on its own line under the name and the task.
+    phone: {
+      gridTemplateColumns: '14px fit-content(8rem) minmax(0, 1fr) auto',
+      gridTemplateAreas: '"glyph name task time" ". outcome outcome outcome"',
+      rowGap: 0.25,
+      minHeight: '44px',
+      paddingBlock: 1,
+    },
+  }),
+  glyph: css.class({ gridArea: 'glyph', width: '14px', height: '14px' }),
+  finished: css.class({ color: 'success-ink' }),
   failed: css.class({ color: 'danger-ink' }),
-  // The task keeps room for the outcome beside it, also on a phone.
-  task: css.class({ flex: '0 1 auto', minWidth: 0, maxWidth: '60%', color: 'fg' }),
-  outcome: css.class({ flex: '1 1 0', minWidth: 0, color: 'fg-subtle' }),
-  open: css.class({ width: '12px', height: '12px', flex: 'none', color: 'fg-subtle' }),
+  running: css.class({ gridArea: 'glyph', justifySelf: 'center', borderColor: 'accent', borderTopColor: 'transparent' }),
+  name: css.class({ gridArea: 'name', minWidth: 0, fontWeight: 'medium' }),
+  // The task gives way first: it truncates before the name or the outcome do.
+  task: css.class({ gridArea: 'task', minWidth: 0, color: 'fg-subtle' }),
+  outcome: css.class({
+    gridArea: 'outcome',
+    minWidth: 0,
+    color: 'fg-muted',
+    '&[data-state="failed"]': { color: 'danger-ink' },
+    '&[data-state="running"]': { color: 'accent-ink' },
+    phone: { fontSize: 'xs' },
+  }),
+  time: css.class({ gridArea: 'time', justifySelf: 'end', color: 'fg-subtle', fontSize: 'xs', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }),
 }
 
 const Model = Schema.Struct({
@@ -125,23 +203,26 @@ const Model = Schema.Struct({
   now: Schema.Number,
   error: Schema.String,
   threadId: Schema.String,
+  /** The list folded to its header: this instance's own, so two turns fold apart. */
+  folded: Schema.Boolean,
 })
 type Model = typeof Model.Type
 
 const Def = Html.component({ name: 'TurnSubagents', model: Model, message: TurnSubagentsMessage, events: IslandEvents })
 
 const glyphOf = Def.fragment((h, row: TurnChild) => {
-  if (row.state === 'running') return h.span.class(stackRow.spinner).attr('data-part', 'glyph').attr('aria-hidden', 'true')
+  if (row.state === 'running') return h.span.class(classes(stackRow.spinner, styles.running)).attr('data-part', 'glyph').attr('aria-hidden', 'true')
   return h.span
     .class(classes(row.state === 'failed' ? iconMasks.alert : iconMasks.circleCheck, styles.glyph, row.state === 'failed' ? styles.failed : styles.finished))
     .attr('data-part', 'glyph')
     .attr('aria-hidden', 'true')
 })
 
-const stateWord = (state: TurnChild['state']) => (state === 'running' ? 'Running' : state === 'failed' ? 'Failed' : 'Finished')
+const outcomeOf = (row: TurnChild): string => (row.state === 'running' ? 'running' : (row.result ?? (row.state === 'failed' ? 'failed' : 'done')))
 
 const rowView = Def.fragment((h, model: Model, row: TurnChild) => {
-  const tail = row.state === 'running' ? TextKit.duration({ millis: Math.max(0, model.now - row.startedAt) }) : (row.result ?? '')
+  const outcome = outcomeOf(row)
+  const duration = TurnSubagentRows.duration(row, model.now)
   return h.li.key(row.id).children(
     h.button
       .attr('type', 'button')
@@ -149,33 +230,28 @@ const rowView = Def.fragment((h, model: Model, row: TurnChild) => {
       .attr('data-turn-subagent', row.id)
       .attr('data-state', row.state)
       .attr('data-source', row.source)
-      .attr(
-        'aria-label',
-        `${stateWord(row.state)}: ${row.task}${tail === '' ? '' : `, ${tail}`}. ${row.threadId === null ? 'Show its call' : 'Open its thread'}`,
-      )
-      .attr('data-tip', row.result ?? row.task)
+      .attr('aria-label', `${row.name}, ${outcome}, ${duration}: ${row.task}. ${row.threadId === null ? 'Show its call' : 'Open its thread'}`)
+      // The whole outcome on hover: a failure's error reads in full however narrow the column.
+      .attr('data-tip', row.state === 'running' ? row.task : `${outcome}\n\n${row.task}`)
       .on('click', TurnSubagentsMessage.Pressed({ id: row.id }))
       .children(
         glyphOf(h, row),
+        h.span.class(classes(styles.name, truncate)).attr('data-part', 'name').children(row.name),
         h.span.class(classes(styles.task, truncate)).attr('data-part', 'task').children(row.task),
-        tail === ''
-          ? null
-          : h.span
-              .class(classes(styles.outcome, truncate, row.state === 'failed' && styles.failed))
-              .attr('data-part', 'outcome')
-              .children(tail),
-        row.threadId === null ? null : h.span.class(classes(stackIcons.external, styles.open)).attr('aria-hidden', 'true'),
+        h.span.class(classes(styles.outcome, truncate)).attr('data-part', 'outcome').attr('data-state', row.state).children(outcome),
+        h.span.class(styles.time).attr('data-part', 'duration').children(duration),
       ),
   )
 })
 
 export const TurnSubagentsNoDeps = Def.make({
-  init: $ => $.set({ rows: [], now: 0, error: '', threadId: '' }).run(LoadTurnSubagents.make()),
+  init: $ => $.set({ rows: [], now: 0, error: '', threadId: '', folded: false }).run(LoadTurnSubagents.make()),
   update: {
     Loaded: ($, { threadId, rows, now }) => $.evolve({ threadId, rows, now: Math.max($.model.now, now), error: '' }),
     Failed: ($, { message }) => $.evolve({ error: message }),
     Refresh: $ => $.run(LoadTurnSubagents.make()),
     Ticked: ($, { now }) => $.evolve({ now }),
+    Toggled: $ => $.evolve({ folded: !$.model.folded }),
     Pressed: ($, { id }) => {
       const row = $.model.rows.find(each => each.id === id)
       if (row === undefined) return $
@@ -193,19 +269,40 @@ export const TurnSubagentsNoDeps = Def.make({
       running ? Subscription.make('poll', polls) : false,
     ]
   },
-  view: (h, model) =>
-    model.rows.length === 0 && model.error === ''
-      ? h.div.attr('data-turn-subagents', '0').attr('hidden', '')
-      : h.div.attr('data-turn-subagents', String(model.rows.length)).children(
-          model.rows.length === 0
-            ? null
-            : h.p
-                .class(styles.head)
-                .attr('data-part', 'summary')
-                .children(h.span.class(classes(iconMasks.bot, styles.glyph)).attr('aria-hidden', 'true'), summaryOf(model.rows)),
-          h.ul.class(styles.list).children(...model.rows.map(row => rowView(h, model, row))),
-          model.error === '' ? null : h.p.class(inlineError).attr('role', 'alert').children(model.error),
-        ),
+  view: (h, model) => {
+    if (model.rows.length === 0 && model.error === '') return h.div.attr('data-turn-subagents', '0').attr('hidden', '')
+    const listId = `turn-subagents-${model.rows[0]?.id ?? 'none'}`
+    return h.div
+      .class(styles.card)
+      .attr('data-turn-subagents', String(model.rows.length))
+      .children(
+        model.rows.length === 0
+          ? null
+          : h.button
+              .attr('type', 'button')
+              .class(styles.head)
+              .attr('data-part', 'summary')
+              .attr('aria-expanded', model.folded ? 'false' : 'true')
+              .attr('aria-controls', listId)
+              .attr('aria-label', TurnSubagentRows.summary(model.rows))
+              .on('click', TurnSubagentsMessage.Toggled())
+              .children(
+                h.span.class(iconMasks.chevron).attr('data-part', 'chevron').attr('aria-hidden', 'true'),
+                h.span.class(styles.title).children('Subagents'),
+                h.span.class(styles.count).attr('data-part', 'count').children(String(model.rows.length)),
+                h.span
+                  .class(classes(styles.counts, truncate))
+                  .children(...countsOf(model.rows).map(count => h.span.key(count.state).attr('data-state', count.state).children(count.text))),
+              ),
+        model.folded
+          ? h.ul.attr('id', listId).attr('hidden', '')
+          : h.ul
+              .attr('id', listId)
+              .class(styles.list)
+              .children(...TurnSubagentRows.order(model.rows).map(row => rowView(h, model, row))),
+        model.error === '' ? null : h.p.class(inlineError).attr('role', 'alert').children(model.error),
+      )
+  },
 })
 
 /** Each footer reads its own turn from its slot's params (`local`): a shared layer would read the first footer's. */

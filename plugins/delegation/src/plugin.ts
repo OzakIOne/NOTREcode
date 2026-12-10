@@ -683,6 +683,7 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
                 const child: TurnChild = {
                   source: 'maocode',
                   id: row.run_id,
+                  name: row.title,
                   task: oneLine(row.task),
                   state,
                   result: result === '' ? null : result,

@@ -40,6 +40,7 @@
     "./switch": "./src/switch.ts",
     "./toast": "./src/toast.ts",
     "./transient": "./src/transient.ts",
+    "./live-clock": "./src/live-clock.ts",
     "./viewer": "./src/viewer.ts",
     "./host-call": "./src/host-call.ts",
     "./slot-items": "./src/slot-items.ts",

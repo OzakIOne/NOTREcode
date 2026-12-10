@@ -70,4 +70,10 @@ describe('catch-up recap fold', () => {
     const blind = foldRecap({ threadId: 't1', after: 3, me, messages, turns: [] })
     assert.deepStrictEqual([blind.turns, blind.status, blind.changedFiles], [2, 'unknown', []])
   })
+
+  it("an unstamped message (a trigger's report of the subagents) is not the last answer", () => {
+    const report = message(9, 'delegation:t1', [text('Subagent results (3 reported):'), { _tag: 'Extension', kind: 'delegation.results', data: {} }])
+    const recap = foldRecap({ threadId: 't1', after: 3, me, messages: [...messages, report], turns })
+    assert.strictEqual(recap.lastAnswer, 'Tests fail on CI.')
+  })
 })

@@ -59,8 +59,9 @@ export const turnSubagentsLiveItem = {
 } satisfies UiContribution
 
 /**
- * DSH's "Subagent run completed 22:04" (owner round 11, r11-img4): the message `delegation.report` posts to the
- * coordinator, drawn from its `delegation.results` part in place of its text, one expandable notice per child.
+ * The moment the subagents reported back (DSH's "Subagent run completed 22:04", owner round 11, r11-img4): the message
+ * `delegation.report` posts to the coordinator, drawn from its `delegation.results` part in place of its text as one
+ * line; each child's state and outcome are the delegating turn's subagent list.
  */
 export const resultsNoticeItem = {
   _tag: 'SlotItem',

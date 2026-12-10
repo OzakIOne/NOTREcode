@@ -191,10 +191,10 @@ describe('coordinator and subagents', () => {
             ])
             const ofTurn = yield* kernel.invoke(delegationTurnChildren, { threadId: thread.id, runId: first.runId })
             assert.deepStrictEqual(
-              ofTurn.map(child => [child.source, child.task, child.state, child.result, child.callId]).toSorted(),
+              ofTurn.map(child => [child.source, child.name, child.task, child.state, child.result, child.callId]).toSorted(),
               [
-                ['maocode', 'Task: count apples', 'finished', 'apples: 3', null],
-                ['maocode', 'Task: count pears', 'finished', 'pears: 5', null],
+                ['maocode', 'apples', 'Task: count apples', 'finished', 'apples: 3', null],
+                ['maocode', 'pears', 'Task: count pears', 'finished', 'pears: 5', null],
               ],
               'the delegating turn lists the subagents it started, settled, with their one-line outcome',
             )

@@ -50,7 +50,9 @@ const firstLine = (text: string) =>
       .find(line => line !== '') ?? ''
   ).slice(0, answerCut)
 
-const answerOf = (message: Message) => firstLine(message.parts.flatMap(part => (part._tag === 'Text' ? [part.text] : [])).join('\n'))
+/** An agent turn's answer: a message its steps stamped. A trigger's report (the subagents' results) is not one. */
+const answerOf = (message: Message) =>
+  runOf(message).length === 0 ? '' : firstLine(message.parts.flatMap(part => (part._tag === 'Text' ? [part.text] : [])).join('\n'))
 
 /**
  * The recap of a thread after one reader's place: the messages after `after` that someone other than `me` posted, the

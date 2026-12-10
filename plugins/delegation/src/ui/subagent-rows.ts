@@ -10,6 +10,7 @@ import { PageDialog } from '@maocode/web-plugin/dialog'
 import { describeError } from '@maocode/web-plugin/errors'
 import { providerIcon } from '@maocode/web-plugin/provider-icon'
 import { stackCard, stackIcons, stackReadable, stackRow, stackText } from '@maocode/web-plugin/stack-card'
+import { wallSeconds } from '@maocode/web-plugin/live-clock'
 import { Clock, Effect, Layer, Schema, Stream } from 'effect'
 import { ChildActivity, delegationActivity } from '../contracts.ts'
 import { TextKit } from '@maocode/runtime-contracts/text'
@@ -116,7 +117,7 @@ const watchThread = (threadId: string) =>
     Stream.catchCause(() => Stream.empty),
   )
 
-const ticks = Stream.tick('1 second').pipe(Stream.mapEffect(() => Effect.map(Clock.currentTimeMillis, now => SubagentRowsMessage.Ticked({ now }))))
+const ticks = wallSeconds.pipe(Stream.map(now => SubagentRowsMessage.Ticked({ now })))
 const polls = Stream.tick('2 seconds').pipe(Stream.map(() => SubagentRowsMessage.Refresh()))
 
 /** A message on one line: DSH shows the latest one as a single line under the count. */
@@ -183,7 +184,7 @@ const rowView = Def.fragment((h, model: Model, row: ChildActivity) => {
         h.span
           .class(stackRow.duration)
           .attr('data-subagent-row-part', 'duration')
-          .children(TextKit.duration({ millis: model.now - row.startedAt })),
+          .children(TextKit.elapsed({ since: row.startedAt, now: model.now })),
         h.button
           .attr('type', 'button')
           .class(stackRow.open)
