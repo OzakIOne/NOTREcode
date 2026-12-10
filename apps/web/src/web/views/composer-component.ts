@@ -141,6 +141,8 @@ const styles = {
   // A small × that keeps the chip one quiet line; a finger gets 44 px from an invisible box around it (the visual stays 20).
   answeringClose: css.class({
     position: 'relative',
+    // Over the field below it, so the hit box's lower half reaches the finger too.
+    zIndex: 1,
     display: 'inline-flex',
     alignItems: 'center',
     justifyContent: 'center',
