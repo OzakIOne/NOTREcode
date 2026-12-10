@@ -109,6 +109,31 @@ describe('thread view messages', () => {
     assert.deepStrictEqual(idle.commands, [])
   })
 
+  it('keeps a refused steer in the composer, then clears the draft and error only after a successful retry', () => {
+    const model = { ...threadViewInitial('t1', 'Fix login'), draft: 'Keep my note', busy: true, runId: 'run-1' }
+    const submitted = send(model, ThreadViewMessage.SubmittedNow()).model
+    assert.strictEqual(submitted.draft, 'Keep my note')
+    assert.lengthOf(send(submitted, ThreadViewMessage.SubmittedNow()).commands, 0)
+
+    const failed = send(submitted, ThreadViewMessage.SteerFailed({ message: 'This runtime cannot steer now' })).model
+    assert.strictEqual(failed.draft, 'Keep my note')
+    assert.strictEqual(failed.error, 'This runtime cannot steer now')
+    const retried = send(failed, ThreadViewMessage.Submitted({})).model
+    const result = send(retried, ThreadViewMessage.Steered({ runId: 'run-1', delivered: 'next-step', messageId: 'm1', mode: 'next-step' })).model
+    assert.strictEqual(result.draft, '')
+    assert.strictEqual(result.error, '')
+  })
+
+  it('a steer a runtime had to queue counts in the dock, clears the draft, and draws no bubble', () => {
+    const model = { ...threadViewInitial('t1', 'Fix login'), draft: 'Run the tests after', busy: true, runId: 'run-1' }
+    const sent = send(model, { _tag: 'Submitted' }).model
+    assert.strictEqual(sent.draft, 'Run the tests after', 'held until the server answers')
+    const queued = send(sent, { _tag: 'Steered', runId: 'run-1', delivered: 'queued', messageId: '', mode: 'next-step' }).model
+    assert.strictEqual(queued.draft, '')
+    assert.strictEqual(queued.queued, 1)
+    assert.deepStrictEqual(queued.steers, {})
+  })
+
   it('a steered bubble shows queued → delivered → applied, and a late event never moves it back', () => {
     const model = { ...threadViewInitial('t1', 'Fix login'), messages: [message(1)], busy: true, runId: 'run-1' }
     const steered = send(model, { _tag: 'Steered', runId: 'run-1', delivered: 'next-step', messageId: 'm1', mode: 'now' }).model
@@ -348,13 +373,24 @@ describe('thread view author names', () => {
 })
 
 describe('thread view attachments', () => {
-  it('pending files are sent with the message, even without text, and leave the tray', () => {
+  it('pending files are sent with the message, even without text, and leave the tray once the message is saved', () => {
     const model = { ...threadViewInitial('t1', 'Fix login'), pending: [dot] }
     const next = send(model, { _tag: 'Submitted' })
     assert.strictEqual(next.commands[0]?.name, 'SendMessage')
     assert.deepInclude(argsOf(next.commands[0]), { text: '', files: [dot] })
-    assert.deepStrictEqual(next.model.pending, [])
+    assert.deepStrictEqual(next.model.pending, [dot], 'the tray holds them until the server saved the message')
+    assert.deepStrictEqual(send(next.model, { _tag: 'StartedRun', runId: 'run-1' }).model.pending, [])
     assert.deepStrictEqual(send({ ...model, pending: [] }, { _tag: 'Submitted' }).commands, [], 'nothing to send')
+  })
+
+  it('a refused send keeps the files in the tray, and a saved retry clears it', () => {
+    const model = { ...threadViewInitial('t1', 'Fix login'), pending: [dot] }
+    const refused = send(send(model, { _tag: 'Submitted' }).model, { _tag: 'SendFailed', message: 'The folder is gone', tag: '', posted: false })
+    assert.deepStrictEqual(refused.model.pending, [dot])
+    assert.strictEqual(refused.model.error, 'The folder is gone')
+    const saved = send(send(refused.model, { _tag: 'Submitted' }).model, { _tag: 'StartedRun', runId: 'run-2' })
+    assert.deepStrictEqual(saved.model.pending, [])
+    assert.strictEqual(saved.model.error, '')
   })
 
   it('a first message of only files names the thread after the first file and sends them once it exists', () => {
@@ -370,7 +406,8 @@ describe('thread view attachments', () => {
     })
     const sent = send(created.model, { _tag: 'CreatedThread', threadId: 't9', title: 'dot.png', text: '', correlationId: '' })
     assert.deepInclude(argsOf(sent.commands[0]), { threadId: 't9', text: '', files: [dot] })
-    assert.deepStrictEqual(sent.model.pending, [])
+    assert.deepStrictEqual(sent.model.pending, [dot], 'the tray holds them until the new thread’s first message is saved')
+    assert.deepStrictEqual(send(sent.model, { _tag: 'StartedRun', runId: 'run-1' }).model.pending, [])
   })
 
   it('an arriving image attachment requests its thumbnail once', () => {

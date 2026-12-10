@@ -155,6 +155,8 @@ export const ThreadViewModel = Schema.Struct({
   title: Schema.String,
   messages: Schema.Array(ThreadMessageSchema),
   draft: Schema.String,
+  /** The draft awaiting an acknowledgement; new typing is not part of this send. */
+  sending: Schema.NullOr(Schema.Struct({ draft: Schema.String, files: Schema.Array(Pending) })),
   /** ↑ recall (`composer-recall.ts`): the earlier message the draft shows, while it is unedited. */
   recall: ComposerRecall,
   starters: Schema.Array(Starter),
@@ -435,6 +437,7 @@ export const ThreadViewMessage = UiSchema.TaggedEnum({
   Interrupt: {},
   Interrupted: {},
   SteerFailed: { message: Schema.String },
+  SendFailed: { message: Schema.String, tag: Schema.String, posted: Schema.Boolean },
   Failed: { message: Schema.String, tag: Schema.optionalKey(Schema.String) },
   PickFiles: {},
   GotFiles: { files: Schema.Array(PickedFile) },
@@ -470,6 +473,11 @@ const idleStep: LiveStep = { runId: '', step: 0, text: '', reasoning: '', calls:
 const failed = (error: unknown) => {
   const said = explainError(error)
   return Effect.succeed(ThreadViewMessage.Failed({ message: said.text, tag: said.tag }))
+}
+
+const sendFailed = (error: unknown, posted: boolean) => {
+  const said = explainError(error)
+  return Effect.succeed(ThreadViewMessage.SendFailed({ message: said.text, tag: said.tag, posted }))
 }
 
 /** Request options for a kernel call a WebMCP call asked for; none for the user's own. */
@@ -728,7 +736,7 @@ class CreateThread extends Command.Service<CreateThread>()('CreateThread', {
           return client.invoke(threadsCreate, project === '' ? { title: named, folder: 'none' } : { title: named, project }, correlated(correlationId)).pipe(
             Effect.tap(thread => settle(thread.id, settings, correlationId)),
             Effect.map(thread => ThreadViewMessage.CreatedThread({ threadId: thread.id, title: thread.title, text, correlationId })),
-            Effect.catch(failed),
+            Effect.catch(error => sendFailed(error, false)),
           )
         // Its own workspace, or another machine: the owner plugins' operations, in a chunk of their own.
         return startChunk.pipe(
@@ -748,7 +756,7 @@ class CreateThread extends Command.Service<CreateThread>()('CreateThread', {
               ? ThreadViewMessage.CreatedThread({ threadId: started.threadId, title: started.title, text, correlationId })
               : ThreadViewMessage.StartedElsewhere({ host: start.host, threadId: started.threadId, link: started.link }),
           ),
-          Effect.catch(failed),
+          Effect.catch(error => sendFailed(error, false)),
         )
       }
     }),
@@ -878,9 +886,11 @@ class SendMessage extends Command.Service<SendMessage>()('SendMessage', {
           if (model !== '') input.model = model
           const reasoningEffort = decodeEffort(effort)
           if (Option.isSome(reasoningEffort)) input.reasoningEffort = reasoningEffort.value
-          const run = yield* client.invoke(agentRun, input, correlated(correlationId))
-          return ThreadViewMessage.StartedRun({ runId: run.runId })
-        }).pipe(Effect.catch(failed))
+          return yield* client.invoke(agentRun, input, correlated(correlationId)).pipe(
+            Effect.map(run => ThreadViewMessage.StartedRun({ runId: run.runId })),
+            Effect.catch(error => sendFailed(error, true)),
+          )
+        }).pipe(Effect.catch(error => sendFailed(error, false)))
     }),
   )
 }
@@ -1140,7 +1150,25 @@ const claimOf = (model: ThreadViewModel, text: string) =>
   model.shared.draftId === '' ? {} : { claim: { draftId: model.shared.draftId, seq: model.shared.seq, text } }
 
 /** A sent, queued or steered draft: the page's own input, so what others did before it counts as answered. */
-const sentFrom = (model: ThreadViewModel): ThreadViewModel => ({ ...model, draft: '', error: '', others: null, guard: null, sentBy: null })
+const sendingFrom = (model: ThreadViewModel, files: ThreadViewModel['pending'] = []): ThreadViewModel => ({
+  ...model,
+  sending: { draft: model.draft, files },
+  guard: null,
+})
+
+const sentFrom = (model: ThreadViewModel, postedFiles = true): ThreadViewModel => {
+  const sent = model.sending
+  return {
+    ...model,
+    sending: null,
+    draft: sent?.draft === model.draft ? '' : model.draft,
+    pending: sent === null || !postedFiles ? model.pending : model.pending.filter(file => !sent.files.includes(file)),
+    error: '',
+    others: null,
+    guard: null,
+    sentBy: null,
+  }
+}
 
 /**
  * A steer of a shared draft right after another person sent or edited (D18: what changed since this page last sent, not
@@ -1153,29 +1181,30 @@ const guarded = (model: ThreadViewModel, mode: typeof SteerMode.Type): ThreadVie
 
 const steerNow = (model: ThreadViewModel, correlationId: string): ThreadViewStep => {
   const text = model.draft.trim()
-  if (text === '' || !model.busy || model.runId === '') return only(model)
+  if (model.sending !== null || text === '' || !model.busy || model.runId === '') return only(model)
   return (
     guarded(model, 'now') ?? {
-      model: sentFrom(model),
+      model: sendingFrom(model),
       commands: [SteerTurn.make({ runId: model.runId, text, mode: 'now', correlationId, ...claimOf(model, text) })],
     }
   )
 }
 
 const submitted = (model: ThreadViewModel, correlationId: string): ThreadViewStep => {
+  if (model.sending !== null) return only(model)
   const text = model.draft.trim()
   if ((text === '' && (model.busy || (model.pending.length === 0 && !sendsAlone(model)))) || (model.busy && model.runId === '')) return only(model)
   if (model.busy)
     return (
       guarded(model, 'next-step') ?? {
-        model: sentFrom(model),
+        model: sendingFrom(model),
         commands: [SteerTurn.make({ runId: model.runId, text, mode: 'next-step', correlationId, ...claimOf(model, text) })],
       }
     )
   // A new thread keeps its files pending until it exists; `CreatedThread` sends them.
   if (model.threadId === '')
     return {
-      model: { ...model, draft: '', busy: true, error: '', elsewhere: null },
+      model: { ...sendingFrom(model, model.pending), busy: true, elsewhere: null },
       commands: [
         CreateThread.make({
           text,
@@ -1189,7 +1218,7 @@ const submitted = (model: ThreadViewModel, correlationId: string): ThreadViewSte
     }
   return {
     // The previous run is over: a run id set again means this send's run, or another page's that won the revision.
-    model: { ...sentFrom(model), busy: true, runId: '', pending: [] },
+    model: { ...sendingFrom(model, model.pending), busy: true, runId: '' },
     commands: [
       SendMessage.make({
         threadId: model.threadId,
@@ -1382,7 +1411,10 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
     }
     case 'SentByOther':
       // A run id set since the press is the winner's run, already followed: the page stays busy with it.
-      return nameOf({ ...model, sentBy: { participant: message.participant, at: message.at }, busy: model.busy && model.runId !== '' }, message.participant)
+      return nameOf(
+        { ...sentFrom(model, false), sentBy: { participant: message.participant, at: message.at }, busy: model.busy && model.runId !== '' },
+        message.participant,
+      )
     case 'RaisedGuard':
       return only(model.guard === null ? model : { ...model, guard: { ...model.guard, now: message.now } })
     case 'Recalled': {
@@ -1476,7 +1508,7 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
           : model,
       )
     case 'StartedElsewhere':
-      return only({ ...model, busy: false, pending: [], elsewhere: { host: message.host, threadId: message.threadId, link: message.link } })
+      return only({ ...sentFrom(model), busy: false, elsewhere: { host: message.host, threadId: message.threadId, link: message.link } })
     case 'ReceivedStarters':
       return only({ ...model, starters: message.tasks })
     case 'SelectedStarter':
@@ -1497,7 +1529,7 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
     }
     case 'CreatedThread':
       return {
-        model: { ...model, threadId: message.threadId, title: message.title, pending: [], drafted: {} },
+        model: { ...model, threadId: message.threadId, title: message.title, drafted: {} },
         commands: [
           SendMessage.make({
             threadId: message.threadId,
@@ -1545,22 +1577,25 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
       return { model: next, commands: [imageAction({ action: message.after, uri: message.uri, src: message.dataUrl, model: next })] }
     }
     case 'StartedRun':
-      return { model: { ...model, runId: message.runId, busy: true, error: '' }, commands: [], out: { _tag: 'StartedRun', runId: message.runId } }
+      return { model: { ...sentFrom(model), runId: message.runId, busy: true }, commands: [], out: { _tag: 'StartedRun', runId: message.runId } }
     case 'Steered': {
+      // A runtime that cannot read a steer mid-turn queues it instead (`delivered: 'queued'`, no message id): the
+      // message is saved, so it settles like `QueuedMessage` and there is no bubble to advance.
+      if (message.delivered === 'queued') return only({ ...sentFrom(model), queued: model.queued + 1 })
       const steers = advanceSteer(model.steers, message.messageId, { state: 'queued', mode: message.mode })
       return message.delivered === 'new-run'
-        ? { model: { ...model, runId: message.runId, busy: true, error: '', steers }, commands: [], out: { _tag: 'StartedRun', runId: message.runId } }
-        : only({ ...model, error: '', steers })
+        ? { model: { ...sentFrom(model), runId: message.runId, busy: true, steers }, commands: [], out: { _tag: 'StartedRun', runId: message.runId } }
+        : only({ ...sentFrom(model), steers })
     }
     case 'SteerFailed':
-      return only({ ...model, error: message.message })
+      return only({ ...model, sending: null, error: message.message })
     case 'SubmittedQueue': {
       const text = model.draft.trim()
-      if (text === '' || model.threadId === '') return only(model)
-      return { model: sentFrom(model), commands: [QueueTurn.make({ threadId: model.threadId, text, ...claimOf(model, text) })] }
+      if (model.sending !== null || text === '' || model.threadId === '') return only(model)
+      return { model: sendingFrom(model), commands: [QueueTurn.make({ threadId: model.threadId, text, ...claimOf(model, text) })] }
     }
     case 'QueuedMessage':
-      return only({ ...model, queued: model.queued + 1 })
+      return only({ ...sentFrom(model), queued: model.queued + 1 })
     case 'ReceivedPreferences':
       return only({ ...model, foldsOpen: message.foldsOpen, busyEnter: message.busyEnter, fontSize: message.fontSize })
     // The gallery walks every image the thread holds: the named ones not read yet are read as it opens.
@@ -1707,6 +1742,14 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
       return only({ ...model, runId: message.runId, busy: true, error: '' })
     case 'Interrupted':
       return only({ ...model, busy: false })
+    case 'SendFailed':
+      return only({
+        ...(message.posted ? sentFrom(model) : model),
+        sending: null,
+        busy: model.busy && model.runId !== '',
+        error: message.message,
+        errorTag: message.tag,
+      })
     case 'Failed':
       return only({ ...model, busy: false, error: message.message, errorTag: message.tag ?? '' })
   }
@@ -1715,7 +1758,9 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
 /** A tag belongs to the words `Failed` drew: any other change of the notice drops it, so no stale fix stays beside it. */
 const updateKeepingTag = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewStep => {
   const next = update(model, message)
-  return next.model.error === model.error || message._tag === 'Failed' ? next : { ...next, model: { ...next.model, errorTag: '' } }
+  return next.model.error === model.error || message._tag === 'Failed' || message._tag === 'SendFailed'
+    ? next
+    : { ...next, model: { ...next.model, errorTag: '' } }
 }
 
 /**
@@ -1958,6 +2003,7 @@ const emptyModel: ThreadViewModel = {
   title: '',
   messages: [],
   draft: '',
+  sending: null,
   recall: null,
   starters: [],
   live: idleStep,
