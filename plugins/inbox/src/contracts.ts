@@ -125,6 +125,8 @@ export const InboxAnswer = Schema.Struct({
   primary: Schema.Boolean,
   quiet: Schema.Boolean,
   cli: Schema.optionalKey(Schema.String),
+  /** What the press leads to, as its tooltip ("The agent continues without an answer"). */
+  hint: Schema.optionalKey(Schema.String),
 })
 export type InboxAnswer = typeof InboxAnswer.Type
 
