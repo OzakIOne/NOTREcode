@@ -244,10 +244,12 @@ const styles = {
   how: css.class({ margin: 0, color: 'fg-muted', fontSize: 'xs' }),
   typedRow: css.class({ display: 'flex', justifyContent: 'flex-end', gap: 1 }),
   answerIcon: css.class({ width: '14px', height: '14px' }),
-  // The own answer is a small composer: the field and its Send in one box, Send on the bottom row, so typing moves nothing.
+  // The own answer is a one-line composer at rest (about 40 px, ChatGPT's and Slack's reply field) that grows as the words
+  // do, Send inside it on the right, so typing moves nothing. Focus comes only from a click or a tab, never on its own.
   field: css.class({
     display: 'flex',
-    flexDirection: 'column',
+    alignItems: 'flex-end',
+    gap: 0.5,
     borderWidth: '1px',
     borderStyle: 'solid',
     borderColor: 'border-strong',
@@ -255,12 +257,14 @@ const styles = {
     backgroundColor: 'bg',
     _focusWithin: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '1px' },
   }),
-  fieldRow: css.class({ display: 'flex', justifyContent: 'flex-end', paddingInline: 0.5, paddingBottom: 0.5 }),
+  fieldSend: css.class({ flex: 'none', paddingBlock: 0.5, paddingInline: 0.5 }),
   typed: css.class({
     boxSizing: 'border-box',
-    width: '100%',
-    minHeight: '2.5rem',
-    paddingBlock: 0.75,
+    flex: '1',
+    minWidth: 0,
+    minHeight: '36px',
+    maxHeight: '10rem',
+    paddingBlock: 1,
     paddingInline: 1,
     border: 'none',
     outline: 'none',
@@ -268,8 +272,15 @@ const styles = {
     color: 'fg',
     font: 'inherit',
     fontSize: 'sm',
+    lineHeight: 'tight',
     resize: 'none',
+    $raw: { fieldSizing: 'content' },
   }),
+  // Skip follows the last choice, as in the inbox: a quiet ghost, lighter than the panel's door. A phone has no hover for
+  // its tooltip, so there its consequence is a short muted line beside it.
+  skipSeat: css.class({ display: 'flex', alignItems: 'center', gap: 1, alignSelf: 'center', phone: { alignSelf: 'stretch' } }),
+  skip: css.class({ color: 'fg-muted', phone: { minHeight: '44px', minWidth: '44px' } }),
+  skipHint: css.class({ display: 'none', color: 'fg-muted', fontSize: 'xs', phone: { display: 'inline' } }),
   // The answer a lost race leaves where the buttons were (Slack replaces approval buttons with "Approved by @x"): the
   // action row's height and alignment, the muted tone, no new colour.
   // A question's record reads as a line of the transcript, left-aligned like the messages around it.
@@ -295,7 +306,16 @@ const styles = {
     '@media (prefers-reduced-motion: reduce)': { animation: 'none' },
   }),
   recordAsked: css.class({ gridColumn: '2', margin: 0, color: 'fg-muted', overflowWrap: 'anywhere' }),
-  recordLine: css.class({ gridColumn: '2', display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.75, margin: 0, minHeight: '1.5rem', color: 'fg-muted' }),
+  recordLine: css.class({
+    gridColumn: '2',
+    display: 'flex',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 0.75,
+    margin: 0,
+    minHeight: '1.5rem',
+    color: 'fg-muted',
+  }),
   recordGlyph: css.class({ gridColumn: '1', gridRow: '1', alignSelf: 'start', display: 'inline-flex', flex: 'none', paddingTop: 0.25, color: 'fg-muted' }),
   recordAnswered: css.class({ color: 'success-ink' }),
   recordSep: css.class({ color: 'fg-subtle' }),
@@ -477,18 +497,20 @@ export const RunControl = RunControlDef.make({
                     .attr('data-part', 'glyph')
                     .children(h.span.class(facts.decided.kind === 'answer' ? iconMasks.check : iconMasks.close)),
                   ...(record.question === '' ? [] : [h.p.class(styles.recordAsked).attr('data-part', 'asked').children(record.question)]),
-                  h.p.class(styles.recordLine).children(
-                    h.span.attr('data-part', 'who').children(record.who),
-                    ...(record.answer === ''
-                      ? []
-                      : [
-                          h.span.class(styles.recordSep).children('·'),
-                          h.strong.class(styles.recordAnswer).attr('data-part', 'answer').children(record.answer),
-                        ]),
-                    ...(record.age === ''
-                      ? []
-                      : [h.span.class(styles.recordSep).children('·'), h.span.class(styles.recordAge).attr('data-part', 'age').children(record.age)]),
-                  ),
+                  h.p
+                    .class(styles.recordLine)
+                    .children(
+                      h.span.attr('data-part', 'who').children(record.who),
+                      ...(record.answer === ''
+                        ? []
+                        : [
+                            h.span.class(styles.recordSep).children('·'),
+                            h.strong.class(styles.recordAnswer).attr('data-part', 'answer').children(record.answer),
+                          ]),
+                      ...(record.age === ''
+                        ? []
+                        : [h.span.class(styles.recordSep).children('·'), h.span.class(styles.recordAge).attr('data-part', 'age').children(record.age)]),
+                    ),
                 ),
             ]
           : [
@@ -637,16 +659,50 @@ export const RunControl = RunControlDef.make({
             h.textarea
               .attr('id', id('approval-typed'))
               .attr('aria-label', 'Your answer')
-              .attr('rows', '2')
+              .attr('rows', '1')
               .attr('placeholder', asked.options.length === 0 ? 'Your answer' : 'Or type your own answer')
               .class(styles.typed)
               .value(facts.typed)
               .on('input', ({ value }) => RunControlMessage.TypedAnswer({ text: value })),
-            h.div.class(styles.fieldRow).children(sendButton()),
+            h.div.class(styles.fieldSend).children(sendButton()),
           ),
         ]
       return asked.multiSelect ? [h.div.class(styles.typedRow).children(sendButton())] : []
     }
+    // Skip after the last choice: the ghost of the inbox's chip row, its consequence in its tooltip above it, and on a phone
+    // in a short muted line beside it. Gone once this card answered: there is nothing left to skip.
+    const skipAfterChoices = (asked: WaitingQuestion) =>
+      declared === null || asked.options.length === 0 || facts.sent !== ''
+        ? []
+        : declaredOrder(declared)
+            .filter(({ answer: each }) => each.quiet)
+            .map(({ answer: each, index }) =>
+              h.span
+                .key(`skip:${String(index)}`)
+                .class(styles.skipSeat)
+                .children(
+                  h.button
+                    .attr('type', 'button')
+                    .attr('id', id(`approval-declared-${index}`))
+                    .attr('data-tip', each.hint === '' ? undefined : each.hint)
+                    .attr('data-tip-side', 'top')
+                    .attr('data-tip-align', 'start')
+                    .attr('aria-describedby', each.hint === '' ? undefined : id(`approval-skip-hint-${index}`))
+                    .disabled(facts.answering)
+                    .attr('aria-busy', facts.answering ? 'true' : undefined)
+                    .class(`${buttonClasses.ghost} ${styles.skip}`)
+                    .on('click', RunControlMessage.ClickedDeclared({ index }))
+                    .children(each.label),
+                  ...(each.hint === ''
+                    ? []
+                    : [
+                        h.span
+                          .attr('id', id(`approval-skip-hint-${index}`))
+                          .class(styles.skipHint)
+                          .children(each.hint),
+                      ]),
+                ),
+            )
     // The question the run waits on, answered here: how to answer it, its choices as labelled buttons, then its own-answer
     // field with Send beside it. Once answered, the pressed choice stays and the card says what it sent.
     const questionForm =
@@ -677,6 +733,7 @@ export const RunControl = RunControlDef.make({
                       ...(option.description === '' ? [] : [h.span.class(buttonClasses.choiceHint).children(option.description)]),
                     ),
                 ),
+                ...skipAfterChoices(question),
               ),
             ...sendRow(question),
           ]
@@ -688,27 +745,30 @@ export const RunControl = RunControlDef.make({
       const main = each.primary && question === null
       if (question !== null && each.formLabel !== '')
         return { label: each.formLabel, style: buttonClasses.secondary, tip: each.hint === '' ? undefined : each.hint, icon: iconMasks.panel }
-      // Skip's consequence is its tooltip and its description, never a line of its own under the answers.
-      if (facts.asksQuestion && each.quiet) return { label: each.label, style: buttonClasses.secondary, tip: each.hint === '' ? undefined : each.hint }
+      if (facts.asksQuestion && each.quiet) return { label: each.label, style: buttonClasses.ghost, tip: each.hint === '' ? undefined : each.hint }
       if (main) return { label: each.label, style: buttonClasses.primarySm, tip: each.hint === '' ? `${each.label} (⌘/Ctrl+Enter)` : each.hint }
       return { label: each.label, style: each.quiet ? buttonClasses.ghostSm : buttonClasses.secondarySm, tip: each.hint === '' ? undefined : each.hint }
     }
     // Once this card answered the question, the way out (Skip) has nothing left to skip.
     const shownDeclared = (list: ReadonlyArray<DeclaredAnswer>) =>
       declaredOrder(list).filter(({ answer: each }) => !(facts.asksQuestion && facts.sent !== '' && each.quiet))
+    // A question with choices puts its way out (Skip) after the last one; the actions row keeps the rest.
+    const skipsInChoices = question !== null && question.options.length > 0
     const declaredAnswers = (list: ReadonlyArray<DeclaredAnswer>) =>
-      shownDeclared(list).map(({ answer: each, index }) => {
-        const look = declaredLook(each)
-        return answer(
-          look.label,
-          look.style,
-          `approval-declared-${index}`,
-          RunControlMessage.ClickedDeclared({ index }),
-          look.tip,
-          styles.declaredAnswer,
-          look.icon,
-        )
-      })
+      shownDeclared(list)
+        .filter(({ answer: each }) => !(skipsInChoices && each.quiet))
+        .map(({ answer: each, index }) => {
+          const look = declaredLook(each)
+          return answer(
+            look.label,
+            look.style,
+            `approval-declared-${index}`,
+            RunControlMessage.ClickedDeclared({ index }),
+            look.tip,
+            styles.declaredAnswer,
+            look.icon,
+          )
+        })
     return h.div
       .attr('id', id('run-control'))
       .class(styles.runControl)

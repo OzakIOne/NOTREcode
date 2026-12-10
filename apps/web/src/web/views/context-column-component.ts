@@ -6,6 +6,7 @@ import { TextKit } from '@maocode/runtime-contracts/text'
 import { uiContextCards } from '@maocode/runtime-contracts/ui'
 import { copyText } from '@maocode/web-plugin/clipboard'
 import { iconMasks } from '@maocode/web-plugin/icons'
+import { BrandMarks } from '@maocode/web-plugin/provider-icon'
 import { Identity, Meta } from '@maocode/web-plugin/identity'
 import { Clock, Effect, Schema, Stream } from 'effect'
 import { classes, phoneTargets, srOnly, truncate } from '../design/common.ts'
@@ -463,6 +464,21 @@ const styles = {
   /** Who and when under a row's words ("coder · 40m"), as the panel's meta line: the name in ink, the rest quiet. */
   rowMeta: css.class({ display: 'flex', alignItems: 'baseline', minWidth: 0, color: 'fg-subtle', fontVariantNumeric: 'tabular-nums' }),
   rowMetaName: css.class({ color: 'fg', fontWeight: 'medium' }),
+  // The transcript's decision row in the panel: the question muted over "✓ Concise · You answered · now".
+  decisionRow: css.class({ alignItems: 'flex-start', paddingBlock: 0.5 }),
+  decisionMarkCell: css.class({ height: '16px' }),
+  decisionAsked: css.class({ color: 'fg-muted' }),
+  decisionLine: css.class({
+    display: 'flex',
+    alignItems: 'center',
+    gap: 0.5,
+    minWidth: 0,
+    marginTop: 0.25,
+    color: 'fg-subtle',
+    fontVariantNumeric: 'tabular-nums',
+  }),
+  decisionCheck: css.class({ width: '12px', height: '12px' }),
+  decisionAnswer: css.class({ flex: '0 1 auto', minWidth: 0, color: 'fg', fontWeight: 'medium' }),
   /** A thin rule with a label, before the rows a card groups apart (the newest answer). */
   divider: css.class({ display: 'flex', alignItems: 'center', gap: 1, marginTop: 1.5, marginBottom: 0.25, paddingInline: 1 }),
   dividerLabel: css.class({ flex: 'none', color: 'fg-subtle', fontSize: '2xs' }),
@@ -679,9 +695,10 @@ const rowView = (h: H, row: Cards[number]['rows'][number], now: number) => {
   const tone = markTone(row.state)
   const linked = row.links.length > 0
   const value = timerOf(row.since, now) ?? row.value ?? ''
-  // A row with an avatar reads as the panel's: who and when on a meta line under its words, no right-hand column. So does a
-  // settled row with its answer (the transcript's record): its glyph, the question, the answer, then "You answered · now".
-  const decision = row.avatar === null && tone === 'done' && row.detail !== null
+  // A row with an avatar reads as the panel's: who and when on a meta line under its words, no right-hand column.
+  // A settled row with its answer is the transcript's decision row: the asker's mark and the question, muted, then
+  // "✓ Concise · You answered · now" on one line, with no rule or tile of its own.
+  const decision = tone === 'done' && row.detail !== null
   const withMeta = row.avatar !== null || decision
   const metaUnder = linked || withMeta
   const valuePieces = () =>
@@ -695,45 +712,67 @@ const rowView = (h: H, row: Cards[number]['rows'][number], now: number) => {
     )
   // One fixed 12 px column before the words: a row's state glyph when it has one, else the dot that only means new. A row
   // with an avatar has one leading marker, the avatar: its state is said in words, never a second glyph beside it.
-  const children = [
+  const askerBrand = row.avatar === null ? null : BrandMarks.of({ agent: row.avatar.name })
+  const answer = row.detail ?? ''
+  const decisionChildren = () => [
     h.span
-      .class(styles.markCell)
+      .class(classes(styles.markCell, styles.decisionMarkCell))
       .attr('aria-hidden', 'true')
-      .children(
-        row.state === null || row.avatar !== null
-          ? h.span
-              .class(styles.rowNew)
-              .attr('data-new', row.new ? 'true' : 'false')
-              .attr('data-part', 'context-row-new')
-          : h.span.class(marks[tone]).attr('data-part', 'context-row-mark'),
-      ),
-    ...(row.state === null ? [] : [h.span.class(srOnly).children(row.state)]),
-    row.avatar === null ? null : avatarView(h, row.avatar),
+      .children(askerBrand === null ? null : BrandMarks.mark(h, { brand: askerBrand, size: 'sm' }).attr('data-part', 'context-row-asker')),
+    h.span.class(srOnly).children(row.state ?? ''),
     h.span.class(styles.rowText).children(
-      // One line each, cut with an ellipsis and whole in the tip, so the value column stays one straight edge.
+      h.span.class(classes(styles.decisionAsked, styles.rowClamp)).attr('data-tip', row.label).attr('data-tip-when', 'cut').children(row.label),
       h.span
-        .class(row.detail === null ? styles.rowClamp : classes(styles.rowLabel, styles.rowClamp))
-        .attr('data-tip', row.label)
-        .attr('data-tip-when', 'cut')
-        .children(row.label),
-      row.detail === null
-        ? null
-        : h.span.class(classes(styles.rowDetail, truncate)).attr('data-tip', row.detail).attr('data-tip-when', 'cut').children(row.detail),
-      !withMeta || linked || value === ''
-        ? null
-        : h.span
-            .class(styles.rowMeta)
-            .attr('data-part', 'context-row-meta')
-            .children(...valuePieces()),
+        .class(styles.decisionLine)
+        .attr('data-part', 'context-row-decision')
+        .children(
+          h.span.class(classes(marks.done, styles.decisionCheck)).attr('aria-hidden', 'true').attr('data-part', 'context-row-mark'),
+          h.span.class(classes(styles.decisionAnswer, truncate)).attr('data-tip', answer).attr('data-tip-when', 'cut').children(answer),
+          ...(value === '' || linked ? [] : [sepOf(h)(), ...valuePieces()]),
+        ),
     ),
-    // A row with work under it says its value on that line ("5m · commit 373bd54b"), so it reads as one more meta line.
-    metaUnder
-      ? null
-      : h.span
-          .class(styles.rowValue)
-          .attr('data-part', 'context-row-value')
-          .children(timerOf(row.since, now) ?? row.value ?? ''),
   ]
+  const children = decision
+    ? decisionChildren()
+    : [
+        h.span
+          .class(styles.markCell)
+          .attr('aria-hidden', 'true')
+          .children(
+            row.state === null || row.avatar !== null
+              ? h.span
+                  .class(styles.rowNew)
+                  .attr('data-new', row.new ? 'true' : 'false')
+                  .attr('data-part', 'context-row-new')
+              : h.span.class(marks[tone]).attr('data-part', 'context-row-mark'),
+          ),
+        ...(row.state === null ? [] : [h.span.class(srOnly).children(row.state)]),
+        row.avatar === null ? null : avatarView(h, row.avatar),
+        h.span.class(styles.rowText).children(
+          // One line each, cut with an ellipsis and whole in the tip, so the value column stays one straight edge.
+          h.span
+            .class(row.detail === null ? styles.rowClamp : classes(styles.rowLabel, styles.rowClamp))
+            .attr('data-tip', row.label)
+            .attr('data-tip-when', 'cut')
+            .children(row.label),
+          row.detail === null
+            ? null
+            : h.span.class(classes(styles.rowDetail, truncate)).attr('data-tip', row.detail).attr('data-tip-when', 'cut').children(row.detail),
+          !withMeta || linked || value === ''
+            ? null
+            : h.span
+                .class(styles.rowMeta)
+                .attr('data-part', 'context-row-meta')
+                .children(...valuePieces()),
+        ),
+        // A row with work under it says its value on that line ("5m · commit 373bd54b"), so it reads as one more meta line.
+        metaUnder
+          ? null
+          : h.span
+              .class(styles.rowValue)
+              .attr('data-part', 'context-row-value')
+              .children(timerOf(row.since, now) ?? row.value ?? ''),
+      ]
   const open = row.open
   return h.li.attr('data-state', tone).children(
     row.divider === null
@@ -743,10 +782,10 @@ const rowView = (h: H, row: Cards[number]['rows'][number], now: number) => {
           .attr('data-part', 'context-row-divider')
           .children(h.span.class(styles.dividerLabel).children(row.divider), h.span.class(styles.dividerLine).attr('aria-hidden', 'true')),
     open === null
-      ? h.div.class(styles.row).children(...children)
+      ? h.div.class(classes(styles.row, decision && styles.decisionRow)).children(...children)
       : h.button
           .attr('type', 'button')
-          .class(classes(styles.row, phoneTargets))
+          .class(classes(styles.row, phoneTargets, decision && styles.decisionRow))
           .attr('data-part', 'context-row')
           .on('click', ContextColumnMessage.PressedRow({ command: open.command, input: open.input }))
           .children(...children),
@@ -1141,7 +1180,8 @@ const columnView = (h: H, model: ContextColumnModel, props: Props) => {
 }
 
 const stripView = (h: H, model: ContextColumnModel, props: Props) => {
-  const cards = ordered(model, props.answering)
+  // While the run card asks in place it sits right above the strip: "1 waiting" there would only repeat it.
+  const cards = ordered(model, props.answering).filter(card => !(props.answering && card.answeredInPlace !== undefined))
   if (cards.length === 0) return h.div.attr('data-part', 'context-strip').attr('data-empty', '')
   const needs = cards.some(card => card.needs !== null)
   const strip = stripText(cards, props.phone)

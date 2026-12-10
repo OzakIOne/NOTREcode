@@ -292,15 +292,41 @@ it.effect('a row with an avatar has one leading marker and says who and when und
     const row = { detail: null, since: null, new: false, divider: null, open: null, links: [] }
     const questions = card('agent-loop.questions', {
       title: 'Questions',
+      rows: [{ ...row, label: 'Ship the composer behind a flag?', value: 'coder · 40m', state: null, avatar: { id: 'agent:coder', name: 'coder' } }],
+    })
+    const column = yield* loaded([questions])
+    column.expect(Locator.attr('data-part', 'context-row-meta')).toHaveCount(1)
+    column.expect(Locator.attr('data-part', 'context-row-avatar')).toHaveCount(1)
+    // The avatar is the row's marker: no state glyph beside it, and no right-hand value column.
+    column.expect(Locator.attr('data-part', 'context-row-mark')).toBeAbsent()
+    column.expect(Locator.attr('data-part', 'context-row-value')).toBeAbsent()
+  }),
+)
+
+// Council round 8 (codex-ask17): the latest answer nested its answer under a rule and centred an orphan check beside it.
+it.effect('a settled row with its answer reads as the transcript decision row: the asker mark, the question, then the check and the answer', () =>
+  Effect.gen(function* () {
+    const row = { since: null, new: false, divider: 'Latest answer', open: null, links: [] }
+    const questions = card('agent-loop.questions', {
+      title: 'Questions',
       rows: [
-        { ...row, label: 'Ship the composer behind a flag?', value: 'coder · 40m', state: null, avatar: { id: 'agent:coder', name: 'coder' } },
-        { ...row, label: 'Keep the old API?', detail: 'No', value: 'You · now', state: 'done', avatar: { id: 'person:me', name: 'You' } },
+        {
+          ...row,
+          label: 'codex asked: Keep the old API?',
+          detail: 'No',
+          value: 'You answered · now',
+          state: 'done',
+          avatar: { id: 'agent:codex', name: 'codex' },
+        },
       ],
     })
     const column = yield* loaded([questions])
-    column.expect(Locator.attr('data-part', 'context-row-meta')).toHaveCount(2)
-    // The avatar is the answered row's marker: no check glyph beside it, and no right-hand value column.
-    column.expect(Locator.attr('data-part', 'context-row-mark')).toBeAbsent()
+    column.expect(Locator.attr('data-part', 'context-row-decision')).toHaveText('No·You answered·now')
+    column.expect(Locator.attr('data-part', 'context-row-asker')).toHaveAttribute('data-mark', 'codex')
+    // One check, on the answer's line; no identity tile and no meta line or value column of its own.
+    column.expect(Locator.attr('data-part', 'context-row-mark')).toHaveCount(1)
+    column.expect(Locator.attr('data-part', 'context-row-avatar')).toBeAbsent()
+    column.expect(Locator.attr('data-part', 'context-row-meta')).toBeAbsent()
     column.expect(Locator.attr('data-part', 'context-row-value')).toBeAbsent()
   }),
 )
@@ -315,6 +341,17 @@ describe("a phone's context strip", () => {
       strip.subscription(Subscription.keyOf('cards'), ContextColumnMessage.Received({ cards: [questions] }))
       strip.expect(Locator.attr('data-part', 'context-strip-text')).toHaveText('Questions · answered')
       strip.expect(Locator.attr('data-part', 'context-strip-mark')).toHaveAttribute('data-mark', 'done')
+    }),
+  )
+
+  // Council round 8 (codex-ask17): on a phone "1 waiting" sat right under the card that asks, repeating it.
+  it.effect('leaves out the card the run card answers in place while it asks', () =>
+    Effect.gen(function* () {
+      const questions = card('agent-loop.questions', { title: 'Questions', needs: '1 question waits for your answer', answeredInPlace: '1 waiting' })
+      const strip = yield* HtmlScene.make(ContextColumnNoDeps, { ...props, part: 'strip', phone: true, answering: true })
+      strip.subscription(Subscription.keyOf('cards'), ContextColumnMessage.Received({ cards: [questions] }))
+      strip.expect(Locator.attr('data-part', 'context-strip')).toHaveAttribute('data-empty', '')
+      strip.expect(Locator.text('1 waiting')).toBeAbsent()
     }),
   )
 
