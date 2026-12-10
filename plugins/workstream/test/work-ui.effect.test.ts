@@ -4,7 +4,7 @@ import { Locator } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
 import { IslandEvents } from '@maocode/web-plugin'
 import { panelClasses } from '@maocode/web-plugin/panel'
-import { Effect } from 'effect'
+import { Effect, Option } from 'effect'
 import type { BoardRow, BoardView } from '../src/contracts.ts'
 import { WorkstreamHeadline } from '../src/headline.ts'
 import { workCard, workPanel } from '../src/ui-metadata.ts'
@@ -100,6 +100,16 @@ const board: BoardView = {
   ],
   counts: { queued: 1, inProgress: 1, built: 1, landed: 2, closed: 0, needsYou: 1 },
   since: now - 30 * 24 * hour,
+}
+
+/** A board lane's measured box: `cards` whole cards tall (120 px each, 6 px apart). */
+const laneRect = (cards: number) => Option.some({ x: 0, y: 0, width: 220, height: cards * 126 - 6, top: 0, right: 220, bottom: cards * 126 - 6, left: 0 })
+
+/** The board measures each drawn lane once a read renders: answer them, as a browser would. */
+const measured = <S extends { resolve: (command: typeof HtmlCommand.Measure, value: ReturnType<typeof laneRect>) => S }>(s: S, lanes: number, cards = 3) => {
+  let next = s
+  for (let lane = 0; lane < lanes; lane += 1) next = next.resolve(HtmlCommand.Measure, laneRect(cards))
+  return next
 }
 
 const opened = (url: Partial<typeof workUrl.defaults> = {}, opening = WorkMessage.Opened({ thread: '', item: '' })) =>
@@ -286,20 +296,30 @@ describe('Workstreams panel', () => {
         ['qa000001', 'qa000002', 'qa000003', 'qa000004', 'qb000004'],
         'plan by plan by name, each in its rank order, never #4, #3, #1, #2',
       )
-      // One rule for one fact (council round 18): the rank column is always bare, and the source column beside it names
-      // every row's plan in a group that mixes plans, so the two #4 rows say whose each is in their own cell.
-      s.expect(Locator.inside(Locator.attr('data-work-row', 'qa000001'), Locator.attr('data-work-place')))
+      // Two plans in one group (council round 19): no bare duplicate `#4`, the plan-by-plan order carries the rank; only
+      // the row from another source than most of the group's names it, and the column stays for it.
+      s.expect(Locator.inside(Locator.attr('data-work-group', 'queued'), Locator.attr('data-work-place')))
+        .toBeAbsent()
+        .expect(Locator.inside(Locator.attr('data-work-group', 'queued'), Locator.attr('data-work-meta-age')))
+        .toBeAbsent()
+        .expect(Locator.inside(Locator.attr('data-work-row', 'qb000004'), Locator.attr('data-work-source')))
+        .toHaveText('Roadmap')
+        .expect(Locator.inside(Locator.attr('data-work-row', 'qa000004'), Locator.attr('data-work-source')))
+        .toBeAbsent()
+        .expect(Locator.inside(Locator.attr('data-work-row', 'qa000001'), Locator.attr('data-work-meta-source')))
+        .toExist()
+      // One plan in the group: its rows rank bare, #1 on.
+      const one = yield* HtmlScene.make(WorkNoDeps, {})
+      one
+        .resolve(workUrl.reading, workUrl.defaults)
+        .resolve(ReadOpening, WorkMessage.Opened({ thread: '', item: '' }))
+        .resolve(LoadBoard, WorkMessage.Loaded({ board: { ...board, rows: queued.filter(each => each.id.startsWith('qa')) }, now }))
+        .expect(Locator.inside(Locator.attr('data-work-row', 'qa000001'), Locator.attr('data-work-place')))
         .toHaveText('#1')
         .expect(Locator.inside(Locator.attr('data-work-row', 'qa000004'), Locator.attr('data-work-place')))
         .toHaveText('#4')
-        .expect(Locator.inside(Locator.attr('data-work-row', 'qb000004'), Locator.attr('data-work-place')))
-        .toHaveText('#4')
-        .expect(Locator.inside(Locator.attr('data-work-row', 'qa000004'), Locator.attr('data-work-source')))
-        .toHaveText('Ledger')
-        .expect(Locator.inside(Locator.attr('data-work-row', 'qb000004'), Locator.attr('data-work-source')))
-        .toHaveText('Roadmap')
-        .expect(Locator.inside(Locator.attr('data-work-row', 'qa000001'), Locator.attr('data-work-source')))
-        .toHaveText('Ledger')
+        .expect(Locator.attr('data-work-source'))
+        .toBeAbsent()
     }),
   )
 
@@ -351,6 +371,10 @@ describe('Workstreams panel', () => {
         .resolve(workUrl.writing, undefined)
         .expect(Locator.attr('data-work-detail-title'))
         .toHaveText('Minimap')
+        // The plumbing waits folded under Details at the sheet's end (council round 19).
+        .expect(Locator.attr('data-work-details'))
+        .toBeAbsent()
+        .click(Locator.attr('data-work-section-toggle', 'details'))
         // The note drops the title the sheet already shows above it; raw ledger shorthand is a quiet Ledger property in
         // the strip, never a body section (council round 18).
         .expect(Locator.inside(Locator.attr('data-work-fact', 'ledger'), Locator.attr('data-work-fact-text')))
@@ -392,6 +416,11 @@ describe('Workstreams panel', () => {
         .resolve(workUrl.writing, undefined)
         .expect(Locator.attr('data-work-detail', 'tm000002'))
         .toHaveAttribute('data-work-sheet', 'true')
+      // Title, then the key strip (Stage · Owner), then content; Source, File and Id fold under Details (council round 19).
+      s.expect(Locator.inside(Locator.attr('data-work-props'), Locator.attr('data-work-prop', 'source'))).toBeAbsent()
+      s.expect(Locator.attr('data-work-section', 'details')).toHaveText(/^Details3$/u)
+      s.click(Locator.attr('data-work-section-toggle', 'details'))
+      s.expect(Locator.inside(Locator.attr('data-work-details'), Locator.attr('data-work-prop', 'file'))).toExist()
       for (const fact of ['stage', 'owner', 'source', 'file'])
         s.expect(Locator.attr('data-work-fact', fact)).toHaveText(fact === 'file' ? /files\.md:3/u : /./u)
       s.expect(Locator.attr('data-work-fact', 'stage')).toHaveText('In progress')
@@ -461,7 +490,7 @@ describe('Workstreams panel', () => {
     }),
   )
 
-  it.effect('scene: a lane puts its Show N more under its scrolling cards, outside their fade, so it never covers one', () =>
+  it.effect('scene: a lane draws every card and scrolls, and says N more below only while cards wait under its end', () =>
     Effect.gen(function* () {
       const many = Array.from({ length: 35 }, (_, index) =>
         row({ id: `nw0000${String(index).padStart(2, '0')}`, text: `Queued line ${String(index)}`, stage: 'queued' }),
@@ -471,10 +500,25 @@ describe('Workstreams panel', () => {
       s.resolve(workUrl.reading, { ...workUrl.defaults, view: 'board' })
         .resolve(ReadOpening, WorkMessage.Opened({ thread: '', item: '' }))
         .resolve(LoadBoard, WorkMessage.Loaded({ board: long, now }))
-        .expect(Locator.inside(Locator.attr('data-work-column', 'queued'), Locator.attr('data-work-more', 'queued')))
-        .toHaveText('Show 23 more')
-        .expect(Locator.inside(Locator.attr('data-work-cards'), Locator.attr('data-work-more', 'queued')))
+      measured(s, 1, 10)
+        // No in-lane Show N more (council round 19): every card is drawn, the lane scrolls.
+        .expect(Locator.attr('data-work-more'))
         .toBeAbsent()
+        .expect(Locator.attr('data-work-card'))
+        .toHaveCount(35)
+        .expect(Locator.attr('data-work-lane-rest', '25'))
+        .toHaveText('25 more below')
+        .expect(Locator.attr('data-work-cards'))
+        .toHaveAttribute('data-work-more-below', 'true')
+        .fire(Locator.attr('data-work-cards'), 'scroll', { top: 25 * 126, left: 0 })
+      measured(s, 1, 10)
+        // At the lane's end the hint and the fade go: nothing waits below.
+        .expect(Locator.attr('data-work-lane-rest'))
+        .toBeAbsent()
+        .expect(Locator.attr('data-work-cards'))
+        .toHaveAttribute('data-work-more-below', 'false')
+      assert.strictEqual(WorkRows.laneHidden({ total: 35, top: 126, height: 10 * 126 - 6 }), 24, 'one card scrolled past: 24 below')
+      assert.strictEqual(WorkRows.laneHidden({ total: 3, top: 0, height: 10 * 126 - 6 }), 0, 'a short lane hides nothing')
     }),
   )
 
@@ -617,14 +661,18 @@ describe('Workstreams panel', () => {
   it.effect('scene: a row ends on one right-aligned column, its age or bare rank, and its id leads the title', () =>
     Effect.gen(function* () {
       const s = yield* opened()
-      // The landed ask waits on the person: the meta column holds You, then its age.
-      s.expect(Locator.inside(Locator.inside(Locator.attr('data-work-row', 'ak000001'), Locator.attr('data-work-row-meta')), Locator.attr('data-work-needs')))
+      // Owner and age follow the title (council round 19): the landed ask's You, then its age, right after its title.
+      s.expect(Locator.inside(Locator.inside(Locator.attr('data-work-row', 'ak000001'), Locator.attr('data-work-row-chips')), Locator.attr('data-work-needs')))
         .toExist()
-        .expect(Locator.inside(Locator.inside(Locator.attr('data-work-row', 'ak000001'), Locator.attr('data-work-row-meta')), Locator.attr('data-work-age')))
-        .toHaveText('2d')
-        // A row with a date never puts its age among the chips after the title.
         .expect(Locator.inside(Locator.inside(Locator.attr('data-work-row', 'ak000001'), Locator.attr('data-work-row-chips')), Locator.attr('data-work-age')))
+        .toHaveText('2d')
+        .expect(Locator.inside(Locator.inside(Locator.attr('data-work-row', 'ak000001'), Locator.attr('data-work-row-meta')), Locator.attr('data-work-age')))
         .toBeAbsent()
+        // Inside its own group a queued row draws no stage glyph: the header says it.
+        .expect(Locator.inside(Locator.inside(Locator.attr('data-work-row', 'tm000003'), Locator.attr('data-work-status')), Locator.attr('aria-hidden')))
+        .toBeAbsent()
+        .expect(Locator.inside(Locator.inside(Locator.attr('data-work-row', 'tm000002'), Locator.attr('data-work-status')), Locator.attr('aria-hidden')))
+        .toExist()
         // A queued row with no date ends on its bare rank in the same right column (council round 16), never among the chips.
         .expect(Locator.inside(Locator.inside(Locator.attr('data-work-row', 'tm000003'), Locator.attr('data-work-row-chips')), Locator.attr('data-work-place')))
         .toBeAbsent()
@@ -635,11 +683,9 @@ describe('Workstreams panel', () => {
         .toBeAbsent()
         .expect(Locator.attr('data-work-owner-empty'))
         .toBeAbsent()
-        // Built has an age on one row: the column stays for the group, and its undated row leaves it blank, no dash.
+        // Built's rows count in two plans: no rank column at all (council round 19).
         .expect(Locator.inside(Locator.attr('data-work-group', 'built'), Locator.attr('data-work-meta-age')))
-        .toHaveCount(2)
-        .expect(Locator.inside(Locator.attr('data-work-row', 'ak000002'), Locator.attr('data-work-meta-age')))
-        .toHaveText('')
+        .toBeAbsent()
         .expect(Locator.attr('data-work-row-meta'))
         .toHaveCount(board.rows.length)
         // A row draws no id column (council round 17): the title takes that width, the id stays in the title's tip.
@@ -651,6 +697,34 @@ describe('Workstreams panel', () => {
         .toExist()
       const ids = yield* opened()
       ids.expect(Locator.attr('data-work-row', 'tm000002')).toHaveText(/^\s*In progress:\s*Wrap long lines/u)
+      // An ask's chip is neutral, never its stage's tint (council round 19: a green chip beside You read as two states).
+      const decided = row({
+        id: 'ak000009',
+        kind: 'ask',
+        text: 'Decided ask',
+        stage: 'landed',
+        state: 'decided',
+        workstream: { id: 'ws000002', title: 'Asks' },
+        plan: null,
+      })
+      const asks = yield* HtmlScene.make(WorkNoDeps, {})
+      asks
+        .resolve(workUrl.reading, workUrl.defaults)
+        .resolve(ReadOpening, WorkMessage.Opened({ thread: '', item: '' }))
+        .resolve(LoadBoard, WorkMessage.Loaded({ board: { ...board, rows: [decided] }, now }))
+        .expect(Locator.inside(Locator.attr('data-work-row', 'ak000009'), Locator.attr('data-work-kind')))
+        .toHaveAttribute('class', new RegExp(`\\b${panelClasses.chip.split(' ').at(-1) ?? ''}\\b`, 'u'))
+        .expect(Locator.inside(Locator.attr('data-work-row', 'ak000009'), Locator.attr('data-work-kind')))
+        .toHaveAttribute(
+          'class',
+          new RegExp(
+            `^(?!${panelClasses.chipSuccess
+              .split(' ')
+              .map(token => `(?=.*\\b${token}\\b)`)
+              .join('')})`,
+            'u',
+          ),
+        )
     }),
   )
 
@@ -727,7 +801,8 @@ describe('Workstreams panel', () => {
       s.resolve(workUrl.reading, { ...workUrl.defaults, view: 'board' })
         .resolve(ReadOpening, WorkMessage.Opened({ thread: '', item: '' }))
         .resolve(LoadBoard, WorkMessage.Loaded({ board: { ...board, rows: [...rows, bare] }, now }))
-        .expect(Locator.inside(Locator.attr('data-work-card', 'tm000009'), Locator.attr('data-work-card-top')))
+      measured(s, 4)
+      s.expect(Locator.inside(Locator.attr('data-work-card', 'tm000009'), Locator.attr('data-work-card-top')))
         .toExist()
         .expect(Locator.inside(Locator.attr('data-work-card', 'tm000009'), Locator.attr('data-work-card-meta')))
         .toBeAbsent()
@@ -815,7 +890,7 @@ describe('Workstreams panel', () => {
 
   it.effect('scene: a card reads its quiet source with its owner at the corner, then the title, then chips without a bare Ask', () =>
     Effect.gen(function* () {
-      const s = yield* opened({ view: 'board' })
+      const s = measured(yield* opened({ view: 'board' }), 4)
       // One anatomy on every card: the id line, the title, the chip row (council round 12).
       s.expect(Locator.attr('data-work-card-top'))
         .toHaveCount(board.rows.length)
@@ -846,9 +921,9 @@ describe('Workstreams panel', () => {
         // The source is quiet text on the meta line above the title, never a tinted chip.
         .expect(Locator.attr('data-work-card', 'tm000002'))
         .toHaveText(/Highlighting\s*WL\s*Wrap lines\s*Wrap long lines/u)
-        // The rank is bare (`#4`) on the meta line (council round 16): `Highlighting · #4`.
-        .expect(Locator.inside(Locator.inside(Locator.attr('data-work-card', 'tm000003'), Locator.attr('data-work-card-top')), Locator.attr('data-work-place')))
-        .toHaveText('#4')
+        // No rank on a card (council round 19): the lane's order carries it.
+        .expect(Locator.inside(Locator.attr('data-work-board'), Locator.attr('data-work-place')))
+        .toBeAbsent()
         // Counts are plain text with icons, never a boxed chip (council round 16).
         .expect(Locator.inside(Locator.attr('data-work-card', 'tm000002'), Locator.attr('data-work-threads')))
         // Atomic classes share tokens, so the check is that the chip's whole set is not there.
@@ -882,7 +957,7 @@ describe('Workstreams panel', () => {
 
   it.effect('scene: the board draws one column per stage, and the changelog view reads the window it names', () =>
     Effect.gen(function* () {
-      const s = yield* opened({ view: 'board' })
+      const s = measured(yield* opened({ view: 'board' }), 4)
       s.expect(Locator.attr('data-work-column', 'built')).toHaveText(/Built\s*2.*Diff tree or flat list/u)
       // A lane says what it waits on in one muted line under its name, and still in its menu's tip (council round 14).
       s.expect(Locator.attr('data-work-lane-sub', 'built')).toHaveText('waits on the land')
@@ -900,7 +975,7 @@ describe('Workstreams panel', () => {
         .resolve(workUrl.writing, undefined)
         .expect(Locator.attr('data-work-lane-menu'))
         .toBeAbsent()
-      const b = yield* opened({ view: 'board' })
+      const b = measured(yield* opened({ view: 'board' }), 4)
       // A lane with no row folds to a strip that keeps its count and its name, turned on its side.
       b.expect(Locator.attr('data-work-column', 'closed')).toHaveAttribute('data-work-column-empty', 'true')
       b.expect(Locator.attr('data-work-column', 'closed')).toHaveText(/0\s*Closed/u)

@@ -305,10 +305,11 @@ describe('web: the Workstreams panel and the thread Workstream card', () => {
             yield* seeAttached(page, '[data-work-row="tm000001"] [data-work-age]')
             const landedAge = yield* Effect.promise(() => page.locator('[data-work-row="tm000001"] [data-work-age]').innerText())
             assert.match(landedAge, /^(now|\d+m)$/u, `a landed row says its commit's age (${landedAge})`)
-            // A queued row with no date says its bare place in the plan in the right column, on every viewport (`#4`): the
-            // source column beside it says whose (council round 18).
-            const place = yield* Effect.promise(() => page.locator('[data-work-row="n3khr430"] [data-work-meta-age] [data-work-place]').innerText())
-            assert.match(place, /^#\d+$/u, `a queued row says its place (${place})`)
+            // A rank shows only in a group whose rows all count in one plan, so no bare `#4` repeats (council round 19).
+            const places = yield* Effect.promise(() =>
+              page.locator('[data-work-group="queued"] [data-work-place]').evaluateAll(nodes => nodes.map(node => node.textContent ?? '')),
+            )
+            assert.strictEqual(new Set(places).size, places.length, `no queued rank repeats (${places.join(', ')})`)
             const rankEdges = yield* Effect.promise(() =>
               page.locator('[data-work-group="queued"] [data-work-row]').evaluateAll(rows =>
                 rows.map(row => {
@@ -361,6 +362,9 @@ describe('web: the Workstreams panel and the thread Workstream card', () => {
             yield* seeAttached(page, '[data-work-detail="n3khr430"]')
             // The sheet keeps only the properties that have a value, and its note drops the title it repeats.
             yield* seeText(page, '[data-work-detail="n3khr430"] [data-work-fact="stage"]', 'Queued')
+            // The plumbing folds under Details at the sheet's end (council round 19); open it to read it.
+            yield* click(page, '[data-work-detail="n3khr430"] [data-work-section-toggle="details"]')
+            yield* seeAttached(page, '[data-work-detail="n3khr430"] [data-work-details]')
             // The page header already names the plan, so the sheet does not repeat it as a row.
             assert.strictEqual(
               yield* Effect.promise(() => page.locator('[data-work-detail="n3khr430"] [data-work-fact="plan"]').count()),
@@ -381,7 +385,7 @@ describe('web: the Workstreams panel and the thread Workstream card', () => {
             // The properties are one aligned label and value list: every value starts on one line (council round 18).
             const valueStarts = yield* Effect.promise(() =>
               page
-                .locator('[data-work-detail="n3khr430"] [data-work-prop] [data-work-fact]')
+                .locator('[data-work-detail="n3khr430"] [data-work-details] [data-work-fact]')
                 .evaluateAll(nodes => new Set(nodes.map(node => Math.round(node.getBoundingClientRect().left))).size),
             )
             assert.strictEqual(valueStarts, 1, `the property values align (${String(valueStarts)} starts)`)
@@ -477,6 +481,9 @@ describe('web: the Workstreams panel and the thread Workstream card', () => {
               )
               assert.strictEqual(clipped, 0, 'no chip sits under the open sheet')
             }
+            // The capture shows the sheet as a person first sees it: Details folded at its end.
+            yield* click(page, '[data-work-detail="n3khr430"] [data-work-section-toggle="details"]')
+            yield* waitStep({ page, step: 'Details folded', locator: page.locator('[data-work-details]'), state: 'detached' })
             yield* workShot(page, `work-${viewport.name}-02-peek.png`)
             yield* pressKey(page, 'j')
             yield* seeAttached(page, '[data-work-detail="p5b6ng1z"]')
@@ -609,12 +616,16 @@ describe('web: the Workstreams panel and the thread Workstream card', () => {
                 page.locator('[data-work-card-owner]').evaluateAll(nodes => nodes.filter(node => node.childElementCount === 0).length),
               )
               assert.strictEqual(blankOwners, 0, 'no card draws an empty owner slot')
-              // A lane's Show N more sits under its scrolling cards, outside their fade, never over one (council round 17).
-              assert.strictEqual(
-                yield* Effect.promise(() => page.locator('[data-work-column] > [data-work-more]').count()),
-                yield* Effect.promise(() => page.locator('[data-work-board] [data-work-more]').count()),
-                'every Show N more sits at its lane’s foot',
+              // A lane scrolls: no in-lane Show N more, and a long lane says how many cards wait below (council round 19).
+              assert.strictEqual(yield* Effect.promise(() => page.locator('[data-work-board] [data-work-more]').count()), 0)
+              yield* seeText(page, '[data-work-column="queued"] > [data-work-lane-rest]', 'more below')
+              // Card titles keep to two lines (council round 19).
+              const tallTitles = yield* Effect.promise(() =>
+                page
+                  .locator('[data-work-card] [data-work-text]')
+                  .evaluateAll(nodes => nodes.filter(node => node.scrollHeight > node.clientHeight + 2 && node.getBoundingClientRect().height > 48).length),
               )
+              assert.strictEqual(tallTitles, 0, 'no card title runs past two lines')
               // A lane the right edge cuts fades out over 24 px, instead of ending as a clipped card.
               yield* seeAttached(page, '[data-work-board-fade]')
               assert.strictEqual(yield* Effect.promise(() => page.locator('[data-work-board-fade]').evaluate(node => getComputedStyle(node).width)), '24px')
@@ -687,7 +698,7 @@ describe('web: the Workstreams panel and the thread Workstream card', () => {
                 'no source label is cut',
               )
               assert.strictEqual(new Set(sources.map(each => each.color)).size, 1, 'every source reads in one quiet neutral tone')
-              yield* seeText(page, '[data-work-card="ak000004"] [data-work-card-top] [data-work-place]', '#')
+              assert.strictEqual(yield* Effect.promise(() => page.locator('[data-work-card] [data-work-place]').count()), 0, 'no rank on a card')
               // A lane with no item folds to a narrow header strip that keeps its name and count.
               yield* seeAttached(page, '[data-work-column="closed"][data-work-column-empty="true"]')
               yield* workShot(page, `work-${viewport.name}-04-board.png`)
@@ -697,9 +708,8 @@ describe('web: the Workstreams panel and the thread Workstream card', () => {
               yield* workShot(page, `work-${viewport.name}-10-lane-menu.png`)
               yield* pressKey(page, 'Escape')
               yield* waitStep({ page, step: 'the lane menu closed', locator: page.locator('[data-work-lane-menu]'), state: 'detached' })
-              // The lane's end: the Queued lane's cards scrolled to their last one, so the capture shows the lane's end and its
-              // Show N more one click away, not the board's top again.
-              const laneMore = page.locator('[data-work-column="queued"] > [data-work-more]')
+              // The lane's end: the Queued lane's cards scrolled to their last one; the hint and the fade go there.
+              const laneRest = page.locator('[data-work-column="queued"] > [data-work-lane-rest]')
               const scrolled = yield* Effect.promise(() =>
                 page.locator('[data-work-column="queued"] [data-work-cards]').evaluate(cards => {
                   cards.scrollTop = cards.scrollHeight
@@ -709,7 +719,7 @@ describe('web: the Workstreams panel and the thread Workstream card', () => {
               assert.ok(scrolled > 0, `the Queued lane scrolls to its end (${String(scrolled)} px)`)
               const lastCard = page.locator('[data-work-column="queued"] [data-work-card]').last()
               yield* waitStep({ page, step: 'the lane shows its last card', locator: lastCard })
-              assert.isTrue(yield* Effect.promise(() => laneMore.isVisible()))
+              yield* waitStep({ page, step: 'the lane end drops its hint', locator: laneRest, state: 'detached' })
               yield* workShot(page, `work-${viewport.name}-08-board-lane-end.png`)
             } else {
               // A phone reaches the board too, as lanes that scroll sideways.
