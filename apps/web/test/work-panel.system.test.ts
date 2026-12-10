@@ -131,7 +131,7 @@ const openWork = (page: Page) =>
     const row = page.locator('#palette-list [role="option"]', { hasText: 'Open Workstreams' }).first()
     yield* Effect.promise(() => row.waitFor({ timeout: 15_000 }))
     yield* Effect.promise(() => row.click())
-    yield* seeAttached(page, '#work-panel [data-work-list]')
+    yield* seeAttached(page, '[id^="work-panel"] [data-work-list]')
   })
 
 const shoot = (options: { readonly fs: FileSystem.FileSystem; readonly path: Path.Path; readonly directory: string }) => (page: Page, name: string) =>
@@ -568,7 +568,7 @@ describe('web: the Workstreams panel and the thread Workstream card', () => {
               yield* workShot(page, `work-${viewport.name}-11-header-menu.png`)
               yield* click(page, '[data-work-header-menu] [data-work-menu-action="refresh"]')
               yield* waitStep({ page, step: 'the header menu closed', locator: page.locator('[data-work-header-menu]'), state: 'detached' })
-              yield* waitStep({ page, step: 'the list read again', locator: page.locator('#work-panel[aria-busy="false"]'), state: 'attached' })
+              yield* waitStep({ page, step: 'the list read again', locator: page.locator('[id^="work-panel"][aria-busy="false"]'), state: 'attached' })
               yield* click(page, '[data-work-filters]')
               yield* seeAttached(page, '[data-work-filters-sheet="true"] [data-work-needs-filter]')
             }

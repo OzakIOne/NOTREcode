@@ -1253,6 +1253,15 @@ describe('Workstreams panel', () => {
       // Each instance's ids are its own: a label, an aria-controls and the Filters sheet never point into the other panel.
       const left = yield* opened({ kind: 'ask' }, WorkMessage.Opened({ thread: '', item: '', instance: 'p1' }))
       const right = yield* opened({ kind: 'ask' }, WorkMessage.Opened({ thread: '', item: '', instance: 'p2' }))
+      left.expect(Locator.attr('id', 'work-panel-p1')).toExist()
+      right.expect(Locator.attr('id', 'work-panel-p2')).toExist()
+      const failed = yield* HtmlScene.make(WorkNoDeps, {})
+      failed
+        .resolve(workUrl.reading, workUrl.defaults)
+        .resolve(ReadOpening, WorkMessage.Opened({ thread: '', item: '', instance: 'p3' }))
+        .resolve(LoadBoard, WorkMessage.Failed({ message: 'jj could not read the repository' }))
+        .expect(Locator.attr('id', 'work-error-p3'))
+        .toExist()
       left.click(Locator.attr('data-work-filters', '1'))
       left.expect(Locator.attr('id', 'work-filters-p1')).toExist()
       left.expect(Locator.attr('data-work-filters', '1')).toHaveAttribute('aria-controls', 'work-filters-p1')

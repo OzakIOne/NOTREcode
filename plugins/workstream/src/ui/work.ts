@@ -2918,7 +2918,7 @@ const refreshButton = (h: Html.H<typeof WorkMessage.Type>, model: WorkModel) =>
 const bodyView = WorkDef.fragment((h, model: WorkModel) => {
   if (model.error !== '' && model.board === null)
     return PanelParts.error(h, {
-      id: 'work-error',
+      id: domId(model, 'work-error'),
       message: model.error,
       recovery: 'Check that jj can read the repository, then retry.',
       action: { label: 'Retry', onPress: WorkMessage.ClickedRefresh() },
@@ -3181,7 +3181,7 @@ export const WorkNoDeps = WorkDef.make({
     // The subtitle names the plan most of the panel's rows share, so a filter never rewrites it (council round 13).
     const shared = model.view === 'changelog' ? null : majoritySource(model.board?.rows ?? [])
     return h.section
-      .attr('id', 'work-panel')
+      .attr('id', domId(model, 'work-panel'))
       .attr('data-panel-page', '')
       .attr('aria-busy', String(model.busy))
       .class(`${panelClasses.page} ${styles.fill}`)
