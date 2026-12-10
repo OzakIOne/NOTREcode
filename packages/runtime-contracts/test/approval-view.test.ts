@@ -92,9 +92,6 @@ describe('ApprovalView', () => {
         { ...question.actions[1], hint: 'Skip — the agent continues without an answer' },
       ],
     })
-    assert.isTrue(ApprovalQuestions.asks({ views, tool: 'question' }))
-    assert.isFalse(ApprovalQuestions.asks({ views, tool: 'fs.write' }))
-    assert.isFalse(ApprovalQuestions.asks({ views: decodeView(question), tool: 'question' }), 'a view without question keeps "Needs approval"')
     const [answer, skip] = ApprovalViews.buttons({ views, tool: 'question', runId: 'run-1', threadId: 'thread-1' }) ?? []
     assert.strictEqual(answer?.formLabel, 'Open in Questions')
     assert.strictEqual(skip?.hint, 'Skip — the agent continues without an answer')

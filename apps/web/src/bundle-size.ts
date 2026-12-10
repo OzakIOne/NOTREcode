@@ -921,7 +921,12 @@ import { type BuiltChunk, type BuiltFile, buildWeb } from './build.ts'
 // `answerWait`. Measured on cachyos: initial 359 036 B gz (entry 77 953) against ask7's pass under 358 700; the card is
 // part of the thread tab's boot chunk, and the question's form is drawn only once its lazy read loaded, but moving the
 // drawing behind that import was not tried in this slice. Initial 358 700 → 359 100.
-export const webBudgets = { entryGzipBytes: 78_100, initialGzipBytes: 359_100 } as const
+// The question card behind its lazy chunks (codex-ask14): the run card fills the declared answers itself
+// (`approval-buttons.ts` left the page, −512 B gz), reading and answering the question moved into
+// `views/waiting-question.ts` (−157), `DeclaredAnswer` into the card (−34) and the question test into `approval-views.ts`
+// (−278). Measured on cachyos: initial 358 936 B gz (entry 77 987) against 359 917 before and main@origin 127854ae's
+// 357 587; the rest is the run control part's question state and update. Initial 359 100 → 359 000.
+export const webBudgets = { entryGzipBytes: 78_100, initialGzipBytes: 359_000 } as const
 
 /** The gzip size a server sends, with the platform's `CompressionStream` (browsers and Node alike). */
 const gzipBytes = (text: string) =>

@@ -7,9 +7,10 @@ import { css } from '../design/css.ts'
 import { iconMasks } from '@maocode/web-plugin/icons'
 import { buttonClasses } from '../ui/button-classes.ts'
 import { compactAge } from '../ui/compact-age.ts'
-import { ApprovalQuestions } from '@maocode/runtime-contracts/approval-buttons'
+import { ApprovalQuestions, approvalButtons } from '@maocode/runtime-contracts/approval-buttons'
+import { pageApprovalViews } from '@maocode/web-plugin/approval-views'
 import { describeApproval, type PreviewLine, shortPath } from './approval-preview.ts'
-import { type DeclaredAnswer, RunControlFacts, runControlChannels, type WaitingQuestion } from './run-control-facts.ts'
+import { RunControlFacts, runControlChannels, type WaitingQuestion } from './run-control-facts.ts'
 
 /**
  * The run control's card as an Effect UI component (`plans/30-effect-ui.md`, 3b.4): the approval a run is
@@ -62,14 +63,33 @@ export const RunControlEvents = UiSchema.TaggedEnum({
   RetryNow: {},
   Stop: {},
   /** A declared answer pressed: the host runs its command with its input. */
-  Declared: { index: Schema.Int },
+  Declared: { command: Schema.String, input: Schema.Record(Schema.String, Schema.Json) },
   /** The question the run waits on, answered in the card (`questions.answer`). */
   AnsweredQuestion: { selected: Schema.Array(Schema.String), custom: Schema.String },
 })
 
 /** The facts the thread panel publishes and the clock a countdown reads. */
+/**
+ * One answer the plugin that parks a run on its tool declared (`ApprovalView`), drawn in place of Approve and Reject:
+ * its words, how it sits in the row, and what the press runs (`page.*` or an operation id) with the run filled in.
+ */
+const DeclaredAnswer = Schema.Struct({
+  label: Schema.String,
+  command: Schema.String,
+  input: Schema.Record(Schema.String, Schema.Json),
+  primary: Schema.Boolean,
+  quiet: Schema.Boolean,
+  /** What the press leads to, as the button's tooltip ("The agent continues without an answer"). */
+  hint: Schema.String,
+  /** The label beside an in-place question (a secondary link); empty keeps `label`. */
+  formLabel: Schema.String,
+})
+type DeclaredAnswer = typeof DeclaredAnswer.Type
+
 const RunControlModel = Schema.Struct({
   ...RunControlFacts.fields,
+  /** The answers the waiting tool's `ApprovalView` declares, filled from the run; null keeps Approve and Reject. */
+  declared: Schema.NullOr(Schema.Array(DeclaredAnswer)),
   now: Schema.Number,
   /** The choices picked and the words typed for the question the run waits on: this card's own draft. */
   picked: Schema.Array(Schema.String),
@@ -79,6 +99,22 @@ const RunControlModel = Schema.Struct({
 })
 
 /** Explained and counting down: the wait the card ticks once a second for (`RunWaits.line`). */
+/** The answers the waiting tool declares, filled with this run and its thread; null when it declares none. */
+const declaredOf = (facts: RunControlFacts): ReadonlyArray<DeclaredAnswer> | null =>
+  facts.pendingApproval === null
+    ? null
+    : (approvalButtons({ views: pageApprovalViews.views(), tool: facts.pendingApproval.request?.tool, runId: facts.runId, threadId: facts.threadId })?.map(
+        button => ({
+          label: button.label,
+          command: button.command,
+          input: button.input,
+          primary: button.primary,
+          quiet: button.quiet,
+          hint: button.hint ?? '',
+          formLabel: button.formLabel ?? '',
+        }),
+      ) ?? null)
+
 const countingDown = (facts: typeof RunControlModel.Type): boolean =>
   facts.state === 'waiting' && facts.pendingWait?.reason !== undefined && facts.pendingWait.until !== null
 
@@ -287,7 +323,10 @@ const RunControlDef = Html.component({
 })
 
 export const RunControl = RunControlDef.make({
-  init: $ => $.set({ ...runControlChannels.of($.props.panel).current(), now: Date.now(), picked: [], typed: '', sent: '' }),
+  init: $ => {
+    const facts = runControlChannels.of($.props.panel).current()
+    return $.set({ ...facts, declared: declaredOf(facts), now: Date.now(), picked: [], typed: '', sent: '' })
+  },
   subscriptions: $ => [
     Subscription.make('facts', runControlChannels.of($.props.panel).changes.pipe(Stream.map(facts => RunControlMessage.Received({ facts })))),
     ...(countingDown($.model) ? [Subscription.make('tick', ticks)] : []),
@@ -299,6 +338,7 @@ export const RunControl = RunControlDef.make({
     Received: ($, { facts }) =>
       $.set({
         ...facts,
+        declared: declaredOf(facts),
         now: Date.now(),
         picked: facts.question?.id === $.model.question?.id ? $.model.picked : [],
         typed: facts.question?.id === $.model.question?.id ? $.model.typed : '',
@@ -312,8 +352,12 @@ export const RunControl = RunControlDef.make({
     ClickedApproveForThread: $ => ($.model.pendingApproval === null || $.model.answering ? $ : $.emit(RunControlEvents.ApproveForThread())),
     ClickedReject: $ => ($.model.pendingApproval === null || $.model.answering ? $ : $.emit(RunControlEvents.Reject())),
     ClickedRetry: $ => ($.model.state !== 'failed' || $.model.answering ? $ : $.emit(RunControlEvents.Retry())),
-    ClickedDeclared: ($, { index }) =>
-      $.model.pendingApproval === null || $.model.answering || $.model.declared?.[index] === undefined ? $ : $.emit(RunControlEvents.Declared({ index })),
+    ClickedDeclared: ($, { index }) => {
+      const pressed = $.model.declared?.[index]
+      return $.model.pendingApproval === null || $.model.answering || pressed === undefined
+        ? $
+        : $.emit(RunControlEvents.Declared({ command: pressed.command, input: pressed.input }))
+    },
     ClickedChoice: ($, { label }) => {
       const question = $.model.question
       if (question === null || $.model.answering || $.model.sent !== '' || !question.options.some(option => option.label === label)) return $

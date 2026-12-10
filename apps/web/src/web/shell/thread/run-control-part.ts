@@ -9,7 +9,7 @@ import { KernelClient } from '../../kernel-client.ts'
 import { makeKeptStreams } from '../../kept-streams.ts'
 import type { RunControlEvents } from '../../views/run-control-component.ts'
 import { composerRequest } from '../../views/composer-requests.ts'
-import { Decided, type DeclaredAnswer, type RunControlCall, runControlChannels, WaitingQuestion } from '../../views/run-control-facts.ts'
+import { Decided, type RunControlCall, runControlChannels, WaitingQuestion } from '../../views/run-control-facts.ts'
 import { pageCommandId } from '../../ui-control/palette-command.ts'
 import { pageApprovalViews } from '@maocode/web-plugin/approval-views'
 
@@ -243,13 +243,10 @@ class ReadWaitingQuestion extends Command.Service<ReadWaitingQuestion>()('ReadWa
     Effect.gen(function* () {
       const client = yield* KernelClient
       return ({ runId, approval, reason, agent }) =>
-        Effect.gen(function* () {
-          const module = yield* Effect.promise(() => import('../../views/waiting-question.ts'))
-          const threadId = module.threadOfRun({ answer: yield* client.invokeById('runs.get', { runId }) })
-          if (threadId === null) return RunControlMessage.ReadQuestion({ approval, question: null })
-          const answer = yield* client.invokeById('questions.list', { threadId, status: 'open' })
-          return RunControlMessage.ReadQuestion({ approval, question: module.waitingQuestionOf({ answer, reason, agent }) })
-        }).pipe(Effect.orElseSucceed(() => RunControlMessage.ReadQuestion({ approval, question: null })))
+        Effect.promise(() => import('../../views/waiting-question.ts')).pipe(
+          Effect.flatMap(module => module.readWaitingQuestion({ invokeById: client.invokeById, runId, reason, agent })),
+          Effect.map(question => RunControlMessage.ReadQuestion({ approval, question })),
+        )
     }),
   )
 }
@@ -263,12 +260,9 @@ class AnswerWaitingQuestion extends Command.Service<AnswerWaitingQuestion>()('An
     Effect.gen(function* () {
       const client = yield* KernelClient
       return ({ id, approval, threadId, selected, custom }) =>
-        client.invokeById('questions.answer', custom.trim() === '' ? { id, selected } : { id, selected, custom: custom.trim() }).pipe(
-          // The sidebar leaves "Needs you" with the header, not when the run's driver hears the answer.
-          Effect.tap(() =>
-            threadId === '' ? Effect.void : Effect.promise(() => import('../turn-steps.ts')).pipe(Effect.map(module => module.TurnSteps.answered(threadId))),
-          ),
-          Effect.as(RunControlMessage.AnsweredQuestion({ approval, answer: [...selected, custom.trim()].filter(part => part !== '').join(', ') })),
+        Effect.promise(() => import('../../views/waiting-question.ts')).pipe(
+          Effect.flatMap(module => module.answerWaitingQuestion({ invokeById: client.invokeById, id, threadId, selected, custom })),
+          Effect.map(answer => RunControlMessage.AnsweredQuestion({ approval, answer })),
           Effect.catch(error => Effect.succeed(failed(error))),
         )
     }),
@@ -502,14 +496,12 @@ interface RunControlInputs<M> {
   readonly wrap: (message: RunControlMessage) => M
 }
 
-const answerOf = (event: typeof RunControlEvents.Type, declared: ReadonlyArray<DeclaredAnswer> | null, threadId: string): RunControlMessage | undefined => {
+const answerOf = (event: typeof RunControlEvents.Type, threadId: string): RunControlMessage => {
   switch (event._tag) {
     case 'AnsweredQuestion':
       return RunControlMessage.AnswerQuestion({ selected: event.selected, custom: event.custom, threadId })
-    case 'Declared': {
-      const pressed = declared?.[event.index]
-      return pressed === undefined ? undefined : RunControlMessage.RanDeclared({ command: pressed.command, input: pressed.input })
-    }
+    case 'Declared':
+      return RunControlMessage.RanDeclared({ command: event.command, input: event.input })
     case 'Approve':
       return RunControlMessage.Approve()
     case 'ApproveForThread':
@@ -527,18 +519,6 @@ const answerOf = (event: typeof RunControlEvents.Type, declared: ReadonlyArray<D
 
 /** The card's host: this draw's run, published on the tab's channel the card reads (`run-control-facts.ts`). */
 const view = <M>(h: Html.H<M>, model: RunControlModel, inputs: RunControlInputs<M>) => {
-  const declared =
-    model.pendingApproval === null
-      ? null
-      : (pageApprovalViews.buttons({ tool: model.pendingApproval.request?.tool, runId: model.runId, threadId: inputs.threadId })?.map(button => ({
-          label: button.label,
-          command: button.command,
-          input: button.input,
-          primary: button.primary,
-          quiet: button.quiet,
-          hint: button.hint ?? '',
-          formLabel: button.formLabel ?? '',
-        })) ?? null)
   runControlChannels.of(inputs.panel).publish({
     scope: scopedId('').replace(/^--/u, ''),
     state: model.state,
@@ -550,7 +530,8 @@ const view = <M>(h: Html.H<M>, model: RunControlModel, inputs: RunControlInputs<
     answering: model.answering,
     error: model.error,
     mayDecide: inputs.mayDecide,
-    declared,
+    runId: model.runId,
+    threadId: inputs.threadId,
     asksQuestion: parkedOnQuestion(model),
     question: model.question,
   })
@@ -562,10 +543,7 @@ const view = <M>(h: Html.H<M>, model: RunControlModel, inputs: RunControlInputs<
       RunControl(h, {
         key: `run-control:${inputs.panel}`,
         props: { panel: inputs.panel },
-        onEmit: event => {
-          const message = answerOf(event, declared, inputs.threadId)
-          return message === undefined ? undefined : inputs.wrap(message)
-        },
+        onEmit: event => inputs.wrap(answerOf(event, inputs.threadId)),
       }),
     )
 }
