@@ -76,7 +76,7 @@ pagePathOpeners.provide(pageRegistry.pathOpeners)
 pageCodeBlockActions.provide(pageRegistry.codeBlockActions)
 
 // The answers a run waiting on a tool offers in place of Approve and Reject, by the tool it waits on.
-pageApprovalViews.provide(pageRegistry.approvalViews)
+pageApprovalViews.provide({ views: pageRegistry.approvalViews, subscribe: pageRegistry.subscribe })
 
 // The turns a plugin's thread list follows, read from `agent.events` only once a view subscribes.
 pageTurns.provide(() => Stream.unwrap(Effect.promise(() => import('./turn-steps.ts')).pipe(Effect.map(module => module.turnSteps))))
