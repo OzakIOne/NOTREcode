@@ -243,7 +243,11 @@ export const questionContributions = (options: QuestionsOptions = {}) =>
           sql`INSERT INTO inbox_questions (id, call_key, recipient, thread_id, relay_thread_id, status, created_at, question)
               VALUES (${question.id}, ${key}, ${question.recipient}, ${question.threadId}, ${question.relayThreadId ?? null}, ${question.status}, ${question.createdAt}, ${json})`,
       ).pipe(Effect.asVoid, Effect.mapError(storageFailure))
-    /** Moves a question on from `from` (open, or expired for a late answer); false when another answer (or the expiry) got there first. */
+    /**
+     * Moves a question on from `from` (open, or expired for a late answer); false when another answer (or the expiry) got
+     * there first. Whoever settles it closes its inbox row, so a Skip, a withdrawal or an answer whose asking call already
+     * stopped leaves no open notice behind.
+     */
     const settle = (question: Question, from: 'open' | 'expired' = 'open', fromMessageId?: string) =>
       Effect.flatMap(
         encodeQuestion(question),
@@ -254,6 +258,7 @@ export const questionContributions = (options: QuestionsOptions = {}) =>
       ).pipe(
         Effect.map(updated => updated.length > 0),
         Effect.mapError(storageFailure),
+        Effect.tap(settled => (settled ? closeNotice(question) : Effect.void)),
       )
     /** Rewrites the record in place whatever its status (an appended link): false when the row is gone. */
     const save = (question: Question) =>
@@ -345,7 +350,7 @@ export const questionContributions = (options: QuestionsOptions = {}) =>
       return { questionId: question.id, status: question.status, selected, custom, note }
     }
 
-    const wait = (question: Question): Effect.Effect<AskOutcome, QuestionStorageFailure> =>
+    const wait = (question: Question): Effect.Effect<AskOutcome, QuestionStorageFailure, Kernel> =>
       Effect.gen(function* () {
         const deferred = pending.get(question.id) ?? (yield* Deferred.make<void>())
         pending.set(question.id, deferred)
@@ -474,7 +479,6 @@ export const questionContributions = (options: QuestionsOptions = {}) =>
         const known = yield* byKey(key)
         if (Option.isSome(known)) {
           const outcome = yield* wait(known.value)
-          yield* closeNotice(known.value)
           yield* closeRelay(known.value, outcome)
           return outcome
         }
@@ -520,7 +524,6 @@ export const questionContributions = (options: QuestionsOptions = {}) =>
           )
         yield* notify(question)
         const outcome = yield* wait(question)
-        yield* closeNotice(question)
         yield* closeRelay(question, outcome)
         return outcome
       }).pipe(Effect.withSpan('question ask', { attributes: { options: input.options?.length ?? 0 } }))
