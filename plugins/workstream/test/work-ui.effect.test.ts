@@ -519,6 +519,8 @@ describe('Workstreams panel', () => {
         .toHaveAttribute('data-work-more-below', 'false')
       assert.strictEqual(WorkRows.laneHidden({ total: 35, top: 126, height: 10 * 126 - 6 }), 24, 'one card scrolled past: 24 below')
       assert.strictEqual(WorkRows.laneHidden({ total: 3, top: 0, height: 10 * 126 - 6 }), 0, 'a short lane hides nothing')
+      // A browser rounds `scrollTop` to whole pixels while the lane's box can be fractional: its end is a few tenths short.
+      assert.strictEqual(WorkRows.laneHidden({ total: 6, top: 377, height: 372.4 }), 0, 'a lane scrolled to its end hides nothing')
     }),
   )
 

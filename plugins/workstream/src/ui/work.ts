@@ -358,11 +358,12 @@ const cardHeight = 120
 const cardGap = 6
 
 /**
- * The cards below a lane's end: those its scrolled box does not reach. The lane is a whole number of cards tall and snaps
- * to a card, so the count is exact (council round 19: an honest `N more below`, never an in-lane Show N more).
+ * The cards below a lane's end: those whose top edge its scrolled box does not reach. The lane is a whole number of cards
+ * tall and snaps to a card, so the count is exact (council round 19: an honest `N more below`, never an in-lane Show N
+ * more). The one pixel of slack absorbs a whole-pixel `scrollTop` against a fractional lane height.
  */
 const laneHidden = (input: { readonly total: number; readonly top: number; readonly height: number }) =>
-  Math.max(0, input.total - Math.floor((input.top + input.height + cardGap) / (cardHeight + cardGap)))
+  Math.max(0, input.total - Math.ceil((input.top + input.height - 1) / (cardHeight + cardGap)))
 
 /** The landed `Changelog:` entries by day, then project, newest day first: same-day entries share one heading. */
 const changelogDays = (entries: BoardView['changelog'], project: string) => {
