@@ -628,6 +628,41 @@ derived_fix() { # regenerate, format, write the map's registry columns, commit w
   wait
 }
 
+# A child the kernel killed is the host's failure, not the line's (2026-12-10): the OOM killer takes tsrs or a vitest
+# worker, the tool reports `PlatformError: Unknown … signal: 'SIGKILL'`, and the gate used to file that as `gate=typecheck`
+# and refuse a line nobody could fix (five of nine refusals between 02:30 and 08:10 tonight). host_death reads that shape,
+# host_state says what the host looked like, and the gate retries the step once before naming the host instead of the line.
+host_death() { # host_death <step> → 0 when that step's log shows its child was killed rather than its code failing
+  grep -qE "signal: 'SIGKILL'|signal: 'SIGTERM'|PlatformError: Unknown|out of memory|Cannot allocate memory|^Killed$" "$G/$1.log" 2>/dev/null
+}
+host_state() {
+  local mem=""
+  [ -r /proc/meminfo ] && mem=$(awk '/^MemAvailable/{printf "%d GiB available", $2/1048576}' /proc/meminfo)
+  printf '%s%s' "$(hostname -s 2>/dev/null || echo this-host)" "${mem:+: $mem}"
+}
+g_now() { # g_now <name> <cmd...>: one step in the foreground, its log/rc/seconds, and the command a retry re-runs
+  local n=$1; shift
+  printf '%s\n' "$*" >"$G/$n.cmd"; printf '%s\n' "${STEP_NICE:-0}" >"$G/$n.nice"
+  local t; t=$(date +%s)
+  (
+    [ "${STEP_NICE:-0}" != 0 ] && renice -n "$STEP_NICE" -p "$(sh -c 'echo $PPID')" >/dev/null 2>&1
+    if declare -F "$1" >/dev/null; then "$@"; else timeout 1800 "$@"; fi >"$G/$n.log" 2>&1
+  )
+  echo $? >"$G/$n.rc"; echo $(($(date +%s) - t)) >"$G/$n.secs"
+}
+host_retry() { # host_retry <step> → 0 when the retried step passes; writes <step>.host when the host killed it again
+  local n=$1 why prev
+  host_death "$n" || return 1
+  why=$(host_state)
+  printf 'gate: %s was killed by the host (%s), not by the line: retrying %s once\n' "$n" "$why" "$n" >&2
+  prev=$(cat "$G/$n.secs" 2>/dev/null || echo 0)
+  STEP_NICE=$(cat "$G/$n.nice" 2>/dev/null || echo 0) g_now "$n" $(cat "$G/$n.cmd")
+  echo $(( $(cat "$G/$n.secs" 2>/dev/null || echo 0) + prev )) >"$G/$n.secs"
+  [ "$(cat "$G/$n.rc" 2>/dev/null)" = 0 ] && return 0
+  host_death "$n" || return 1
+  printf 'the host ran out of memory: %s was killed twice (%s), so the line was never gated; the queue requeues it\n' "$n" "$why" >"$G/$n.host"
+  return 1
+}
 gates() { # gates → 0 when every gate passes; FAILGATE/FAILLINE set otherwise
   rm -rf "$G"; mkdir -p "$G"; GATESTART=$(date +%s); load_cap
   # The gate runs its helpers from the gated tree, never from hand-copied host files (2026-12-07: cachyos had a land-git
@@ -657,7 +692,7 @@ gates() { # gates → 0 when every gate passes; FAILGATE/FAILLINE set otherwise
   # A shell function (cached, unit_tests) cannot run under `timeout`: its own commands carry theirs.
   # A step running as its own background job: `$!` is kept so fail_fast can end it, and `set -m` gives each job its own
   # process group, so ending it takes its vitest workers with it (never a pkill pattern).
-  g() { local n=$1; shift; ( [ "${STEP_NICE:-0}" != 0 ] && renice -n "$STEP_NICE" -p "$(sh -c 'echo $PPID')" >/dev/null 2>&1; t=$(date +%s); if declare -F "$1" >/dev/null; then "$@"; else timeout 1800 "$@"; fi >"$G/$n.log" 2>&1; echo $? >"$G/$n.rc"; echo $(($(date +%s) - t)) >"$G/$n.secs" ) & }
+  g() { local n=$1; shift; ( g_now "$n" "$@" ) & }
   gm() { local n=$1; shift; g "$n" "$@"; eval "SP_$n=\$!"; }
   # gs: a static step (typecheck, lint, fmt, regen, map, features) at LAND_STATIC_NICE (10) below the test steps. They ran
   # at the unit shard's priority on its own cores: p90 typecheck 194 s, lint 202 s, regen 207 s against p50 67/76/69 s
@@ -685,6 +720,7 @@ gates() { # gates → 0 when every gate passes; FAILGATE/FAILLINE set otherwise
       for n in typecheck lint fmt regen map features; do
         [ -f "$G/$n.rc" ] || continue
         [ "$(cat "$G/$n.rc")" = 0 ] && continue
+        host_death "$n" && continue  # the host killed it, not the line: no fail-fast, and host_retry runs it again
         case $n in fmt | regen | map) continue ;; esac
         red=$n; break
       done
@@ -716,6 +752,13 @@ gates() { # gates → 0 when every gate passes; FAILGATE/FAILLINE set otherwise
   gm system pnpm exec vitest run --project system --maxWorkers=2 $SYSTEM_ALWAYS $(for t in $TESTS; do case $t in *.system.test.ts) echo "$t" ;; esac; done)
   fast_wait
   set +m
+  # A step the host killed is retried once here, before a red test run is triaged (a killed shard's "failures" are the
+  # host's, not the line's), and a second death names the host: the queue requeues instead of refusing (2026-12-10).
+  for n in typecheck lint fmt regen map features tests system; do
+    [ -f "$G/$n.killed" ] && continue
+    [ "$(cat "$G/$n.rc" 2>/dev/null)" = 0 ] && continue
+    host_retry "$n" || true
+  done
   # Triage first: a flake the rerun excuses rewrites that step's rc to 0, and only then can the derived repair tell a
   # line whose other steps are green from one that is red anyway (2026-12-08: a system 10 s timeout blocked tonight's
   # fmt repair and refused the line at fmt).

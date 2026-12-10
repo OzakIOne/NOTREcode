@@ -104,6 +104,37 @@ printf 'LANDER_NO_SHARD=1\nLANDER_MAX_WORKERS=4\n' >>"$T/conf/lander.conf"
 LAND_SOURCE_ONLY=1 PATH="$T/nbin:$PATH" bash -c '. "$1"; cd "$2" && unit_tests' _ "$LG" "$T/work" >/dev/null 2>&1
 check "no-shard: the whole unit project runs here on four workers" 'grep -qx "pnpm exec vitest run --project unit --maxWorkers=4" "$T/pnpm.log"'
 check "no-shard: the note says it ran here, unsharded" 'grep -q "^FULL here, unsharded (4 workers)" "$T/gates/select.note"'
+# A killed child is the host's failure, not the line's (2026-12-10): the OOM killer takes tsrs, the step's log carries
+# `PlatformError: Unknown … signal: 'SIGKILL'`, and the gate retries once before naming the host — never `gate=typecheck`.
+export G=$T/gates-host
+mkdir -p "$G"
+cat >"$T/kill.sh" <<'EOF'
+#!/usr/bin/env bash
+echo "ERROR (#1): PlatformError: Unknown: ChildProcess.exitCode" >&2
+echo "  [cause]: Error: Process interrupted due to receipt of signal: 'SIGKILL'" >&2
+exit 137
+EOF
+printf 'error TS2322: Type string is not assignable to type number\n' >"$G/typecheck.log"; echo 1 >"$G/typecheck.rc"
+hd=$(LAND_SOURCE_ONLY=1 bash -c '. "$1"; G=$2; host_death typecheck && echo yes || echo no' _ "$LG" "$G")
+check "a real type error is not a host death" '[ "$hd" = no ]'
+printf 'ERROR (#1): PlatformError: Unknown: ChildProcess.exitCode\n  [cause]: Error: Process interrupted due to receipt of signal: '"'"'SIGKILL'"'"'\n' >"$G/typecheck.log"
+hd=$(LAND_SOURCE_ONLY=1 bash -c '. "$1"; G=$2; host_death typecheck && echo yes || echo no' _ "$LG" "$G")
+check "a child killed by the kernel reads as a host death" '[ "$hd" = yes ]'
+printf 'true\n' >"$G/typecheck.cmd"; echo 0 >"$G/typecheck.nice"; echo 3 >"$G/typecheck.secs"
+hr=$(LAND_SOURCE_ONLY=1 bash -c '. "$1"; G=$2; host_retry typecheck; echo "rc=$(cat "$G/typecheck.rc") host=$([ -e "$G/typecheck.host" ] && echo yes || echo no) secs=$(cat "$G/typecheck.secs")"' _ "$LG" "$G" 2>/dev/null)
+check "the killed step is retried once, and a pass clears it" 'echo "$hr" | grep -Eq "rc=0 host=no secs=[34]$"'
+printf 'bash %s/kill.sh\n' "$T" >"$G/typecheck.cmd"; echo 1 >"$G/typecheck.rc"; echo 4 >"$G/typecheck.secs"
+printf 'ERROR (#1): PlatformError: Unknown\n' >"$G/typecheck.log"
+LAND_SOURCE_ONLY=1 bash -c '. "$1"; G=$2; host_retry typecheck' _ "$LG" "$G" >/dev/null 2>&1
+check "killed twice: the host is named as out of memory, not the line" 'grep -q "the host ran out of memory: typecheck was killed twice" "$G/typecheck.host" && grep -q "$(hostname -s)" "$G/typecheck.host"'
+# The verdict that file produces: HOST_FAILED (the queue requeues), never a NOT_PUSHED refusal with a repro.
+hostout=$(LAND_SOURCE_ONLY=1 bash -c '
+  . "$1"
+  stage() { MEMBERS=(one); }
+  gates() { mkdir -p "$G"; cp "'"$G"'/typecheck.host" "$G/typecheck.host"; GATETIME="gate 1m00s (install 0 typecheck 5s)"; FAILGATE=host; FAILLINE=$(cat "$G/typecheck.host"); return 1; }
+  land one' _ "$LG" 2>&1)
+check "a host death lands as HOST_FAILED, naming the host" 'echo "$hostout" | grep -q "^VERDICT agent-imp-one HOST_FAILED the host ran out of memory: typecheck was killed twice"'
+check "a host death is not a refusal: no gate= and no repro on it" '! echo "$hostout" | grep -q "NOT_PUSHED"'
 [ "${STUB_DEBUG:-0}" = 1 ] && echo "$out"
 echo "pass=$pass fail=$fail"
 [ "$fail" = 0 ]
