@@ -544,7 +544,8 @@ describe('codex app-server: a runtime that names the protocol', () => {
         const parked = yield* kernel.invoke(runsGet, { runId: started.runId })
         assert.strictEqual(parked.state, 'waitingApproval')
         assert.strictEqual(parked.pendingApproval?.request?.tool, 'question')
-        const [open] = yield* kernel.invoke(questionsList, { threadId }).pipe(Effect.repeat({ until: questions => questions.length > 0 }))
+        // Parked means asked: the card reads the question once, so it must already be there (no retry).
+        const [open] = yield* kernel.invoke(questionsList, { threadId })
         assert.strictEqual(open?.question, 'codex asks: Style: Trim both ends?')
         yield* kernel.invoke(questionsAnswer, { id: open?.id ?? '', selected: ['start'] })
         assert.deepStrictEqual(yield* statesUntil(started.runId, 'completed'), ['queued', 'running', 'waitingApproval', 'running', 'completed'])
