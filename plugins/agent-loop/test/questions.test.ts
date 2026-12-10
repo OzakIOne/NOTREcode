@@ -15,7 +15,15 @@ import { makeInboxPlugin } from '@maocode/inbox'
 import { inboxList } from '@maocode/inbox/contracts'
 import { temporaryDatabase } from '@maocode/kernel-test/database'
 import { threadsCreate } from '@maocode/threads/contracts'
-import { questionOperations, questionsAnswer, questionsAsk, questionsGet, questionsList, type QuestionsOptions } from '../src/question-contracts.ts'
+import {
+  questionOperations,
+  questionsAnswer,
+  questionsAsk,
+  questionsGet,
+  questionsList,
+  questionsWithdraw,
+  type QuestionsOptions,
+} from '../src/question-contracts.ts'
 import { questionNotificationKinds } from '../src/notification.ts'
 import { questionContributions } from '../src/questions.ts'
 import { viewsPlugin } from '../src/web-views.ts'
@@ -243,6 +251,26 @@ describe('questions (ask the user)', () => {
         const closed = yield* kernel.invoke(messagesList, { thread: parent.id, order: 'desc', limit: 200 }).pipe(withInvocation(alice))
         const result = closed.messages.flatMap(message => message.parts).find(part => part._tag === 'ToolResult' && part.callId === call?.callId)
         assert.deepNestedInclude(result ?? {}, { 'output.status': 'answered', 'output.selected': ['Yes'] })
+      }),
+    ),
+  )
+
+  it.live('a question withdrawn after its asking call stopped still closes its inbox row (Skip on the card)', () =>
+    withQuestions({}, kernel =>
+      Effect.gen(function* () {
+        const thread = yield* createThread(kernel)
+        const asking = yield* kernel
+          .invoke(questionsAsk, { question: 'Skip me?', options: [{ label: 'Yes' }] })
+          .pipe(withInvocation(agentIn(thread.id)), Effect.forkScoped)
+        const pending = yield* pendingOf(kernel)
+        const openRow = (yield* kernel.invoke(inboxList, {}).pipe(withInvocation(alice))).items.find(item => item.title === 'Skip me?')
+        assert.isDefined(openRow, 'the notice is open while the question waits')
+        assert.isNull(openRow?.resolvedAt ?? null)
+        // The run's card was decided: the turn stops its asking call first, then withdraws what is left open.
+        yield* Fiber.interrupt(asking)
+        yield* kernel.invoke(questionsWithdraw, { id: pending.id }).pipe(withInvocation(alice))
+        const after = (yield* kernel.invoke(inboxList, {}).pipe(withInvocation(alice))).items.find(item => item.title === 'Skip me?')
+        assert.isTrue(after === undefined || (after.resolvedAt ?? null) !== null, 'the notice closed with the question')
       }),
     ),
   )
