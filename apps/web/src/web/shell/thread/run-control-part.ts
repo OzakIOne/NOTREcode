@@ -64,7 +64,7 @@ export const RunControlMessage = UiSchema.TaggedEnum({
    */
   RanDeclared: { command: Schema.String, input: Schema.Record(Schema.String, Schema.Json) },
   /** `questions.list` answered for the question wait: the question it asked, or null when none matches. */
-  ReadQuestion: { question: Schema.NullOr(WaitingQuestion) },
+  ReadQuestion: { approval: Schema.String, question: Schema.NullOr(WaitingQuestion) },
   /** The person answered the question in the card: `questions.answer`, and the run's own events move the card. */
   AnswerQuestion: { selected: Schema.Array(Schema.String), custom: Schema.String },
   /** The signal or the stop was delivered; the run's own events move the line. */
@@ -218,25 +218,25 @@ const RunDeclaredPage = Command.make(
 )
 
 /**
- * The open question a run parked with, newest first as `questions.list` lists them; null when the questions plugin is
- * off or nothing matches, and the card keeps its declared answers. The reading is loaded with the first question wait.
+ * The open question a run parked with, among its own thread's, newest first as `questions.list` lists them; null when
+ * the questions plugin is off or nothing matches, and the card keeps its declared answers. The reading carries the wait
+ * it was made for (`approval`), and is loaded with the first question wait.
  */
 class ReadWaitingQuestion extends Command.Service<ReadWaitingQuestion>()('ReadWaitingQuestion', {
-  args: { reason: Schema.String, agent: Schema.String },
+  args: { runId: Schema.String, approval: Schema.String, reason: Schema.String, agent: Schema.String },
   success: RunControlMessage,
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* KernelClient
-      return ({ reason, agent }) =>
-        client.invokeById('questions.list', { status: 'open' }).pipe(
-          Effect.flatMap(answer =>
-            Effect.promise(() => import('../../views/waiting-question.ts')).pipe(
-              Effect.map(module => RunControlMessage.ReadQuestion({ question: module.waitingQuestionOf({ answer, reason, agent }) })),
-            ),
-          ),
-          Effect.orElseSucceed(() => RunControlMessage.ReadQuestion({ question: null })),
-        )
+      return ({ runId, approval, reason, agent }) =>
+        Effect.gen(function* () {
+          const module = yield* Effect.promise(() => import('../../views/waiting-question.ts'))
+          const threadId = module.threadOfRun({ answer: yield* client.invokeById('runs.get', { runId }) })
+          if (threadId === null) return RunControlMessage.ReadQuestion({ approval, question: null })
+          const answer = yield* client.invokeById('questions.list', { threadId, status: 'open' })
+          return RunControlMessage.ReadQuestion({ approval, question: module.waitingQuestionOf({ answer, reason, agent }) })
+        }).pipe(Effect.orElseSucceed(() => RunControlMessage.ReadQuestion({ approval, question: null })))
     }),
   )
 }
@@ -322,7 +322,14 @@ const update = (model: RunControlModel, message: RunControlMessage): RunControlS
         pageApprovalViews.asksQuestion(event.pendingApproval.request?.tool)
       const reading =
         asks && event.pendingApproval !== null
-          ? [ReadWaitingQuestion.make({ reason: event.pendingApproval.reason, agent: event.pendingApproval.request?.agent ?? '' })]
+          ? [
+              ReadWaitingQuestion.make({
+                runId: model.runId,
+                approval: event.pendingApproval.key,
+                reason: event.pendingApproval.reason,
+                agent: event.pendingApproval.request?.agent ?? '',
+              }),
+            ]
           : []
       // Everyone's receipt (Slack's "Approved by @x" in place of the buttons): it stays after the turn ends, until
       // another approval waits.
@@ -373,7 +380,8 @@ const update = (model: RunControlModel, message: RunControlMessage): RunControlS
             commands: [InvokeDeclared.make({ operation: message.command, input: message.input })],
           }
     case 'ReadQuestion':
-      return { model: { ...model, question: model.pendingApproval === null ? null : message.question }, commands: [] }
+      // A read for a wait that already moved on (answered, or the next question) is dropped.
+      return { model: { ...model, question: model.pendingApproval?.key === message.approval ? message.question : null }, commands: [] }
     case 'AnswerQuestion':
       if (model.question === null || model.answering) return { model, commands: [] }
       return {
