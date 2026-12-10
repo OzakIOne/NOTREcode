@@ -4,9 +4,12 @@ import { Effect, Schema, Stream } from 'effect'
 import { classes } from '@maocode/web-plugin/design'
 import { PluginComposer } from '@maocode/web-plugin/composer'
 import { css } from '../design/css.ts'
+import { iconMasks } from '@maocode/web-plugin/icons'
+import { buttonClasses } from '@maocode/web-plugin/button-classes'
 import { ComposerEditor, defineComposerEditor } from './composer-editor.ts'
-import { ComposerFacts, composerChannels } from './composer-facts.ts'
+import { ComposerFacts, composerAnswers, composerChannels, sendAnswer } from './composer-facts.ts'
 import { RecallStep } from './composer-recall.ts'
+import { RunControlFacts, runControlChannels } from './run-control-facts.ts'
 import { adoptDrawn } from './echoes.ts'
 
 /**
@@ -28,13 +31,20 @@ const ComposerProps = Schema.Struct({
 
 export const ComposerMessage = UiSchema.TaggedEnum({
   Received: { facts: ComposerFacts },
+  /** The tab's run control drew: the question it waits on decides whether this field answers it. */
+  ReceivedRun: { run: RunControlFacts },
+  /** The tab's answer channel moved (`composerAnswers`): the chip closed, maybe from the page's command. */
+  ReceivedAnswer: { dismissed: Schema.String },
   Typed: { value: Schema.String },
   Recalled: { step: RecallStep },
   Submitted: {},
   SubmittedNow: {},
   SubmittedQueue: {},
+  /** The form's submit: the composer bar's Send seat while a question waits. */
+  SubmittedForm: {},
   SharedRevision: { draftId: Schema.String, seq: Schema.Number },
   EditedByOther: { participant: Schema.String, at: Schema.Number },
+  ClosedAnswering: {},
 })
 export type ComposerMessage = typeof ComposerMessage.Type
 
@@ -112,6 +122,24 @@ const styles = {
     $raw: { fontSize: 'var(--mao-conversation-text, 14px)' },
     phone: { paddingInline: 1.5 },
   }),
+  // Slack's and iMessage's reply-in-place chip: who the field answers, quiet, and its × to write a normal message instead.
+  answering: css.class({
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 0.25,
+    marginTop: 1,
+    marginInline: 2,
+    paddingInline: 1,
+    borderRadius: 'sm',
+    backgroundColor: 'bg-muted',
+    color: 'fg-muted',
+    fontSize: 'xs',
+    phone: { marginInline: 1.5 },
+  }),
+  answeringName: css.class({ color: 'fg', fontWeight: 'medium' }),
+  // The shared 28 px icon button (44 on a phone, overhanging the chip so the chip stays one quiet line).
+  answeringClose: css.class({ phone: { marginBlock: -1 } }),
+  answeringIcon: css.class({ width: '12px', height: '12px' }),
 }
 
 const ComposerModel = Schema.Struct({
@@ -120,6 +148,11 @@ const ComposerModel = Schema.Struct({
   draft: Schema.String,
   /** Drafts reported up and not drawn back yet, oldest first. */
   echoes: Schema.Array(Schema.String),
+  /** The tab's run control, as its card reads it (`run-control-facts.ts`). */
+  run: RunControlFacts,
+  /** The question whose Answering chip was closed (`composerAnswers`). */
+  dismissed: Schema.String,
+  panel: Schema.String,
 })
 type ComposerModel = typeof ComposerModel.Type
 
@@ -132,41 +165,118 @@ const ComposerDef = Html.component({
 })
 
 /** The field after the thread view drew `facts`: its own draft while the draw is one of its echoes, the drawn one otherwise. */
-export const receive = (model: ComposerModel, facts: ComposerFacts): ComposerModel => {
+export const receive = (model: Pick<ComposerModel, 'draft' | 'echoes'>, facts: ComposerFacts) => {
   const field = adoptDrawn({ drawn: facts.draft, field: model.draft, echoes: model.echoes })
   return { facts, draft: field.field, echoes: field.echoes }
 }
 
+/**
+ * Who the composer answers: the question the run waits on takes its own words, the reader may answer, no answer is on
+ * its way and its chip was not closed; `''` writes a normal message.
+ */
+const answerAsOf = (options: { readonly facts: ComposerFacts; readonly run: RunControlFacts; readonly dismissed: string }): string =>
+  options.facts.answerWait &&
+  options.run.mayDecide &&
+  !options.run.answering &&
+  options.run.question?.allowCustom === true &&
+  options.run.question.id !== options.dismissed
+    ? options.run.pendingApproval?.request?.agent || 'the agent'
+    : ''
+
+const answerAs = (model: ComposerModel) => answerAsOf({ facts: model.facts, run: model.run, dismissed: model.dismissed })
+
+type Send = Extract<typeof ComposerEvents.Type, { readonly _tag: 'Submitted' | 'SubmittedNow' | 'SubmittedQueue' }>
+
+/** A send under the Answering chip answers the question (the card adds its picks) and empties the field; any other goes up. */
+const send = <S extends { emit(event: typeof ComposerEvents.Type): S }>(
+  $: { readonly model: ComposerModel; evolve(fields: { draft: string; echoes: ReadonlyArray<string> }): S; emit(event: Send): S },
+  event: Send,
+): S =>
+  sendAnswer({ panel: $.model.panel, custom: $.model.draft })
+    ? $.evolve({ draft: '', echoes: [...$.model.echoes, ''] }).emit(ComposerEvents.Typed({ value: '' }))
+    : $.emit(event)
+
 export const Composer = ComposerDef.make({
   init: $ => {
     const facts = composerChannels.of($.props.panel).current()
-    return $.set({ facts, draft: facts.draft, echoes: [] })
+    const panel = $.props.panel
+    return $.set({
+      facts,
+      draft: facts.draft,
+      echoes: [],
+      run: runControlChannels.of(panel).current(),
+      dismissed: composerAnswers.of(panel).current().dismissed,
+      panel,
+    })
   },
-  subscriptions: $ => [Subscription.make('facts', composerChannels.of($.props.panel).changes.pipe(Stream.map(facts => ComposerMessage.Received({ facts }))))],
+  subscriptions: $ => [
+    Subscription.make('facts', composerChannels.of($.props.panel).changes.pipe(Stream.map(facts => ComposerMessage.Received({ facts })))),
+    Subscription.make('run', runControlChannels.of($.props.panel).changes.pipe(Stream.map(run => ComposerMessage.ReceivedRun({ run })))),
+    Subscription.make(
+      'answer',
+      composerAnswers.of($.props.panel).changes.pipe(Stream.map(answer => ComposerMessage.ReceivedAnswer({ dismissed: answer.dismissed }))),
+    ),
+  ],
   update: {
-    Received: ($, { facts }) => $.set(receive($.model, facts)),
+    Received: ($, { facts }) => $.set({ ...$.model, ...receive($.model, facts) }),
+    ReceivedRun: ($, { run }) => $.evolve({ run }),
+    ReceivedAnswer: ($, { dismissed }) => $.evolve({ dismissed }),
     Typed: ($, { value }) => $.evolve({ draft: value, echoes: [...$.model.echoes, value] }).emit(ComposerEvents.Typed({ value })),
     Recalled: ($, { step }) => $.emit(ComposerEvents.Recalled({ step })),
-    Submitted: $ => $.emit(ComposerEvents.Submitted()),
-    SubmittedNow: $ => $.emit(ComposerEvents.SubmittedNow()),
-    SubmittedQueue: $ => $.emit(ComposerEvents.SubmittedQueue()),
+    Submitted: $ => send($, ComposerEvents.Submitted()),
+    SubmittedNow: $ => send($, ComposerEvents.SubmittedNow()),
+    SubmittedQueue: $ => send($, ComposerEvents.SubmittedQueue()),
+    // Only the bar's Send seat submits the form, and while a question waits it queues what it does not answer.
+    SubmittedForm: $ => send($, $.model.facts.answerWait ? ComposerEvents.SubmittedQueue() : ComposerEvents.Submitted()),
     SharedRevision: ($, { draftId, seq }) => $.emit(ComposerEvents.SharedRevision({ draftId, seq })),
     EditedByOther: ($, { participant, at }) => $.emit(ComposerEvents.EditedByOther({ participant, at })),
+    ClosedAnswering: $ => {
+      const channel = composerAnswers.of($.model.panel)
+      const dismissed = $.model.run.question?.id ?? ''
+      channel.publish({ ...channel.current(), dismissed })
+      return $.evolve({ dismissed })
+    },
   },
   view: (h, model) => {
     const facts = model.facts
+    const as = answerAs(model)
+    // The page's commands (`page.composer.send`, `page.composer.answering.close`) read who the field answers here.
+    const channel = composerAnswers.of(model.panel)
+    channel.publish({ ...channel.current(), as })
     const id = (base: string) => (facts.scope === '' ? base : `${base}--${facts.scope}`)
     return h.div.children(
+      ...(as === ''
+        ? []
+        : [
+            h.div
+              .key('answering')
+              .attr('id', id('composer-answering'))
+              .attr('data-part', 'composer-answering')
+              .class(styles.answering)
+              .children(
+                h.span.children('Answering ', h.span.class(styles.answeringName).children(as)),
+                h.button
+                  .attr('type', 'button')
+                  .attr('id', id('composer-answering-close'))
+                  .attr('aria-label', 'Write a message instead')
+                  .attr('data-tip', 'Write a message instead')
+                  .class(`${buttonClasses.iconSm} ${styles.answeringClose}`)
+                  .on('click', ComposerMessage.ClosedAnswering())
+                  .children(h.span.attr('aria-hidden', 'true').class(`${iconMasks.close} ${styles.answeringIcon}`)),
+              ),
+          ]),
       h.div
+        .key('mentions')
         .attr('data-part', 'mentions')
         .attr('data-thread', facts.threadId)
         .attr('data-menu-id', id('mentions'))
         .onMount(Mentions({}).pipe(Mount.map(() => Component.noop))),
       h.form
+        .key('composer')
         .attr('id', id('composer'))
         .attr('data-part', 'composer')
         .class(styles.field)
-        .on('submit', ComposerMessage.Submitted())
+        .on('submit', ComposerMessage.SubmittedForm())
         .children(
           Editor(h)
             .attr('id', id('message-draft'))
@@ -176,13 +286,15 @@ export const Composer = ComposerDef.make({
             // DSH's field says what it takes: the two keys that open its menus ride along after the words.
             .attr(
               'placeholder',
-              facts.busy
-                ? facts.answerWait
-                  ? 'Or write a message'
-                  : facts.busyEnter === 'queue'
-                    ? 'Queue a message for after this turn'
-                    : 'Steer the turn at its next step'
-                : `${facts.threadId === '' ? 'Ask anything' : 'Reply'}   @ mention · / commands`,
+              as !== ''
+                ? 'Type your own answer…'
+                : facts.busy
+                  ? facts.answerWait
+                    ? 'Or write a message'
+                    : facts.busyEnter === 'queue'
+                      ? 'Queue a message for after this turn'
+                      : 'Steer the turn at its next step'
+                  : `${facts.threadId === '' ? 'Ask anything' : 'Reply'}   @ mention · / commands`,
             )
             .value(model.draft)
             .recalling(facts.recalling && facts.draft === model.draft)

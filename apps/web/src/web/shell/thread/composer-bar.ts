@@ -66,18 +66,23 @@ interface ButtonSpec {
   readonly icon: string
   readonly tone: string
   readonly disabled: boolean
-  readonly message: ThreadViewMessage
+  /** null submits the composer's form: the composer decides whether the draft answers the waiting question. */
+  readonly message: ThreadViewMessage | null
 }
+
+/** The form's Send seat: its submit is the click. */
+const noClick = () => undefined
 
 const iconButton = <M>(h: Html.H<M>, spec: ButtonSpec, wrap: (message: ThreadViewMessage) => M) =>
   h.button
     .attr('id', scopedId(spec.id))
-    .attr('type', 'button')
+    .attr('type', spec.message === null ? 'submit' : 'button')
+    .attr('form', spec.message === null ? scopedId('composer') : undefined)
     .attr('aria-label', spec.label)
     .attr('data-tip', spec.label)
     .class(classes(spec.tone, phoneTargets))
     .disabled(spec.disabled)
-    .on('click', wrap(spec.message))
+    .on('click', spec.message === null ? noClick : wrap(spec.message))
     .children(h.span.class(spec.icon).attr('aria-hidden', 'true'), h.span.class(srOnly).children(spec.label))
 
 /**
@@ -126,7 +131,8 @@ const send = <M>(h: Html.H<M>, model: ThreadViewModel, wrap: (message: ThreadVie
     message: ThreadViewMessage.SubmittedQueue(),
   }
   // A turn parked on its own question does no work: nothing to stop or steer, a message waits for after the answer.
-  if (model.answerWait) return [seat({ ...queue, id: 'send', tone: styles.send, disabled: queue.disabled || (empty && model.pending.length === 0) })]
+  if (model.answerWait)
+    return [seat({ ...queue, id: 'send', tone: styles.send, disabled: queue.disabled || (empty && model.pending.length === 0), message: null })]
   if (empty) return [seat(stop)]
   const steer: ButtonSpec = {
     id: queues ? 'steer' : 'send',

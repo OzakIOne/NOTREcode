@@ -409,9 +409,11 @@ export const NotificationInboxNoDeps = Definition.make({
                           Button(h, { props: { type: 'button', disabled: model.busy }, onPress: InboxMessage.ChoseAnswer({ item: item.id, index }) })
                             .key(`choice-${index}`)
                             .attr('data-choice', choice.label)
-                            .attr('data-tip', `Answer: ${choice.label}`)
-                            // Below the chip: above it the bubble would hide the row's thread and asker.
-                            .attr('data-tip-side', 'bottom')
+                            // The chip names its answer: no tooltip to repeat it (it hid the next row); a reader hears the verb.
+                            .attr(
+                              'aria-label',
+                              choice.hint === undefined || choice.hint === '' ? `Answer: ${choice.label}` : `Answer: ${choice.label}, ${choice.hint}`,
+                            )
                             .class(buttonClasses.choice)
                             .children(
                               h.span.attr('data-part', 'choice-label').children(choice.label),

@@ -464,7 +464,7 @@ const styles = {
   /** Who and when under a row's words ("coder · 40m"), as the panel's meta line: the name in ink, the rest quiet. */
   rowMeta: css.class({ display: 'flex', alignItems: 'baseline', minWidth: 0, color: 'fg-subtle', fontVariantNumeric: 'tabular-nums' }),
   rowMetaName: css.class({ color: 'fg', fontWeight: 'medium' }),
-  // The transcript's decision row in the panel: the question muted over "✓ Concise · You answered · now".
+  // The transcript's decision row in the panel: the question muted over "✓ You answered · Concise · now".
   decisionRow: css.class({ alignItems: 'flex-start', paddingBlock: 0.5 }),
   decisionMarkCell: css.class({ height: '16px' }),
   decisionAsked: css.class({ color: 'fg-muted' }),
@@ -697,7 +697,7 @@ const rowView = (h: H, row: Cards[number]['rows'][number], now: number) => {
   const value = timerOf(row.since, now) ?? row.value ?? ''
   // A row with an avatar reads as the panel's: who and when on a meta line under its words, no right-hand column.
   // A settled row with its answer is the transcript's decision row: the asker's mark and the question, muted, then
-  // "✓ Concise · You answered · now" on one line, with no rule or tile of its own.
+  // "✓ You answered · Concise · now" on one line, the transcript's order, with no rule or tile of its own.
   const decision = tone === 'done' && row.detail !== null
   const withMeta = row.avatar !== null || decision
   const metaUnder = linked || withMeta
@@ -714,6 +714,8 @@ const rowView = (h: H, row: Cards[number]['rows'][number], now: number) => {
   // with an avatar has one leading marker, the avatar: its state is said in words, never a second glyph beside it.
   const askerBrand = row.avatar === null ? null : BrandMarks.of({ agent: row.avatar.name })
   const answer = row.detail ?? ''
+  // The transcript's order: who answered, the answer, then the rest of the value (its age).
+  const [who = '', ...after] = value === '' || linked ? [] : value.split(' · ')
   const decisionChildren = () => [
     h.span
       .class(classes(styles.markCell, styles.decisionMarkCell))
@@ -727,8 +729,9 @@ const rowView = (h: H, row: Cards[number]['rows'][number], now: number) => {
         .attr('data-part', 'context-row-decision')
         .children(
           h.span.class(classes(marks.done, styles.decisionCheck)).attr('aria-hidden', 'true').attr('data-part', 'context-row-mark'),
+          ...(who === '' ? [] : [h.span.children(who), sepOf(h)()]),
           h.span.class(classes(styles.decisionAnswer, truncate)).attr('data-tip', answer).attr('data-tip-when', 'cut').children(answer),
-          ...(value === '' || linked ? [] : [sepOf(h)(), ...valuePieces()]),
+          ...after.flatMap(piece => [sepOf(h)(), h.span.children(piece)]),
         ),
     ),
   ]

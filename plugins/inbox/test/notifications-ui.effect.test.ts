@@ -74,7 +74,7 @@ describe('the Notifications panel', () => {
     actor: 'codex',
     threadTitle: 'Docs style',
     choices: [
-      { label: 'Concise', command: 'questions.answer', input: { id: 'q-1', selected: ['Concise'] }, primary: false, quiet: false, hint: 'Short pages.' },
+      { label: 'Concise', command: 'questions.answer', input: { id: 'q-1', selected: ['Concise'] }, primary: false, quiet: false, hint: 'Short pages' },
       { label: 'Detailed', command: 'questions.answer', input: { id: 'q-1', selected: ['Detailed'] }, primary: false, quiet: false },
     ],
     answers: [
@@ -94,7 +94,7 @@ describe('the Notifications panel', () => {
       s.expect(Locator.inside(row, Locator.tag('a'))).toBeAbsent()
       s.expect(Locator.inside(row, Locator.attr('data-part', 'evidence'))).toBeAbsent()
       s.expect(Locator.text('- Concise: short pages')).toBeAbsent()
-      s.expect(Locator.inside(row, Locator.attr('data-part', 'choices'))).toHaveText('ConciseShort pages.DetailedSkip')
+      s.expect(Locator.inside(row, Locator.attr('data-part', 'choices'))).toHaveText('ConciseShort pagesDetailedSkip')
       // Codex-ask15: the page is titled once, with no helper line under it (the inbox's own term, the bell's word).
       s.expect(Locator.text('Notices and questions that wait for you.')).toBeAbsent()
       s.click(Locator.attr('data-choice', 'Concise'))
@@ -105,17 +105,17 @@ describe('the Notifications panel', () => {
   )
 
   // Codex-ask13: a chip keeps its hint under its label and says what a press does; the dot and who asks lead the row.
-  it.effect('an ask chip keeps its hint under its label, says "Answer: <label>" on hover, and the unread dot and avatar lead', () =>
+  it.effect('an ask chip keeps its hint under its label, names its answer to a reader with no tooltip, and the unread dot and avatar lead', () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(NotificationInboxNoDeps, {})
       s.resolve(Load, InboxMessage.Loaded({ items: [ask] }))
       const concise = Locator.attr('data-choice', 'Concise')
       s.expect(Locator.inside(concise, Locator.attr('data-part', 'choice-label'))).toHaveText('Concise')
-      s.expect(Locator.inside(concise, Locator.attr('data-part', 'choice-hint'))).toHaveText('Short pages.')
+      s.expect(Locator.inside(concise, Locator.attr('data-part', 'choice-hint'))).toHaveText('Short pages')
       s.expect(Locator.inside(Locator.attr('data-choice', 'Detailed'), Locator.attr('data-part', 'choice-hint'))).toBeAbsent()
-      s.expect(concise).toHaveAttribute('data-tip', 'Answer: Concise')
-      // Council round 8 (codex-ask17): the bubble opens under the chip, so the thread and who asked stay readable.
-      s.expect(concise).toHaveAttribute('data-tip-side', 'bottom')
+      // Council round 9 (codex-ask18): the chip already names its answer, so no bubble repeats it over the next row.
+      s.expect(concise).toHaveAttribute('data-tip', false)
+      s.expect(concise).toHaveAttribute('aria-label', 'Answer: Concise, Short pages')
       // Council round 7 (codex-ask16): the run card's choices and these chips are one style, the hint in the muted ink.
       s.expect(concise).toHaveAttribute('class', holding(buttonClasses.choice))
       s.expect(Locator.inside(concise, Locator.attr('data-part', 'choice-hint'))).toHaveAttribute('class', buttonClasses.choiceHint)

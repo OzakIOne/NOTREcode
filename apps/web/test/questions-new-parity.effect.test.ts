@@ -188,7 +188,7 @@ describe('the Questions card and the panel across threads dot the same rows', ()
       const latest = Locator.all(column.root, Locator.attr('data-state', 'done'))[0]
       assert.isDefined(latest)
       // Council round 7 (codex-ask16): the transcript's record, not an initial tile: the answered glyph, then "You answered".
-      assert.strictEqual(Locator.textOf(latest ?? { text: '' }), 'Latest answerdoneKeep the old API?“no”You answered·5m·commit 373bd54b')
+      assert.strictEqual(Locator.textOf(latest ?? { text: '' }), 'Latest answerdoneKeep the old API?noYou answered·5m·commit 373bd54b')
       assert.lengthOf(Locator.all(latest ?? column.root, Locator.attr('data-part', 'context-row-avatar')), 0)
       assert.lengthOf(Locator.all(latest ?? column.root, Locator.attr('data-part', 'context-row-mark')), 1)
       column.expect(Locator.attr('data-context-action', 'open-questions')).toHaveAttribute('data-quiet', '')

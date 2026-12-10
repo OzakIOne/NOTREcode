@@ -5,7 +5,8 @@ import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
 import { Composer, ComposerEvents, Editor, ComposerMessage, Mentions, SharedDraft, receive } from '../src/web/views/composer-component.ts'
 import { ComposerTray, ComposerTrayEvents, ComposerTrayMessage, TrayScroll } from '../src/web/views/composer-tray-component.ts'
-import { type ComposerFacts, composerChannels } from '../src/web/views/composer-facts.ts'
+import { type ComposerFacts, composerAnswers, composerChannels } from '../src/web/views/composer-facts.ts'
+import { runControlChannels } from '../src/web/views/run-control-facts.ts'
 
 /**
  * A thread tab's composer field as an Effect UI component (`plans/30-effect-ui.md`, phase 3): its keys tell the
@@ -80,6 +81,47 @@ describe('the composer reports what the person does', () => {
     Effect.gen(function* () {
       const s = yield* opened('p-asks', { busy: true, answerWait: true, runId: 'r1' })
       s.expect(field).toHaveAttribute('placeholder', 'Or write a message')
+    }),
+  )
+
+  // Council round 9 (codex-ask18): one text input while a question waits. The field answers the question its run waits on
+  // (its own words allowed, the reader may answer), says so in a chip whose × writes a message instead, and hands its
+  // sends to the question card through the tab's answer channel, which answers with its picks.
+  it.effect('while a question takes its own words, the field says "Answering codex", sends the draft as the answer, and its × writes a message instead', () =>
+    Effect.gen(function* () {
+      const s = yield* opened('p-answering', { busy: true, answerWait: true, runId: 'r1', draft: 'Shorter' })
+      const answers = composerAnswers.of('p-answering')
+      const question = { id: 'q-1', text: 'Which style?', asker: 'codex', options: [], multiSelect: false, allowCustom: true }
+      const pendingApproval = {
+        key: 'approval:q-1',
+        reason: 'codex asks: Which style?',
+        request: { tool: 'question', agent: 'codex', cwd: null, digest: 'd-1' },
+      }
+      const run = {
+        ...runControlChannels.of('p-answering').current(),
+        state: 'waitingApproval',
+        asksQuestion: true,
+        mayDecide: true,
+        pendingApproval,
+        question,
+      }
+      s.subscription('run', ComposerMessage.ReceivedRun({ run }))
+      s.expect(Locator.attr('data-part', 'composer-answering')).toHaveText('Answering codex')
+      s.expect(field).toHaveAttribute('placeholder', 'Type your own answer…')
+      assert.strictEqual(answers.current().as, 'codex')
+      // Enter answers: the words go to the card, and the field empties instead of queueing a message.
+      s.keydown(field, 'Enter').emitted(ComposerEvents.Typed({ value: '' }))
+      assert.deepStrictEqual([answers.current().custom, answers.current().sent], ['Shorter', 1])
+      s.click(Locator.attr('id', 'composer-answering-close'))
+      assert.strictEqual(answers.current().dismissed, 'q-1')
+      s.expect(Locator.attr('data-part', 'composer-answering')).toBeAbsent()
+      s.expect(field).toHaveAttribute('placeholder', 'Or write a message')
+      s.subscription('facts', ComposerMessage.Received({ facts: facts({ busy: true, answerWait: true, runId: 'r1', draft: 'Later' }) }))
+      s.keydown(field, 'Enter').emitted(ComposerEvents.SubmittedQueue())
+      assert.strictEqual(answers.current().sent, 1, 'a normal message: the question still waits')
+      // A reader who may not answer never draws the chip.
+      s.subscription('run', ComposerMessage.ReceivedRun({ run: { ...run, question: { ...question, id: 'q-2' }, mayDecide: false } }))
+      s.expect(Locator.attr('data-part', 'composer-answering')).toBeAbsent()
     }),
   )
 

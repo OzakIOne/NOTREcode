@@ -104,14 +104,15 @@ describe('questions.board: the questions list without the workstream', () => {
         const thread = yield* createThread(kernel)
         yield* asked(kernel, thread.id, 'codex asks: Ship on Friday?', 'run-ship')
         const second = yield* asked(kernel, thread.id, 'codex asks: Tag the release?', 'run-tag')
-        yield* kernel.invoke(questionsAnswer, { id: second.question.id, selected: ['yes'] }).pipe(withInvocation(alice))
+        yield* kernel.invoke(questionsAnswer, { id: second.question.id, selected: ['yes'], custom: 'after the notes' }).pipe(withInvocation(alice))
         yield* Fiber.join(second.asking)
         const board = yield* kernel.invoke(questionsBoard, { threadId: thread.id }).pipe(withInvocation(alice))
+        // Council round 9 (codex-ask18): own words read as the transcript's record says them, unquoted.
         assert.deepStrictEqual(
-          board.card.map(row => [row.text, row.cardWhoName, row.cardValue]),
+          board.card.map(row => [row.text, row.cardWhoName, row.cardValue, row.cardDetail]),
           [
-            ['codex asks: Ship on Friday?', 'coder', 'coder · now'],
-            ['codex asked: Tag the release?', 'coder', 'You answered · now'],
+            ['codex asks: Ship on Friday?', 'coder', 'coder · now', ''],
+            ['codex asked: Tag the release?', 'coder', 'You answered · now', 'yes, after the notes'],
           ],
         )
       }),

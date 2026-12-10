@@ -304,6 +304,7 @@ it.effect('a row with an avatar has one leading marker and says who and when und
 )
 
 // Council round 8 (codex-ask17): the latest answer nested its answer under a rule and centred an orphan check beside it.
+// Council round 9 (codex-ask18): one phrase for the record, in the transcript's order: "✓ You answered · Concise · now".
 it.effect('a settled row with its answer reads as the transcript decision row: the asker mark, the question, then the check and the answer', () =>
   Effect.gen(function* () {
     const row = { since: null, new: false, divider: 'Latest answer', open: null, links: [] }
@@ -321,7 +322,7 @@ it.effect('a settled row with its answer reads as the transcript decision row: t
       ],
     })
     const column = yield* loaded([questions])
-    column.expect(Locator.attr('data-part', 'context-row-decision')).toHaveText('No·You answered·now')
+    column.expect(Locator.attr('data-part', 'context-row-decision')).toHaveText('You answered·No·now')
     column.expect(Locator.attr('data-part', 'context-row-asker')).toHaveAttribute('data-mark', 'codex')
     // One check, on the answer's line; no identity tile and no meta line or value column of its own.
     column.expect(Locator.attr('data-part', 'context-row-mark')).toHaveCount(1)

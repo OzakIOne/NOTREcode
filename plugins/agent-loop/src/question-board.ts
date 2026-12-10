@@ -15,11 +15,9 @@ const vcsKinds: ReadonlySet<string> = new Set(['change', 'commit', 'revset'])
 /** The kinds that mean the answer created follow-up work: only then a missing work link is worth flagging. */
 const followUpKinds: ReadonlySet<string> = new Set(['ask', 'plan', 'phase', 'check'])
 
-const saidOf = (answer: { readonly selected: ReadonlyArray<string>; readonly custom: string | null }): string => {
-  const words = [...answer.selected]
-  if (answer.custom !== null) words.push(`“${answer.custom}”`)
-  return words.join(', ')
-}
+/** The answer as the transcript's record says it ("Concise, with examples"): picks and own words alike, unquoted. */
+const saidOf = (answer: { readonly selected: ReadonlyArray<string>; readonly custom: string | null }): string =>
+  [...answer.selected, ...(answer.custom === null ? [] : [answer.custom])].join(', ')
 
 const answered = (question: Question): string => `→ ${saidOf(question.answer ?? { selected: [], custom: null })}`
 

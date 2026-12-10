@@ -1,4 +1,5 @@
 import { DockSide, DropTarget, Layouts, type Panel, type RailEdit, Rails } from '@maocode/docklayout/tree'
+import { composerAnswers, sendAnswer } from './views/composer-facts.ts'
 import { viewer } from '@maocode/web-plugin/viewer'
 import { GroupAction, LayoutMessage } from '@maocode/docklayout/ui/model'
 import { Mentions } from '@maocode/runtime-contracts/mention-tokens'
@@ -1297,19 +1298,34 @@ export const shellActions: ReadonlyArray<ShellAction> = [
     name: 'composer.send',
     title: 'Send the message',
     description:
-      "Sends the focused thread's message box (set to `text` first when given) with its attached files, as Send or Enter does: on the new-thread page it creates the thread, during a turn it steers that turn. Run only when the user asked.",
+      "Sends the focused thread's message box (set to `text` first when given) with its attached files, as Send or Enter does: on the new-thread page it creates the thread, during a turn it steers that turn, under an Answering chip it answers the question. Run only when the user asked.",
     input: Schema.Struct({ text: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(100_000))) }),
     run: call => {
       const thread = currentThread(call.model)
       if (typeof thread === 'string') return thread
       const draft = call.input.text ?? thread.threadView.draft
       if (draft.trim() === '' && thread.threadView.pending.length === 0) return 'The message box is empty: pass `text`, or run page.composer.type first.'
+      if (sendAnswer({ panel: call.model.currentPanel, custom: draft })) return toThreadView(call, [ThreadViewMessage.UpdatedDraft({ value: '' })])
       return toThreadView(call, [
         ...(call.input.text === undefined ? [] : [ThreadViewMessage.UpdatedDraft({ value: call.input.text })]),
         ThreadViewMessage.Submitted(correlation(call)),
       ])
     },
     palette: query => (query.canSend ? [{ label: 'Send the message', keywords: 'submit post reply', input: empty, contextual: true }] : []),
+  }),
+  action({
+    name: 'composer.answering.close',
+    title: 'Write a message instead',
+    description: "Closes the focused thread's Answering chip: Send writes a message, not the waiting question's answer. Run only when the user asked.",
+    input: Schema.Struct({}),
+    run: call => {
+      const thread = currentThread(call.model)
+      if (typeof thread === 'string') return thread
+      const channel = composerAnswers.of(call.model.currentPanel)
+      if (channel.current().as === '') return "The focused thread's message box answers no question."
+      channel.publish({ ...channel.current(), dismissed: thread.runControl.question?.id ?? '' })
+      return []
+    },
   }),
   action({
     name: 'composer.sendnow',
