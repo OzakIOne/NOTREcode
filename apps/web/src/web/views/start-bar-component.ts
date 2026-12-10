@@ -8,6 +8,7 @@ import { css } from '../design/css.ts'
 import { describeError } from '../errors.ts'
 import { KernelClient } from '../kernel-client.ts'
 import { HostCall } from '@maocode/web-plugin/host-call'
+import { compactAge } from '../ui/compact-age.ts'
 
 /**
  * Where a new thread works, beside its folder chip on the new-thread page: t3code's run context ("Current checkout" /
@@ -315,21 +316,6 @@ interface Row {
   readonly date?: number | null
 }
 
-/** Linear's compact age: `now`, `12m`, `3h`, `2d`, `5w`, `4mo`, `2y`. */
-const age = (date: number | null | undefined, now: number) => {
-  if (date === null || date === undefined) return ''
-  const minutes = Math.max(0, Math.floor((now - date) / 60_000))
-  if (minutes < 1) return 'now'
-  if (minutes < 60) return `${minutes}m`
-  const hours = Math.floor(minutes / 60)
-  if (hours < 24) return `${hours}h`
-  const days = Math.floor(hours / 24)
-  if (days < 14) return `${days}d`
-  if (days < 60) return `${Math.floor(days / 7)}w`
-  if (days < 365) return `${Math.floor(days / 30)}mo`
-  return `${Math.floor(days / 365)}y`
-}
-
 const metaOf = (entry: { readonly author: string; readonly description: string }) =>
   [entry.author, entry.description === '' ? '(no description)' : entry.description].filter(part => part !== '').join(' · ')
 
@@ -447,7 +433,7 @@ export const StartBarNoDeps = StartBarDef.make({
       return `${workspaceLabel(vcs)} from`
     }
     const richRow = (combobox: Component.Headless.Parts<typeof Combobox>, row: Row) => {
-      const when = age(row.date, model.now)
+      const when = compactAge(row.date, model.now)
       return combobox
         .item({ element: h.div, value: row.value })
         .class(classes(styles.entry, styles.rich))

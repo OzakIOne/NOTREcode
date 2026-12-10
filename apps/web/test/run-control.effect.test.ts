@@ -12,6 +12,7 @@ import { RunControlMessage as PartMessage, RunControlPart } from '../src/web/she
 import { ThreadPanelMessage, ThreadPanelPart } from '../src/web/shell/thread/thread-panel-part.ts'
 import { RunControl, RunControlEvents, RunControlMessage } from '../src/web/views/run-control-component.ts'
 import { type RunControlFacts, runControlChannels } from '../src/web/views/run-control-facts.ts'
+import { compactAge } from '../src/web/ui/compact-age.ts'
 
 /**
  * The run control's card as an Effect UI component (`plans/30-effect-ui.md`, 3b.4): the approval the thread
@@ -463,13 +464,13 @@ describe('a wait whose tool declares its answers draws them instead of the appro
 
   it('the card answers the question it read once, through questions.answer, and forgets it when the wait ends', () => {
     const waiting = { ...RunControlPart.init('run-1'), state: 'waitingApproval', pendingApproval: asked.pendingApproval }
-    assert.strictEqual(RunControlPart.update(waiting, PartMessage.AnswerQuestion({ selected: ['Concise'], custom: '' })).commands.length, 0)
+    assert.strictEqual(RunControlPart.update(waiting, PartMessage.AnswerQuestion({ selected: ['Concise'], custom: '', threadId: 't1' })).commands.length, 0)
     const read = RunControlPart.update(waiting, PartMessage.ReadQuestion({ approval: 'approval:cli-question:1', question })).model
     assert.deepStrictEqual(read.question, question)
-    const sent = RunControlPart.update(read, PartMessage.AnswerQuestion({ selected: ['Concise'], custom: '' }))
+    const sent = RunControlPart.update(read, PartMessage.AnswerQuestion({ selected: ['Concise'], custom: '', threadId: 't1' }))
     assert.strictEqual(sent.commands.length, 1)
     assert.isTrue(sent.model.answering)
-    assert.strictEqual(RunControlPart.update(sent.model, PartMessage.AnswerQuestion({ selected: ['Concise'], custom: '' })).commands.length, 0)
+    assert.strictEqual(RunControlPart.update(sent.model, PartMessage.AnswerQuestion({ selected: ['Concise'], custom: '', threadId: 't1' })).commands.length, 0)
     assert.isNull(
       RunControlPart.update({ ...read, pendingApproval: null }, PartMessage.ReadQuestion({ approval: 'approval:cli-question:1', question })).model.question,
     )
@@ -502,9 +503,9 @@ describe('a wait whose tool declares its answers draws them instead of the appro
     onTestFinished(() => pageApprovalViews.provide({ views: () => [], subscribe: () => () => undefined }))
     const waiting = { ...RunControlPart.init('run-1'), state: 'waitingApproval', pendingApproval: asked.pendingApproval, question }
     assert.isTrue(RunControlPart.waitsOnAnswer(waiting))
-    const sent = RunControlPart.update(waiting, PartMessage.AnswerQuestion({ selected: ['Concise'], custom: '' }))
+    const sent = RunControlPart.update(waiting, PartMessage.AnswerQuestion({ selected: ['Concise'], custom: '', threadId: 't1' }))
     assert.isTrue(RunControlPart.waitsOnAnswer(sent.model), 'still waiting while the answer is on its way')
-    const answered = RunControlPart.update(sent.model, PartMessage.AnsweredQuestion({ approval: 'approval:cli-question:1' })).model
+    const answered = RunControlPart.update(sent.model, PartMessage.AnsweredQuestion({ approval: 'approval:cli-question:1', answer: 'Concise' })).model
     assert.isFalse(RunControlPart.waitsOnAnswer(answered))
     assert.isFalse(answered.answering)
     // The next question wait on the same run asks again.
@@ -529,6 +530,7 @@ describe('a wait whose tool declares its answers draws them instead of the appro
       state: 'waitingApproval',
       pendingApproval: asked.pendingApproval,
       questionReadFor: 'approval:cli-question:1',
+      question,
     }
     const moved = (by: string) =>
       RunControlPart.update(
@@ -543,19 +545,84 @@ describe('a wait whose tool declares its answers draws them instead of the appro
         }),
       )
     const answered = moved('question')
-    assert.deepStrictEqual(answered.model.decided, { kind: 'answer', name: '', race: false })
+    assert.deepStrictEqual(answered.model.decided, { kind: 'answer', name: '', race: false, question: question.text, answer: '', at: 3 })
     assert.strictEqual(answered.commands.length, 0, 'no person to name')
     const skipped = moved('bea')
-    assert.deepStrictEqual(skipped.model.decided, { kind: 'skip', name: 'bea', race: false })
+    assert.deepStrictEqual(skipped.model.decided, { kind: 'skip', name: 'bea', race: false, question: question.text, answer: '', at: 3 })
     assert.strictEqual(skipped.commands[0]?.name, 'NameDecider')
   })
 
-  it.effect('the receipt of an answered question says Answered, with no name', () =>
+  // Council round 5 (codex-ask13): the lone "Answered" lost what was asked and what was said.
+  it('a question this page answered keeps its record: You, the answer and when', () => {
+    pageApprovalViews.provide({ views: () => [questionView], subscribe: () => () => undefined })
+    onTestFinished(() => pageApprovalViews.provide({ views: () => [], subscribe: () => () => undefined }))
+    const waiting = { ...RunControlPart.init('run-1'), state: 'waitingApproval', pendingApproval: asked.pendingApproval, question }
+    const sent = RunControlPart.update(waiting, PartMessage.AnswerQuestion({ selected: ['Concise'], custom: '', threadId: 't1' })).model
+    const answered = RunControlPart.update(sent, PartMessage.AnsweredQuestion({ approval: 'approval:cli-question:1', answer: 'Concise' })).model
+    const moved = RunControlPart.update(
+      answered,
+      PartMessage.ReceivedRunEvent({
+        event: {
+          cursor: 3,
+          runId: 'run-1',
+          at: 1_000,
+          event: { _tag: 'Lifecycle', state: 'running', reason: null, pendingApproval: null, answered: { kind: 'approve', by: 'question' } },
+        },
+      }),
+    )
+    assert.deepStrictEqual(moved.model.decided, { kind: 'answer', name: 'You', race: false, question: question.text, answer: 'Concise', at: 1_000 })
+    // The run can hear the answer before `questions.answer` returns here: the record is still this page's.
+    const early = RunControlPart.update(
+      sent,
+      PartMessage.ReceivedRunEvent({
+        event: {
+          cursor: 3,
+          runId: 'run-1',
+          at: 1_000,
+          event: { _tag: 'Lifecycle', state: 'running', reason: null, pendingApproval: null, answered: { kind: 'approve', by: 'question' } },
+        },
+      }),
+    )
+    assert.deepStrictEqual(early.model.decided, { kind: 'answer', name: 'You', race: false, question: question.text, answer: 'Concise', at: 1_000 })
+  })
+
+  it.effect('the record of an answered question reads the question muted, then You answered · Concise · now', () =>
     Effect.gen(function* () {
-      const s = yield* opened('rc-question-receipt', { ...parked, pendingApproval: null, call: null, decided: { kind: 'answer', name: '', race: false } })
-      s.expect(Locator.attr('id', 'run-decided')).toHaveText('Answered')
+      const decided = {
+        kind: 'answer',
+        name: 'You',
+        race: false,
+        question: 'Which style should the docs use?',
+        answer: 'Concise',
+        at: Number.MAX_SAFE_INTEGER,
+      } as const
+      const s = yield* opened('rc-question-receipt', { ...parked, pendingApproval: null, call: null, decided })
+      s.expect(Locator.attr('id', 'run-decided')).toHaveAttribute('data-decided', 'answer')
+      s.expect(Locator.attr('data-part', 'asked')).toHaveText('Which style should the docs use?')
+      s.expect(Locator.attr('data-part', 'who')).toHaveText('You answered')
+      s.expect(Locator.attr('data-part', 'answer')).toHaveText('Concise')
+      s.expect(Locator.attr('data-part', 'age')).toHaveText('now')
     }),
   )
+
+  it.effect('a question answered elsewhere reads Answered with its question and no answer', () =>
+    Effect.gen(function* () {
+      const s = yield* opened('rc-question-elsewhere', {
+        ...parked,
+        pendingApproval: null,
+        call: null,
+        decided: { kind: 'answer', name: '', race: false, question: 'Which style?', answer: '', at: Number.MAX_SAFE_INTEGER },
+      })
+      s.expect(Locator.attr('data-part', 'who')).toHaveText('Answered')
+      s.expect(Locator.attr('data-part', 'asked')).toHaveText('Which style?')
+      s.expect(Locator.attr('data-part', 'answer')).toBeAbsent()
+    }),
+  )
+
+  it('the record ages the way the sidebar does: now, then 4m', () => {
+    assert.strictEqual(compactAge(1_000, 1_000), 'now')
+    assert.strictEqual(compactAge(0, 4 * 60_000), '4m')
+  })
 
   it('a new question wait reads the question of its own run and wait', () => {
     pageApprovalViews.provide({ views: () => [questionView], subscribe: () => () => undefined })
