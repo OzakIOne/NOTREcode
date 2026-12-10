@@ -7,6 +7,7 @@ import { css } from '@maocode/design/css'
 import { IslandEvents, type IslandModule } from '@maocode/web-plugin'
 import { buttonClasses } from '@maocode/web-plugin/button-classes'
 import { KernelClient } from '@maocode/web-plugin/client'
+import { providerIcon } from '@maocode/web-plugin/provider-icon'
 import { describeError } from '@maocode/web-plugin/errors'
 import { inboxAct, InboxActions, InboxItem, inboxList } from '../contracts.ts'
 import { TextKit } from '@maocode/runtime-contracts/text'
@@ -21,6 +22,8 @@ export const InboxMessage = UiSchema.TaggedEnum({
   Answered: { item: Schema.String, index: Schema.Int },
   /** One choice of a question one choice answers (`choices`), answered in place. */
   ChoseAnswer: { item: Schema.String, index: Schema.Int },
+  /** The row's title: opens the thread it waits in (`page.thread.open`, the command Open runs). */
+  OpenedThread: { item: Schema.String },
   Decided: { notice: Schema.String },
   Refused: { message: Schema.String },
 })
@@ -95,11 +98,33 @@ const styles = {
    */
   head: css.class({ display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr)', alignItems: 'center', columnGap: 1, rowGap: 0.25 }),
   title: css.class({ fontWeight: 'medium', fontSize: 'md', overflowWrap: 'anywhere' }),
+  /** A title that opens its thread: the row's own words, no link colour, underlined on hover (Linear's inbox rows). */
+  titleLink: css.class({
+    padding: 0,
+    border: 'none',
+    background: 'transparent',
+    color: 'fg',
+    textAlign: 'start',
+    font: 'inherit',
+    fontWeight: 'medium',
+    cursor: 'pointer',
+    _hover: { textDecoration: 'underline' },
+    phone: { minHeight: '44px' },
+  }),
+  /** An ask's lead: the unread dot, then who asks, as one column the title and the line below start after. */
+  lead: css.class({ display: 'inline-flex', alignItems: 'center', gap: 1 }),
+  /** The read row keeps the dot's place, so the avatar never moves when a row is read. */
+  read: css.class({ visibility: 'hidden' }),
   meta: css.class({ gridColumn: '2', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1, color: 'fg-muted', fontSize: '2xs' }),
   mark: css.class({ flex: '0 0 auto', inlineSize: '6px', blockSize: '6px', borderRadius: 'round' }),
   separator: css.class({ color: 'fg-subtle' }),
   // A question's choices, answered in place: small labelled buttons under the title, where the body would be.
-  choices: css.class({ display: 'flex', flexWrap: 'wrap', gap: 0.5 }),
+  choices: css.class({ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: 0.5 }),
+  /** A chip: its label, then the option's own hint in small muted words under it. */
+  chip: css.class({ display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-start', height: 'auto', paddingBlock: 0.5, textAlign: 'start' }),
+  chipHint: css.class({ color: 'fg-muted', fontSize: '2xs', fontWeight: 'normal' }),
+  /** Skip ends the chip row: a quiet ghost button pushed right, never wrapped onto a line of its own. */
+  skip: css.class({ marginInlineStart: 'auto', flexShrink: 0, color: 'fg-muted' }),
   age: css.class({ color: 'fg-subtle', fontVariantNumeric: 'tabular-nums' }),
   /** Who asks ("codex asked you"): a fact in the meta line, muted like the rest of it, never a link's colour. */
   reason: css.class({ color: 'fg-muted' }),
@@ -232,6 +257,10 @@ export const NotificationInboxNoDeps = Definition.make({
         RunAnswer.make({ operation: answer.command, input: answer.input, notice: `${answer.label}: done.` }),
       )
     },
+    OpenedThread: ($, { item }) => {
+      const thread = $.model.items.find(candidate => candidate.id === item)?.thread
+      return thread === null || thread === undefined ? $.evolve({}) : $.emit(IslandEvents.RunCommand({ command: 'thread.open', input: { threadId: thread } }))
+    },
     ChoseAnswer: ($, { item, index }) => {
       if ($.model.busy) return $.evolve({})
       const choice = $.model.items.find(candidate => candidate.id === item)?.choices?.[index]
@@ -283,6 +312,24 @@ export const NotificationInboxNoDeps = Definition.make({
             }),
           )
 
+    /**
+     * A declared answer (Open, Skip): the main one a bordered button, a quiet one (Skip) a ghost one pushed to the row's
+     * end, so it never reads as a choice; what it leads to is its tooltip.
+     */
+    const answerButton = (item: InboxItem, answer: NonNullable<InboxItem['answers']>[number], index: number) =>
+      Button(h, { props: { type: 'button', disabled: model.busy }, onPress: InboxMessage.Answered({ item: item.id, index }) })
+        .key(`answer-${index}`)
+        .attr('data-answer', answer.label)
+        .attr('data-answer-style', answer.quiet ? 'ghost' : answer.primary ? 'primary' : 'secondary')
+        .attr('data-tip', answer.hint)
+        .attr('aria-description', answer.hint)
+        .class(
+          answer.quiet ? buttonClasses.ghostSm : answer.primary ? buttonClasses.primarySm : buttonClasses.secondarySm,
+          styles.touch,
+          answer.quiet && styles.skip,
+        )
+        .children(answer.label)
+
     /** One row: what it asks of a person, the evidence it carries, and the decisions its producer declared. */
     const rows = () =>
       h.ul.class(panelClasses.list).children(
@@ -299,8 +346,27 @@ export const NotificationInboxNoDeps = Definition.make({
                 .attr('data-part', 'head')
                 .class(styles.head)
                 .children(
-                  h.span.attr('data-part', 'mark').attr('aria-hidden', 'true').class(styles.mark).class(marks[item.kind]),
-                  h.span.attr('id', partId(item, 'title')).attr('data-part', 'title').class(styles.title).children(item.title),
+                  item.actor === undefined
+                    ? h.span.attr('data-part', 'mark').attr('aria-hidden', 'true').class(styles.mark).class(marks[item.kind])
+                    : // An ask leads with the unread dot and who asks (Linear's inbox, GitHub's notification rows).
+                      h.span
+                        .attr('data-part', 'lead')
+                        .class(styles.lead)
+                        .children(
+                          h.span
+                            .attr('data-part', 'unread')
+                            .attr('aria-hidden', 'true')
+                            .class(styles.mark, marks[item.kind], item.status === 'unread' ? false : styles.read),
+                          providerIcon(h, { agent: item.actor, provider: '', model: '' }).attr('data-part', 'avatar').attr('data-actor', item.actor),
+                        ),
+                  item.thread === null
+                    ? h.span.attr('id', partId(item, 'title')).attr('data-part', 'title').class(styles.title).children(item.title)
+                    : Button(h, { props: { type: 'button' }, onPress: InboxMessage.OpenedThread({ item: item.id }) })
+                        .attr('id', partId(item, 'title'))
+                        .attr('data-part', 'title')
+                        .attr('data-tip', item.threadTitle === undefined ? 'Open the thread' : `Open ${item.threadTitle}`)
+                        .class(styles.title, styles.titleLink)
+                        .children(item.title),
                   h.div
                     .attr('data-part', 'meta')
                     .class(styles.meta)
@@ -326,16 +392,24 @@ export const NotificationInboxNoDeps = Definition.make({
                   : h.div
                       .attr('data-part', 'choices')
                       .attr('role', 'group')
-                      .attr('aria-label', 'Pick one to answer')
+                      .attr('aria-label', 'Answer')
                       .class(styles.choices)
                       .children(
                         (item.choices ?? []).map((choice, index) =>
                           Button(h, { props: { type: 'button', disabled: model.busy }, onPress: InboxMessage.ChoseAnswer({ item: item.id, index }) })
                             .key(`choice-${index}`)
                             .attr('data-choice', choice.label)
-                            .class(buttonClasses.secondarySm, styles.touch)
-                            .children(choice.label),
+                            .attr('data-tip', `Answer: ${choice.label}`)
+                            .class(buttonClasses.secondarySm, styles.touch, styles.chip)
+                            .children(
+                              h.span.attr('data-part', 'choice-label').children(choice.label),
+                              choice.hint === undefined || choice.hint === ''
+                                ? []
+                                : h.span.attr('data-part', 'choice-hint').class(styles.chipHint).children(choice.hint),
+                            ),
                         ),
+                        // The quiet answers (Skip) end the chip row, never on a line of their own.
+                        answers.map((answer, index) => answerButton(item, answer, index)),
                       )
                 : // The evidence is a scroll well of its own, named by the row it belongs to: a reader tabbing through a
                   // phone's inbox hears which notification they are reading before they scroll it.
@@ -366,25 +440,12 @@ export const NotificationInboxNoDeps = Definition.make({
                     ),
               // The answers the tool the run waits on declares (Open, Skip), in place of a decision: each a bordered button, so a
               // quiet one never reads as plain text.
-              answers.length === 0
+              answers.length === 0 || (item.reason !== undefined && (item.choices ?? []).length > 0)
                 ? []
                 : h.div
                     .attr('data-part', 'answers')
                     .class(styles.actions)
-                    .children(
-                      answers.map((answer, index) =>
-                        Button(h, {
-                          props: { type: 'button', disabled: model.busy },
-                          onPress: InboxMessage.Answered({ item: item.id, index }),
-                        })
-                          .key(`answer-${index}`)
-                          .attr('data-answer', answer.label)
-                          .attr('data-tip', answer.hint)
-                          .attr('aria-description', answer.hint)
-                          .class(answer.primary ? buttonClasses.primarySm : buttonClasses.secondarySm, styles.touch)
-                          .children(answer.label),
-                      ),
-                    ),
+                    .children(answers.map((answer, index) => answerButton(item, answer, index))),
             )
         }),
       )
