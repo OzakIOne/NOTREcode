@@ -888,8 +888,11 @@ const ElsewhereThread = Schema.Struct({
 /**
  * The states a check asks an owner for: every state that means work is outstanding there, and nothing else. One list, so
  * the query a probe sends and the answer it accepts cannot drift apart — an answer outside it is not a verdict.
+ *
+ * `paused` belongs here (2026-12-10): a run a person paused is work waiting for that person, not an idle machine, and
+ * leaving it out made a scan that asked for the other four read the peer as `idle` while its turn sat paused.
  */
-export const elsewhereActiveStates = ['queued', 'running', 'waitingApproval', 'waiting'] as const satisfies ReadonlyArray<RunState>
+export const elsewhereActiveStates = ['queued', 'running', 'waitingApproval', 'waiting', 'paused'] as const satisfies ReadonlyArray<RunState>
 
 /**
  * One owner's answer to that bounded query, in the one field a check reads. Decoding with this rejects every state the

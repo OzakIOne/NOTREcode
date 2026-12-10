@@ -25,6 +25,7 @@ import {
   runsWatch,
 } from '../src/index.ts'
 import { approvalPlugin, clockAhead, fileLines, fixtureAppend, linesPlugin, platform, restart, scratch } from './fixtures.ts'
+import { elsewhereActiveStates } from '../src/contracts.ts'
 
 const lines = (file: string, ...values: ReadonlyArray<string>) => ({ kind: 'fixture.lines', input: { path: file, lines: values }, runId: 'run-1' })
 
@@ -241,6 +242,29 @@ describe.concurrent('durable runs across in-process restarts', () => {
           }),
       })
       assert.deepStrictEqual(yield* fileLines(file), ['run-1/line:A\tA'])
+    }).pipe(Effect.provide(platform)),
+  )
+
+  it.live('the elsewhere probe lists a paused run: a peer paused on a turn is never called idle', () =>
+    Effect.gen(function* () {
+      const { db, file } = yield* scratch
+      const held = yield* gate('A')
+      yield* restart({
+        db,
+        plugins: [held.plugin],
+        use: session =>
+          Effect.gen(function* () {
+            const run = yield* Effect.forkChild(session.kernel.invoke(runsStart, lines(file, 'A')))
+            yield* held.reached
+            assert.isTrue((yield* session.kernel.invoke(runsPause, { runId: 'run-1' })).recorded)
+            yield* held.release
+            assert.strictEqual((yield* Fiber.join(run)).state, 'paused')
+            // `runs.elsewhere` asks a peer exactly this: the active states, one row. A paused turn is work in progress
+            // waiting for a person, so a listing that drops it reads as `idle` on a machine that holds unfinished work.
+            const listed = yield* session.kernel.invoke(runsList, { states: [...elsewhereActiveStates], limit: 1 })
+            assert.deepStrictEqual(listed.map(row => row.state), ['paused'])
+          }),
+      })
     }).pipe(Effect.provide(platform)),
   )
 

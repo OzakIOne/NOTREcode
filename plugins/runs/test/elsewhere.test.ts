@@ -39,7 +39,7 @@ const refusedShare = 'mao://z6drefused/thread/refused'
 const unreachableShare = 'mao://z6dunreachable/thread/unreachable'
 const hungShare = 'mao://z6dhung/thread/hung'
 /** Two granted threads whose peer lists a run state this check never asked for: a settled one, and one no lifecycle has. */
-const pausedShare = 'mao://z6dpaused/thread/paused'
+const settledShare = 'mao://z6dsettled/thread/settled'
 const futureShare = 'mao://z6dfuture/thread/future'
 
 /**
@@ -74,7 +74,7 @@ const targets = [
   },
   // Two answers the composed query rules out: a state it did not ask for, and one no run lifecycle has. Neither is a
   // verdict about that thread, so neither may read as running or idle.
-  { resource: pausedShare, owner: 'did:key:z6dpaused', title: 'the paused one', fetchedAt: 8_000, run: null, team: null, host: 'did:key:z6dotherhost' },
+  { resource: settledShare, owner: 'did:key:z6dsettled', title: 'the settled one', fetchedAt: 8_000, run: null, team: null, host: 'did:key:z6dotherhost' },
   { resource: futureShare, owner: 'did:key:z6dfuture', title: 'the future one', fetchedAt: 9_000, run: null, team: null, host: 'did:key:z6dotherhost' },
 ]
 
@@ -150,9 +150,9 @@ const answerOf = (resource: string): Effect.Effect<unknown, OperationDenied | In
       return Effect.never
     case uncachedShare:
       return Effect.succeed([{ runId: 'run-7', kind: 'fixture', threadId: resource, state: 'running' }])
-    case pausedShare:
-      // A settled state the check never asked for: `runs.list` was given the active ones only.
-      return Effect.succeed([{ runId: 'run-2', kind: 'fixture', threadId: resource, state: 'paused' }])
+    case settledShare:
+      // A settled state the check never asked for: `runs.list` was given the outstanding ones only.
+      return Effect.succeed([{ runId: 'run-2', kind: 'fixture', threadId: resource, state: 'completed' }])
     case futureShare:
       // A state this installation's own lifecycle does not have: a peer newer than this decoder.
       return Effect.succeed([{ runId: 'run-3', kind: 'fixture', threadId: resource, state: 'future-state' }])
@@ -397,12 +397,12 @@ describe('runs.elsewhere', () => {
           assert.deepStrictEqual(
             ordered(seen.map(call => [call.resource, call.operation, call.input] as const)),
             ordered(
-              [activeShare, idleShare, refusedShare, unreachableShare, hungShare, uncachedShare, pausedShare, futureShare].map(
+              [activeShare, idleShare, refusedShare, unreachableShare, hungShare, uncachedShare, settledShare, futureShare].map(
                 resource =>
                   [
                     resource,
                     'peers.thread.read',
-                    { thread: resource, operation: 'runs.list', input: { states: ['queued', 'running', 'waitingApproval', 'waiting'], limit: 1 } },
+                    { thread: resource, operation: 'runs.list', input: { states: ['queued', 'running', 'waitingApproval', 'waiting', 'paused'], limit: 1 } },
                   ] as const,
               ),
             ),
@@ -429,7 +429,7 @@ describe('runs.elsewhere', () => {
             [`shared:did:key:z6duncached:${uncachedShare}`]: { state: 'running' },
             // A state the composed query rules out is not a verdict: an answer this check did not ask for reads `unknown`
             // with what to do about it, never `running` (a state nothing asked about) and never `idle`.
-            [`shared:did:key:z6dpaused:${pausedShare}`]: {
+            [`shared:did:key:z6dsettled:${settledShare}`]: {
               state: 'unknown',
               hint: 'the peer listed a run state this check did not ask for: update it, then run Check now again',
             },
@@ -613,7 +613,7 @@ describe('one report from every source', () => {
               `shared:did:key:z6dhung:${hungShare}`,
               `shared:did:key:z6drunning:${activeShare}`,
               `shared:did:key:z6duncached:${uncachedShare}`,
-              `shared:did:key:z6dpaused:${pausedShare}`,
+              `shared:did:key:z6dsettled:${settledShare}`,
               `shared:did:key:z6dfuture:${futureShare}`,
               `shared:did:key:z6dunreachable:${unreachableShare}`,
               'machine:box',
