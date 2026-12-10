@@ -40,6 +40,20 @@ export const oneLine = (text: string, max = 200): string => {
   return line.length > max ? `${line.slice(0, max - 1)}…` : line
 }
 
+/**
+ * A failed child's row says how it ended in words, not its raw error: the error's tag (the `ModelError` of
+ * `ModelError: …`) or the run's own end picks the verdict, and the opened row keeps the whole error.
+ */
+export class ChildOutcome {
+  static readonly verdict = (input: { readonly cancelled: boolean; readonly error: string | null }): string => {
+    const tag = /^(\w+)(?::|$)/u.exec(input.error?.trim() ?? '')?.[1] ?? ''
+    if (/time(d)?out/iu.test(tag)) return 'Timed out'
+    if (input.cancelled || /cancel|interrupt/iu.test(tag)) return 'Cancelled'
+    if (tag === 'ModelError') return 'Failed · the model rejected the request'
+    return 'Failed'
+  }
+}
+
 const stampOf = (message: Message) => {
   for (const part of message.parts) if (part._tag === 'Extension' && part.kind === 'agent.step') return decodeStamp(part.data)
   return Option.none()
@@ -93,7 +107,7 @@ export const cliTurnChildren = (input: {
         name: asked.name,
         task: asked.task,
         state,
-        result: answer === null ? null : oneLine(answer) || null,
+        result: state === 'failed' ? ChildOutcome.verdict({ cancelled: false, error: answer }) : answer === null ? null : oneLine(answer) || null,
         detail: answer === null ? null : TextKit.clip({ text: answer, max: 4_000 }),
         startedAt: call.at,
         finishedAt: result?.at ?? null,

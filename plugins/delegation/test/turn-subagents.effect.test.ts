@@ -18,7 +18,7 @@ import turnSubagentsIsland, {
 
 /**
  * DSH's per-turn subagent rows under a turn (`timeline.turn.footer`): a header that folds the list, then one row per
- * subagent, running first, then failed, with its name, task, outcome and duration in fixed tracks, and a press that opens it.
+ * subagent in the order they started, with its name, outcome, duration and task in fixed tracks, and a press that opens it.
  */
 
 const base = { startedAt: 1_000, finishedAt: null, result: null, detail: null } as const
@@ -42,8 +42,8 @@ const crashed: TurnChild = {
   name: 'pears',
   task: 'Count the pears',
   state: 'failed',
-  result: 'model refused',
-  detail: 'model refused: the request did not match',
+  result: 'Failed · the model rejected the request',
+  detail: 'ModelError: the request did not match',
   finishedAt: 4_000,
   threadId: 'child-b',
   callId: null,
@@ -97,12 +97,15 @@ describe('the subagents under a turn', () => {
     }),
   )
 
-  it.effect('running rows first, then failed, then finished; one duration format for every row, live while it runs', () =>
+  it.effect('rows keep the order they started in: a failed or running one is marked, never moved', () =>
+    Effect.gen(function* () {
+      const s = yield* loaded([delegated, crashed, cli])
+      s.expect(Locator.attr('id', 'turn-subagents-run-a')).toHaveText(/^apples.*pears.*Map delegation/su)
+    }),
+  )
+
+  it.effect('one duration format for every row, live while it runs', () =>
     Effect.sync(() => {
-      assert.deepStrictEqual(
-        TurnSubagentRows.order([delegated, crashed, cli]).map(row => row.id),
-        ['toolu_1', 'run-b', 'run-a'],
-      )
       assert.strictEqual(TurnSubagentRows.duration(delegated, 66_000), '8s', 'a settled row keeps its measured run, in whole seconds')
       assert.strictEqual(TurnSubagentRows.duration({ ...delegated, finishedAt: 9_400 }, 0), '8s', 'never 8.4s')
       assert.strictEqual(TurnSubagentRows.duration({ ...crashed, finishedAt: 1_111 }, 0), '<1s', 'never 111ms')
@@ -123,7 +126,7 @@ describe('the subagents under a turn', () => {
       s.expect(part('run-a', 'outcome')).toHaveText('apples: 3')
       s.expect(part('run-a', 'duration')).toHaveText('8s')
       s.expect(row('run-b')).toHaveAttribute('data-state', 'failed')
-      s.expect(part('run-b', 'outcome')).toHaveText('model refused')
+      s.expect(part('run-b', 'outcome')).toHaveText('Failed · the model rejected the request')
       s.expect(part('run-b', 'outcome')).toHaveAttribute('data-state', 'failed')
       // The spinner and the live clock say it runs: no word repeats it while its turn still works.
       s.expect(part('toolu_1', 'outcome')).toHaveText('')
@@ -175,7 +178,7 @@ describe('the subagents under a turn', () => {
       )
       s.click(row('run-b'))
       s.expect(Locator.inside(Locator.attr('id', 'turn-subagent-body-run-b'), Locator.attr('data-part', 'detail'))).toHaveText(
-        'model refused: the request did not match',
+        'ModelError: the request did not match',
       )
       s.click(row('run-a'))
       s.expect(row('run-a')).toHaveAttribute('aria-expanded', 'false')

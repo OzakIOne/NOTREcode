@@ -27,7 +27,7 @@ import {
   operations,
   type TurnChild,
 } from './contracts.ts'
-import { cliTurnChildren, oneLine } from './turn-children.ts'
+import { ChildOutcome, cliTurnChildren, oneLine } from './turn-children.ts'
 import {
   resultsNoticeItem,
   subagentRowsItem,
@@ -691,7 +691,12 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
                 })
                 const answer = settled ? yield* lastResult(row.child_thread) : null
                 const reason = Option.getOrNull(Option.flatMap(run, detail => Option.fromNullishOr(detail.reason)))
-                const result = answer === null ? (state === 'failed' ? reason : null) : oneLine(answer)
+                const result =
+                  state === 'failed'
+                    ? ChildOutcome.verdict({ cancelled: Option.exists(run, detail => detail.state === 'cancelled'), error: reason })
+                    : answer === null
+                      ? null
+                      : oneLine(answer)
                 const detail = state === 'failed' ? (reason ?? answer) : answer
                 const child: TurnChild = {
                   source: 'maocode',

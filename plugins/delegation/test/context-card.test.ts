@@ -33,6 +33,7 @@ describe('the Subagents card', () => {
     assert.deepStrictEqual(card?.rows, [])
     assert.deepStrictEqual(card?.actions[0]?.input, { kind: 'subagents', params: { threadId: 'parent' } })
     assert.strictEqual(card?.actions[0]?.quiet, true)
+    assert.strictEqual(card?.strip, 'never', "a phone's strip leaves it to the composer stack's line")
     assert.strictEqual(ContextCards.view({ card: subagentsCard, answer: [], threadId: 'parent' }), null)
   })
 })

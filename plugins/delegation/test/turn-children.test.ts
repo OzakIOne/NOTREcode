@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Message } from '@maocode/threads/contracts'
 import { Effect } from 'effect'
-import { cliTurnChildren, oneLine } from '../src/turn-children.ts'
+import { ChildOutcome, cliTurnChildren, oneLine } from '../src/turn-children.ts'
 
 /** Claude Code's own subagents in a turn: its `Agent` calls, as the agent-runtimes plugin posts them, stamped per step. */
 
@@ -42,12 +42,13 @@ describe('the CLI subagents of a turn', () => {
         [
           ['a', 'Map the delegation plugin', 'Read plugins/delegation…', 'finished', 'Found 3 slots.', 200, 'a'],
           ['b', 'Agent', 'Find the DSH run fold', 'finished', 'The fold lives in run-fold-model.ts', 300, 'b'],
-          ['c', 'Run the tests', 'Run the tests', 'failed', 'tests crashed', 400, 'c'],
+          ['c', 'Run the tests', 'Run the tests', 'failed', 'Failed', 400, 'c'],
           ['d', 'Still going', 'Still going', 'running', null, null, 'd'],
         ],
       )
       assert.isTrue(rows.every(row => row.source === 'cli' && row.threadId === null && row.startedAt === 100))
       assert.strictEqual(rows[0]?.detail, 'Found 3 slots.\nMore detail', 'a row opens to the whole answer')
+      assert.strictEqual(rows[2]?.detail, 'tests crashed', 'a failed row says Failed and opens to its error')
       assert.strictEqual(rows[3]?.detail, null)
     }),
   )
@@ -57,6 +58,18 @@ describe('the CLI subagents of a turn', () => {
       const rows = cliTurnChildren({ messages, runId: 'run-1', turnSettled: true })
       assert.strictEqual(rows.find(row => row.id === 'd')?.state, 'failed')
       assert.deepStrictEqual(cliTurnChildren({ messages, runId: 'run-3', turnSettled: true }), [])
+    }),
+  )
+
+  it.effect("a failure's row reads a verdict from the error's tag or the run's end, never the raw error", () =>
+    Effect.sync(() => {
+      const raw = 'ModelError: scripted rejected the request: scripted invalid request — Check the model id and request options.'
+      assert.strictEqual(ChildOutcome.verdict({ cancelled: false, error: raw }), 'Failed · the model rejected the request')
+      assert.strictEqual(ChildOutcome.verdict({ cancelled: false, error: 'TimeoutError: no answer in 120s' }), 'Timed out')
+      assert.strictEqual(ChildOutcome.verdict({ cancelled: true, error: 'Stopped from its turn' }), 'Cancelled')
+      assert.strictEqual(ChildOutcome.verdict({ cancelled: false, error: 'Interrupted: by a person' }), 'Cancelled')
+      assert.strictEqual(ChildOutcome.verdict({ cancelled: false, error: 'the disk is full' }), 'Failed')
+      assert.strictEqual(ChildOutcome.verdict({ cancelled: false, error: null }), 'Failed')
     }),
   )
 

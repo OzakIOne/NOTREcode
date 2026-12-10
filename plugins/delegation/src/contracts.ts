@@ -111,7 +111,7 @@ export const TurnChild = Schema.Struct({
   /** What it was asked, on one line. */
   task: Schema.String,
   state: Schema.Literals(['running', 'finished', 'failed']),
-  /** Its outcome on one line; null while it runs or when it left none. */
+  /** Its outcome on one line, a failed one's in words ("Failed · the model rejected the request"); null while it runs or when it left none. */
   result: Schema.NullOr(Schema.String),
   /** What a row opens to: its full closing message, or for a failed one its error; null while it runs or when it left none. */
   detail: Schema.NullOr(Schema.String),

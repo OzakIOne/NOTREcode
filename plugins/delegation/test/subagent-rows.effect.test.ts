@@ -63,7 +63,7 @@ describe('the subagent line of the composer stack', () => {
   it.effect("on the Working line it is one quiet link after the clock; the dock's line stays quiet while that turn runs", () =>
     Effect.gen(function* () {
       const inline = yield* loaded({ runId: 'turn-1', inline: true })
-      inline.expect(link).toHaveText('·3 subagents, 1 running')
+      inline.expect(link).toHaveText('3 subagents, 1 running')
       inline.expect(Locator.attr('data-dock-approval', '')).toBeAbsent()
       inline.click(link).emitted(IslandEvents.RunCommand({ command: 'timeline.turn.reveal', input: { runId: 'turn-1' } }))
       const covered = yield* loaded({ runId: 'turn-1', covered: true })

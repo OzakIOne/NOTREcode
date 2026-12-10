@@ -20,8 +20,9 @@ import { delegationTurnChildren, TurnChild } from '../contracts.ts'
  * every subagent that turn started, a maocode delegation or the external CLI's own `Agent` call alike. A header that
  * folds the list ("Subagents 3 · 1 running · 1 failed · 1 finished", in the rows' order), then two lines per row on the
  * same tracks: a glyph by state, its short name (the label every other view of it uses), its outcome and how long it
- * ran, then its task, muted. Running rows come first, with an accent bar and a live whole-second timer on the page's
- * wall-second tick, so it agrees with the composer stack; failed rows next, their outcome red; finished last. A press
+ * ran, then its task, muted. Rows keep the order they started in, so none moves under the reader: a running row has an
+ * accent bar and a live whole-second timer on the page's wall-second tick, so it agrees with the composer stack; a failed
+ * one a red bar and a verdict ("Failed · the model rejected the request"), its raw error only once opened. A press
  * opens a row in place: its whole task and closing message (a failed one's error) and Open thread, a delegation's own
  * thread, or Show its call, the `Agent` call's row here. A slot item of `timeline.turn.footer`; a turn that started none draws nothing.
  *
@@ -142,17 +143,11 @@ const countsOf = (rows: ReadonlyArray<TurnChild>): ReadonlyArray<{ readonly stat
     return count === 0 ? [] : [{ state, text: `${count} ${state}` }]
   })
 
-const stateRank = { running: 0, failed: 1, finished: 2 } as const
-
-/** What the list reads from its rows: the summary, the order and each row's duration. */
+/** What the list reads from its rows: the summary and each row's duration. */
 export class TurnSubagentRows {
   /** DSH's run-fold summary: the total, then each state in the rows' order (running, failed, finished). */
   static readonly summary = (rows: ReadonlyArray<TurnChild>): string =>
     [TextKit.plural({ count: rows.length, one: 'subagent' }), ...countsOf(rows).map(count => count.text)].join(' · ')
-
-  /** Running first (what you watch), then failed, then finished: each group in the order they started. */
-  static readonly order = (rows: ReadonlyArray<TurnChild>): ReadonlyArray<TurnChild> =>
-    rows.toSorted((a, b) => stateRank[a.state] - stateRank[b.state] || a.startedAt - b.startedAt)
 
   /** How long it ran, running or settled, in one format: `<1s`, `42s`, `1m 09s`. */
   static readonly duration = (row: TurnChild, now: number): string => {
@@ -227,8 +222,10 @@ const styles = {
     _hover: { backgroundColor: 'bg-hover' },
     _active: { backgroundColor: 'bg-active' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '-2px' },
-    // No fills: the glyph and the outcome's colour say the state. The row you watch keeps an accent bar on its left edge.
+    // No fills: the glyph and the outcome's colour say the state. The row you watch and the one that failed keep a bar on
+    // their left edge, so they stand out where they started instead of moving.
     '&[data-state="running"]': { $raw: { boxShadow: 'inset 2px 0 0 var(--mao-color-accent)' } },
+    '&[data-state="failed"]': { $raw: { boxShadow: 'inset 2px 0 0 var(--mao-color-danger)' } },
     '& > [data-part="chevron"]': {
       gridArea: 'chevron',
       justifySelf: 'end',
@@ -242,7 +239,7 @@ const styles = {
     // Opened, its task reads whole below: the row keeps its first line only.
     '&[aria-expanded="true"]': { gridTemplateAreas: '"glyph name outcome time chevron"' },
     '&[aria-expanded="true"] > [data-part="task"]': { display: 'none' },
-    phone: { gridTemplateColumns: '14px fit-content(8rem) minmax(0, 1fr) auto 14px' },
+    phone: { gridTemplateColumns: '14px fit-content(8rem) minmax(0, 1fr) auto 14px', alignItems: 'start' },
   }),
   glyph: css.class({ gridArea: 'glyph', width: '14px', height: '14px' }),
   finished: css.class({ color: 'success-ink' }),
@@ -257,12 +254,18 @@ const styles = {
     '@media (prefers-reduced-motion: reduce)': { animation: 'none', borderColor: 'accent' },
   }),
   name: css.class({ gridArea: 'name', minWidth: 0, fontWeight: 'medium' }),
-  task: css.class({ gridArea: 'task', minWidth: 0, color: 'fg-muted', fontSize: 'xs' }),
+  // The row's own size, muted: what it was asked reads as well as what it came to (council round 4: 12 px grey was lost).
+  task: css.class({ gridArea: 'task', minWidth: 0, color: 'fg-muted', fontSize: 'sm' }),
   // What it came to is the row's strongest text; a failure's is red. A running row has none: its spinner and clock say it.
+  // One line; a phone's narrow column wraps it to two before it cuts.
   outcome: css.class({
     gridArea: 'outcome',
     minWidth: 0,
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
     color: 'fg',
+    phone: { display: '-webkit-box', whiteSpace: 'normal', overflowWrap: 'anywhere', $raw: { WebkitLineClamp: '2', WebkitBoxOrient: 'vertical' } },
     '&[data-state="failed"]': { color: 'danger-ink' },
     '&[data-state="running"]': { color: 'fg-muted' },
   }),
@@ -346,7 +349,7 @@ const glyphOf = Def.fragment((h, row: TurnChild) => {
 /** A running row's outcome is empty (its spinner and clock say it runs), unless its turn ended without it. */
 const outcomeOf = (row: TurnChild, ended: boolean): string => {
   if (row.state === 'running') return ended ? 'still running after the turn' : ''
-  return row.result ?? (row.state === 'failed' ? 'failed' : 'done')
+  return row.result ?? (row.state === 'failed' ? 'Failed' : 'done')
 }
 
 /** What an opened row reads: its whole closing message (a failure's error), else its one-line outcome. */
@@ -378,7 +381,7 @@ const rowView = Def.fragment((h, model: Model, row: TurnChild) => {
           .attr('data-part', 'task')
           .children(open ? '' : row.task),
         h.span
-          .class(classes(styles.outcome, truncate))
+          .class(styles.outcome)
           .attr('data-part', 'outcome')
           .attr('data-state', row.state)
           .children(open ? '' : outcome),
@@ -486,7 +489,7 @@ export const TurnSubagentsNoDeps = Def.make({
           : h.ul
               .attr('id', listId)
               .class(styles.list)
-              .children(...TurnSubagentRows.order(model.rows).map(row => rowView(h, model, row))),
+              .children(...model.rows.map(row => rowView(h, model, row))),
         model.error === '' ? null : h.p.class(inlineError).attr('role', 'alert').children(model.error),
       )
   },

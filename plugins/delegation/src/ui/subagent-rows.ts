@@ -146,8 +146,9 @@ const styles = {
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
     touch: { minHeight: '44px' },
     phone: { minHeight: '44px' },
+    // The line's one separator, drawn, not said: its text and its name stay "3 subagents, 1 running".
+    '&::before': { content: '"·"', marginRight: 0.5, color: 'fg-subtle' },
   }),
-  dot: css.class({ color: 'fg-subtle' }),
   icon: css.class({ width: '12px', height: '12px', color: 'fg-subtle' }),
 }
 
@@ -186,7 +187,6 @@ export const SubagentRowsNoDeps = Def.make({
                 .attr('aria-label', `${linkLabel(model.link)}: show them in the thread`)
                 .on('click', SubagentRowsMessage.Pressed())
                 .children(
-                  h.span.class(styles.dot).attr('aria-hidden', 'true').children('·'),
                   h.span.attr('role', 'status').children(linkLabel(model.link)),
                   h.span.class(classes(stackIcons.external, styles.icon)).attr('aria-hidden', 'true'),
                 )

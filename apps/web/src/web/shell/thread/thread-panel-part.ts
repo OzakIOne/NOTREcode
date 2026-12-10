@@ -900,6 +900,10 @@ const styles = {
       backgroundColor: 'bg-raised',
     },
     '& [data-part="working"]': { borderWidth: 0, borderRadius: 0, backgroundColor: 'transparent' },
+    // With an item on the line, it is the line's only arrow-link: "Working 7s  Open in Runs · 3 subagents, 1 running ↗".
+    // Open in Runs keeps its words and drops its arrow; on a phone, where only its arrow fits, the item takes its place.
+    '&:has([data-part="working-items"] button) [data-live-action="runs"] > [aria-hidden="true"]': { display: 'none' },
+    phone: { '&:has([data-part="working-items"] button) [data-live-action="runs"]': { display: 'none' } },
   }),
   // As tall as the Working line, so its items centre on the line's words; empty, it takes no room.
   liveLine: css.class({

@@ -97,6 +97,9 @@ export const subagentsCard = {
   rank: 300,
   query: { operation: 'delegation.activity', input: { threadId: '{threadId}' } },
   summary: ['{count} running'],
+  // The composer stack already says it on a phone ("3 subagents, 1 running ↗" on the Working line or the dock's own):
+  // the one-line strip above it does not repeat it. The desktop column keeps the card as navigation.
+  strip: false,
   delta: { at: 'startedAt', label: ['{count} started since you looked'] },
   actions: [
     {
