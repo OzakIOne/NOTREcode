@@ -926,7 +926,16 @@ import { type BuiltChunk, type BuiltFile, buildWeb } from './build.ts'
 // `views/waiting-question.ts` (−157), `DeclaredAnswer` into the card (−34) and the question test into `approval-views.ts`
 // (−278). Measured on cachyos: initial 358 936 B gz (entry 77 987) against 359 917 before and main@origin 127854ae's
 // 357 587; the rest is the run control part's question state and update. Initial 359 100 → 359 000.
-export const webBudgets = { entryGzipBytes: 78_100, initialGzipBytes: 359_000 } as const
+// One choice style, the composer-like own answer and the decision record (codex-ask15, ask16), rebased on main@origin
+// b2df320f. Measured on cachyos: initial 359 538 B gz (entry 78 097) against main's 357 750. Rendered growth in the
+// initial chunks: run-control-part +6 871, run-control-facts +685, approval-views +649 (its own chunk), thread-panel-part
+// +487, button-classes (choice styles) +328, docklayout view +316 and body +176, shell-view +186, composer-bar +159,
+// page-registry +103, composer-facts +82, thread-view-part +74. Building with main's run-control-part bounds what the
+// card can shed: 358 783. Trims tried, all reverted: the declared page command behind `waiting-question.ts` 359 887
+// (`composer-requests` stays initial and joins the entry chunk); one lazy `RunQuestionCall` for the declared, read and
+// answer calls 359 739 (thread-view-part's chunk +442); the same with the page command kept in the part 359 513 (−25).
+// The rest is the run card's synchronous question state, so initial 359 000 → 359 600.
+export const webBudgets = { entryGzipBytes: 78_100, initialGzipBytes: 359_600 } as const
 
 /** The gzip size a server sends, with the platform's `CompressionStream` (browsers and Node alike). */
 const gzipBytes = (text: string) =>
