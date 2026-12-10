@@ -77,8 +77,8 @@
     },
     {
       "id": "stack-rows",
-      "title": "See each working subagent above the composer",
-      "summary": "While a thread's subagents still work, each is a row in the stack above the composer: its task's title, the model it runs on, how long it has worked and ↗ to its thread; unfolded, its tool calls so far, its latest message, Open beside (its thread in a split) and Stop subagent, asked first. delegation.activity is the read the row draws, and an agent can call it too.",
+      "title": "Reach a turn's subagents from above the composer",
+      "summary": "While a thread's subagents work, one quiet link above the composer (and on the Working line) names the turn's total and jumps to that turn's list; it hides while the list is on screen. Children delegated outside a turn open the Subagents panel instead. delegation.activity is the read the link draws, and an agent can call it too.",
       "surfaces": ["web", "agent"],
       "operations": ["delegation.activity"],
       "proof": [
@@ -90,12 +90,12 @@
         {
           "kind": "unit",
           "file": "plugins/delegation/test/subagent-rows.effect.test.ts",
-          "test": "unfolded: its tool calls and latest message, and Open beside opens its thread in a split"
+          "test": "one plain link names the turn's total, with no spinner or running count of its own, and jumps to that turn's list"
         },
         {
           "kind": "unit",
           "file": "plugins/delegation/test/subagent-rows.effect.test.ts",
-          "test": "Stop subagent asks first: a no stops nothing, a yes interrupts its run and the row leaves"
+          "test": "it hides while the turn's own list is on screen and comes back once that list scrolls away"
         },
         {
           "kind": "screenshot",
@@ -107,7 +107,7 @@
     {
       "id": "turn-rows",
       "title": "See the subagents each turn started, under that turn",
-      "summary": "Under a turn, every subagent it started (under its Working line while it runs, under the turn once it ended), a maocode delegation or the Claude Code CLI's own Agent call alike: a summary in DSH's run-fold words (3 subagents · 1 failed · 2 succeeded), then one row each with a glyph by state, its task, and its outcome, or for a running one the tool call it is on (Running · shell.run sleep 30), with its elapsed time. A press opens a delegation's thread or reveals the Agent call's row. delegation.turnChildren is the read, on every channel.",
+      "summary": "Under a turn, every subagent it started (under its Working line while it runs, under the turn once it ended), a maocode delegation or the Claude Code CLI's own Agent call alike: a summary in DSH's run-fold words (3 subagents · 1 failed · 2 succeeded), then one row each with a glyph by state, its task, and its outcome, or for a running one the tool call it is on (Running · shell.run sleep 30), with its elapsed time. A press anywhere on a row opens it in place to its whole task and closing message, with Open thread for a delegation or Show its call for a CLI subagent's Agent call. delegation.turnChildren is the read, on every channel.",
       "surfaces": ["web", "cli", "agent"],
       "operations": ["delegation.turnChildren"],
       "proof": [
@@ -124,7 +124,11 @@
         {
           "kind": "unit",
           "file": "plugins/delegation/test/turn-subagents.effect.test.ts",
-          "test": "a delegation opens its thread; a CLI subagent reveals its Agent call's row"
+          "test": "open, a delegation's Open thread opens its thread; a CLI subagent's Show its call reveals the call's row"
+        },
+        {
+          "kind": "cli",
+          "recording": "apps/cli/artifacts/generated/delegation.turnChildren.txt"
         },
         {
           "kind": "screenshot",
@@ -140,20 +144,25 @@
     },
     {
       "id": "report-notice",
-      "title": "See a subagent's report as \"Subagent run completed 22:04\"",
-      "summary": "The message delegation.report posts to the coordinator draws from its delegation.results part as DSH's notice: one quiet row per child, in DSH's words for how its run ended (completed, failed, stopped) with the report's time; open, the child's closing message, scrollable, and Open thread. The timeline draws the part through the timeline.part:delegation.results slot and knows nothing of delegation.",
+      "title": "See a subagents' report as one quiet line",
+      "summary": "The message delegation.report posts to the coordinator draws from its delegation.results part as one quiet line, with no row per child: how many reported back, how many failed (a stopped child counts as failed) and when. A report of a turn's subagents is a link to that turn's list, which already counts them; a child that handed its task back keeps its own line with Open thread. The timeline draws the part through the timeline.part:delegation.results slot and knows nothing of delegation.",
       "surfaces": ["web"],
       "operations": ["delegation.report"],
       "proof": [
         {
           "kind": "unit",
           "file": "plugins/delegation/test/results-notice.effect.test.ts",
-          "test": "reads \"Subagent run completed 22:04\" closed; open, the closing message as written and Open thread"
+          "test": "one line for the report: how many reported back, how many failed, and when; no row per child"
         },
         {
           "kind": "unit",
           "file": "plugins/delegation/test/results-notice.effect.test.ts",
-          "test": "a failed and a stopped child say so in DSH’s words, each named in a report of several"
+          "test": "a report of a turn's subagents is a quiet link to that turn's list, which already counts them"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/delegation/test/results-notice.effect.test.ts",
+          "test": "a failed or stopped child counts as failed; a resumed child keeps its line and Open thread"
         },
         {
           "kind": "unit",

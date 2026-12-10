@@ -1172,6 +1172,25 @@
         ]
       }
     },
+    "delegation/turn-rows": {
+      "cli": {
+        "files": [
+          "apps/cli/artifacts/generated/delegation.turnChildren.txt"
+        ],
+        "from": [
+          "op:delegation.turnChildren"
+        ]
+      },
+      "web": {
+        "files": [
+          "apps/web/artifacts/generated/panel-subagents-desktop.png",
+          "apps/web/artifacts/generated/panel-subagents-phone.png"
+        ],
+        "from": [
+          "panel:subagents"
+        ]
+      }
+    },
     "disk/panel": {
       "web": {
         "files": [
