@@ -7,7 +7,8 @@ import { css } from '@maocode/design/css'
 import { IslandEvents, type IslandModule } from '@maocode/web-plugin'
 import { buttonClasses } from '@maocode/web-plugin/button-classes'
 import { KernelClient } from '@maocode/web-plugin/client'
-import { providerIcon } from '@maocode/web-plugin/provider-icon'
+import { BrandMarks } from '@maocode/web-plugin/provider-icon'
+import { Identity } from '@maocode/web-plugin/identity'
 import { describeError } from '@maocode/web-plugin/errors'
 import { inboxAct, InboxActions, InboxItem, inboxList } from '../contracts.ts'
 import { TextKit } from '@maocode/runtime-contracts/text'
@@ -113,6 +114,8 @@ const styles = {
   }),
   /** An ask's lead: the unread dot, then who asks, as one column the title and the line below start after. */
   lead: css.class({ display: 'inline-flex', alignItems: 'center', gap: 1 }),
+  /** Who asks, at the identity tiles' 20 px. */
+  avatar: css.class({ flex: 'none', width: '20px', height: '20px' }),
   /** The read row keeps the dot's place, so the avatar never moves when a row is read. */
   read: css.class({ visibility: 'hidden' }),
   meta: css.class({ gridColumn: '2', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1, color: 'fg-muted', fontSize: '2xs' }),
@@ -165,6 +168,16 @@ const stateLabels = {
   finished: 'Finished',
   notification: 'Notification',
 } satisfies Record<InboxItem['kind'], string>
+
+/**
+ * Who asks, avatar-sized (the identity tiles' 20 px): their maker's mark when they have one, else their identity tile.
+ */
+const askerMark = <M>(h: Html.H<M>, actor: string) => {
+  const brand = BrandMarks.of({ agent: actor })
+  if (brand !== null) return h.span.class(BrandMarks.classes[brand], styles.avatar).attr('aria-hidden', 'true').attr('data-maker', brand)
+  const identity = Identity.of(actor)
+  return h.span.class(identity.className).attr('aria-hidden', 'true').children(actor.slice(0, 1))
+}
 
 /** The mark's colour, one per state: the accent for what waits on a person, the status inks for an outcome. */
 const marks = {
@@ -354,7 +367,7 @@ export const NotificationInboxNoDeps = Definition.make({
                             .attr('data-part', 'unread')
                             .attr('aria-hidden', 'true')
                             .class(styles.mark, marks[item.kind], item.status === 'unread' ? false : styles.read),
-                          providerIcon(h, { agent: item.actor, provider: '', model: '' }).attr('data-part', 'avatar').attr('data-actor', item.actor),
+                          askerMark(h, item.actor).attr('data-part', 'avatar').attr('data-actor', item.actor),
                         ),
                   item.thread === null
                     ? h.span.attr('id', partId(item, 'title')).attr('data-part', 'title').class(styles.title).children(item.title)
@@ -397,6 +410,8 @@ export const NotificationInboxNoDeps = Definition.make({
                             .key(`choice-${index}`)
                             .attr('data-choice', choice.label)
                             .attr('data-tip', `Answer: ${choice.label}`)
+                            // Below the chip: above it the bubble would hide the row's thread and asker.
+                            .attr('data-tip-side', 'bottom')
                             .class(buttonClasses.choice)
                             .children(
                               h.span.attr('data-part', 'choice-label').children(choice.label),

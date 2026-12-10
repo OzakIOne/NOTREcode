@@ -211,8 +211,8 @@ const countsOf = (rows: ReadonlyArray<QuestionRow>): QuestionBoardCounts => ({
 })
 
 /**
- * The row under "Latest answer" reads as the transcript's record: the answered glyph in the tile's place, the question,
- * the answer, then "You answered · now" (one identity everywhere, no initial tile that the transcript does not draw).
+ * The row under "Latest answer" reads as the transcript's decision row: the asker's mark and the question, then
+ * "✓ Concise · You answered · now". Its avatar is the asker, drawn as their mark (no initial tile the transcript lacks).
  */
 const latestOf = (latest: QuestionRow, viewer: string): QuestionRow => {
   const by = latest.answer?.by ?? latest.participant ?? ''
@@ -222,8 +222,8 @@ const latestOf = (latest: QuestionRow, viewer: string): QuestionRow => {
     latestAnswer: true,
     cardMark: 'done',
     cardNewAt: null,
-    cardWho: '',
-    cardWhoName: '',
+    cardWho: latest.direction === 'me-asked' ? viewer : (latest.participant ?? ''),
+    cardWhoName: QuestionNames.asker(latest, viewer),
     cardValue: latest.age === '' ? who : `${who} · ${latest.age}`,
   }
 }
@@ -235,7 +235,13 @@ const textOf = (row: QuestionRow): string => (row.needsPerson || row.status === 
 export const questionBoardOf = (rows: ReadonlyArray<QuestionRow>, options: { readonly now?: number; readonly viewer: string }): QuestionBoard => {
   const now = options.now ?? Date.now()
   const viewer = options.viewer
-  const aged = ordered(rows).map(row => ({ ...row, text: textOf(row), updatedAt: row.updatedAt ?? row.askedAt, cardDetail: cardDetailOf(row), age: ageOfRow(row, now) }))
+  const aged = ordered(rows).map(row => ({
+    ...row,
+    text: textOf(row),
+    updatedAt: row.updatedAt ?? row.askedAt,
+    cardDetail: cardDetailOf(row),
+    age: ageOfRow(row, now),
+  }))
   // Who asked and when, the card row's meta line under its question ("coder · 40m"), as the panel's rows say it.
   const sorted = aged.map(row => ({
     ...row,

@@ -111,7 +111,7 @@ describe('questions.board: the questions list without the workstream', () => {
           board.card.map(row => [row.text, row.cardWhoName, row.cardValue]),
           [
             ['codex asks: Ship on Friday?', 'coder', 'coder · now'],
-            ['codex asked: Tag the release?', '', 'You answered · now'],
+            ['codex asked: Tag the release?', 'coder', 'You answered · now'],
           ],
         )
       }),

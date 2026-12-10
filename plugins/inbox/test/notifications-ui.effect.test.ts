@@ -114,12 +114,14 @@ describe('the Notifications panel', () => {
       s.expect(Locator.inside(concise, Locator.attr('data-part', 'choice-hint'))).toHaveText('Short pages.')
       s.expect(Locator.inside(Locator.attr('data-choice', 'Detailed'), Locator.attr('data-part', 'choice-hint'))).toBeAbsent()
       s.expect(concise).toHaveAttribute('data-tip', 'Answer: Concise')
+      // Council round 8 (codex-ask17): the bubble opens under the chip, so the thread and who asked stay readable.
+      s.expect(concise).toHaveAttribute('data-tip-side', 'bottom')
       // Council round 7 (codex-ask16): the run card's choices and these chips are one style, the hint in the muted ink.
       s.expect(concise).toHaveAttribute('class', holding(buttonClasses.choice))
       s.expect(Locator.inside(concise, Locator.attr('data-part', 'choice-hint'))).toHaveAttribute('class', buttonClasses.choiceHint)
       const lead = Locator.inside(Locator.attr('data-inbox-item', 'row-1'), Locator.attr('data-part', 'lead'))
       s.expect(Locator.inside(lead, Locator.attr('data-part', 'unread'))).toExist()
-      s.expect(Locator.inside(lead, Locator.attr('data-actor', 'codex'))).toExist()
+      s.expect(Locator.inside(lead, Locator.attr('data-actor', 'codex'))).toHaveAttribute('data-maker', 'codex')
     }),
   )
 
