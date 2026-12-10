@@ -187,8 +187,9 @@ describe('a row waiting on a tool that declares its answers', () => {
             body: 'Which style?\n- Concise\n- Detailed',
             reason: 'codex asked you',
             threadTitle: 'Fix login',
+            // No chip answers this one (no questions plugin to read its choices): Open takes the person to its card.
             answers: [
-              ['Answer', { kind: 'questions.questions', params: { thread: input.thread } }],
+              ['Open', { threadId: input.thread }],
               ['Skip', { runId: input.runId }],
             ],
           },
@@ -197,7 +198,7 @@ describe('a row waiting on a tool that declares its answers', () => {
       assert.strictEqual((yield* countsInbox(kernel)).unread, 1)
     })
 
-  it.live('a question asked after its run parked replaces the run row: one row per ask, with Answer and Skip', () =>
+  it.live('a question asked after its run parked replaces the run row: one row per ask, with Open and Skip', () =>
     Effect.gen(function* () {
       const kernel = yield* makeKernelWithBus(askingPlugins())
       const thread = yield* createThread(kernel)
@@ -232,15 +233,18 @@ describe('a row waiting on a tool that declares its answers', () => {
       assert.strictEqual((yield* ask(kernel, thread.id))._tag, 'Accepted')
       const [row] = (yield* listInbox(kernel, {})).items
       assert.strictEqual(row?.threadTitle, 'Docs style')
-      return row?.choices?.map(choice => [choice.label, choice.command, choice.input])
+      return { choices: row?.choices?.map(choice => [choice.label, choice.command, choice.input]), answers: row?.answers?.map(answer => answer.label) }
     })
 
   it.live('an ask one choice answers names its thread and carries each choice as its answer in place', () =>
     Effect.gen(function* () {
-      assert.deepStrictEqual(yield* askedWith(false), [
+      const row = yield* askedWith(false)
+      assert.deepStrictEqual(row.choices, [
         ['Concise', 'questions.answer', { id: 'q-1', selected: ['Concise'] }],
         ['Detailed', 'questions.answer', { id: 'q-1', selected: ['Detailed'] }],
       ])
+      // Codex-ask12: the chips are the answer, so the row offers no Answer button beside them; Skip stays.
+      assert.deepStrictEqual(row.answers, ['Skip'])
     }).pipe(Effect.provide(database)),
   )
 
@@ -260,9 +264,11 @@ describe('a row waiting on a tool that declares its answers', () => {
     }).pipe(Effect.provide(database)),
   )
 
-  it.live('an ask that takes several choices carries none: Answer opens it', () =>
+  it.live('an ask that takes several choices carries none: Open takes the person to its card', () =>
     Effect.gen(function* () {
-      assert.isUndefined(yield* askedWith(true))
+      const row = yield* askedWith(true)
+      assert.isUndefined(row.choices)
+      assert.deepStrictEqual(row.answers, ['Open', 'Skip'])
     }).pipe(Effect.provide(database)),
   )
 })
