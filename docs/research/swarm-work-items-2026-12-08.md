@@ -1,6 +1,6 @@
 # Swarm ↔ work items: outside read (2026-12-08)
 
-Question for the [swarm plan](../plans/work/swarm.md): should a swarm of parallel agents be part of the workstream, or
+Question for the [swarm plan](../../plans/work/swarm.md): should a swarm of parallel agents be part of the workstream, or
 stay an execution shape attached to a work item? Round 1 asked two fresh Flash seats an **ask-rephrased** description
 of the need (no product names, no repository context) and did a light replicate-best over five products. The seats'
 answers are kept verbatim below, before our verdicts, so a later critique cannot rewrite them.
