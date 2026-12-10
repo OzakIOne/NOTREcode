@@ -278,16 +278,23 @@ describe('web: the Workstreams panel and the thread Workstream card', () => {
                 'Queued draws no owner cell',
               )
               assert.strictEqual(yield* Effect.promise(() => page.locator('[data-work-owner-empty]').count()), 0, 'no row draws an empty owner tile')
-              // The group header is a tinted band, one weight step above its rows.
+              // The group header is flat (council round 19): an opaque surface for sticky, muted text no heavier than its rows.
               const head = yield* Effect.promise(() =>
                 page.locator('[data-work-group-head="queued"]').evaluate(node => {
                   const style = getComputedStyle(node)
                   const rowStyle = getComputedStyle(document.querySelector('[data-work-row] [data-work-text]') ?? node)
-                  return { band: style.backgroundColor, weight: Number(style.fontWeight), rowWeight: Number(rowStyle.fontWeight) }
+                  return {
+                    surface: style.backgroundColor,
+                    weight: Number(style.fontWeight),
+                    rowWeight: Number(rowStyle.fontWeight),
+                    color: style.color,
+                    rowColor: rowStyle.color,
+                  }
                 }),
               )
-              assert.notStrictEqual(head.band, 'rgba(0, 0, 0, 0)', 'the group header has a band')
-              assert.ok(head.weight > head.rowWeight, `the header is heavier than its rows (${String(head.weight)} vs ${String(head.rowWeight)})`)
+              assert.notStrictEqual(head.surface, 'rgba(0, 0, 0, 0)', 'the sticky group header is opaque')
+              assert.ok(head.weight <= head.rowWeight, `the header is no heavier than its rows (${String(head.weight)} vs ${String(head.rowWeight)})`)
+              assert.notStrictEqual(head.color, head.rowColor, 'the header text is muted against its rows')
               // The list keeps the panels' 880 px lane: a short title never sits a wide gap from its meta.
               const listWidth = yield* Effect.promise(() => page.locator('[data-work-body="list"]').evaluate(node => node.getBoundingClientRect().width))
               assert.ok(listWidth <= 880, `the list is at most 880 px wide (${String(listWidth)})`)

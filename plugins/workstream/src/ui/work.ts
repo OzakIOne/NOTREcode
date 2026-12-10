@@ -1017,7 +1017,8 @@ const styles = {
     paddingInline: 0.75,
     // The lane is a whole number of cards tall and snaps to one, so it ends on a whole card (council round 19).
     $raw: {
-      maxHeight: `round(down, 100%, ${String(cardHeight + cardGap)}px)`,
+      // 126 px: `cardHeight + cardGap`, written out because the extractor folds only literals into the stylesheet.
+      maxHeight: 'round(down, 100%, 126px)',
       scrollSnapType: 'y mandatory',
     },
     // The last card fades only while more cards wait below it: an honest fade, gone at the lane's end.
@@ -1052,7 +1053,8 @@ const styles = {
     '&[data-caret="true"]': { borderColor: 'border-strong' },
     '&[aria-current="true"]': { borderColor: 'accent' },
     overflow: 'hidden',
-    height: `${String(cardHeight)}px`,
+    // `cardHeight`, written out because the extractor folds only literals into the stylesheet.
+    height: '120px',
     $raw: { scrollSnapAlign: 'start' },
   }),
   /** The title, two lines at most: a card's height follows its content (council round 13). */
