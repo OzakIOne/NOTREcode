@@ -238,6 +238,8 @@ interface RunRecipient {
   readonly title: string
   readonly body: string
   readonly notify: boolean
+  /** The row lands read: the person just answered the question this run waited on, so its end is no news to them. */
+  readonly seen?: boolean
 }
 
 const runBody = (kind: AttentionKind, run: RunSummary, thread: Thread | undefined): string => {
@@ -480,7 +482,8 @@ export const makeInboxPlugin = (options: InboxOptions = {}) =>
             if (thread === undefined || thread.createdBy.kind !== 'human') return [] satisfies ReadonlyArray<RunRecipient>
             const creator = thread.createdBy
             const watching = new Set(yield* watcherIds(thread.id))
-            return [{ participant: creator, kind, title, body, notify: !watching.has(creator.id) }] satisfies ReadonlyArray<RunRecipient>
+            const seen = yield* store.settledNoticeSince({ participant: creator, thread: thread.id, since: run.createdAt })
+            return [{ participant: creator, kind, title, body, notify: !watching.has(creator.id) && !seen, seen }] satisfies ReadonlyArray<RunRecipient>
           }
           const recipients = new Map<string, RunRecipient>()
           const actor = humanBehind(invocation.participant)
@@ -584,7 +587,7 @@ export const makeInboxPlugin = (options: InboxOptions = {}) =>
               body: TextKit.clip({ text: recipient.body, max: 2_000 }),
               url: null,
               source: null,
-              status: route.channels.includes('inApp') ? 'unread' : 'read',
+              status: route.channels.includes('inApp') && recipient.seen !== true ? 'unread' : 'read',
               createdAt: prior?.createdAt ?? at,
               updatedAt: at,
             }
