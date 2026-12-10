@@ -194,6 +194,15 @@ const styles = {
   // The `+` after a strip's last tab (DSH's New tab): a 28 px square on the tabs' own centre line, or centred under a rail.
   newTab: css.class(iconButtonBase, { width: '28px', height: '28px', alignSelf: 'center', marginInline: 0.5, touch: { width: '44px', height: '44px' } }),
   icon: css.class({ display: 'inline-flex', flex: '0 0 auto', color: 'fg-subtle', fontSize: 'xs' }),
+  // A panel waiting on the person (a question its run asked): the inbox's and the run card's amber mark, still.
+  waiting: css.class({
+    display: 'inline-grid',
+    placeItems: 'center',
+    flex: 'none',
+    width: '16px',
+    height: '16px',
+    '&::before': { content: '""', width: '7px', height: '7px', borderRadius: 'round', backgroundColor: 'warning' },
+  }),
   // A busy panel's ring in its icon's 16 px box (DSH's working tab): the one tab mark that moves.
   busy: css.class({
     display: 'inline-grid',
@@ -1066,6 +1075,8 @@ export interface LayoutViewInputs<M, RV = never> {
   readonly folderIcons?: ReadonlyArray<{ readonly name: string; readonly icon: string }>
   /** Whether a panel's work is running (a thread's turn): its tab draws a spinner in place of its icon. */
   readonly busy?: (panel: Panel) => boolean
+  /** What a panel waits on the person for ("Needs your answer"), or `undefined`: its tab draws the still amber mark instead. */
+  readonly waiting?: (panel: Panel) => string | undefined
   /** On a phone, a control drawn before the panel switcher for the shown panel; `null` draws nothing. */
   readonly phoneLead?: (panel: Panel | undefined) => LayoutChild<M, RV> | null
   /** Drawn in the main area when it holds no panel (the shell's "New thread"); default a short line. */
@@ -1201,6 +1212,14 @@ export const makeLayoutView = <R>(registry: Registry<R>) => {
     }
 
     const iconOf = (panel: Panel): Out => {
+      const waiting = inputs.waiting?.(panel)
+      if (waiting !== undefined)
+        return h.span
+          .class(styles.icon)
+          .attr('data-wb-waiting', panel.id)
+          .attr('role', 'img')
+          .attr('aria-label', waiting)
+          .children(h.span.class(styles.waiting))
       if (inputs.busy?.(panel) === true)
         return h.span.class(styles.icon).attr('data-wb-busy', panel.id).attr('role', 'img').attr('aria-label', 'Working').children(h.span.class(styles.busy))
       const icon = registry.kind(panel.kind)?.icon

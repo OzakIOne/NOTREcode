@@ -37,6 +37,11 @@ export const ThreadFacts = Schema.Struct({
   empty: Schema.Boolean,
   /** The fleet worker its last turn was bound to; `''` when it ran here. */
   host: Schema.String,
+  /**
+   * The tool a run on the thread waits on the person for (`question`, `fs.write`): the list groups the row under Needs
+   * you. `''` when no run waits on a person.
+   */
+  waitingOn: Schema.String,
 })
 export type ThreadFacts = typeof ThreadFacts.Type
 
@@ -89,6 +94,7 @@ export const emptyFacts = (thread: string): ThreadFacts => ({
   parent: null,
   empty: false,
   host: '',
+  waitingOn: '',
 })
 
 /**

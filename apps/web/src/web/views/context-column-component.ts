@@ -45,6 +45,8 @@ const ContextColumnProps = Schema.Struct({
   folded: Schema.Array(Schema.String),
   /** A phone's page: its header folds Land into the ⋯, so the strip keeps the lines a narrow pane's header shows. */
   phone: Schema.Boolean,
+  /** The thread's run card answers a question in place: a card that declares `answeredInPlace` folds to that counter. */
+  answering: Schema.Boolean,
 })
 
 export const ContextColumnMessage = UiSchema.TaggedEnum({
@@ -147,7 +149,20 @@ const orderOf = (order: ReadonlyArray<string>, cards: Cards): ReadonlyArray<stri
   return [...kept, ...cards.map(card => card.id).filter(id => !kept.includes(id))]
 }
 
-const ordered = (model: ContextColumnModel): Cards => model.order.flatMap(id => model.cards.filter(card => card.id === id))
+/**
+ * The cards in their order. While the run card answers a question in place, a card that declares `answeredInPlace` says
+ * only that counter: the question is said once, on the run card, so it leaves Needs you and draws no rows.
+ */
+const ordered = (model: ContextColumnModel, answering: boolean): Cards =>
+  model.order.flatMap(id =>
+    model.cards
+      .filter(card => card.id === id)
+      .map(card => (answering && card.answeredInPlace !== undefined ? { ...card, needs: null, summary: card.answeredInPlace, rows: [] } : card)),
+  )
+
+/** The cards a person folded, and those the run card speaks for while it answers a question in place. */
+const foldedOf = (model: ContextColumnModel, props: Props): ReadonlyArray<string> =>
+  props.answering ? [...props.folded, ...model.cards.flatMap(card => (card.answeredInPlace === undefined ? [] : [card.id]))] : props.folded
 
 /** The clipboard write behind a fact's copy: typed, so a test or a replay reads what it copied. */
 export const CopyFact = Command.make('ContextColumnCopyFact', { args: { label: Schema.String, text: Schema.String } }, ({ label, text }) =>
@@ -1005,9 +1020,16 @@ const stripText = (cards: Cards, phone: boolean) => {
 const cardsView = (
   h: H,
   model: ContextColumnModel,
-  options: { readonly id: string; readonly folded: ReadonlyArray<string>; readonly phone: boolean; readonly pinned?: string; readonly single?: boolean },
+  options: {
+    readonly id: string
+    readonly folded: ReadonlyArray<string>
+    readonly phone: boolean
+    readonly answering: boolean
+    readonly pinned?: string
+    readonly single?: boolean
+  },
 ) => {
-  const cards = ordered(model)
+  const cards = ordered(model, options.answering)
   return cards.map(card =>
     cardView(h, card, {
       folded: options.folded.includes(card.id),
@@ -1044,7 +1066,7 @@ const emptyView = (h: H) => h.p.class(Ui.stateText).attr('data-part', 'context-e
  */
 const columnView = (h: H, model: ContextColumnModel, props: Props) => {
   const id = `context-${props.panel}`
-  const cards = ordered(model)
+  const cards = ordered(model, props.answering)
   const needing = cards.filter(card => card.needs !== null).length
   if (props.open === false)
     return h.aside
@@ -1083,12 +1105,16 @@ const columnView = (h: H, model: ContextColumnModel, props: Props) => {
           .on('click', ContextColumnMessage.PressedToggle({ open: false }))
           .children(h.span.class(classes(styles.icon, iconMasks.sidebar)).attr('aria-hidden', 'true')),
       ),
-      ...(model.loaded ? (cards.length === 0 ? [emptyView(h)] : cardsView(h, model, { id, folded: props.folded, phone: props.phone })) : [loadingView(h)]),
+      ...(model.loaded
+        ? cards.length === 0
+          ? [emptyView(h)]
+          : cardsView(h, model, { id, folded: foldedOf(model, props), phone: props.phone, answering: props.answering })
+        : [loadingView(h)]),
     )
 }
 
 const stripView = (h: H, model: ContextColumnModel, props: Props) => {
-  const cards = ordered(model)
+  const cards = ordered(model, props.answering)
   if (cards.length === 0) return h.div.attr('data-part', 'context-strip').attr('data-empty', '')
   const needs = cards.some(card => card.needs !== null)
   const strip = stripText(cards, props.phone)
@@ -1163,8 +1189,9 @@ const stripView = (h: H, model: ContextColumnModel, props: Props) => {
                 .children(
                   ...cardsView(h, model, {
                     id: `context-sheet-${props.panel}`,
-                    folded: props.folded,
+                    folded: foldedOf(model, props),
                     phone: props.phone,
+                    answering: props.answering,
                     pinned: pinned?.id ?? '',
                     single: cards.length === 1,
                   }),

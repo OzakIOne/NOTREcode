@@ -59,6 +59,7 @@ const fact = (id: string, unread: boolean, empty = false) => ({
   parent: null,
   empty,
   host: '',
+  waitingOn: '',
 })
 
 /** A story whose first page is already loaded: the init's read resolved, so later commands assert exactly. */
@@ -292,6 +293,30 @@ describe('the thread list empty drafts', () => {
       )
       s.expect(Locator.inside(Locator.attr('data-section', 'idle'), Locator.attr('data-thread', 'draft'))).toBeAbsent()
       s.expect(Locator.inside(Locator.attr('data-extra-group', 'drafts'), Locator.attr('data-thread', 'draft'))).toExist()
+    }),
+  )
+
+  it.effect('scene: a thread whose run waits on the person sits under Needs you, first, never under Idle or Active', () =>
+    Effect.gen(function* () {
+      const s = yield* loadedScene([thread('asks', 2), thread('works', 1)])
+      s.subscription(
+        Subscription.keyOf('facts', ['asks,works', 0]),
+        ThreadListMessage.LoadedFacts({
+          facts: [
+            { ...fact('asks', false), state: 'waiting', activity: 'Waiting for you', waitingOn: 'question' },
+            { ...fact('works', false), state: 'working', activity: 'Thinking' },
+          ],
+        }),
+      )
+      s.expect(Locator.inside(Locator.attr('data-section', 'needs-you'), Locator.attr('data-thread', 'asks'))).toExist()
+      s.expect(Locator.inside(Locator.attr('data-section', 'needs-you'), Locator.text('Needs you'))).toExist()
+      s.expect(Locator.inside(Locator.attr('data-section', 'idle'), Locator.attr('data-thread', 'asks'))).toBeAbsent()
+      s.expect(Locator.inside(Locator.attr('data-section', 'active'), Locator.attr('data-thread', 'asks'))).toBeAbsent()
+      s.expect(Locator.inside(Locator.attr('data-section', 'active'), Locator.attr('data-thread', 'works'))).toExist()
+      // Answered: the turn runs again, so the row goes back to Active with the same facts until they are read again.
+      s.subscription('turns', ThreadListMessage.TurnProgress({ step: { threadId: 'asks', state: 'running', refresh: false } }))
+      s.expect(Locator.inside(Locator.attr('data-section', 'active'), Locator.attr('data-thread', 'asks'))).toExist()
+      s.expect(Locator.attr('data-section', 'needs-you')).toBeAbsent()
     }),
   )
 })

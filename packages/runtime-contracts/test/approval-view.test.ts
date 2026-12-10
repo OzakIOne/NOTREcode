@@ -89,7 +89,7 @@ describe('ApprovalView', () => {
       question: true,
       actions: [
         { ...question.actions[0], formLabel: 'Open in Questions' },
-        { ...question.actions[1], hint: 'Skip: the agent continues without an answer' },
+        { ...question.actions[1], hint: 'Skip — the agent continues without an answer' },
       ],
     })
     assert.isTrue(ApprovalQuestions.asks({ views, tool: 'question' }))
@@ -97,7 +97,7 @@ describe('ApprovalView', () => {
     assert.isFalse(ApprovalQuestions.asks({ views: decodeView(question), tool: 'question' }), 'a view without question keeps "Needs approval"')
     const [answer, skip] = ApprovalViews.buttons({ views, tool: 'question', runId: 'run-1', threadId: 'thread-1' }) ?? []
     assert.strictEqual(answer?.formLabel, 'Open in Questions')
-    assert.strictEqual(skip?.hint, 'Skip: the agent continues without an answer')
+    assert.strictEqual(skip?.hint, 'Skip — the agent continues without an answer')
     assert.strictEqual(ApprovalQuestions.text({ text: 'codex asks: Which style?', agent: 'codex' }), 'Which style?')
     assert.strictEqual(ApprovalQuestions.text({ text: 'Which style?', agent: 'codex' }), 'Which style?')
     assert.strictEqual(ApprovalQuestions.text({ text: 'codex asks: Which style?', agent: null }), 'codex asks: Which style?')

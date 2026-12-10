@@ -5,7 +5,7 @@ import {
   definePlugin,
   type Invocation,
   invoke,
-  type Kernel,
+  Kernel,
   type EachContribution,
   type Participant,
   withInvocation,
@@ -172,6 +172,16 @@ interface DeliveryRefusal {
 interface DeliveryPolicy {
   readonly review: (request: RouteRequest) => Effect.Effect<Option.Option<ReadonlyArray<ReviewedRecipient>>, DeliveryRefusal, Kernel>
 }
+
+/** What the row of an ask reads of its question (`questions.get`): decoded here, so the inbox carries no agent-loop contract. */
+const decodeAskedQuestion = Schema.decodeUnknownOption(
+  Schema.Struct({
+    id: Schema.String,
+    status: Schema.String,
+    multiSelect: Schema.Boolean,
+    options: Schema.Array(Schema.Struct({ label: Schema.String })),
+  }),
+)
 
 const Published = Schema.Struct({ participant: Schema.String, cursor: Schema.Number, id: Schema.String })
 
@@ -714,6 +724,8 @@ export const makeInboxPlugin = (options: InboxOptions = {}) =>
               ),
             { concurrency: 4, discard: true },
           )
+          const asks = yield* Effect.forEach(asking, item => askOf(item), { concurrency: 4 })
+          const askById = new Map(asking.map((item, index) => [item.id, asks[index]] as const))
           return items.map(item => {
             const asked = askedThrough(item)
             const wait = asked === undefined || item.thread === null ? undefined : waiting.get(waitKey(item.thread, asked))
@@ -732,14 +744,50 @@ export const makeInboxPlugin = (options: InboxOptions = {}) =>
             if (wait?.agent === undefined || wait.agent === '') return answered
             // The reason says who asks, so the row reads the question itself, without the asker's stored prefix.
             const agent = wait.agent
-            return {
+            const named: InboxItem = {
               ...answered,
               title: ApprovalQuestions.text({ text: item.title, agent }),
               body: ApprovalQuestions.text({ text: item.body, agent }),
               reason: `${agent} asked you`,
             }
+            const ask = askById.get(item.id)
+            if (ask === undefined) return named
+            const titled: InboxItem = ask.threadTitle === undefined ? named : { ...named, threadTitle: ask.threadTitle }
+            return ask.choices.length === 0 ? titled : { ...titled, choices: ask.choices }
           })
         })
+
+      /**
+       * What the one row of an ask names besides the question: its thread's title ("Docs style · codex asked you"), and,
+       * for a question one choice answers, each choice as an answer in place (`questions.answer`, the card's own call). The
+       * question is read by id when the questions plugin is loaded; without it the row keeps its declared answers only.
+       */
+      const askOf = (item: InboxItem) =>
+        Effect.gen(function* () {
+          const thread = yield* threadOf(item.thread)
+          const threadTitle = thread === undefined || thread.title.trim() === '' ? undefined : thread.title
+          const questionId = item.notification?.subject.kind === 'question' ? item.notification.subject.id : undefined
+          const kernel = yield* Kernel
+          const read =
+            questionId === undefined || Option.isNone(yield* Effect.option(kernel.operation('questions.get')))
+              ? Option.none()
+              : yield* Effect.option(kernel.invokeEncoded('questions.get', { id: questionId }))
+          const question = Option.flatMap(read, decodeAskedQuestion)
+          const choices = Option.match(question, {
+            onNone: (): ReadonlyArray<InboxAnswer> => [],
+            onSome: found =>
+              found.status !== 'open' || found.multiSelect
+                ? []
+                : found.options.map(option => ({
+                    label: option.label,
+                    command: 'questions.answer',
+                    input: { id: found.id, selected: [option.label] },
+                    primary: false,
+                    quiet: false,
+                  })),
+          })
+          return { threadTitle, choices }
+        }).pipe(Effect.orElseSucceed(() => ({ threadTitle: undefined, choices: [] })))
 
       const filterFor = (input: typeof inboxWatch.input.Type | typeof inboxList.input.Type) =>
         Effect.gen(function* () {

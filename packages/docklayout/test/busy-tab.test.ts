@@ -17,7 +17,7 @@ import { emptyDocument, registerDemoKinds } from './ui-host.ts'
  * layout knows nothing of what made it busy.
  */
 
-const host = (busy: ReadonlySet<string>) => {
+const host = (busy: ReadonlySet<string>, waiting: ReadonlySet<string> = new Set()) => {
   const registry = createRegistry<IslandParams>()
   registerDemoKinds(registry)
   const part = makeLayoutPart({ registry, defaultDocument: emptyDocument })
@@ -35,6 +35,7 @@ const host = (busy: ReadonlySet<string>) => {
       view(h, model, {
         wrap: message => message,
         busy: panel => busy.has(String(panel.params['threadId'])),
+        waiting: panel => (waiting.has(String(panel.params['threadId'])) ? 'Needs your answer' : undefined),
       }),
   })
 }
@@ -50,6 +51,17 @@ describe('busy tabs', () => {
       s.expect(Locator.inside(tab('t1'), Locator.attr('data-wb-busy', panelOf('t1')))).toHaveAttribute('aria-label', 'Working')
       s.expect(Locator.attr('data-wb-busy', panelOf('t2'))).toBeAbsent()
       s.expect(tab('t2')).toExist()
+    }),
+  )
+
+  it.effect('a tab waiting on the person draws the still waiting mark, never the spinner, even while its turn is busy', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(host(new Set(['t1']), new Set(['t1'])), {})
+      const arranged = Layouts.openPanel(emptyLayout, { kind: 'thread', params: { threadId: 't1' } })
+      const panel = Object.values(arranged.panels)[0]?.id ?? ''
+      s.resolve(LoadLayout, LayoutMessage.Restored({ document: { version: documentVersion, layout: arranged, states: {} }, notice: '' }))
+      s.expect(Locator.inside(Locator.attr('data-wb-tab', panel), Locator.attr('data-wb-waiting', panel))).toHaveAttribute('aria-label', 'Needs your answer')
+      s.expect(Locator.attr('data-wb-busy', panel)).toBeAbsent()
     }),
   )
 })

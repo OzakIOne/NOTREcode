@@ -56,6 +56,11 @@ export const ContextCard = Schema.TaggedStruct('ContextCard', {
   query: Schema.Struct({ operation: Schema.NonEmptyString, input: Schema.optionalKey(JsonObject), watch: Schema.optionalKey(Schema.NonEmptyString) }),
   has: Schema.optionalKey(Check),
   needs: Schema.optionalKey(Schema.Struct({ ...Check.fields, reason: Templates })),
+  /**
+   * The quiet counter the card folds to while the thread's run card answers a question in place (`ApprovalView.question`):
+   * the question is said once, on the run card, so this card leaves Needs you and does not repeat it ("1 waiting").
+   */
+  answeredInPlace: Schema.optionalKey(Templates),
   summary: Templates,
   delta: Schema.optionalKey(
     Schema.Struct({
@@ -144,6 +149,8 @@ export const ContextCardView = Schema.Struct({
   icon: Schema.NullOr(Schema.String),
   /** Why it needs the person now; null when it does not. */
   needs: Schema.NullOr(Schema.String),
+  /** The counter it folds to while the run card answers a question in place; absent when it declares none. */
+  answeredInPlace: Schema.optionalKey(Schema.String),
   summary: Schema.NullOr(Schema.String),
   delta: Schema.NullOr(Schema.String),
   /** The delta's whole anchor, when the card names one: the header's tip and the quiet line under it. */
@@ -277,6 +284,11 @@ const deltaOf = (options: {
 }
 
 /** One card from its query's answer, or null while it has nothing to say (by default, while the answer holds nothing). */
+const answeredInPlaceOf = (card: ContextCard, answer: Schema.Json, count: number): { readonly answeredInPlace?: string } => {
+  const text = filled(card.answeredInPlace, answer, count)
+  return text === null ? {} : { answeredInPlace: text }
+}
+
 const view = (options: {
   readonly card: ContextCard
   readonly answer: Schema.Json
@@ -305,6 +317,7 @@ const view = (options: {
     title: card.title,
     icon: card.icon ?? null,
     needs: card.needs !== undefined && passes(card.needs, answer) ? (filled(card.needs.reason, answer, count) ?? card.title) : null,
+    ...answeredInPlaceOf(card, answer, count),
     summary: filled(card.summary, answer, count),
     delta: deltaOf({ card, values: deltaValues, changed, alsoChanged }),
     deltaTip: card.delta?.tip === undefined || changed + alsoChanged === 0 ? null : filled(card.delta.tip, deltaValues, changed),
