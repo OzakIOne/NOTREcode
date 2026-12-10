@@ -177,6 +177,7 @@ interface DeliveryPolicy {
 const decodeAskedQuestion = Schema.decodeUnknownOption(
   Schema.Struct({
     id: Schema.String,
+    question: Schema.String,
     status: Schema.String,
     multiSelect: Schema.Boolean,
     options: Schema.Array(Schema.Struct({ label: Schema.String })),
@@ -711,16 +712,20 @@ export const makeInboxPlugin = (options: InboxOptions = {}) =>
                 : [[waitKey(item.thread, tool), { thread: item.thread, tool }] as const]
             }),
           )
-          const waiting = new Map<string, { readonly runId: string; readonly agent: string | undefined }>()
+          const waiting = new Map<string, ReadonlyArray<{ readonly runId: string; readonly agent: string | undefined; readonly reason: string }>>()
           yield* Effect.forEach(
             lookups,
             ([key, lookup]) =>
               invoke(runsList, { threadId: lookup.thread, states: ['waitingApproval'] }).pipe(
-                Effect.map(runs => runs.find(run => run.pendingApproval?.request?.tool === lookup.tool)),
-                Effect.orElseSucceed(() => undefined),
-                Effect.map(run =>
-                  run === undefined ? undefined : waiting.set(key, { runId: run.runId, agent: run.pendingApproval?.request?.agent ?? undefined }),
+                Effect.map(runs =>
+                  runs.flatMap(run =>
+                    run.pendingApproval?.request?.tool === lookup.tool
+                      ? [{ runId: run.runId, agent: run.pendingApproval.request.agent ?? undefined, reason: run.pendingApproval.reason }]
+                      : [],
+                  ),
                 ),
+                Effect.orElseSucceed(() => []),
+                Effect.map(runs => waiting.set(key, runs)),
               ),
             { concurrency: 4, discard: true },
           )
@@ -728,7 +733,12 @@ export const makeInboxPlugin = (options: InboxOptions = {}) =>
           const askById = new Map(asking.map((item, index) => [item.id, asks[index]] as const))
           return items.map(item => {
             const asked = askedThrough(item)
-            const wait = asked === undefined || item.thread === null ? undefined : waiting.get(waitKey(item.thread, asked))
+            // The run waiting on this notice's own question: several runs of one thread may each wait on one.
+            const question = askById.get(item.id)?.question
+            const wait =
+              asked === undefined || item.thread === null
+                ? undefined
+                : waiting.get(waitKey(item.thread, asked))?.find(run => question === undefined || run.reason === question)
             const tool = asked ?? (item.kind === 'needsApproval' ? item.waitingOn : undefined)
             const runId = asked === undefined ? item.runId : wait?.runId
             if (runId === null || runId === undefined || tool === undefined) return item
@@ -773,6 +783,7 @@ export const makeInboxPlugin = (options: InboxOptions = {}) =>
               ? Option.none()
               : yield* Effect.option(kernel.invokeEncoded('questions.get', { id: questionId }))
           const question = Option.flatMap(read, decodeAskedQuestion)
+          const text = Option.getOrUndefined(Option.map(question, found => found.question))
           const choices = Option.match(question, {
             onNone: (): ReadonlyArray<InboxAnswer> => [],
             onSome: found =>
@@ -786,8 +797,8 @@ export const makeInboxPlugin = (options: InboxOptions = {}) =>
                     quiet: false,
                   })),
           })
-          return { threadTitle, choices }
-        }).pipe(Effect.orElseSucceed(() => ({ threadTitle: undefined, choices: [] })))
+          return { threadTitle, choices, question: text }
+        }).pipe(Effect.orElseSucceed(() => ({ threadTitle: undefined, choices: [], question: undefined })))
 
       const filterFor = (input: typeof inboxWatch.input.Type | typeof inboxList.input.Type) =>
         Effect.gen(function* () {
