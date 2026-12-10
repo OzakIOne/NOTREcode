@@ -71,6 +71,8 @@ export const agentChildren = defineOperation({
 export const ChildActivity = Schema.Struct({
   threadId: Schema.String,
   runId: Schema.String,
+  /** The coordinator's turn that delegated it, whose subagent list holds it; null for a delegation made outside a turn. */
+  parentRunId: Schema.NullOr(Schema.String),
   title: Schema.String,
   task: Schema.String,
   agent: Schema.NullOr(Schema.String),
@@ -153,6 +155,8 @@ export const delegationReport = defineOperation({
 export const DelegationResults = Schema.Struct({
   children: Schema.Array(Schema.Struct({ threadId: Schema.String, runId: Schema.String, title: Schema.String, state: Schema.String, text: Schema.String })),
   resumed: Schema.Array(Schema.Struct({ threadId: Schema.String, title: Schema.String })),
+  /** The coordinator's turn that delegated them, whose subagent list the notice links to; absent outside a turn. */
+  turnRunId: Schema.optionalKey(Schema.String),
 })
 export type DelegationResults = typeof DelegationResults.Type
 

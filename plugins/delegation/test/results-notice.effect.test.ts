@@ -49,6 +49,16 @@ describe('the notice of a subagent report', () => {
     }),
   )
 
+  it.effect("a report of a turn's subagents is a quiet link to that turn's list, which already counts them", () =>
+    Effect.gen(function* () {
+      const s = yield* loaded({ ...results([parser, { ...parser, runId: 'run-2', title: 'Lexer', state: 'failed', text: '' }]), turnRunId: 'turn-1' })
+      const line = Locator.attr('data-part', 'subagent-reported')
+      s.expect(line).toHaveText(`Subagents reported back${clock}`)
+      s.expect(line).toHaveAttribute('data-turn-link', 'turn-1')
+      s.click(line).emitted(IslandEvents.RunCommand({ command: 'timeline.turn.reveal', input: { runId: 'turn-1' } }))
+    }),
+  )
+
   it.effect('a failed or stopped child counts as failed; a resumed child keeps its line and Open thread', () =>
     Effect.gen(function* () {
       const s = yield* loaded(

@@ -142,6 +142,7 @@ const specs = {
   'timeline.calls.toggle': { affects: [`items.${WebItems.tools}`], when: focused },
   'timeline.tool.reveal': { affects: [`items.${WebItems.tools}`], when: focused },
   'timeline.message.reveal': { affects: [Place], when: focused },
+  'timeline.turn.reveal': { affects: [Place], when: focused },
   // The gallery's open image is one `items.gallery` row: opening, stepping and closing move it.
   'thread.image.open': { affects: [`items.${WebItems.gallery}`], when: focused },
   'thread.image.step': { affects: [`items.${WebItems.gallery}`], when: listed(WebItems.gallery) },

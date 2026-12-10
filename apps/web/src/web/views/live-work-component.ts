@@ -18,8 +18,11 @@ import { TextKit } from '@maocode/runtime-contracts/text'
  * by the plugin that owns them (`processes`, `delegation`) as a slot item of `thread.composer.dock`.
  */
 
-/** `runId` and `busy` are the thread view's: the turn that runs now, if one does. */
-const LiveWorkProps = Schema.Struct({ threadId: Schema.String, runId: Schema.String, busy: Schema.Boolean })
+/**
+ * `runId` and `busy` are the thread view's: the turn that runs now, if one does. `since` is when that turn started as
+ * the timeline's "Working for" line reads it (`TimelineRead.workingSince`), so both clocks say the same; 0 when unknown.
+ */
+const LiveWorkProps = Schema.Struct({ threadId: Schema.String, runId: Schema.String, busy: Schema.Boolean, since: Schema.Number })
 
 const StepStatus = Schema.Literals(['running', 'approval', 'done', 'failed'])
 
@@ -190,20 +193,20 @@ export const LiveWork = LiveWorkDef.make({
     ToggledWorking: $ => $.evolve({ working: !$.model.working }),
     PressedRuns: $ => $.emit(LiveWorkEvents.Open({ kind: 'runs', params: {} })),
   },
-  view: (h, model) => h.div.attr('data-part', 'live-work').children(h.props.busy ? workingView(h, model) : null),
+  view: (h, model) => h.div.attr('data-part', 'live-work').children(h.props.busy ? workingView(h, model, h.props.since) : null),
 })
 
 /**
- * DSH's Working row: the fold, a spinner, what the turn does now (mono, cut to one line, whole on hover), how long that
- * has taken (the running call's time, else the turn's), and Open in Runs. Unfolded, the calls so far, each with its mark
+ * DSH's Working row: the fold, a spinner, what the turn does now (mono, cut to one line, whole on hover), how long the
+ * turn has worked, and Open in Runs. Unfolded, the calls so far, each with its mark
  * and time.
  */
-const workingView = (h: Html.H<typeof LiveWorkMessage.Type>, model: typeof LiveWorkModel.Type) => {
+const workingView = (h: Html.H<typeof LiveWorkMessage.Type>, model: typeof LiveWorkModel.Type, turnSince: number) => {
   const steps = model.turn.steps
   const current = currentStep(steps)
-  const live = current !== undefined && (current.status === 'running' || current.status === 'approval')
-  const since = live ? current.startedAt : model.turn.startedAt
-  const duration = since > 0 ? TextKit.elapsed({ since, now: model.now }) : ''
+  // The turn's time, never the running call's: the timeline's Working line beside it counts the turn.
+  const since = turnSince > 0 ? turnSince : model.turn.startedAt
+  const duration = since > 0 && model.now > 0 ? TextKit.elapsed({ since, now: model.now }) : ''
   return h.div
     .key('working')
     .class(classes(stackCard, stackRow.card))

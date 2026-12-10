@@ -488,6 +488,18 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
             resumedRuns.has(child.runId)
               ? `\n### ${child.title} — handed the task back; resumed once\nthread ${child.threadId}\n\nIt was started again with the task restated; the answer of that run is its result.`
               : `\n### ${child.title} — ${child.state}${child.reason === null ? '' : ` (${child.reason})`}${child.alreadyResumed ? ' (handed the task back; resumed once)' : ''}\nthread ${child.threadId}\n\n${(child.text ?? '(no answer)').slice(0, 6_000)}`
+          const turnRunId = rows.find(row => row.parent_run !== null)?.parent_run ?? undefined
+          const reported = {
+            children: finished.map(child => ({
+              threadId: child.threadId,
+              runId: child.runId,
+              title: child.title,
+              state: child.state,
+              text: (child.text ?? '').slice(0, 2_000),
+            })),
+            resumed: settled.filter(child => resumedRuns.has(child.runId)).map(child => ({ threadId: child.threadId, title: child.title })),
+          } satisfies DelegationResults
+          const results: DelegationResults = turnRunId === undefined ? reported : { ...reported, turnRunId }
           const text = [`Subagent result${finished.length === 1 ? '' : 's'} (${finished.length} reported):`, ...settled.map(entry)].join('\n')
           const message = yield* kernel
             .invoke(messagesSend, {
@@ -497,16 +509,7 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
                 {
                   _tag: 'Extension',
                   kind: 'delegation.results',
-                  data: {
-                    children: finished.map(child => ({
-                      threadId: child.threadId,
-                      runId: child.runId,
-                      title: child.title,
-                      state: child.state,
-                      text: (child.text ?? '').slice(0, 2_000),
-                    })),
-                    resumed: settled.filter(child => resumedRuns.has(child.runId)).map(child => ({ threadId: child.threadId, title: child.title })),
-                  } satisfies DelegationResults,
+                  data: results,
                 },
               ],
             })
@@ -627,6 +630,7 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
                 const child: ChildActivity = {
                   threadId: row.child_thread,
                   runId: row.run_id,
+                  parentRunId: row.parent_run,
                   title: row.title,
                   task: row.task,
                   agent: row.agent,

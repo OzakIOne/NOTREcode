@@ -4,6 +4,7 @@ import { css } from '@maocode/design/css'
 import { IslandEvents, type IslandModule, IslandParams } from '@maocode/web-plugin'
 import { TextKit } from '@maocode/runtime-contracts/text'
 import { classes, inlineError, truncate } from '@maocode/web-plugin/design'
+import { stackIcons } from '@maocode/web-plugin/stack-card'
 import { Clock, Effect, Option, Schema } from 'effect'
 import { DelegationResults } from '../contracts.ts'
 
@@ -11,8 +12,8 @@ import { DelegationResults } from '../contracts.ts'
  * The moment the subagents reported back (DSH's "Subagent run completed 22:04", owner round 11, r11-img4; `@dshfiles/chat`
  * `turn-trigger.ts`, MIT): the message `delegation.report` posts to the coordinator, drawn from its `delegation.results`
  * part (`timeline.part:delegation.results`) in place of its text. Each child's state, outcome and time already sit in
- * the delegating turn's subagent list (`turn-subagents.ts`), so the notice is one quiet line: how many reported, how many
- * of them failed, and when. A child resumed because it handed its task back is not in that list as a result: it keeps
+ * the delegating turn's subagent list (`turn-subagents.ts`), so the notice is one quiet line: when they reported, as a
+ * link to that list (`page.timeline.turn.reveal`); a report with no turn says how many reported and how many failed. A child resumed because it handed its task back is not in that list as a result: it keeps
  * its own line and Open thread.
  *
  * Everything it draws travels with the slot (`IslandParams`: the part's `data` and the message's `at`): it reads nothing.
@@ -33,6 +34,8 @@ export const ResultsNoticeMessage = UiSchema.TaggedEnum({
   Failed: { message: Schema.String },
   /** Open thread: a resumed child's thread in a tab. */
   PressedOpen: { threadId: Schema.String },
+  /** The line pressed: the delegating turn's subagent list scrolled into view. */
+  PressedList: { runId: Schema.String },
 })
 
 /** The part this notice stands for, from the slot's params: decoded once, at mount. */
@@ -67,6 +70,25 @@ const bot = css.class({
 const styles = {
   notices: css.class({ display: 'flex', flexDirection: 'column', gap: 0.25, margin: 0, padding: 0, listStyle: 'none' }),
   line: css.class({ display: 'flex', alignItems: 'center', gap: 1, minHeight: '28px', color: 'fg-muted', fontSize: 'sm', phone: { minHeight: '44px' } }),
+  // A quiet text link, no box: the line reads as the notice it was, and a press jumps to the list.
+  link: css.class({
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 1,
+    minHeight: '28px',
+    paddingInline: 0.5,
+    border: 0,
+    borderRadius: 'sm',
+    backgroundColor: 'transparent',
+    color: 'fg-subtle',
+    font: 'inherit',
+    fontSize: 'sm',
+    cursor: 'pointer',
+    _hover: { color: 'fg', backgroundColor: 'bg-hover' },
+    _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
+    phone: { minHeight: '44px' },
+  }),
+  linkIcon: css.class({ width: '12px', height: '12px' }),
   time: css.class({ flex: 'none', color: 'fg-subtle', fontSize: 'xs', fontVariantNumeric: 'tabular-nums' }),
   title: css.class({ minWidth: 0, color: 'fg-subtle' }),
   failed: css.class({ color: 'danger-ink' }),
@@ -107,26 +129,44 @@ export const ResultsNoticeNoDeps = Def.make({
     Loaded: ($, { results, at, now }) => $.evolve({ results, at, now, error: '' }),
     Failed: ($, { message }) => $.evolve({ error: message }),
     PressedOpen: ($, { threadId }) => $.emit(IslandEvents.OpenPanel({ kind: 'thread', params: { threadId } })),
+    PressedList: ($, { runId }) => $.emit(IslandEvents.RunCommand({ command: 'timeline.turn.reveal', input: { runId } })),
   },
   view: (h, model) => {
     const clock = model.at === 0 ? '' : clockOf(model.at, model.now)
     const reported = model.results.children.length
     const failed = model.results.children.filter(child => child.state !== 'completed').length
+    const turnRunId = model.results.turnRunId
     return h.ul
       .class(styles.notices)
       .attr('data-subagent-results', String(reported))
       .children(
         reported === 0
           ? null
-          : h.li
-              .key('reported')
-              .class(styles.line)
-              .attr('data-part', 'subagent-reported')
-              .children(
-                h.span.class(bot).attr('aria-hidden', 'true'),
-                `${TextKit.plural({ count: reported, one: 'subagent' })} reported back`,
-                failed === 0 ? null : h.span.class(styles.failed).children(`· ${failed} failed`),
-                clock === '' ? null : h.span.class(styles.time).children(clock),
+          : turnRunId === undefined
+            ? h.li
+                .key('reported')
+                .class(styles.line)
+                .attr('data-part', 'subagent-reported')
+                .children(
+                  h.span.class(bot).attr('aria-hidden', 'true'),
+                  `${TextKit.plural({ count: reported, one: 'subagent' })} reported back`,
+                  failed === 0 ? null : h.span.class(styles.failed).children(`· ${failed} failed`),
+                  clock === '' ? null : h.span.class(styles.time).children(clock),
+                )
+            : // The turn's list already counts them: the notice is the moment they reported, and a way back to it.
+              h.li.key('reported').children(
+                h.button
+                  .attr('type', 'button')
+                  .class(styles.link)
+                  .attr('data-part', 'subagent-reported')
+                  .attr('data-turn-link', turnRunId)
+                  .on('click', ResultsNoticeMessage.PressedList({ runId: turnRunId }))
+                  .children(
+                    h.span.class(bot).attr('aria-hidden', 'true'),
+                    'Subagents reported back',
+                    clock === '' ? null : h.span.class(styles.time).children(clock),
+                    h.span.class(classes(stackIcons.external, styles.linkIcon)).attr('aria-hidden', 'true'),
+                  ),
               ),
         ...model.results.resumed.map(child =>
           h.li

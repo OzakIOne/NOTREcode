@@ -1430,6 +1430,17 @@ export const shellActions: ReadonlyArray<ShellAction> = [
     },
   }),
   action({
+    name: 'timeline.turn.reveal',
+    webmcpLocal: true,
+    title: "Show a turn's footer in the thread",
+    description: "Scrolls the footer of the focused thread's turn `runId` (its subagent list, say) into view and washes it.",
+    input: Schema.Struct({ runId: Schema.String.check(Schema.isNonEmpty()) }),
+    run: call => {
+      const thread = currentThread(call.model)
+      return typeof thread === 'string' ? thread : toThreadView(call, [ThreadViewMessage.RevealedTurn({ runId: call.input.runId, root: 'thread-scroll' })])
+    },
+  }),
+  action({
     name: 'timeline.message.reveal',
     webmcpLocal: true,
     title: 'Show a message in the thread',
@@ -2636,6 +2647,7 @@ export const paletteless = {
   'timeline.message.lines': 'each long message has its own button',
   'timeline.calls.toggle': 'each group of tool calls has its own head',
   'timeline.tool.reveal': 'each line of an open group of tool calls is the reveal',
+  'timeline.turn.reveal': 'it needs a run id: the subagent link runs it',
   'timeline.message.reveal': 'it needs a message id: the Media viewer’s Jump to message runs it',
   'timeline.earlier': 'the timeline reads older pages as the reader nears its top',
   'run.resume': 'Retry now sits on the waiting turn’s own line, beside its countdown',

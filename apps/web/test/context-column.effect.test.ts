@@ -127,6 +127,17 @@ describe('the context column', () => {
     }),
   )
 
+  it.effect('says an open card’s count in its header when it draws no rows or facts that would say it', () =>
+    Effect.gen(function* () {
+      const scene = yield* loaded([where, { ...subagents, rows: [] }])
+      scene
+        .expect(Locator.inside(Locator.attr('data-context-card', 'delegation.subagents'), Locator.attr('data-part', 'context-card-summary')))
+        .toHaveText('1 running')
+      // A card whose facts say it all keeps its open header to its title.
+      scene.expect(Locator.inside(Locator.attr('data-context-card', 'host-open.where'), Locator.attr('data-part', 'context-card-summary'))).toBeAbsent()
+    }),
+  )
+
   it.effect('keeps the order it opened with: a card that needs you later is marked, not moved', () =>
     Effect.gen(function* () {
       const scene = yield* loaded([where, subagents])

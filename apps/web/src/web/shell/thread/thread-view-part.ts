@@ -428,6 +428,8 @@ export const ThreadViewMessage = UiSchema.TaggedEnum({
   RevealedTool: { callId: Schema.String, root: Schema.String },
   /** `page.timeline.message.reveal` (the Media viewer's Jump to message): the message scrolled into view and washed. */
   RevealedMessage: { messageId: Schema.String, root: Schema.String },
+  /** `page.timeline.turn.reveal` (the composer stack's subagent link): what plugins draw under a turn, scrolled into view. */
+  RevealedTurn: { runId: Schema.String, root: Schema.String },
   /** The revealed row was drawn, or it never was (the call left the window). */
   RevealSettled: { found: Schema.Boolean },
   /** Replay mode: open, load, seek, play, follow, close (`replay/thread-replay.ts`). */
@@ -587,6 +589,14 @@ const WriteReplayUrl = Command.make('WriteReplayUrl', { args: { at: Schema.NullO
 const RevealCall = Command.make('RevealCall', { args: { root: Schema.String, callId: Schema.String } }, input =>
   Effect.promise(() => import('../../views/call-reveal.ts')).pipe(
     Effect.flatMap(({ CallReveal }) => CallReveal.reveal(input)),
+    Effect.map(found => ThreadViewMessage.RevealSettled({ found })),
+  ),
+)
+
+/** `page.timeline.turn.reveal`: the turn's footer (or its live slot while it runs) scrolled into view and washed. */
+const RevealTurn = Command.make('RevealTurn', { args: { root: Schema.String, runId: Schema.String } }, input =>
+  Effect.promise(() => import('../../views/call-reveal.ts')).pipe(
+    Effect.flatMap(({ CallReveal }) => CallReveal.revealTurn(input)),
     Effect.map(found => ThreadViewMessage.RevealSettled({ found })),
   ),
 )
@@ -1694,6 +1704,8 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
         model: model.expanded.includes(message.callId) ? model : { ...model, expanded: [...model.expanded, message.callId] },
         commands: [RevealCall.make({ root: message.root, callId: message.callId })],
       }
+    case 'RevealedTurn':
+      return { model, commands: [RevealTurn.make({ root: message.root, runId: message.runId })] }
     case 'RevealedMessage':
       return seekMessage(only({ ...model, seek: { messageId: message.messageId, root: message.root } }))
     case 'RevealSettled':

@@ -44,8 +44,8 @@ describe('web: the stack above the composer makes room for a row waiting on a pe
           for (const viewport of viewports) {
             const page = yield* open(viewport)
             yield* Effect.promise(() => page.goto(`${page.url().split('?')[0] ?? ''}?thread=${encodeURIComponent(thread)}`))
-            const row = `[data-thread-panel="${thread}"] [data-subagent-row="${child?.runId ?? ''}"]`
-            yield* seeVisible(page, `${row}[data-subagent-state="waitingApproval"]`, 30_000)
+            const row = `[data-thread-panel="${thread}"] [data-dock-approval]:has([data-subagent-link])`
+            yield* seeVisible(page, row, 30_000)
             const cap = yield* Effect.promise(() =>
               page.evaluate(selector => {
                 const dock = document.querySelector(selector)?.closest<HTMLElement>('[data-part="composer-dock"]')
@@ -54,8 +54,6 @@ describe('web: the stack above the composer makes room for a row waiting on a pe
             )
             assert.isAbove(cap, viewport.height * 0.2 + 1, `a row waiting on a person lifts the 20 % cap (${cap} of ${viewport.height})`)
             assert.isAtMost(cap, viewport.height * 0.4 + 1, `the stack still takes at most 40 % (${cap} of ${viewport.height})`)
-            yield* Effect.promise(() => page.locator(`${row} [data-subagent-row-action="toggle"]`).click())
-            yield* seeVisible(page, `${row} [data-subagent-row-part="tool-calls"]`)
             yield* paths.shoot(page, `composer-dock/${viewport.name}-01-subagent-approval.png`)
           }
           yield* call('runs.cancel', { runId: child?.runId ?? '' }).pipe(Effect.ignore)

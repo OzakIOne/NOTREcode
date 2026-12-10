@@ -96,30 +96,31 @@ describe('the queue in the composer stack', () => {
 })
 
 describe('the Working row', () => {
-  it.effect('names the running call with a duration that grows, unfolds into the steps, and opens Runs', () =>
+  it.effect("names the running call with the turn's duration, unfolds into the steps, and opens Runs", () =>
     Effect.gen(function* () {
-      const s = yield* HtmlScene.make(LiveWork, { threadId: 't1', runId: 'r1', busy: true })
+      // `since` is the timeline's own start of the turn (its "Working for" line): the row counts from it, not from the run.
+      const s = yield* HtmlScene.make(LiveWork, { threadId: 't1', runId: 'r1', busy: true, since: 1_000 })
       assert.includeMembers([...s.subscriptions], [Subscription.keyOf('calls', ['t1']), Subscription.keyOf('turn', ['r1']), 'tick'])
       const turn = Subscription.keyOf('calls', ['t1'])
       // The first call can arrive before the run's start is read: the start then fills in under it.
       s.subscription(turn, LiveWorkMessage.Called({ runId: 'r1', callId: 'c0', tool: 'fs.glob', detail: 'Fs glob *.md', at: 1_500 }))
-      s.subscription(Subscription.keyOf('turn', ['r1']), LiveWorkMessage.TurnStarted({ runId: 'r1', startedAt: 1_000 }))
+      s.subscription(Subscription.keyOf('turn', ['r1']), LiveWorkMessage.TurnStarted({ runId: 'r1', startedAt: 1_400 }))
       s.subscription(turn, LiveWorkMessage.Finished({ runId: 'r1', callId: 'c0', failed: false, at: 1_800 }))
       s.subscription(turn, LiveWorkMessage.Called({ runId: 'r1', callId: 'c1', tool: 'fs.read', detail: 'Fs read README.md', at: 2_000 }))
       s.subscription(turn, LiveWorkMessage.Finished({ runId: 'r1', callId: 'c1', failed: false, at: 3_000 }))
       s.subscription(turn, LiveWorkMessage.Called({ runId: 'r1', callId: 'c2', tool: 'shell.exec', detail: 'pnpm exec vitest run', at: 4_000 }))
       s.expect(Locator.attr('data-part', 'working-detail')).toHaveText('pnpm exec vitest run')
-      // The running call's time moves with each tick: 2 s, then 54 s.
+      // The turn's time moves with each tick, the same clock as the timeline's "Working for": 5 s, then 57 s, while the
+      // call that started at 4 s has run only 2 s (round 2's dock read 0s beside "Working for 6s").
       s.subscription('tick', LiveWorkMessage.Ticked({ now: 6_000 }))
-      s.expect(Locator.attr('data-part', 'working-duration')).toHaveText('2s')
+      s.expect(Locator.attr('data-part', 'working-duration')).toHaveText('5s')
       s.subscription('tick', LiveWorkMessage.Ticked({ now: 58_000 }))
-      s.expect(Locator.attr('data-part', 'working-duration')).toHaveText('54s')
+      s.expect(Locator.attr('data-part', 'working-duration')).toHaveText('57s')
       s.click(Locator.attr('data-part', 'working-toggle'))
       s.expect(Locator.attr('data-step', 'c0')).toHaveAttribute('data-status', 'done')
       s.expect(Locator.attr('data-step', 'c1')).toHaveAttribute('data-status', 'done')
       s.expect(Locator.attr('data-step', 'c1')).toHaveText(/Fs read.*README\.md.*1s/u)
       s.expect(Locator.attr('data-step', 'c2')).toHaveAttribute('data-status', 'running')
-      // Once the call ends, the row counts the turn's time instead.
       s.subscription(turn, LiveWorkMessage.Finished({ runId: 'r1', callId: 'c2', failed: true, at: 58_000 }))
       s.expect(Locator.attr('data-step', 'c2')).toHaveAttribute('data-status', 'failed')
       s.expect(Locator.attr('data-part', 'working-duration')).toHaveText('57s')
@@ -129,7 +130,7 @@ describe('the Working row', () => {
 
   it.effect('a call parked on an approval marks the row, so the stack above the composer may grow for it', () =>
     Effect.gen(function* () {
-      const s = yield* HtmlScene.make(LiveWork, { threadId: 't1', runId: 'r1', busy: true })
+      const s = yield* HtmlScene.make(LiveWork, { threadId: 't1', runId: 'r1', busy: true, since: 0 })
       const turn = Subscription.keyOf('calls', ['t1'])
       s.subscription(turn, LiveWorkMessage.Called({ runId: 'r1', callId: 'c0', tool: 'demo.write', detail: 'Demo write', at: 1_500 }))
       s.expect(Locator.attr('data-dock-approval', '')).toBeAbsent()
@@ -140,7 +141,7 @@ describe('the Working row', () => {
 
   it.effect('no turn running: no Working row, no turn watch, no tick', () =>
     Effect.gen(function* () {
-      const s = yield* HtmlScene.make(LiveWork, { threadId: 't1', runId: 'r1', busy: false })
+      const s = yield* HtmlScene.make(LiveWork, { threadId: 't1', runId: 'r1', busy: false, since: 0 })
       s.expect(Locator.attr('data-part', 'working')).toBeAbsent()
       assert.deepStrictEqual(s.subscriptions, [Subscription.keyOf('calls', ['t1'])])
     }),

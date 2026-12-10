@@ -4,47 +4,27 @@ import { Locator } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
 import { IslandEvents } from '@maocode/web-plugin'
 import { Effect } from 'effect'
-import type { ChildActivity } from '../src/contracts.ts'
 import { subagentRowsItem } from '../src/ui-metadata.ts'
-import subagentRowsIsland, {
-  AskStopSubagentRow,
-  LoadSubagentRows,
-  StopSubagentRow,
-  SubagentRows,
-  SubagentRowsMessage,
-  SubagentRowsNoDeps,
-} from '../src/ui/subagent-rows.ts'
+import subagentRowsIsland, { LoadSubagentRows, SubagentRows, SubagentRowsMessage, SubagentRowsNoDeps } from '../src/ui/subagent-rows.ts'
 
 /**
- * DSH's subagent rows in the stack above the composer (owner round 6, r6-img4/5), the delegation plugin's slot item: one
- * card per child still working. Folded, its task's title, its model, a duration that grows and ↗; unfolded, its tool
- * calls so far and its latest message, Open beside (its thread in a split) and Stop subagent, asked first.
+ * The composer stack's one line for the working subagents: "3 subagents · 1 running ↗", a jump to the list of the turn
+ * that delegated them (`page.timeline.turn.reveal`). The list holds each child's row, so the stack repeats none of them.
  */
 
-const working: ChildActivity = {
-  threadId: 'child-1',
-  runId: 'run-1',
-  title: 'Tab + button and tab menu',
-  task: 'Task: the tab menu',
-  agent: 'worker',
-  model: 'anthropic/claude-opus-5-5',
-  state: 'running',
-  startedAt: 0,
-  toolCalls: 138,
-  lastMessage: 'Now tab-menu.ts: title field view + focus command;\nhide Edit title in docks.',
-}
+const link = Locator.attr('data-subagent-link', 'turn-1')
 
-const row = Locator.attr('data-subagent-row', 'run-1')
-const part = (value: string) => Locator.inside(row, Locator.attr('data-subagent-row-part', value))
-const action = (value: string) => Locator.inside(row, Locator.attr('data-subagent-row-action', value))
+const loaded = (input: { readonly runId: string | null; readonly waiting?: boolean }) =>
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(SubagentRowsNoDeps, {})
+    s.expectHas(LoadSubagentRows.make()).resolve(
+      LoadSubagentRows,
+      SubagentRowsMessage.Loaded({ threadId: 'parent', link: { runId: input.runId, total: 3, running: 1, waiting: input.waiting ?? false } }),
+    )
+    return s
+  })
 
-const loaded = Effect.gen(function* () {
-  const s = yield* HtmlScene.make(SubagentRowsNoDeps, {})
-  s.expectHas(LoadSubagentRows.make()).resolve(LoadSubagentRows, SubagentRowsMessage.Loaded({ threadId: 'parent', rows: [working], now: 1_285_000 }))
-  return s
-})
-
-describe('the subagent rows of the composer stack', () => {
+describe('the subagent line of the composer stack', () => {
   it.effect('its slot item sits under the processes, and the module is the provided component', () =>
     Effect.sync(() => {
       assert.deepStrictEqual(subagentRowsItem, {
@@ -61,60 +41,35 @@ describe('the subagent rows of the composer stack', () => {
     }),
   )
 
-  it.effect('folded: the title, the model with its maker, a duration that grows, and ↗ opens its thread', () =>
+  it.effect("one line names the turn's total and how many still run, and jumps to that turn's list", () =>
     Effect.gen(function* () {
-      const s = yield* loaded
-      s.expect(part('title')).toHaveText('Tab + button and tab menu')
-      s.expect(part('model')).toHaveText('claude-opus-5-5')
-      s.expect(Locator.inside(part('model'), Locator.attr('data-maker', 'claude'))).toExist()
-      s.expect(part('duration')).toHaveText('21m 25s')
-      assert.includeMembers([...s.subscriptions], [Subscription.keyOf('thread', 'parent'), 'tick', 'poll'])
-      s.subscription('tick', SubagentRowsMessage.Ticked({ now: 1_298_000 }))
-      s.expect(part('duration')).toHaveText('21m 38s')
-      s.expect(part('tool-calls')).toBeAbsent()
-      s.click(action('open')).emitted(IslandEvents.OpenPanel({ kind: 'thread', params: { threadId: 'child-1' } }))
+      const s = yield* loaded({ runId: 'turn-1' })
+      s.expect(link).toHaveText('3 subagents · 1 running')
+      s.expect(Locator.attr('data-subagent-row', 'run-1')).toBeAbsent()
+      assert.includeMembers([...s.subscriptions], [Subscription.keyOf('thread', 'parent'), 'poll'])
+      s.click(link).emitted(IslandEvents.RunCommand({ command: 'timeline.turn.reveal', input: { runId: 'turn-1' } }))
     }),
   )
 
-  it.effect('unfolded: its tool calls and latest message, and Open beside opens its thread in a split', () =>
+  it.effect('children delegated outside a turn open the Subagents panel instead', () =>
     Effect.gen(function* () {
-      const s = yield* loaded
-      s.click(action('toggle'))
-      s.expect(part('tool-calls')).toHaveText('Tool calls so far: 138')
-      s.expect(part('message')).toHaveText('Now tab-menu.ts: title field view + focus command; hide Edit title in docks.')
-      s.click(action('beside')).emitted(IslandEvents.OpenPanel({ kind: 'thread', params: { threadId: 'child-1' }, beside: true }))
+      const s = yield* loaded({ runId: null })
+      s.click(Locator.attr('data-subagent-link', '')).emitted(IslandEvents.OpenPanel({ kind: 'subagents', params: { threadId: 'parent' } }))
     }),
   )
 
-  it.effect('Stop subagent asks first: a no stops nothing, a yes interrupts its run and the row leaves', () =>
+  it.effect('a child parked on an approval marks the line, so the stack may grow; none working draws nothing', () =>
     Effect.gen(function* () {
-      const s = yield* loaded
-      s.click(action('toggle'))
-        .click(action('stop'))
-        .expectHas(AskStopSubagentRow.make({ runId: 'run-1', title: 'Tab + button and tab menu' }))
-      s.expect(action('stop')).toHaveAttribute('disabled')
-      s.resolve(AskStopSubagentRow, SubagentRowsMessage.Kept({ runId: 'run-1' }))
-      s.click(action('stop')).expectHas(AskStopSubagentRow.make({ runId: 'run-1', title: 'Tab + button and tab menu' }))
-      s.resolve(AskStopSubagentRow, SubagentRowsMessage.ConfirmedStop({ runId: 'run-1' })).expectHas(StopSubagentRow.make({ runId: 'run-1' }))
-      s.resolve(StopSubagentRow, SubagentRowsMessage.Stopped({ runId: 'run-1' }))
-        .expectHas(LoadSubagentRows.make())
-        .resolve(LoadSubagentRows, SubagentRowsMessage.Loaded({ threadId: 'parent', rows: [], now: 1_300_000 }))
-      s.expect(row).toBeAbsent()
-      s.expect(Locator.attr('data-subagent-rows', '0')).toHaveAttribute('data-empty', 'true')
-      assert.deepStrictEqual([...s.subscriptions], [Subscription.keyOf('thread', 'parent')])
-    }),
-  )
-
-  it.effect('a child parked on an approval marks its row, so the stack above the composer may grow for it', () =>
-    Effect.gen(function* () {
-      const s = yield* HtmlScene.make(SubagentRowsNoDeps, {})
-      s.expectHas(LoadSubagentRows.make()).resolve(
-        LoadSubagentRows,
-        SubagentRowsMessage.Loaded({ threadId: 'parent', rows: [{ ...working, state: 'waitingApproval' }], now: 1_285_000 }),
-      )
-      s.expect(Locator.attr('data-dock-approval', '')).toHaveCount(1)
-      const quiet = yield* loaded
+      const waiting = yield* loaded({ runId: 'turn-1', waiting: true })
+      waiting.expect(Locator.attr('data-dock-approval', '')).toHaveCount(1)
+      const quiet = yield* loaded({ runId: 'turn-1' })
       quiet.expect(Locator.attr('data-dock-approval', '')).toBeAbsent()
+      quiet.subscription('poll', SubagentRowsMessage.Refresh())
+      quiet
+        .expectHas(LoadSubagentRows.make())
+        .resolve(LoadSubagentRows, SubagentRowsMessage.Loaded({ threadId: 'parent', link: { runId: null, total: 0, running: 0, waiting: false } }))
+      quiet.expect(Locator.attr('data-subagent-rows', '0')).toHaveAttribute('hidden', '')
+      assert.deepStrictEqual([...quiet.subscriptions], [Subscription.keyOf('thread', 'parent')])
     }),
   )
 })

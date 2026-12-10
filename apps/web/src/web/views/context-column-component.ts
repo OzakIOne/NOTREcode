@@ -778,7 +778,9 @@ const cardView = (
   },
 ) => {
   const icon = iconOf(card.icon)
-  const summary = card.needs ?? (options.folded || card.rows.length > 0 ? (card.summary ?? '') : '')
+  // An open card's facts or island say what its summary would; a card that lists rows, or draws nothing else, says it in the header.
+  const bodySaysIt = card.facts.length > 0 || card.island !== null
+  const summary = card.needs ?? (options.folded || card.rows.length > 0 || !bodySaysIt ? (card.summary ?? '') : '')
   const headWords = [
     icon === undefined ? null : h.span.class(classes(styles.icon, icon)).attr('aria-hidden', 'true'),
     h.span.class(styles.headLine).children(

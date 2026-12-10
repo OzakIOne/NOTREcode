@@ -53,7 +53,14 @@ const revealMessage = (input: { readonly root: string; readonly messageId: strin
     Effect.map(row => wash({ row, part: '[data-part="message-body"]' })),
   )
 
+/** `page.timeline.turn.reveal`: what plugins draw under the turn `runId`, its live slot while it runs, else its footer. */
+const revealTurn = (input: { readonly root: string; readonly runId: string }): Effect.Effect<boolean> =>
+  drawnRow({ root: input.root, selector: `[data-turn-run="${CSS.escape(input.runId)}"]`, waitMs: revealWaitMs }).pipe(
+    Effect.map(row => wash({ row, part: ':scope > *' })),
+  )
+
 export class CallReveal {
   static readonly reveal = reveal
+  static readonly revealTurn = revealTurn
   static readonly revealMessage = revealMessage
 }

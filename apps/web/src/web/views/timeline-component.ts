@@ -1802,6 +1802,7 @@ export const Timeline = TimelineDef.make({
                     .key(`live:${item.runId}`)
                     .class(styles.turnFooter)
                     .attr('data-part', 'turn-live')
+                    .attr('data-turn-run', item.runId)
                     .children(...live),
                 ]),
           ]
@@ -1861,6 +1862,7 @@ export const Timeline = TimelineDef.make({
                   .key(item.key)
                   .class(styles.turnFooter)
                   .attr('data-part', 'turn-footer')
+                  .attr('data-turn-run', item.runId)
                   .children(...footer),
               ]
         }

@@ -911,7 +911,12 @@ import { type BuiltChunk, type BuiltFile, buildWeb } from './build.ts'
 // against main's 352 621 (entry 75 013, under its 75 100). The new boot code is ~2.4 kB rendered across the registry,
 // page sources and the picker registration; the lazy chunk split was measured and cannot shed it, so initial
 // 352 800 → 353 900 (the next hundred above the measurement).
-export const webBudgets = { entryGzipBytes: 78_100, initialGzipBytes: 357_900 } as const
+// Initial 357 900 → 358 000 for subagents round 3: `page.timeline.turn.reveal` (the stack's subagent link and the report
+// notice jump to the turn's list; its reveal is in the lazy `call-reveal.ts`) and the one Working clock
+// (`TimelineRead.workingSince` read by the composer stack). `node apps/web/src/bundle-size.ts` on cachyos: initial
+// 357 922 B gz against 357 836 on its parent (+86), entry 77 948 against 77 954. One shared lazy-reveal helper for the
+// three reveal commands measured worse (357 944): gzip prefers the repeated shape.
+export const webBudgets = { entryGzipBytes: 78_100, initialGzipBytes: 358_000 } as const
 
 /** The gzip size a server sends, with the platform's `CompressionStream` (browsers and Node alike). */
 const gzipBytes = (text: string) =>

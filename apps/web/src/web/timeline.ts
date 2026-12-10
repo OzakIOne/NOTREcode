@@ -384,7 +384,13 @@ export const timelineItems = (input: TimelineInput): ReadonlyArray<Item> => {
   }
   // A turn parked on a person does no work: the approval card is the one signal, not a "Working" clock beside it.
   if (input.busy && input.waiting !== true && !TimelineRead.parked(input.toolStatus))
-    shown.push({ _tag: 'Working', key: 'working', since: lastHumanAt, thought: lastLine(input.live.reasoning ?? ''), runId: running })
+    shown.push({
+      _tag: 'Working',
+      key: 'working',
+      since: TimelineRead.workingSince(input.messages),
+      thought: lastLine(input.live.reasoning ?? ''),
+      runId: running,
+    })
   const pinned = input.pinned ?? (() => false)
   const grouped = groupCalls({
     items: foldWork({ items: shown, runOfItem, runSpan, running, expanded, pinned, foldsOpen: input.foldsOpen ?? false }),
@@ -548,6 +554,12 @@ export class TimelineRead {
     const statuses = Object.values(toolStatus)
     return statuses.includes('approval') && !statuses.includes('running')
   }
+
+  /**
+   * When the running turn started, as every Working clock reads it (the timeline's "Working for 6s" and the composer
+   * stack's Working row): the last message a person posted; 0 when none did.
+   */
+  static readonly workingSince = (messages: ReadonlyArray<ThreadMessage>): number => messages.findLast(message => message.author.kind === 'human')?.at ?? 0
 }
 
 export class CallGroups {

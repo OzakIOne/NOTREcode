@@ -454,6 +454,7 @@ describe('coordinator and subagents', () => {
             assert.deepInclude(working, {
               threadId: child.threadId,
               runId: child.runId,
+              parentRunId: null,
               title: 'Tab + button and tab menu',
               task: 'Task: hold the line',
               agent: 'holder',

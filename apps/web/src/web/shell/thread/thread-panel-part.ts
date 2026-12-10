@@ -1177,7 +1177,12 @@ const view = <M, RS = never>(h: Html.H<M>, model: ThreadPanelModel, inputs: Thre
                                         LiveWork(h, {
                                           key: `live:${inputs.panel}:${model.threadView.threadId}`,
                                           // A turn parked on a person shows its approval card, not a Working row (dogfood 2026-12-04 #6).
-                                          props: { threadId: model.threadView.threadId, runId: model.threadView.runId, busy: working(model.threadView) },
+                                          props: {
+                                            threadId: model.threadView.threadId,
+                                            runId: model.threadView.runId,
+                                            busy: working(model.threadView),
+                                            since: TimelineRead.workingSince(model.threadView.messages),
+                                          },
                                           onEmit: event => inputs.wrap(ThreadPanelMessage.OpenedPanel({ kind: event.kind, params: event.params })),
                                         }),
                                       ),

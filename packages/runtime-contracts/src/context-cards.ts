@@ -35,7 +35,7 @@ type Check = typeof Check.Type
  * viewer last read it, `threads.seen`; left out for a first visit) in its `input`, re-read on every `watch` event. The card
  * shows while `has` holds (default: always, once the query answers); `needs` says it needs the person now, and `reason` the
  * words the column's attention line shows. `summary` is its one line (the folded card, the phone's strip); `{count}` is
- * the number of rows. `delta` is what changed since the viewer last read the thread ("2 done since you looked"), drawn
+ * the number of rows (of the answer's entries for a card that draws none). `delta` is what changed since the viewer last read the thread ("2 done since you looked"), drawn
  * beside the title: the entries of `list` (default: the answer itself; an answer that is no list is one entry) whose `at` (epoch ms) is later than
  * `{since}`, counted into `label`'s `{count}`; nothing on a first visit or with none newer. `facts` are fixed
  * label and value lines (Machine, Branch), each drawn when its value fills, with an optional `tip` (the whole value behind a
@@ -290,7 +290,8 @@ const view = (options: {
   const rowsAt = card.rows === undefined ? [] : card.rows.list === undefined ? answer : at(answer, card.rows.list)
   const listed = Array.isArray(rowsAt) ? rowsAt : []
   const rows = card.rows === undefined ? [] : listed.flatMap(row => rowOf(card.rows, row, options.threadId, options.since ?? null))
-  const count = rows.length
+  // A card that lists no rows still counts what it says ("2 running"): the answer's entries.
+  const count = card.rows === undefined ? (Array.isArray(answer) ? answer.length : 0) : rows.length
   // A delta label may name when this viewer last read it (`New since {sinceDay}`), the card's one day marker.
   const deltaValues =
     options.since === null || options.since === undefined

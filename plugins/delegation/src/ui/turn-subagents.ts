@@ -4,23 +4,26 @@ import { css } from '@maocode/design/css'
 import { TextKit } from '@maocode/runtime-contracts/text'
 import { messagesWatch } from '@maocode/threads/contracts'
 import { IslandEvents, type IslandModule, IslandParams } from '@maocode/web-plugin'
+import { askPerson } from '@maocode/web-plugin/ask-person'
 import { KernelClient } from '@maocode/web-plugin/client'
+import { PageDialog } from '@maocode/web-plugin/dialog'
 import { classes, inlineError, truncate } from '@maocode/web-plugin/design'
 import { describeError } from '@maocode/web-plugin/errors'
 import { iconMasks } from '@maocode/web-plugin/icons'
 import { wallSeconds } from '@maocode/web-plugin/live-clock'
 import { stackIcons, stackRow } from '@maocode/web-plugin/stack-card'
-import { Clock, Effect, Schema, Stream } from 'effect'
+import { Clock, Effect, Layer, Schema, Stream } from 'effect'
 import { delegationTurnChildren, TurnChild } from '../contracts.ts'
 
 /**
  * DSH's per-turn subagent rows (`@dshfiles/chat` run fold, MIT), laid out as GitHub Actions' job list: under a turn,
  * every subagent that turn started, a maocode delegation or the external CLI's own `Agent` call alike. A header that
- * folds the list ("Subagents 3 · 1 failed · 2 finished", problems first), then one row each in fixed tracks: a glyph by
- * state, its short name (the label every other view of it uses), its task, its outcome and how long it ran. Failed rows
- * come first, tinted; a running row has an accent spinner and a live whole-second timer on the page's wall-second tick,
- * so it agrees with the composer stack and the context column. A press opens a row in place: its full closing message
- * (a failed one's error) and Open thread, a delegation's own thread, or Show its call, the `Agent` call's row here. A slot item of `timeline.turn.footer`; a turn that started none draws nothing.
+ * folds the list ("Subagents 3 · 1 failed · 2 finished", problems first), then one row each on the same flexible tracks:
+ * a glyph by state, its short name (the label every other view of it uses), its task, its outcome and how long it ran.
+ * Running rows come first, with an accent bar and a live whole-second timer on the page's wall-second tick, so it
+ * agrees with the composer stack; failed rows next, tinted; finished last. A press opens a row in place, in the
+ * outcome's stead: its full closing message (a failed one's error) and Open thread, a delegation's own thread, or Show
+ * its call, the `Agent` call's row here. A slot item of `timeline.turn.footer`; a turn that started none draws nothing.
  *
  * Also under a running turn's Working line (`timeline.turn.live`), where a Claude Code turn waits on its `Agent` calls.
  * Every value is `delegation.turnChildren` for the slot's thread and run, read at mount, on each new message of the
@@ -38,6 +41,12 @@ export const TurnSubagentsMessage = UiSchema.TaggedEnum({
   RowToggled: { id: Schema.String },
   /** The header pressed: the list folds to it, or opens. */
   Toggled: {},
+  /** An opened running row's Stop subagent: asked first in the page dialog, stopping a child is a person's decision. */
+  PressedStop: { id: Schema.String },
+  ConfirmedStop: { id: Schema.String },
+  Kept: { id: Schema.String },
+  Stopped: {},
+  StopFailed: { id: Schema.String, message: Schema.String },
 })
 
 export class LoadTurnSubagents extends Command.Service<LoadTurnSubagents>()('turn-subagents/Load', {
@@ -64,6 +73,55 @@ export class LoadTurnSubagents extends Command.Service<LoadTurnSubagents>()('tur
   )
 }
 
+/** The interrupt's answer, decoded here so this island holds no contract of the agent loop (an optional plugin). */
+const Interrupted = Schema.Struct({ runId: Schema.String, state: Schema.String })
+const decodeInterrupted = Schema.decodeUnknownEffect(Interrupted)
+
+export class AskStopTurnSubagent extends Command.Service<AskStopTurnSubagent>()('turn-subagents/AskStop', {
+  args: { id: Schema.String, name: Schema.String },
+  success: TurnSubagentsMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const dialogs = yield* PageDialog
+      return ({ id, name }: { readonly id: string; readonly name: string }) =>
+        askPerson<typeof TurnSubagentsMessage.Type>(dialogs, {
+          plugin: 'delegation',
+          title: `Stop “${name}”?`,
+          body: 'It ends cancelled at its next step, and its thread keeps what it wrote.',
+          confirmLabel: 'Stop subagent',
+          tone: 'danger',
+          yes: TurnSubagentsMessage.ConfirmedStop({ id }),
+          no: TurnSubagentsMessage.Kept({ id }),
+          busy: message => TurnSubagentsMessage.StopFailed({ id, message }),
+        })
+    }),
+  )
+}
+
+/**
+ * `agent.interrupt` on one child's run, by operation id: the agent loop is an optional plugin of a kernel that runs
+ * delegation, and a kernel without it answers the call as unexposed, which the row's error names.
+ */
+export class StopTurnSubagent extends Command.Service<StopTurnSubagent>()('turn-subagents/Stop', {
+  args: { id: Schema.String },
+  success: TurnSubagentsMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* KernelClient
+      return ({ id }: { readonly id: string }) =>
+        client.invokeById('agent.interrupt', { runId: id, reason: "Stopped from its turn's subagent list." }).pipe(
+          Effect.flatMap(value => decodeInterrupted(value)),
+          Effect.match({
+            onSuccess: () => TurnSubagentsMessage.Stopped(),
+            onFailure: error => TurnSubagentsMessage.StopFailed({ id, message: `The subagent could not be stopped: ${describeError(error)}` }),
+          }),
+        )
+    }),
+  )
+}
+
 /** The thread's new messages: a CLI turn posts its `Agent` calls and their answers, a report ends a delegation. */
 const watchThread = (threadId: string) =>
   Stream.unwrap(KernelClient.use(client => Effect.succeed(client.stream(messagesWatch, { thread: threadId, tail: 1 })))).pipe(
@@ -81,7 +139,7 @@ const countsOf = (rows: ReadonlyArray<TurnChild>): ReadonlyArray<{ readonly stat
     return count === 0 ? [] : [{ state, text: `${count} ${state}` }]
   })
 
-const stateRank = { failed: 0, running: 1, finished: 2 } as const
+const stateRank = { running: 0, failed: 1, finished: 2 } as const
 
 /** What the list reads from its rows: the summary, the order and each row's duration. */
 export class TurnSubagentRows {
@@ -89,13 +147,15 @@ export class TurnSubagentRows {
   static readonly summary = (rows: ReadonlyArray<TurnChild>): string =>
     [TextKit.plural({ count: rows.length, one: 'subagent' }), ...countsOf(rows).map(count => count.text)].join(' · ')
 
-  /** Failed first, then running, then finished (GitHub Actions' job list): each group in the order they started. */
+  /** Running first (what you watch), then failed, then finished: each group in the order they started. */
   static readonly order = (rows: ReadonlyArray<TurnChild>): ReadonlyArray<TurnChild> =>
     rows.toSorted((a, b) => stateRank[a.state] - stateRank[b.state] || a.startedAt - b.startedAt)
 
-  /** How long it ran: a live whole-second timer while it runs, its measured run once it settled. */
-  static readonly duration = (row: TurnChild, now: number): string =>
-    row.finishedAt === null ? TextKit.elapsed({ since: row.startedAt, now }) : TextKit.duration({ millis: row.finishedAt - row.startedAt })
+  /** How long it ran, running or settled, in one format: `<1s`, `42s`, `1m 09s`. */
+  static readonly duration = (row: TurnChild, now: number): string => {
+    const millis = (row.finishedAt ?? now) - row.startedAt
+    return millis < 1_000 ? '<1s' : TextKit.elapsed({ since: 0, now: millis })
+  }
 }
 
 const styles = {
@@ -119,8 +179,9 @@ const styles = {
     minHeight: '32px',
     paddingInline: 1.5,
     border: 0,
-    backgroundColor: 'bg-muted',
-    color: 'fg',
+    // No band of its own: the header is the list's quiet first line, lighter than its rows.
+    backgroundColor: 'transparent',
+    color: 'fg-muted',
     font: 'inherit',
     fontSize: 'sm',
     textAlign: 'left',
@@ -132,28 +193,16 @@ const styles = {
     '&[aria-expanded="true"] > [data-part="chevron"]': { transform: 'rotate(90deg)' },
     phone: { minHeight: '44px' },
   }),
-  title: css.class({ fontWeight: 'semibold' }),
-  count: css.class({
-    display: 'inline-flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    minWidth: '18px',
-    height: '18px',
-    paddingInline: 0.5,
-    borderRadius: 'sm',
-    backgroundColor: 'bg-active',
-    color: 'fg-muted',
-    fontSize: 'xs',
-    fontWeight: 'medium',
-    fontVariantNumeric: 'tabular-nums',
-  }),
+  title: css.class({ color: 'fg', fontWeight: 'medium' }),
+  count: css.class({ color: 'fg-subtle', fontVariantNumeric: 'tabular-nums' }),
   counts: css.class({ display: 'flex', gap: 1, minWidth: 0, color: 'fg-subtle', fontSize: 'xs', '& > [data-state="failed"]': { color: 'danger-ink' } }),
   list: css.class({ display: 'flex', flexDirection: 'column', margin: 0, padding: 0, listStyle: 'none', minWidth: 0 }),
   // One grid per row, the same tracks in every row: the duration column lines up, finished rows included.
   row: css.class({
     display: 'grid',
-    gridTemplateColumns: '14px fit-content(12rem) minmax(0, 1fr) minmax(0, 38%) 4rem',
-    gridTemplateAreas: '"glyph name task outcome time"',
+    // The outcome takes the larger share of the flexible width; the task gives way first.
+    gridTemplateColumns: '14px fit-content(12rem) minmax(0, 2fr) minmax(0, 3fr) 4rem 14px',
+    gridTemplateAreas: '"glyph name task outcome time chevron"',
     alignItems: 'center',
     columnGap: 1.5,
     width: '100%',
@@ -174,10 +223,22 @@ const styles = {
     _active: { backgroundColor: 'bg-active' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '-2px' },
     '&[data-state="failed"]': { backgroundColor: 'danger-subtle' },
-    // The whole row is the target on a phone; the outcome reads on its own line under the name and the task.
+    // The row you watch is the brightest: an accent bar on its left edge over an accent tint.
+    '&[data-state="running"]': { backgroundColor: 'accent-subtle', $raw: { boxShadow: 'inset 2px 0 0 var(--mao-color-accent)' } },
+    '& > [data-part="chevron"]': {
+      gridArea: 'chevron',
+      justifySelf: 'end',
+      width: '14px',
+      height: '14px',
+      color: 'fg-subtle',
+      transitionProperty: 'transform',
+      transitionDuration: 'fast',
+    },
+    '&[aria-expanded="true"] > [data-part="chevron"]': { transform: 'rotate(90deg)' },
+    // The whole row is the target on a phone; the task reads on its own line under the name and the outcome.
     phone: {
-      gridTemplateColumns: '14px fit-content(8rem) minmax(0, 1fr) auto',
-      gridTemplateAreas: '"glyph name task time" ". outcome outcome outcome"',
+      gridTemplateColumns: '14px fit-content(8rem) minmax(0, 1fr) auto 14px',
+      gridTemplateAreas: '"glyph name outcome time chevron" ". task task task task"',
       rowGap: 0.25,
       minHeight: '44px',
       paddingBlock: 1,
@@ -186,17 +247,24 @@ const styles = {
   glyph: css.class({ gridArea: 'glyph', width: '14px', height: '14px' }),
   finished: css.class({ color: 'success-ink' }),
   failed: css.class({ color: 'danger-ink' }),
-  running: css.class({ gridArea: 'glyph', justifySelf: 'center', borderColor: 'accent', borderTopColor: 'transparent' }),
+  // An accent ring that turns; still, and whole, for a reader who asked for less motion.
+  running: css.class({
+    gridArea: 'glyph',
+    justifySelf: 'center',
+    borderWidth: '2px',
+    borderColor: 'accent-subtle',
+    borderTopColor: 'accent',
+    '@media (prefers-reduced-motion: reduce)': { animation: 'none', borderColor: 'accent' },
+  }),
   name: css.class({ gridArea: 'name', minWidth: 0, fontWeight: 'medium' }),
   // The task gives way first: it truncates before the name or the outcome do.
-  task: css.class({ gridArea: 'task', minWidth: 0, color: 'fg-subtle' }),
+  task: css.class({ gridArea: 'task', minWidth: 0, color: 'fg-subtle', phone: { fontSize: 'xs' } }),
   outcome: css.class({
     gridArea: 'outcome',
     minWidth: 0,
     color: 'fg-muted',
     '&[data-state="failed"]': { color: 'danger-ink' },
     '&[data-state="running"]': { color: 'accent-ink' },
-    phone: { fontSize: 'xs' },
   }),
   body: css.class({
     display: 'flex',
@@ -245,6 +313,7 @@ const styles = {
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
     phone: { minHeight: '44px' },
   }),
+  actions: css.class({ display: 'flex', flexWrap: 'wrap', gap: 1 }),
   openIcon: css.class({ width: '12px', height: '12px', color: 'fg-subtle' }),
   time: css.class({ gridArea: 'time', justifySelf: 'end', color: 'fg-subtle', fontSize: 'xs', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }),
 }
@@ -258,6 +327,8 @@ const Model = Schema.Struct({
   folded: Schema.Boolean,
   /** The rows opened in place, by id. */
   open: Schema.Array(Schema.String),
+  /** The rows whose Stop was asked or pressed and has not answered. */
+  stopping: Schema.Array(Schema.String),
 })
 type Model = typeof Model.Type
 
@@ -295,8 +366,14 @@ const rowView = Def.fragment((h, model: Model, row: TurnChild) => {
         glyphOf(h, row),
         h.span.class(classes(styles.name, truncate)).attr('data-part', 'name').children(row.name),
         h.span.class(classes(styles.task, truncate)).attr('data-part', 'task').children(row.task),
-        h.span.class(classes(styles.outcome, truncate)).attr('data-part', 'outcome').attr('data-state', row.state).children(outcome),
+        // An opened row's closing message reads in full below it, so its cut line leaves the row.
+        h.span
+          .class(classes(styles.outcome, truncate))
+          .attr('data-part', 'outcome')
+          .attr('data-state', row.state)
+          .children(open ? '' : outcome),
         h.span.class(styles.time).attr('data-part', 'duration').children(duration),
+        h.span.class(iconMasks.chevron).attr('data-part', 'chevron').attr('aria-hidden', 'true'),
       ),
     open
       ? h.div
@@ -312,22 +389,34 @@ const rowView = Def.fragment((h, model: Model, row: TurnChild) => {
               .children(
                 row.detail ?? (row.state === 'running' ? 'Still running: its answer shows here once it reports.' : 'It ended without a closing message.'),
               ),
-            h.button
-              .attr('type', 'button')
-              .class(styles.open)
-              .attr('data-part', 'open')
-              .on('click', TurnSubagentsMessage.Pressed({ id: row.id }))
-              .children(
-                row.threadId === null ? 'Show its call' : 'Open thread',
-                h.span.class(classes(stackIcons.external, styles.openIcon)).attr('aria-hidden', 'true'),
-              ),
+            h.div.class(styles.actions).children(
+              h.button
+                .attr('type', 'button')
+                .class(styles.open)
+                .attr('data-part', 'open')
+                .on('click', TurnSubagentsMessage.Pressed({ id: row.id }))
+                .children(
+                  row.threadId === null ? 'Show its call' : 'Open thread',
+                  h.span.class(classes(stackIcons.external, styles.openIcon)).attr('aria-hidden', 'true'),
+                ),
+              // A maocode child that still works can be stopped here; a CLI's own subagent belongs to its CLI.
+              row.state === 'running' && row.source === 'maocode'
+                ? h.button
+                    .attr('type', 'button')
+                    .class(styles.open)
+                    .attr('data-part', 'stop')
+                    .disabled(model.stopping.includes(row.id))
+                    .on('click', TurnSubagentsMessage.PressedStop({ id: row.id }))
+                    .children('Stop subagent')
+                : null,
+            ),
           )
       : h.div.attr('id', bodyId).attr('hidden', ''),
   )
 })
 
 export const TurnSubagentsNoDeps = Def.make({
-  init: $ => $.set({ rows: [], now: 0, error: '', threadId: '', folded: false, open: [] }).run(LoadTurnSubagents.make()),
+  init: $ => $.set({ rows: [], now: 0, error: '', threadId: '', folded: false, open: [], stopping: [] }).run(LoadTurnSubagents.make()),
   update: {
     Loaded: ($, { threadId, rows, now }) => $.evolve({ threadId, rows, now: Math.max($.model.now, now), error: '' }),
     Failed: ($, { message }) => $.evolve({ error: message }),
@@ -335,6 +424,15 @@ export const TurnSubagentsNoDeps = Def.make({
     Ticked: ($, { now }) => $.evolve({ now }),
     Toggled: $ => $.evolve({ folded: !$.model.folded }),
     RowToggled: ($, { id }) => $.evolve({ open: $.model.open.includes(id) ? $.model.open.filter(each => each !== id) : [...$.model.open, id] }),
+    PressedStop: ($, { id }) => {
+      const row = $.model.rows.find(each => each.id === id)
+      if (row === undefined || $.model.stopping.includes(id)) return $
+      return $.evolve({ stopping: [...$.model.stopping, id], error: '' }).run(AskStopTurnSubagent.make({ id, name: row.name }))
+    },
+    ConfirmedStop: ($, { id }) => $.run(StopTurnSubagent.make({ id })),
+    Kept: ($, { id }) => $.evolve({ stopping: $.model.stopping.filter(each => each !== id) }),
+    Stopped: $ => $.run(LoadTurnSubagents.make()),
+    StopFailed: ($, { id, message }) => $.evolve({ error: message, stopping: $.model.stopping.filter(each => each !== id) }),
     Pressed: ($, { id }) => {
       const row = $.model.rows.find(each => each.id === id)
       if (row === undefined) return $
@@ -389,6 +487,8 @@ export const TurnSubagentsNoDeps = Def.make({
 })
 
 /** Each footer reads its own turn from its slot's params (`local`): a shared layer would read the first footer's. */
-export const TurnSubagents = TurnSubagentsNoDeps.pipe(Component.provide([LoadTurnSubagents.layer], { local: true }))
+export const TurnSubagents = TurnSubagentsNoDeps.pipe(
+  Component.provide([LoadTurnSubagents.layer, StopTurnSubagent.layer, AskStopTurnSubagent.layer.pipe(Layer.provide(PageDialog.layer))], { local: true }),
+)
 
 export default { component: TurnSubagents, events: IslandEvents } satisfies IslandModule

@@ -24,9 +24,9 @@ export const subagentsPanel = {
 } satisfies UiContribution
 
 /**
- * DSH's subagent rows in the stack above the composer (owner round 6, r6-img4/5): one card per child still working, with
- * its task, its model, how long it has worked, its tool calls so far, its latest message, Open beside and Stop. In
- * `thread.composer.dock` under the thread's processes (110) and above the goal (200).
+ * The stack above the composer's one line for the working subagents ("3 subagents · 1 running ↗", owner round 6, folded
+ * in the subagents round 3): a jump to the list of the turn that delegated them. In `thread.composer.dock` under the
+ * thread's processes (110) and above the goal (200).
  */
 export const subagentRowsItem = {
   _tag: 'SlotItem',
@@ -73,8 +73,9 @@ export const resultsNoticeItem = {
 } satisfies UiContribution
 
 /**
- * The context column's Subagents card (owner round 39, t3code's "Lineage · 4 running"): each child still working with a
- * live timer from when its run started, its latest words, and a press that opens its thread; the panel lists every child.
+ * The context column's Subagents card (owner round 39, t3code's "Lineage · 4 running"), one line since the subagents
+ * round 3: how many still work and a quiet way to the panel that lists every child. Each child's own row is the list of
+ * the turn that delegated it, so the column does not repeat it.
  */
 export const subagentsCard = {
   _tag: 'ContextCard',
@@ -86,12 +87,15 @@ export const subagentsCard = {
   query: { operation: 'delegation.activity', input: { threadId: '{threadId}' } },
   summary: ['{count} running'],
   delta: { at: 'startedAt', label: ['{count} started since you looked'] },
-  rows: {
-    label: ['{title}'],
-    detail: ['{lastMessage}', '{task}'],
-    state: 'state',
-    since: 'startedAt',
-    open: { command: 'page.thread.open', input: { threadId: '{threadId}' } },
-  },
-  actions: [{ id: 'all', title: 'All subagents', icon: 'users', command: 'page.panel.open', input: { kind: 'subagents', params: { threadId: '{threadId}' } } }],
+  actions: [
+    {
+      id: 'all',
+      title: 'All subagents',
+      icon: 'users',
+      command: 'page.panel.open',
+      input: { kind: 'subagents', params: { threadId: '{threadId}' } },
+      places: false,
+      quiet: true,
+    },
+  ],
 } satisfies UiContribution
