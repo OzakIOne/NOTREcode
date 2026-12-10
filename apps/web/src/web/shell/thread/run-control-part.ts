@@ -40,6 +40,11 @@ export const RunControlModel = Schema.Struct({
   question: Schema.NullOr(WaitingQuestion),
   /** The wait whose question was asked for: each question wait is read once, whichever of its event or its views came last. */
   questionReadFor: Schema.String,
+  /**
+   * The question wait this page answered: the run still rests on it until its driver hears the answer, but the header,
+   * the composer, the tab and the context column stop asking at once.
+   */
+  answeredWait: Schema.String,
 })
 export type RunControlModel = typeof RunControlModel.Type
 
@@ -73,6 +78,8 @@ export const RunControlMessage = UiSchema.TaggedEnum({
   AnswerQuestion: { selected: Schema.Array(Schema.String), custom: Schema.String },
   /** The signal or the stop was delivered; the run's own events move the line. */
   Delivered: {},
+  /** `questions.answer` took the answer to the question this wait asked. */
+  AnsweredQuestion: { approval: Schema.String },
   Failed: { message: Schema.String, tag: Schema.String },
 })
 export type RunControlMessage = typeof RunControlMessage.Type
@@ -247,15 +254,15 @@ class ReadWaitingQuestion extends Command.Service<ReadWaitingQuestion>()('ReadWa
 
 /** The person's answer, through the same `questions.answer` the Questions panel and `mao questions answer` call. */
 class AnswerWaitingQuestion extends Command.Service<AnswerWaitingQuestion>()('AnswerWaitingQuestion', {
-  args: { id: Schema.String, selected: Schema.Array(Schema.String), custom: Schema.String },
+  args: { id: Schema.String, approval: Schema.String, selected: Schema.Array(Schema.String), custom: Schema.String },
   success: RunControlMessage,
 }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* KernelClient
-      return ({ id, selected, custom }) =>
+      return ({ id, approval, selected, custom }) =>
         client.invokeById('questions.answer', custom.trim() === '' ? { id, selected } : { id, selected, custom: custom.trim() }).pipe(
-          Effect.as(RunControlMessage.Delivered()),
+          Effect.as(RunControlMessage.AnsweredQuestion({ approval })),
           Effect.catch(error => Effect.succeed(failed(error))),
         )
     }),
@@ -263,8 +270,12 @@ class AnswerWaitingQuestion extends Command.Service<AnswerWaitingQuestion>()('An
 }
 
 /** The run waits on a question it asked (`ApprovalView.question`): every surface says "Needs your answer". */
-const waitsOnAnswer = (model: RunControlModel): boolean =>
+/** The run rests on a wait whose approval view asks a question, answered or not. */
+const parkedOnQuestion = (model: RunControlModel): boolean =>
   model.state === 'waitingApproval' && model.pendingApproval !== null && pageApprovalViews.asksQuestion(model.pendingApproval.request?.tool)
+
+/** The run waits on the person's answer: parked on a question this page has not answered yet. */
+const waitsOnAnswer = (model: RunControlModel): boolean => parkedOnQuestion(model) && model.answeredWait !== model.pendingApproval?.key
 
 interface RunControlStep {
   readonly model: RunControlModel
@@ -288,11 +299,12 @@ const init = (runId: string): RunControlModel => ({
   errorTag: '',
   question: null,
   questionReadFor: '',
+  answeredWait: '',
 })
 
 /** Reads the question the run waits on, once per wait, as soon as both the wait and its declared views are known. */
 const readQuestion = (model: RunControlModel): RunControlStep =>
-  model.pendingApproval === null || model.questionReadFor === model.pendingApproval.key || !waitsOnAnswer(model)
+  model.pendingApproval === null || model.questionReadFor === model.pendingApproval.key || !parkedOnQuestion(model)
     ? { model, commands: [] }
     : {
         model: { ...model, questionReadFor: model.pendingApproval.key },
@@ -396,10 +408,19 @@ const update = (model: RunControlModel, message: RunControlMessage): RunControlS
       if (model.question === null || model.answering) return { model, commands: [] }
       return {
         model: { ...model, answering: true, error: '', errorTag: '' },
-        commands: [AnswerWaitingQuestion.make({ id: model.question.id, selected: message.selected, custom: message.custom })],
+        commands: [
+          AnswerWaitingQuestion.make({
+            id: model.question.id,
+            approval: model.pendingApproval?.key ?? '',
+            selected: message.selected,
+            custom: message.custom,
+          }),
+        ],
       }
     case 'Delivered':
       return { model: { ...model, answering: false }, commands: [] }
+    case 'AnsweredQuestion':
+      return { model: { ...model, answering: false, answeredWait: message.approval }, commands: [] }
     case 'Failed':
       return { model: { ...model, answering: false, error: message.message, errorTag: message.tag }, commands: [] }
   }
@@ -505,7 +526,7 @@ const view = <M>(h: Html.H<M>, model: RunControlModel, inputs: RunControlInputs<
     error: model.error,
     mayDecide: inputs.mayDecide,
     declared,
-    asksQuestion: waitsOnAnswer(model),
+    asksQuestion: parkedOnQuestion(model),
     question: model.question,
   })
   return h.div

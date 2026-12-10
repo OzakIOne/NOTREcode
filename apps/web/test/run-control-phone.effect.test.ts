@@ -4,7 +4,7 @@ import { maocodePreset } from '@maocode/design/preset'
 import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
 import { createStylesheet } from 'yumcss/css/create-stylesheet'
-import { answerSeat, answersRow, declaredRow, declaredSeat, RunControl, skipEdge } from '../src/web/views/run-control-component.ts'
+import { answerSeat, answersRow, declaredRow, declaredSeat, RunControl } from '../src/web/views/run-control-component.ts'
 import { type RunControlFacts, runControlChannels } from '../src/web/views/run-control-facts.ts'
 import { appeared } from './fixtures/appeared.ts'
 
@@ -57,7 +57,7 @@ const rulesOf = (text: string): Map<string, ReadonlyArray<SheetRule>> => {
   return rules
 }
 
-const sheet = createStylesheet(maocodePreset, { tokenVariableNames: 'authored' }).generate([answersRow, answerSeat, declaredRow, declaredSeat, skipEdge])
+const sheet = createStylesheet(maocodePreset, { tokenVariableNames: 'authored' }).generate([answersRow, answerSeat, declaredRow, declaredSeat])
 const rules = rulesOf(sheet)
 
 /** A class name as CSS writes it: a name that starts with a digit is escaped (`3obni5` → `\33 obni5`). */
@@ -140,7 +140,7 @@ describe('the approval card on a phone', () => {
             input: {},
             primary: false,
             quiet: true,
-            hint: 'Skip — the agent continues without an answer',
+            hint: 'The agent continues without an answer',
             formLabel: '',
           },
           { label: 'Answer', command: 'page.panel.open', input: {}, primary: true, quiet: false, hint: '', formLabel: 'Open in Questions' },
@@ -149,7 +149,7 @@ describe('the approval card on a phone', () => {
       const actions = element(host, '#approval-actions')
       assert.deepStrictEqual(
         [...actions.querySelectorAll('button')].map(button => button.textContent),
-        ['Answer', 'Skip — the agent continues without an answer'],
+        ['Answer', 'Skip'],
         'the main answer comes first, in the DOM and on screen',
       )
       assert.notInclude(drawn(actions).phone, 'flex-direction:column', 'one row on a phone')
@@ -158,8 +158,6 @@ describe('the approval card on a phone', () => {
         assert.include(answer.phone, 'min-height:44px', `${id} is a 44 px target under the phone condition`)
         assert.include(answer.phone, 'flex:1 1 0', `${id} takes half the row under the phone condition`)
       }
-      // Skip is the first declared answer here (index 0), drawn second.
-      assert.include(drawn(element(host, '#approval-declared-0')).phone, 'border-width:1px', 'Skip has a visible edge on a phone')
     }).pipe(Effect.scoped),
   )
 

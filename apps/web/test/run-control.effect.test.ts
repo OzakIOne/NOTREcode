@@ -375,7 +375,7 @@ describe('a wait whose tool declares its answers draws them instead of the appro
         input: { runId: 'run-1' },
         primary: false,
         quiet: true,
-        hint: 'Skip — the agent continues without an answer',
+        hint: 'The agent continues without an answer',
         formLabel: '',
       },
     ],
@@ -391,7 +391,7 @@ describe('a wait whose tool declares its answers draws them instead of the appro
       s.expect(Locator.attr('id', 'reject')).toBeAbsent()
       s.expect(Locator.attr('id', 'approval-actions')).toHaveText('AnswerSkip')
       // Skip says what happens next.
-      s.expect(Locator.attr('id', 'approval-declared-1')).toHaveAttribute('data-tip', 'Skip — the agent continues without an answer')
+      s.expect(Locator.attr('id', 'approval-declared-1')).toHaveAttribute('data-tip', 'The agent continues without an answer')
       s.click(Locator.attr('id', 'approval-declared-0')).emitted(RunControlEvents.Declared({ index: 0 }))
       s.click(Locator.attr('id', 'approval-declared-1')).emitted(RunControlEvents.Declared({ index: 1 }))
       // ⌘/Ctrl+Enter presses the primary answer, never an approval nobody offered.
@@ -419,18 +419,22 @@ describe('a wait whose tool declares its answers draws them instead of the appro
       s.expect(Locator.attr('id', 'approval-where')).toBeAbsent()
       s.expect(Locator.attr('id', 'approval-choices')).toHaveText('Conciseshort pagesDetailed')
       s.expect(Locator.attr('id', 'approval-typed')).toBeAbsent()
-      s.expect(Locator.attr('id', 'approval-how')).toHaveText('Pick one to answer')
-      // Beside the choices the panel's door is a quiet link, then Skip; there is no Send for a single choice.
-      s.expect(Locator.attr('id', 'approval-actions')).toHaveText('Open in QuestionsSkip — the agent continues without an answer')
+      // One press answers: the choices say it themselves, with no helper line above them.
+      s.expect(Locator.attr('id', 'approval-how')).toBeAbsent()
+      // Beside the choices the panel's door and Skip are quiet buttons; there is no Send for a single choice.
+      s.expect(Locator.attr('id', 'approval-actions')).toHaveText('Open in QuestionsSkip')
+      s.expect(Locator.attr('id', 'approval-skip-hint')).toHaveText('Skip — the agent continues without an answer')
       s.expect(Locator.attr('id', 'approval-send')).toBeAbsent()
       s.click(Locator.attr('id', 'approval-declared-0')).emitted(RunControlEvents.Declared({ index: 0 }))
       // One click answers: the choice stays pressed, the others stop answering, and the card says what it sent.
       s.click(Locator.attr('id', 'approval-choice-0')).emitted(RunControlEvents.AnsweredQuestion({ selected: ['Concise'], custom: '' }))
       s.expect(Locator.attr('id', 'approval-choice-0')).toHaveAttribute('aria-pressed', 'true')
       s.expect(Locator.attr('id', 'approval-choice-1')).toHaveAttribute('aria-pressed', 'false')
-      s.expect(Locator.attr('id', 'approval-answered')).toHaveText('Answered · Concise')
-      s.expect(Locator.attr('id', 'approval-how')).toBeAbsent()
       s.expect(Locator.attr('id', 'approval-choice-1')).toHaveAttribute('disabled', '')
+      // Council round 4: once answered, the header says so in place of "Needs your answer", and Skip has nothing left to skip.
+      s.expect(Locator.attr('id', 'approval-asking')).toHaveText('Answered · Concise')
+      s.expect(Locator.attr('id', 'approval-actions')).toHaveText('Open in Questions')
+      s.expect(Locator.attr('id', 'approval-skip-hint')).toBeAbsent()
     }),
   )
 
@@ -442,7 +446,7 @@ describe('a wait whose tool declares its answers draws them instead of the appro
       s.type(Locator.attr('id', 'approval-typed'), 'Both, short first')
       // Send sits beside the field it sends, not among the ways out.
       s.expect(Locator.attr('id', 'approval-how')).toHaveText('Pick any, then Send')
-      s.expect(Locator.attr('id', 'approval-actions')).toHaveText('Open in QuestionsSkip — the agent continues without an answer')
+      s.expect(Locator.attr('id', 'approval-actions')).toHaveText('Open in QuestionsSkip')
       s.expect(Locator.inside(Locator.attr('id', 'approval-actions'), Locator.attr('id', 'approval-send'))).toBeAbsent()
       s.click(Locator.attr('id', 'approval-send')).emitted(RunControlEvents.AnsweredQuestion({ selected: ['Detailed'], custom: 'Both, short first' }))
     }),
@@ -453,7 +457,7 @@ describe('a wait whose tool declares its answers draws them instead of the appro
       const s = yield* opened('rc-question-unread', { ...asked, asksQuestion: true, question: null })
       s.expect(Locator.attr('id', 'approval-asking')).toHaveText('Needs your answer· codex asked you')
       s.expect(Locator.attr('id', 'approval-choices')).toBeAbsent()
-      s.expect(Locator.attr('id', 'approval-actions')).toHaveText('AnswerSkip — the agent continues without an answer')
+      s.expect(Locator.attr('id', 'approval-actions')).toHaveText('AnswerSkip')
     }),
   )
 
@@ -490,6 +494,31 @@ describe('a wait whose tool declares its answers draws them instead of the appro
     question: true,
     actions: [{ label: 'Skip', command: 'runs.approve', input: { runId: '$runId' } }],
   }
+
+  // Council round 4 (codex-ask12): after a one-click answer the header, the composer, the tab and the context column kept
+  // asking until the run's driver heard the answer.
+  it('a question this page answered stops waiting on the person at once, while the run still rests on it', () => {
+    pageApprovalViews.provide({ views: () => [questionView], subscribe: () => () => undefined })
+    onTestFinished(() => pageApprovalViews.provide({ views: () => [], subscribe: () => () => undefined }))
+    const waiting = { ...RunControlPart.init('run-1'), state: 'waitingApproval', pendingApproval: asked.pendingApproval, question }
+    assert.isTrue(RunControlPart.waitsOnAnswer(waiting))
+    const sent = RunControlPart.update(waiting, PartMessage.AnswerQuestion({ selected: ['Concise'], custom: '' }))
+    assert.isTrue(RunControlPart.waitsOnAnswer(sent.model), 'still waiting while the answer is on its way')
+    const answered = RunControlPart.update(sent.model, PartMessage.AnsweredQuestion({ approval: 'approval:cli-question:1' })).model
+    assert.isFalse(RunControlPart.waitsOnAnswer(answered))
+    assert.isFalse(answered.answering)
+    // The next question wait on the same run asks again.
+    assert.isTrue(
+      RunControlPart.waitsOnAnswer({
+        ...answered,
+        pendingApproval: {
+          key: 'approval:cli-question:2',
+          reason: 'codex asks: Ship it?',
+          request: { tool: 'question', agent: 'codex', cwd: null, digest: 'd-2' },
+        },
+      }),
+    )
+  })
 
   it('a new question wait reads the question of its own run and wait', () => {
     pageApprovalViews.provide({ views: () => [questionView], subscribe: () => () => undefined })
