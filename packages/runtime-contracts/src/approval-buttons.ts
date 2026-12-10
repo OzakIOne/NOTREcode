@@ -109,12 +109,8 @@ export const approvalButtons = (options: {
   })
 }
 
-/** A wait on a question the run asked (`ApprovalView.question`), as every surface reads it. */
+/** A question a run asked (`ApprovalView.question`), as every surface reads it. */
 export class ApprovalQuestions {
-  /** Whether the run waiting on `tool` waits on a question it asked: "Needs your answer", never "Needs approval". */
-  static readonly asks = (options: { readonly views: ReadonlyArray<ApprovalViewFacts>; readonly tool: string | undefined }): boolean =>
-    options.tool !== undefined && options.views.some(view => view.tool === options.tool && view.question === true)
-
   /**
    * A question a CLI asked, as a person reads it beside "codex asked you": the asker's own `<agent> asks: ` prefix (how
    * the question is stored, so the Questions panel and the terminal still say who asked) comes off.

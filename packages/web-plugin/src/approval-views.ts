@@ -1,10 +1,10 @@
-import { type ApprovalButton, ApprovalQuestions, approvalButtons } from '@maocode/runtime-contracts/approval-buttons'
 import type { ApprovalView } from '@maocode/runtime-contracts/ui'
 
 /**
- * The answers a run waiting on a tool offers instead of Approve and Reject (`ApprovalView`), filled from the run. The
- * shell names where the views come from once at boot (`page-registry.ts`); with none, every wait keeps its approval
- * buttons.
+ * The views of the tools a run may wait on (`ApprovalView`): the answers they offer instead of Approve and Reject, and
+ * whether the wait asks a question. The shell names where the views come from once at boot (`page-registry.ts`); with
+ * none, every wait keeps its approval buttons. Filling the answers (`approval-buttons.ts`) is the lazy run card's job,
+ * so the page carries only the views and the question test (`apps/web/test/bundle-budget.test.ts`).
  */
 
 interface ApprovalViewSource {
@@ -21,9 +21,9 @@ const changed = (): void => {
 }
 
 export const pageApprovalViews = {
-  buttons: (facts: { readonly tool: string | undefined; readonly runId: string; readonly threadId: string }): ReadonlyArray<ApprovalButton> | undefined =>
-    approvalButtons({ views: source.views(), ...facts }),
-  asksQuestion: (tool: string | undefined): boolean => ApprovalQuestions.asks({ views: source.views(), tool }),
+  views: (): ReadonlyArray<ApprovalView> => source.views(),
+  /** Whether the run waiting on `tool` waits on a question it asked: "Needs your answer", never "Needs approval". */
+  asksQuestion: (tool: string | undefined): boolean => tool !== undefined && source.views().some(view => view.tool === tool && view.question === true),
   provide: (next: ApprovalViewSource): void => {
     detach()
     source = next

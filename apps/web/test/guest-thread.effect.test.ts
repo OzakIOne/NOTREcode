@@ -37,7 +37,8 @@ const parked: RunControlFacts = {
   answering: false,
   error: '',
   mayDecide: true,
-  declared: null,
+  runId: '',
+  threadId: '',
   asksQuestion: false,
   question: null,
 }
