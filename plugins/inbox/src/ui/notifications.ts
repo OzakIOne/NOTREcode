@@ -123,8 +123,8 @@ const styles = {
   /** A chip: its label, then the option's own hint in small muted words under it. */
   chip: css.class({ display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-start', height: 'auto', paddingBlock: 0.5, textAlign: 'start' }),
   chipHint: css.class({ color: 'fg-muted', fontSize: '2xs', fontWeight: 'normal' }),
-  /** Skip ends the chip row: a quiet ghost button pushed right, never wrapped onto a line of its own. */
-  skip: css.class({ marginInlineStart: 'auto', flexShrink: 0, color: 'fg-muted' }),
+  /** Skip follows the last chip (Slack's actions block): a quiet ghost button beside the choices, not at the row's far edge. */
+  skip: css.class({ alignSelf: 'center', flexShrink: 0, color: 'fg-muted' }),
   age: css.class({ color: 'fg-subtle', fontVariantNumeric: 'tabular-nums' }),
   /** Who asks ("codex asked you"): a fact in the meta line, muted like the rest of it, never a link's colour. */
   reason: css.class({ color: 'fg-muted' }),
@@ -313,8 +313,8 @@ export const NotificationInboxNoDeps = Definition.make({
           )
 
     /**
-     * A declared answer (Open, Skip): the main one a bordered button, a quiet one (Skip) a ghost one pushed to the row's
-     * end, so it never reads as a choice; what it leads to is its tooltip.
+     * A declared answer (Open, Skip): the main one a bordered button, a quiet one (Skip) a ghost one right after the last
+     * choice, so it never reads as a choice; what it leads to is its tooltip.
      */
     const answerButton = (item: InboxItem, answer: NonNullable<InboxItem['answers']>[number], index: number) =>
       Button(h, { props: { type: 'button', disabled: model.busy }, onPress: InboxMessage.Answered({ item: item.id, index }) })
@@ -457,7 +457,6 @@ export const NotificationInboxNoDeps = Definition.make({
         PanelParts.header(h, {
           title: 'Notifications',
           count: model.loaded && model.error === '' ? model.items.length : undefined,
-          subtitle: 'Notices and questions that wait for you.',
         }),
         model.notice === '' ? [] : h.p.attr('role', 'status').class(panelClasses.notice).children(model.notice),
         // A decision the kernel refused leaves the rows in place: it is not a read that failed.
