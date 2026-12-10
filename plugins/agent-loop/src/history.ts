@@ -117,24 +117,21 @@ export interface ThreadHistory {
 
 /** Attachments travel as references; the plugin owning the URI scheme (artifacts) resolves them before the model call. */
 const userAttachments = (message: Message): ReadonlyArray<UserAttachment> =>
-  message.parts.flatMap(part =>
-    part._tag === 'AttachmentRef'
-      ? [
-          {
-            _tag: 'Ref' as const,
-            uri: part.uri,
-            mediaType: part.mediaType,
-            ...(part.name === undefined ? {} : { name: part.name }),
-            ...(part.size === undefined ? {} : { size: part.size }),
-          },
-        ]
-      : [],
-  )
+  message.parts.flatMap(part => {
+    if (part._tag !== 'AttachmentRef') return []
+    const ref = { _tag: 'Ref' as const, uri: part.uri, mediaType: part.mediaType }
+    const named = part.name === undefined ? ref : { ...ref, name: part.name }
+    const sized = part.size === undefined ? named : { ...named, size: part.size }
+    return [part.imageRef === undefined ? sized : { ...sized, imageRef: part.imageRef }]
+  })
 
 const userText = (message: Message): string | undefined => {
   const pieces = message.parts.flatMap(part => {
     if (part._tag === 'Text') return [part.text]
-    if (part._tag === 'AttachmentRef') return [`[attached ${part.name ?? part.uri} (${part.mediaType})]`]
+    if (part._tag === 'AttachmentRef') {
+      const label = part.imageRef === undefined ? '' : `${part.imageRef}: `
+      return [`[attached ${label}${part.name ?? part.uri} (${part.mediaType})]`]
+    }
     return []
   })
   // The passages a person quoted with their comments (annotations) follow what they wrote, so the model reads both.

@@ -116,8 +116,12 @@ export const ComposerTray = TrayDef.make({
     const facts = model.facts
     const id = (base: string) => (facts.scope === '' ? base : `${base}--${facts.scope}`)
     const card = (file: Pending, index: number) => {
-      // The model reads the images in this order, so "Image 2" is the second image, whatever files sit between them.
-      const number = Attachments.isImage(file.mediaType) ? facts.pending.slice(0, index + 1).filter(each => Attachments.isImage(each.mediaType)).length : 0
+      const number =
+        file.imageRef === undefined
+          ? Attachments.isImage(file.mediaType)
+            ? facts.pending.slice(0, index + 1).filter(each => Attachments.isImage(each.mediaType)).length
+            : 0
+          : Number(file.imageRef.slice('@Image'.length))
       const size = Attachments.sizeLabel(file.size)
       const preview =
         number > 0

@@ -1,6 +1,7 @@
 import { Schema } from 'effect'
 import { makePanelChannels } from '../effect-ui/panel-channel.ts'
 import { Pending } from './attachments.ts'
+import { DraftCaret } from './image-draft.ts'
 
 /**
  * What the thread view tells its composer (`composer-component.ts`) on every draw: the thread view keeps the draft, the
@@ -12,6 +13,7 @@ export const ComposerFacts = Schema.Struct({
   scope: Schema.String,
   threadId: Schema.String,
   draft: Schema.String,
+  draftCaret: Schema.optionalKey(Schema.NullOr(DraftCaret)),
   /** The draft is an earlier message ↑ recalled, unedited: ↑ and ↓ walk the recall (`composer-recall.ts`). */
   recalling: Schema.Boolean,
   busy: Schema.Boolean,
@@ -28,6 +30,7 @@ const sameFacts = (left: ComposerFacts, right: ComposerFacts): boolean =>
   left.scope === right.scope &&
   left.threadId === right.threadId &&
   left.draft === right.draft &&
+  left.draftCaret === right.draftCaret &&
   left.recalling === right.recalling &&
   left.busy === right.busy &&
   left.runId === right.runId &&

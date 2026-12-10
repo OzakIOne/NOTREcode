@@ -1,5 +1,6 @@
 import { Option, Schema } from 'effect'
 import { Pending } from './attachments.ts'
+import { ImageDraft } from './image-draft.ts'
 
 /**
  * A thread's unsent draft and attached files, kept in this browser (DSH: a draft survives a thread switch and a reload).
@@ -39,7 +40,8 @@ const writeDraft = (threadId: string, saved: Saved) => {
   } catch {
     // Over the browser's quota: the text alone still fits.
     try {
-      globalThis.localStorage?.setItem(key, encode({ draft: saved.draft, pending: [] }))
+      const draft = saved.pending.reduce((text, file) => ImageDraft.remove({ draft: text, imageRef: file.imageRef }), saved.draft)
+      globalThis.localStorage?.setItem(key, encode({ draft, pending: [] }))
     } catch {
       // Storage refused outright: the draft lives as long as this page.
     }

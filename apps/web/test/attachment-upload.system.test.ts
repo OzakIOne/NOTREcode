@@ -46,7 +46,7 @@ describe('sending many attachments from the web composer', () => {
               )
               const client = yield* connect(server.wsUrl, { token: 'owner-token' })
               const thread = yield* kernel.invoke(threadsCreate, { title: 'screenshots' })
-              const files = [1, 2, 3].map(index => screenshot(index, 30 * 1024))
+              const files = [1, 3, 5].map(index => ({ ...screenshot(index, 30 * 1024), imageRef: `@Image${index}` }))
 
               const inline = yield* Effect.flip(
                 client.invoke(messagesSend, { thread: thread.id, parts: [], attachments: files.map(file => ({ base64: file.dataUrl, name: file.name })) }),
@@ -57,8 +57,8 @@ describe('sending many attachments from the web composer', () => {
               yield* client.invoke(messagesSend, { thread: thread.id, parts: [{ _tag: 'Text', text: 'look' }, ...parts] })
               const [message] = (yield* kernel.invoke(messagesList, { thread: thread.id })).messages
               assert.deepStrictEqual(
-                message?.parts.flatMap(part => (part._tag === 'AttachmentRef' ? [part.name] : [])),
-                files.map(file => file.name),
+                message?.parts.flatMap(part => (part._tag === 'AttachmentRef' ? [[part.name, part.imageRef]] : [])),
+                files.map(file => [file.name, file.imageRef]),
               )
             }).pipe(Effect.provide(runtime.pipe(Layer.provide(environment))))
           }),

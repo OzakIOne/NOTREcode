@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect } from 'effect'
-import { fill, openSession, platform, press, seeAttached, seeText, type Viewport } from './dev-session.ts'
+import { composerValue, fill, openSession, platform, press, seeAttached, seeText, type Viewport } from './dev-session.ts'
 
 /**
  * DSH's image gallery: a sent image's thumbnail opens it at full size; → and ← walk every image the thread holds, in the
@@ -53,13 +53,20 @@ describe('web: the image gallery', () => {
           for (const viewport of viewports) {
             const page = yield* open(viewport)
             yield* seeAttached(page, '#message-draft')
+            yield* fill(page, '#message-draft', 'Compare these versions')
+            yield* Effect.promise(() =>
+              page.locator('#message-draft').evaluate(node => {
+                if (!('setSelectionRange' in node) || typeof node.setSelectionRange !== 'function') throw new Error('No composer selection API')
+                node.setSelectionRange(0, 0)
+              }),
+            )
             yield* pasteImages(page)
             yield* Effect.promise(() => page.locator('#attachment-tray [data-part="pending-file"] img').nth(1).waitFor({ state: 'attached', timeout: 10_000 }))
+            assert.strictEqual(yield* Effect.promise(() => composerValue(page.locator('#message-draft'))), '@Image1 @Image2 Compare these versions')
             // Each card names the number a message gives the image in its meta line (owner round 33).
             yield* seeText(page, '#attachment-tray [data-image-number="2"] [data-part="file-meta"]', 'Image 2')
             if (viewport.touch !== true) yield* Effect.promise(() => page.locator('#attachment-tray [data-image-number="2"] img').hover())
             yield* paths.shoot(page, `web-thread-ux/tray-numbers-${viewport.name}.png`)
-            yield* fill(page, '#message-draft', 'Compare these')
             yield* press(page, '#message-draft', 'Enter')
             yield* seeText(page, '#messages', 'Two charts received.')
             yield* Effect.promise(() => page.locator('#messages [data-part="file-image"]').nth(1).waitFor({ state: 'attached', timeout: 10_000 }))

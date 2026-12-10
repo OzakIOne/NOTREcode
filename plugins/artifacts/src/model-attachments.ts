@@ -163,7 +163,7 @@ export const modelsAttachments = (options: { readonly get: Get; readonly maxInli
             kept.push(attachment)
             continue
           }
-          const label = attachment.name ?? attachment.uri
+          const label = `${attachment.imageRef === undefined ? '' : `${attachment.imageRef}: `}${attachment.name ?? attachment.uri}`
           const found = loaded.get(attachment.uri)
           if (found === undefined || typeof found === 'string') {
             notes.push(`[attachment ${label} (${attachment.mediaType}) unavailable: ${found ?? 'it could not be read'}; ask the user to attach it again]`)
@@ -189,7 +189,9 @@ export const modelsAttachments = (options: { readonly get: Get; readonly maxInli
               )
               continue
             }
-            kept.push({ _tag: 'File', mediaType: artifact.mediaType, data: found.base64, ...(artifact.name === null ? {} : { name: artifact.name }) })
+            const file = { _tag: 'File' as const, mediaType: artifact.mediaType, data: found.base64 }
+            const namedFile = artifact.name === null ? file : { ...file, name: artifact.name }
+            kept.push(attachment.imageRef === undefined ? namedFile : { ...namedFile, imageRef: attachment.imageRef })
             continue
           }
           if (isTextual(artifact.mediaType) && found.base64 !== null) {

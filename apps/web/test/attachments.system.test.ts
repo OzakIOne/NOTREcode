@@ -70,6 +70,7 @@ describe('web: attachments', () => {
 
             // The paste goes to the focused field: dispatched before the composer mounts, it reaches no listener.
             yield* seeAttached(page, '#message-draft')
+            yield* fill(page, '#message-draft', 'What does this chart show?')
             yield* pasteChart(page)
             yield* seeAttached(page, '#attachment-tray [data-part="pending-file"] img')
             const chooser = page.waitForEvent('filechooser')
@@ -78,7 +79,6 @@ describe('web: attachments', () => {
             yield* Effect.promise(() => page.locator('[data-mention="command"]', { hasText: '/file' }).click())
             yield* Effect.promise(async () => (await chooser).setFiles(notes))
             yield* seeText(page, '#attachment-tray', 'notes.md')
-            yield* fill(page, '#message-draft', 'What does this chart show?')
             yield* shoot('01-composer')
 
             yield* press(page, '#message-draft', 'Enter')

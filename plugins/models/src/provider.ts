@@ -62,7 +62,7 @@ const viewableTypes: ReadonlySet<string> = new Set(['image/png', 'image/jpeg', '
 const maxInlineTextChars = 50_000
 
 const describe = (attachment: UserAttachment, why: string) =>
-  `[attachment ${attachment.name ?? (attachment._tag === 'Ref' ? attachment.uri : 'file')} (${attachment.mediaType}) not shown: ${why}]`
+  `[attachment ${attachment.imageRef === undefined ? '' : `${attachment.imageRef}: `}${attachment.name ?? (attachment._tag === 'Ref' ? attachment.uri : 'file')} (${attachment.mediaType}) not shown: ${why}]`
 
 const inlineText = (attachment: Extract<UserAttachment, { _tag: 'File' }>): string | undefined => {
   const decoded = Base64.decode(attachment.data)
@@ -94,7 +94,15 @@ const toPrompt = (
       case 'user':
         return {
           role: 'user',
-          content: [{ type: 'text', text: message.content }, ...(message.attachments ?? []).map(attachment => attachmentPart(attachment, target))],
+          content: [
+            { type: 'text', text: message.content },
+            ...(message.attachments ?? []).flatMap((attachment): ReadonlyArray<Prompt.UserMessagePartEncoded> => {
+              const part = attachmentPart(attachment, target)
+              return part.type === 'file' && attachment.imageRef !== undefined
+                ? [{ type: 'text', text: `${attachment.imageRef}: the following image` }, part]
+                : [part]
+            }),
+          ],
         }
       case 'assistant':
         return {

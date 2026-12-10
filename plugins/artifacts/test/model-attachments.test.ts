@@ -35,8 +35,17 @@ describe('attachments reach the model', () => {
       const prompts: Array<Prompt.Prompt> = []
       const kernel = yield* artifactsKernel({ scratch: dir, providers: [scripted({ vision: true, prompts })] })
       const image = yield* kernel.invoke(artifactsPut, { base64: pngBase64, name: 'screen.png' })
-      yield* run(kernel, withRef(image.uri, 'image/png', 'screen.png'))
-      assert.deepStrictEqual(userParts(prompts[0]!), ['text:look', `file:image/png:${pngBase64}`])
+      yield* run(kernel, {
+        model: 'scripted/default',
+        messages: [
+          {
+            role: 'user',
+            content: 'Look at @Image3',
+            attachments: [{ _tag: 'Ref', uri: image.uri, mediaType: 'image/png', name: 'screen.png', imageRef: '@Image3' }],
+          },
+        ],
+      })
+      assert.deepStrictEqual(userParts(prompts[0]!), ['text:Look at @Image3', 'text:@Image3: the following image', `file:image/png:${pngBase64}`])
       const listed = yield* kernel.invoke(modelsList, { provider: 'scripted' })
       assert.deepInclude(listed[0], { id: 'scripted/default', vision: true })
     }).pipe(withInvocation(alice), Effect.scoped, Effect.provide(NodeServices.layer)),

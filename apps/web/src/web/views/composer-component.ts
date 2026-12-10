@@ -8,6 +8,7 @@ import { ComposerEditor, defineComposerEditor } from './composer-editor.ts'
 import { ComposerFacts, composerChannels } from './composer-facts.ts'
 import { RecallStep } from './composer-recall.ts'
 import { adoptDrawn } from './echoes.ts'
+import { DraftCaret } from './image-draft.ts'
 
 /**
  * A thread tab's composer field as an Effect UI component (`plans/30-effect-ui.md`, phase 3): the growing draft and its
@@ -30,6 +31,7 @@ export const ComposerMessage = UiSchema.TaggedEnum({
   Received: { facts: ComposerFacts },
   Typed: { value: Schema.String },
   Recalled: { step: RecallStep },
+  OpenedImage: { imageRef: Schema.String },
   Submitted: {},
   SubmittedNow: {},
   SubmittedQueue: {},
@@ -43,6 +45,7 @@ export const ComposerEvents = UiSchema.TaggedEnum({
   Typed: { value: Schema.String },
   /** ↑, ↓ or Escape walked the recall of the thread's earlier messages (`composer-recall.ts`). */
   Recalled: { step: RecallStep },
+  OpenedImage: { imageRef: Schema.String },
   Submitted: {},
   SubmittedNow: {},
   SubmittedQueue: {},
@@ -82,8 +85,12 @@ defineComposerEditor()
 /** The field (`composer-editor.ts`): its draft is a plain property, written whenever the Model's draft changes. */
 export const Editor = Html.customElement({
   tag: ComposerEditor.tag,
-  properties: { value: Schema.String, recalling: Schema.Boolean },
-  events: { [ComposerEditor.drafted]: Schema.Struct({ value: Schema.String }), [ComposerEditor.recalled]: Schema.Struct({ step: RecallStep }) },
+  properties: { value: Schema.String, recalling: Schema.Boolean, imageTokens: Schema.Array(Schema.String), draftCaret: Schema.NullOr(DraftCaret) },
+  events: {
+    [ComposerEditor.drafted]: Schema.Struct({ value: Schema.String }),
+    [ComposerEditor.recalled]: Schema.Struct({ step: RecallStep }),
+    [ComposerEditor.openedImage]: Schema.Struct({ imageRef: Schema.String }),
+  },
 })
 
 const styles = {
@@ -111,6 +118,7 @@ const styles = {
     // `web.fontSize`, set on the thread panel: the draft reads at the size of the conversation it joins.
     $raw: { fontSize: 'var(--mao-conversation-text, 14px)' },
     phone: { paddingInline: 1.5 },
+    '& [data-image-reference]': { color: 'accent', cursor: 'zoom-in', borderRadius: 'sm', backgroundColor: 'bg-muted', paddingInline: 0.5 },
   }),
 }
 
@@ -147,6 +155,7 @@ export const Composer = ComposerDef.make({
     Received: ($, { facts }) => $.set(receive($.model, facts)),
     Typed: ($, { value }) => $.evolve({ draft: value, echoes: [...$.model.echoes, value] }).emit(ComposerEvents.Typed({ value })),
     Recalled: ($, { step }) => $.emit(ComposerEvents.Recalled({ step })),
+    OpenedImage: ($, { imageRef }) => $.emit(ComposerEvents.OpenedImage({ imageRef })),
     Submitted: $ => $.emit(ComposerEvents.Submitted()),
     SubmittedNow: $ => $.emit(ComposerEvents.SubmittedNow()),
     SubmittedQueue: $ => $.emit(ComposerEvents.SubmittedQueue()),
@@ -182,10 +191,13 @@ export const Composer = ComposerDef.make({
                   : 'Steer the turn at its next step'
                 : `${facts.threadId === '' ? 'Ask anything' : 'Reply'}   @ mention · / commands`,
             )
+            .imageTokens(facts.pending.flatMap(file => (file.imageRef === undefined ? [] : [file.imageRef])))
             .value(model.draft)
+            .draftCaret(facts.draftCaret ?? null)
             .recalling(facts.recalling && facts.draft === model.draft)
             .on(ComposerEditor.drafted, ({ value }) => ComposerMessage.Typed({ value }))
             .on(ComposerEditor.recalled, ({ step }) => ComposerMessage.Recalled({ step }))
+            .on(ComposerEditor.openedImage, ({ imageRef }) => ComposerMessage.OpenedImage({ imageRef }))
             .on(
               'keydown',
               ({ key, shift, alt, meta, ctrl, composing }) => {

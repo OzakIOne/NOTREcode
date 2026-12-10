@@ -27,11 +27,13 @@ const viewports: ReadonlyArray<Viewport> = [
   { name: 'phone', width: 390, height: 844 },
 ]
 
-const script = JSON.stringify(viewports.flatMap(() => [
-  { toolCalls: [{ name: 'g2_hold', params: {} }] },
-  { text: ['The held call finished.'] },
-  { text: ['A blue chart titled build times, trending down.'] },
-]))
+const script = JSON.stringify(
+  viewports.flatMap(() => [
+    { toolCalls: [{ name: 'g2_hold', params: {} }] },
+    { text: ['The held call finished.'] },
+    { text: ['A blue chart titled build times, trending down.'] },
+  ]),
+)
 
 /**
  * The one thing Chromium needs before a page may touch the clipboard. Firefox and WebKit refuse the permission name
@@ -108,6 +110,7 @@ describe('web: an image pasted from the real clipboard', () => {
             yield* fill(page, '#message-draft', `Hold the ${viewport.name} turn`)
             yield* press(page, '#message-draft', 'Enter')
             yield* seeVisible(page, '[data-part="tool"][data-status="running"]', 30_000)
+            yield* fill(page, '#message-draft', 'What does this chart show?')
             yield* press(page, '#message-draft', pasteKey)
             // The handler's own read of the event: a real paste carries the image as a File, so the tray draws a thumb.
             yield* seeVisible(page, '#attachment-tray [data-part="pending-file"] img')
@@ -122,7 +125,6 @@ describe('web: an image pasted from the real clipboard', () => {
             yield* seeText(page, '#messages', 'The held call finished.')
             yield* seeVisible(page, '#send[aria-label="Send"]')
 
-            yield* fill(page, '#message-draft', 'What does this chart show?')
             yield* press(page, '#message-draft', 'Enter')
             // The timeline uses a transcoded thumbnail. Open it to compare the original bytes from the artifact store.
             const sentImage = '#messages [data-part="message-files"] [data-part="file-image"]'

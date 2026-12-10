@@ -28,13 +28,19 @@ export const ToolResultContent = Schema.TaggedStruct('ToolResult', {
 })
 
 /** File bytes for the model, base64 without a `data:` prefix. Images (and PDFs) reach vision models; others get a description. */
-export const FileAttachment = Schema.TaggedStruct('File', { mediaType: Schema.String, data: Schema.String, name: Schema.optionalKey(Schema.String) })
+export const FileAttachment = Schema.TaggedStruct('File', {
+  mediaType: Schema.String,
+  data: Schema.String,
+  name: Schema.optionalKey(Schema.String),
+  imageRef: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^@Image[1-9]\d*$/u))),
+})
 /** A stored file by URI (`artifact:sha256:…`), resolved before the call by the plugin that owns the scheme; a provider describes an unresolved one. */
 export const RefAttachment = Schema.TaggedStruct('Ref', {
   uri: Schema.String,
   mediaType: Schema.String,
   name: Schema.optionalKey(Schema.String),
   size: Schema.optionalKey(Schema.Int),
+  imageRef: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^@Image[1-9]\d*$/u))),
 })
 export const UserAttachment = Schema.Union([FileAttachment, RefAttachment])
 export type UserAttachment = typeof UserAttachment.Type

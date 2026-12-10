@@ -25,6 +25,7 @@ import { Mentions, type MentionSpan } from '@maocode/runtime-contracts/mention-t
 import { Attachments } from './attachments.ts'
 import { composerDrafted, composerEditorTag, composerRecalled, mentionClose, mentionOpen } from './composer-field.ts'
 import { type ListEdit, MarkdownLists } from './markdown-lists.ts'
+import { type DraftCaret, ImageDraft } from './image-draft.ts'
 
 /** How one token reads: its face's nodes, or `null` when its kind stays text. */
 export type ReferenceRenderer = (span: MentionSpan) => Node | null
@@ -71,6 +72,7 @@ export class ComposerEditor extends HTMLElement {
   static readonly tag = composerEditorTag
   static readonly drafted = composerDrafted
   static readonly recalled = composerRecalled
+  static readonly openedImage = 'draft-open-image'
 
   /**
    * The draft is an earlier message ↑ recalled and still unedited (DSH's prompt recall): ↑ on its first line goes older,
@@ -79,6 +81,7 @@ export class ComposerEditor extends HTMLElement {
   recalling = false
 
   #references: ReferenceRenderer | null = null
+  #images: ReadonlyArray<string> = []
   /** The selection in draft offsets, kept while focus is elsewhere, as a textarea keeps its own. */
   #selection: readonly [number, number] = [0, 0]
   #composing = false
@@ -175,6 +178,16 @@ export class ComposerEditor extends HTMLElement {
     globalThis.getSelection()?.setBaseAndExtent(anchor.node, anchor.offset, focus.node, focus.offset)
   }
 
+  set draftCaret(caret: typeof DraftCaret.Type | null) {
+    if (caret !== null && caret.value === this.value) this.setSelectionRange(caret.offset, caret.offset)
+  }
+
+  set imageTokens(tokens: ReadonlyArray<string>) {
+    if (tokens.length === this.#images.length && tokens.every((token, index) => token === this.#images[index])) return
+    this.#images = tokens
+    this.redraw()
+  }
+
   /** How tokens read: set by the `@` completion's chunk once it loads, and again whenever what they say changes. */
   set references(renderer: ReferenceRenderer | null) {
     this.#references = renderer
@@ -230,30 +243,53 @@ export class ComposerEditor extends HTMLElement {
     this.dataset.empty = this.value === '' ? 'true' : 'false'
   }
 
-  /** Rebuilds the DOM for `value`: its text, and a reference node for each token `references` draws. */
+  #faces(value: string, kept: ReadonlySet<string>) {
+    const mentions =
+      this.#references === null
+        ? []
+        : tokenSpans(value, kept).flatMap(span => {
+            const face = this.#references?.(span)
+            return face === null || face === undefined ? [] : [{ start: span.start, end: span.end, face }]
+          })
+    const images =
+      this.#images.length === 0
+        ? []
+        : [...value.matchAll(ImageDraft.pattern)].flatMap(match => {
+            const token = match[0]
+            if (!this.#images.includes(token)) return []
+            const face = document.createElement('span')
+            face.dataset.imageReference = token
+            face.textContent = token
+            face.addEventListener('click', () => this.#openImage(token))
+            return [{ start: match.index, end: match.index + token.length, face }]
+          })
+    return [...mentions, ...images].sort((a, b) => a.start - b.start)
+  }
+
+  #openImage(imageRef: string) {
+    this.dispatchEvent(new CustomEvent(ComposerEditor.openedImage, { detail: { imageRef } }))
+  }
+
+  /** Rebuilds the DOM for `value`: its text and each available reference. */
   #render(value: string, kept: ReadonlySet<string> = nothingKept) {
     const nodes: Array<Node> = []
     let at = 0
     // A redraw (a label arrived) keeps the picked reference picked: the node that stands at its offset takes it over.
     const pickedAt = this.#picked?.isConnected === true ? this.#spanOf(this.#picked)[0] : -1
     this.#picked = null
-    const renderer = this.#references
-    if (renderer !== null) {
-      for (const span of tokenSpans(value, kept)) {
-        const face = renderer(span)
-        if (face === null) continue
-        if (span.start > at) nodes.push(document.createTextNode(value.slice(at, span.start)))
-        const reference = document.createElement('span')
-        reference.contentEditable = 'false'
-        reference.dataset.token = value.slice(span.start, span.end)
-        if (span.start === pickedAt) {
-          reference.dataset.picked = ''
-          this.#picked = reference
-        }
-        reference.append(face)
-        nodes.push(reference)
-        at = span.end
+    for (const span of this.#faces(value, kept)) {
+      if (span.start < at) continue
+      if (span.start > at) nodes.push(document.createTextNode(value.slice(at, span.start)))
+      const reference = document.createElement('span')
+      reference.contentEditable = 'false'
+      reference.dataset.token = value.slice(span.start, span.end)
+      if (span.start === pickedAt) {
+        reference.dataset.picked = ''
+        this.#picked = reference
       }
+      reference.append(span.face)
+      nodes.push(reference)
+      at = span.end
     }
     if (at < value.length) nodes.push(document.createTextNode(value.slice(at)))
     if (value.endsWith('\n') || value === '') {
@@ -282,10 +318,7 @@ export class ComposerEditor extends HTMLElement {
 
   /** The tokens `value` would draw as references now, in the form `#drawn` reads. */
   #wanted(value: string): string {
-    const renderer = this.#references
-    if (renderer === null) return ''
-    return tokenSpans(value, new Set(this.#drawn()))
-      .filter(span => renderer(span) !== null)
+    return this.#faces(value, new Set(this.#drawn()))
       .map(span => `${span.start}:${value.slice(span.start, span.end)}`)
       .join(' ')
   }
@@ -444,7 +477,9 @@ export class ComposerEditor extends HTMLElement {
     if (plainKey(event) && (event.key === 'Enter' || event.key === ' ')) {
       event.preventDefault()
       event.stopImmediatePropagation()
-      chip.dispatchEvent(new CustomEvent(mentionOpen, { bubbles: true }))
+      const imageRef = chip.getAttribute('data-image-reference')
+      if (imageRef === null) chip.dispatchEvent(new CustomEvent(mentionOpen, { bubbles: true }))
+      else this.#openImage(imageRef)
       return
     }
     if (event.key === 'Escape') {

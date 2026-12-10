@@ -74,7 +74,8 @@ export const uploadAttachments = Effect.fn('attachments upload')(function* (
       .pipe(
         Effect.map((artifact): MessagePart => {
           const ref = { _tag: 'AttachmentRef' as const, uri: artifact.uri, mediaType: artifact.mediaType, size: artifact.size }
-          return artifact.name === null ? ref : { ...ref, name: artifact.name }
+          const named = artifact.name === null ? ref : { ...ref, name: artifact.name }
+          return file.imageRef === undefined ? named : { ...named, imageRef: file.imageRef }
         }),
       ),
   )

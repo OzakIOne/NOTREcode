@@ -68,6 +68,7 @@ export const MessagePart = Schema.Union([
     mediaType: Schema.String,
     name: Schema.optionalKey(Schema.String),
     size: Schema.optionalKey(Schema.Int),
+    imageRef: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^@Image[1-9]\d*$/u))),
   }),
   Schema.TaggedStruct('Extension', { kind: Schema.String, data: Schema.Json }),
 ])

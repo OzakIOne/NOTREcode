@@ -36,7 +36,8 @@ const isStoredImage = (part: Attachment) => isImage(part) && part.uri.startsWith
  * file says it was not passed.
  */
 const attachmentLine = (part: Attachment, images: boolean) => {
-  const label = `${part.name ?? part.uri} (${part.mediaType}${part.size === undefined ? '' : `, ${sizeLabel(part.size)}`})`
+  const reference = part.imageRef === undefined ? '' : `${part.imageRef}: `
+  const label = `${reference}${part.name ?? part.uri} (${part.mediaType}${part.size === undefined ? '' : `, ${sizeLabel(part.size)}`})`
   if (isStoredImage(part) && images) return `[image ${label}: attached to this message]`
   const instead = isImage(part)
     ? `if your tools include maocode's vision_look, call it with image "${part.uri}" and your question to have a model with vision describe it; otherwise ask the person to describe it`

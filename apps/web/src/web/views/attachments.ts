@@ -2,7 +2,13 @@ import { maxAttachmentsPerMessage } from '@maocode/threads/contracts'
 import { Effect, Queue, Schema, Stream } from 'effect'
 
 /** A file picked, dropped or pasted into the composer, read as a data URL until the message is sent. */
-export const Pending = Schema.Struct({ name: Schema.String, mediaType: Schema.String, size: Schema.Number, dataUrl: Schema.String })
+export const Pending = Schema.Struct({
+  name: Schema.String,
+  mediaType: Schema.String,
+  size: Schema.Number,
+  dataUrl: Schema.String,
+  imageRef: Schema.optionalKey(Schema.String),
+})
 export type Pending = typeof Pending.Type
 
 /** A browser `File` in a Message: never encoded, only checked, so the Message union keeps decoding without services. */
