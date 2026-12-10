@@ -87,7 +87,6 @@ const identityTile = css.class({
   fontSize: '3xs',
   fontWeight: 'semibold',
   lineHeight: 'none',
-  textTransform: 'uppercase',
   // An agent's tile is square-cornered, a person's round: the same tint, a different shape, never a placeholder.
   '&[data-agent="true"]': { borderRadius: 'sm' },
 })
@@ -105,7 +104,10 @@ export class Identity {
   /** A participant id (`agent:coder`, `person:ada`) or a plain name as its tile reads it. */
   static readonly of = (id: string) => ({
     agent: id.startsWith('agent:'),
-    initial: id.replace(/^(agent|person):/u, '').slice(0, 1),
+    initial: id
+      .replace(/^(agent|person):/u, '')
+      .slice(0, 1)
+      .toUpperCase(),
     className: classes(identityTile, identityTints[Identity.tone(id)] ?? ''),
   })
 }
