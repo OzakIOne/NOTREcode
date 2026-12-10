@@ -1,6 +1,6 @@
 import { Host } from '@maocode/host'
 import type { AgentEvent } from '@maocode/agent-loop'
-import { questionsAsk, questionsList, questionsWithdraw } from '@maocode/agent-loop/questions'
+import { questionsAsk, questionsList, QuestionStored, questionsWithdraw } from '@maocode/agent-loop/questions'
 import { type Invocation, type InvokeError, Kernel, withInvocation } from '@maocode/kernel'
 import type { TerminalNotification } from '@maocode/inbox/osc'
 import { usageRecord } from '@maocode/runtime-contracts/usage'
@@ -9,7 +9,7 @@ import { activity, approvalDigest, awaitApproval, RunScope, runsRecord } from '@
 import { type MessagePart, type ModelChange, modelChangePartKind, type ModelRef, messagesSend, threadsModel } from '@maocode/threads/contracts'
 import { approvalsGetMode, type ApprovalMode, isFullAccess, workspaceRoot } from '@maocode/tools-core/contracts'
 import type { ChildProcessSpawner } from 'effect/process'
-import { Clock, Deferred, Duration, Effect, Fiber, FileSystem, Option, Path, Ref, Result, Schedule, Schema } from 'effect'
+import { Clock, Deferred, Duration, Effect, Fiber, FileSystem, Option, Path, Ref, Result, Schema } from 'effect'
 import { Base64 } from 'effect/encoding'
 import {
   agentExternalAccount,
@@ -274,15 +274,16 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
     const questionsLoaded = Option.isSome(yield* Effect.option(kernel.operation(questionsAsk.id)))
     const questionWaits = yield* Ref.make(0)
     const unanswered: CliAnswer = { selected: [], custom: null }
-    const questionStoredPoll = Duration.millis(10)
     const askQuestion = questionsLoaded
       ? (question: CliQuestion) =>
           Effect.gen(function* () {
             const asked = `${input.agent} asks: ${question.question}`
             const answer = yield* Deferred.make<CliAnswer>()
+            const stored = yield* Deferred.make<void>()
             const asking = yield* kernel
               .invoke(questionsAsk, { question: asked, options: question.options, allowCustom: question.allowCustom, threadId: input.threadId })
               .pipe(
+                Effect.provideService(QuestionStored, () => Deferred.succeed(stored, undefined)),
                 withInvocation(as),
                 Effect.map((outcome): CliAnswer => ({ selected: outcome.selected, custom: outcome.custom })),
                 Effect.catch(() => Effect.succeed(unanswered)),
@@ -290,14 +291,7 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
                 Effect.forkChild,
               )
             // Park only once the question is stored: the card reads it as soon as the run waits, and reads it once.
-            yield* Effect.raceFirst(
-              Fiber.await(asking),
-              kernel.invoke(questionsList, { threadId: input.threadId }).pipe(
-                withInvocation(as),
-                Effect.orElseSucceed(() => []),
-                Effect.repeat({ until: open => open.some(row => row.question === asked), schedule: Schedule.spaced(questionStoredPoll) }),
-              ),
-            )
+            yield* Effect.raceFirst(Fiber.await(asking), Deferred.await(stored))
             const request = {
               tool: cliQuestionTool,
               input: { question: asked, options: question.options.map(option => option.label) },
