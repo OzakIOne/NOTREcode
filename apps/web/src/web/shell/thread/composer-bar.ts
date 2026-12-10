@@ -130,9 +130,12 @@ const send = <M>(h: Html.H<M>, model: ThreadViewModel, wrap: (message: ThreadVie
     disabled: model.threadId === '',
     message: ThreadViewMessage.SubmittedQueue(),
   }
-  // A turn parked on its own question does no work: nothing to stop or steer, a message waits for after the answer.
-  if (model.answerWait)
-    return [seat({ ...queue, id: 'send', tone: styles.send, disabled: queue.disabled || (empty && model.pending.length === 0), message: null })]
+  // A turn parked on its own question does no work: nothing to stop or steer. Under the Answering chip the seat answers
+  // (Slack's reply-in-place keeps its send arrow); with the chip closed a message waits for after the answer.
+  if (model.answerWait) {
+    const answers = model.answering === '' ? queue : { ...queue, label: `Answer ${model.answering}`, icon: iconMasks.send }
+    return [seat({ ...answers, id: 'send', tone: styles.send, disabled: queue.disabled || (empty && model.pending.length === 0), message: null })]
+  }
   if (empty) return [seat(stop)]
   const steer: ButtonSpec = {
     id: queues ? 'steer' : 'send',

@@ -6,7 +6,7 @@ import type { ApprovalView } from '@maocode/runtime-contracts/ui'
 import { pageApprovalViews } from '@maocode/web-plugin/approval-views'
 import { Effect } from 'effect'
 import { createStylesheet } from 'yumcss/css/create-stylesheet'
-import { answerSeat, answersRow, declaredRow, declaredSeat, RunControl } from '../src/web/views/run-control-component.ts'
+import { answerSeat, answersRow, declaredRow, declaredSeat, quietSeat, RunControl } from '../src/web/views/run-control-component.ts'
 import { type RunControlFacts, runControlChannels } from '../src/web/views/run-control-facts.ts'
 import { appeared } from './fixtures/appeared.ts'
 
@@ -59,7 +59,7 @@ const rulesOf = (text: string): Map<string, ReadonlyArray<SheetRule>> => {
   return rules
 }
 
-const sheet = createStylesheet(maocodePreset, { tokenVariableNames: 'authored' }).generate([answersRow, answerSeat, declaredRow, declaredSeat])
+const sheet = createStylesheet(maocodePreset, { tokenVariableNames: 'authored' }).generate([answersRow, answerSeat, declaredRow, declaredSeat, quietSeat])
 const rules = rulesOf(sheet)
 
 /** A class name as CSS writes it: a name that starts with a digit is escaped (`3obni5` → `\33 obni5`). */
@@ -167,6 +167,49 @@ describe('the approval card on a phone', () => {
         const answer = drawn(element(host, id))
         assert.include(answer.phone, 'min-height:44px', `${id} is a 44 px target under the phone condition`)
         assert.include(answer.phone, 'flex:1 1 0', `${id} takes half the row under the phone condition`)
+      }
+    }).pipe(Effect.scoped),
+  )
+
+  // Council round 10 (codex-ask20): reviewers cannot see invisible padding, so a phone shows the 44 px seats' bounds.
+  it.effect('Skip and See all questions after the choices are 44 px seats whose bounds a quiet border shows on a phone', () =>
+    Effect.gen(function* () {
+      const host = yield* mounted(
+        'rc-phone-quiet-seats',
+        {
+          ...parked('notes.txt'),
+          pendingApproval: { key: 'approval-q', reason: 'codex asks: Which style?', request: { tool: 'question', agent: 'codex', cwd: null, digest: 'd' } },
+          call: null,
+          asksQuestion: true,
+          question: {
+            id: 'q-1',
+            text: 'Which style?',
+            asker: 'codex',
+            options: [{ label: 'Concise', description: '' }],
+            multiSelect: false,
+            allowCustom: true,
+          },
+        },
+        [
+          {
+            _tag: 'ApprovalView',
+            plugin: 'codex',
+            id: 'codex.approval.question',
+            tool: 'question',
+            decide: false,
+            question: true,
+            actions: [
+              { label: 'Skip', command: 'runs.approve', input: {}, quiet: true, hint: 'The agent continues without an answer' },
+              { label: 'Answer', command: 'page.panel.open', input: {}, primary: true, formLabel: 'See all questions' },
+            ],
+          },
+        ],
+      )
+      for (const id of ['#approval-declared-0', '#approval-declared-1']) {
+        const seat = drawn(element(host, id))
+        assert.include(seat.phone, 'min-height:44px', `${id} is a 44 px target under the phone condition`)
+        assert.match(seat.phone, /border-color:var\(--[^)]*border\)/u, `${id} shows its bounds under the phone condition`)
+        assert.notInclude(seat.base, 'border-color', `${id} stays a borderless ghost on a desktop`)
       }
     }).pipe(Effect.scoped),
   )

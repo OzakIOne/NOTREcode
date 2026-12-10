@@ -1,0 +1,65 @@
+// @vitest-environment happy-dom
+import { BrowserHost, Html } from '@effect/ui/html'
+import { assert, describe, it } from '@effect/vitest'
+import { iconMasks } from '@maocode/web-plugin/icons'
+import { Effect } from 'effect'
+import { SceneKernel } from '../../../tooling/ui-scenes/kernel.ts'
+import { KernelClient } from '../src/web/kernel-client.ts'
+import { ComposerBar } from '../src/web/shell/thread/composer-bar.ts'
+import { ThreadPanelMessage, ThreadPanelPart } from '../src/web/shell/thread/thread-panel-part.ts'
+import { ThreadViewMessage, ThreadViewModel, ThreadViewPart } from '../src/web/shell/thread/thread-view-part.ts'
+import { composerAnswers } from '../src/web/views/composer-facts.ts'
+import { appeared } from './fixtures/appeared.ts'
+
+/**
+ * The send seat while the turn waits on its own question (council round 10, codex-ask20): under the composer's Answering
+ * chip it answers, with the send arrow and the asker's name (Slack's reply-in-place keeps its arrow); with the chip closed
+ * it queues for after the answer. The panel follows the composer's answer channel, so the seat moves with the chip.
+ */
+
+const waiting: ThreadViewModel = { ...ThreadViewPart.init().model, threadId: 't1', runId: 'run-1', busy: true, answerWait: true, draft: 'Shorter' }
+
+const SeatHost = Html.component({ name: 'SeatHost', model: ThreadViewModel, message: ThreadPanelMessage }).make({
+  init: $ => $.set(waiting),
+  update: ($, message) => (message._tag === 'GotThreadViewMessage' ? $.set(ThreadViewPart.update($.model, message.message).model) : $),
+  subscriptions: $ =>
+    ThreadPanelPart.subscriptions({ ...ThreadPanelPart.init().model, threadView: $.model }, message => message, 'p-seat').flatMap(subscription =>
+      subscription.key.startsWith('p-seat/answering') ? [subscription] : [],
+    ),
+  view: (h, model) => h.div.children(...ComposerBar.send(h, model, message => ThreadPanelMessage.GotThreadViewMessage({ message }))),
+})
+
+describe('the send seat while a question waits', () => {
+  it.effect('answers the asker under the Answering chip and queues once the chip closes', () =>
+    Effect.gen(function* () {
+      const element = document.createElement('div')
+      document.body.append(element)
+      yield* Effect.addFinalizer(() => Effect.sync(() => element.remove()))
+      const answers = composerAnswers.of('p-seat')
+      answers.publish({ ...answers.current(), as: 'codex' })
+      const scene = yield* SceneKernel.make({ scene: 'composer-bar-seat', fixtures: [] })
+      yield* BrowserHost.mountEffect(SeatHost, {}, element, { head: false }).pipe(Effect.provideService(KernelClient, KernelClient.of(scene.client)))
+
+      const seat = yield* appeared(element, '#send[aria-label="Answer codex"]')
+      assert.strictEqual(seat.getAttribute('data-tip'), 'Answer codex')
+      assert.strictEqual(seat.getAttribute('type'), 'submit', 'the composer form decides what the draft answers')
+      assert.strictEqual(seat.firstElementChild?.getAttribute('class'), iconMasks.send, 'the send arrow, not the queue glyph')
+
+      answers.publish({ ...answers.current(), as: '' })
+      const queued = yield* appeared(element, '#send[aria-label^="Queue for"]')
+      assert.strictEqual(queued.firstElementChild?.getAttribute('class'), iconMasks.queue)
+    }).pipe(Effect.scoped),
+  )
+
+  it('follows the answer channel only while the turn waits on its question', () => {
+    const keys = (answerWait: boolean) =>
+      ThreadPanelPart.subscriptions({ ...ThreadPanelPart.init().model, threadView: { ...waiting, answerWait } }, message => message, 'p1').map(
+        subscription => subscription.key,
+      )
+    assert.include(keys(true), 'p1/answering')
+    assert.notInclude(keys(false), 'p1/answering')
+    const panel = ThreadPanelPart.init().model
+    const step = ThreadPanelPart.update(panel, ThreadPanelMessage.GotThreadViewMessage({ message: ThreadViewMessage.GotAnswering({ as: 'codex' }) }))
+    assert.strictEqual(step.model.threadView.answering, 'codex')
+  })
+})

@@ -322,9 +322,14 @@ it.effect('a settled row with its answer reads as the transcript decision row: t
       ],
     })
     const column = yield* loaded([questions])
-    column.expect(Locator.attr('data-part', 'context-row-decision')).toHaveText('You answered·No·now')
+    // Council round 10 (codex-ask20): "✓ You answered · now" on one line, the answer whole on its own line below.
+    column.expect(Locator.attr('data-part', 'context-row-decision')).toHaveText('You answered·now')
+    column.expect(Locator.attr('data-part', 'context-row-answer')).toHaveText('No')
+    // Whole, never cut: no tip holds the rest of it.
+    column.expect(Locator.attr('data-tip', 'No')).toBeAbsent()
+    column.expect(Locator.inside(Locator.attr('data-part', 'context-row-decision'), Locator.attr('data-part', 'context-row-mark'))).toExist()
     column.expect(Locator.attr('data-part', 'context-row-asker')).toHaveAttribute('data-mark', 'codex')
-    // One check, on the answer's line; no identity tile and no meta line or value column of its own.
+    // One check, on the who line; no identity tile and no meta line or value column of its own.
     column.expect(Locator.attr('data-part', 'context-row-mark')).toHaveCount(1)
     column.expect(Locator.attr('data-part', 'context-row-avatar')).toBeAbsent()
     column.expect(Locator.attr('data-part', 'context-row-meta')).toBeAbsent()

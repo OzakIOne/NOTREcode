@@ -119,8 +119,8 @@ describe('two thread panels', () => {
     assert.strictEqual(followed.runControl.runId, 'run-1')
     assert.deepStrictEqual([right.threadView.draft, right.runControl.runId], ['', ''])
     const keys = [
-      ...ThreadPanelPart.subscriptions(followed, message => message, 'p1/'),
-      ...ThreadPanelPart.subscriptions({ ...right, runControl: RunControlPart.init('run-1') }, message => message, 'p2/'),
+      ...ThreadPanelPart.subscriptions(followed, message => message, 'p1'),
+      ...ThreadPanelPart.subscriptions({ ...right, runControl: RunControlPart.init('run-1') }, message => message, 'p2'),
     ].map(subscription => subscription.key)
     assert.strictEqual(new Set(keys).size, keys.length, keys.join(' '))
     assert.includeMembers(keys, ['p1/runs:"run-1"', 'p2/runs:"run-1"', 'p1/messages:"t1",1,false', 'p2/messages:"t1",1,false'])

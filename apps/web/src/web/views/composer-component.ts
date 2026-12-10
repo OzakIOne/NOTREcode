@@ -5,7 +5,6 @@ import { classes } from '@maocode/web-plugin/design'
 import { PluginComposer } from '@maocode/web-plugin/composer'
 import { css } from '../design/css.ts'
 import { iconMasks } from '@maocode/web-plugin/icons'
-import { buttonClasses } from '@maocode/web-plugin/button-classes'
 import { ComposerEditor, defineComposerEditor } from './composer-editor.ts'
 import { ComposerFacts, composerAnswers, composerChannels, sendAnswer } from './composer-facts.ts'
 import { RecallStep } from './composer-recall.ts'
@@ -129,7 +128,9 @@ const styles = {
     gap: 0.25,
     marginTop: 1,
     marginInline: 2,
+    minHeight: '24px',
     paddingInline: 1,
+    paddingInlineEnd: '2px',
     borderRadius: 'sm',
     backgroundColor: 'bg-muted',
     color: 'fg-muted',
@@ -137,8 +138,25 @@ const styles = {
     phone: { marginInline: 1.5 },
   }),
   answeringName: css.class({ color: 'fg', fontWeight: 'medium' }),
-  // The shared 28 px icon button (44 on a phone, overhanging the chip so the chip stays one quiet line).
-  answeringClose: css.class({ phone: { marginBlock: -1 } }),
+  // A small × that keeps the chip one quiet line; a finger gets 44 px from an invisible box around it (the visual stays 20).
+  answeringClose: css.class({
+    position: 'relative',
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '20px',
+    height: '20px',
+    padding: 0,
+    borderWidth: 0,
+    borderRadius: 'sm',
+    backgroundColor: 'transparent',
+    color: 'fg-muted',
+    cursor: 'pointer',
+    _hover: { backgroundColor: 'bg-hover', color: 'fg' },
+    _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
+    phone: { '&::after': { content: '""', position: 'absolute', inset: '-12px' } },
+    touch: { '&::after': { content: '""', position: 'absolute', inset: '-12px' } },
+  }),
   answeringIcon: css.class({ width: '12px', height: '12px' }),
 }
 
@@ -260,7 +278,7 @@ export const Composer = ComposerDef.make({
                   .attr('id', id('composer-answering-close'))
                   .attr('aria-label', 'Write a message instead')
                   .attr('data-tip', 'Write a message instead')
-                  .class(`${buttonClasses.iconSm} ${styles.answeringClose}`)
+                  .class(styles.answeringClose)
                   .on('click', ComposerMessage.ClosedAnswering())
                   .children(h.span.attr('aria-hidden', 'true').class(`${iconMasks.close} ${styles.answeringIcon}`)),
               ),

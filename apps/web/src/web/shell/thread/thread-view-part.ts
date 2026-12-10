@@ -30,7 +30,7 @@ import { CallGroups, type Item, type SteerStatus, timelineItems, timelinePage, w
 import { Attachments, maxPending, Pending, PickedFile } from '../../views/attachments.ts'
 import type { ComposerEvents } from '../../views/composer-component.ts'
 import type { ComposerTrayEvents } from '../../views/composer-tray-component.ts'
-import { composerChannels } from '../../views/composer-facts.ts'
+import { composerAnswers, composerChannels } from '../../views/composer-facts.ts'
 import { ComposerRecall, PromptRecall, RecallStep } from '../../views/composer-recall.ts'
 import { keepDraft, readDraft } from '../../views/draft-store.ts'
 import { readStart, writeStart } from '../../views/start-memory.ts'
@@ -270,6 +270,8 @@ export const ThreadViewModel = Schema.Struct({
    * the question is answered above.
    */
   answerWait: Schema.Boolean,
+  /** Who the composer answers under its Answering chip (`composerAnswers`); `''` while it writes a normal message. */
+  answering: Schema.String,
   /**
    * The seq to read the page before the oldest loaded message from (`messages.list` with `order: "desc"`), from the
    * snapshot's `earlier`; null when the thread's first message is loaded, so nothing is left to ask for.
@@ -316,6 +318,8 @@ const Profile = Schema.Struct({ participant: Schema.String, ...AuthorProfile.fie
 
 export const ThreadViewMessage = UiSchema.TaggedEnum({
   UpdatedDraft: { value: Schema.String },
+  /** The composer's Answering chip moved (`composerAnswers`): the send seat answers `as`, or sends when `''`. */
+  GotAnswering: { as: Schema.String },
   /** ↑ / ↓ / Escape in the message box (`page.composer.recall`): an earlier message of the person's, or back to the empty draft. */
   Recalled: { step: RecallStep },
   /** The folder chip picked where the new thread runs (`page.composer.folder`); `''` is the server's own folder. */
@@ -1374,6 +1378,8 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
         sentBy: message.value === '' ? model.sentBy : null,
         guard: message.value.trim() === '' ? null : model.guard,
       })
+    case 'GotAnswering':
+      return only({ ...model, answering: message.as })
     case 'SharedRevision':
       return only({ ...model, shared: { draftId: message.draftId, seq: message.seq } })
     case 'EditedByOther': {
@@ -1916,41 +1922,54 @@ const replaySubscriptions = <M>(
   ]
 }
 
+/** `panel` prefixes each key (the shell passes the panel id) and names the composer whose Answering chip the seat follows. */
 const subscriptions = <M>(
   model: ThreadViewModel,
   wrap: (message: ThreadViewMessage) => M,
-  prefix = '',
-): ReadonlyArray<Subscription.Subscription<M, KernelClient>> => [
-  Subscription.make(`${prefix}preferences`, preferences.pipe(Stream.map(wrap))),
-  ...(model.threadId === ''
-    ? []
-    : [
-        Subscription.make(`${prefix}messages`, [model.threadId, model.opened, model.replay], ([threadId, opened, replay]) =>
-          watchMessages(threadId, opened, replay, prefix).pipe(Stream.map(wrap)),
-        ),
-        Subscription.make(`${prefix}agent`, [model.threadId, model.replay], ([threadId, replay]) => watchAgent(threadId, replay).pipe(Stream.map(wrap))),
-        Subscription.make(`${prefix}lastRun`, model.threadId, threadId => readLastRun(threadId).pipe(Stream.map(wrap))),
-        ...(model.replay
-          ? []
-          : [
-              Subscription.make(`${prefix}seen`, model.threadId, threadId => readSeen(threadId).pipe(Stream.map(wrap))),
-              Subscription.make(`${prefix}access`, model.threadId, threadId => readAccess(threadId).pipe(Stream.map(wrap))),
-              Subscription.make(`${prefix}threadAgent`, model.threadId, threadId => readThreadAgent(threadId).pipe(Stream.map(wrap))),
-              Subscription.make(`${prefix}visible`, model.threadId, () => returns.pipe(Stream.map(wrap))),
-            ]),
-      ]),
-  ...replaySubscriptions(model, wrap, prefix),
-  ...(model.busy && model.runId !== ''
-    ? [Subscription.make(`${prefix}run`, [model.runId, model.replay], ([runId, replay]) => watchRun(runId, replay).pipe(Stream.map(wrap)))]
-    : []),
-  ...(model.busy
-    ? []
-    : [
-        Subscription.make(`${prefix}paste`, model.threadId, threadId =>
-          Attachments.pasted(threadId).pipe(Stream.map(files => wrap(ThreadViewMessage.GotFiles({ files })))),
-        ),
-      ]),
-]
+  panel = '',
+): ReadonlyArray<Subscription.Subscription<M, KernelClient>> => {
+  const prefix = panel === '' ? '' : `${panel}/`
+  return [
+    Subscription.make(`${prefix}preferences`, preferences.pipe(Stream.map(wrap))),
+    // The composer decides whether a send answers the waiting question; the seat follows (`ComposerBar.send`).
+    ...(model.answerWait
+      ? [
+          Subscription.make(
+            `${prefix}answering`,
+            composerAnswers.of(panel).changes.pipe(Stream.map(answer => wrap(ThreadViewMessage.GotAnswering({ as: answer.as })))),
+          ),
+        ]
+      : []),
+    ...(model.threadId === ''
+      ? []
+      : [
+          Subscription.make(`${prefix}messages`, [model.threadId, model.opened, model.replay], ([threadId, opened, replay]) =>
+            watchMessages(threadId, opened, replay, prefix).pipe(Stream.map(wrap)),
+          ),
+          Subscription.make(`${prefix}agent`, [model.threadId, model.replay], ([threadId, replay]) => watchAgent(threadId, replay).pipe(Stream.map(wrap))),
+          Subscription.make(`${prefix}lastRun`, model.threadId, threadId => readLastRun(threadId).pipe(Stream.map(wrap))),
+          ...(model.replay
+            ? []
+            : [
+                Subscription.make(`${prefix}seen`, model.threadId, threadId => readSeen(threadId).pipe(Stream.map(wrap))),
+                Subscription.make(`${prefix}access`, model.threadId, threadId => readAccess(threadId).pipe(Stream.map(wrap))),
+                Subscription.make(`${prefix}threadAgent`, model.threadId, threadId => readThreadAgent(threadId).pipe(Stream.map(wrap))),
+                Subscription.make(`${prefix}visible`, model.threadId, () => returns.pipe(Stream.map(wrap))),
+              ]),
+        ]),
+    ...replaySubscriptions(model, wrap, prefix),
+    ...(model.busy && model.runId !== ''
+      ? [Subscription.make(`${prefix}run`, [model.runId, model.replay], ([runId, replay]) => watchRun(runId, replay).pipe(Stream.map(wrap)))]
+      : []),
+    ...(model.busy
+      ? []
+      : [
+          Subscription.make(`${prefix}paste`, model.threadId, threadId =>
+            Attachments.pasted(threadId).pipe(Stream.map(files => wrap(ThreadViewMessage.GotFiles({ files })))),
+          ),
+        ]),
+  ]
+}
 
 /** One connection stream this view reads, named by the operation whose recorded call opens it. */
 interface RecordedStream {
@@ -2008,6 +2027,7 @@ const emptyModel: ThreadViewModel = {
   seek: null,
   waitingOut: false,
   answerWait: false,
+  answering: '',
   earlier: null,
   replay: false,
   project: '',

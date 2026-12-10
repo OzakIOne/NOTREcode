@@ -478,15 +478,15 @@ const update = (current: ThreadPanelModel, message: ThreadPanelMessage): ThreadP
   }
 }
 
-/** `prefix` keeps two panels' keys apart in one shell instance: the shell passes the panel id. */
+/** The panel's id prefixes each key, so two panels' keys stay apart in one shell instance. */
 const subscriptions = <M>(
   model: ThreadPanelModel,
   wrap: (message: ThreadPanelMessage) => M,
-  prefix = '',
+  panel: string,
 ): ReadonlyArray<Subscription.Subscription<M, KernelClient>> => [
-  ...RunControlPart.subscriptions(model.runControl, message => wrap(fromRunControl(message)), prefix),
-  ...ReviewCardPart.subscriptions(model.reviewCard, message => wrap(fromReviewCard(message)), prefix),
-  ...ThreadViewPart.subscriptions(model.threadView, message => wrap(fromThreadView(message)), prefix),
+  ...RunControlPart.subscriptions(model.runControl, message => wrap(fromRunControl(message)), `${panel}/`),
+  ...ReviewCardPart.subscriptions(model.reviewCard, message => wrap(fromReviewCard(message)), `${panel}/`),
+  ...ThreadViewPart.subscriptions(model.threadView, message => wrap(fromThreadView(message)), panel),
 ]
 
 /**

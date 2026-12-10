@@ -429,18 +429,17 @@ describe('a wait whose tool declares its answers draws them instead of the appro
       s.expect(Locator.inside(Locator.attr('id', 'approval-asking'), Locator.attr('data-part', 'asker-mark'))).toExist()
       s.expect(Locator.attr('id', 'approval')).toHaveAttribute('data-waiting-on', 'answer')
       s.expect(Locator.attr('id', 'approval-where')).toBeAbsent()
-      // Council rounds 8 and 9 (codex-ask17, ask18): Skip then See all questions follow the last choice as in the inbox,
-      // two quiet ghosts on one row and no bordered row of their own; Skip's consequence is its tooltip and, on a phone, a
-      // muted line under the row.
-      s.expect(Locator.attr('id', 'approval-choices')).toHaveText('Conciseshort pagesDetailedSkipSee all questionsThe agent continues without an answer')
+      // Council rounds 8 to 10 (codex-ask17 to ask20): Skip then See all questions follow the last choice as in the inbox,
+      // two quiet ghosts on one row and no bordered row of their own; Skip's consequence is a muted line beside it on every
+      // screen (under the row on a phone), not a tooltip only a pointer finds.
+      s.expect(Locator.attr('id', 'approval-choices')).toHaveText('Conciseshort pagesDetailedSkipThe agent continues without an answerSee all questions')
       s.expect(Locator.attr('id', 'approval-typed')).toBeAbsent()
       // One press answers: the choices say it themselves, with no helper line above them.
       s.expect(Locator.attr('id', 'approval-how')).toBeAbsent()
       s.expect(Locator.attr('id', 'approval-actions')).toBeAbsent()
       s.expect(Locator.attr('id', 'approval-declared-0')).toHaveAttribute('class', new RegExp(`^${buttonClasses.ghost} `, 'u'))
       s.expect(Locator.attr('id', 'approval-declared-1')).toHaveAttribute('class', new RegExp(`^${buttonClasses.ghost} `, 'u'))
-      s.expect(Locator.attr('id', 'approval-declared-1')).toHaveAttribute('data-tip', 'The agent continues without an answer')
-      s.expect(Locator.attr('id', 'approval-declared-1')).toHaveAttribute('data-tip-side', 'top')
+      s.expect(Locator.attr('data-tip', 'The agent continues without an answer')).toBeAbsent()
       s.expect(Locator.attr('id', 'approval-declared-1')).toHaveAttribute('aria-describedby', 'approval-skip-hint-1')
       s.expect(Locator.attr('id', 'approval-skip-hint-1')).toHaveText('The agent continues without an answer')
       s.expect(Locator.attr('id', 'approval-send')).toBeAbsent()
@@ -660,8 +659,10 @@ describe('a wait whose tool declares its answers draws them instead of the appro
       s.expect(Locator.attr('data-part', 'who')).toHaveText('You answered')
       s.expect(Locator.attr('data-part', 'answer')).toHaveText('Concise')
       s.expect(Locator.attr('data-part', 'age')).toHaveText('now')
-      // Council round 7 (codex-ask16): a decision row, its result glyph in a column of its own before the question.
+      // Council round 10 (codex-ask20): the result glyph on the "You answered · now" line, the answer whole below it.
+      s.expect(Locator.attr('data-part', 'decision')).toHaveText('You answered·now')
       s.expect(Locator.inside(Locator.attr('id', 'run-decided'), Locator.attr('data-part', 'glyph'))).toExist()
+      s.expect(Locator.attr('id', 'run-decided')).toHaveText('codex asked: Which style should the docs use?You answered·nowConcise')
     }),
   )
 

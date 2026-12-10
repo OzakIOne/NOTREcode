@@ -464,7 +464,7 @@ const styles = {
   /** Who and when under a row's words ("coder · 40m"), as the panel's meta line: the name in ink, the rest quiet. */
   rowMeta: css.class({ display: 'flex', alignItems: 'baseline', minWidth: 0, color: 'fg-subtle', fontVariantNumeric: 'tabular-nums' }),
   rowMetaName: css.class({ color: 'fg', fontWeight: 'medium' }),
-  // The transcript's decision row in the panel: the question muted over "✓ You answered · Concise · now".
+  // The transcript's decision row in the panel: the question muted, "✓ You answered · now", then the answer.
   decisionRow: css.class({ alignItems: 'flex-start', paddingBlock: 0.5 }),
   decisionMarkCell: css.class({ height: '16px' }),
   decisionAsked: css.class({ color: 'fg-muted' }),
@@ -478,7 +478,7 @@ const styles = {
     fontVariantNumeric: 'tabular-nums',
   }),
   decisionCheck: css.class({ width: '12px', height: '12px' }),
-  decisionAnswer: css.class({ flex: '0 1 auto', minWidth: 0, color: 'fg', fontWeight: 'medium' }),
+  decisionAnswer: css.class({ marginTop: 0.25, color: 'fg', fontWeight: 'medium', overflowWrap: 'anywhere' }),
   /** A thin rule with a label, before the rows a card groups apart (the newest answer). */
   divider: css.class({ display: 'flex', alignItems: 'center', gap: 1, marginTop: 1.5, marginBottom: 0.25, paddingInline: 1 }),
   dividerLabel: css.class({ flex: 'none', color: 'fg-subtle', fontSize: '2xs' }),
@@ -697,7 +697,7 @@ const rowView = (h: H, row: Cards[number]['rows'][number], now: number) => {
   const value = timerOf(row.since, now) ?? row.value ?? ''
   // A row with an avatar reads as the panel's: who and when on a meta line under its words, no right-hand column.
   // A settled row with its answer is the transcript's decision row: the asker's mark and the question, muted, then
-  // "✓ You answered · Concise · now" on one line, the transcript's order, with no rule or tile of its own.
+  // "✓ You answered · now" on one line and the answer whole on its own line below, as the transcript draws it.
   const decision = tone === 'done' && row.detail !== null
   const withMeta = row.avatar !== null || decision
   const metaUnder = linked || withMeta
@@ -714,7 +714,7 @@ const rowView = (h: H, row: Cards[number]['rows'][number], now: number) => {
   // with an avatar has one leading marker, the avatar: its state is said in words, never a second glyph beside it.
   const askerBrand = row.avatar === null ? null : BrandMarks.of({ agent: row.avatar.name })
   const answer = row.detail ?? ''
-  // The transcript's order: who answered, the answer, then the rest of the value (its age).
+  // The transcript's order: who answered, then the rest of the value (its age).
   const [who = '', ...after] = value === '' || linked ? [] : value.split(' · ')
   const decisionChildren = () => [
     h.span
@@ -729,10 +729,12 @@ const rowView = (h: H, row: Cards[number]['rows'][number], now: number) => {
         .attr('data-part', 'context-row-decision')
         .children(
           h.span.class(classes(marks.done, styles.decisionCheck)).attr('aria-hidden', 'true').attr('data-part', 'context-row-mark'),
-          ...(who === '' ? [] : [h.span.children(who), sepOf(h)()]),
-          h.span.class(classes(styles.decisionAnswer, truncate)).attr('data-tip', answer).attr('data-tip-when', 'cut').children(answer),
-          ...after.flatMap(piece => [sepOf(h)(), h.span.children(piece)]),
+          ...Meta.join(
+            [who, ...after].filter(piece => piece !== '').map(piece => h.span.children(piece)),
+            sepOf(h),
+          ),
         ),
+      h.span.class(styles.decisionAnswer).attr('data-part', 'context-row-answer').children(answer),
     ),
   ]
   const children = decision

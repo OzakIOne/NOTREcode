@@ -39,7 +39,7 @@ const hostWith = (name: string, seed: (model: ThreadPanelModel) => ThreadPanelMo
       const step = ThreadPanelPart.update($.model, message.message)
       return $.set(step.model).run(...step.commands.map(toHost))
     },
-    subscriptions: $ => ThreadPanelPart.subscriptions($.model, message => HostMessage.Panel({ message }), `${panel}/`),
+    subscriptions: $ => ThreadPanelPart.subscriptions($.model, message => HostMessage.Panel({ message }), panel),
     view: (h, model) =>
       ThreadPanelPart.view(h, model, {
         trail: () => h.span.attr('data-trail', ''),

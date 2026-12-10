@@ -156,6 +156,8 @@ export const answerSeat = { phone: { minHeight: '44px', minWidth: '44px', width:
  */
 export const declaredRow = { display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 1, marginTop: 0.5 } as const
 export const declaredSeat = { phone: { flex: '1 1 0', minHeight: '44px', minWidth: '44px' } } as const
+/** Skip's and See all questions' phone seat: 44 px, its bounds a quiet border, since a finger cannot find invisible padding. */
+export const quietSeat = { color: 'fg-muted', phone: { minHeight: '44px', minWidth: '44px', borderColor: 'border' } } as const
 
 const styles = {
   // A failed run's line is the last thing above the composer: it keeps its own row and its own space under it, so it
@@ -247,10 +249,10 @@ const styles = {
   typedRow: css.class({ display: 'flex', justifyContent: 'flex-end', gap: 1 }),
   answerIcon: css.class({ width: '14px', height: '14px' }),
   // Skip and See all questions follow the last choice, as in the inbox: two quiet ghosts on one row, lighter than any
-  // choice. A phone has no hover for Skip's tooltip, so there its consequence is a short muted line under the two.
+  // choice. Skip's consequence is a short muted line beside it, and on a phone under the two.
   skipSeat: css.class({ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.5, alignSelf: 'center', phone: { alignSelf: 'stretch' } }),
-  skip: css.class({ color: 'fg-muted', phone: { minHeight: '44px', minWidth: '44px' } }),
-  skipHint: css.class({ display: 'none', color: 'fg-muted', fontSize: 'xs', phone: { display: 'block', flexBasis: '100%' } }),
+  skip: css.class(quietSeat),
+  skipHint: css.class({ color: 'fg-muted', fontSize: 'xs', phone: { order: 1, flexBasis: '100%' } }),
   // The answer a lost race leaves where the buttons were (Slack replaces approval buttons with "Approved by @x"): the
   // action row's height and alignment, the muted tone, no new colour.
   // A question's record reads as a line of the transcript, left-aligned like the messages around it.
@@ -287,10 +289,11 @@ const styles = {
     minHeight: '1.5rem',
     color: 'fg-muted',
   }),
-  recordGlyph: css.class({ gridColumn: '1', gridRow: '1', alignSelf: 'start', display: 'inline-flex', flex: 'none', paddingTop: 0.25, color: 'fg-muted' }),
+  // The check sits on the "You answered · now" line, as in the side panel; the auto-placed column puts it after the question.
+  recordGlyph: css.class({ gridColumn: '1', alignSelf: 'center', display: 'inline-flex', flex: 'none', color: 'fg-muted' }),
   recordAnswered: css.class({ color: 'success-ink' }),
   recordSep: css.class({ color: 'fg-subtle' }),
-  recordAnswer: css.class({ color: 'fg', fontWeight: 'medium' }),
+  recordAnswer: css.class({ gridColumn: '2', margin: 0, color: 'fg', fontWeight: 'medium', overflowWrap: 'anywhere' }),
   recordAge: css.class({ color: 'fg-muted', fontVariantNumeric: 'tabular-nums' }),
   decided: css.class({
     display: 'flex',
@@ -305,7 +308,7 @@ const styles = {
 
 /**
  * A question wait's record in the transcript once it is answered or skipped (GitHub's "approved these changes"): the
- * question muted above, then "✓ You answered · Concise · now". Null for an approval's receipt, which keeps its words.
+ * question muted above, "✓ You answered · now", then the answer whole on its own line. Null for an approval's receipt, which keeps its words.
  */
 const questionRecord = (decided: NonNullable<(typeof RunControlModel.Type)['decided']>, now: number) => {
   if (decided.question === undefined || (decided.kind !== 'answer' && decided.kind !== 'skip')) return null
@@ -471,26 +474,22 @@ export const RunControl = RunControlDef.make({
                 .attr('role', 'status')
                 .attr('data-decided', facts.decided.kind)
                 .children(
+                  ...(record.question === '' ? [] : [h.p.class(styles.recordAsked).attr('data-part', 'asked').children(record.question)]),
                   h.span
                     .class(classes(styles.recordGlyph, facts.decided.kind === 'answer' ? styles.recordAnswered : false))
                     .attr('aria-hidden', 'true')
                     .attr('data-part', 'glyph')
                     .children(h.span.class(facts.decided.kind === 'answer' ? iconMasks.check : iconMasks.close)),
-                  ...(record.question === '' ? [] : [h.p.class(styles.recordAsked).attr('data-part', 'asked').children(record.question)]),
                   h.p
                     .class(styles.recordLine)
+                    .attr('data-part', 'decision')
                     .children(
                       h.span.attr('data-part', 'who').children(record.who),
-                      ...(record.answer === ''
-                        ? []
-                        : [
-                            h.span.class(styles.recordSep).children('·'),
-                            h.strong.class(styles.recordAnswer).attr('data-part', 'answer').children(record.answer),
-                          ]),
                       ...(record.age === ''
                         ? []
                         : [h.span.class(styles.recordSep).children('·'), h.span.class(styles.recordAge).attr('data-part', 'age').children(record.age)]),
                     ),
+                  ...(record.answer === '' ? [] : [h.p.class(styles.recordAnswer).attr('data-part', 'answer').children(record.answer)]),
                 ),
             ]
           : [
@@ -632,8 +631,8 @@ export const RunControl = RunControlDef.make({
         : [h.p.attr('id', id('approval-how')).class(styles.how).children('Pick any, then Send')]
     // Send sits under the picked choices of a question that takes several; own words are the composer's (one text input).
     const sendRow = (asked: WaitingQuestion) => (facts.sent === '' && asked.multiSelect ? [h.div.class(styles.typedRow).children(sendButton())] : [])
-    // Skip, then See all questions, after the last choice: the ghosts of the inbox's chip row. Skip's consequence is its
-    // tooltip above it, and on a phone a short muted line under the row. Skip goes once this card answered.
+    // Skip, then See all questions, after the last choice: the ghosts of the inbox's chip row. Skip's consequence is a
+    // short muted line beside it (under the row on a phone). Skip goes once this card answered.
     const quietDoor = (each: DeclaredAnswer) => (question !== null && each.formLabel !== '') || each.quiet
     const skipAfterChoices = (asked: WaitingQuestion) => {
       if (declared === null || asked.options.length === 0) return []
@@ -641,26 +640,32 @@ export const RunControl = RunControlDef.make({
         .filter(({ answer: each }) => quietDoor(each) && !(each.quiet && facts.sent !== ''))
         .toSorted((left, right) => Number(right.answer.quiet) - Number(left.answer.quiet))
       if (quiet.length === 0) return []
-      const hints = quiet.filter(({ answer: each }) => each.quiet && each.hint !== '')
       return [
         h.span
           .key('quiet-doors')
           .class(styles.skipSeat)
           .children(
-            ...quiet.map(({ answer: each, index }) =>
+            ...quiet.flatMap(({ answer: each, index }) =>
               each.quiet
-                ? h.button
-                    .attr('type', 'button')
-                    .attr('id', id(`approval-declared-${index}`))
-                    .attr('data-tip', each.hint === '' ? undefined : each.hint)
-                    .attr('data-tip-side', 'top')
-                    .attr('data-tip-align', 'start')
-                    .attr('aria-describedby', each.hint === '' ? undefined : id(`approval-skip-hint-${index}`))
-                    .disabled(facts.answering)
-                    .attr('aria-busy', facts.answering ? 'true' : undefined)
-                    .class(`${buttonClasses.ghost} ${styles.skip}`)
-                    .on('click', RunControlMessage.ClickedDeclared({ index }))
-                    .children(each.label)
+                ? [
+                    h.button
+                      .attr('type', 'button')
+                      .attr('id', id(`approval-declared-${index}`))
+                      .attr('aria-describedby', each.hint === '' ? undefined : id(`approval-skip-hint-${index}`))
+                      .disabled(facts.answering)
+                      .attr('aria-busy', facts.answering ? 'true' : undefined)
+                      .class(`${buttonClasses.ghost} ${styles.skip}`)
+                      .on('click', RunControlMessage.ClickedDeclared({ index }))
+                      .children(each.label),
+                    ...(each.hint === ''
+                      ? []
+                      : [
+                          h.span
+                            .attr('id', id(`approval-skip-hint-${index}`))
+                            .class(styles.skipHint)
+                            .children(each.hint),
+                        ]),
+                  ]
                 : answer(
                     each.formLabel,
                     buttonClasses.ghost,
@@ -670,12 +675,6 @@ export const RunControl = RunControlDef.make({
                     styles.skip,
                     iconMasks.panel,
                   ),
-            ),
-            ...hints.map(({ answer: each, index }) =>
-              h.span
-                .attr('id', id(`approval-skip-hint-${index}`))
-                .class(styles.skipHint)
-                .children(each.hint),
             ),
           ),
       ]
