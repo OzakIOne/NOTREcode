@@ -44,7 +44,7 @@ const hostWith = (name: string, seed: (model: ThreadPanelModel) => ThreadPanelMo
       ThreadPanelPart.view(h, model, {
         trail: () => h.span.attr('data-trail', ''),
         launchers: () => null,
-        context: () => null,
+        context: part => h.span.attr('data-context-part', part),
         contextColumn: 'column',
         lead: () =>
           h.button
@@ -100,6 +100,8 @@ describe('the thread panel part drawn by an Effect UI host', () => {
         yield* appeared(element, `[data-part="composer-bar"] ${control}`)
       }
       yield* appeared(element, '[data-part="composer-dock"]')
+      yield* appeared(element, '[data-ui-item="core:context"] [data-context-part="strip"]')
+      assert.isNull(element.querySelector('[data-part="context-strip-below"]'), 'with no question waiting the strip stays above the composer')
       for (const gone of ['#wake-button', '[data-branches-island]', '#open-palette']) assert.isNull(element.querySelector(gone), `${gone} left the header`)
       assert.strictEqual(threadHeaderChannels.of(panel).current().threadId, 't1')
       // The column's box is the shell's decision, drawn before any card answers: an open thread names its place up front.
@@ -141,6 +143,9 @@ describe('the thread panel part drawn by an Effect UI host', () => {
       assert.strictEqual(state.textContent, 'Needs your answer')
       assert.strictEqual(state.children.length, 1, 'one screen-reader line, no dot and no visible words')
       assert.strictEqual(element.querySelector('[data-part="composer-card"]')?.getAttribute('data-quiet'), 'true')
+      // Council round 11 (codex-ask20): the phone's context strip goes under the composer, so the card sits right on it.
+      yield* appeared(element, '[data-part="context-strip-below"] [data-context-part="strip"]')
+      assert.isNull(element.querySelector('[data-ui-item="core:context"] [data-context-part="strip"]'), 'no strip between the card and the composer')
     }).pipe(Effect.scoped),
   )
 

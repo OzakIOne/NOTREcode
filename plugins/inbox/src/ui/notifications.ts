@@ -116,6 +116,26 @@ const styles = {
   lead: css.class({ display: 'inline-flex', alignItems: 'center', gap: 1 }),
   /** Who asks, at the identity tiles' 20 px. */
   avatar: css.class({ flex: 'none', width: '20px', height: '20px' }),
+  /** The avatar's seat, which holds the waiting badge on its corner (Slack's and Linear's status dot on an avatar). */
+  avatarSeat: css.class({ position: 'relative', display: 'inline-flex', flex: 'none' }),
+  /** The asker waits on the person: the amber dot of every waiting mark, ringed in the page colour so it reads on any mark. */
+  waiting: css.class({
+    position: 'absolute',
+    right: '-2px',
+    bottom: '-2px',
+    boxSizing: 'border-box',
+    width: '10px',
+    height: '10px',
+    borderWidth: '2px',
+    borderStyle: 'solid',
+    borderColor: 'bg',
+    borderRadius: 'round',
+    backgroundColor: 'warning',
+  }),
+  /** A question asked again in the same thread: one row, the count in the meta line. */
+  repeats: css.class({ color: 'fg-muted', fontVariantNumeric: 'tabular-nums' }),
+  /** Skip's consequence, a muted line of its own under the chips. */
+  skipHint: css.class({ margin: 0, color: 'fg-muted', fontSize: '2xs' }),
   /** The read row keeps the dot's place, so the avatar never moves when a row is read. */
   read: css.class({ visibility: 'hidden' }),
   meta: css.class({ gridColumn: '2', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1, color: 'fg-muted', fontSize: '2xs' }),
@@ -224,6 +244,34 @@ const bodyFor = (item: InboxItem, actions: ReadonlyArray<unknown>): string =>
         .filter(line => line !== '')
         .join('\n')
 
+/** One drawn row: the newest of the asks that repeat one question in one thread, how many there are and when the first came. */
+interface InboxRow {
+  readonly item: InboxItem
+  readonly repeats: number
+  readonly firstAt: number
+}
+
+/**
+ * The rows the inbox draws: two open asks of the same question in one thread (an agent that asked again) are one row,
+ * the newest, counted, so the person answers once (Linear's grouped notifications, GitHub's "and 1 more").
+ */
+export const collapseRepeatedAsks = (items: ReadonlyArray<InboxItem>): ReadonlyArray<InboxRow> => {
+  const rows: Array<InboxRow> = []
+  const seat = new Map<string, number>()
+  for (const item of items) {
+    const key = item.reason === undefined || item.thread === null ? null : `${item.thread}\u0000${item.title}`
+    const at = key === null ? undefined : seat.get(key)
+    const row = at === undefined ? undefined : rows[at]
+    if (at === undefined || row === undefined) {
+      if (key !== null) seat.set(key, rows.length)
+      rows.push({ item, repeats: 1, firstAt: item.createdAt })
+      continue
+    }
+    rows[at] = { item: item.createdAt > row.item.createdAt ? item : row.item, repeats: row.repeats + 1, firstAt: Math.min(row.firstAt, item.createdAt) }
+  }
+  return rows
+}
+
 const separator = <M>(h: Html.H<M>) => h.span.attr('aria-hidden', 'true').class(styles.separator).children('·')
 
 const Definition = Html.component({
@@ -292,6 +340,7 @@ export const NotificationInboxNoDeps = Definition.make({
   ],
   view: (h, model) => {
     const now = Date.now()
+    const drawn = collapseRepeatedAsks(model.items)
     /** The read that broke and the one way back: the inbox is unread, never empty. */
     const failedRead = () =>
       model.error === ''
@@ -343,7 +392,7 @@ export const NotificationInboxNoDeps = Definition.make({
     /** One row: what it asks of a person, the evidence it carries, and the decisions its producer declared. */
     const rows = () =>
       h.ul.class(panelClasses.list).children(
-        model.items.map(item => {
+        drawn.map(({ item, repeats, firstAt }) => {
           const actions = InboxActions.oneClick(item, now)
           const answers = item.answers ?? []
           return h.li
@@ -367,7 +416,14 @@ export const NotificationInboxNoDeps = Definition.make({
                             .attr('data-part', 'unread')
                             .attr('aria-hidden', 'true')
                             .class(styles.mark, marks[item.kind], item.status === 'unread' ? false : styles.read),
-                          askerMark(h, item.actor).attr('data-part', 'avatar').attr('data-actor', item.actor),
+                          h.span
+                            .class(styles.avatarSeat)
+                            .children(
+                              askerMark(h, item.actor).attr('data-part', 'avatar').attr('data-actor', item.actor),
+                              item.kind === 'needsApproval' && item.resolvedAt === null
+                                ? h.span.attr('data-part', 'waiting-badge').attr('aria-hidden', 'true').class(styles.waiting)
+                                : [],
+                            ),
                         ),
                   item.thread === null
                     ? h.span.attr('id', partId(item, 'title')).attr('data-part', 'title').class(styles.title).children(item.title)
@@ -392,6 +448,17 @@ export const NotificationInboxNoDeps = Definition.make({
                         .class(styles.age)
                         .attr('data-tip', TextKit.timestamp({ at: item.createdAt }))
                         .children(TextKit.age({ now, at: item.createdAt, style: 'row' })),
+                      repeats === 1
+                        ? []
+                        : [
+                            separator(h),
+                            h.span
+                              .attr('data-part', 'repeats')
+                              .attr('data-tip', `Asked ${repeats} times, first ${TextKit.age({ now, at: firstAt, style: 'row' })} ago`)
+                              .attr('aria-label', `Asked ${repeats} times`)
+                              .class(styles.repeats)
+                              .children(`×${repeats}`),
+                          ],
                     ),
                 ),
               // An ask's row is its question: the body under it would say the question again and list its choices as text,
@@ -433,6 +500,18 @@ export const NotificationInboxNoDeps = Definition.make({
                     .attr('aria-labelledby', partId(item, 'title'))
                     .class(styles.evidence)
                     .children(bodyFor(item, [...actions, ...answers])),
+              // Skip's consequence under the chips, said once, as the run card says it.
+              item.reason === undefined || (item.choices ?? []).length === 0
+                ? []
+                : answers
+                    .filter(answer => answer.quiet && answer.hint !== undefined && answer.hint !== '')
+                    .map((answer, index) =>
+                      h.p
+                        .key(`skip-hint-${index}`)
+                        .attr('data-part', 'skip-hint')
+                        .class(styles.skipHint)
+                        .children(answer.hint ?? ''),
+                    ),
               // Only the decisions the row carries as data: a surface never invents an answer for it.
               actions.length === 0
                 ? []
@@ -470,7 +549,7 @@ export const NotificationInboxNoDeps = Definition.make({
       .children(
         PanelParts.header(h, {
           title: 'Notifications',
-          count: model.loaded && model.error === '' ? model.items.length : undefined,
+          count: model.loaded && model.error === '' ? drawn.length : undefined,
         }),
         model.notice === '' ? [] : h.p.attr('role', 'status').class(panelClasses.notice).children(model.notice),
         // A decision the kernel refused leaves the rows in place: it is not a read that failed.

@@ -58,6 +58,16 @@ const styles = {
     _hover: { backgroundColor: 'fg-muted' },
     '&:disabled': { backgroundColor: 'bg-active', color: 'fg-subtle' },
   }),
+  // The seat that answers a question says so in words beside its arrow (Slack's "Reply" button, GitHub's "Submit review").
+  sendWords: css.class({
+    width: 'auto',
+    gap: 0.5,
+    paddingInline: 1.5,
+    fontSize: 'sm',
+    fontWeight: 'medium',
+    phone: { width: 'auto' },
+    touch: { width: 'auto' },
+  }),
 }
 
 interface ButtonSpec {
@@ -66,6 +76,8 @@ interface ButtonSpec {
   readonly icon: string
   readonly tone: string
   readonly disabled: boolean
+  /** Words drawn beside the icon; without them the label is the tooltip and the reader's name only. */
+  readonly words?: string
   /** null submits the composer's form: the composer decides whether the draft answers the waiting question. */
   readonly message: ThreadViewMessage | null
 }
@@ -80,10 +92,13 @@ const iconButton = <M>(h: Html.H<M>, spec: ButtonSpec, wrap: (message: ThreadVie
     .attr('form', spec.message === null ? scopedId('composer') : undefined)
     .attr('aria-label', spec.label)
     .attr('data-tip', spec.label)
-    .class(classes(spec.tone, phoneTargets))
+    .class(classes(spec.tone, spec.words !== undefined && styles.sendWords, phoneTargets))
     .disabled(spec.disabled)
     .on('click', spec.message === null ? noClick : wrap(spec.message))
-    .children(h.span.class(spec.icon).attr('aria-hidden', 'true'), h.span.class(srOnly).children(spec.label))
+    .children(
+      h.span.class(spec.icon).attr('aria-hidden', 'true'),
+      spec.words === undefined ? h.span.class(srOnly).children(spec.label) : h.span.attr('aria-hidden', 'true').children(spec.words),
+    )
 
 /**
  * The queue control names who the message waits for (multiplayer M9, Sol's "Queue for Finch"): the agent the page sends
@@ -130,11 +145,21 @@ const send = <M>(h: Html.H<M>, model: ThreadViewModel, wrap: (message: ThreadVie
     disabled: model.threadId === '',
     message: ThreadViewMessage.SubmittedQueue(),
   }
-  // A turn parked on its own question does no work: nothing to stop or steer. Under the Answering chip the seat answers
-  // (Slack's reply-in-place keeps its send arrow); with the chip closed a message waits for after the answer.
+  // A turn parked on its own question does no work: nothing to stop or steer, so the seat keeps the send arrow. Under the
+  // Answering chip it answers and says "Answer" beside the arrow (Slack's reply-in-place); with the chip closed a
+  // message waits for after the answer, still behind the send arrow, since nothing runs to queue behind.
   if (model.answerWait) {
-    const answers = model.answering === '' ? queue : { ...queue, label: `Answer ${model.answering}`, icon: iconMasks.send }
-    return [seat({ ...answers, id: 'send', tone: styles.send, disabled: queue.disabled || (empty && model.pending.length === 0), message: null })]
+    const answers = model.answering === '' ? { ...queue, label: 'Send after the answer' } : { ...queue, label: `Answer ${model.answering}`, words: 'Answer' }
+    return [
+      seat({
+        ...answers,
+        id: 'send',
+        icon: iconMasks.send,
+        tone: styles.send,
+        disabled: queue.disabled || (empty && model.pending.length === 0),
+        message: null,
+      }),
+    ]
   }
   if (empty) return [seat(stop)]
   const steer: ButtonSpec = {

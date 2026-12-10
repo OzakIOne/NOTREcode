@@ -948,7 +948,12 @@ import { type BuiltChunk, type BuiltFile, buildWeb } from './build.ts'
 // cachyos: 78 144 / 359 882 with both; without the status bar rule 78 102 / 359 842 (the rule ≈ 43 / 46). Tried first:
 // the seat's subscription in the thread panel part (its own import of the channel) 359 891, the status rule without its
 // gap and overflow reset 359 900 → 359 891. Initial 359 800 → 359 900.
-export const webBudgets = { entryGzipBytes: 78_200, initialGzipBytes: 359_900 } as const
+// Council round 11 (codex-ask21): the seat says "Answer" in words beside its arrow and keeps the send arrow once the chip
+// closes (composer-bar), the composer's channel carries whether its field holds text (composer-facts), and while a
+// question waits the context strip sits under the composer (thread-panel-part). Measured on cachyos: 78 156 / 360 013.
+// Trims kept: the strip under the composer reuses the strip's class (360 012), no key name in the closed seat's label
+// (78 152 / 359 999). Initial 359 900 → 360 000.
+export const webBudgets = { entryGzipBytes: 78_200, initialGzipBytes: 360_000 } as const
 
 /** The gzip size a server sends, with the platform's `CompressionStream` (browsers and Node alike). */
 const gzipBytes = (text: string) =>

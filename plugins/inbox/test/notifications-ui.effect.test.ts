@@ -4,7 +4,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
 import type { InboxItem } from '../src/contracts.ts'
 import { IslandEvents } from '@maocode/web-plugin'
-import Island, { InboxMessage, Load, NotificationInboxEvents, NotificationInboxNoDeps, RunAnswer } from '../src/ui/notifications.ts'
+import Island, { collapseRepeatedAsks, InboxMessage, Load, NotificationInboxEvents, NotificationInboxNoDeps, RunAnswer } from '../src/ui/notifications.ts'
 import { notificationsPanel } from '../src/ui-metadata.ts'
 import { buttonClasses } from '@maocode/web-plugin/button-classes'
 
@@ -154,4 +154,53 @@ describe('the Notifications panel', () => {
       s.resolve(Load, InboxMessage.Loaded({ items: [] }))
     }),
   )
+
+  // Council round 11 (codex-ask20): Skip's consequence is said under the chips, and the asker's avatar shows it waits.
+  it.effect("an ask says Skip's consequence on a muted line under its chips and badges its asker as waiting", () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(NotificationInboxNoDeps, {})
+      s.resolve(Load, InboxMessage.Loaded({ items: [ask] }))
+      const row = Locator.attr('data-inbox-item', 'row-1')
+      s.expect(Locator.inside(row, Locator.attr('data-part', 'skip-hint'))).toHaveText('The agent continues without an answer')
+      s.expect(Locator.inside(Locator.attr('data-part', 'choices'), Locator.attr('data-part', 'skip-hint'))).toBeAbsent()
+      s.expect(Locator.inside(Locator.inside(row, Locator.attr('data-part', 'lead')), Locator.attr('data-part', 'waiting-badge'))).toExist()
+      const settled = yield* HtmlScene.make(NotificationInboxNoDeps, {})
+      settled.resolve(Load, InboxMessage.Loaded({ items: [{ ...ask, resolvedAt: 5 }] }))
+      settled.expect(Locator.attr('data-part', 'waiting-badge')).toBeAbsent()
+    }),
+  )
+
+  // Council round 11 (codex-ask20): an agent that asked the same question again in one thread is one row, counted.
+  it.effect('two open asks of one question in one thread are one row, the newest, with ×2', () =>
+    Effect.gen(function* () {
+      const again: InboxItem = { ...ask, id: 'row-2', createdAt: 660_000 }
+      const elsewhere: InboxItem = { ...ask, id: 'row-3', thread: 'thread-2' }
+      const s = yield* HtmlScene.make(NotificationInboxNoDeps, {})
+      s.resolve(Load, InboxMessage.Loaded({ items: [ask, again, elsewhere] }))
+      s.expect(Locator.attr('data-inbox-item', 'row-1')).toBeAbsent()
+      s.expect(Locator.inside(Locator.attr('data-inbox-item', 'row-2'), Locator.attr('data-part', 'repeats'))).toHaveText('×2')
+      s.expect(Locator.inside(Locator.attr('data-inbox-item', 'row-2'), Locator.attr('data-part', 'repeats'))).toHaveAttribute('aria-label', 'Asked 2 times')
+      s.expect(Locator.inside(Locator.attr('data-inbox-item', 'row-3'), Locator.attr('data-part', 'repeats'))).toBeAbsent()
+    }),
+  )
+
+  it('collapses only open asks that share a thread and a question', () => {
+    const notice: InboxItem = { ...ask, id: 'n-1', thread: null }
+    const rows = collapseRepeatedAsks([
+      ask,
+      { ...ask, id: 'row-2', createdAt: 9 },
+      { ...ask, id: 'row-3', title: 'Another question?' },
+      notice,
+      { ...notice, id: 'n-2' },
+    ])
+    assert.deepStrictEqual(
+      rows.map(row => [row.item.id, row.repeats, row.firstAt]),
+      [
+        ['row-2', 2, 0],
+        ['row-3', 1, 0],
+        ['n-1', 1, 0],
+        ['n-2', 1, 0],
+      ],
+    )
+  })
 })

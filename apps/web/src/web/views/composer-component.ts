@@ -262,7 +262,7 @@ export const Composer = ComposerDef.make({
     const as = answerAs(model)
     // The page's commands (`page.composer.send`, `page.composer.answering.close`) read who the field answers here.
     const channel = composerAnswers.of(model.panel)
-    channel.publish({ ...channel.current(), as })
+    channel.publish({ ...channel.current(), as, typing: as !== '' && model.draft.trim() !== '' })
     const id = (base: string) => (facts.scope === '' ? base : `${base}--${facts.scope}`)
     return h.div.children(
       ...(as === ''

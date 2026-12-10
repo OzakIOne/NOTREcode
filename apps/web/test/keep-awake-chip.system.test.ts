@@ -73,7 +73,9 @@ describe('web: keep-awake chip', () => {
             yield* reload(page)
             yield* openStatusRow(page, viewport)
 
-            yield* seeVisible(page, chip)
+            // 15 s, not seeVisible's 5: a cold start under load (load1m ~13 on cachyos) took longer than 5 s to read the
+            // first `keepAwake.status` after the reload, and the chip then showed; the hold itself is not slower.
+            yield* seeVisible(page, chip, 15_000)
             yield* seeText(page, chip, 'Keeping awake · 1')
             yield* shoot('keep-awake-01-held')
 

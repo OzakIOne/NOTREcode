@@ -172,7 +172,7 @@ describe('the approval card on a phone', () => {
   )
 
   // Council round 10 (codex-ask20): reviewers cannot see invisible padding, so a phone shows the 44 px seats' bounds.
-  it.effect('Skip and See all questions after the choices are 44 px seats whose bounds a quiet border shows on a phone', () =>
+  it.effect('Skip and See all questions after the choices show their bounds on every screen, 44 px seats on a phone', () =>
     Effect.gen(function* () {
       const host = yield* mounted(
         'rc-phone-quiet-seats',
@@ -208,8 +208,14 @@ describe('the approval card on a phone', () => {
       for (const id of ['#approval-declared-0', '#approval-declared-1']) {
         const seat = drawn(element(host, id))
         assert.include(seat.phone, 'min-height:44px', `${id} is a 44 px target under the phone condition`)
-        assert.match(seat.phone, /border-color:var\(--[^)]*border\)/u, `${id} shows its bounds under the phone condition`)
-        assert.notInclude(seat.base, 'border-color', `${id} stays a borderless ghost on a desktop`)
+        // Council round 11 (codex-ask20): one look on a phone and a desktop, the quiet outline on both.
+        const own = element(host, id).className.split(' ').map(selectorOf)
+        const outlined = [...rules].filter(([selector]) => own.some(name => selector.startsWith(`${name}:is(`))).flatMap(([, list]) => list)
+        assert.isTrue(
+          outlined.some(rule => rule.conditions.length === 0 && /border-color:var\(--[^)]*border\)/u.test(rule.body)),
+          `${id} shows its bounds on a desktop too, over the ghost's transparent border`,
+        )
+        assert.notInclude(seat.base, 'min-height:44px', `${id} keeps the desktop's own height`)
       }
     }).pipe(Effect.scoped),
   )

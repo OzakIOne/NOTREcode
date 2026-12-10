@@ -429,10 +429,10 @@ describe('a wait whose tool declares its answers draws them instead of the appro
       s.expect(Locator.inside(Locator.attr('id', 'approval-asking'), Locator.attr('data-part', 'asker-mark'))).toExist()
       s.expect(Locator.attr('id', 'approval')).toHaveAttribute('data-waiting-on', 'answer')
       s.expect(Locator.attr('id', 'approval-where')).toBeAbsent()
-      // Council rounds 8 to 10 (codex-ask17 to ask20): Skip then See all questions follow the last choice as in the inbox,
-      // two quiet ghosts on one row and no bordered row of their own; Skip's consequence is a muted line beside it on every
-      // screen (under the row on a phone), not a tooltip only a pointer finds.
-      s.expect(Locator.attr('id', 'approval-choices')).toHaveText('Conciseshort pagesDetailedSkipThe agent continues without an answerSee all questions')
+      // Council rounds 8 to 11 (codex-ask17 to ask21): Skip then See all questions follow the last choice as in the inbox;
+      // Skip's consequence is a muted line of its own under the row on every screen, not a tooltip only a pointer finds.
+      s.expect(Locator.attr('id', 'approval-choices')).toHaveText('Conciseshort pagesDetailedSkipSee all questions')
+      s.expect(Locator.inside(Locator.attr('id', 'approval-choices'), Locator.attr('id', 'approval-skip-hint-1'))).toBeAbsent()
       s.expect(Locator.attr('id', 'approval-typed')).toBeAbsent()
       // One press answers: the choices say it themselves, with no helper line above them.
       s.expect(Locator.attr('id', 'approval-how')).toBeAbsent()
@@ -486,10 +486,24 @@ describe('a wait whose tool declares its answers draws them instead of the appro
         askedView,
       ])
       s.click(Locator.attr('id', 'approval-choice-1'))
-      s.subscription('answer', RunControlMessage.ComposerAnswered({ custom: 'with examples', sent: 1 })).emitted(
+      s.subscription('answer', RunControlMessage.ComposerAnswered({ custom: 'with examples', sent: 1, typing: false })).emitted(
         RunControlEvents.AnsweredQuestion({ selected: ['Detailed'], custom: 'with examples' }),
       )
       s.expect(Locator.attr('id', 'approval-asking')).toHaveText('Answered · Detailed, with examples')
+    }),
+  )
+
+  // Council round 11 (codex-ask20): one text input decides; while the composer's field holds words the choices step back.
+  it.effect("the choices step back and say so while the composer's field holds an answer", () =>
+    Effect.gen(function* () {
+      const s = yield* opened('rc-question-typing', { ...asked, asksQuestion: true, question: { ...question, allowCustom: true } }, [askedView])
+      s.expect(Locator.attr('id', 'approval-typed-note')).toBeAbsent()
+      s.expect(Locator.attr('data-behind', 'true')).toBeAbsent()
+      s.subscription('answer', RunControlMessage.ComposerAnswered({ custom: '', sent: 0, typing: true }))
+      s.expect(Locator.attr('id', 'approval-typed-note')).toHaveText('Sending your text answers instead')
+      s.expect(Locator.attr('id', 'approval-choices')).toHaveAttribute('data-behind', 'true')
+      s.subscription('answer', RunControlMessage.ComposerAnswered({ custom: '', sent: 0, typing: false }))
+      s.expect(Locator.attr('id', 'approval-typed-note')).toBeAbsent()
     }),
   )
 

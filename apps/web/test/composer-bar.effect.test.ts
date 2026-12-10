@@ -13,8 +13,8 @@ import { appeared } from './fixtures/appeared.ts'
 
 /**
  * The send seat while the turn waits on its own question (council round 10, codex-ask20): under the composer's Answering
- * chip it answers, with the send arrow and the asker's name (Slack's reply-in-place keeps its arrow); with the chip closed
- * it queues for after the answer. The panel follows the composer's answer channel, so the seat moves with the chip.
+ * chip it answers, with the send arrow, "Answer" in words and the asker's name (Slack's reply-in-place); with the chip
+ * closed it keeps the send arrow and sends for after the answer. The panel follows the composer's answer channel, so the seat moves with the chip.
  */
 
 const waiting: ThreadViewModel = { ...ThreadViewPart.init().model, threadId: 't1', runId: 'run-1', busy: true, answerWait: true, draft: 'Shorter' }
@@ -30,7 +30,7 @@ const SeatHost = Html.component({ name: 'SeatHost', model: ThreadViewModel, mess
 })
 
 describe('the send seat while a question waits', () => {
-  it.effect('answers the asker under the Answering chip and queues once the chip closes', () =>
+  it.effect('answers the asker under the Answering chip, and keeps the send arrow once the chip closes', () =>
     Effect.gen(function* () {
       const element = document.createElement('div')
       document.body.append(element)
@@ -44,10 +44,14 @@ describe('the send seat while a question waits', () => {
       assert.strictEqual(seat.getAttribute('data-tip'), 'Answer codex')
       assert.strictEqual(seat.getAttribute('type'), 'submit', 'the composer form decides what the draft answers')
       assert.strictEqual(seat.firstElementChild?.getAttribute('class'), iconMasks.send, 'the send arrow, not the queue glyph')
+      // Council round 11 (codex-ask20): the seat says "Answer" in words beside its arrow, not only in its tooltip.
+      assert.strictEqual(seat.textContent, 'Answer')
 
+      // The chip closed: nothing runs to queue behind, so the seat keeps the send arrow and no words.
       answers.publish({ ...answers.current(), as: '' })
-      const queued = yield* appeared(element, '#send[aria-label^="Queue for"]')
-      assert.strictEqual(queued.firstElementChild?.getAttribute('class'), iconMasks.queue)
+      const after = yield* appeared(element, '#send[aria-label^="Send after the answer"]')
+      assert.strictEqual(after.firstElementChild?.getAttribute('class'), iconMasks.send, 'the send arrow, never the queue glyph')
+      assert.strictEqual(after.textContent, 'Send after the answer', "the label is the reader's only")
     }).pipe(Effect.scoped),
   )
 

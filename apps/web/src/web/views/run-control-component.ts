@@ -36,7 +36,7 @@ const decidedWords = {
 export const RunControlMessage = UiSchema.TaggedEnum({
   Received: { facts: RunControlFacts },
   /** The tab's answer channel moved (`composerAnswers`). */
-  ComposerAnswered: { custom: Schema.String, sent: Schema.Number },
+  ComposerAnswered: { custom: Schema.String, sent: Schema.Number, typing: Schema.Boolean },
   ClickedApprove: {},
   ClickedApproveForThread: {},
   ClickedReject: {},
@@ -99,6 +99,8 @@ const RunControlModel = Schema.Struct({
   sent: Schema.String,
   /** The composer's last send as the answer this card took (`composerAnswers`): a later one answers with the picks. */
   answerSent: Schema.Number,
+  /** The composer's field holds words while it answers: a send answers with them, so the choices step back. */
+  composerTyping: Schema.Boolean,
 })
 
 /** Explained and counting down: the wait the card ticks once a second for (`RunWaits.line`). */
@@ -156,8 +158,16 @@ export const answerSeat = { phone: { minHeight: '44px', minWidth: '44px', width:
  */
 export const declaredRow = { display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 1, marginTop: 0.5 } as const
 export const declaredSeat = { phone: { flex: '1 1 0', minHeight: '44px', minWidth: '44px' } } as const
-/** Skip's and See all questions' phone seat: 44 px, its bounds a quiet border, since a finger cannot find invisible padding. */
-export const quietSeat = { color: 'fg-muted', phone: { minHeight: '44px', minWidth: '44px', borderColor: 'border' } } as const
+/**
+ * Skip's and See all questions' seat: its bounds a quiet border on every screen (one look for a mouse and a finger), and
+ * 44 px on a phone, since a finger cannot find invisible padding.
+ */
+export const quietSeat = {
+  color: 'fg-muted',
+  // Over the ghost recipe's transparent border, whichever atom the stylesheet writes last: `:is()` adds the weight.
+  '&:is(:enabled, :disabled)': { borderColor: 'border' },
+  phone: { minHeight: '44px', minWidth: '44px' },
+} as const
 
 const styles = {
   // A failed run's line is the last thing above the composer: it keeps its own row and its own space under it, so it
@@ -248,11 +258,14 @@ const styles = {
   how: css.class({ margin: 0, color: 'fg-muted', fontSize: 'xs' }),
   typedRow: css.class({ display: 'flex', justifyContent: 'flex-end', gap: 1 }),
   answerIcon: css.class({ width: '14px', height: '14px' }),
-  // Skip and See all questions follow the last choice, as in the inbox: two quiet ghosts on one row, lighter than any
-  // choice. Skip's consequence is a short muted line beside it, and on a phone under the two.
-  skipSeat: css.class({ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.5, alignSelf: 'center', phone: { alignSelf: 'stretch' } }),
+  // Skip and See all questions follow the last choice, as in the inbox: two quiet outlined buttons on one row, lighter
+  // than any choice. Skip's consequence is a short muted line of its own under the row, on every screen.
+  skipSeat: css.class({ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, alignSelf: 'center', phone: { alignSelf: 'stretch' } }),
   skip: css.class(quietSeat),
-  skipHint: css.class({ color: 'fg-muted', fontSize: 'xs', phone: { order: 1, flexBasis: '100%' } }),
+  skipHint: css.class({ margin: 0, color: 'fg-muted', fontSize: 'xs' }),
+  // While the composer's field holds an answer, the choices step back (a send answers with those words) and say so.
+  choicesBehind: css.class({ opacity: 0.5, transitionProperty: 'opacity', transitionDuration: 'fast' }),
+  typedNote: css.class({ margin: 0, color: 'fg-muted', fontSize: 'xs' }),
   // The answer a lost race leaves where the buttons were (Slack replaces approval buttons with "Approved by @x"): the
   // action row's height and alignment, the muted tone, no new colour.
   // A question's record reads as a line of the transcript, left-aligned like the messages around it.
@@ -342,13 +355,16 @@ const RunControlDef = Html.component({
 export const RunControl = RunControlDef.make({
   init: $ => {
     const facts = runControlChannels.of($.props.panel).current()
-    return $.set({ ...facts, declared: declaredOf(facts), now: Date.now(), picked: [], sent: '', answerSent: composerAnswers.of($.props.panel).current().sent })
+    const answer = composerAnswers.of($.props.panel).current()
+    return $.set({ ...facts, declared: declaredOf(facts), now: Date.now(), picked: [], sent: '', answerSent: answer.sent, composerTyping: answer.typing })
   },
   subscriptions: $ => [
     Subscription.make('facts', runControlChannels.of($.props.panel).changes.pipe(Stream.map(facts => RunControlMessage.Received({ facts })))),
     Subscription.make(
       'answer',
-      composerAnswers.of($.props.panel).changes.pipe(Stream.map(answer => RunControlMessage.ComposerAnswered({ custom: answer.custom, sent: answer.sent }))),
+      composerAnswers
+        .of($.props.panel)
+        .changes.pipe(Stream.map(answer => RunControlMessage.ComposerAnswered({ custom: answer.custom, sent: answer.sent, typing: answer.typing }))),
     ),
     ...(countingDown($.model) ? [Subscription.make('tick', ticks)] : []),
     // A question's record says its age ("now", "4m"): it moves once a minute, never per second.
@@ -365,6 +381,7 @@ export const RunControl = RunControlDef.make({
         // A failed answer takes its receipt back, so the choices can be pressed again.
         sent: facts.question?.id === $.model.question?.id && facts.error === '' ? $.model.sent : '',
         answerSent: $.model.answerSent,
+        composerTyping: $.model.composerTyping,
       }),
     Ticked: ($, { now }) => $.set({ ...$.model, now }),
     ClickedRetryNow: $ => ($.model.pendingWait?.reason?.retryNow === null || $.model.answering ? $ : $.emit(RunControlEvents.RetryNow())),
@@ -388,9 +405,9 @@ export const RunControl = RunControlDef.make({
       return $.set({ ...$.model, picked })
     },
     // One text input while a question waits: a send under the composer's Answering chip is the own words of this answer.
-    ComposerAnswered: ($, { custom, sent }) => {
-      if (sent === $.model.answerSent) return $
-      const next = { ...$.model, answerSent: sent }
+    ComposerAnswered: ($, { custom, sent, typing }) => {
+      if (sent === $.model.answerSent) return typing === $.model.composerTyping ? $ : $.set({ ...$.model, composerTyping: typing })
+      const next = { ...$.model, answerSent: sent, composerTyping: typing }
       if ($.model.question === null || $.model.answering || $.model.sent !== '') return $.set(next)
       return $.set({ ...next, sent: [...$.model.picked, custom.trim()].join(', ') }).emit(
         RunControlEvents.AnsweredQuestion({ selected: $.model.picked, custom }),
@@ -631,14 +648,27 @@ export const RunControl = RunControlDef.make({
         : [h.p.attr('id', id('approval-how')).class(styles.how).children('Pick any, then Send')]
     // Send sits under the picked choices of a question that takes several; own words are the composer's (one text input).
     const sendRow = (asked: WaitingQuestion) => (facts.sent === '' && asked.multiSelect ? [h.div.class(styles.typedRow).children(sendButton())] : [])
-    // Skip, then See all questions, after the last choice: the ghosts of the inbox's chip row. Skip's consequence is a
-    // short muted line beside it (under the row on a phone). Skip goes once this card answered.
+    // Skip, then See all questions, after the last choice: the inbox's chip row. Skip's consequence is a short muted line
+    // of its own under the row. Skip goes once this card answered.
     const quietDoor = (each: DeclaredAnswer) => (question !== null && each.formLabel !== '') || each.quiet
+    const quietAfterChoices = (asked: WaitingQuestion) =>
+      declared === null || asked.options.length === 0
+        ? []
+        : declaredOrder(declared)
+            .filter(({ answer: each }) => quietDoor(each) && !(each.quiet && facts.sent !== ''))
+            .toSorted((left, right) => Number(right.answer.quiet) - Number(left.answer.quiet))
+    const skipHints = (asked: WaitingQuestion) =>
+      quietAfterChoices(asked)
+        .filter(({ answer: each }) => each.quiet && each.hint !== '')
+        .map(({ answer: each, index }) =>
+          h.p
+            .key(`skip-hint:${index}`)
+            .attr('id', id(`approval-skip-hint-${index}`))
+            .class(styles.skipHint)
+            .children(each.hint),
+        )
     const skipAfterChoices = (asked: WaitingQuestion) => {
-      if (declared === null || asked.options.length === 0) return []
-      const quiet = declaredOrder(declared)
-        .filter(({ answer: each }) => quietDoor(each) && !(each.quiet && facts.sent !== ''))
-        .toSorted((left, right) => Number(right.answer.quiet) - Number(left.answer.quiet))
+      const quiet = quietAfterChoices(asked)
       if (quiet.length === 0) return []
       return [
         h.span
@@ -657,14 +687,6 @@ export const RunControl = RunControlDef.make({
                       .class(`${buttonClasses.ghost} ${styles.skip}`)
                       .on('click', RunControlMessage.ClickedDeclared({ index }))
                       .children(each.label),
-                    ...(each.hint === ''
-                      ? []
-                      : [
-                          h.span
-                            .attr('id', id(`approval-skip-hint-${index}`))
-                            .class(styles.skipHint)
-                            .children(each.hint),
-                        ]),
                   ]
                 : answer(
                     each.formLabel,
@@ -681,16 +703,22 @@ export const RunControl = RunControlDef.make({
     }
     // The question the run waits on, answered here: how to answer it, its choices as labelled buttons, then its own-answer
     // field with Send beside it. Once answered, the pressed choice stays and the card says what it sent.
+    // The composer's field holds an answer: a send answers with those words, so the one-press choices step back.
+    const typedAnswers = facts.composerTyping && facts.sent === '' && question !== null && question.allowCustom
     const questionForm =
       question === null || !facts.mayDecide
         ? []
         : [
             ...questionLine(question),
+            ...(typedAnswers
+              ? [h.p.key('typed-note').attr('id', id('approval-typed-note')).class(styles.typedNote).children('Sending your text answers instead')]
+              : []),
             h.div
               .attr('id', id('approval-choices'))
               .attr('role', 'group')
               .attr('aria-label', 'Choices')
-              .class(styles.choices)
+              .attr('data-behind', typedAnswers ? 'true' : undefined)
+              .class(classes(styles.choices, typedAnswers && styles.choicesBehind))
               .children(
                 ...question.options.map((option, index) =>
                   h.button
@@ -711,6 +739,7 @@ export const RunControl = RunControlDef.make({
                 ),
                 ...skipAfterChoices(question),
               ),
+            ...skipHints(question),
             ...sendRow(question),
           ]
     /**

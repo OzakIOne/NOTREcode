@@ -1217,8 +1217,11 @@ const view = <M, RS = never>(h: Html.H<M>, model: ThreadPanelModel, inputs: Thre
                                     }),
                                   )
                                 },
+                                // While a question waits the strip goes under the composer, so the question card sits right on it.
                                 'core:context': () =>
-                                  model.threadView.threadId === '' ? null : h.div.class(styles.contextStrip).children(inputs.context('strip')),
+                                  model.threadView.threadId === '' || model.threadView.answerWait
+                                    ? null
+                                    : h.div.class(styles.contextStrip).children(inputs.context('strip')),
                               }),
                             ),
                           // A host that is always there: the button coming and going with every scroll must not shift the composer and
@@ -1315,6 +1318,9 @@ const view = <M, RS = never>(h: Html.H<M>, model: ThreadPanelModel, inputs: Thre
                                         ),
                                     ),
                           }),
+                          model.threadView.threadId !== '' && model.threadView.answerWait
+                            ? h.div.class(styles.contextStrip).attr('data-part', 'context-strip-below').children(inputs.context('strip'))
+                            : null,
                           model.threadView.threadId === ''
                             ? h.div
                                 .class(styles.startBar)
