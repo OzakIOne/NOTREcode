@@ -7,6 +7,13 @@ T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 pass=0 fail=0
 check() { if eval "$2"; then echo "ok   $1"; pass=$((pass + 1)); else echo "FAIL $1"; fail=$((fail + 1)); fi; }
 mkdir -p "$T/bin"
+# The fake fleet names hosts of the real fleet (cachyos-x8664-alex, m1-perso). On one of those machines precheck.sh's
+# is_local() would run the lander here instead of through the fake ssh, so the stub answers with a name no host line uses.
+cat >"$T/bin/hostname" <<'EOF'
+#!/usr/bin/env bash
+echo stub-precheck-host
+EOF
+chmod +x "$T/bin/hostname"
 cat >"$T/bin/ssh" <<EOF
 #!/usr/bin/env bash
 host=""
