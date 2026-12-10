@@ -4,7 +4,7 @@ import { Locator } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
 import { Composer, ComposerEvents, Editor, ComposerMessage, Mentions, SharedDraft, receive } from '../src/web/views/composer-component.ts'
-import { ComposerTray, ComposerTrayEvents, ComposerTrayMessage, TrayScroll } from '../src/web/views/composer-tray-component.ts'
+import { ComposerTray, ComposerTrayEvents, ComposerTrayMessage } from '../src/web/views/composer-tray-component.ts'
 import { type ComposerFacts, composerChannels } from '../src/web/views/composer-facts.ts'
 
 /**
@@ -91,17 +91,15 @@ describe('the composer reports what the person does', () => {
           }),
         }),
       )
-      // DSH's strip: a tile per file, scrolled by its own ‹ ›.
-      s.expectMount(TrayScroll({}))
       s.expect(Locator.attr('data-part', 'pending-file')).toHaveCount(2)
-      s.expect(Locator.attr('data-part', 'file-name')).toHaveText('notes.txt')
+      s.expect(Locator.inside(Locator.attr('data-tip', 'notes.txt · 2 KB'), Locator.attr('data-part', 'file-meta'))).toHaveText('2 KB')
       // An image's tile opens the gallery on it; a file's has none to open.
       s.click(HtmlLocator.role('button', { name: 'Open Image 1, chart.png' })).emitted(ComposerTrayEvents.OpenedPending({ index: 1 }))
       s.click(HtmlLocator.role('button', { name: 'Remove notes.txt' })).emitted(ComposerTrayEvents.RemovedFile({ index: 0 }))
     }),
   )
 
-  it.effect('each image tile carries its number, as a caption and a #n badge, counting images only (owner round 33, items 12/13)', () =>
+  it.effect('each image card carries its number in its meta line, counting images only (owner round 33, items 12/13)', () =>
     Effect.gen(function* () {
       composerChannels.of('p-numbers').publish(facts())
       const s = yield* HtmlScene.make(ComposerTray, { panel: 'p-numbers' })
@@ -117,13 +115,38 @@ describe('the composer reports what the person does', () => {
           }),
         }),
       )
-      s.expectMount(TrayScroll({}))
       const second = Locator.attr('data-image-number', '2')
       s.expect(Locator.attr('data-image-number')).toHaveCount(2)
-      s.expect(Locator.inside(second, Locator.attr('data-part', 'image-caption'))).toHaveText('Image 2')
-      s.expect(Locator.inside(second, Locator.attr('data-part', 'image-badge'))).toHaveText('#2')
-      s.expect(Locator.inside(Locator.attr('data-image-number', '1'), Locator.attr('data-part', 'image-caption'))).toHaveText('Image 1')
+      s.expect(Locator.inside(second, Locator.attr('data-part', 'file-meta'))).toHaveText('Image 2 · 4 KB')
+      s.expect(Locator.inside(Locator.attr('data-image-number', '1'), Locator.attr('data-part', 'file-meta'))).toHaveText('Image 1 · 4 KB')
       s.click(HtmlLocator.role('button', { name: 'Open Image 2, diagram.webp' })).emitted(ComposerTrayEvents.OpenedPending({ index: 2 }))
+    }),
+  )
+
+  it.effect('two images draw two cards, each with its preview, name, size and its own remove (owner item 3, DSH file card)', () =>
+    Effect.gen(function* () {
+      composerChannels.of('p-thumbs').publish(facts())
+      const s = yield* HtmlScene.make(ComposerTray, { panel: 'p-thumbs' })
+      s.subscription(
+        'facts',
+        ComposerTrayMessage.Received({
+          facts: facts({
+            pending: [
+              { name: 'small-chart.png', mediaType: 'image/png', size: 872, dataUrl: 'data:image/png;base64,AA==' },
+              { name: 'wide-panorama.jpg', mediaType: 'image/jpeg', size: 281_021, dataUrl: 'data:image/jpeg;base64,AA==' },
+            ],
+          }),
+        }),
+      )
+      s.expect(Locator.attr('data-part', 'pending-file')).toHaveCount(2)
+      s.expect(HtmlLocator.role('img')).toHaveCount(0)
+      const wide = Locator.attr('data-image-number', '2')
+      s.expect(Locator.inside(wide, Locator.attr('data-part', 'file-name'))).toHaveText('wide-panorama.jpg')
+      s.expect(Locator.inside(wide, Locator.attr('data-part', 'file-meta'))).toHaveText('Image 2 · 274 KB')
+      s.expect(Locator.inside(Locator.attr('data-image-number', '1'), Locator.attr('data-part', 'file-meta'))).toHaveText('Image 1 · 872 B')
+      s.click(HtmlLocator.role('button', { name: 'Remove wide-panorama.jpg' })).emitted(ComposerTrayEvents.RemovedFile({ index: 1 }))
+      s.click(HtmlLocator.role('button', { name: 'Remove small-chart.png' })).emitted(ComposerTrayEvents.RemovedFile({ index: 0 }))
+      s.click(HtmlLocator.role('button', { name: 'Open Image 2, wide-panorama.jpg' })).emitted(ComposerTrayEvents.OpenedPending({ index: 1 }))
     }),
   )
 

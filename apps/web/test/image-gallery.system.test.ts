@@ -55,8 +55,8 @@ describe('web: the image gallery', () => {
             yield* seeAttached(page, '#message-draft')
             yield* pasteImages(page)
             yield* Effect.promise(() => page.locator('#attachment-tray [data-part="pending-file"] img').nth(1).waitFor({ state: 'attached', timeout: 10_000 }))
-            // Each tile is captioned with the number a message gives it; a hover shows its #n (owner round 33).
-            yield* seeText(page, '#attachment-tray [data-image-number="2"] [data-part="image-caption"]', 'Image 2')
+            // Each card names the number a message gives the image in its meta line (owner round 33).
+            yield* seeText(page, '#attachment-tray [data-image-number="2"] [data-part="file-meta"]', 'Image 2')
             if (viewport.touch !== true) yield* Effect.promise(() => page.locator('#attachment-tray [data-image-number="2"] img').hover())
             yield* paths.shoot(page, `web-thread-ux/tray-numbers-${viewport.name}.png`)
             yield* fill(page, '#message-draft', 'Compare these')
