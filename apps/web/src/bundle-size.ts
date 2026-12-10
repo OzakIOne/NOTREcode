@@ -943,7 +943,12 @@ import { type BuiltChunk, type BuiltFile, buildWeb } from './build.ts'
 // Trims tried and reverted: the channel as its own lazy module 78 130 / 359 667, inside composer-component 78 180 /
 // 359 764 (each new import between lazy chunks grows the preload map the entry and initial chunks carry). Entry 78 100
 // → 78 200 and initial 359 600 → 359 800.
-export const webBudgets = { entryGzipBytes: 78_200, initialGzipBytes: 359_800 } as const
+// Council round 10 (codex-ask20): the send seat follows the composer's Answering chip (a thread view field, message and
+// subscription on the channel thread-view-part already imports) and a phone's status bar drops whole items. Measured on
+// cachyos: 78 144 / 359 882 with both; without the status bar rule 78 102 / 359 842 (the rule ≈ 43 / 46). Tried first:
+// the seat's subscription in the thread panel part (its own import of the channel) 359 891, the status rule without its
+// gap and overflow reset 359 900 → 359 891. Initial 359 800 → 359 900.
+export const webBudgets = { entryGzipBytes: 78_200, initialGzipBytes: 359_900 } as const
 
 /** The gzip size a server sends, with the platform's `CompressionStream` (browsers and Node alike). */
 const gzipBytes = (text: string) =>
