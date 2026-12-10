@@ -98,12 +98,23 @@ const scanOf = (input: {
 })
 
 /**
- * Writes two recorded scans into the database the runtime will open: `t3code` nine days ago, so it is stale, and
+ * Writes two recorded scans into the database the runtime will open: `t3code` nine or more days ago, so it is stale, and
  * `opencode` an hour ago. The migrations and the store are the plugin’s own, so the rows the screen reads are the rows a
  * scan writes.
  */
+/**
+ * How far back the stale scan sits: nine days or more, landing on a two-digit day of this year when the calendar allows.
+ * `Dec 1` and `Dec 10` truncate the row one cell apart, so a plain nine days made the snapshot depend on the wall clock.
+ */
+const staleAge = (at: number) =>
+  (Array.from({ length: 31 }, (_, offset) => 9 + offset).find(days => {
+    const date = new Date(at - days * day)
+    return date.getUTCDate() >= 10 && date.getUTCFullYear() === new Date(at).getUTCFullYear()
+  }) ?? 9) * day
+
 const seed = (home: string, at: number) =>
   Effect.gen(function* () {
+    const stale = at - staleAge(at)
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     const file = path.join(home, 'data', 'maocode.sqlite')
@@ -114,16 +125,16 @@ const seed = (home: string, at: number) =>
       const store = makeStore(yield* SqlClient.SqlClient)
       yield* store.saveScan({
         id: 'scan-past',
-        at: at - 9 * day,
+        at: stale,
         snapshots: [
           scanOf({
             scanId: 'scan-past',
             sourceId: 't3code',
-            at: at - 9 * day,
+            at: stale,
             head: alpha,
             commits: [
-              commit(alpha, new Date(at - 9 * day).toISOString(), 'add the plan review screen'),
-              commit(`${alpha.slice(0, 39)}1`, new Date(at - 9 * day).toISOString(), 'ship a fleet dashboard'),
+              commit(alpha, new Date(stale).toISOString(), 'add the plan review screen'),
+              commit(`${alpha.slice(0, 39)}1`, new Date(stale).toISOString(), 'ship a fleet dashboard'),
             ],
           }),
         ],
