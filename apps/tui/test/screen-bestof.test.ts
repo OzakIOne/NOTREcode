@@ -51,7 +51,7 @@ const live = (name: string, test: () => Effect.Effect<void, unknown, NodeService
 /** One task, two attempts, no workspace of its own: the fan-out the screen lists and decides on. */
 const task = 'Fix the failing parser test.'
 
-const config = { plugins: { builtin: { inbox: { enabled: false }, 'best-of': { enabled: true, config: { staggerMillis: 0 } } } } }
+const config = { plugins: { builtin: { inbox: { enabled: false }, 'best-of': { enabled: true, config: { stagger: { enabled: false } } } } } }
 
 /** Three turns: the coordinator's own message, then one per attempt. */
 const scripted = [{ text: ['On it.'] }, { text: ['Line buffering, not the parser.'] }, { text: ['Read the buffer once.'] }]
@@ -110,7 +110,7 @@ const coordinatorThread = (
 const startBatch = (connection: Local, threadId: string) =>
   Effect.gen(function* () {
     const started = yield* connection
-      .invokeEncoded('bestof.start', { threadId, task, count: 2, workspace: 'shared', staggerMillis: 0 })
+      .invokeEncoded('bestof.start', { threadId, task, count: 2, workspace: 'shared', stagger: { enabled: false } })
       .pipe(Effect.flatMap(Schema.decodeUnknownEffect(Started)), Effect.orDie)
     yield* untilSettled(connection, started.batch.id)
     return started.batch.id

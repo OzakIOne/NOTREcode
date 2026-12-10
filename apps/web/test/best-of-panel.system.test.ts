@@ -168,7 +168,7 @@ describe('Best-of panel', () => {
                 project: repo,
                 task: 'Fix the failing test in the parser.',
                 candidates: [{ label: 'fast' }, { label: 'careful' }, { label: 'wide' }],
-                staggerMillis: 0,
+                stagger: { enabled: false },
               }),
             )
             const batch = started.batch.id
