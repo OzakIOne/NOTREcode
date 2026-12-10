@@ -166,12 +166,12 @@ describe('the route chip', () => {
   )
 
   // Owner round 38: unknown is not absent (golden rule 19): a thread with no model on record says so, and its list still
-  // offers the picker. Council round 5 (codex-ask13): the header never reads a bare "Unknown".
-  it.effect('reads No model yet before any model is on record, and draws nothing on the new-thread page', () =>
+  // offers the picker. The owner chose the bare "Unknown" on purpose; "No model yet" was tried and reverted (codex-ask14).
+  it.effect('reads Unknown before any model is on record, and draws nothing on the new-thread page', () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(RouteChipNoDeps, {})
       s.resolve(Load, Message.Loaded({ thread: 't1', route: null }))
-      s.expect(Locator.attr('data-route-chip', 'unknown')).toHaveText('No model yet')
+      s.expect(Locator.attr('data-route-chip', 'unknown')).toHaveText('Unknown')
       s.expect(Locator.attr('data-route-chip', 'unknown')).toHaveAttribute('aria-label', 'No model on record for this thread yet')
       const fresh = yield* HtmlScene.make(RouteChipNoDeps, {})
       fresh.resolve(Load, Message.Loaded({ thread: '', route: null }))

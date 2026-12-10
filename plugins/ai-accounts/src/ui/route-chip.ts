@@ -327,12 +327,11 @@ export const RouteChipNoDeps = Def.make({
     },
   },
   view: (h, model) => {
-    // The new-thread page has nothing to name; a thread with no model on record says so in its own words (golden rule
-    // 19): every turn records its model, so "No model yet" is the thread's real state, not a guess.
+    // The new-thread page has nothing to name; a thread with no model on record says Unknown (golden rule 19).
     if (model.route === null && model.thread === '') return h.span.attr('data-route-chip', 'none').attr('hidden', '')
     const known = model.route !== null
     const route = model.route ?? { model: '', provider: '', effort: null, account: null, accountId: null, others: 0 }
-    const words = known ? routeWords(route) : 'No model yet'
+    const words = known ? routeWords(route) : 'Unknown'
     const others = route.others === 0 ? '' : `, after ${route.others} other model${route.others === 1 ? '' : 's'}`
     const label = known
       ? `Runs on ${route.model}${route.account === null ? '' : ` with ${route.account}`}${route.effort === null ? '' : ` at ${route.effort} effort`}${others}`
