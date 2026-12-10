@@ -19,8 +19,10 @@ import { type UsageCall, UsageStore, type UsageTimingSums } from './usage-store.
 /** The most turns one thread's meter counts: `runs.list`'s own ceiling. */
 const turnsRead = 1000
 
-/** `runs.list`'s answer, counted only: the runs plugin is an optional peer, reached by id as the inspector does. */
-const decodeRuns = Schema.decodeUnknownEffect(Schema.Array(Schema.Unknown))
+/** `runs.list`'s answer, classified by run kind rather than by model calls (one turn can have several). */
+const decodeRunKinds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ kind: Schema.String })))
+
+const isTurn = (run: { readonly kind: string }) => run.kind === 'agent.turn' || run.kind.startsWith('agent.external.')
 
 /** The most calls one thread's route list reads: the newest ones, which hold the route in use now. */
 const routeCallsRead = 5000
@@ -206,9 +208,9 @@ export const usagePlugin = definePlugin({
           // Turns are the runs plugin's: without it the figure is unknown, never a zero.
           const [turns, report] = yield* Effect.all(
             [
-              kernel.invokeEncoded('runs.list', { threadId: input.threadId, kind: 'agent.turn', limit: turnsRead }).pipe(
-                Effect.flatMap(decodeRuns),
-                Effect.map(runs => runs.length),
+              kernel.invokeEncoded('runs.list', { threadId: input.threadId, limit: turnsRead }).pipe(
+                Effect.flatMap(decodeRunKinds),
+                Effect.map(runs => runs.filter(isTurn).length),
                 Effect.orElseSucceed(() => null),
               ),
               store.report({ groupBy: 'thread', thread: input.threadId }),
