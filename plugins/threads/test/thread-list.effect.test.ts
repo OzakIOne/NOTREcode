@@ -319,6 +319,30 @@ describe('the thread list empty drafts', () => {
       s.expect(Locator.attr('data-section', 'needs-you')).toBeAbsent()
     }),
   )
+
+  it.effect('scene: a pinned thread waiting on the person is counted under Needs you only, and every section counts its rows', () =>
+    Effect.gen(function* () {
+      const s = yield* loadedScene([thread('asks', 2), thread('works', 1)])
+      s.subscription(
+        Subscription.keyOf('facts', ['asks,works', 0]),
+        ThreadListMessage.LoadedFacts({
+          facts: [
+            { ...fact('asks', false), state: 'waiting', activity: 'Waiting for you', waitingOn: 'question', pinned: true },
+            { ...fact('works', false), state: 'working', activity: 'Thinking' },
+          ],
+        }),
+      )
+      // The server counts both turns as working (a wait on the person included) and the pinned one as pinned.
+      s.subscription(
+        Subscription.keyOf('counts', ['', '0:2:2']),
+        ThreadListMessage.LoadedCounts({ counts: { all: 2, archived: 0, pinned: 1, done: 0, unread: 0, working: 2 } }),
+      )
+      s.expect(Locator.inside(Locator.attr('id', 'section-needs-you'), Locator.text('1'))).toExist()
+      s.expect(Locator.inside(Locator.attr('id', 'section-active'), Locator.text('1'))).toExist()
+      s.expect(Locator.attr('data-section', 'pinned')).toBeAbsent()
+      s.expect(Locator.attr('data-section', 'idle')).toBeAbsent()
+    }),
+  )
 })
 
 describe('the thread list rows', () => {
