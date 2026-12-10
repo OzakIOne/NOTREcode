@@ -76,6 +76,29 @@ const selectPassage = (page: Page, viewport: Viewport) =>
     )
   })
 
+const pasteChart = (page: Page) =>
+  Effect.promise(() =>
+    page.locator('#message-draft').evaluate(async draft => {
+      const canvas = document.createElement('canvas')
+      canvas.width = 480
+      canvas.height = 300
+      const context = canvas.getContext('2d')
+      if (context === null) throw new Error('No canvas context')
+      context.fillStyle = '#eff2f8'
+      context.fillRect(0, 0, 480, 300)
+      context.fillStyle = '#24324c'
+      context.font = '22px sans-serif'
+      context.fillText('Retry interval', 26, 42)
+      context.fillStyle = '#4263eb'
+      for (const [index, height] of [70, 120, 200].entries()) context.fillRect(55 + index * 130, 270 - height, 76, height)
+      const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'))
+      if (blob === null) throw new Error('No chart PNG')
+      const clipboardData = new DataTransfer()
+      clipboardData.items.add(new File([blob], 'retry-chart.png', { type: 'image/png' }))
+      draft.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }))
+    }),
+  )
+
 const highlighted = (page: Page, name: string) => Effect.promise(() => page.evaluate(highlight => CSS.highlights.has(highlight), name))
 
 describe('web: annotations', () => {
@@ -146,6 +169,79 @@ describe('web: annotations', () => {
         }).pipe(Effect.scoped),
       // Justified: one dev process, two pages, four scripted turns and the plugin's island chunks' first compile.
       240_000,
+    )
+
+    it.effect(
+      'shows a 64px image preview with hover remove below the annotation chip',
+      () =>
+        Effect.gen(function* () {
+          const { paths, open, pageErrors } = yield* openSession(JSON.stringify([{ text: [answer] }, { text: [answer] }]))
+          for (const viewport of viewports) {
+            const page = yield* open(viewport)
+            yield* fill(page, '#message-draft', `How does the retry work (${viewport.name})?`)
+            yield* press(page, '#message-draft', 'Enter')
+            yield* seeText(page, '#messages [data-turn="agent"][data-message-id]', 'then the job is marked failed')
+            yield* Effect.promise(() => page.locator('#thread-working').waitFor({ state: 'detached', timeout: 30_000 }))
+            yield* Effect.promise(() => page.locator('[data-annotations="layer"]').waitFor({ state: 'attached', timeout: 30_000 }))
+            yield* selectPassage(page, viewport)
+            yield* seeVisible(page, '[data-annotations="annotate"]', 30_000)
+            yield* Effect.promise(() => page.locator('[data-annotations="annotate"]').click())
+            yield* fill(page, '[data-annotations="comment-field"]', 'Make the count configurable')
+            yield* press(page, '[data-annotations="comment-field"]', 'Enter')
+            yield* seeText(page, '[data-annotations="open"]', '1 annotation')
+            yield* fill(page, '#message-draft', 'See my note and the retry chart')
+            yield* pasteChart(page)
+            const thumb = page.getByRole('button', { name: 'Open Image 1, retry-chart.png' })
+            yield* Effect.promise(() => thumb.waitFor({ state: 'visible', timeout: 10_000 }))
+            // DSH's inline token: the draft holds `@Image1`, the field draws the reference's `@ Image 1`.
+            assert.strictEqual(yield* Effect.promise(() => page.locator('#message-draft [data-image-reference]').textContent()), '@ Image 1')
+            const geometry = yield* Effect.promise(() =>
+              thumb.evaluate(element => {
+                const style = getComputedStyle(element)
+                return [style.width, style.height, style.borderRadius]
+              }),
+            )
+            assert.deepStrictEqual(geometry, ['64px', '64px', '6px'])
+            const annotation = page.locator('[data-annotations="open"]')
+            const annotationBounds = yield* Effect.promise(() => annotation.boundingBox())
+            const thumbBounds = yield* Effect.promise(() => thumb.boundingBox())
+            assert.isBelow(annotationBounds?.y ?? Infinity, thumbBounds?.y ?? 0, 'the annotation chip sits above the image rail')
+            assert.strictEqual(annotationBounds?.height, viewport.touch === true ? 42 : 30)
+            yield* paths.shoot(page, `composer-thumbs/retry-composer-rest-${viewport.name}.png`)
+            const remove = page.getByRole('button', { name: 'Remove retry-chart.png' })
+            const opacity = () => Effect.promise(() => remove.evaluate(element => getComputedStyle(element).opacity))
+            if (viewport.touch !== true) {
+              assert.strictEqual(yield* opacity(), '0', 'remove is hidden before hover')
+              yield* Effect.promise(() => thumb.hover({ position: { x: 16, y: 30 } }))
+              // The page fades a button's opacity (the global transition): wait for it to settle, never a sleep.
+              yield* Effect.promise(() =>
+                page.waitForFunction(() => {
+                  const node = document.querySelector('[data-part="tray-remove"]')
+                  return node !== null && getComputedStyle(node).opacity === '1'
+                }),
+              )
+            }
+            assert.strictEqual(yield* opacity(), '1', 'remove is revealed on hover or always visible on touch')
+            if (viewport.touch === true) {
+              assert.strictEqual(
+                yield* Effect.promise(() => remove.evaluate(element => getComputedStyle(element, '::after').top)),
+                '-7px',
+                'a touch screen gets a 32 px tap area around the 18 px ×',
+              )
+            }
+            yield* paths.shoot(page, `composer-thumbs/retry-composer-${viewport.name}.png`)
+            yield* Effect.promise(() => thumb.click({ position: { x: 16, y: 46 } }))
+            yield* seeVisible(page, 'img[data-gallery-image]')
+            yield* paths.shoot(page, `composer-thumbs/retry-full-${viewport.name}.png`)
+            yield* Effect.promise(() => page.keyboard.press('Escape'))
+            yield* Effect.promise(() => remove.click())
+            yield* Effect.promise(() => thumb.waitFor({ state: 'detached', timeout: 5_000 }))
+            assert.notInclude(yield* Effect.promise(() => composerValue(page.locator('#message-draft'))), '@Image1')
+            yield* Effect.promise(() => page.close())
+          }
+          assert.deepStrictEqual(pageErrors, [])
+        }).pipe(Effect.scoped),
+      120_000,
     )
 
     it.effect(

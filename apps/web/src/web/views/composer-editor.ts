@@ -259,7 +259,7 @@ export class ComposerEditor extends HTMLElement {
             if (!this.#images.includes(token)) return []
             const face = document.createElement('span')
             face.dataset.imageReference = token
-            face.textContent = token
+            face.textContent = `@ Image ${token.slice('@Image'.length)}`
             face.addEventListener('click', () => this.#openImage(token))
             return [{ start: match.index, end: match.index + token.length, face }]
           })

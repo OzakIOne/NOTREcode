@@ -99,7 +99,7 @@ describe('the composer reports what the person does', () => {
     }),
   )
 
-  it.effect('each image card carries its number in its meta line, counting images only (owner round 33, items 12/13)', () =>
+  it.effect('each image thumbnail carries its number in its labels, counting images only (owner round 33, items 12/13)', () =>
     Effect.gen(function* () {
       composerChannels.of('p-numbers').publish(facts())
       const s = yield* HtmlScene.make(ComposerTray, { panel: 'p-numbers' })
@@ -117,13 +117,13 @@ describe('the composer reports what the person does', () => {
       )
       const second = Locator.attr('data-image-number', '2')
       s.expect(Locator.attr('data-image-number')).toHaveCount(2)
-      s.expect(Locator.inside(second, Locator.attr('data-part', 'file-meta'))).toHaveText('Image 2 · 4 KB')
-      s.expect(Locator.inside(Locator.attr('data-image-number', '1'), Locator.attr('data-part', 'file-meta'))).toHaveText('Image 1 · 4 KB')
+      s.expect(Locator.inside(second, HtmlLocator.role('button', { name: 'Open Image 2, diagram.webp' }))).toExist()
+      s.expect(Locator.inside(second, Locator.attr('data-part', 'file-meta'))).toHaveCount(0)
       s.click(HtmlLocator.role('button', { name: 'Open Image 2, diagram.webp' })).emitted(ComposerTrayEvents.OpenedPending({ index: 2 }))
     }),
   )
 
-  it.effect('two images draw two cards, each with its preview, name, size and its own remove (owner item 3, DSH file card)', () =>
+  it.effect('two images draw two 64 px thumbnails, each opening its image and carrying its own remove (owner item 3, DSH gallery)', () =>
     Effect.gen(function* () {
       composerChannels.of('p-thumbs').publish(facts())
       const s = yield* HtmlScene.make(ComposerTray, { panel: 'p-thumbs' })
@@ -139,11 +139,8 @@ describe('the composer reports what the person does', () => {
         }),
       )
       s.expect(Locator.attr('data-part', 'pending-file')).toHaveCount(2)
-      s.expect(HtmlLocator.role('img')).toHaveCount(0)
-      const wide = Locator.attr('data-image-number', '2')
-      s.expect(Locator.inside(wide, Locator.attr('data-part', 'file-name'))).toHaveText('wide-panorama.jpg')
-      s.expect(Locator.inside(wide, Locator.attr('data-part', 'file-meta'))).toHaveText('Image 2 · 274 KB')
-      s.expect(Locator.inside(Locator.attr('data-image-number', '1'), Locator.attr('data-part', 'file-meta'))).toHaveText('Image 1 · 872 B')
+      s.expect(HtmlLocator.role('button', { name: 'Open Image 2, wide-panorama.jpg' })).toExist()
+      s.expect(HtmlLocator.role('button', { name: 'Remove wide-panorama.jpg' })).toExist()
       s.click(HtmlLocator.role('button', { name: 'Remove wide-panorama.jpg' })).emitted(ComposerTrayEvents.RemovedFile({ index: 1 }))
       s.click(HtmlLocator.role('button', { name: 'Remove small-chart.png' })).emitted(ComposerTrayEvents.RemovedFile({ index: 0 }))
       s.click(HtmlLocator.role('button', { name: 'Open Image 2, wide-panorama.jpg' })).emitted(ComposerTrayEvents.OpenedPending({ index: 1 }))

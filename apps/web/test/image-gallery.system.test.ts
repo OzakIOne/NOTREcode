@@ -63,9 +63,10 @@ describe('web: the image gallery', () => {
             yield* pasteImages(page)
             yield* Effect.promise(() => page.locator('#attachment-tray [data-part="pending-file"] img').nth(1).waitFor({ state: 'attached', timeout: 10_000 }))
             assert.strictEqual(yield* Effect.promise(() => composerValue(page.locator('#message-draft'))), '@Image1 @Image2 Compare these versions')
-            // Each card names the number a message gives the image in its meta line (owner round 33).
-            yield* seeText(page, '#attachment-tray [data-image-number="2"] [data-part="file-meta"]', 'Image 2')
-            if (viewport.touch !== true) yield* Effect.promise(() => page.locator('#attachment-tray [data-image-number="2"] img').hover())
+            // Each thumbnail names the number a message gives the image, on its open button and its × (owner round 33).
+            const second = page.getByRole('button', { name: 'Open Image 2, second.png', exact: true })
+            yield* Effect.promise(() => second.waitFor({ state: 'visible', timeout: 10_000 }))
+            if (viewport.touch !== true) yield* Effect.promise(() => second.hover())
             yield* paths.shoot(page, `web-thread-ux/tray-numbers-${viewport.name}.png`)
             yield* press(page, '#message-draft', 'Enter')
             yield* seeText(page, '#messages', 'Two charts received.')

@@ -1,17 +1,16 @@
 import { Subscription, UiSchema } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import { Schema, Stream } from 'effect'
-import { classes } from '../design/common.ts'
 import { css } from '../design/css.ts'
 import { iconMasks } from '@maocode/web-plugin/icons'
 import { Attachments, type Pending } from './attachments.ts'
 import { ComposerFacts, composerChannels } from './composer-facts.ts'
 
 /**
- * The composer's files as DSH draws a file card: a 64 px card with the preview (an image opens the gallery), the name over
- * its size and a ×, the cards wrapping onto the next line. The core item (`core:files`) of the composer card's attachment row (`thread.composer.attachments`),
- * so a plugin's own attachment (the annotations' chip) sits beside the images in the same row. It reads the files the
- * thread view keeps (`composer-facts.ts`) and asks it to open or drop one.
+ * The composer's files as DSH's attachment gallery (`@dshfiles/attachment-gallery`, MIT: `ComposerAttachments` and its
+ * CSS): a 64 px square preview of each image, a quiet hairline edge, the × over it on hover or focus, a press opening the
+ * image at full size; a file with nothing to preview keeps DSH's file card, its name over its size. The rail is the core
+ * item (`core:files`) of the composer card's attachment stack and takes a line of its own under a plugin's chip.
  */
 
 const TrayProps = Schema.Struct({
@@ -32,42 +31,91 @@ export const ComposerTrayEvents = UiSchema.TaggedEnum({
 })
 
 const styles = {
-  // One item of the attachment row: it takes the row's room left beside a plugin's chip.
-  tray: css.class({ flex: '1 1 0px', minWidth: 0, paddingTop: 1.5 }),
-  // DSH's rail, wrapping instead of scrolling: every card stays visible and reachable by Tab.
-  list: css.class({ display: 'flex', flexWrap: 'wrap', gap: 1, margin: 0, padding: 0, listStyle: 'none' }),
-  // DSH's FileCard geometry (a 64 px card, name over meta, × at the end), with the image's preview where its icon was.
+  // The rail takes the row's full width so it sits under the plugin chips that lead it (DSH's stack). DSH pulls the
+  // thumbnails back toward the draft text by 6 px; maocode's editor inset is 12, so -8 lands at DSH's 4 px rhythm.
+  tray: css.class({ flexBasis: '100%', minWidth: 0, paddingTop: 0.75, marginBottom: '-1' }),
+  // DSH's rail: 64 px items, 10 px apart, wrapping instead of scrolling, so every image stays visible and Tab reaches it.
+  list: css.class({ display: 'flex', flexWrap: 'wrap', gap: 1.25, margin: 0, padding: 0, paddingBottom: 0.5, listStyle: 'none' }),
+  // DSH's FileCard for a file with no preview: 240 px, the name over its size, its × at the end.
   card: css.class({
     display: 'flex',
     alignItems: 'center',
-    gap: 1,
-    width: '232px',
+    flex: 'none',
+    gap: 1.25,
+    boxSizing: 'border-box',
+    width: '240px',
     maxWidth: '100%',
     height: '64px',
-    paddingInline: 0.5,
-    borderWidth: '1px',
+    paddingInline: 1.5,
+    borderWidth: '0.5px',
     borderStyle: 'solid',
     borderColor: 'border',
-    borderRadius: 'md',
+    borderRadius: 'lg',
     backgroundColor: 'bg-raised',
   }),
   preview: css.class({
     display: 'grid',
     placeItems: 'center',
     flex: 'none',
-    width: '56px',
-    height: '56px',
+    width: '28px',
+    height: '28px',
     padding: 0,
     overflow: 'hidden',
-    borderWidth: '1px',
-    borderStyle: 'solid',
-    borderColor: 'border',
-    borderRadius: 'sm',
-    backgroundColor: 'bg-muted',
     color: 'fg-muted',
   }),
-  open: css.class({ cursor: 'zoom-in', '&:focus-visible': { outlineOffset: '1px' } }),
+  // DSH's image item: the 64 px square and the × that sits over its top-right corner.
+  imageItem: css.class({
+    position: 'relative',
+    flex: 'none',
+    width: '64px',
+    height: '64px',
+    _hover: { '& > [data-part="tray-remove"]': { opacity: 1 } },
+  }),
+  // DSH's thumbnail: a 64 px square, a half-pixel quiet edge, a 6 px radius and the zoom cursor.
+  thumbnail: css.class({
+    display: 'block',
+    width: '64px',
+    height: '64px',
+    padding: 0,
+    overflow: 'hidden',
+    borderWidth: '0.5px',
+    borderStyle: 'solid',
+    borderColor: 'border',
+    borderRadius: 'md',
+    backgroundColor: 'bg-hover',
+    cursor: 'zoom-in',
+    _focusVisible: { outlineOffset: '2px' },
+  }),
   image: css.class({ display: 'block', width: '100%', height: '100%', objectFit: 'cover' }),
+  // DSH's ×: an 18 px disc at the item's top-right, revealed on hover or focus, always on a touch screen. Light rather
+  // than DSH's ink disc: the reference shows no × at rest, and a white badge keeps the 64 px preview the loudest thing.
+  imageRemove: css.class({
+    position: 'absolute',
+    top: '4px',
+    right: '4px',
+    zIndex: 1,
+    display: 'grid',
+    placeItems: 'center',
+    width: '18px',
+    height: '18px',
+    padding: 0,
+    borderWidth: '0.5px',
+    borderStyle: 'solid',
+    borderColor: 'border-strong',
+    borderRadius: 'round',
+    backgroundColor: 'bg-raised',
+    boxShadow: 'raised',
+    color: 'fg-muted',
+    font: 'inherit',
+    fontSize: 'base',
+    lineHeight: 'none',
+    cursor: 'pointer',
+    opacity: 0,
+    _focusVisible: { opacity: 1 },
+    // A touch screen shows it always, with a 32 px tap area around the 18 px disc.
+    touch: { opacity: 1, '&::after': { content: '""', position: 'absolute', inset: '-7px' } },
+    phone: { opacity: 1, '&::after': { content: '""', position: 'absolute', inset: '-7px' } },
+  }),
   body: css.class({ display: 'flex', flexDirection: 'column', flex: '1 1 0px', minWidth: 0, lineHeight: 'tight' }),
   name: css.class({ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'fg', fontSize: 'md' }),
   meta: css.class({
@@ -116,6 +164,7 @@ export const ComposerTray = TrayDef.make({
     const facts = model.facts
     const id = (base: string) => (facts.scope === '' ? base : `${base}--${facts.scope}`)
     const card = (file: Pending, index: number) => {
+      // The image a file holds keeps the number its `@Image` token names, so a chip and its token always agree.
       const number =
         file.imageRef === undefined
           ? Attachments.isImage(file.mediaType)
@@ -123,37 +172,44 @@ export const ComposerTray = TrayDef.make({
             : 0
           : Number(file.imageRef.slice('@Image'.length))
       const size = Attachments.sizeLabel(file.size)
-      const preview =
-        number > 0
-          ? h.button
+      const remove = (style: string) =>
+        h.button
+          .attr('type', 'button')
+          .class(style)
+          .attr('data-part', 'tray-remove')
+          .attr('aria-label', `Remove ${file.name}`)
+          .on('click', ComposerTrayMessage.RemovedFile({ index }))
+          .children(h.span.attr('aria-hidden', 'true').children('×'))
+      if (number > 0)
+        return h.li
+          .key(file.imageRef ?? `${index}:${file.name}`)
+          .class(styles.imageItem)
+          .attr('data-part', 'pending-file')
+          .attr('data-tip', `${file.name} · ${size}`)
+          .attr('data-image-number', String(number))
+          .children(
+            h.button
               .attr('type', 'button')
-              .class(classes(styles.preview, styles.open))
+              .class(styles.thumbnail)
               .attr('aria-label', `Open Image ${number}, ${file.name}`)
               .on('click', ComposerTrayMessage.OpenedPending({ index }))
-              .children(h.img.class(styles.image).attr('src', file.dataUrl).attr('alt', ''))
-          : h.span.class(styles.preview).attr('aria-hidden', 'true').children(h.span.class(iconMasks.attach))
+              .children(h.img.class(styles.image).attr('src', file.dataUrl).attr('alt', '')),
+            remove(styles.imageRemove),
+          )
       return h.li
         .key(`${index}:${file.name}`)
         .class(styles.card)
         .attr('data-part', 'pending-file')
         .attr('data-tip', `${file.name} · ${size}`)
-        .attr('data-image-number', number > 0 ? String(number) : undefined)
         .children(
-          preview,
-          h.span.class(styles.body).children(
-            h.span.class(styles.name).attr('data-part', 'file-name').children(file.name),
-            h.span
-              .class(styles.meta)
-              .attr('data-part', 'file-meta')
-              .children(number > 0 ? `Image ${number} · ${size}` : size),
-          ),
-          h.button
-            .attr('type', 'button')
-            .class(styles.remove)
-            .attr('data-part', 'tray-remove')
-            .attr('aria-label', `Remove ${file.name}`)
-            .on('click', ComposerTrayMessage.RemovedFile({ index }))
-            .children('×'),
+          h.span.class(styles.preview).attr('aria-hidden', 'true').children(h.span.class(iconMasks.attach)),
+          h.span
+            .class(styles.body)
+            .children(
+              h.span.class(styles.name).attr('data-part', 'file-name').children(file.name),
+              h.span.class(styles.meta).attr('data-part', 'file-meta').children(size),
+            ),
+          remove(styles.remove),
         )
     }
     if (facts.pending.length === 0) return h.div.attr('id', id('attachment-tray')).attr('hidden', '')

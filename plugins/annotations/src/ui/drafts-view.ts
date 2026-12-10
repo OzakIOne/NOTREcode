@@ -138,9 +138,9 @@ const styles = {
   open: css.class({
     display: 'inline-flex',
     alignItems: 'center',
-    gap: 0.75,
+    gap: 0.5,
     height: '100%',
-    paddingInline: 1,
+    paddingInline: 0.75,
     border: 0,
     borderRadius: 'sm',
     backgroundColor: 'transparent',
@@ -154,7 +154,7 @@ const styles = {
   clear: css.class({
     display: 'grid',
     placeItems: 'center',
-    width: '28px',
+    width: '24px',
     height: '100%',
     padding: 0,
     border: 0,

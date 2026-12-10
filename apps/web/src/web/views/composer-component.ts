@@ -118,7 +118,7 @@ const styles = {
     // `web.fontSize`, set on the thread panel: the draft reads at the size of the conversation it joins.
     $raw: { fontSize: 'var(--mao-conversation-text, 14px)' },
     phone: { paddingInline: 1.5 },
-    '& [data-image-reference]': { color: 'accent', cursor: 'zoom-in', borderRadius: 'sm', backgroundColor: 'bg-muted', paddingInline: 0.5 },
+    '& [data-image-reference]': { color: 'accent', cursor: 'zoom-in', whiteSpace: 'nowrap' },
   }),
 }
 
