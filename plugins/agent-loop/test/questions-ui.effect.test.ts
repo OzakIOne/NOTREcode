@@ -112,6 +112,7 @@ const board: QuestionBoard = {
   rows,
   card: [rows[0]!, rows[1]!],
   counts: { total: 4, needsYou: 2, open: 2, answered: 1, history: 1, landed: 0, withdrawn: 1, missingWorkLink: 1 },
+  settled: '',
 }
 
 const empty: QuestionBoard = {
@@ -119,6 +120,7 @@ const empty: QuestionBoard = {
   rows: [],
   card: [],
   counts: { total: 0, needsYou: 0, open: 0, answered: 0, history: 0, landed: 0, withdrawn: 0, missingWorkLink: 0 },
+  settled: '',
 }
 
 /** The panel across threads, with the viewer's last read of `t-1` (`null`: never read, nothing is new). */

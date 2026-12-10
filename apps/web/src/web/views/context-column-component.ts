@@ -988,6 +988,9 @@ const bodyView = (
     )
 }
 
+/** A card says its work is done by ending its summary with "✓" (Questions, once every question is answered). */
+const settledLine = (text: string) => text.endsWith('✓')
+
 /**
  * The one line a phone shows above the composer: what needs you first, then the first card's line. The first need's
  * short anchor ("since Sun") follows its count, apart, so the line can cut the anchor before the count.
@@ -1002,7 +1005,10 @@ const stripText = (cards: Cards, phone: boolean) => {
       return card.delta === null ? need : `${need} · ${card.delta}`
     })
   const inStrip = (card: Cards[number]) => card.strip === 'always' || (card.strip === 'phone' && phone)
-  const lines = cards.filter(card => card.needs === null && inStrip(card) && card.summary !== null).map(card => card.summary ?? '')
+  // A card's "done" summary ("answered ✓") names no subject: it gets its card's name, as a need does.
+  const lines = cards
+    .filter(card => card.needs === null && inStrip(card) && card.summary !== null)
+    .map(card => (settledLine(card.summary ?? '') ? `${card.title} · ${card.summary ?? ''}` : (card.summary ?? '')))
   const said = [...needing, ...lines].slice(0, 2)
   // Nothing left to say beyond what the header shows: the strip names the cards its sheet opens.
   if (said.length === 0) {
@@ -1127,6 +1133,7 @@ const stripView = (h: H, model: ContextColumnModel, props: Props) => {
   const anchor = cards.find(card => card.needs !== null && card.deltaTip !== null)?.deltaTip ?? null
   const named = anchor === null ? text : `${text}, ${anchor}`
   const pinned = cards[0]
+  const mark = needs ? 'waiting' : strip.whole.split(' · ').slice(0, 2).some(settledLine) ? 'done' : 'idle'
   return h.div.attr('data-part', 'context-strip').children(
     h.button
       .attr('type', 'button')
@@ -1139,7 +1146,9 @@ const stripView = (h: H, model: ContextColumnModel, props: Props) => {
       .ref(StripButton)
       .on('click', ContextColumnMessage.OpenedSheet({ open: true }))
       .children(
-        h.span.class(needs ? marks.waiting : marks.idle).attr('aria-hidden', 'true'),
+        // A card that says its work is done ends its summary with "✓" (the Questions card once every one is answered):
+        // the strip wears the answered check, not the hollow pending ring.
+        h.span.class(marks[mark]).attr('data-part', 'context-strip-mark').attr('data-mark', mark).attr('aria-hidden', 'true'),
         // One line: the short anchor gives way first ("since S…"), then what follows it, the count last.
         h.span
           .class(styles.stripLine)
