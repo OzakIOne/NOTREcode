@@ -1,12 +1,12 @@
 {
-  "antislop(no-conditional-empty-object-spread)": 384,
+  "antislop(no-conditional-empty-object-spread)": 383,
   "antislop(no-known-value-widening)": 17,
   "antislop(no-runtime-typeof)": 6,
   "antislop(no-unknown-parameters)": 40,
   "antislop(no-unknown-returns)": 1,
   "antislop(no-unsafe-dictionary-type)": 3,
   "effect-antislop(no-domain-effect-run)": 3,
-  "maocode(no-effect-gen-arrow)": 897,
-  "maocode(no-inline-schema-decode)": 72,
+  "maocode(no-effect-gen-arrow)": 891,
+  "maocode(no-inline-schema-decode)": 69,
   "maocode(no-wall-clock-in-tests)": 87
 }
