@@ -43,6 +43,9 @@ const adapters = [
   "packages/host/src/process-name.ts: from 'node:fs",
   // `NodeHttpServer.make` needs the `node:http` server factory; every Node HTTP server binds through `makeNodeHttpServer`.
   "packages/transport/src/node-server.ts: from 'node:http",
+  // The fake `claude` a test spawns replays a recorded capture of the real CLI: a plain child script with no Effect
+  // runtime in its process, which reads its capture file and nothing else.
+  "plugins/agent-runtimes/test/fixtures/claude-live/fake-claude.mjs: from 'node:fs",
   // The codemode sandbox child: TypeScript stripping and V8 contexts exist only as Node built-ins.
   "plugins/codemode/src/sandbox-runner.ts: from 'node:module",
   "plugins/codemode/src/sandbox-runner.ts: from 'node:vm",
@@ -71,6 +74,13 @@ const adapters = [
   // The stream-isolation turn writes `a.txt` and reads it back in its own copy of the snapshot, held open until the test
   // releases it: `require('fs')` is the child's import, not this file's.
   "plugins/fleet/test/stream-isolation.test.ts: require('fs",
+  // The Claude live-capture PoC records the real CLI against a loopback HTTP model, in a hand-run script with no Effect
+  // runtime: the captures it writes are the fixtures under plugins/agent-runtimes/test/fixtures/claude-live.
+  "poc/claude-live-capture/capture.mjs: from 'node:http",
+  "poc/claude-live-capture/capture.mjs: from 'node:child_process",
+  "poc/claude-live-capture/capture.mjs: from 'node:fs",
+  "poc/claude-live-capture/capture.mjs: from 'node:path",
+  "poc/claude-live-capture/capture.mjs: from 'node:crypto",
   // The forge PoCs measure the runtime itself, in hand-run scripts with no Effect runtime in the process: GNU time and
   // `/proc` for the paired benchmark, the V8 snapshot API for the snapshot builder, and a CJS script it emits, which
   // reaches its built-ins through `require` (those strings are the emitted program, not this file's own imports).
@@ -210,6 +220,8 @@ const processReaders = [
   // Effect runtime exists in the process; everything they measure runs through Effect services.
   'poc/agent-browser/bench.ts',
   'poc/agent-browser/tasks.ts',
+  // The Claude live-capture harness reads its scenario from argv and hands its environment to the CLI it records.
+  'poc/claude-live-capture/capture.mjs',
   // The forge PoCs: a hand-run harness that reads its spec path, a snapshot runner that rewrites its own `argv` the way
   // `main` would, and a builder that reads `FORGE_*` while it forges. The process is the thing they measure or reshape.
   'poc/forge-bench/bench.mjs',
