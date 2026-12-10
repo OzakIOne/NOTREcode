@@ -1116,6 +1116,7 @@ const liveItemsOf = (model: ThreadViewModel) =>
   timelineItems({
     messages: model.messages,
     live: model.live,
+    runId: model.runId,
     toolStatus: model.toolStatus,
     me: model.me,
     defaultAuthor: `agent:${model.agent.id === '' ? model.threadAgent || 'default' : model.agent.id}`,

@@ -248,7 +248,7 @@ describe('the message chrome DSH draws around the rows', () => {
           { _tag: 'User', key: 'm1', messageId: 'm1', author: undefined, authorName: undefined, text: 'Ship it', steer: undefined, files: [], quotes: [], at },
           { _tag: 'Fold', key: 'fold:r1', runId: 'r1', count: 2, failed: 1, ms: 72_000, open: false },
           { _tag: 'Prose', key: 'm2:0', messageId: 'm2', author: undefined, authorName: undefined, text: 'Shipped.', live: false, at },
-          { _tag: 'Working', key: 'working', since: 0, thought: 'Reading the tests' },
+          { _tag: 'Working', key: 'working', since: 0, thought: 'Reading the tests', runId: '' },
         ],
       })
       s.expect(Locator.attr('data-part', 'divider')).toExist()

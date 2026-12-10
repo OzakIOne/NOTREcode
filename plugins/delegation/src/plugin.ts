@@ -23,9 +23,12 @@ import {
   DelegationRefused,
   delegationReport,
   type DelegationResults,
+  delegationTurnChildren,
   operations,
+  type TurnChild,
 } from './contracts.ts'
-import { resultsNoticeItem, subagentRowsItem, subagentsCard, subagentsPanel } from './ui-metadata.ts'
+import { cliTurnChildren, oneLine } from './turn-children.ts'
+import { resultsNoticeItem, subagentRowsItem, subagentsCard, subagentsPanel, turnSubagentsItem, turnSubagentsLiveItem } from './ui-metadata.ts'
 import { RunStates } from '@maocode/runs/contracts'
 import { TextKit } from '@maocode/runtime-contracts/text'
 
@@ -87,6 +90,13 @@ const migrations: ReadonlyArray<Migration> = [
     id: '002-delegations-resumed',
     run: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql => sql`ALTER TABLE delegations ADD COLUMN resumed_at INTEGER`),
   },
+  {
+    // The coordinator turn that delegated: a turn lists its own subagents (`delegation.turnChildren`).
+    id: '003-delegations-parent-run',
+    run: Effect.flatMap(Effect.service(SqlClient.SqlClient), sql =>
+      Effect.andThen(sql`ALTER TABLE delegations ADD COLUMN parent_run TEXT`, sql`CREATE INDEX delegations_parent_run ON delegations (parent_run)`),
+    ),
+  },
 ]
 
 const Row = Schema.Struct({
@@ -98,8 +108,10 @@ const Row = Schema.Struct({
   task: Schema.String,
   depth: Schema.Number,
   trigger_id: Schema.NullOr(Schema.String),
+  created_at: Schema.Number,
   reported_at: Schema.NullOr(Schema.Number),
   resumed_at: Schema.NullOr(Schema.Number),
+  parent_run: Schema.NullOr(Schema.String),
 })
 type Row = typeof Row.Type
 const decodeRows = Schema.decodeUnknownEffect(Schema.Array(Row))
@@ -134,7 +146,7 @@ const describeFailure = (what: string, error: { readonly _tag: string; readonly 
  * subagent rows of the composer stack, the notices of its reports in the timeline).
  */
 const slotEntries = (input: { readonly entries: ReadonlyArray<unknown>; readonly slot: string | undefined }): ReadonlyArray<unknown> => {
-  const items = [subagentRowsItem, resultsNoticeItem]
+  const items = [subagentRowsItem, resultsNoticeItem, turnSubagentsItem, turnSubagentsLiveItem]
   if (input.slot === undefined) return [...input.entries, subagentsPanel, subagentsCard, ...items]
   return [...input.entries, ...items.filter(item => item.slot === input.slot)]
 }
@@ -189,12 +201,17 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
           ? Effect.succeed<ReadonlyArray<Row>>([])
           : Effect.flatMap(sql`SELECT * FROM delegations WHERE ${sql.in('run_id', runIds)}`, decodeRows).pipe(Effect.mapError(storage('read delegations')))
 
-      /** The calling turn's agent and model: an agent's tool call carries its run id as the correlation id. */
-      const callerTurn = Effect.gen(function* () {
+      const byParentRun = (runId: string) =>
+        Effect.flatMap(sql`SELECT * FROM delegations WHERE parent_run = ${runId} ORDER BY created_at, child_thread`, decodeRows).pipe(
+          Effect.mapError(storage('read delegations')),
+        )
+
+      /** The calling agent turn: an agent's tool call carries its run id as the correlation id. */
+      const callerRun = Effect.gen(function* () {
         const kernel = yield* Kernel
         const invocation = yield* CurrentInvocation
         const run = yield* Effect.option(kernel.invoke(runsGet, { runId: invocation.correlationId }))
-        return Option.flatMap(run, detail => (detail.kind === 'agent.turn' ? decodeTurnInput(detail.input) : Option.none()))
+        return Option.filter(run, detail => detail.kind === 'agent.turn')
       })
 
       const lastResult = (threadId: string) =>
@@ -247,7 +264,9 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
               message: `${open} children are still running and ${input.tasks.length} more would exceed ${maxChildren}`,
               hint: 'Wait for the running children to report (end your turn), or raise maxChildren.',
             })
-          const turn = yield* callerTurn
+          const caller = yield* callerRun
+          const turn = Option.flatMap(caller, detail => decodeTurnInput(detail.input))
+          const parentRun = Option.getOrNull(Option.map(caller, detail => detail.runId))
           const at = yield* Clock.currentTimeMillis
           const children: Array<Child> = []
           const pending: Array<{ readonly child: Child; readonly model: string | undefined }> = []
@@ -290,8 +309,8 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
             const model = task.model ?? Option.getOrUndefined(Option.map(turn, value => value.model))
             // The run id is chosen here, so the wake trigger can watch it before the child starts (agent.run takes it).
             const runId = crypto.randomUUID()
-            yield* sql`INSERT INTO delegations (child_thread, parent_thread, run_id, agent, title, task, depth, created_at)
-              VALUES (${child.id}, ${parentId}, ${runId}, ${agent ?? null}, ${title}, ${task.task}, ${depth}, ${at})`.pipe(
+            yield* sql`INSERT INTO delegations (child_thread, parent_thread, run_id, agent, title, task, depth, created_at, parent_run)
+              VALUES (${child.id}, ${parentId}, ${runId}, ${agent ?? null}, ${title}, ${task.task}, ${depth}, ${at}, ${parentRun})`.pipe(
               Effect.mapError(storage('record delegation')),
             )
             pending.push({ child: { threadId: child.id, runId, agent: agent ?? null, title, depth }, model })
@@ -624,8 +643,70 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
           return working.flat()
         }).pipe(Effect.withSpan('delegation activity', { attributes: { thread: input.threadId ?? null } }))
 
+      /** The turn's messages, newest first in pages, until the pages reach back before the turn started. */
+      const turnMessages = (threadId: string, startedAt: number) =>
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          const messages: Array<Message> = []
+          let cursor: number | null = null
+          // oxlint-disable-next-line effect-antislop/no-sequential-effect-yield-in-loop -- each page starts at the previous page's cursor
+          for (let page = 0; page < activityPages; page++) {
+            const answer: typeof messagesList.output.Type = yield* kernel.invoke(
+              messagesList,
+              cursor === null ? { thread: threadId, order: 'desc', limit: 500 } : { thread: threadId, order: 'desc', limit: 500, cursor },
+            )
+            messages.push(...answer.messages)
+            const oldest = answer.messages.at(-1)
+            if (answer.next === null || oldest === undefined || oldest.at < startedAt) break
+            cursor = answer.next
+          }
+          return messages
+        }).pipe(Effect.orElseSucceed((): ReadonlyArray<Message> => []))
+
+      const turnChildren = (input: typeof delegationTurnChildren.input.Type) =>
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          const turn = yield* Effect.option(kernel.invoke(runsGet, { runId: input.runId }))
+          const delegated = yield* Effect.forEach(
+            yield* byParentRun(input.runId),
+            row =>
+              Effect.gen(function* () {
+                const run = yield* Effect.option(kernel.invoke(runsGet, { runId: row.run_id }))
+                const settled = Option.match(run, { onNone: () => true, onSome: detail => RunStates.isTerminal(detail.state) })
+                const state: TurnChild['state'] = Option.match(run, {
+                  onNone: () => 'failed',
+                  onSome: detail => (!settled ? 'running' : detail.state === 'completed' ? 'finished' : 'failed'),
+                })
+                const answer = settled ? yield* lastResult(row.child_thread) : null
+                const reason = Option.getOrNull(Option.flatMap(run, detail => Option.fromNullishOr(detail.reason)))
+                const result = answer === null ? (state === 'failed' ? reason : null) : oneLine(answer)
+                const child: TurnChild = {
+                  source: 'maocode',
+                  id: row.run_id,
+                  task: oneLine(row.task),
+                  state,
+                  result: result === '' ? null : result,
+                  startedAt: Option.match(run, { onNone: () => row.created_at, onSome: detail => detail.createdAt }),
+                  finishedAt: settled ? Option.match(run, { onNone: () => null, onSome: detail => detail.updatedAt }) : null,
+                  threadId: row.child_thread,
+                  callId: null,
+                }
+                return child
+              }),
+            { concurrency: 4 },
+          )
+          const started = Option.match(turn, { onNone: () => 0, onSome: detail => detail.createdAt })
+          const cli = cliTurnChildren({
+            messages: yield* turnMessages(input.threadId, started),
+            runId: input.runId,
+            turnSettled: Option.match(turn, { onNone: () => true, onSome: detail => RunStates.isTerminal(detail.state) }),
+          })
+          return [...delegated, ...cli].toSorted((a, b) => a.startedAt - b.startedAt)
+        }).pipe(Effect.withSpan('turn subagents list', { attributes: { thread: input.threadId, run: input.runId } }))
+
       return [
         contribute(agentDelegate).impl({ name: 'threads', run: delegate }),
+        contribute(delegationTurnChildren).impl({ name: 'threads', run: turnChildren }),
         DecisionCallers.declare({
           plugin: 'delegation',
           callers: [
@@ -678,6 +759,7 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
               { _tag: 'Tool', operation: agentDelegate.id },
               { _tag: 'Tool', operation: agentChildren.id },
               { _tag: 'Tool', operation: delegationActivity.id },
+              { _tag: 'Tool', operation: delegationTurnChildren.id },
             ],
           }),
         ].map(whenLoaded),

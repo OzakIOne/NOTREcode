@@ -120,7 +120,8 @@ export const TimelineItem = Schema.Union([
    */
   Schema.TaggedStruct('Since', { key: Schema.String, at: Schema.Number, seq: Schema.Number }),
   /** The turn is running: "Working for 12s", from `since` (the message that started it), with the newest thinking line. */
-  Schema.TaggedStruct('Working', { key: Schema.String, since: Schema.Number, thought: Schema.String }),
+  /** `runId`: the running turn, whose slot (`timeline.turn.live`) plugins draw under the line; empty when unknown. */
+  Schema.TaggedStruct('Working', { key: Schema.String, since: Schema.Number, thought: Schema.String, runId: Schema.String }),
 ])
 export type Item = typeof TimelineItem.Type
 
@@ -142,6 +143,8 @@ export interface TimelineInput {
   /** The default agent's participant id: its messages carry no name either. */
   readonly defaultAuthor: string
   readonly busy: boolean
+  /** The thread's running turn, for a page that opened mid-step and saw no `StepStarted`: `live.runId` wins when set. */
+  readonly runId?: string
   /** The running turn waits out a rate limit (its card counts down): it does no work, so no "Working" line. */
   readonly waiting?: boolean
   /** Steering messages by message id. */
@@ -348,7 +351,7 @@ export const timelineItems = (input: TimelineInput): ReadonlyArray<Item> => {
   }
 
   // The last turn is finished unless it is the one still running.
-  const running = input.busy ? input.live.runId : ''
+  const running = !input.busy ? '' : input.live.runId === '' ? (input.runId ?? '') : input.live.runId
   // A trailing turn nobody stamped (an external harness's step) is still the one running, so its rows stay deduped.
   if (turn !== running && turn !== '') endTurn()
   // A human message inside a run (a steer, a request for changes) splits it into segments: its footer follows the last
@@ -381,7 +384,7 @@ export const timelineItems = (input: TimelineInput): ReadonlyArray<Item> => {
   }
   // A turn parked on a person does no work: the approval card is the one signal, not a "Working" clock beside it.
   if (input.busy && input.waiting !== true && !TimelineRead.parked(input.toolStatus))
-    shown.push({ _tag: 'Working', key: 'working', since: lastHumanAt, thought: lastLine(input.live.reasoning ?? '') })
+    shown.push({ _tag: 'Working', key: 'working', since: lastHumanAt, thought: lastLine(input.live.reasoning ?? ''), runId: running })
   const pinned = input.pinned ?? (() => false)
   const grouped = groupCalls({
     items: foldWork({ items: shown, runOfItem, runSpan, running, expanded, pinned, foldsOpen: input.foldsOpen ?? false }),

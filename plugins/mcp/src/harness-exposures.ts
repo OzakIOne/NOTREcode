@@ -822,6 +822,21 @@ export const harnessExposures: ReadonlyArray<Exposure> = [
       empty: 'no subagent of this thread is working',
     },
   },
+  // The subagents one turn started (`mao delegation turnChildren`): the rows under that turn in the web thread.
+  {
+    _tag: 'Tool',
+    operation: 'delegation.turnChildren',
+    render: {
+      _tag: 'Table',
+      columns: [
+        { label: 'STATE', value: '{state}' },
+        { label: 'SOURCE', value: '{source}' },
+        { label: 'TASK', value: '{task|brief:50}' },
+        { label: 'RESULT', value: '{result|brief:60}' },
+      ],
+      empty: 'this turn started no subagent',
+    },
+  },
   {
     _tag: 'Tool',
     operation: 'decisions.recent',

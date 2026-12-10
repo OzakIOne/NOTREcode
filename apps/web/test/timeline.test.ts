@@ -441,6 +441,10 @@ describe('timeline model changes', () => {
     }
     const open = rows(input({ messages, expanded: ['fold:r1'] }))
     assert.deepStrictEqual(open.map(named), ['User', 'fold:true', 'calls:c1,c2,c3', 'Prose', 'TurnEnd'])
+    // A call revealed by its raw id (`page.timeline.tool.reveal`, a turn's subagent row) opens its closed fold and group.
+    const revealed = rows(input({ messages, expanded: ['c2'] }))
+    assert.deepStrictEqual(revealed.map(named), ['User', 'fold:true', 'calls:c1,c2,c3', 'Prose', 'TurnEnd'])
+    assert.isTrue(revealed.some(item => item._tag === 'Calls' && item.open))
     // `web.toolCalls: open`: the fold starts open, and the same toggle closes it.
     assert.deepStrictEqual(rows(input({ messages, foldsOpen: true })).map(named), ['User', 'fold:true', 'calls:c1,c2,c3', 'Prose', 'TurnEnd'])
     assert.deepStrictEqual(
@@ -457,7 +461,14 @@ describe('timeline model changes', () => {
   it('draws the working line with the newest thinking line while a turn runs, and a finished turn’s thought inside its fold', () => {
     const asked = message(1_000, me, [{ _tag: 'Text', text: 'Think' }])
     const working = rows(input({ messages: [asked], busy: true, live: { runId: 'r1', step: 1, text: '', reasoning: 'first\nsecond\n', calls: [] } }))
-    assert.deepStrictEqual(working.at(-1), { _tag: 'Working', key: 'working', since: 1_000, thought: 'second' })
+    assert.deepStrictEqual(working.at(-1), { _tag: 'Working', key: 'working', since: 1_000, thought: 'second', runId: 'r1' })
+    // A page opened mid-step saw no StepStarted: the thread's running turn still owns the line, and gets no footer yet.
+    const opened = rows(input({ messages: [asked, stamped(2, 'r1', 1, 'First step')], busy: true, runId: 'r1' }))
+    assert.deepStrictEqual(opened.at(-1), { _tag: 'Working', key: 'working', since: 1_000, thought: '', runId: 'r1' })
+    assert.notInclude(
+      opened.map(item => item._tag),
+      'TurnEnd',
+    )
     const thought = message(2_000, agent, [
       { _tag: 'Extension', kind: 'agent.reasoning', data: { text: 'Plan the change' } },
       { _tag: 'Text', text: 'Done.' },

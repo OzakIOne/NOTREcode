@@ -7,10 +7,10 @@ import { modelsPlugin, scriptedModels, type ScriptedStep } from '@maocode/models
 import type { ModelRequest } from '@maocode/models/contracts'
 import { builtin, builtinPlugins, local } from '@maocode/runtime'
 import { messagesList, messagesSend, type Message, messagesWatch, ModelChanges, threadsCreate, threadsModel, threadsTree } from '@maocode/threads/contracts'
-import { runsWatch } from '@maocode/runs'
+import { runsList, runsWatch } from '@maocode/runs'
 import { type Fire, triggersHistory, triggersList, triggersPlugin, triggersRun } from '@maocode/triggers'
 import { ConfigProvider, Deferred, Effect, FileSystem, Layer, Option, Queue, Ref, Schema, type Scope, Stream } from 'effect'
-import { agentChildren, agentDelegate, delegationActivity, delegationPlugin } from '../src/index.ts'
+import { agentChildren, agentDelegate, delegationActivity, delegationPlugin, delegationTurnChildren } from '../src/index.ts'
 
 const NoConfig = Schema.Struct({})
 
@@ -189,6 +189,22 @@ describe('coordinator and subagents', () => {
               ['apples', 'completed', true, 'apples: 3', 1],
               ['pears', 'completed', true, 'pears: 5', 1],
             ])
+            const ofTurn = yield* kernel.invoke(delegationTurnChildren, { threadId: thread.id, runId: first.runId })
+            assert.deepStrictEqual(
+              ofTurn.map(child => [child.source, child.task, child.state, child.result, child.callId]).toSorted(),
+              [
+                ['maocode', 'Task: count apples', 'finished', 'apples: 3', null],
+                ['maocode', 'Task: count pears', 'finished', 'pears: 5', null],
+              ],
+              'the delegating turn lists the subagents it started, settled, with their one-line outcome',
+            )
+            assert.isTrue(ofTurn.every(child => child.threadId !== null && child.finishedAt !== null))
+            const wake = (yield* kernel.invoke(runsList, { kind: 'agent.turn', threadId: thread.id })).find(run => run.runId !== first.runId)
+            assert.deepStrictEqual(
+              wake === undefined ? ['no wake turn'] : yield* kernel.invoke(delegationTurnChildren, { threadId: thread.id, runId: wake.runId }),
+              [],
+              'the wake turn started none',
+            )
             const tree = yield* kernel.invoke(threadsTree, { threadId: thread.id })
             assert.deepStrictEqual(
               tree.nodes.map(node => [node.depth, node.parent?.kind ?? null]),

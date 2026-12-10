@@ -118,6 +118,8 @@ Status: ✓ done · ◐ partly built · ○ not built · ✗ rejected or deferre
 
 32. ◐ A long root thread keeps its prompt cache across idle gaps: warm before expiry for Anthropic routes, and compaction that reuses the cached prefix; missing: pre-expiry compaction for root threads
 
+33. ◐ Under each turn I see the subagents it started, a maocode delegation or the Claude Code CLI's own Agent calls alike: each with its state (running, finished, failed), what it was asked and its one-line outcome or a live elapsed time, and a click opens its thread or its call, under the turn's Working line while it runs and under the turn once it ended. missing: a captured Claude Code turn (no CLI fixture in the scratch harness), nested subagents, Codex and OpenCode subagents, and a CLI subagent's own rows apart from its parent's.
+
 ## 4. Tools and code intelligence
 
 1. ✓ File tools (read, write, edit, patch, find, search) and a shell, confined to the thread's workspace.

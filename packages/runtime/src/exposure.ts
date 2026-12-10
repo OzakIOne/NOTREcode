@@ -826,6 +826,8 @@ export const uiOperations: ReadonlyArray<string> = [
   // The Subagents panel lists a thread's children; the composer stack's subagent rows read what each still does (reads).
   'agent.children',
   'delegation.activity',
+  // A finished turn's footer lists the subagents that turn started (read).
+  'delegation.turnChildren',
   // The reader's place in a thread: the "Since you left" line reads it, the open thread moves it forward.
   'threads.seen',
   // The Questions panel across threads marks each row against its own thread's last read, in one read.

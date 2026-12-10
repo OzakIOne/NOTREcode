@@ -105,6 +105,40 @@
       ]
     },
     {
+      "id": "turn-rows",
+      "title": "See the subagents each turn started, under that turn",
+      "summary": "Under a turn, every subagent it started (under its Working line while it runs, under the turn once it ended), a maocode delegation or the Claude Code CLI's own Agent call alike: a summary in DSH's run-fold words (3 subagents · 1 failed · 2 finished), then one row each with a glyph by state, its task, and its one-line outcome or a live elapsed time. A press opens a delegation's thread or reveals the Agent call's row. delegation.turnChildren is the read, on every channel.",
+      "surfaces": ["web", "cli", "agent"],
+      "operations": ["delegation.turnChildren"],
+      "proof": [
+        {
+          "kind": "unit",
+          "file": "plugins/delegation/test/delegation.test.ts",
+          "test": "the coordinator delegates, ends its turn, and is woken once both scripted subagents finished, seeing both results"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/delegation/test/turn-children.test.ts",
+          "test": "lists the turn's Agent calls with task, state and one-line outcome, and leaves other turns' calls out"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/delegation/test/turn-subagents.effect.test.ts",
+          "test": "a delegation opens its thread; a CLI subagent reveals its Agent call's row"
+        },
+        {
+          "kind": "screenshot",
+          "desktop": "apps/web/artifacts/turn-subagents/desktop-running.png",
+          "phone": "apps/web/artifacts/turn-subagents/phone-running.png"
+        },
+        {
+          "kind": "screenshot",
+          "desktop": "apps/web/artifacts/turn-subagents/desktop-finished.png",
+          "phone": "apps/web/artifacts/turn-subagents/phone-finished.png"
+        }
+      ]
+    },
+    {
       "id": "report-notice",
       "title": "See a subagent's report as \"Subagent run completed 22:04\"",
       "summary": "The message delegation.report posts to the coordinator draws from its delegation.results part as DSH's notice: one quiet row per child, in DSH's words for how its run ended (completed, failed, stopped) with the report's time; open, the child's closing message, scrollable, and Open thread. The timeline draws the part through the timeline.part:delegation.results slot and knows nothing of delegation.",

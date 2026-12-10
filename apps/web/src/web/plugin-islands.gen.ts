@@ -40,6 +40,7 @@ export const pluginIslands = {
   '@maocode/delegation/ui/children': () => import('@maocode/delegation/ui/children'),
   '@maocode/delegation/ui/results-notice': () => import('@maocode/delegation/ui/results-notice'),
   '@maocode/delegation/ui/subagent-rows': () => import('@maocode/delegation/ui/subagent-rows'),
+  '@maocode/delegation/ui/turn-subagents': () => import('@maocode/delegation/ui/turn-subagents'),
   '@maocode/diagrams/ui/mermaid': () => import('@maocode/diagrams/ui/mermaid'),
   '@maocode/disk/ui/panel': () => import('@maocode/disk/ui/panel'),
   '@maocode/drop/ui/drop': () => import('@maocode/drop/ui/drop'),

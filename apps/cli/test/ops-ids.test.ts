@@ -122,6 +122,7 @@ context.compact
 decisions.recent
 delegation.activity
 delegation.report
+delegation.turnChildren
 devices.confirm
 devices.list
 devices.pair

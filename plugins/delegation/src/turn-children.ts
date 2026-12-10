@@ -1,0 +1,94 @@
+import type { Message } from '@maocode/threads/contracts'
+import { Option, Schema } from 'effect'
+import type { TurnChild } from './contracts.ts'
+
+/**
+ * The external CLI's own subagents in one turn: Claude Code's `Agent` (and the older `Task`) calls the runtime posted in
+ * the turn's stamped messages, each paired with its answer (the call's result, or the `task_notification` a background
+ * subagent ends with, which the runtime maps to that same call's result).
+ */
+
+const subagentTools: ReadonlySet<string> = new Set(['Agent', 'Task'])
+
+/** Every agent step (the loop's and an external runtime's) carries its run and step under this extension kind. */
+const StepStamp = Schema.Struct({ runId: Schema.String, step: Schema.Int })
+const decodeStamp = Schema.decodeUnknownOption(StepStamp)
+
+const AgentInput = Schema.Struct({ description: Schema.optionalKey(Schema.String), prompt: Schema.optionalKey(Schema.String) })
+const decodeInput = Schema.decodeUnknownOption(AgentInput)
+
+/** A background subagent's notification (`summary`), a plain answer (`text`) or the CLI's content blocks. */
+const AgentOutput = Schema.Union([
+  Schema.Struct({ summary: Schema.String }),
+  Schema.Struct({ text: Schema.String }),
+  Schema.Struct({ content: Schema.Array(Schema.Struct({ text: Schema.optionalKey(Schema.String) })) }),
+])
+const decodeOutput = Schema.decodeUnknownOption(AgentOutput)
+
+/** The first non-empty line, whitespace folded, clipped to `max`: a row says one line. */
+export const oneLine = (text: string, max = 200): string => {
+  const line = text
+    .split('\n')
+    .map(each => each.replaceAll(/\s+/gu, ' ').trim())
+    .find(each => each !== '')
+  if (line === undefined) return ''
+  return line.length > max ? `${line.slice(0, max - 1)}…` : line
+}
+
+const stampOf = (message: Message) => {
+  for (const part of message.parts) if (part._tag === 'Extension' && part.kind === 'agent.step') return decodeStamp(part.data)
+  return Option.none()
+}
+
+const outcomeOf = (output: Schema.Json): string | null => {
+  const decoded = decodeOutput(output)
+  if (Option.isNone(decoded)) return null
+  const value = decoded.value
+  const text = 'summary' in value ? value.summary : 'text' in value ? value.text : value.content.map(block => block.text ?? '').join('\n')
+  const line = oneLine(text)
+  return line === '' ? null : line
+}
+
+const taskOf = (input: Schema.Json): string => {
+  const decoded = decodeInput(input)
+  const text = Option.match(decoded, { onNone: () => '', onSome: value => value.description ?? value.prompt ?? '' })
+  return oneLine(text) || 'Subagent'
+}
+
+/**
+ * The CLI subagents of `runId` among `messages` (any order). A call with no answer is running while the turn runs, and
+ * failed once the turn settled without one: the CLI never reported it back.
+ */
+export const cliTurnChildren = (input: {
+  readonly messages: ReadonlyArray<Message>
+  readonly runId: string
+  readonly turnSettled: boolean
+}): ReadonlyArray<TurnChild> => {
+  const results = new Map<string, { readonly output: Schema.Json; readonly isError: boolean; readonly at: number }>()
+  const calls: Array<{ readonly callId: string; readonly input: Schema.Json; readonly at: number }> = []
+  for (const message of input.messages) {
+    const stamp = stampOf(message)
+    if (Option.isNone(stamp) || stamp.value.runId !== input.runId) continue
+    for (const part of message.parts) {
+      if (part._tag === 'ToolCall' && subagentTools.has(part.tool)) calls.push({ callId: part.callId, input: part.input, at: message.at })
+      if (part._tag === 'ToolResult') results.set(part.callId, { output: part.output, isError: part.isError, at: message.at })
+    }
+  }
+  return calls
+    .toSorted((a, b) => a.at - b.at)
+    .map(call => {
+      const result = results.get(call.callId)
+      const state: TurnChild['state'] = result === undefined ? (input.turnSettled ? 'failed' : 'running') : result.isError ? 'failed' : 'finished'
+      return {
+        source: 'cli',
+        id: call.callId,
+        task: taskOf(call.input),
+        state,
+        result: result === undefined ? null : outcomeOf(result.output),
+        startedAt: call.at,
+        finishedAt: result?.at ?? null,
+        threadId: null,
+        callId: call.callId,
+      }
+    })
+}

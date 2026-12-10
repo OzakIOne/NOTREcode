@@ -11,6 +11,7 @@
     "./ui/children": "./src/ui/children.ts",
     "./ui/subagent-rows": "./src/ui/subagent-rows.ts",
     "./ui/results-notice": "./src/ui/results-notice.ts",
+    "./ui/turn-subagents": "./src/ui/turn-subagents.ts",
     "./tui/subagents": "./src/tui/subagents.ts"
   },
   "dependencies": {

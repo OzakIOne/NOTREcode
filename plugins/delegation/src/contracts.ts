@@ -96,6 +96,41 @@ export const delegationActivity = defineOperation({
   error: DelegationError,
 })
 
+/**
+ * One subagent a turn started, whoever ran it: a maocode delegation (`agent.delegate`, its own thread) or the external
+ * CLI's own `Agent` call (Claude Code's subagent, whose work stays inside the turn). DSH's per-turn subagent rows.
+ */
+export const TurnChild = Schema.Struct({
+  source: Schema.Literals(['maocode', 'cli']),
+  /** The child's run id (maocode) or the `Agent` call id (cli). */
+  id: Schema.String,
+  /** What it was asked, on one line. */
+  task: Schema.String,
+  state: Schema.Literals(['running', 'finished', 'failed']),
+  /** Its outcome on one line; null while it runs or when it left none. */
+  result: Schema.NullOr(Schema.String),
+  startedAt: Schema.Number,
+  finishedAt: Schema.NullOr(Schema.Number),
+  /** The child's own thread (maocode); null for a CLI subagent. */
+  threadId: Schema.NullOr(Schema.String),
+  /** The `Agent` call (cli), so a reader can reveal its row in the thread; null for maocode. */
+  callId: Schema.NullOr(Schema.String),
+})
+export type TurnChild = typeof TurnChild.Type
+
+export const delegationTurnChildren = defineOperation({
+  id: 'delegation.turnChildren',
+  kind: 'query',
+  description:
+    "The subagents one agent turn started, running and settled: maocode delegations it made and the external CLI's own Agent calls, each with its task, state and one-line outcome. Read-only.",
+  input: Schema.Struct({
+    threadId: Schema.String.annotate({ description: 'The thread the turn ran in.' }),
+    runId: Schema.String.annotate({ description: 'The turn (agent.turn run id).' }),
+  }),
+  output: Schema.Array(TurnChild),
+  error: DelegationError,
+})
+
 export const delegationReport = defineOperation({
   id: 'delegation.report',
   kind: 'mutation',
@@ -117,4 +152,4 @@ export const DelegationResults = Schema.Struct({
 })
 export type DelegationResults = typeof DelegationResults.Type
 
-export const operations = [agentDelegate, agentChildren, delegationActivity, delegationReport]
+export const operations = [agentDelegate, agentChildren, delegationActivity, delegationTurnChildren, delegationReport]

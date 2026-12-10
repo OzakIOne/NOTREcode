@@ -1771,7 +1771,16 @@ export const Timeline = TimelineDef.make({
               .attr('role', 'separator')
               .children('Since you left'),
           ]
-        case 'Working':
+        case 'Working': {
+          const live =
+            item.runId === ''
+              ? []
+              : slotItems(h, {
+                  slot: 'timeline.turn.live',
+                  params: { threadId: facts.threadId, runId: item.runId },
+                  key: `live:${item.runId}`,
+                  onEmit: openedPanel,
+                })
           return [
             h.p
               .key(item.key)
@@ -1784,7 +1793,17 @@ export const Timeline = TimelineDef.make({
                 h.span.class(styles.workingClock).children(item.since === 0 ? '' : `for ${TextKit.duration({ millis: model.now - item.since })}`),
                 ...(item.thought === '' ? [] : [h.span.class(classes(styles.workingThought, truncate)).children(item.thought)]),
               ),
+            ...(live.length === 0
+              ? []
+              : [
+                  h.div
+                    .key(`live:${item.runId}`)
+                    .class(styles.turnFooter)
+                    .attr('data-part', 'turn-live')
+                    .children(...live),
+                ]),
           ]
+        }
         case 'Fold':
           return [
             h.button
@@ -1831,6 +1850,7 @@ export const Timeline = TimelineDef.make({
             slot: 'timeline.turn.footer',
             params: { threadId: facts.threadId, runId: item.runId, latest: String(item.latest) },
             key: `footer:${item.runId}`,
+            onEmit: openedPanel,
           })
           return footer.length === 0
             ? []

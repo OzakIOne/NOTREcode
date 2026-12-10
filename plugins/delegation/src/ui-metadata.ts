@@ -39,6 +39,26 @@ export const subagentRowsItem = {
 } satisfies UiContribution
 
 /**
+ * DSH's per-turn subagent rows (owner item 2): under a finished turn, every subagent it started — a maocode delegation
+ * or the external CLI's own `Agent` call — with its state, its task and its outcome or elapsed time; a press opens it.
+ */
+export const turnSubagentsItem = {
+  _tag: 'SlotItem',
+  plugin: 'delegation',
+  slot: 'timeline.turn.footer',
+  id: 'delegation.turn',
+  title: 'Subagents of this turn',
+  source: { _tag: 'Island', module: '@maocode/delegation/ui/turn-subagents' },
+} satisfies UiContribution
+
+/** The same list under a running turn's Working line: a Claude Code turn waits on its `Agent` calls while they run. */
+export const turnSubagentsLiveItem = {
+  ...turnSubagentsItem,
+  slot: 'timeline.turn.live',
+  id: 'delegation.turn.live',
+} satisfies UiContribution
+
+/**
  * DSH's "Subagent run completed 22:04" (owner round 11, r11-img4): the message `delegation.report` posts to the
  * coordinator, drawn from its `delegation.results` part in place of its text, one expandable notice per child.
  */
