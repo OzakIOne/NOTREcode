@@ -15,6 +15,8 @@ export const ComposerFacts = Schema.Struct({
   /** The draft is an earlier message ↑ recalled, unedited: ↑ and ↓ walk the recall (`composer-recall.ts`). */
   recalling: Schema.Boolean,
   busy: Schema.Boolean,
+  /** The turn waits on a question it asked: the card above answers it, and nothing runs to stop or steer. */
+  answerWait: Schema.Boolean,
   runId: Schema.String,
   pending: Schema.Array(Pending),
   /** What Enter does while a turn runs (`web.busyEnter`): queue the draft, or steer the turn. */
@@ -22,7 +24,17 @@ export const ComposerFacts = Schema.Struct({
 })
 export type ComposerFacts = typeof ComposerFacts.Type
 
-const emptyFacts: ComposerFacts = { scope: '', threadId: '', draft: '', recalling: false, busy: false, runId: '', pending: [], busyEnter: 'queue' }
+const emptyFacts: ComposerFacts = {
+  scope: '',
+  threadId: '',
+  draft: '',
+  recalling: false,
+  busy: false,
+  answerWait: false,
+  runId: '',
+  pending: [],
+  busyEnter: 'queue',
+}
 
 const sameFacts = (left: ComposerFacts, right: ComposerFacts): boolean =>
   left.scope === right.scope &&
@@ -30,6 +42,7 @@ const sameFacts = (left: ComposerFacts, right: ComposerFacts): boolean =>
   left.draft === right.draft &&
   left.recalling === right.recalling &&
   left.busy === right.busy &&
+  left.answerWait === right.answerWait &&
   left.runId === right.runId &&
   left.pending === right.pending &&
   left.busyEnter === right.busyEnter

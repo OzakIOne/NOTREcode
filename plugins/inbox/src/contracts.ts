@@ -135,6 +135,10 @@ export const InboxItem = Schema.Struct({
   answers: Schema.optionalKey(Schema.Array(InboxAnswer)),
   /** `inbox.list` only: who asks, on a notice that is the one row of a run's question (`codex asked you`). */
   reason: Schema.optionalKey(Schema.String),
+  /** `inbox.list` only: the title of the thread an ask's row waits in ("Docs style"). */
+  threadTitle: Schema.optionalKey(Schema.String),
+  /** `inbox.list` only: a question one choice answers, each choice as its answer in place (`questions.answer`). */
+  choices: Schema.optionalKey(Schema.Array(InboxAnswer)),
 })
 export type InboxItem = typeof InboxItem.Type
 

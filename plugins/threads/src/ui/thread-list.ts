@@ -19,6 +19,7 @@ import { Clock, Duration, Effect, Layer, Option, Queue, Schema, Stream } from 'e
 import { classes, inlineError, phoneTargets, srOnly, truncate } from '@maocode/web-plugin/design'
 import { css } from '@maocode/design/css'
 import { shellChannel, ShellSnapshot, threadOrderChannel } from '@maocode/web-plugin/shell-channel'
+import { pageApprovalViews } from '@maocode/web-plugin/approval-views'
 import { pageSlots, pageTurns } from '@maocode/web-plugin/page-sources'
 import { registryVersions, slotItems } from '@maocode/web-plugin/slot-items'
 import { ReachEdge } from '@maocode/web-plugin/reach-edge'
@@ -70,6 +71,7 @@ const Facts = Schema.Struct({
   parent: Schema.NullOr(Schema.String),
   empty: Schema.Boolean,
   host: Schema.String,
+  waitingOn: Schema.String,
 })
 type Facts = typeof Facts.Type
 
@@ -1295,10 +1297,17 @@ const rowKey = (thread: Thread, facts: Facts | undefined, key: string): ThreadLi
 }
 
 /** DSH's sections, in the order the list draws them; Done and Archived start folded. */
-type Section = 'pinned' | 'active' | 'idle' | 'done' | 'archived'
-const sectionOrder: ReadonlyArray<Section> = ['pinned', 'active', 'idle', 'done', 'archived']
+type Section = 'needs-you' | 'pinned' | 'active' | 'idle' | 'done' | 'archived'
+const sectionOrder: ReadonlyArray<Section> = ['needs-you', 'pinned', 'active', 'idle', 'done', 'archived']
 const foldedSections: ReadonlyArray<Section> = ['done', 'archived']
-const sectionTitles = { pinned: 'Pinned', active: 'Active', idle: 'Idle', done: 'Done', archived: 'Archived' } satisfies Record<Section, string>
+const sectionTitles = {
+  'needs-you': 'Needs you',
+  pinned: 'Pinned',
+  active: 'Active',
+  idle: 'Idle',
+  done: 'Done',
+  archived: 'Archived',
+} satisfies Record<Section, string>
 
 /** Each row state's mark and the words a screen reader says for it. */
 const glyphs = {
@@ -1818,7 +1827,9 @@ const makeThreadList = (compact: boolean) =>
         const facts = model.facts[thread.id]
         const state = stateOf(thread.id)
         const done = facts?.done === true
-        const [mark, words] = state === 'idle' && done ? glyphs.done : glyphs[state]
+        const [mark, glyphWords] = state === 'idle' && done ? glyphs.done : glyphs[state]
+        // A question the run asked reads as one everywhere: the card, the header and the tab say Needs your answer.
+        const words = state === 'waiting' && pageApprovalViews.asksQuestion(facts?.waitingOn) ? 'Needs your answer' : glyphWords
         return [
           h.span
             .attr('data-part', 'row-glyph')
@@ -2487,12 +2498,16 @@ const makeThreadList = (compact: boolean) =>
               ),
           )
 
-      /** The section a row sits in (DSH's): archived, pinned, a turn working or waiting, done or snoozed, else idle. */
+      /**
+       * The section a row sits in (DSH's): archived, a run waiting on the person (a question it asked, an approval), pinned,
+       * a turn working or waiting, done or snoozed, else idle.
+       */
       const sectionOf = (thread: Thread): Section => {
         const facts = model.facts[thread.id]
         if (thread.archivedAt !== null) return 'archived'
-        if (facts?.pinned === true) return 'pinned'
         const state = stateOf(thread.id)
+        if (state === 'waiting' && (facts?.waitingOn ?? '') !== '') return 'needs-you'
+        if (facts?.pinned === true) return 'pinned'
         if (state === 'working' || state === 'waiting') return 'active'
         if (facts?.done === true || (facts?.snoozedUntil ?? null) !== null) return 'done'
         return 'idle'
@@ -2692,15 +2707,18 @@ const makeThreadList = (compact: boolean) =>
         const counted = model.filter === 'all' && model.counts !== null ? model.counts : null
         const elsewhere = threads.filter(thread => thread.archivedAt === null && placeOf(thread) !== 'row').length
         // Never below the rows drawn: a count read a moment before a turn started must not hide the row it now holds.
+        const needsYou = ordered.filter(thread => sectionOf(thread) === 'needs-you').length
         const countOf = (section: Section, inside: number) => {
           if (counted === null) return inside
+          // The server counts a turn waiting on the person as working: here it sits in Needs you instead.
           const server = {
+            'needs-you': needsYou,
             pinned: counted.pinned,
-            active: counted.working,
+            active: Math.max(0, counted.working - needsYou),
             done: counted.done,
             archived: 0,
             // Subagents under their parent, orphans and drafts are drawn in their own places, not in Idle.
-            idle: counted.all - counted.pinned - counted.working - counted.done - elsewhere,
+            idle: counted.all - counted.pinned - Math.max(counted.working, needsYou) - counted.done - elsewhere,
           }[section]
           return Math.max(inside, server)
         }

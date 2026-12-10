@@ -19,6 +19,8 @@ export const InboxMessage = UiSchema.TaggedEnum({
   Chose: { item: Schema.String, action: Schema.String },
   /** One of the answers a row waiting on a tool declares (`answers`), by its place in the row. */
   Answered: { item: Schema.String, index: Schema.Int },
+  /** One choice of a question one choice answers (`choices`), answered in place. */
+  ChoseAnswer: { item: Schema.String, index: Schema.Int },
   Decided: { notice: Schema.String },
   Refused: { message: Schema.String },
 })
@@ -87,12 +89,17 @@ const styles = {
     overflowWrap: 'anywhere',
     '& + &': { borderTopWidth: '1px', borderTopStyle: 'solid', borderTopColor: 'border' },
   }),
-  /** Two lines: the mark and the title, then what the row asks of a person and how old it is. */
-  head: css.class({ display: 'grid', gap: 0.25 }),
-  headLine: css.class({ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0 }),
+  /**
+   * Two lines: the mark and the title, then what the row asks of a person and how old it is. The mark has a column of its
+   * own, so the line below starts where the title does (Linear's inbox rows).
+   */
+  head: css.class({ display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr)', alignItems: 'center', columnGap: 1, rowGap: 0.25 }),
   title: css.class({ fontWeight: 'medium', fontSize: 'md', overflowWrap: 'anywhere' }),
-  meta: css.class({ display: 'flex', alignItems: 'center', gap: 1, color: 'fg-muted', fontSize: '2xs' }),
+  meta: css.class({ gridColumn: '2', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1, color: 'fg-muted', fontSize: '2xs' }),
   mark: css.class({ flex: '0 0 auto', inlineSize: '6px', blockSize: '6px', borderRadius: 'round' }),
+  separator: css.class({ color: 'fg-subtle' }),
+  // A question's choices, answered in place: small labelled buttons under the title, where the body would be.
+  choices: css.class({ display: 'flex', flexWrap: 'wrap', gap: 0.5 }),
   age: css.class({ color: 'fg-subtle', fontVariantNumeric: 'tabular-nums' }),
   /**
    * The evidence a row carries: it wraps inside the row, and past a few lines it scrolls in its own block, never with
@@ -180,6 +187,8 @@ const bodyFor = (item: InboxItem, actions: ReadonlyArray<unknown>): string =>
         .filter(line => line !== '')
         .join('\n')
 
+const separator = <M>(h: Html.H<M>) => h.span.attr('aria-hidden', 'true').class(styles.separator).children('·')
+
 const Definition = Html.component({
   name: 'NotificationInbox',
   /**
@@ -219,6 +228,14 @@ export const NotificationInboxNoDeps = Definition.make({
       if (answer.command.startsWith('page.')) return $.emit(IslandEvents.RunCommand({ command: answer.command.slice('page.'.length), input: answer.input }))
       return $.evolve({ busy: true, notice: '', refusal: '' }).run(
         RunAnswer.make({ operation: answer.command, input: answer.input, notice: `${answer.label}: done.` }),
+      )
+    },
+    ChoseAnswer: ($, { item, index }) => {
+      if ($.model.busy) return $.evolve({})
+      const choice = $.model.items.find(candidate => candidate.id === item)?.choices?.[index]
+      if (choice === undefined) return $.run(Load.make())
+      return $.evolve({ busy: true, notice: '', refusal: '' }).run(
+        RunAnswer.make({ operation: choice.command, input: choice.input, notice: `Answered · ${choice.label}` }),
       )
     },
     Decided: ($, { notice }) => $.evolve({ notice, busy: false }).run(Load.make()),
@@ -280,19 +297,18 @@ export const NotificationInboxNoDeps = Definition.make({
                 .attr('data-part', 'head')
                 .class(styles.head)
                 .children(
-                  h.div
-                    .class(styles.headLine)
-                    .children(
-                      h.span.attr('data-part', 'mark').attr('aria-hidden', 'true').class(styles.mark).class(marks[item.kind]),
-                      h.span.attr('id', partId(item, 'title')).attr('data-part', 'title').class(styles.title).children(item.title),
-                    ),
+                  h.span.attr('data-part', 'mark').attr('aria-hidden', 'true').class(styles.mark).class(marks[item.kind]),
+                  h.span.attr('id', partId(item, 'title')).attr('data-part', 'title').class(styles.title).children(item.title),
                   h.div
                     .attr('data-part', 'meta')
                     .class(styles.meta)
                     .children(
+                      // An ask names where it waits, then who asks: "Docs style · codex asked you · 2m".
+                      item.threadTitle === undefined ? [] : [h.span.attr('data-part', 'thread').children(item.threadTitle), separator(h)],
                       item.reason === undefined
                         ? h.span.attr('data-part', 'state').class(stateTones[item.kind]).children(stateLabels[item.kind])
                         : h.span.attr('data-part', 'state').class(stateTones.needsApproval).children(item.reason),
+                      item.reason === undefined ? [] : [separator(h)],
                       h.span
                         .attr('data-part', 'age')
                         .class(styles.age)
@@ -300,14 +316,33 @@ export const NotificationInboxNoDeps = Definition.make({
                         .children(TextKit.age({ now, at: item.createdAt, style: 'row' })),
                     ),
                 ),
-              // The evidence is a scroll well of its own, named by the row it belongs to: a reader tabbing through a phone's
-              // inbox hears which notification they are reading before they scroll it.
-              h.p
-                .attr('data-part', 'evidence')
-                .attr('role', 'group')
-                .attr('aria-labelledby', partId(item, 'title'))
-                .class(styles.evidence)
-                .children(bodyFor(item, [...actions, ...answers])),
+              // An ask's row is its question: the body under it would say the question again and list its choices as text,
+              // so the row draws the choices one press answers, or nothing.
+              item.reason !== undefined
+                ? (item.choices ?? []).length === 0
+                  ? []
+                  : h.div
+                      .attr('data-part', 'choices')
+                      .attr('role', 'group')
+                      .attr('aria-label', 'Pick one to answer')
+                      .class(styles.choices)
+                      .children(
+                        (item.choices ?? []).map((choice, index) =>
+                          Button(h, { props: { type: 'button', disabled: model.busy }, onPress: InboxMessage.ChoseAnswer({ item: item.id, index }) })
+                            .key(`choice-${index}`)
+                            .attr('data-choice', choice.label)
+                            .class(buttonClasses.secondarySm, styles.touch)
+                            .children(choice.label),
+                        ),
+                      )
+                : // The evidence is a scroll well of its own, named by the row it belongs to: a reader tabbing through a
+                  // phone's inbox hears which notification they are reading before they scroll it.
+                  h.p
+                    .attr('data-part', 'evidence')
+                    .attr('role', 'group')
+                    .attr('aria-labelledby', partId(item, 'title'))
+                    .class(styles.evidence)
+                    .children(bodyFor(item, [...actions, ...answers])),
               // Only the decisions the row carries as data: a surface never invents an answer for it.
               actions.length === 0
                 ? []

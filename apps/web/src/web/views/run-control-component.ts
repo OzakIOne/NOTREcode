@@ -7,7 +7,7 @@ import { css } from '../design/css.ts'
 import { buttonClasses } from '../ui/button-classes.ts'
 import { ApprovalQuestions } from '@maocode/runtime-contracts/approval-buttons'
 import { describeApproval, type PreviewLine, shortPath } from './approval-preview.ts'
-import { type DeclaredAnswer, RunControlFacts, runControlChannels } from './run-control-facts.ts'
+import { type DeclaredAnswer, RunControlFacts, runControlChannels, type WaitingQuestion } from './run-control-facts.ts'
 
 /**
  * The run control's card as an Effect UI component (`plans/30-effect-ui.md`, 3b.4): the approval a run is
@@ -70,6 +70,8 @@ const RunControlModel = Schema.Struct({
   /** The choices picked and the words typed for the question the run waits on: this card's own draft. */
   picked: Schema.Array(Schema.String),
   typed: Schema.String,
+  /** The answer this card sent for the question ("Concise"), drawn pressed and as "Answered · Concise"; `''` before. */
+  sent: Schema.String,
 })
 
 /** Explained and counting down: the wait the card ticks once a second for (`RunWaits.line`). */
@@ -106,6 +108,10 @@ export const answerSeat = { phone: { minHeight: '44px', minWidth: '44px', width:
  */
 export const declaredRow = { display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 1, marginTop: 0.5 } as const
 export const declaredSeat = { phone: { flex: '1 1 0', minHeight: '44px', minWidth: '44px' } } as const
+/** Skip spelled out beside a question: a visible edge on a phone, where a ghost button reads as plain text, its words wrapping in its half. */
+export const skipEdge = {
+  phone: { borderWidth: '1px', borderStyle: 'solid', borderColor: 'border', whiteSpace: 'normal', height: 'auto', minWidth: 0, paddingBlock: 1 },
+} as const
 
 const styles = {
   // A failed run's line is the last thing above the composer: it keeps its own row and its own space under it, so it
@@ -195,6 +201,10 @@ const styles = {
   choices: css.class({ display: 'flex', flexWrap: 'wrap', gap: 1, phone: { flexDirection: 'column', alignItems: 'stretch' } }),
   choice: css.class({ gap: 1, phone: { minHeight: '44px', justifyContent: 'flex-start' }, '&[aria-pressed="true"]': { borderColor: 'accent' } }),
   choiceText: css.class({ color: 'fg-muted', fontWeight: 'normal' }),
+  how: css.class({ margin: 0, color: 'fg-muted', fontSize: 'xs' }),
+  answered: css.class({ margin: 0, color: 'fg-muted', fontSize: 'sm', fontWeight: 'medium' }),
+  typedRow: css.class({ display: 'flex', alignItems: 'flex-end', gap: 1, phone: { flexDirection: 'column', alignItems: 'stretch' } }),
+  skip: css.class(skipEdge),
   typed: css.class({
     boxSizing: 'border-box',
     width: '100%',
@@ -224,6 +234,13 @@ const styles = {
   }),
 }
 
+/** How one declared answer is drawn: its words, its button style and its tooltip. */
+interface DeclaredLook {
+  readonly label: string
+  readonly style: string
+  readonly tip: string | undefined
+}
+
 /** The row's order: the primary answer first, so a phone's row reads Answer then Skip, and the keyboard walks the same. */
 const declaredOrder = (declared: ReadonlyArray<DeclaredAnswer>) =>
   declared.map((answer, index) => ({ answer, index })).toSorted((left, right) => Number(right.answer.primary) - Number(left.answer.primary))
@@ -241,7 +258,7 @@ const RunControlDef = Html.component({
 })
 
 export const RunControl = RunControlDef.make({
-  init: $ => $.set({ ...runControlChannels.of($.props.panel).current(), now: Date.now(), picked: [], typed: '' }),
+  init: $ => $.set({ ...runControlChannels.of($.props.panel).current(), now: Date.now(), picked: [], typed: '', sent: '' }),
   subscriptions: $ => [
     Subscription.make('facts', runControlChannels.of($.props.panel).changes.pipe(Stream.map(facts => RunControlMessage.Received({ facts })))),
     ...(countingDown($.model) ? [Subscription.make('tick', ticks)] : []),
@@ -254,6 +271,8 @@ export const RunControl = RunControlDef.make({
         now: Date.now(),
         picked: facts.question?.id === $.model.question?.id ? $.model.picked : [],
         typed: facts.question?.id === $.model.question?.id ? $.model.typed : '',
+        // A failed answer takes its receipt back, so the choices can be pressed again.
+        sent: facts.question?.id === $.model.question?.id && facts.error === '' ? $.model.sent : '',
       }),
     Ticked: ($, { now }) => $.set({ ...$.model, now }),
     ClickedRetryNow: $ => ($.model.pendingWait?.reason?.retryNow === null || $.model.answering ? $ : $.emit(RunControlEvents.RetryNow())),
@@ -266,14 +285,16 @@ export const RunControl = RunControlDef.make({
       $.model.pendingApproval === null || $.model.answering || $.model.declared?.[index] === undefined ? $ : $.emit(RunControlEvents.Declared({ index })),
     ClickedChoice: ($, { label }) => {
       const question = $.model.question
-      if (question === null || $.model.answering || !question.options.some(option => option.label === label)) return $
+      if (question === null || $.model.answering || $.model.sent !== '' || !question.options.some(option => option.label === label)) return $
       // One choice is the answer (Slack's and Linear's one-tap replies); several are picked, then sent.
-      if (!question.multiSelect) return $.emit(RunControlEvents.AnsweredQuestion({ selected: [label], custom: '' }))
+      if (!question.multiSelect) return $.set({ ...$.model, sent: label }).emit(RunControlEvents.AnsweredQuestion({ selected: [label], custom: '' }))
       return $.set({ ...$.model, picked: $.model.picked.includes(label) ? $.model.picked.filter(each => each !== label) : [...$.model.picked, label] })
     },
     TypedAnswer: ($, { text }) => $.set({ ...$.model, typed: text }),
     ClickedSend: $ =>
-      $.model.question === null || $.model.answering || ($.model.picked.length === 0 && $.model.typed.trim() === '') ? $ : $.emit(drafted($.model)),
+      $.model.question === null || $.model.answering || $.model.sent !== '' || ($.model.picked.length === 0 && $.model.typed.trim() === '')
+        ? $
+        : $.set({ ...$.model, sent: [...$.model.picked, ...($.model.typed.trim() === '' ? [] : [$.model.typed.trim()])].join(', ') }).emit(drafted($.model)),
   },
   view: (h, facts) => {
     const id = (base: string) => (facts.scope === '' ? base : `${base}--${facts.scope}`)
@@ -448,11 +469,52 @@ export const RunControl = RunControlDef.make({
         .class(`${style} ${seat}`)
         .on('click', message)
         .children(label)
-    // The question the run waits on, answered here: its choices, its own-answer field, then Send.
+    const sendButton = () =>
+      answer('Send', buttonClasses.primarySm, 'approval-send', RunControlMessage.ClickedSend(), 'Send (⌘/Ctrl+Enter)', styles.declaredAnswer)
+    // Above the choices: how to answer, or, once answered, what this card sent.
+    const questionLine = (asked: WaitingQuestion) => {
+      if (facts.sent !== '')
+        return [
+          h.p
+            .attr('id', id('approval-answered'))
+            .attr('role', 'status')
+            .class(styles.answered)
+            .children(facts.answering ? `Answering · ${facts.sent}…` : `Answered · ${facts.sent}`),
+        ]
+      if (asked.options.length === 0) return []
+      return [
+        h.p
+          .attr('id', id('approval-how'))
+          .class(styles.how)
+          .children(asked.multiSelect ? 'Pick any, then Send' : 'Pick one to answer'),
+      ]
+    }
+    // Send sits beside what it sends: the own-answer field, or the picked choices of a question that takes several.
+    const sendRow = (asked: WaitingQuestion) => {
+      if (facts.sent !== '') return []
+      if (asked.allowCustom)
+        return [
+          h.div.class(styles.typedRow).children(
+            h.textarea
+              .attr('id', id('approval-typed'))
+              .attr('aria-label', 'Your answer')
+              .attr('rows', '2')
+              .attr('placeholder', asked.options.length === 0 ? 'Your answer' : 'Or type your own answer')
+              .class(styles.typed)
+              .value(facts.typed)
+              .on('input', ({ value }) => RunControlMessage.TypedAnswer({ text: value })),
+            sendButton(),
+          ),
+        ]
+      return asked.multiSelect ? [h.div.class(styles.typedRow).children(sendButton())] : []
+    }
+    // The question the run waits on, answered here: how to answer it, its choices as labelled buttons, then its own-answer
+    // field with Send beside it. Once answered, the pressed choice stays and the card says what it sent.
     const questionForm =
       question === null || !facts.mayDecide
         ? []
         : [
+            ...questionLine(question),
             h.div
               .attr('id', id('approval-choices'))
               .attr('role', 'group')
@@ -465,43 +527,33 @@ export const RunControl = RunControlDef.make({
                     .attr('type', 'button')
                     .attr('id', id(`approval-choice-${index}`))
                     .attr('data-choice', option.label)
-                    .attr('aria-pressed', question.multiSelect ? (facts.picked.includes(option.label) ? 'true' : 'false') : undefined)
-                    .disabled(facts.answering)
+                    .attr('aria-pressed', facts.picked.includes(option.label) || facts.sent === option.label ? 'true' : 'false')
+                    .disabled(facts.answering || facts.sent !== '')
                     .class(`${buttonClasses.secondarySm} ${styles.choice}`)
                     .on('click', RunControlMessage.ClickedChoice({ label: option.label }))
                     .children(option.label, ...(option.description === '' ? [] : [h.span.class(styles.choiceText).children(option.description)])),
                 ),
               ),
-            ...(question.allowCustom
-              ? [
-                  h.textarea
-                    .attr('id', id('approval-typed'))
-                    .attr('aria-label', 'Your answer')
-                    .attr('rows', '2')
-                    .attr('placeholder', question.options.length === 0 ? 'Your answer' : 'Or type your own answer')
-                    .class(styles.typed)
-                    .value(facts.typed)
-                    .on('input', ({ value }) => RunControlMessage.TypedAnswer({ text: value })),
-                ]
-              : []),
+            ...sendRow(question),
           ]
-    const declaredAnswers = (list: ReadonlyArray<DeclaredAnswer>) => [
-      ...(sends
-        ? [answer('Send', buttonClasses.primarySm, 'approval-send', RunControlMessage.ClickedSend(), 'Send (⌘/Ctrl+Enter)', styles.declaredAnswer)]
-        : []),
-      ...declaredOrder(list).map(({ answer: each, index }) => {
-        // Beside the choices, the panel's door is a quiet link, not the card's main button.
-        const inPlace = question !== null && each.formLabel !== ''
-        return answer(
-          inPlace ? each.formLabel : each.label,
-          each.primary && question === null ? buttonClasses.primarySm : each.quiet || inPlace ? buttonClasses.ghostSm : buttonClasses.secondarySm,
-          `approval-declared-${index}`,
-          RunControlMessage.ClickedDeclared({ index }),
-          each.hint !== '' ? each.hint : each.primary && question === null ? `${each.label} (⌘/Ctrl+Enter)` : undefined,
-          styles.declaredAnswer,
-        )
-      }),
-    ]
+    /**
+     * One declared answer as drawn: beside the choices the panel's door is a quiet link, not the card's main button; a
+     * quiet way out beside a question says what it leads to on its face ("Skip — the agent continues without an answer"),
+     * in a bordered 44 px seat on a phone; the main answer of a plain wait is filled.
+     */
+    const declaredLook = (each: DeclaredAnswer): DeclaredLook => {
+      const main = each.primary && question === null
+      if (question !== null && each.formLabel !== '')
+        return { label: each.formLabel, style: buttonClasses.ghostSm, tip: each.hint === '' ? undefined : each.hint }
+      if (facts.asksQuestion && each.quiet && each.hint !== '') return { label: each.hint, style: `${buttonClasses.ghostSm} ${styles.skip}`, tip: undefined }
+      if (main) return { label: each.label, style: buttonClasses.primarySm, tip: each.hint === '' ? `${each.label} (⌘/Ctrl+Enter)` : each.hint }
+      return { label: each.label, style: each.quiet ? buttonClasses.ghostSm : buttonClasses.secondarySm, tip: each.hint === '' ? undefined : each.hint }
+    }
+    const declaredAnswers = (list: ReadonlyArray<DeclaredAnswer>) =>
+      declaredOrder(list).map(({ answer: each, index }) => {
+        const look = declaredLook(each)
+        return answer(look.label, look.style, `approval-declared-${index}`, RunControlMessage.ClickedDeclared({ index }), look.tip, styles.declaredAnswer)
+      })
     return h.div
       .attr('id', id('run-control'))
       .class(styles.runControl)

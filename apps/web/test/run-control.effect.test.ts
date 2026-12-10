@@ -372,7 +372,7 @@ describe('a wait whose tool declares its answers draws them instead of the appro
         input: { runId: 'run-1' },
         primary: false,
         quiet: true,
-        hint: 'Skip: the agent continues without an answer',
+        hint: 'Skip — the agent continues without an answer',
         formLabel: '',
       },
     ],
@@ -388,7 +388,7 @@ describe('a wait whose tool declares its answers draws them instead of the appro
       s.expect(Locator.attr('id', 'reject')).toBeAbsent()
       s.expect(Locator.attr('id', 'approval-actions')).toHaveText('AnswerSkip')
       // Skip says what happens next.
-      s.expect(Locator.attr('id', 'approval-declared-1')).toHaveAttribute('data-tip', 'Skip: the agent continues without an answer')
+      s.expect(Locator.attr('id', 'approval-declared-1')).toHaveAttribute('data-tip', 'Skip — the agent continues without an answer')
       s.click(Locator.attr('id', 'approval-declared-0')).emitted(RunControlEvents.Declared({ index: 0 }))
       s.click(Locator.attr('id', 'approval-declared-1')).emitted(RunControlEvents.Declared({ index: 1 }))
       // ⌘/Ctrl+Enter presses the primary answer, never an approval nobody offered.
@@ -416,11 +416,18 @@ describe('a wait whose tool declares its answers draws them instead of the appro
       s.expect(Locator.attr('id', 'approval-where')).toBeAbsent()
       s.expect(Locator.attr('id', 'approval-choices')).toHaveText('Conciseshort pagesDetailed')
       s.expect(Locator.attr('id', 'approval-typed')).toBeAbsent()
+      s.expect(Locator.attr('id', 'approval-how')).toHaveText('Pick one to answer')
       // Beside the choices the panel's door is a quiet link, then Skip; there is no Send for a single choice.
-      s.expect(Locator.attr('id', 'approval-actions')).toHaveText('Open in QuestionsSkip')
+      s.expect(Locator.attr('id', 'approval-actions')).toHaveText('Open in QuestionsSkip — the agent continues without an answer')
       s.expect(Locator.attr('id', 'approval-send')).toBeAbsent()
-      s.click(Locator.attr('id', 'approval-choice-0')).emitted(RunControlEvents.AnsweredQuestion({ selected: ['Concise'], custom: '' }))
       s.click(Locator.attr('id', 'approval-declared-0')).emitted(RunControlEvents.Declared({ index: 0 }))
+      // One click answers: the choice stays pressed, the others stop answering, and the card says what it sent.
+      s.click(Locator.attr('id', 'approval-choice-0')).emitted(RunControlEvents.AnsweredQuestion({ selected: ['Concise'], custom: '' }))
+      s.expect(Locator.attr('id', 'approval-choice-0')).toHaveAttribute('aria-pressed', 'true')
+      s.expect(Locator.attr('id', 'approval-choice-1')).toHaveAttribute('aria-pressed', 'false')
+      s.expect(Locator.attr('id', 'approval-answered')).toHaveText('Answered · Concise')
+      s.expect(Locator.attr('id', 'approval-how')).toBeAbsent()
+      s.expect(Locator.attr('id', 'approval-choice-1')).toHaveAttribute('disabled', '')
     }),
   )
 
@@ -430,7 +437,10 @@ describe('a wait whose tool declares its answers draws them instead of the appro
       s.click(Locator.attr('id', 'approval-choice-1'))
       s.expect(Locator.attr('id', 'approval-choice-1')).toHaveAttribute('aria-pressed', 'true')
       s.type(Locator.attr('id', 'approval-typed'), 'Both, short first')
-      s.expect(Locator.attr('id', 'approval-actions')).toHaveText('SendOpen in QuestionsSkip')
+      // Send sits beside the field it sends, not among the ways out.
+      s.expect(Locator.attr('id', 'approval-how')).toHaveText('Pick any, then Send')
+      s.expect(Locator.attr('id', 'approval-actions')).toHaveText('Open in QuestionsSkip — the agent continues without an answer')
+      s.expect(Locator.inside(Locator.attr('id', 'approval-actions'), Locator.attr('id', 'approval-send'))).toBeAbsent()
       s.click(Locator.attr('id', 'approval-send')).emitted(RunControlEvents.AnsweredQuestion({ selected: ['Detailed'], custom: 'Both, short first' }))
     }),
   )
@@ -440,7 +450,7 @@ describe('a wait whose tool declares its answers draws them instead of the appro
       const s = yield* opened('rc-question-unread', { ...asked, asksQuestion: true, question: null })
       s.expect(Locator.attr('id', 'approval-asking')).toHaveText('Needs your answer· codex asked you')
       s.expect(Locator.attr('id', 'approval-choices')).toBeAbsent()
-      s.expect(Locator.attr('id', 'approval-actions')).toHaveText('AnswerSkip')
+      s.expect(Locator.attr('id', 'approval-actions')).toHaveText('AnswerSkip — the agent continues without an answer')
     }),
   )
 

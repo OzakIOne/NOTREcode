@@ -115,7 +115,6 @@ const send = <M>(h: Html.H<M>, model: ThreadViewModel, wrap: (message: ThreadVie
         message: ThreadViewMessage.Submitted({}),
       }),
     ]
-  if (empty) return [seat(stop)]
   // The seat does what Enter does (`web.busyEnter`): DSH's queue icon by default, the steer arrow when Enter steers.
   const queues = model.busyEnter === 'queue'
   const queue: ButtonSpec = {
@@ -126,6 +125,9 @@ const send = <M>(h: Html.H<M>, model: ThreadViewModel, wrap: (message: ThreadVie
     disabled: model.threadId === '',
     message: ThreadViewMessage.SubmittedQueue(),
   }
+  // A turn parked on its own question does no work: nothing to stop or steer, a message waits for after the answer.
+  if (model.answerWait) return [seat({ ...queue, id: 'send', tone: styles.send, disabled: queue.disabled || (empty && model.pending.length === 0) })]
+  if (empty) return [seat(stop)]
   const steer: ButtonSpec = {
     id: queues ? 'steer' : 'send',
     label: `Steer at the next step (${queues ? 'Alt+Enter' : 'Enter'})`,
