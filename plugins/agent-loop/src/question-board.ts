@@ -247,5 +247,6 @@ export const questionBoardOf = (rows: ReadonlyArray<QuestionRow>, options: { rea
     rows: marked,
     card: latest === undefined ? card : card.map(row => marked.find(each => each.id === row.id) ?? row),
     counts: countsOf(marked),
+    settled: marked.length > 0 && marked.every(row => row.status === 'answered') ? 'answered' : '',
   }
 }
