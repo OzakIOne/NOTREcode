@@ -101,6 +101,8 @@ const styles = {
   // A question's choices, answered in place: small labelled buttons under the title, where the body would be.
   choices: css.class({ display: 'flex', flexWrap: 'wrap', gap: 0.5 }),
   age: css.class({ color: 'fg-subtle', fontVariantNumeric: 'tabular-nums' }),
+  /** Who asks ("codex asked you"): a fact in the meta line, muted like the rest of it, never a link's colour. */
+  reason: css.class({ color: 'fg-muted' }),
   /**
    * The evidence a row carries: it wraps inside the row, and past a few lines it scrolls in its own block, never with
    * the page (`apps/web/DESIGN.md`, "Phone" 4). `overscroll-behavior: contain` is what keeps `End` and `Home` inside it.
@@ -307,7 +309,7 @@ export const NotificationInboxNoDeps = Definition.make({
                       item.threadTitle === undefined ? [] : [h.span.attr('data-part', 'thread').children(item.threadTitle), separator(h)],
                       item.reason === undefined
                         ? h.span.attr('data-part', 'state').class(stateTones[item.kind]).children(stateLabels[item.kind])
-                        : h.span.attr('data-part', 'state').class(stateTones.needsApproval).children(item.reason),
+                        : h.span.attr('data-part', 'reason').class(styles.reason).children(item.reason),
                       item.reason === undefined ? [] : [separator(h)],
                       h.span
                         .attr('data-part', 'age')
@@ -362,7 +364,8 @@ export const NotificationInboxNoDeps = Definition.make({
                           .children(action.label),
                       ),
                     ),
-              // The answers the tool the run waits on declares (a question's Answer and Skip), in place of a decision.
+              // The answers the tool the run waits on declares (Open, Skip), in place of a decision: each a bordered button, so a
+              // quiet one never reads as plain text.
               answers.length === 0
                 ? []
                 : h.div
@@ -376,7 +379,9 @@ export const NotificationInboxNoDeps = Definition.make({
                         })
                           .key(`answer-${index}`)
                           .attr('data-answer', answer.label)
-                          .class(answer.primary ? buttonClasses.primarySm : answer.quiet ? buttonClasses.ghostSm : buttonClasses.secondarySm, styles.touch)
+                          .attr('data-tip', answer.hint)
+                          .attr('aria-description', answer.hint)
+                          .class(answer.primary ? buttonClasses.primarySm : buttonClasses.secondarySm, styles.touch)
                           .children(answer.label),
                       ),
                     ),

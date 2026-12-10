@@ -692,6 +692,23 @@ export const makeInboxPlugin = (options: InboxOptions = {}) =>
         })
 
       /**
+       * An ask's row answers in place: its choice chips are the answer, so the main declared answer (the card's own
+       * "Answer") goes; a question no chip answers (its own words, several picks) reads "Open" and opens its thread, where
+       * the card takes them. The quiet ones (Skip) stay.
+       */
+      const askAnswers = (options: {
+        readonly answers: ReadonlyArray<InboxAnswer>
+        readonly choices: ReadonlyArray<InboxAnswer>
+        readonly threadId: string | null
+      }): Pick<InboxItem, 'answers' | 'choices'> => {
+        const quiet = options.answers.filter(answer => !answer.primary)
+        if (options.choices.length > 0) return { answers: quiet, choices: options.choices }
+        if (options.threadId === null) return { answers: options.answers }
+        const open: InboxAnswer = { label: 'Open', command: 'page.thread.open', input: { threadId: options.threadId }, primary: true, quiet: false }
+        return { answers: [open, ...quiet] }
+      }
+
+      /**
        * The rows waiting on a tool whose plugin declares how it is answered (`ApprovalView`) carry those answers, filled
        * from the row's run: a run row from its own run, an open notice about a subject of that tool's name (the question
        * a run asks, the one row for that ask) from the run of its thread waiting on that tool, with the reason that run
@@ -748,7 +765,8 @@ export const makeInboxPlugin = (options: InboxOptions = {}) =>
               ...item,
               answers: answers.map((answer): InboxAnswer => {
                 const drawn = { label: answer.label, command: answer.command, input: answer.input, primary: answer.primary, quiet: answer.quiet }
-                return answer.cli === undefined ? drawn : { ...drawn, cli: answer.cli }
+                const withCli = answer.cli === undefined ? drawn : { ...drawn, cli: answer.cli }
+                return answer.hint === undefined || answer.hint === '' ? withCli : { ...withCli, hint: answer.hint }
               }),
             }
             if (wait?.agent === undefined || wait.agent === '') return answered
@@ -763,7 +781,7 @@ export const makeInboxPlugin = (options: InboxOptions = {}) =>
             const ask = askById.get(item.id)
             if (ask === undefined) return named
             const titled: InboxItem = ask.threadTitle === undefined ? named : { ...named, threadTitle: ask.threadTitle }
-            return ask.choices.length === 0 ? titled : { ...titled, choices: ask.choices }
+            return { ...titled, ...askAnswers({ answers: titled.answers ?? [], choices: ask.choices, threadId: item.thread }) }
           })
         })
 

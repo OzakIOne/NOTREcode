@@ -72,6 +72,9 @@ describe('the Notifications panel', () => {
       { label: 'Concise', command: 'questions.answer', input: { id: 'q-1', selected: ['Concise'] }, primary: false, quiet: false },
       { label: 'Detailed', command: 'questions.answer', input: { id: 'q-1', selected: ['Detailed'] }, primary: false, quiet: false },
     ],
+    answers: [
+      { label: 'Skip', command: 'runs.approve', input: { runId: 'run-1' }, primary: false, quiet: true, hint: 'The agent continues without an answer' },
+    ],
   }
 
   it.effect('an ask reads its question, then where and who asked, and answers in place with one choice, never a dumped body', () =>
@@ -81,13 +84,30 @@ describe('the Notifications panel', () => {
       const row = Locator.attr('data-inbox-item', 'row-1')
       s.expect(Locator.inside(row, Locator.attr('data-part', 'title'))).toHaveText('Which style should the docs use?')
       s.expect(Locator.inside(row, Locator.attr('data-part', 'thread'))).toHaveText('Docs style')
-      s.expect(Locator.inside(row, Locator.attr('data-part', 'state'))).toHaveText('codex asked you')
+      // Who asked is a muted fact of the meta line, not a link.
+      s.expect(Locator.inside(row, Locator.attr('data-part', 'reason'))).toHaveText('codex asked you')
+      s.expect(Locator.inside(row, Locator.tag('a'))).toBeAbsent()
       s.expect(Locator.inside(row, Locator.attr('data-part', 'evidence'))).toBeAbsent()
       s.expect(Locator.text('- Concise: short pages')).toBeAbsent()
       s.expect(Locator.inside(row, Locator.attr('data-part', 'choices'))).toHaveText('ConciseDetailed')
       s.click(Locator.attr('data-choice', 'Concise'))
       s.expectHas(RunAnswer.make({ operation: 'questions.answer', input: { id: 'q-1', selected: ['Concise'] }, notice: 'Answered · Concise' }))
       s.resolve(RunAnswer, InboxMessage.Decided({ notice: 'Answered · Concise' }))
+      s.resolve(Load, InboxMessage.Loaded({ items: [] }))
+    }),
+  )
+
+  // Codex-ask12: the chips are the answer; Skip says its consequence in a tooltip and runs on one press, unconfirmed.
+  it.effect('an ask with chips offers only Skip beside them, its consequence in its tooltip, answered on one press', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(NotificationInboxNoDeps, {})
+      s.resolve(Load, InboxMessage.Loaded({ items: [ask] }))
+      const answers = Locator.inside(Locator.attr('data-inbox-item', 'row-1'), Locator.attr('data-part', 'answers'))
+      s.expect(answers).toHaveText('Skip')
+      s.expect(Locator.attr('data-answer', 'Skip')).toHaveAttribute('data-tip', 'The agent continues without an answer')
+      s.click(Locator.attr('data-answer', 'Skip'))
+      s.expectHas(RunAnswer.make({ operation: 'runs.approve', input: { runId: 'run-1' }, notice: 'Skip: done.' }))
+      s.resolve(RunAnswer, InboxMessage.Decided({ notice: 'Skip: done.' }))
       s.resolve(Load, InboxMessage.Loaded({ items: [] }))
     }),
   )
