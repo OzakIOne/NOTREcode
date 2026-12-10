@@ -38,7 +38,9 @@ export const questionsCard = {
   // "Questions · 3 waiting · 1 new": one line that never wraps; the anchor of "new" rides in the tip and a quiet line.
   needs: { field: 'counts.needsYou', reason: ['{counts.needsYou} waiting'] },
   answeredInPlace: ['{counts.needsYou} waiting'],
-  summary: ['{settled} ✓', '{counts.answered} answered of {counts.total}'],
+  summary: ['{settled}', '{counts.answered} answered of {counts.total}'],
+  // Every question answered: the strip and the folded card wear the answered check (golden rule 16, not a "✓" in the words).
+  settled: { field: 'settled', equals: 'answered', as: 'answered' },
   // What changed since this viewer last read the thread, dated: the card's one marker for a person coming back.
   // Coming back, what others answered while you were away counts too ("2 new · 1 answered"); your own answers never do.
   delta: {

@@ -112,6 +112,18 @@ describe('ContextCard', () => {
       decode({ ...checks, actions: [{ id: 'x', title: 'X', command: 'checks.run', input: {} }] })._tag === 'Failure',
       'an action runs a page.* command',
     )
+    assert.isTrue(
+      decode({ ...checks, settled: { field: 'run.status', equals: 'passed', as: 'answered' } })._tag === 'Success',
+      'a card may declare when it is done',
+    )
+    assert.isTrue(decode({ ...checks, settled: { field: 'run.status', as: 'done ✓' } })._tag === 'Failure', 'how it is done is a declared word, not free text')
+  })
+
+  it('carries settled only while its test holds', () => {
+    const card = { ...checks, settled: { field: 'run.status', equals: 'passed', as: 'answered' as const } }
+    const run = { status: 'passed', summary: '2 passed' }
+    assert.strictEqual(ContextCards.view({ card, answer: { run }, threadId: 't1' })?.settled, 'answered')
+    assert.strictEqual(ContextCards.view({ card, answer: { run: { ...run, status: 'failed' } }, threadId: 't1' })?.settled, undefined)
   })
 
   it('shows only with content, says why it needs the person, and fills its rows and actions', () => {
