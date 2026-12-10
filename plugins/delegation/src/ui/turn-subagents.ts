@@ -2,6 +2,7 @@ import { Command, Component, Subscription, UiSchema } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import { css } from '@maocode/design/css'
 import { TextKit } from '@maocode/runtime-contracts/text'
+import { runsRetry } from '@maocode/runs/contracts'
 import { messagesWatch } from '@maocode/threads/contracts'
 import { IslandEvents, type IslandModule, IslandParams } from '@maocode/web-plugin'
 import { askPerson } from '@maocode/web-plugin/ask-person'
@@ -33,7 +34,7 @@ import { delegationTurnChildren, TurnChild } from '../contracts.ts'
 
 export const TurnSubagentsMessage = UiSchema.TaggedEnum({
   /** `ended`: the turn that started them is over (its footer), so a child still running outlived it. */
-  Loaded: { threadId: Schema.String, rows: Schema.Array(TurnChild), now: Schema.Number, ended: Schema.Boolean },
+  Loaded: { threadId: Schema.String, runId: Schema.String, rows: Schema.Array(TurnChild), now: Schema.Number, ended: Schema.Boolean },
   Failed: { message: Schema.String },
   Refresh: {},
   Ticked: { now: Schema.Number },
@@ -49,6 +50,10 @@ export const TurnSubagentsMessage = UiSchema.TaggedEnum({
   Kept: { id: Schema.String },
   Stopped: {},
   StopFailed: { id: Schema.String, message: Schema.String },
+  /** An opened failed row's Retry: `runs.retry` at once, the press is the person's explicit ask. */
+  PressedRetry: { id: Schema.String },
+  Retried: { id: Schema.String },
+  RetryFailed: { id: Schema.String, message: Schema.String },
 })
 
 export class LoadTurnSubagents extends Command.Service<LoadTurnSubagents>()('turn-subagents/Load', {
@@ -66,10 +71,10 @@ export class LoadTurnSubagents extends Command.Service<LoadTurnSubagents>()('tur
       const ended = params['turn'] !== 'running'
       return () =>
         threadId === '' || runId === ''
-          ? Effect.succeed(TurnSubagentsMessage.Loaded({ threadId, rows: [], now: 0, ended }))
+          ? Effect.succeed(TurnSubagentsMessage.Loaded({ threadId, runId, rows: [], now: 0, ended }))
           : Effect.all([client.invoke(delegationTurnChildren, { threadId, runId }), Clock.currentTimeMillis]).pipe(
               Effect.match({
-                onSuccess: ([rows, now]) => TurnSubagentsMessage.Loaded({ threadId, rows, now, ended }),
+                onSuccess: ([rows, now]) => TurnSubagentsMessage.Loaded({ threadId, runId, rows, now, ended }),
                 onFailure: error => TurnSubagentsMessage.Failed({ message: `This turn's subagents could not be read: ${describeError(error)}` }),
               }),
             )
@@ -126,6 +131,25 @@ export class StopTurnSubagent extends Command.Service<StopTurnSubagent>()('turn-
   )
 }
 
+/** `runs.retry` on one failed child's run: its committed steps are kept, the failed one runs again. */
+export class RetryTurnSubagent extends Command.Service<RetryTurnSubagent>()('turn-subagents/Retry', {
+  args: { id: Schema.String },
+  success: TurnSubagentsMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* KernelClient
+      return ({ id }: { readonly id: string }) =>
+        client.invoke(runsRetry, { runId: id }).pipe(
+          Effect.match({
+            onSuccess: () => TurnSubagentsMessage.Retried({ id }),
+            onFailure: error => TurnSubagentsMessage.RetryFailed({ id, message: `The subagent could not be retried: ${describeError(error)}` }),
+          }),
+        )
+    }),
+  )
+}
+
 /** The thread's new messages: a CLI turn posts its `Agent` calls and their answers, a report ends a delegation. */
 const watchThread = (threadId: string) =>
   Stream.unwrap(KernelClient.use(client => Effect.succeed(client.stream(messagesWatch, { thread: threadId, tail: 1 })))).pipe(
@@ -152,10 +176,13 @@ export class TurnSubagentRows {
     [TextKit.plural({ count: rows.length, one: 'subagent' }), ...countsOf(rows).map(count => count.text)].join(' · ')
 
   /** How long it ran, running or settled, in one format: `<1s`, `42s`, `1m 09s`. */
-  static readonly duration = (row: TurnChild, now: number): string => {
-    const millis = (row.finishedAt ?? now) - row.startedAt
-    return millis < 1_000 ? '<1s' : TextKit.elapsed({ since: 0, now: millis })
-  }
+  static readonly duration = (row: TurnChild, now: number): string => TurnSubagentRows.span(row.startedAt, row.finishedAt ?? now)
+
+  /** The whole list's time, first start to last end (now while one runs): the header's right edge. */
+  static readonly total = (rows: ReadonlyArray<TurnChild>, now: number): string =>
+    TurnSubagentRows.span(Math.min(...rows.map(row => row.startedAt)), Math.max(...rows.map(row => row.finishedAt ?? now)))
+
+  private static readonly span = (from: number, to: number): string => (to - from < 1_000 ? '<1s' : TextKit.elapsed({ since: 0, now: to - from }))
 }
 
 const styles = {
@@ -205,6 +232,16 @@ const styles = {
     '& > [data-state="failed"]': { color: 'danger-ink' },
     '& > *::before': { content: '"·"', marginRight: 1, color: 'fg-subtle' },
   }),
+  // The list's whole time on the header's right edge, on the rows' duration column.
+  // A phone has no room beside the counts, and a status word is never cut for it: each row keeps its own time there.
+  elapsed: css.class({
+    marginLeft: 'auto',
+    color: 'fg-subtle',
+    fontSize: 'xs',
+    fontVariantNumeric: 'tabular-nums',
+    whiteSpace: 'nowrap',
+    phone: { display: 'none' },
+  }),
   list: css.class({ display: 'flex', flexDirection: 'column', margin: 0, padding: 0, listStyle: 'none', minWidth: 0 }),
   // One grid per row, the same tracks in every row, on two lines at every width (GitHub Actions' job, Linear's sub-issue):
   // what it was asked, its slug after it as a quiet tag, and the duration, then what it came to. The duration column lines up.
@@ -237,9 +274,11 @@ const styles = {
     // their left edge, so they stand out where they started instead of moving.
     '&[data-state="running"]': { $raw: { boxShadow: 'inset 2px 0 0 var(--mao-color-accent)' } },
     '&[data-state="failed"]': { $raw: { boxShadow: 'inset 2px 0 0 var(--mao-color-danger)' } },
+    // Part of the row's one target: it draws the state, it takes no press of its own.
     '& > [data-part="chevron"]': {
       gridArea: 'chevron',
       justifySelf: 'end',
+      pointerEvents: 'none',
       $raw: { marginTop: '3px' },
       width: '14px',
       height: '14px',
@@ -248,10 +287,11 @@ const styles = {
       transitionDuration: 'fast',
     },
     '&[aria-expanded="true"] > [data-part="chevron"]': { transform: 'rotate(180deg)' },
-    // A phone gives the task the whole first line (two before it cuts): its slug and duration follow the outcome below.
+    // A phone gives the task the whole first line (two before it cuts) and the outcome the whole second (three), so
+    // the slug and duration take their own muted last line.
     phone: {
-      gridTemplateColumns: '14px minmax(0, 1fr) auto auto',
-      gridTemplateAreas: '"glyph title title chevron" ". outcome tag time"',
+      gridTemplateColumns: '14px minmax(0, 1fr) auto 14px',
+      gridTemplateAreas: '"glyph title title chevron" ". outcome outcome outcome" ". tag time ."',
     },
   }),
   glyph: css.class({ gridArea: 'glyph', width: '14px', height: '14px', $raw: { marginTop: '3px' } }),
@@ -292,7 +332,7 @@ const styles = {
     color: 'fg-subtle',
     fontFamily: 'mono',
     fontSize: 'xs',
-    phone: { gridArea: 'tag', maxWidth: '6rem', $raw: { marginTop: '2px' } },
+    phone: { gridArea: 'tag', justifySelf: 'start', maxWidth: '100%' },
   }),
   // What it came to, under the task; a failure's verdict is red, a running row says what it does now. One line; a phone's narrow column wraps it to two before it cuts.
   outcome: css.class({
@@ -303,7 +343,7 @@ const styles = {
     whiteSpace: 'nowrap',
     color: 'fg-muted',
     '&:empty': { display: 'none' },
-    phone: { display: '-webkit-box', whiteSpace: 'normal', overflowWrap: 'anywhere', $raw: { WebkitLineClamp: '2', WebkitBoxOrient: 'vertical' } },
+    phone: { display: '-webkit-box', whiteSpace: 'normal', overflowWrap: 'anywhere', $raw: { WebkitLineClamp: '3', WebkitBoxOrient: 'vertical' } },
     '&[data-state="failed"]': { color: 'danger-ink' },
     '&[data-state="running"]': { color: 'fg-muted' },
   }),
@@ -353,7 +393,13 @@ const styles = {
     touch: { minHeight: '44px' },
     phone: { minHeight: '44px' },
   }),
-  actions: css.class({ display: 'flex', flexWrap: 'wrap', gap: 1 }),
+  actions: css.class({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }),
+  // The opened failed row's one primary verb (DESIGN: the inverse fill, not the accent).
+  primary: css.class({
+    '&:not([disabled])': { borderColor: 'fg', backgroundColor: 'fg', color: 'bg' },
+    '&:not([disabled]):hover': { backgroundColor: 'fg', opacity: 0.9 },
+    '&[disabled]': { borderColor: 'border', backgroundColor: 'transparent', color: 'fg-subtle', cursor: 'not-allowed' },
+  }),
   openIcon: css.class({ width: '12px', height: '12px', color: 'fg-subtle' }),
   time: css.class({
     gridArea: 'time',
@@ -362,8 +408,9 @@ const styles = {
     fontSize: 'xs',
     fontVariantNumeric: 'tabular-nums',
     whiteSpace: 'nowrap',
-    phone: { $raw: { marginTop: '2px' } },
   }),
+  // A Retry the run cannot take: why, in the muted words under it.
+  reason: css.class({ flexBasis: '100%', margin: 0, color: 'fg-muted', fontSize: 'xs' }),
 }
 
 const Model = Schema.Struct({
@@ -371,6 +418,8 @@ const Model = Schema.Struct({
   now: Schema.Number,
   error: Schema.String,
   threadId: Schema.String,
+  /** The turn that started them: its card names it, so the composer's link can tell when the list is in view. */
+  runId: Schema.String,
   /** The turn that started them is over. */
   ended: Schema.Boolean,
   /** The list folded to its header: this instance's own, so two turns fold apart. */
@@ -379,6 +428,8 @@ const Model = Schema.Struct({
   open: Schema.Array(Schema.String),
   /** The rows whose Stop was asked or pressed and has not answered. */
   stopping: Schema.Array(Schema.String),
+  /** The rows whose Retry was pressed and has not answered. */
+  retrying: Schema.Array(Schema.String),
 })
 type Model = typeof Model.Type
 
@@ -401,6 +452,22 @@ const outcomeOf = (row: TurnChild, ended: boolean): string => {
 /** What an opened row reads: its whole closing message (a failure's error), else its one-line outcome. */
 const closingOf = (row: TurnChild): string =>
   row.detail ?? row.result ?? (row.state === 'running' ? 'Still running: its answer shows here once it reports.' : 'It ended without a closing message.')
+
+/** A failed row's Retry beside Open thread: pressed, it retries at once; disabled, it says why under it. */
+const retryView = Def.fragment((h, model: Model, row: TurnChild) => {
+  const reasonId = `turn-subagent-retry-${row.id}`
+  return h.span.style({ display: 'contents' }).children(
+    h.button
+      .attr('type', 'button')
+      .class(classes(styles.open, styles.primary))
+      .attr('data-part', 'retry')
+      .attr('aria-describedby', row.retryBlockedBy === null ? undefined : reasonId)
+      .disabled(row.retryBlockedBy !== null || model.retrying.includes(row.id))
+      .on('click', TurnSubagentsMessage.PressedRetry({ id: row.id }))
+      .children(model.retrying.includes(row.id) ? 'Retrying…' : 'Retry'),
+    row.retryBlockedBy === null ? null : h.span.attr('id', reasonId).class(styles.reason).attr('data-part', 'retry-reason').children(row.retryBlockedBy),
+  )
+})
 
 const rowView = Def.fragment((h, model: Model, row: TurnChild) => {
   const outcome = outcomeOf(row, model.ended)
@@ -446,6 +513,7 @@ const rowView = Def.fragment((h, model: Model, row: TurnChild) => {
             // The whole closing message, nothing cut: the row above only had room for its first line.
             h.p.class(styles.text).attr('data-part', 'detail').children(closingOf(row)),
             h.div.class(styles.actions).children(
+              row.state === 'failed' ? retryView(h, model, row) : null,
               h.button
                 .attr('type', 'button')
                 .class(styles.open)
@@ -472,9 +540,12 @@ const rowView = Def.fragment((h, model: Model, row: TurnChild) => {
 })
 
 export const TurnSubagentsNoDeps = Def.make({
-  init: $ => $.set({ rows: [], now: 0, ended: false, error: '', threadId: '', folded: false, open: [], stopping: [] }).run(LoadTurnSubagents.make()),
+  init: $ =>
+    $.set({ rows: [], now: 0, ended: false, error: '', threadId: '', runId: '', folded: false, open: [], stopping: [], retrying: [] }).run(
+      LoadTurnSubagents.make(),
+    ),
   update: {
-    Loaded: ($, { threadId, rows, now, ended }) => $.evolve({ threadId, rows, ended, now: Math.max($.model.now, now), error: '' }),
+    Loaded: ($, { threadId, runId, rows, now, ended }) => $.evolve({ threadId, runId, rows, ended, now: Math.max($.model.now, now), error: '' }),
     Failed: ($, { message }) => $.evolve({ error: message }),
     Refresh: $ => $.run(LoadTurnSubagents.make()),
     Ticked: ($, { now }) => $.evolve({ now }),
@@ -489,6 +560,13 @@ export const TurnSubagentsNoDeps = Def.make({
     Kept: ($, { id }) => $.evolve({ stopping: $.model.stopping.filter(each => each !== id) }),
     Stopped: $ => $.run(LoadTurnSubagents.make()),
     StopFailed: ($, { id, message }) => $.evolve({ error: message, stopping: $.model.stopping.filter(each => each !== id) }),
+    PressedRetry: ($, { id }) => {
+      const row = $.model.rows.find(each => each.id === id)
+      if (row === undefined || row.state !== 'failed' || row.retryBlockedBy !== null || $.model.retrying.includes(id)) return $
+      return $.evolve({ retrying: [...$.model.retrying, id], error: '' }).run(RetryTurnSubagent.make({ id }))
+    },
+    Retried: ($, { id }) => $.evolve({ retrying: $.model.retrying.filter(each => each !== id) }).run(LoadTurnSubagents.make()),
+    RetryFailed: ($, { id, message }) => $.evolve({ error: message, retrying: $.model.retrying.filter(each => each !== id) }),
     Pressed: ($, { id }) => {
       const row = $.model.rows.find(each => each.id === id)
       if (row === undefined) return $
@@ -512,6 +590,7 @@ export const TurnSubagentsNoDeps = Def.make({
     return h.div
       .class(styles.card)
       .attr('data-turn-subagents', String(model.rows.length))
+      .attr('data-turn-subagents-run', model.runId === '' ? undefined : model.runId)
       .children(
         model.rows.length === 0
           ? null
@@ -532,6 +611,7 @@ export const TurnSubagentsNoDeps = Def.make({
                 h.span
                   .class(classes(styles.counts, truncate))
                   .children(...countsOf(model.rows).map(count => h.span.key(count.state).attr('data-state', count.state).children(count.text))),
+                h.span.class(styles.elapsed).attr('data-part', 'elapsed').children(TurnSubagentRows.total(model.rows, model.now)),
               ),
         model.folded
           ? h.ul.attr('id', listId).attr('hidden', '')
@@ -546,7 +626,10 @@ export const TurnSubagentsNoDeps = Def.make({
 
 /** Each footer reads its own turn from its slot's params (`local`): a shared layer would read the first footer's. */
 export const TurnSubagents = TurnSubagentsNoDeps.pipe(
-  Component.provide([LoadTurnSubagents.layer, StopTurnSubagent.layer, AskStopTurnSubagent.layer.pipe(Layer.provide(PageDialog.layer))], { local: true }),
+  Component.provide(
+    [LoadTurnSubagents.layer, StopTurnSubagent.layer, RetryTurnSubagent.layer, AskStopTurnSubagent.layer.pipe(Layer.provide(PageDialog.layer))],
+    { local: true },
+  ),
 )
 
 export default { component: TurnSubagents, events: IslandEvents } satisfies IslandModule

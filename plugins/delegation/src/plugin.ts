@@ -1,5 +1,5 @@
 import { DecisionCallers } from '@maocode/runtime-contracts/decision-advice'
-import { contributeUi } from '@maocode/runtime-contracts/ui'
+import { contributeUi, type ToolView, uiContributions } from '@maocode/runtime-contracts/ui'
 import { threadFactsContribution } from './thread-facts.ts'
 import { firstModelResponse, makeStagger, type StaggerOptions } from '@maocode/fanout'
 import { contribute, contributeEach, CurrentInvocation, definePlugin, Kernel, withInvocation, whenLoaded } from '@maocode/kernel'
@@ -28,15 +28,7 @@ import {
   type TurnChild,
 } from './contracts.ts'
 import { ChildOutcome, cliTurnChildren, oneLine } from './turn-children.ts'
-import {
-  resultsNoticeItem,
-  subagentRowsItem,
-  subagentsCard,
-  subagentsPanel,
-  subagentWorkingItem,
-  turnSubagentsItem,
-  turnSubagentsLiveItem,
-} from './ui-metadata.ts'
+import { resultsNoticeItem, subagentRowsItem, subagentsPanel, subagentWorkingItem, turnSubagentsItem, turnSubagentsLiveItem } from './ui-metadata.ts'
 import { RunStates } from '@maocode/runs/contracts'
 import { TextKit } from '@maocode/runtime-contracts/text'
 
@@ -155,7 +147,7 @@ const describeFailure = (what: string, error: { readonly _tag: string; readonly 
  */
 const slotEntries = (input: { readonly entries: ReadonlyArray<unknown>; readonly slot: string | undefined }): ReadonlyArray<unknown> => {
   const items = [subagentRowsItem, subagentWorkingItem, resultsNoticeItem, turnSubagentsItem, turnSubagentsLiveItem]
-  if (input.slot === undefined) return [...input.entries, subagentsPanel, subagentsCard, ...items]
+  if (input.slot === undefined) return [...input.entries, subagentsPanel, ...items]
   return [...input.entries, ...items.filter(item => item.slot === input.slot)]
 }
 
@@ -231,12 +223,22 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
         }).pipe(Effect.orElseSucceed(() => null))
 
       /** A running child's newest tool call, from its last page of 20 messages: one read per running row. */
-      const latestStep = (threadId: string) =>
+      const latestStep = (threadId: string, views: ReadonlyMap<string, ToolView>) =>
         Effect.gen(function* () {
           const kernel = yield* Kernel
           const page = yield* kernel.invoke(messagesList, { thread: threadId, order: 'desc', limit: 20 })
-          return ChildOutcome.currentStep(page.messages)
+          return ChildOutcome.currentStep({ messages: page.messages, views })
         }).pipe(Effect.orElseSucceed(() => null))
+
+      /**
+       * The tool rows the plugins declare (`ToolView` in `ui.contributions`), by tool: a running row names its step as the
+       * timeline's row of that call does. A kernel without the layout plugin has none, and every step reads generic.
+       */
+      const toolViews = Effect.gen(function* () {
+        const kernel = yield* Kernel
+        const entries = yield* kernel.invoke(uiContributions, {})
+        return new Map(entries.flatMap(entry => (entry._tag === 'ToolView' ? [[entry.tool, entry] as const] : [])))
+      }).pipe(Effect.orElseSucceed((): ReadonlyMap<string, ToolView> => new Map()))
 
       /**
        * The one wake trigger of a coordinator: it watches the runs named, and its action reports them to the coordinator.
@@ -687,6 +689,8 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
         Effect.gen(function* () {
           const kernel = yield* Kernel
           const turn = yield* Effect.option(kernel.invoke(runsGet, { runId: input.runId }))
+          // Read once per answer, and only when a row runs.
+          const views = yield* Effect.cached(toolViews)
           const delegated = yield* Effect.forEach(
             yield* byParentRun(input.runId),
             row =>
@@ -697,8 +701,16 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
                   onNone: () => 'failed',
                   onSome: detail => (!settled ? 'running' : detail.state === 'completed' ? 'finished' : 'failed'),
                 })
+                // `runs.retry` takes a failed run back to running; a cancelled one is final.
+                const retryBlockedBy =
+                  state !== 'failed'
+                    ? null
+                    : Option.match(run, {
+                        onNone: () => 'Its run is gone: delegate the task again.',
+                        onSome: detail => (detail.state === 'failed' ? null : 'A cancelled run cannot be retried: delegate the task again.'),
+                      })
                 const answer = settled ? yield* lastResult(row.child_thread) : null
-                const current = settled ? null : yield* latestStep(row.child_thread)
+                const current = settled ? null : yield* latestStep(row.child_thread, yield* views)
                 const reason = Option.getOrNull(Option.flatMap(run, detail => Option.fromNullishOr(detail.reason)))
                 const result =
                   state === 'failed'
@@ -720,6 +732,7 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
                   current,
                   threadId: row.child_thread,
                   callId: null,
+                  retryBlockedBy,
                 }
                 return child
               }),

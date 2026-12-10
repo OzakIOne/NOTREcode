@@ -10,6 +10,7 @@ import { turnSubagentsItem, turnSubagentsLiveItem } from '../src/ui-metadata.ts'
 import turnSubagentsIsland, {
   AskStopTurnSubagent,
   LoadTurnSubagents,
+  RetryTurnSubagent,
   StopTurnSubagent,
   TurnSubagentRows,
   TurnSubagents,
@@ -22,7 +23,7 @@ import turnSubagentsIsland, {
  * subagent in the order they started, with its task, slug, duration and outcome in fixed tracks, and a press that opens it.
  */
 
-const base = { startedAt: 1_000, finishedAt: null, result: null, detail: null, current: null } as const
+const base = { startedAt: 1_000, finishedAt: null, result: null, detail: null, current: null, retryBlockedBy: null } as const
 const delegated: TurnChild = {
   ...base,
   source: 'maocode',
@@ -66,7 +67,10 @@ const part = (id: string, value: string) => Locator.inside(row(id), Locator.attr
 const loaded = (rows: ReadonlyArray<TurnChild>, ended = false) =>
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(TurnSubagentsNoDeps, {})
-    s.expectHas(LoadTurnSubagents.make()).resolve(LoadTurnSubagents, TurnSubagentsMessage.Loaded({ threadId: 'parent', rows, now: 66_000, ended }))
+    s.expectHas(LoadTurnSubagents.make()).resolve(
+      LoadTurnSubagents,
+      TurnSubagentsMessage.Loaded({ threadId: 'parent', runId: 'turn-1', rows, now: 66_000, ended }),
+    )
     return s
   })
 
@@ -114,6 +118,8 @@ describe('the subagents under a turn', () => {
       assert.strictEqual(TurnSubagentRows.duration({ ...delegated, finishedAt: 70_000 }, 0), '1m 09s')
       assert.strictEqual(TurnSubagentRows.duration(cli, 66_500), '1m 05s', 'a running row counts whole seconds')
       assert.strictEqual(TurnSubagentRows.duration(cli, 1_500), '<1s', 'a row that just started')
+      assert.strictEqual(TurnSubagentRows.total([delegated, crashed], 66_000), '8s', 'the list: first start to last end')
+      assert.strictEqual(TurnSubagentRows.total([delegated, cli], 66_500), '1m 05s', 'up to now while one runs')
     }),
   )
 
@@ -121,7 +127,10 @@ describe('the subagents under a turn', () => {
     Effect.gen(function* () {
       const s = yield* loaded([delegated, crashed, cli])
       s.expect(Locator.attr('data-part', 'summary')).toHaveAttribute('aria-label', '3 subagents · 1 failed · 1 running · 1 succeeded')
-      s.expect(Locator.attr('data-part', 'summary')).toHaveText(/^3 subagents\s*1 failed\s*1 running\s*1 succeeded$/u)
+      s.expect(Locator.attr('data-part', 'summary')).toHaveText(/^3 subagents\s*1 failed\s*1 running\s*1 succeeded\s*1m 05s$/u)
+      // The list's whole time closes the header, on the rows' duration column; the card names its turn.
+      s.expect(Locator.inside(Locator.attr('data-part', 'summary'), Locator.attr('data-part', 'elapsed'))).toHaveText('1m 05s')
+      s.expect(Locator.attr('data-turn-subagents', '3')).toHaveAttribute('data-turn-subagents-run', 'turn-1')
       s.expect(Locator.attr('data-part', 'count')).toHaveText('3 subagents')
       s.expect(row('run-a')).toHaveAttribute('data-state', 'finished')
       // The task first, the slug after it: the row reads as what it was asked, then which one.
@@ -148,11 +157,11 @@ describe('the subagents under a turn', () => {
 
   it.effect('a running delegation says the tool call it is on, during its turn and after it', () =>
     Effect.gen(function* () {
-      const suite: TurnChild = { ...delegated, id: 'run-s', state: 'running', result: null, detail: null, finishedAt: null, current: 'shell.run sleep 30' }
+      const suite: TurnChild = { ...delegated, id: 'run-s', state: 'running', result: null, detail: null, finishedAt: null, current: 'Run sleep 30' }
       const during = yield* loaded([suite])
-      during.expect(part('run-s', 'outcome')).toHaveText('Running · shell.run sleep 30')
+      during.expect(part('run-s', 'outcome')).toHaveText('Running · Run sleep 30')
       const after = yield* loaded([suite], true)
-      after.expect(part('run-s', 'outcome')).toHaveText('Still running after the turn · shell.run sleep 30')
+      after.expect(part('run-s', 'outcome')).toHaveText('Still running after the turn · Run sleep 30')
     }),
   )
 
@@ -241,12 +250,70 @@ describe('the subagents under a turn', () => {
         LoadTurnSubagents,
         TurnSubagentsMessage.Loaded({
           threadId: 'parent',
+          runId: 'turn-1',
           rows: [{ ...working, state: 'failed', finishedAt: 67_000 }, delegated, cli],
           now: 67_000,
           ended: false,
         }),
       )
       s.expect(row('run-c')).toHaveAttribute('data-state', 'failed')
+    }),
+  )
+
+  it.effect('the whole row is the target: a press on its chevron opens it like a press anywhere on it', () =>
+    Effect.gen(function* () {
+      const s = yield* loaded([delegated])
+      s.expect(Locator.inside(row('run-a'), Locator.attr('data-part', 'chevron'))).toHaveAttribute('aria-hidden', 'true')
+      s.click(part('run-a', 'chevron'))
+      s.expect(row('run-a')).toHaveAttribute('aria-expanded', 'true')
+      s.click(part('run-a', 'task'))
+      s.expect(row('run-a')).toHaveAttribute('aria-expanded', 'false')
+    }),
+  )
+
+  it.effect('an open failed delegation retries at once beside Open thread; one that cannot says why, disabled', () =>
+    Effect.gen(function* () {
+      const cancelled: TurnChild = { ...crashed, id: 'run-x', name: 'plums', retryBlockedBy: 'A cancelled run cannot be retried: delegate the task again.' }
+      const s = yield* loaded([delegated, crashed, cancelled])
+      const body = (id: string) => Locator.attr('id', `turn-subagent-body-${id}`)
+      s.click(row('run-a'))
+      s.click(row('run-b'))
+      s.click(row('run-x'))
+      s.expect(Locator.inside(body('run-a'), Locator.attr('data-part', 'retry'))).toBeAbsent()
+      s.expect(Locator.inside(body('run-b'), Locator.attr('data-part', 'retry'))).toHaveText('Retry')
+      s.expect(Locator.inside(body('run-b'), Locator.attr('data-part', 'retry-reason'))).toBeAbsent()
+      s.expect(Locator.inside(body('run-x'), Locator.attr('data-part', 'retry'))).toHaveAttribute('disabled')
+      s.expect(Locator.inside(body('run-x'), Locator.attr('data-part', 'retry'))).toHaveAttribute('aria-describedby', 'turn-subagent-retry-run-x')
+      s.expect(Locator.inside(body('run-x'), Locator.attr('data-part', 'retry-reason'))).toHaveText(
+        'A cancelled run cannot be retried: delegate the task again.',
+      )
+      s.click(Locator.inside(body('run-b'), Locator.attr('data-part', 'retry')))
+      s.expectHas(RetryTurnSubagent.make({ id: 'run-b' }))
+      s.expect(Locator.inside(body('run-b'), Locator.attr('data-part', 'retry'))).toHaveText('Retrying…')
+      s.resolve(RetryTurnSubagent, TurnSubagentsMessage.Retried({ id: 'run-b' }))
+      s.expectHas(LoadTurnSubagents.make()).resolve(
+        LoadTurnSubagents,
+        TurnSubagentsMessage.Loaded({
+          threadId: 'parent',
+          runId: 'turn-1',
+          rows: [delegated, { ...crashed, state: 'running', result: null, detail: null, finishedAt: null }, cancelled],
+          now: 67_000,
+          ended: false,
+        }),
+      )
+      s.expect(row('run-b')).toHaveAttribute('data-state', 'running')
+      s.expect(Locator.inside(body('run-b'), Locator.attr('data-part', 'retry'))).toBeAbsent()
+    }),
+  )
+
+  it.effect('a refused retry says why and offers it again', () =>
+    Effect.gen(function* () {
+      const s = yield* loaded([crashed])
+      s.click(row('run-b'))
+      s.click(Locator.inside(Locator.attr('id', 'turn-subagent-body-run-b'), Locator.attr('data-part', 'retry')))
+      s.resolve(RetryTurnSubagent, TurnSubagentsMessage.RetryFailed({ id: 'run-b', message: 'The subagent could not be retried: it is running' }))
+      s.expect(Locator.attr('role', 'alert')).toHaveText('The subagent could not be retried: it is running')
+      s.expect(Locator.inside(Locator.attr('id', 'turn-subagent-body-run-b'), Locator.attr('data-part', 'retry'))).toHaveText('Retry')
     }),
   )
 

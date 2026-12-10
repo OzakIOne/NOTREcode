@@ -1,4 +1,5 @@
 import { assert, describe, it } from '@effect/vitest'
+import type { ToolView } from '@maocode/runtime-contracts/ui'
 import type { Message } from '@maocode/threads/contracts'
 import { Effect } from 'effect'
 import { ChildOutcome, cliTurnChildren, oneLine } from '../src/turn-children.ts'
@@ -70,6 +71,29 @@ describe('the CLI subagents of a turn', () => {
       assert.strictEqual(ChildOutcome.verdict({ cancelled: false, error: 'Interrupted: by a person' }), 'Cancelled')
       assert.strictEqual(ChildOutcome.verdict({ cancelled: false, error: 'the disk is full' }), 'Failed')
       assert.strictEqual(ChildOutcome.verdict({ cancelled: false, error: null }), 'Failed')
+    }),
+  )
+
+  it.effect("a running child's step reads as the timeline's row of that call: the declared label and summary, else generic", () =>
+    Effect.sync(() => {
+      const run: ToolView = { _tag: 'ToolView', plugin: 'tools-core', id: 'shell.run', tool: 'shell.run', label: 'Run', summary: ['{input.command}'] }
+      const views = new Map([['shell.run', run]])
+      const calls = [
+        step('child', 1, 100, [{ _tag: 'ToolCall', callId: 'x', tool: 'fs.read', input: { path: 'a.ts' } }]),
+        step('child', 2, 200, [{ _tag: 'ToolCall', callId: 'y', tool: 'shell.run', input: { command: 'sleep 30', cwd: '/tmp' } }]),
+      ]
+      assert.strictEqual(ChildOutcome.currentStep({ messages: calls, views }), 'Run sleep 30', 'never the raw tool id')
+      assert.strictEqual(ChildOutcome.currentStep({ messages: calls, views: new Map() }), 'Shell run sleep 30', 'undeclared: the generic label')
+      assert.strictEqual(ChildOutcome.currentStep({ messages: calls.slice(0, 1), views }), 'Fs read a.ts')
+      assert.strictEqual(ChildOutcome.currentStep({ messages: [], views }), null, 'before its first call')
+    }),
+  )
+
+  it.effect('a failed CLI subagent cannot be retried from maocode, and says where it can', () =>
+    Effect.sync(() => {
+      const rows = cliTurnChildren({ messages, runId: 'run-1', turnSettled: true })
+      assert.match(rows.find(row => row.id === 'c')?.retryBlockedBy ?? '', /^Claude Code ran this subagent/u)
+      assert.strictEqual(rows.find(row => row.id === 'a')?.retryBlockedBy, null)
     }),
   )
 

@@ -9,7 +9,7 @@ import { KernelClient } from '@maocode/web-plugin/client'
 import { classes, inlineError, phoneTargets } from '@maocode/web-plugin/design'
 import { describeError } from '@maocode/web-plugin/errors'
 import { stackCard, stackIcons, stackRow } from '@maocode/web-plugin/stack-card'
-import { Effect, Schema, Stream } from 'effect'
+import { Effect, Queue, Schema, Stream } from 'effect'
 import { delegationActivity, delegationTurnChildren } from '../contracts.ts'
 
 /**
@@ -51,6 +51,8 @@ export const SubagentRowsMessage = UiSchema.TaggedEnum({
   Refresh: {},
   /** The line pressed: the turn's list scrolled into view, or the Subagents panel when no turn holds them. */
   Pressed: {},
+  /** The turn's list came into the timeline's view, or left it: the line hides while the list says it all. */
+  ListSeen: { shown: Schema.Boolean },
 })
 
 export class LoadSubagentRows extends Command.Service<LoadSubagentRows>()('subagent-rows/Load', { args: {}, success: SubagentRowsMessage, mode: 'switch' }) {
@@ -100,6 +102,62 @@ const watchThread = (threadId: string) =>
   Stream.unwrap(KernelClient.use(client => Effect.succeed(client.stream(messagesWatch, { thread: threadId, tail: 1 })))).pipe(
     Stream.map(() => SubagentRowsMessage.Refresh()),
     Stream.catchCause(() => Stream.empty),
+  )
+
+/**
+ * Whether the list of turn `runId` (`[data-turn-subagents-run]`, drawn by `turn-subagents.ts` in the timeline) is on
+ * screen: an observer on every list of that turn, looked for again whenever the page's nodes change, as the timeline
+ * draws, swaps or drops it. Until the first answer the line waits, so it never flashes on above a list already in view; a page with no observer
+ * (a test's DOM) answers "not in view" at once.
+ */
+const listInView = (runId: string) =>
+  Stream.callback<boolean>(queue =>
+    Effect.gen(function* () {
+      if (typeof IntersectionObserver === 'undefined' || typeof document === 'undefined' || typeof CSS === 'undefined') return Queue.offerUnsafe(queue, false)
+      const shown = new Set<Element>()
+      const watched = new Set<Element>()
+      const report = () => Queue.offerUnsafe(queue, shown.size > 0)
+      const observer = yield* Effect.acquireRelease(
+        Effect.sync(
+          () =>
+            new IntersectionObserver(entries => {
+              for (const entry of entries) {
+                if (entry.isIntersecting) shown.add(entry.target)
+                else shown.delete(entry.target)
+              }
+              report()
+            }),
+        ),
+        each => Effect.sync(() => each.disconnect()),
+      )
+      const scan = () => {
+        for (const node of watched) {
+          if (node.isConnected) continue
+          observer.unobserve(node)
+          watched.delete(node)
+          if (shown.delete(node)) report()
+        }
+        for (const node of document.querySelectorAll(`[data-turn-subagents-run="${CSS.escape(runId)}"]`)) {
+          if (watched.has(node)) continue
+          watched.add(node)
+          observer.observe(node)
+        }
+        // No list drawn: not in view. A drawn one answers through the observer, which reports each node it starts on.
+        if (watched.size === 0) report()
+      }
+      scan()
+      yield* Effect.acquireRelease(
+        Effect.sync(() => {
+          const mutations = new MutationObserver(scan)
+          mutations.observe(document.body, { childList: true, subtree: true })
+          return mutations
+        }),
+        mutations => Effect.sync(() => mutations.disconnect()),
+      )
+    }).pipe(Effect.andThen(Effect.never)),
+  ).pipe(
+    Stream.changes,
+    Stream.map(shown => SubagentRowsMessage.ListSeen({ shown })),
   )
 
 const polls = Stream.tick('2 seconds').pipe(Stream.map(() => SubagentRowsMessage.Refresh()))
@@ -155,16 +213,25 @@ const styles = {
   icon: css.class({ width: '12px', height: '12px', color: 'fg-subtle' }),
 }
 
-const Model = Schema.Struct({ threadId: Schema.String, link: Link, error: Schema.String, inline: Schema.Boolean })
+const Model = Schema.Struct({
+  threadId: Schema.String,
+  link: Link,
+  error: Schema.String,
+  inline: Schema.Boolean,
+  /** The turn's own list is on screen: it says everything this line would. Null until the page first answered. */
+  listShown: Schema.NullOr(Schema.Boolean),
+})
 
 const Def = Html.component({ name: 'SubagentRows', model: Model, message: SubagentRowsMessage, events: IslandEvents })
 
 export const SubagentRowsNoDeps = Def.make({
-  init: $ => $.set({ threadId: '', link: none, error: '', inline: false }).run(LoadSubagentRows.make()),
+  init: $ => $.set({ threadId: '', link: none, error: '', inline: false, listShown: null }).run(LoadSubagentRows.make()),
   update: {
-    Loaded: ($, { threadId, link, inline }) => $.evolve({ threadId, link, inline, error: '' }),
+    Loaded: ($, { threadId, link, inline }) =>
+      $.evolve({ threadId, link, inline, error: '', listShown: link.runId === $.model.link.runId ? $.model.listShown : null }),
     Failed: ($, { message }) => $.evolve({ error: message }),
     Refresh: $ => $.run(LoadSubagentRows.make()),
+    ListSeen: ($, { shown }) => $.evolve({ listShown: shown }),
     Pressed: $ =>
       $.model.link.runId === null
         ? $.emit(IslandEvents.OpenPanel({ kind: 'subagents', params: { threadId: $.model.threadId } }))
@@ -172,10 +239,15 @@ export const SubagentRowsNoDeps = Def.make({
   },
   subscriptions: ({ model }) => {
     const working = model.link.running > 0
-    return [model.threadId === '' ? false : Subscription.make('thread', model.threadId, watchThread), working ? Subscription.make('poll', polls) : false]
+    const runId = model.link.runId
+    return [
+      model.threadId === '' ? false : Subscription.make('thread', model.threadId, watchThread),
+      working ? Subscription.make('poll', polls) : false,
+      working && runId !== null ? Subscription.make('list', runId, listInView) : false,
+    ]
   },
   view: (h, model) => {
-    const working = model.link.running > 0 && !model.link.covered
+    const working = model.link.running > 0 && !model.link.covered && (model.link.runId === null || model.listShown === false)
     if (!working && model.error === '') return h.div.attr('data-subagent-rows', '0').attr('hidden', '')
     if (model.inline)
       return h.span

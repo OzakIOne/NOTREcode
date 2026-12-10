@@ -123,6 +123,8 @@ export const TurnChild = Schema.Struct({
   threadId: Schema.NullOr(Schema.String),
   /** The `Agent` call (cli), so a reader can reveal its row in the thread; null for maocode. */
   callId: Schema.NullOr(Schema.String),
+  /** Why a failed child cannot be retried (`runs.retry`), in words with the next step; null when it can, or did not fail. */
+  retryBlockedBy: Schema.NullOr(Schema.String),
 })
 export type TurnChild = typeof TurnChild.Type
 

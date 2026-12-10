@@ -25,6 +25,11 @@ const loaded = (input: { readonly runId: string | null; readonly waiting?: boole
         inline: input.inline ?? false,
       }),
     )
+    // The page answers whether that turn's list is in view; until then the line waits.
+    if (input.runId !== null && !(input.covered ?? false)) {
+      s.expect(link).toBeAbsent()
+      s.subscription(Subscription.keyOf('list', input.runId), SubagentRowsMessage.ListSeen({ shown: false }))
+    }
     return s
   })
 
@@ -72,6 +77,24 @@ describe('the subagent line of the composer stack', () => {
       covered.expect(link).toBeAbsent()
       covered.expect(Locator.attr('data-subagent-rows', '0')).toHaveAttribute('hidden', '')
       assert.includeMembers([...covered.subscriptions], ['poll'], 'it keeps reading, to speak once the turn is over')
+    }),
+  )
+
+  it.effect("it hides while the turn's own list is on screen and comes back once that list scrolls away", () =>
+    Effect.gen(function* () {
+      for (const inline of [true, false]) {
+        const s = yield* loaded({ runId: 'turn-1', inline })
+        assert.includeMembers([...s.subscriptions], [Subscription.keyOf('list', 'turn-1')], "it watches that turn's list")
+        s.subscription(Subscription.keyOf('list', 'turn-1'), SubagentRowsMessage.ListSeen({ shown: true }))
+        s.expect(link).toBeAbsent()
+        s.subscription(Subscription.keyOf('list', 'turn-1'), SubagentRowsMessage.ListSeen({ shown: false }))
+        s.expect(link).toHaveText('3 subagents')
+      }
+      const outside = yield* loaded({ runId: null })
+      assert.isFalse(
+        [...outside.subscriptions].some(key => String(key).startsWith('list')),
+        'no turn, no list to watch',
+      )
     }),
   )
 

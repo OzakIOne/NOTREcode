@@ -40,7 +40,18 @@ const firstLine = (templates: ReadonlyArray<string> | undefined, call: { readonl
   return ''
 }
 
+/** A tool nobody describes, by its operation id: `demo.write` reads as `Demo write`, `fs.read_file` as `Fs read file`. */
+const genericLabel = (tool: string): string => {
+  const sentence = tool
+    .split(/[._-]+/u)
+    .join(' ')
+    .trim()
+  return sentence === '' ? tool : sentence[0]?.toUpperCase() + sentence.slice(1)
+}
+
 export const ToolViews = {
+  /** The row's label: the declared one (`Run`), else the generic one from the tool's id. */
+  label: (view: ToolView | undefined, tool: string) => view?.label ?? genericLabel(tool),
   /** The head's one-line summary of the call. */
   summary: (view: ToolView, call: { readonly input: Schema.Json }) => firstLine(view.summary, call),
   /** The line beside the head about the call's answer; `''` before it answered. */

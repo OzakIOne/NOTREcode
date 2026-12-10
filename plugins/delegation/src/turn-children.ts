@@ -1,5 +1,7 @@
 import type { Message } from '@maocode/threads/contracts'
 import { TextKit } from '@maocode/runtime-contracts/text'
+import { ToolViews } from '@maocode/runtime-contracts/tool-view'
+import type { ToolView } from '@maocode/runtime-contracts/ui'
 import { Option, Schema } from 'effect'
 import type { TurnChild } from './contracts.ts'
 
@@ -64,16 +66,19 @@ export class ChildOutcome {
   }
 
   /**
-   * What a running child does now: its newest tool call among `messages` (any order), its tool and argument on one line
-   * (`shell.run sleep 30`); null before its first call.
+   * What a running child does now: its newest tool call among `messages` (any order), read as the timeline reads that
+   * call's row, through the tool's declared `ToolView` in `views` (`Run sleep 30`); a tool nobody describes gets the
+   * generic label and its argument (`Fixture hold`). Null before its first call.
    */
-  static readonly currentStep = (messages: ReadonlyArray<Message>): string | null => {
-    const newest = messages
+  static readonly currentStep = (input: { readonly messages: ReadonlyArray<Message>; readonly views: ReadonlyMap<string, ToolView> }): string | null => {
+    const newest = input.messages
       .toSorted((a, b) => b.seq - a.seq)
       .flatMap(message => message.parts.filter(part => part._tag === 'ToolCall').toReversed())
       .at(0)
     if (newest === undefined || newest._tag !== 'ToolCall') return null
-    return oneLine(`${newest.tool} ${oneLine(argumentOf(newest.input), 80)}`, 100)
+    const view = input.views.get(newest.tool)
+    const summary = view === undefined ? argumentOf(newest.input) : ToolViews.summary(view, newest)
+    return oneLine(`${ToolViews.label(view, newest.tool)} ${oneLine(summary, 80)}`, 100)
   }
 }
 
@@ -137,6 +142,7 @@ export const cliTurnChildren = (input: {
         current: null,
         threadId: null,
         callId: call.callId,
+        retryBlockedBy: state === 'failed' ? 'Claude Code ran this subagent inside its turn: ask the turn again to retry it.' : null,
       }
     })
 }

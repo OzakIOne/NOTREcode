@@ -509,8 +509,8 @@ describe('coordinator and subagents', () => {
             const ofTurn = yield* kernel.invoke(delegationTurnChildren, { threadId: thread.id, runId: first.runId })
             assert.deepStrictEqual(
               ofTurn.map(row => [row.name, row.state, row.current]),
-              [['line', 'running', 'fixture.hold']],
-              'a running row says the tool call it is on',
+              [['line', 'running', 'Fixture hold']],
+              'a running row says the tool call it is on, by its label (generic: the fixture declares no tool row)',
             )
             const recap = yield* kernel.invokeEncoded('catchUp.recap', { threadId: thread.id, after: 0 }).pipe(Effect.flatMap(decodeRecap))
             assert.deepStrictEqual(recap, { status: 'done', subagentsRunning: 1 }, 'done, but not all done: its subagent still runs')

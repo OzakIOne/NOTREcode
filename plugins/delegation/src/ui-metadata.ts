@@ -82,31 +82,3 @@ export const resultsNoticeItem = {
   title: 'Subagent results',
   source: { _tag: 'Island', module: '@maocode/delegation/ui/results-notice' },
 } satisfies UiContribution
-
-/**
- * The context column's Subagents card (owner round 39, t3code's "Lineage · 4 running"): since the subagents round 6 only
- * a quiet way to the panel that lists every child, shown while one works. Which still work is the list of the turn that
- * delegated them, so the column does not repeat it.
- */
-export const subagentsCard = {
-  _tag: 'ContextCard',
-  plugin: 'delegation',
-  id: 'subagents',
-  title: 'Subagents',
-  icon: 'users',
-  rank: 300,
-  query: { operation: 'delegation.activity', input: { threadId: '{threadId}' } },
-  // Nothing for the phone's one-line strip to say, nor its name: the composer stack's line is the phone's way there.
-  strip: false,
-  actions: [
-    {
-      id: 'all',
-      title: 'All subagents',
-      icon: 'users',
-      command: 'page.panel.open',
-      input: { kind: 'subagents', params: { threadId: '{threadId}' } },
-      places: false,
-      quiet: true,
-    },
-  ],
-} satisfies UiContribution

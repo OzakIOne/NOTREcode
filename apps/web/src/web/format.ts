@@ -1,11 +1,5 @@
+import { ToolViews } from '@maocode/runtime-contracts/tool-view'
 import type { Json } from 'effect/Schema'
-
-/** `demo.write` reads as `Demo write`, `fs.read_file` as `Fs read file`. */
-const toolLabel = (operationId: string): string => {
-  const words = operationId.split(/[._-]+/).filter(word => word !== '')
-  const sentence = words.join(' ')
-  return sentence === '' ? operationId : `${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}`
-}
 
 const scalar = (value: Json): string => {
   if (typeof value === 'string') return value
@@ -46,7 +40,8 @@ const prettyJson = (value: Json): string => (typeof value === 'string' ? value :
 
 /** How the UI words kernel values: ages, tool names, argument summaries and JSON. */
 export class Format {
-  static readonly toolLabel = toolLabel
+  /** A tool nobody describes: `demo.write` reads as `Demo write`, the rule every surface's generic row shares. */
+  static readonly toolLabel = (operationId: string): string => ToolViews.label(undefined, operationId)
   static readonly summarizeInput = summarizeInput
   static readonly prettyJson = prettyJson
 }
