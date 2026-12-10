@@ -133,6 +133,22 @@ describe('the context column', () => {
     }),
   )
 
+  // Codex-ask12: after a one-click answer the folded Questions card kept "1 waiting" until the 30 s tick.
+  it.effect('reads its cards again once the run card stops answering in place, and not on its first frame', () =>
+    Effect.gen(function* () {
+      const scene = yield* loaded([], { answering: false })
+      scene.subscription(Subscription.keyOf('answering', false), ContextColumnMessage.AnsweringChanged({ answering: false }))
+      scene.expectNone()
+      scene.props(current => ({ ...current, answering: true }))
+      scene.subscription(Subscription.keyOf('answering', true), ContextColumnMessage.AnsweringChanged({ answering: true }))
+      scene.expectNone()
+      scene.props(current => ({ ...current, answering: false }))
+      scene.subscription(Subscription.keyOf('answering', false), ContextColumnMessage.AnsweringChanged({ answering: false }))
+      scene.expectHas(LoadCards.make({ threadId: 't1', since: null }))
+      scene.resolve(LoadCards, ContextColumnMessage.Loaded({ threadId: 't1', cards: [] }))
+    }),
+  )
+
   it.effect('says first what needs you and why, then draws each card with its facts, rows and actions', () =>
     Effect.gen(function* () {
       const scene = yield* loaded([changes, where, subagents])

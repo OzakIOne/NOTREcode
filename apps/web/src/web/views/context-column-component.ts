@@ -53,6 +53,8 @@ export const ContextColumnMessage = UiSchema.TaggedEnum({
   Loaded: { threadId: Schema.String, cards: Cards },
   Received: { cards: Cards },
   Refresh: {},
+  /** The run card started or stopped answering a question in place (the `answering` prop). */
+  AnsweringChanged: { answering: Schema.Boolean },
   Ticked: { now: Schema.Number },
   PressedToggle: { open: Schema.Boolean },
   PressedFold: { card: Schema.String, folded: Schema.Boolean },
@@ -89,6 +91,8 @@ const ContextColumnModel = Schema.Struct({
   placing: Schema.String,
   /** The fact whose value was just copied, so its button says so. */
   copied: Schema.String,
+  /** The run card was answering a question in place: once it stops, the folded card's count is read again. */
+  answeredInPlace: Schema.Boolean,
 })
 type ContextColumnModel = typeof ContextColumnModel.Type
 
@@ -1215,7 +1219,7 @@ const withCards = (model: ContextColumnModel, cards: Cards): ContextColumnModel 
 
 export const ContextColumnNoDeps = ContextColumnDef.make({
   init: $ => {
-    const empty = { cards: [], loaded: false, order: [], now: 0, sheet: false, sheetTall: false, placing: '', copied: '' }
+    const empty = { cards: [], loaded: false, order: [], now: 0, sheet: false, sheetTall: false, placing: '', copied: '', answeredInPlace: false }
     if ($.props.part === 'strip') {
       const known = cardChannels.of($.props.panel).current()
       return $.set(known === null ? empty : withCards(empty, known))
@@ -1231,6 +1235,9 @@ export const ContextColumnNoDeps = ContextColumnDef.make({
         : false,
       $.props.part === 'column' ? Subscription.make('changes', $.props.threadId, changes) : false,
       $.props.part === 'column' ? Subscription.make('every', every30s) : false,
+      $.props.part === 'column'
+        ? Subscription.make('answering', $.props.answering, answering => Stream.make(ContextColumnMessage.AnsweringChanged({ answering })))
+        : false,
       $.props.part === 'strip'
         ? Subscription.make(
             'cards',
@@ -1252,6 +1259,13 @@ export const ContextColumnNoDeps = ContextColumnDef.make({
     },
     Received: ($, { cards }) => $.set(withCards($.model, cards)),
     Refresh: $ => $.run(LoadCards.make({ threadId: $.props.threadId, since: $.props.since })),
+    // Codex-ask12: the card stopped answering in place because the question was answered; the folded card still held
+    // "1 waiting" from its last read until the next tool call or the 30 s tick.
+    AnsweringChanged: ($, { answering }) => {
+      if (answering) return $.evolve({ answeredInPlace: true })
+      if (!$.model.answeredInPlace) return $.evolve({})
+      return $.evolve({ answeredInPlace: false }).run(LoadCards.make({ threadId: $.props.threadId, since: $.props.since }))
+    },
     Ticked: ($, { now }) => $.evolve({ now }),
     PressedToggle: ($, { open }) => $.emit(ContextColumnEvents.Ran({ command: 'context.toggle', input: { open } })),
     PressedFold: ($, { card, folded }) => $.emit(ContextColumnEvents.Ran({ command: 'context.fold', input: { card, folded } })),
