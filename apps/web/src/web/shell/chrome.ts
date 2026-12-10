@@ -134,6 +134,9 @@ export const shellStyles = {
     // DSH's bar: one 20 px line of quiet items under a mouse (each item sets its own height), so the bar is 25 px tall.
     // It holds that line while its items load or draw nothing, so a thread switch never moves the work area (r21).
     minHeight: '20px',
+    // A narrow bar shrinks its items: each one clips inside its own box, never drawing over its neighbour (as "Keeping
+    // awake" did over "Update" on a 390 px phone). An item that draws nothing keeps its zero width.
+    '& > [data-ui-region] > [data-ui-item]': { overflow: 'hidden' },
     // A plugin's status control is a target like the shell's own: 44 px wherever the pointer is a finger.
     touch: { '& :is(button, a, [role="button"])': { minWidth: '44px', minHeight: '44px' } },
     phone: { '& :is(button, a, [role="button"])': { minWidth: '44px', minHeight: '44px' } },
