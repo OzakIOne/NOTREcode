@@ -20,6 +20,7 @@ const facts = (seed: Partial<ComposerFacts> = {}): ComposerFacts => ({
   draft: '',
   recalling: false,
   busy: false,
+  answerWait: false,
   runId: '',
   pending: [],
   ...seed,
@@ -72,6 +73,13 @@ describe('the composer reports what the person does', () => {
       s.keydown(field, 'Enter', { meta: true }).emitted(ComposerEvents.SubmittedNow())
       s.keydown(field, 'Enter', { alt: true }).emitted(ComposerEvents.Submitted())
       s.keydown(field, 'Enter').emitted(ComposerEvents.SubmittedQueue())
+    }),
+  )
+
+  it.effect('while the turn waits on a question it asked, the field says the answer goes above, not that a message queues', () =>
+    Effect.gen(function* () {
+      const s = yield* opened('p-asks', { busy: true, answerWait: true, runId: 'r1' })
+      s.expect(field).toHaveAttribute('placeholder', 'Answer above, or write a message')
     }),
   )
 

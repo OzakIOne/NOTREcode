@@ -51,7 +51,7 @@ export const cliQuestionApprovalView = (plugin: string): ApprovalView => ({
       input: { runId: '$runId' },
       quiet: true,
       cli: 'mao runs approve $runId',
-      hint: 'Skip: the agent continues without an answer',
+      hint: 'Skip — the agent continues without an answer',
     },
   ],
 })

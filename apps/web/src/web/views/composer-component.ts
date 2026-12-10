@@ -177,9 +177,11 @@ export const Composer = ComposerDef.make({
             .attr(
               'placeholder',
               facts.busy
-                ? facts.busyEnter === 'queue'
-                  ? 'Queue a message for after this turn'
-                  : 'Steer the turn at its next step'
+                ? facts.answerWait
+                  ? 'Answer above, or write a message'
+                  : facts.busyEnter === 'queue'
+                    ? 'Queue a message for after this turn'
+                    : 'Steer the turn at its next step'
                 : `${facts.threadId === '' ? 'Ask anything' : 'Reply'}   @ mention · / commands`,
             )
             .value(model.draft)

@@ -1,6 +1,6 @@
 import { makeKernelWithBus } from '@maocode/events-bus/testing'
 import { assert, describe, it } from '@effect/vitest'
-import { contribute, definePlugin, type KernelShape, withInvocation } from '@maocode/kernel'
+import { contribute, defineOperation, definePlugin, type KernelShape, withInvocation } from '@maocode/kernel'
 import { awaitApproval, runKind, runsPlugin } from '@maocode/runs'
 import { NotificationKinds, notifyPublish } from '@maocode/runtime-contracts/notifications'
 import { type ApprovalView, contributeUi, uiContributions } from '@maocode/runtime-contracts/ui'
@@ -68,6 +68,33 @@ const asked = NotificationKinds.define({
 })
 
 const askingPlugins = () => [threadsPlugin, runsPlugin(), makeInboxPlugin({ notificationKinds: [{ kind: asked, owner: aliceRef }] }), asker]
+
+/** The questions plugin's read of one question (`questions.get`), as far as the inbox reads it: open, one choice answers. */
+const questionsGet = defineOperation({
+  id: 'questions.get',
+  kind: 'query',
+  description: 'One question by id (fixture).',
+  input: Schema.Struct({ id: Schema.String }),
+  output: Schema.Struct({
+    id: Schema.String,
+    status: Schema.String,
+    multiSelect: Schema.Boolean,
+    options: Schema.Array(Schema.Struct({ label: Schema.String })),
+  }),
+})
+const questionsFixture = (multiSelect: boolean) =>
+  definePlugin({
+    id: 'questions-fixture',
+    version: '1.0.0',
+    operations: [questionsGet],
+    setup: Effect.succeed([
+      contribute(questionsGet).impl({
+        name: 'fixture',
+        strength: 'default',
+        run: input => Effect.succeed({ id: input.id, status: 'open', multiSelect, options: [{ label: 'Concise' }, { label: 'Detailed' }] }),
+      }),
+    ]),
+  })
 
 const ask = (kernel: KernelShape, thread: string) =>
   kernel
@@ -139,6 +166,7 @@ describe('a row waiting on a tool that declares its answers', () => {
           title: item.title,
           body: item.body,
           reason: item.reason,
+          threadTitle: item.threadTitle,
           answers: item.answers?.map(answer => [answer.label, answer.input]),
         })),
         [
@@ -148,6 +176,7 @@ describe('a row waiting on a tool that declares its answers', () => {
             title: 'Which style?',
             body: 'Which style?\n- Concise\n- Detailed',
             reason: 'codex asked you',
+            threadTitle: 'Fix login',
             answers: [
               ['Answer', { kind: 'questions.questions', params: { thread: input.thread } }],
               ['Skip', { runId: input.runId }],
@@ -180,6 +209,34 @@ describe('a row waiting on a tool that declares its answers', () => {
       const run = yield* startRun(kernel, { kind: 'fixture.asks', input: { tool: 'question' }, threadId: thread.id }, bob)
       yield* takeUntil(bobs.next, upsertedByKind('needsApproval'))
       yield* oneRowPerAsk(kernel, { thread: thread.id, runId: run.runId })
+    }).pipe(Effect.provide(database)),
+  )
+
+  const askedWith = (multiSelect: boolean) =>
+    Effect.gen(function* () {
+      const kernel = yield* makeKernelWithBus([...askingPlugins(), questionsFixture(multiSelect)])
+      const thread = yield* createThread(kernel, { title: 'Docs style' })
+      const inbox = yield* watchInbox(kernel, {})
+      yield* startRun(kernel, { kind: 'fixture.asks', input: { tool: 'question' }, threadId: thread.id })
+      yield* takeUntil(inbox.next, upsertedByKind('needsApproval'))
+      assert.strictEqual((yield* ask(kernel, thread.id))._tag, 'Accepted')
+      const [row] = (yield* listInbox(kernel, {})).items
+      assert.strictEqual(row?.threadTitle, 'Docs style')
+      return row?.choices?.map(choice => [choice.label, choice.command, choice.input])
+    })
+
+  it.live('an ask one choice answers names its thread and carries each choice as its answer in place', () =>
+    Effect.gen(function* () {
+      assert.deepStrictEqual(yield* askedWith(false), [
+        ['Concise', 'questions.answer', { id: 'q-1', selected: ['Concise'] }],
+        ['Detailed', 'questions.answer', { id: 'q-1', selected: ['Detailed'] }],
+      ])
+    }).pipe(Effect.provide(database)),
+  )
+
+  it.live('an ask that takes several choices carries none: Answer opens it', () =>
+    Effect.gen(function* () {
+      assert.isUndefined(yield* askedWith(true))
     }).pipe(Effect.provide(database)),
   )
 })

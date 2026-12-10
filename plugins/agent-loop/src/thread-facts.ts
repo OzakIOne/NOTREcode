@@ -26,10 +26,27 @@ const BoundTurn = Schema.Struct({ execution: Schema.optionalKey(Schema.Struct({ 
 const workerOf = (input: typeof Schema.Json.Type) =>
   Option.match(Schema.decodeUnknownOption(BoundTurn)(input), { onNone: () => '', onSome: bound => bound.execution?.workerId ?? '' })
 
-const factsOf = (base: ThreadFacts) =>
+/**
+ * The tool each thread's run waits on the person for, by thread: any run kind (a turn, a CLI's question, a workflow), so a
+ * row waiting on someone is grouped under Needs you whatever parked it. One read for the whole page.
+ */
+const personWaits = Effect.gen(function* () {
+  const kernel = yield* Kernel
+  const parked = yield* kernel.invoke(runsList, { states: ['waitingApproval'], limit: 500 })
+  return new Map(
+    parked.flatMap(run =>
+      run.threadId === null || run.pendingApproval === null ? [] : [[run.threadId, run.pendingApproval.request?.tool ?? 'approval'] as const],
+    ),
+  )
+}).pipe(Effect.orElseSucceed(() => new Map<string, string>()))
+
+const factsOf = (base: ThreadFacts, waits: ReadonlyMap<string, string>) =>
   Effect.gen(function* () {
     const kernel = yield* Kernel
+    const waitingOn = waits.get(base.thread)
     const [last] = yield* kernel.invoke(runsList, { kind: turnRunKind, threadId: base.thread, limit: 1 })
+    if (waitingOn !== undefined && (last === undefined || !working.includes(last.state)))
+      return { ...base, state: 'waiting' as const, activity: 'Waiting for you', waitingOn }
     if (last === undefined) return base
     // The binding is the turn's input, which the summary leaves out: one read of the last turn per row.
     const detail = yield* kernel.invoke(runsGet, { runId: last.runId }).pipe(Effect.option)
@@ -44,7 +61,11 @@ const factsOf = (base: ThreadFacts) =>
 const threadFactsContribution = whenLoaded(
   contribute(threadsFacts).finalize({
     name: 'agent-loop-state',
-    map: output => Effect.map(Effect.forEach(output.facts, factsOf, { concurrency: 8 }), facts => ({ facts })),
+    map: output =>
+      Effect.gen(function* () {
+        const waits = yield* personWaits
+        return { facts: yield* Effect.forEach(output.facts, base => factsOf(base, waits), { concurrency: 8 }) }
+      }),
   }),
 )
 

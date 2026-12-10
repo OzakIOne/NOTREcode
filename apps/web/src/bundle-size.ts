@@ -916,7 +916,12 @@ import { type BuiltChunk, type BuiltFile, buildWeb } from './build.ts'
 // your answer". The decode moved to a lazy chunk (`views/waiting-question.ts`, −64 B gz); the rest is boot state the
 // shell model holds. Measured on cachyos: initial 358 677 B gz against its base's pass under 357 900, so initial
 // 357 900 → 358 700.
-export const webBudgets = { entryGzipBytes: 78_100, initialGzipBytes: 358_700 } as const
+// One state while a question waits (codex-ask8): the run card draws its choices pressed, "Answered · Concise", the
+// "Pick one to answer" line and Send beside its field; the composer, the tab and the context column read the panel's
+// `answerWait`. Measured on cachyos: initial 359 036 B gz (entry 77 953) against ask7's pass under 358 700; the card is
+// part of the thread tab's boot chunk, and the question's form is drawn only once its lazy read loaded, but moving the
+// drawing behind that import was not tried in this slice. Initial 358 700 → 359 100.
+export const webBudgets = { entryGzipBytes: 78_100, initialGzipBytes: 359_100 } as const
 
 /** The gzip size a server sends, with the platform's `CompressionStream` (browsers and Node alike). */
 const gzipBytes = (text: string) =>

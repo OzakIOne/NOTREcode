@@ -35,7 +35,7 @@ export const DeclaredAnswer = Schema.Struct({
   input: Schema.Record(Schema.String, Schema.Json),
   primary: Schema.Boolean,
   quiet: Schema.Boolean,
-  /** What the press does next, as the button's tooltip ("Skip: the agent continues without an answer"). */
+  /** What the press does next, as the button's tooltip ("Skip — the agent continues without an answer"). */
   hint: Schema.String,
   /** The label beside an in-place question (a secondary link); empty keeps `label`. */
   formLabel: Schema.String,

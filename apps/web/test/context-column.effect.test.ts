@@ -79,11 +79,11 @@ const subagents = card('delegation.subagents', {
   ],
 })
 
-const props = { panel: 'p1', part: 'column', threadId: 't1', since: null, open: null, folded: [], phone: true } as const
+const props = { panel: 'p1', part: 'column', threadId: 't1', since: null, open: null, folded: [], phone: true, answering: false } as const
 
 const loaded = (
   cards: ReadonlyArray<ContextCardView>,
-  patch: { readonly open?: boolean | null; readonly folded?: ReadonlyArray<string>; readonly phone?: boolean } = {},
+  patch: { readonly open?: boolean | null; readonly folded?: ReadonlyArray<string>; readonly phone?: boolean; readonly answering?: boolean } = {},
 ) =>
   Effect.gen(function* () {
     const scene = yield* HtmlScene.make(ContextColumnNoDeps, { ...props, ...patch })
@@ -97,6 +97,42 @@ const cardIds = (scene: { readonly root: Parameters<typeof Locator.all>[0] }) =>
   Locator.all(scene.root, Locator.attr('data-context-card')).map(node => node.attrs?.['data-context-card'])
 
 describe('the context column', () => {
+  it.effect('while the run card answers a question in place, the Questions card is a quiet counter, out of Needs you', () =>
+    Effect.gen(function* () {
+      const questions = card('agent-loop.questions', {
+        title: 'Questions',
+        needs: '1 question waits for your answer',
+        summary: '0 answered of 1',
+        answeredInPlace: '1 waiting',
+        rows: [
+          {
+            label: 'Which style should the docs use?',
+            detail: null,
+            value: null,
+            state: 'open',
+            since: null,
+            new: false,
+            divider: null,
+            avatar: null,
+            open: null,
+            links: [],
+          },
+        ],
+      })
+      const asking = yield* loaded([questions], { answering: true })
+      asking
+        .expect(Locator.inside(Locator.attr('data-context-card', 'agent-loop.questions'), Locator.attr('data-part', 'context-card-summary')))
+        .toHaveText('1 waiting')
+      asking.expect(Locator.text('Which style should the docs use?')).toBeAbsent()
+      // Without a question on the run card the same card says what needs you and lists the question.
+      const listed = yield* loaded([questions])
+      listed
+        .expect(Locator.inside(Locator.attr('data-context-card', 'agent-loop.questions'), Locator.attr('data-part', 'context-card-summary')))
+        .toHaveText('1 question waits for your answer')
+      listed.expect(Locator.inside(Locator.attr('data-context-card', 'agent-loop.questions'), Locator.text('Which style should the docs use?'))).toExist()
+    }),
+  )
+
   it.effect('says first what needs you and why, then draws each card with its facts, rows and actions', () =>
     Effect.gen(function* () {
       const scene = yield* loaded([changes, where, subagents])

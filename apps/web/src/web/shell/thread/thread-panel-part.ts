@@ -398,11 +398,12 @@ const update = (current: ThreadPanelModel, message: ThreadPanelMessage): ThreadP
       const step = RunControlPart.update(model.runControl, message.message)
       const answered = answeredApproval(model.threadView, model.runControl, step.model)
       // A rate limit's countdown, or a question the run asked: the turn does no work, so the timeline draws no Working clock.
-      const waitingOut = (step.model.state === 'waiting' && step.model.pendingWait?.reason !== undefined) || RunControlPart.waitsOnAnswer(step.model)
+      const answerWait = RunControlPart.waitsOnAnswer(step.model)
+      const waitingOut = (step.model.state === 'waiting' && step.model.pendingWait?.reason !== undefined) || answerWait
       const next = {
         ...model,
         runControl: step.model,
-        threadView: answered.waitingOut === waitingOut ? answered : { ...answered, waitingOut },
+        threadView: answered.waitingOut === waitingOut && answered.answerWait === answerWait ? answered : { ...answered, waitingOut, answerWait },
       }
       if (message.message._tag !== 'Retried') return { model: next, commands: wrapped(step.commands, fromRunControl) }
       // The retried run is the thread's turn again: the composer offers Stop and the working line comes back.

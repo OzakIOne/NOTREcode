@@ -95,7 +95,16 @@ const renderedCard = (threadId: 't-1' | 't-2') =>
     const since = seen[threadId]
     const card = ContextCards.view({ card: questionsCard, answer: boardOf(rows.filter(each => each.threadId === threadId)), threadId, since })
     assert.isNotNull(card)
-    const scene = yield* HtmlScene.make(ContextColumnNoDeps, { panel: 'p1', part: 'column', threadId, since, open: null, folded: [], phone: false })
+    const scene = yield* HtmlScene.make(ContextColumnNoDeps, {
+      panel: 'p1',
+      part: 'column',
+      threadId,
+      since,
+      open: null,
+      folded: [],
+      phone: false,
+      answering: false,
+    })
     scene.subscription(Subscription.keyOf('read', [threadId, since]), ContextColumnMessage.Refresh())
     scene.resolve(LoadCards, ContextColumnMessage.Loaded({ threadId, cards: card === null ? [] : [card] }))
     return scene
@@ -165,6 +174,7 @@ describe('the Questions card and the panel across threads dot the same rows', ()
         open: null,
         folded: [],
         phone: false,
+        answering: false,
       })
       column.subscription(Subscription.keyOf('read', ['t-1', null]), ContextColumnMessage.Refresh())
       column.resolve(LoadCards, ContextColumnMessage.Loaded({ threadId: 't-1', cards: card === null ? [] : [card] }))

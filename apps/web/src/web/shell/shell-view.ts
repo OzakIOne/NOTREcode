@@ -360,6 +360,7 @@ export const makeShellView = (options: ShellViewOptions) => {
                 open: model.contextColumn.open,
                 folded: model.contextColumn.folded,
                 phone: model.panels.phone,
+                answering: threadView.answerWait,
               },
               onEmit: event => ShellMessage.PressedCommand({ command: { id: pageCommandId(event.command), input: event.input } }),
             }),
@@ -782,6 +783,9 @@ export const makeShellView = (options: ShellViewOptions) => {
                 folderIcons: RailFolderIcons.all,
                 // A thread whose turn runs shows DSH's spinner in its tab, from the run its panel already follows.
                 busy: panel => panel.kind === shellKinds.thread && model.threads[panel.id]?.threadView.busy === true,
+                // A turn parked on its own question runs nothing: the tab draws the waiting mark, not the spinner.
+                waiting: panel =>
+                  panel.kind === shellKinds.thread && model.threads[panel.id]?.threadView.answerWait === true ? 'Needs your answer' : undefined,
                 // The view's own actions, as its kind declares them, on its title row or in its sidebar's bar.
                 panelActions: panel =>
                   PanelActions.of({ registry, panel, threadId: ShellRead.currentThreadId(model), run: command => ShellMessage.PressedCommand({ command }) }),
