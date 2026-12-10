@@ -2,7 +2,7 @@
 import { Story } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
 import type { Recap } from '@maocode/catch-up/contracts'
-import { BarMessage, CatchUpBarNoDeps, ReadRecap, recapFacts, RememberDismissed } from '@maocode/catch-up/ui/bar'
+import { BarMessage, CatchUpBarNoDeps, ReadRecap, recapFacts, RememberDismissed, stillRunning } from '@maocode/catch-up/ui/bar'
 import { Effect } from 'effect'
 
 /**
@@ -18,6 +18,8 @@ const recap = (overrides: Partial<Recap> = {}): Recap => ({
   toolCalls: 1,
   changedFiles: [],
   status: 'done',
+  runId: 'r2',
+  subagentsRunning: 0,
   lastAnswer: 'All done.',
   since: 1_000,
   complete: true,
@@ -53,6 +55,14 @@ describe('the catch-up row', () => {
       again.send(landed(9))
       again.resolve(ReadRecap, BarMessage.GotRecap({ recap: recap({ after: 9 }), dismissed: false }))
       assert.isFalse(again.model.dismissed, 'a newer place shows the row again')
+    }),
+  )
+
+  it.effect('a done turn whose subagents still run says so after its done, so the row never reads as all done', () =>
+    Effect.sync(() => {
+      assert.strictEqual(stillRunning(recap()), '')
+      assert.strictEqual(stillRunning(recap({ subagentsRunning: 2 })), '2 subagents still running')
+      assert.strictEqual(stillRunning(recap({ status: 'failed', subagentsRunning: 1 })), '', 'a failed turn says failed, nothing more')
     }),
   )
 

@@ -51,6 +51,8 @@ describe('catch-up recap fold', () => {
       toolCalls: 3,
       changedFiles: ['a.ts', 'b.ts', 'c.ts'],
       status: 'failed',
+      runId: 'r3',
+      subagentsRunning: 0,
       lastAnswer: 'Tests fail on CI.',
       since: 4_000,
       complete: true,

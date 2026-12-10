@@ -18,7 +18,7 @@ import { delegationTurnChildren, TurnChild } from '../contracts.ts'
 /**
  * DSH's per-turn subagent rows (`@dshfiles/chat` run fold, MIT), laid out as GitHub Actions' job list: under a turn,
  * every subagent that turn started, a maocode delegation or the external CLI's own `Agent` call alike. A header that
- * folds the list ("3 subagents · 1 failed · 1 running · 1 finished", failures first), then two lines per row on the
+ * folds the list ("3 subagents · 1 failed · 1 running · 1 succeeded", failures first), then two lines per row on the
  * same tracks: a glyph by state, its task as the title with its short name (the label every other view of it uses) as a
  * quiet tag after it, and how long it ran; then its outcome. Rows keep the order they started in, so none moves under
  * the reader: a running row has an accent bar and a live whole-second timer on the page's wall-second tick, so it agrees
@@ -136,16 +136,18 @@ const watchThread = (threadId: string) =>
 const ticks = wallSeconds.pipe(Stream.map(now => TurnSubagentsMessage.Ticked({ now })))
 const polls = Stream.tick('3 seconds').pipe(Stream.map(() => TurnSubagentsMessage.Refresh()))
 
-/** What needs a look first: `1 failed`, then `1 running`, then `2 finished`; a state nobody is in says nothing. */
+const countWord = { failed: 'failed', running: 'running', finished: 'succeeded' } as const
+
+/** What needs a look first: `1 failed`, then `1 running`, then `2 succeeded`; a state nobody is in says nothing. */
 const countsOf = (rows: ReadonlyArray<TurnChild>): ReadonlyArray<{ readonly state: TurnChild['state']; readonly text: string }> =>
   (['failed', 'running', 'finished'] as const).flatMap(state => {
     const count = rows.filter(row => row.state === state).length
-    return count === 0 ? [] : [{ state, text: `${count} ${state}` }]
+    return count === 0 ? [] : [{ state, text: `${count} ${countWord[state]}` }]
   })
 
 /** What the list reads from its rows: the summary and each row's duration. */
 export class TurnSubagentRows {
-  /** DSH's run-fold summary: the total with its noun, then the failed, the running and the finished counts. */
+  /** DSH's run-fold summary: the total with its noun, then the failed, the running and the succeeded counts. */
   static readonly summary = (rows: ReadonlyArray<TurnChild>): string =>
     [TextKit.plural({ count: rows.length, one: 'subagent' }), ...countsOf(rows).map(count => count.text)].join(' · ')
 
@@ -190,6 +192,7 @@ const styles = {
     // Down to open in place, up to fold: a right arrow would promise a page.
     '& > [data-part="chevron"]': { width: '14px', height: '14px', color: 'fg-subtle', transitionProperty: 'transform', transitionDuration: 'fast' },
     '&[aria-expanded="true"] > [data-part="chevron"]': { transform: 'rotate(180deg)' },
+    touch: { minHeight: '44px' },
     phone: { minHeight: '44px' },
   }),
   total: css.class({ color: 'fg', fontWeight: 'medium', whiteSpace: 'nowrap' }),
@@ -245,6 +248,11 @@ const styles = {
       transitionDuration: 'fast',
     },
     '&[aria-expanded="true"] > [data-part="chevron"]': { transform: 'rotate(180deg)' },
+    // A phone gives the task the whole first line (two before it cuts): its slug and duration follow the outcome below.
+    phone: {
+      gridTemplateColumns: '14px minmax(0, 1fr) auto auto',
+      gridTemplateAreas: '"glyph title title chevron" ". outcome tag time"',
+    },
   }),
   glyph: css.class({ gridArea: 'glyph', width: '14px', height: '14px', $raw: { marginTop: '3px' } }),
   finished: css.class({ color: 'success-ink' }),
@@ -260,7 +268,7 @@ const styles = {
     '@media (prefers-reduced-motion: reduce)': { animation: 'none', borderColor: 'accent' },
   }),
   // The task is the row's title, the slug a quiet tag after it (council round 5: a slug alone named nothing).
-  heading: css.class({ gridArea: 'title', display: 'flex', alignItems: 'baseline', gap: 1, minWidth: 0 }),
+  heading: css.class({ gridArea: 'title', display: 'flex', alignItems: 'baseline', gap: 1, minWidth: 0, phone: { display: 'contents' } }),
   // One line on a pointer, two on a phone before it cuts; whole once the row is open.
   task: css.class({
     minWidth: 0,
@@ -269,12 +277,24 @@ const styles = {
     whiteSpace: 'nowrap',
     color: 'fg',
     fontWeight: 'medium',
-    phone: { display: '-webkit-box', whiteSpace: 'normal', overflowWrap: 'anywhere', $raw: { WebkitLineClamp: '2', WebkitBoxOrient: 'vertical' } },
+    phone: {
+      gridArea: 'title',
+      display: '-webkit-box',
+      whiteSpace: 'normal',
+      overflowWrap: 'anywhere',
+      $raw: { WebkitLineClamp: '2', WebkitBoxOrient: 'vertical' },
+    },
   }),
   taskWhole: css.class({ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', phone: { display: 'block' } }),
-  tag: css.class({ flex: 'none', maxWidth: '10rem', color: 'fg-subtle', fontFamily: 'mono', fontSize: 'xs' }),
-  // What it came to, under the task; a failure's verdict is red. A running row has none: its spinner and clock say it.
-  // One line; a phone's narrow column wraps it to two before it cuts.
+  tag: css.class({
+    flex: 'none',
+    maxWidth: '10rem',
+    color: 'fg-subtle',
+    fontFamily: 'mono',
+    fontSize: 'xs',
+    phone: { gridArea: 'tag', maxWidth: '6rem', $raw: { marginTop: '2px' } },
+  }),
+  // What it came to, under the task; a failure's verdict is red, a running row says what it does now. One line; a phone's narrow column wraps it to two before it cuts.
   outcome: css.class({
     gridArea: 'outcome',
     minWidth: 0,
@@ -335,7 +355,15 @@ const styles = {
   }),
   actions: css.class({ display: 'flex', flexWrap: 'wrap', gap: 1 }),
   openIcon: css.class({ width: '12px', height: '12px', color: 'fg-subtle' }),
-  time: css.class({ gridArea: 'time', justifySelf: 'end', color: 'fg-subtle', fontSize: 'xs', fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }),
+  time: css.class({
+    gridArea: 'time',
+    justifySelf: 'end',
+    color: 'fg-subtle',
+    fontSize: 'xs',
+    fontVariantNumeric: 'tabular-nums',
+    whiteSpace: 'nowrap',
+    phone: { $raw: { marginTop: '2px' } },
+  }),
 }
 
 const Model = Schema.Struct({
@@ -364,9 +392,9 @@ const glyphOf = Def.fragment((h, row: TurnChild) => {
     .attr('aria-hidden', 'true')
 })
 
-/** A running row's outcome is empty (its spinner and clock say it runs), unless its turn ended without it. */
+/** A running row says what it does now (`Running · shell.run sleep 30`), and that it outlived its turn once that ended. */
 const outcomeOf = (row: TurnChild, ended: boolean): string => {
-  if (row.state === 'running') return ended ? 'Still running after the turn' : ''
+  if (row.state === 'running') return [ended ? 'Still running after the turn' : 'Running', row.current].filter(part => part !== null).join(' · ')
   return row.result ?? (row.state === 'failed' ? 'Failed' : 'done')
 }
 
@@ -388,18 +416,21 @@ const rowView = Def.fragment((h, model: Model, row: TurnChild) => {
       .attr('data-source', row.source)
       .attr('aria-expanded', open ? 'true' : 'false')
       .attr('aria-controls', bodyId)
-      .attr('aria-label', `${row.task} (${row.name}), ${outcome === '' ? 'running' : outcome}, ${duration}`)
+      .attr('aria-label', `${row.task} (${row.name}), ${outcome}, ${duration}`)
       .on('click', TurnSubagentsMessage.RowToggled({ id: row.id }))
       .children(
         glyphOf(h, row),
-        h.span.class(styles.heading).children(
-          // Opened, the task reads whole here, so the body below does not repeat it.
-          h.span
-            .class(classes(styles.task, open && styles.taskWhole))
-            .attr('data-part', 'task')
-            .children(row.task),
-          h.span.class(classes(styles.tag, truncate)).attr('data-part', 'name').children(row.name),
-        ),
+        h.span
+          .class(styles.heading)
+          .attr('data-part', 'heading')
+          .children(
+            // Opened, the task reads whole here, so the body below does not repeat it.
+            h.span
+              .class(classes(styles.task, open && styles.taskWhole))
+              .attr('data-part', 'task')
+              .children(row.task),
+            h.span.class(classes(styles.tag, truncate)).attr('data-part', 'name').children(row.name),
+          ),
         h.span.class(styles.time).attr('data-part', 'duration').children(duration),
         h.span.class(iconMasks.chevronDown).attr('data-part', 'chevron').attr('aria-hidden', 'true'),
         // Kept when the row opens: a failed one's header still says how it ended.

@@ -107,7 +107,7 @@
     {
       "id": "turn-rows",
       "title": "See the subagents each turn started, under that turn",
-      "summary": "Under a turn, every subagent it started (under its Working line while it runs, under the turn once it ended), a maocode delegation or the Claude Code CLI's own Agent call alike: a summary in DSH's run-fold words (3 subagents · 1 failed · 2 finished), then one row each with a glyph by state, its task, and its one-line outcome or a live elapsed time. A press opens a delegation's thread or reveals the Agent call's row. delegation.turnChildren is the read, on every channel.",
+      "summary": "Under a turn, every subagent it started (under its Working line while it runs, under the turn once it ended), a maocode delegation or the Claude Code CLI's own Agent call alike: a summary in DSH's run-fold words (3 subagents · 1 failed · 2 succeeded), then one row each with a glyph by state, its task, and its outcome, or for a running one the tool call it is on (Running · shell.run sleep 30), with its elapsed time. A press opens a delegation's thread or reveals the Agent call's row. delegation.turnChildren is the read, on every channel.",
       "surfaces": ["web", "cli", "agent"],
       "operations": ["delegation.turnChildren"],
       "proof": [

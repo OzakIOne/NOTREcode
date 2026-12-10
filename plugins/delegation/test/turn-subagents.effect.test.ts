@@ -22,7 +22,7 @@ import turnSubagentsIsland, {
  * subagent in the order they started, with its task, slug, duration and outcome in fixed tracks, and a press that opens it.
  */
 
-const base = { startedAt: 1_000, finishedAt: null, result: null, detail: null } as const
+const base = { startedAt: 1_000, finishedAt: null, result: null, detail: null, current: null } as const
 const delegated: TurnChild = {
   ...base,
   source: 'maocode',
@@ -91,11 +91,11 @@ describe('the subagents under a turn', () => {
     }),
   )
 
-  it.effect('the summary names the total with its noun, then the failed, the running and the finished counts', () =>
+  it.effect('the summary names the total with its noun, then the failed, the running and the succeeded counts', () =>
     Effect.sync(() => {
-      assert.strictEqual(TurnSubagentRows.summary([delegated, crashed, cli]), '3 subagents · 1 failed · 1 running · 1 finished')
-      assert.strictEqual(TurnSubagentRows.summary([delegated, crashed, { ...delegated, id: 'run-c' }]), '3 subagents · 1 failed · 2 finished')
-      assert.strictEqual(TurnSubagentRows.summary([delegated]), '1 subagent · 1 finished')
+      assert.strictEqual(TurnSubagentRows.summary([delegated, crashed, cli]), '3 subagents · 1 failed · 1 running · 1 succeeded')
+      assert.strictEqual(TurnSubagentRows.summary([delegated, crashed, { ...delegated, id: 'run-c' }]), '3 subagents · 1 failed · 2 succeeded')
+      assert.strictEqual(TurnSubagentRows.summary([delegated]), '1 subagent · 1 succeeded')
     }),
   )
 
@@ -117,11 +117,11 @@ describe('the subagents under a turn', () => {
     }),
   )
 
-  it.effect('each row: its task as the title, its slug a tag after it, the duration, then its outcome; the running one ticking with no outcome word', () =>
+  it.effect('each row: its task as the title, its slug a tag after it, the duration, then its outcome; the running one ticking and saying it runs', () =>
     Effect.gen(function* () {
       const s = yield* loaded([delegated, crashed, cli])
-      s.expect(Locator.attr('data-part', 'summary')).toHaveAttribute('aria-label', '3 subagents · 1 failed · 1 running · 1 finished')
-      s.expect(Locator.attr('data-part', 'summary')).toHaveText(/^3 subagents\s*1 failed\s*1 running\s*1 finished$/u)
+      s.expect(Locator.attr('data-part', 'summary')).toHaveAttribute('aria-label', '3 subagents · 1 failed · 1 running · 1 succeeded')
+      s.expect(Locator.attr('data-part', 'summary')).toHaveText(/^3 subagents\s*1 failed\s*1 running\s*1 succeeded$/u)
       s.expect(Locator.attr('data-part', 'count')).toHaveText('3 subagents')
       s.expect(row('run-a')).toHaveAttribute('data-state', 'finished')
       // The task first, the slug after it: the row reads as what it was asked, then which one.
@@ -133,9 +133,9 @@ describe('the subagents under a turn', () => {
       s.expect(row('run-b')).toHaveAttribute('data-state', 'failed')
       s.expect(part('run-b', 'outcome')).toHaveText('Failed · the model rejected the request')
       s.expect(part('run-b', 'outcome')).toHaveAttribute('data-state', 'failed')
-      // The spinner and the live clock say it runs: no word repeats it while its turn still works.
-      s.expect(part('toolu_1', 'outcome')).toHaveText('')
-      s.expect(row('toolu_1')).toHaveAttribute('aria-label', 'Map the delegation plugin (Map delegation), running, 1m 05s')
+      // A CLI subagent's step is its CLI's own: the row says only that it runs.
+      s.expect(part('toolu_1', 'outcome')).toHaveText('Running')
+      s.expect(row('toolu_1')).toHaveAttribute('aria-label', 'Map the delegation plugin (Map delegation), Running, 1m 05s')
       s.expect(part('toolu_1', 'duration')).toHaveText('1m 05s')
       // Every row shows whether it is open: a chevron that points down (opens here), turned up by its aria-expanded, never
       // a right arrow (that one would promise a page).
@@ -143,6 +143,16 @@ describe('the subagents under a turn', () => {
       assert.includeMembers([...s.subscriptions], ['tick', 'poll'])
       s.subscription('tick', TurnSubagentsMessage.Ticked({ now: 70_000 }))
       s.expect(part('toolu_1', 'duration')).toHaveText('1m 09s')
+    }),
+  )
+
+  it.effect('a running delegation says the tool call it is on, during its turn and after it', () =>
+    Effect.gen(function* () {
+      const suite: TurnChild = { ...delegated, id: 'run-s', state: 'running', result: null, detail: null, finishedAt: null, current: 'shell.run sleep 30' }
+      const during = yield* loaded([suite])
+      during.expect(part('run-s', 'outcome')).toHaveText('Running · shell.run sleep 30')
+      const after = yield* loaded([suite], true)
+      after.expect(part('run-s', 'outcome')).toHaveText('Still running after the turn · shell.run sleep 30')
     }),
   )
 

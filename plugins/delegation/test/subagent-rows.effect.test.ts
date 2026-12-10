@@ -8,7 +8,7 @@ import { subagentRowsItem, subagentWorkingItem } from '../src/ui-metadata.ts'
 import subagentRowsIsland, { LoadSubagentRows, SubagentRows, SubagentRowsMessage, SubagentRowsNoDeps } from '../src/ui/subagent-rows.ts'
 
 /**
- * The composer stack's word for the working subagents: "3 subagents, 1 running ↗", a jump to the list of the turn that
+ * The composer stack's word for the working subagents: "3 subagents ↗", a plain jump to the list of the turn that
  * delegated them (`page.timeline.turn.reveal`), on the Working line while that turn runs and on its own line after.
  */
 
@@ -50,10 +50,12 @@ describe('the subagent line of the composer stack', () => {
     }),
   )
 
-  it.effect("one line names the turn's total and how many still run, and jumps to that turn's list", () =>
+  it.effect("one plain link names the turn's total, with no spinner or running count of its own, and jumps to that turn's list", () =>
     Effect.gen(function* () {
       const s = yield* loaded({ runId: 'turn-1' })
-      s.expect(link).toHaveText('3 subagents, 1 running')
+      s.expect(link).toHaveText('3 subagents')
+      s.expect(Locator.inside(link, Locator.attr('role', 'status'))).toBeAbsent()
+      s.expect(Locator.inside(link, Locator.attr('aria-hidden', 'true'))).toHaveCount(1)
       s.expect(Locator.attr('data-subagent-row', 'run-1')).toBeAbsent()
       assert.includeMembers([...s.subscriptions], [Subscription.keyOf('thread', 'parent'), 'poll'])
       s.click(link).emitted(IslandEvents.RunCommand({ command: 'timeline.turn.reveal', input: { runId: 'turn-1' } }))
@@ -63,7 +65,7 @@ describe('the subagent line of the composer stack', () => {
   it.effect("on the Working line it is one quiet link after the clock; the dock's line stays quiet while that turn runs", () =>
     Effect.gen(function* () {
       const inline = yield* loaded({ runId: 'turn-1', inline: true })
-      inline.expect(link).toHaveText('3 subagents, 1 running')
+      inline.expect(link).toHaveText('3 subagents')
       inline.expect(Locator.attr('data-dock-approval', '')).toBeAbsent()
       inline.click(link).emitted(IslandEvents.RunCommand({ command: 'timeline.turn.reveal', input: { runId: 'turn-1' } }))
       const covered = yield* loaded({ runId: 'turn-1', covered: true })

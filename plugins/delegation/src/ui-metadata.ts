@@ -24,7 +24,7 @@ export const subagentsPanel = {
 } satisfies UiContribution
 
 /**
- * The stack above the composer's one line for the working subagents ("3 subagents · 1 running ↗", owner round 6, folded
+ * The stack above the composer's one line for the working subagents ("3 subagents ↗", owner round 6, folded
  * in the subagents round 3): a jump to the list of the turn that delegated them. In `thread.composer.dock` under the
  * thread's processes (110) and above the goal (200).
  */
@@ -39,8 +39,8 @@ export const subagentRowsItem = {
 } satisfies UiContribution
 
 /**
- * The same word on the Working row's line while the delegating turn runs (subagents round 4): "Working 7s · 3 subagents,
- * 1 running ↗", one running line; the dock's own line speaks only once that turn is over.
+ * The same link on the Working row's line while the delegating turn runs (subagents round 4): "Working 7s · 3 subagents
+ * ↗"; the dock's own line speaks only once that turn is over.
  */
 export const subagentWorkingItem = {
   ...subagentRowsItem,
@@ -85,9 +85,8 @@ export const resultsNoticeItem = {
 
 /**
  * The context column's Subagents card (owner round 39, t3code's "Lineage · 4 running"): since the subagents round 6 only
- * a quiet way to the panel that lists every child, shown while one works. How many still work is the composer stack's
- * one line ("3 subagents, 1 running ↗") and each child's row is the list of the turn that delegated it, so the column
- * repeats neither.
+ * a quiet way to the panel that lists every child, shown while one works. Which still work is the list of the turn that
+ * delegated them, so the column does not repeat it.
  */
 export const subagentsCard = {
   _tag: 'ContextCard',

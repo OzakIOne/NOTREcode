@@ -115,6 +115,8 @@ export const TurnChild = Schema.Struct({
   result: Schema.NullOr(Schema.String),
   /** What a row opens to: its full closing message, or for a failed one its error; null while it runs or when it left none. */
   detail: Schema.NullOr(Schema.String),
+  /** What a running maocode child does now, its latest tool call on one line (`shell.run sleep 30`); null otherwise. */
+  current: Schema.NullOr(Schema.String),
   startedAt: Schema.Number,
   finishedAt: Schema.NullOr(Schema.Number),
   /** The child's own thread (maocode); null for a CLI subagent. */

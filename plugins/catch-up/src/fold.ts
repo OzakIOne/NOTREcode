@@ -84,6 +84,8 @@ export const foldRecap = (input: {
     toolCalls: others.reduce((sum, message) => sum + message.parts.filter(part => part._tag === 'ToolCall').length, 0),
     changedFiles: [...new Set(turns.flatMap(turn => turn.counts.edited))].toSorted(),
     status: turns[0] === undefined ? 'unknown' : statusOf(turns[0].state),
+    runId: turns[0]?.runId ?? null,
+    subagentsRunning: 0,
     lastAnswer: answer,
     since: others[0]?.at ?? null,
     complete: input.complete ?? true,

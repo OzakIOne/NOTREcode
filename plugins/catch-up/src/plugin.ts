@@ -9,6 +9,7 @@ import { foldRecap, TurnRow } from './fold.ts'
 import { catchUpBar } from './ui-metadata.ts'
 
 const decodeTurns = Schema.decodeUnknownEffect(Schema.Struct({ turns: Schema.Array(TurnRow) }))
+const decodeChildren = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ state: Schema.String })))
 
 /** One `messages.list` page (its maximum). */
 const pageSize = 500
@@ -30,7 +31,10 @@ const exposures = exposeTools({
       cli: { positional: ['threadId'] },
       render: {
         _tag: 'Text',
-        lines: ['since seq {after}: {turns} turns · {toolCalls} tool calls · {changedFiles.length} files · {status}', '[[{lastAnswer}]]'],
+        lines: [
+          'since seq {after}: {turns} turns · {toolCalls} tool calls · {changedFiles.length} files · {status}[[ · {subagentsRunning|unless:0} subagents still running]]',
+          '[[{lastAnswer}]]',
+        ],
       },
     },
   ],
@@ -77,7 +81,7 @@ export const catchUpPlugin = () =>
               Effect.map(answer => answer.turns),
               Effect.orElseSucceed(() => []),
             )
-            return foldRecap({
+            const recap = foldRecap({
               threadId: input.threadId,
               after,
               me: invocation.participant.id,
@@ -85,6 +89,14 @@ export const catchUpPlugin = () =>
               turns,
               complete: cursor === null,
             })
+            // A turn that ended while its subagents work is not all done: delegation is an optional peer, read by id.
+            if (recap.status !== 'done' || recap.runId === null) return recap
+            const subagentsRunning = yield* kernel.invokeEncoded('delegation.turnChildren', { threadId: input.threadId, runId: recap.runId }).pipe(
+              Effect.flatMap(decodeChildren),
+              Effect.map(children => children.filter(child => child.state === 'running').length),
+              Effect.orElseSucceed(() => 0),
+            )
+            return { ...recap, subagentsRunning }
           }).pipe(Effect.mapError(unavailable), Effect.withSpan('catch-up recap', { attributes: { threadId: input.threadId } })),
       }),
       whenLoaded(exposures),

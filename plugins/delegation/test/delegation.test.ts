@@ -13,6 +13,7 @@ import { ConfigProvider, Deferred, Effect, FileSystem, Layer, Option, Queue, Ref
 import { agentChildren, agentDelegate, delegationActivity, delegationPlugin, delegationTurnChildren } from '../src/index.ts'
 
 const NoConfig = Schema.Struct({})
+const decodeRecap = Schema.decodeUnknownEffect(Schema.Struct({ status: Schema.String, subagentsRunning: Schema.Number }))
 
 const contentOf = (request: ModelRequest) =>
   request.messages
@@ -40,6 +41,10 @@ const router = (request: ModelRequest) => {
     const found = [...text.matchAll(/(apples|pears): \d/g)].map(match => match[0])
     return { text: [`Summary: ${[...new Set(found)].toSorted().join(', ')}`] }
   }
+  if (text.includes('Hold the line in a subagent'))
+    return request.messages.at(-1)?.role === 'tool'
+      ? { text: ['Holding in a subagent; ending my turn.'] }
+      : { toolCalls: [{ name: 'agent_delegate', params: { tasks: [{ task: 'Task: hold the line', agent: 'holder', title: 'line' }] } }] }
   if (request.messages.at(-1)?.role === 'tool') return { text: ['Delegated to two subagents; ending my turn until they report.'] }
   return {
     toolCalls: [
@@ -477,6 +482,55 @@ describe('coordinator and subagents', () => {
         )
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
     // Boots the local runtime (SQLite, every built-in) and runs one held subagent turn.
+    15_000,
+  )
+  it.live(
+    'a turn that ended while its subagent works: its row says the call it is on, and the catch-up recap that it still runs',
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const home = yield* fs.makeTempDirectoryScoped({ prefix: 'maocode-delegation-' })
+        const released = yield* Deferred.make<void>()
+        yield* session(
+          home,
+          Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const thread = yield* kernel.invoke(threadsCreate, { title: 'holding after the turn' })
+            yield* kernel.invoke(messagesSend, { thread: thread.id, parts: [{ _tag: 'Text', text: 'Hold the line in a subagent.' }] })
+            const first = yield* kernel.invoke(agentRun, { threadId: thread.id, agent: 'coordinator', wait: true })
+            assert.strictEqual(first.state, 'completed')
+            const [child] = yield* kernel.invoke(agentChildren, { threadId: thread.id })
+            if (child === undefined) return yield* Effect.die('one child')
+            yield* kernel.stream(messagesWatch, { thread: child.threadId }).pipe(
+              Stream.flatMap(event => Stream.fromIterable(event._tag === 'Snapshot' ? event.messages : [event.message])),
+              Stream.filter(message => message.parts.some(part => part._tag === 'ToolCall')),
+              Stream.runHead,
+            )
+            const ofTurn = yield* kernel.invoke(delegationTurnChildren, { threadId: thread.id, runId: first.runId })
+            assert.deepStrictEqual(
+              ofTurn.map(row => [row.name, row.state, row.current]),
+              [['line', 'running', 'fixture.hold']],
+              'a running row says the tool call it is on',
+            )
+            const recap = yield* kernel.invokeEncoded('catchUp.recap', { threadId: thread.id, after: 0 }).pipe(Effect.flatMap(decodeRecap))
+            assert.deepStrictEqual(recap, { status: 'done', subagentsRunning: 1 }, 'done, but not all done: its subagent still runs')
+
+            yield* Deferred.succeed(released, undefined)
+            yield* kernel.stream(runsWatch, { runId: child.runId }).pipe(
+              Stream.filter(event => event.event._tag === 'Lifecycle' && event.event.state === 'completed'),
+              Stream.runHead,
+            )
+            const settled = yield* kernel.invoke(delegationTurnChildren, { threadId: thread.id, runId: first.runId })
+            assert.deepStrictEqual(
+              settled.map(row => [row.state, row.current]),
+              [['finished', null]],
+              'a settled row has no current step',
+            )
+          }).pipe(Effect.provideService(CurrentInvocation, alice)),
+          [holdFixture(released)],
+        )
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+    // Boots the local runtime (SQLite, every built-in) and runs one delegating turn and one held subagent turn.
     15_000,
   )
 })

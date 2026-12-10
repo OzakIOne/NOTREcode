@@ -4,7 +4,7 @@
     {
       "id": "land-on-new",
       "title": "Open a thread at its first unread message, with a recap of what happened",
-      "summary": "On by default (spends nothing). When a thread opens with a \"Since you left\" line, its pane scrolls to the line instead of the end; a row stuck to the pane's foot counts the turns, tool calls and edited files since, says how the newest turn ended and quotes the last answer's first line. New (J) goes back to the line, Jump to latest to the end. catchUp.recap answers the same counts on every channel.",
+      "summary": "On by default (spends nothing). When a thread opens with a \"Since you left\" line, its pane scrolls to the line instead of the end; a row stuck to the pane's foot counts the turns, tool calls and edited files since, says how the newest turn ended (done · 1 subagent still running while a subagent it started works) and quotes the last answer's first line. New (J) goes back to the line, Jump to latest to the end. catchUp.recap answers the same counts on every channel.",
       "surfaces": ["web"],
       "operations": ["catchUp.recap"],
       "settings": [],

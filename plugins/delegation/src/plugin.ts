@@ -230,6 +230,14 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
           return answer === undefined ? null : textOf(answer)
         }).pipe(Effect.orElseSucceed(() => null))
 
+      /** A running child's newest tool call, from its last page of 20 messages: one read per running row. */
+      const latestStep = (threadId: string) =>
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          const page = yield* kernel.invoke(messagesList, { thread: threadId, order: 'desc', limit: 20 })
+          return ChildOutcome.currentStep(page.messages)
+        }).pipe(Effect.orElseSucceed(() => null))
+
       /**
        * The one wake trigger of a coordinator: it watches the runs named, and its action reports them to the coordinator.
        * `each` reports per child, `all` when every watched run settled. A hand-back resume re-arms the same trigger with
@@ -690,6 +698,7 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
                   onSome: detail => (!settled ? 'running' : detail.state === 'completed' ? 'finished' : 'failed'),
                 })
                 const answer = settled ? yield* lastResult(row.child_thread) : null
+                const current = settled ? null : yield* latestStep(row.child_thread)
                 const reason = Option.getOrNull(Option.flatMap(run, detail => Option.fromNullishOr(detail.reason)))
                 const result =
                   state === 'failed'
@@ -708,6 +717,7 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
                   detail: detail === null || detail.trim() === '' ? null : TextKit.clip({ text: detail.trim(), max: 4_000 }),
                   startedAt: Option.match(run, { onNone: () => row.created_at, onSome: detail => detail.createdAt }),
                   finishedAt: settled ? Option.match(run, { onNone: () => null, onSome: detail => detail.updatedAt }) : null,
+                  current,
                   threadId: row.child_thread,
                   callId: null,
                 }

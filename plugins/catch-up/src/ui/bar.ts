@@ -83,6 +83,10 @@ const plural = (count: number, one: string, floor = false) => `${String(count)}$
 
 const statusWord = { done: 'done', failed: 'failed', 'needs-you': 'needs you', running: 'running', unknown: '' } as const
 
+/** A done turn whose subagents still work is not all done: `1 subagent still running`, muted after the green done. */
+export const stillRunning = (recap: Recap): string =>
+  recap.status === 'done' && recap.subagentsRunning > 0 ? `${plural(recap.subagentsRunning, 'subagent')} still running` : ''
+
 /** The row's facts, `·`-joined, only the ones that hold something. */
 export const recapFacts = (recap: Recap) =>
   [
@@ -175,6 +179,7 @@ export const CatchUpBarNoDeps = BarDef.make({
     const recap = model.recap
     const shown = model.phase === 'landed' && recap !== null && recap.messages > 0 && !model.dismissed
     const status = recap === null ? '' : statusWord[recap.status]
+    const running = recap === null ? '' : stillRunning(recap)
     const bar =
       !shown || recap === null
         ? null
@@ -191,6 +196,7 @@ export const CatchUpBarNoDeps = BarDef.make({
                   h.span.class(styles.label).children('Since you left'),
                   ` · ${recapFacts(recap).join(' · ')}`,
                   status === '' ? null : h.span.children(' · ', h.span.class(statusClass[recap.status]).children(status)),
+                  running === '' ? null : h.span.attr('data-catch-up', 'still-running').children(` · ${running}`),
                   recap.lastAnswer === '' ? null : h.span.children(' — ', h.span.class(styles.answer).children(recap.lastAnswer)),
                 ),
               h.span

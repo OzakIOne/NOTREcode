@@ -14,12 +14,12 @@ import { delegationActivity, delegationTurnChildren } from '../contracts.ts'
 
 /**
  * The composer stack's word on the thread's working subagents (owner round 6, r6-img4/5, folded to a link in the
- * subagents round 3, onto the Working line in round 4): "3 subagents, 1 running ↗". Each child's task, state, outcome,
+ * subagents round 3, onto the Working line in round 4, a plain link with no count of its own in round 7): "3 subagents ↗". Each child's task, state, outcome,
  * time and Stop live in the list of the turn that delegated it (`turn-subagents.ts`); this only says some still work and
  * jumps to that list (`page.timeline.turn.reveal`), so the stack never repeats the list.
  *
  * Two places, one module. While the delegating turn runs, on the Working row's line (`thread.composer.working`, whose
- * `runId` is that turn): "Working 7s · 3 subagents, 1 running ↗", one running line. Once the turn is over and a child
+ * `runId` is that turn): "Working 7s · 3 subagents ↗". Once the turn is over and a child
  * still works, its own line in `thread.composer.dock`, under the processes; a child waiting on a person marks it
  * (`data-dock-approval`), which lifts the stack's height cap. The dock's line says nothing while the delegating turn
  * still runs (`runs.get`): the Working line says it.
@@ -104,8 +104,11 @@ const watchThread = (threadId: string) =>
 
 const polls = Stream.tick('2 seconds').pipe(Stream.map(() => SubagentRowsMessage.Refresh()))
 
-/** "3 subagents, 1 running": the turn's total, then how many still work. */
-export const linkLabel = (link: Link): string => `${TextKit.plural({ count: link.total, one: 'subagent' })}, ${link.running} running`
+/**
+ * "3 subagents": a plain way to the turn's list, which alone says which run (subagents round 7: a second running count
+ * and spinner competed with it).
+ */
+export const linkLabel = (link: Link): string => TextKit.plural({ count: link.total, one: 'subagent' })
 
 const styles = {
   link: css.class({
@@ -146,7 +149,7 @@ const styles = {
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
     touch: { minHeight: '44px' },
     phone: { minHeight: '44px' },
-    // The line's one separator, drawn, not said: its text and its name stay "3 subagents, 1 running".
+    // The line's one separator, drawn, not said: its text and its name stay "3 subagents".
     '&::before': { content: '"·"', marginRight: 0.5, color: 'fg-subtle' },
   }),
   icon: css.class({ width: '12px', height: '12px', color: 'fg-subtle' }),
@@ -186,10 +189,7 @@ export const SubagentRowsNoDeps = Def.make({
                 .attr('data-subagent-link', model.link.runId ?? '')
                 .attr('aria-label', `${linkLabel(model.link)}: show them in the thread`)
                 .on('click', SubagentRowsMessage.Pressed())
-                .children(
-                  h.span.attr('role', 'status').children(linkLabel(model.link)),
-                  h.span.class(classes(stackIcons.external, styles.icon)).attr('aria-hidden', 'true'),
-                )
+                .children(h.span.children(linkLabel(model.link)), h.span.class(classes(stackIcons.external, styles.icon)).attr('aria-hidden', 'true'))
             : null,
           model.error === '' ? null : h.span.class(inlineError).attr('role', 'alert').attr('data-subagent-rows-error', '').children(model.error),
         )
@@ -206,8 +206,7 @@ export const SubagentRowsNoDeps = Def.make({
                 .attr('aria-label', `${linkLabel(model.link)}: show them in the thread`)
                 .on('click', SubagentRowsMessage.Pressed())
                 .children(
-                  h.span.class(stackRow.spinner).attr('aria-hidden', 'true'),
-                  h.span.class(styles.words).attr('role', 'status').children(linkLabel(model.link)),
+                  h.span.class(styles.words).children(linkLabel(model.link)),
                   h.span.class(classes(stackIcons.external, styles.icon)).attr('aria-hidden', 'true'),
                 ),
             )
