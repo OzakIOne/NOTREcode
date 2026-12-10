@@ -327,7 +327,7 @@ const dropRefusal = (model: ThreadPanelModel): string => {
     if (reader === 'comment') return 'Comment only: this thread takes no files'
     if (reader === 'view') return 'View only: this thread takes no files'
   }
-  if (model.threadView.busy) return 'Files attach once this turn ends'
+  if (model.threadView.busy && model.threadView.threadId === '') return 'Files attach once the thread opens'
   return ''
 }
 const acceptsFiles = (model: ThreadPanelModel) => dropRefusal(model) === ''

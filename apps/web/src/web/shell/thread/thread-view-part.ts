@@ -1151,7 +1151,11 @@ const guarded = (model: ThreadViewModel, mode: typeof SteerMode.Type): ThreadVie
     ? undefined
     : { model: { ...model, guard: { ...model.others, now: 0, mode } }, commands: [RaiseGuard.make()] }
 
+const waitToSendFiles = (model: ThreadViewModel): ThreadViewStep =>
+  only({ ...model, error: 'Attachments cannot be queued or steered. Send this draft after the turn finishes, or remove the attachments.' })
+
 const steerNow = (model: ThreadViewModel, correlationId: string): ThreadViewStep => {
+  if (model.busy && model.pending.length > 0) return waitToSendFiles(model)
   const text = model.draft.trim()
   if (text === '' || !model.busy || model.runId === '') return only(model)
   return (
@@ -1163,6 +1167,7 @@ const steerNow = (model: ThreadViewModel, correlationId: string): ThreadViewStep
 }
 
 const submitted = (model: ThreadViewModel, correlationId: string): ThreadViewStep => {
+  if (model.busy && model.pending.length > 0) return waitToSendFiles(model)
   const text = model.draft.trim()
   if ((text === '' && (model.busy || (model.pending.length === 0 && !sendsAlone(model)))) || (model.busy && model.runId === '')) return only(model)
   if (model.busy)
@@ -1514,7 +1519,7 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
     case 'PickFiles':
       return { model, commands: [HtmlFiles.pick(picked => ThreadViewMessage.GotFiles({ files: picked.files }), { multiple: true })] }
     case 'GotFiles':
-      return message.files.length === 0 || model.busy
+      return message.files.length === 0 || (model.busy && model.threadId === '')
         ? only(model)
         : { model, commands: [ReadFiles.make({ files: message.files.slice(0, maxPending - model.pending.length) })] }
     case 'AddedFiles':
@@ -1555,6 +1560,7 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
     case 'SteerFailed':
       return only({ ...model, error: message.message })
     case 'SubmittedQueue': {
+      if (model.pending.length > 0) return waitToSendFiles(model)
       const text = model.draft.trim()
       if (text === '' || model.threadId === '') return only(model)
       return { model: sentFrom(model), commands: [QueueTurn.make({ threadId: model.threadId, text, ...claimOf(model, text) })] }
@@ -1938,13 +1944,9 @@ const subscriptions = <M>(
   ...(model.busy && model.runId !== ''
     ? [Subscription.make(`${prefix}run`, [model.runId, model.replay], ([runId, replay]) => watchRun(runId, replay).pipe(Stream.map(wrap)))]
     : []),
-  ...(model.busy
-    ? []
-    : [
-        Subscription.make(`${prefix}paste`, model.threadId, threadId =>
-          Attachments.pasted(threadId).pipe(Stream.map(files => wrap(ThreadViewMessage.GotFiles({ files })))),
-        ),
-      ]),
+  Subscription.make(`${prefix}paste`, model.threadId, threadId =>
+    Attachments.pasted(threadId).pipe(Stream.map(files => wrap(ThreadViewMessage.GotFiles({ files })))),
+  ),
 ]
 
 /** One connection stream this view reads, named by the operation whose recorded call opens it. */

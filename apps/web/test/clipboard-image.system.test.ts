@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
-import { Effect } from 'effect'
+import { Effect, FileSystem, Path } from 'effect'
 import type { Page } from '@playwright/test'
-import { count, engine, fill, openSession, platform, press, seeText, seeVisible, type Viewport } from './dev-session.ts'
+import { count, engine, fill, maoCli, openSession, platform, press, seeText, seeVisible, type Viewport } from './dev-session.ts'
 
 /**
  * AT4 (plans/17): the clipboard tests above paste a synthetic `ClipboardEvent`, so they prove the handler and not the
@@ -27,7 +27,11 @@ const viewports: ReadonlyArray<Viewport> = [
   { name: 'phone', width: 390, height: 844 },
 ]
 
-const script = JSON.stringify([{ text: ['A blue chart titled build times, trending down.'] }, { text: ['A blue chart titled build times, trending down.'] }])
+const script = JSON.stringify(viewports.flatMap(() => [
+  { toolCalls: [{ name: 'g2_hold', params: {} }] },
+  { text: ['The held call finished.'] },
+  { text: ['A blue chart titled build times, trending down.'] },
+]))
 
 /**
  * The one thing Chromium needs before a page may touch the clipboard. Firefox and WebKit refuse the permission name
@@ -77,11 +81,19 @@ const srcOf = (page: Page, selector: string) => Effect.promise(() => page.locato
 describe('web: an image pasted from the real clipboard', () => {
   it.layer(platform, { excludeTestServices: true })(it => {
     it.effect(
-      'copy an image, press paste in the composer, and see the chip and the artifact the turn sends',
+      'paste an image during a running turn and send it as an artifact after the turn finishes',
       () =>
         Effect.gen(function* () {
-          const { paths, open, pageErrors } = yield* openSession(script)
+          const fs = yield* FileSystem.FileSystem
+          const path = yield* Path.Path
+          const scratch = yield* fs.makeTempDirectoryScoped({ prefix: 'maocode-clipboard-' })
+          const gate = path.join(scratch, 'release')
+          const { paths, home, open, pageErrors } = yield* openSession(script, {
+            env: { MAOCODE_WEB_PLUGINS: `${import.meta.dirname}/fixtures/g2-held-tool.ts`, MAOCODE_G2_GATE: gate },
+          })
+          yield* maoCli(home, ['config', 'set', 'agent-loop.agents', JSON.stringify([{ id: 'default', tools: ['g2.hold'] }])])
           for (const viewport of viewports) {
+            if (yield* fs.exists(gate)) yield* fs.remove(gate)
             const page = yield* open(viewport)
             const shoot = (name: string) => paths.shoot(page, `${viewport.name}-clipboard-${name}.png`)
 
@@ -93,6 +105,9 @@ describe('web: an image pasted from the real clipboard', () => {
               assert.isUndefined(held, 'WebKit refuses a page its own clipboard read, so the paste below is the proof the write landed')
             else assert.deepStrictEqual(held, ['image/png'], `the real clipboard holds the PNG the test copied on ${engine.name}`)
 
+            yield* fill(page, '#message-draft', `Hold the ${viewport.name} turn`)
+            yield* press(page, '#message-draft', 'Enter')
+            yield* seeVisible(page, '[data-part="tool"][data-status="running"]', 30_000)
             yield* press(page, '#message-draft', pasteKey)
             // The handler's own read of the event: a real paste carries the image as a File, so the tray draws a thumb.
             yield* seeVisible(page, '#attachment-tray [data-part="pending-file"] img')
@@ -101,23 +116,29 @@ describe('web: an image pasted from the real clipboard', () => {
             const name = (yield* Effect.promise(() => page.locator('#attachment-tray [data-part="pending-file"]').getAttribute('data-tip'))) ?? ''
             assert.isTrue((pasted ?? '').startsWith('data:image/png;base64,'), `the chip previews the pasted PNG, not text (${String(pasted?.slice(0, 40))})`)
             assert.match(name, /\.png/u, 'the chip names the pasted file')
+            yield* seeVisible(page, '[data-part="tool"][data-status="running"]')
             yield* shoot('01-composer')
+            yield* fs.writeFileString(gate, 'release')
+            yield* seeText(page, '#messages', 'The held call finished.')
+            yield* seeVisible(page, '#send[aria-label="Send"]')
 
             yield* fill(page, '#message-draft', 'What does this chart show?')
             yield* press(page, '#message-draft', 'Enter')
-            // The turn sends the image as an artifact, and the timeline draws it back out of the store: the thumbnail
-            // is the pasted data URL because that is what was stored, not the tray's copy still in memory.
-            yield* seeVisible(page, '#messages [data-part="message-files"] [data-part="file-image"]')
+            // The timeline uses a transcoded thumbnail. Open it to compare the original bytes from the artifact store.
+            const sentImage = '#messages [data-part="message-files"] [data-part="file-image"]'
+            yield* seeVisible(page, sentImage)
             yield* seeText(page, '#messages', 'A blue chart titled build times')
-            assert.strictEqual(yield* srcOf(page, '#messages [data-part="file-image"] img'), pasted, 'the artifact the turn sent is the image that was pasted')
             assert.strictEqual(yield* count(page, '#attachment-tray [data-part="pending-file"]', ''), 0, 'the tray empties once sent')
             yield* shoot('02-timeline')
+            yield* Effect.promise(() => page.locator(sentImage).click())
+            yield* seeVisible(page, 'img[data-gallery-image]')
+            assert.isTrue((yield* srcOf(page, 'img[data-gallery-image]')) === pasted, 'the full artifact is the PNG that was pasted')
             yield* Effect.promise(() => page.close())
           }
           assert.deepStrictEqual(pageErrors, [])
         }).pipe(Effect.scoped),
       // Boots the dev server (Vite + runtime) and the engine, then two viewports of a real clipboard write and a turn.
-      60_000,
+      120_000,
     )
   })
 })
