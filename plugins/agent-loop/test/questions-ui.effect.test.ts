@@ -3,8 +3,8 @@ import { Locator } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
 import { IslandEvents } from '@maocode/web-plugin'
 import { SelectField, SelectFieldEvents } from '@maocode/web-plugin/select-field'
-import { Effect } from 'effect'
-import { ContextCards } from '@maocode/runtime-contracts/context-cards'
+import { Effect, Schema } from 'effect'
+import { ContextCard, ContextCards } from '@maocode/runtime-contracts/context-cards'
 import { questionBoardOf } from '../src/question-board.ts'
 import type { QuestionBoard, QuestionRow } from '../src/question-contracts.ts'
 import { questionsCard, questionsPanel } from '../src/ui-metadata.ts'
@@ -228,6 +228,19 @@ describe('Questions panel', () => {
         params: { thread: '{threadId}', item: '{id}' },
       })
       assert.strictEqual(questionsCard.rank, 340, 'before the Work card at 350')
+    }),
+  )
+
+  // Codex-ask14: the card declares it is done as data (`settled`), so the strip and the fold never read a "✓" in its words.
+  it.effect('the thread card reads answered and declares itself settled once every question is answered, not before', () =>
+    Effect.sync(() => {
+      const done = ContextCards.view({ card: questionsCard, answer: { ...board, settled: 'answered' }, threadId: 't-1' })
+      assert.strictEqual(done?.summary, 'answered')
+      assert.strictEqual(done?.settled, 'answered')
+      const waiting = ContextCards.view({ card: questionsCard, answer: board, threadId: 't-1' })
+      assert.strictEqual(waiting?.summary, '1 answered of 4')
+      assert.strictEqual(waiting?.settled, undefined)
+      assert.isTrue(Schema.is(ContextCard)(questionsCard), 'the declaration decodes')
     }),
   )
 
