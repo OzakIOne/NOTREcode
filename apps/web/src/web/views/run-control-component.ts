@@ -244,6 +244,8 @@ const styles = {
   choices: css.class({ display: 'flex', flexWrap: 'wrap', gap: 1, phone: { flexDirection: 'column', alignItems: 'stretch' } }),
   choice: css.class({ gap: 1, phone: { minHeight: '44px', justifyContent: 'flex-start' }, '&[aria-pressed="true"]': { borderColor: 'accent' } }),
   choiceText: css.class({ color: 'fg-muted', fontWeight: 'normal' }),
+  // On a filled choice the hint keeps the fill's own ink, a step quieter than the label.
+  choiceHint: css.class({ color: 'inherit', opacity: 0.72, fontWeight: 'normal' }),
   how: css.class({ margin: 0, color: 'fg-muted', fontSize: 'xs' }),
   typedRow: css.class({ display: 'flex', alignItems: 'flex-end', gap: 1, phone: { flexDirection: 'column', alignItems: 'stretch' } }),
   answerIcon: css.class({ width: '14px', height: '14px' }),
@@ -268,7 +270,20 @@ const styles = {
   // The answer a lost race leaves where the buttons were (Slack replaces approval buttons with "Approved by @x"): the
   // action row's height and alignment, the muted tone, no new colour.
   // A question's record reads as a line of the transcript, left-aligned like the messages around it.
-  record: css.class({ display: 'flex', flexDirection: 'column', gap: 0.25, marginTop: 0.5, fontSize: 'sm', minWidth: 0 }),
+  // It lands with a brief success tint that fades back (GitHub's highlighted new comment); reduced motion keeps it still.
+  record: css.class({
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 0.25,
+    marginTop: 0.5,
+    paddingBlock: 0.5,
+    paddingInline: 1,
+    borderRadius: 'sm',
+    fontSize: 'sm',
+    minWidth: 0,
+    animation: 'settled 1.6s ease-out',
+    '@media (prefers-reduced-motion: reduce)': { animation: 'none' },
+  }),
   recordAsked: css.class({ margin: 0, color: 'fg-muted', overflowWrap: 'anywhere' }),
   recordLine: css.class({ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.75, margin: 0, minHeight: '1.5rem', color: 'fg' }),
   recordGlyph: css.class({ display: 'inline-flex', flex: 'none', color: 'fg-muted' }),
@@ -295,7 +310,9 @@ const questionRecord = (decided: NonNullable<(typeof RunControlModel.Type)['deci
   if (decided.question === undefined || (decided.kind !== 'answer' && decided.kind !== 'skip')) return null
   const verb = decided.kind === 'answer' ? 'answered' : 'skipped'
   const who = decided.name === '' ? `${verb[0]?.toUpperCase()}${verb.slice(1)}` : `${decided.name} ${verb}`
-  return { question: decided.question, who, answer: decided.answer ?? '', age: compactAge(decided.at, now) }
+  const asked =
+    decided.question === '' || decided.asker === undefined || decided.asker === '' ? decided.question : `${decided.asker} asked: ${decided.question}`
+  return { question: asked, who, answer: decided.answer ?? '', age: compactAge(decided.at, now) }
 }
 
 /** How one declared answer is drawn: its words, its button style and its tooltip. */
@@ -582,8 +599,10 @@ export const RunControl = RunControlDef.make({
         .class(`${style} ${seat}`)
         .on('click', message)
         .children(...(icon === undefined ? [] : [h.span.attr('aria-hidden', 'true').class(`${icon} ${styles.answerIcon}`)]), label)
+    // Send is secondary to the choices: it shows once there is something to send (typed words, or picked choices).
     const sendButton = () =>
-      answer('Send', buttonClasses.primarySm, 'approval-send', RunControlMessage.ClickedSend(), 'Send (⌘/Ctrl+Enter)', styles.declaredAnswer)
+      answer('Send', buttonClasses.secondarySm, 'approval-send', RunControlMessage.ClickedSend(), 'Send (⌘/Ctrl+Enter)', styles.declaredAnswer)
+    const hasDraft = facts.typed.trim() !== '' || facts.picked.length > 0
     // Above the choices of a question that takes several: one press answers any other, so its choices say it themselves.
     const questionLine = (asked: WaitingQuestion) =>
       facts.sent !== '' || asked.options.length === 0 || !asked.multiSelect
@@ -603,10 +622,10 @@ export const RunControl = RunControlDef.make({
               .class(styles.typed)
               .value(facts.typed)
               .on('input', ({ value }) => RunControlMessage.TypedAnswer({ text: value })),
-            sendButton(),
+            ...(hasDraft ? [sendButton()] : []),
           ),
         ]
-      return asked.multiSelect ? [h.div.class(styles.typedRow).children(sendButton())] : []
+      return asked.multiSelect && hasDraft ? [h.div.class(styles.typedRow).children(sendButton())] : []
     }
     // The question the run waits on, answered here: how to answer it, its choices as labelled buttons, then its own-answer
     // field with Send beside it. Once answered, the pressed choice stays and the card says what it sent.
@@ -629,9 +648,17 @@ export const RunControl = RunControlDef.make({
                     .attr('data-choice', option.label)
                     .attr('aria-pressed', facts.picked.includes(option.label) || facts.sent === option.label ? 'true' : 'false')
                     .disabled(facts.answering || facts.sent !== '')
-                    .class(`${buttonClasses.secondarySm} ${styles.choice}`)
+                    // A choice that answers on its own is the card's main decision, filled so it reads pressable at rest
+                    // on touch; the toggles of a question that takes several stay bordered until Send.
+                    .attr('data-answers', question.multiSelect ? undefined : 'true')
+                    .class(`${question.multiSelect ? buttonClasses.secondarySm : buttonClasses.primarySm} ${styles.choice}`)
                     .on('click', RunControlMessage.ClickedChoice({ label: option.label }))
-                    .children(option.label, ...(option.description === '' ? [] : [h.span.class(styles.choiceText).children(option.description)])),
+                    .children(
+                      option.label,
+                      ...(option.description === ''
+                        ? []
+                        : [h.span.class(question.multiSelect ? styles.choiceText : styles.choiceHint).children(option.description)]),
+                    ),
                 ),
               ),
             ...sendRow(question),

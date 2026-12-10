@@ -792,6 +792,9 @@ const styles = {
     backgroundColor: 'bg-raised',
     boxShadow: 'raised',
     _focusWithin: { borderColor: 'fg-subtle', outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '2px' },
+    // While the run card asks a question, its choices are the field that counts: the composer steps back (flat, hairline)
+    // until the person reaches for it.
+    '&[data-quiet="true"]:not(:focus-within)': { borderColor: 'border', backgroundColor: 'bg', boxShadow: 'none' },
   }),
   /** A reader's line in the card's place: the card's height and inset, quiet words, no field. */
   viewOnly: css.class({
@@ -1050,7 +1053,8 @@ const replayDock = <M>(
 const headerView = <M, RS>(h: Html.H<M>, model: ThreadPanelModel, inputs: ThreadPanelInputs<M, RS>) => {
   const { threadView, runControl } = model
   const answerWait = RunControlPart.waitsOnAnswer(runControl)
-  const words = answerWait ? 'Needs your answer' : runStateWords.get(runControl.state)
+  // A question wait is said once, by the run card that holds the question: the header keeps it for screen readers only.
+  const words = answerWait ? undefined : runStateWords.get(runControl.state)
   threadHeaderChannels.of(inputs.panel).publish({
     scope: scopedId('').replace(/^--/u, ''),
     threadId: threadView.threadId,
@@ -1082,7 +1086,7 @@ const headerView = <M, RS>(h: Html.H<M>, model: ThreadPanelModel, inputs: Thread
             .attr('aria-live', 'polite')
             .children(
               ...(words === undefined
-                ? [h.span.class(srOnly).children(runControl.state)]
+                ? [h.span.class(srOnly).children(answerWait ? 'Needs your answer' : runControl.state)]
                 : [h.span.class(runDot(runControl.state)), h.span.class(styles.runWords).children(words)]),
             ),
         // One home per fact (owner round 44): Replay is the thread ⋯'s entry (`tab-menu-view.ts`); the bar draws only Back
@@ -1250,6 +1254,7 @@ const view = <M, RS = never>(h: Html.H<M>, model: ThreadPanelModel, inputs: Thre
                                     .class(styles.card)
                                     .attr('id', scopedId('composer-card'))
                                     .attr('data-part', 'composer-card')
+                                    .attr('data-quiet', model.threadView.answerWait ? 'true' : undefined)
                                     .children(
                                       inputs.popover(),
                                       h.div

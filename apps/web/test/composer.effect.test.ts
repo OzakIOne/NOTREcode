@@ -76,10 +76,10 @@ describe('the composer reports what the person does', () => {
     }),
   )
 
-  it.effect('while the turn waits on a question it asked, the field says the answer goes above, not that a message queues', () =>
+  it.effect('while the turn waits on a question it asked, the field offers a message as the second way, not that a message queues', () =>
     Effect.gen(function* () {
       const s = yield* opened('p-asks', { busy: true, answerWait: true, runId: 'r1' })
-      s.expect(field).toHaveAttribute('placeholder', 'Answer above, or write a message')
+      s.expect(field).toHaveAttribute('placeholder', 'Or write a message')
     }),
   )
 
