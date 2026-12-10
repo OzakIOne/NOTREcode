@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import type { Thread } from '../src/contracts.ts'
 import { HtmlCommand } from '@effect/ui/html'
+import { Subscription } from '@effect/ui'
 import { HtmlScene } from '@effect/ui/html/testing'
 import { Locator } from '@effect/ui/testing'
 import { describe, it } from '@effect/vitest'
@@ -33,6 +34,7 @@ const loadedScene = Effect.gen(function* () {
   )
   s.resolve(ReadClock, ThreadListMessage.Ticked({ now: 10_000 }))
   s.resolve(ReadClock, ThreadListMessage.Ticked({ now: 10_000 }))
+  s.subscription(Subscription.keyOf('facts', ['a,b,c', 0]), ThreadListMessage.LoadedFacts({ facts: [] }))
   return s
 })
 
