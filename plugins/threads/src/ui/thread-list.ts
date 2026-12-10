@@ -1362,6 +1362,11 @@ const ThreadListDef = Html.component({
     facts: Schema.Record(Schema.String, Facts),
     /** Bumped when a turn moves: the facts are read again. */
     factsVersion: Schema.Number,
+    /**
+     * `threads.facts` answered once (or failed): until then a row's state is unknown, and the state sections wait rather
+     * than draw a run waiting on the person under Idle.
+     */
+    factsRead: Schema.Boolean,
     hits: Schema.Array(ThreadSearchHit),
     searching: Schema.Boolean,
     loadingMore: Schema.Boolean,
@@ -1438,6 +1443,7 @@ const makeThreadList = (compact: boolean) =>
         expandedParents: [],
         facts: {},
         factsVersion: 0,
+        factsRead: false,
         hits: [],
         searching: ListUrl.read().q !== '',
         loadingMore: false,
@@ -1735,7 +1741,7 @@ const makeThreadList = (compact: boolean) =>
         const toasted = startToast($.model.toastSeq, { message: copied ? 'Link copied' : 'Could not copy the link: the browser refused the clipboard.' })
         return $.evolve(toasted).run(ExpireToast.make({ id: toasted.toast.id }))
       },
-      LoadedFacts: ($, { facts }) => $.evolve({ facts: { ...$.model.facts, ...Object.fromEntries(facts.map(fact => [fact.thread, fact])) } }),
+      LoadedFacts: ($, { facts }) => $.evolve({ facts: { ...$.model.facts, ...Object.fromEntries(facts.map(fact => [fact.thread, fact])) }, factsRead: true }),
       ChoseSort: ($, { sort }) => {
         ListUrl.write({ sort }, 'push')
         return $.evolve({ sort, selected: [] })
@@ -2730,11 +2736,13 @@ const makeThreadList = (compact: boolean) =>
           return Math.max(inside, server)
         }
         return {
-          sections: sectionOrder.flatMap(section => {
-            const inside = ordered.filter(thread => sectionOf(thread) === section)
-            const count = countOf(section, inside.length)
-            return count === 0 ? [] : [{ section, inside, count }]
-          }),
+          sections: !model.factsRead
+            ? []
+            : sectionOrder.flatMap(section => {
+                const inside = ordered.filter(thread => sectionOf(thread) === section)
+                const count = countOf(section, inside.length)
+                return count === 0 ? [] : [{ section, inside, count }]
+              }),
           groups:
             model.group === 'state'
               ? []

@@ -73,13 +73,18 @@ const loaded = (threads: ReadonlyArray<Thread> = [], next: string | null = null)
     return s
   })
 
-/** The same first page in a scene, so the row controls can be clicked as a person clicks them. */
-const loadedScene = (threads: ReadonlyArray<Thread>) =>
+/**
+ * The same first page in a scene, so the row controls can be clicked as a person clicks them. `facts: 'pending'` leaves
+ * `threads.facts` unanswered; by default it answered with nothing to say about the rows.
+ */
+const loadedScene = (threads: ReadonlyArray<Thread>, options: { readonly facts: 'read' | 'pending' } = { facts: 'read' }) =>
   Effect.gen(function* () {
     const s = yield* HtmlScene.make(ThreadListNoDeps, {})
     s.resolve(LoadThreadsPage, ThreadListMessage.ReceivedPage({ threads, next: null, append: false, empty: [] }))
     s.resolve(ReadClock, ThreadListMessage.Ticked({ now: 10_000 }))
     s.resolve(ReadClock, ThreadListMessage.Ticked({ now: 10_000 }))
+    if (options.facts === 'read')
+      s.subscription(Subscription.keyOf('facts', [threads.map(each => each.id).join(','), 0]), ThreadListMessage.LoadedFacts({ facts: [] }))
     return s
   })
 
@@ -277,9 +282,9 @@ describe('the thread list empty drafts', () => {
       )
       s.resolve(ReadClock, ThreadListMessage.Ticked({ now: 10_000 }))
       s.resolve(ReadClock, ThreadListMessage.Ticked({ now: 10_000 }))
-      // The first frame: the sent thread is in its section, and the draft is counted in the folded group, not under Idle.
+      // The first frame: the draft is counted in the folded group, not under Idle; the sent thread waits for its facts.
       s.expect(Locator.inside(Locator.attr('data-section', 'idle'), Locator.attr('data-thread', 'draft'))).toBeAbsent()
-      s.expect(Locator.inside(Locator.attr('data-section', 'idle'), Locator.attr('data-thread', 'sent'))).toExist()
+      s.expect(Locator.attr('data-thread', 'sent')).toBeAbsent()
       s.expect(Locator.inside(Locator.attr('data-extra-group', 'drafts'), Locator.attr('aria-expanded', 'false'))).toExist()
       s.expect(Locator.inside(Locator.attr('data-extra-group', 'drafts'), Locator.text('1'))).toExist()
       // Folded until opened: the group's own press shows the row there.
@@ -293,6 +298,7 @@ describe('the thread list empty drafts', () => {
       )
       s.expect(Locator.inside(Locator.attr('data-section', 'idle'), Locator.attr('data-thread', 'draft'))).toBeAbsent()
       s.expect(Locator.inside(Locator.attr('data-extra-group', 'drafts'), Locator.attr('data-thread', 'draft'))).toExist()
+      s.expect(Locator.inside(Locator.attr('data-section', 'idle'), Locator.attr('data-thread', 'sent'))).toExist()
     }),
   )
 
@@ -317,6 +323,28 @@ describe('the thread list empty drafts', () => {
       s.subscription('turns', ThreadListMessage.TurnProgress({ step: { threadId: 'asks', state: 'running', refresh: false } }))
       s.expect(Locator.inside(Locator.attr('data-section', 'active'), Locator.attr('data-thread', 'asks'))).toExist()
       s.expect(Locator.attr('data-section', 'needs-you')).toBeAbsent()
+    }),
+  )
+
+  it.effect('scene: a row is never drawn under Idle before its facts are read, so a waiting run lands under Needs you (codex-ask10 #2)', () =>
+    Effect.gen(function* () {
+      const s = yield* loadedScene([thread('asks', 2)], { facts: 'pending' })
+      s.expect(Locator.attr('data-thread', 'asks')).toBeAbsent()
+      s.expect(Locator.attr('data-section', 'idle')).toBeAbsent()
+      s.subscription(
+        Subscription.keyOf('facts', ['asks', 0]),
+        ThreadListMessage.LoadedFacts({ facts: [{ ...fact('asks', false), state: 'waiting', activity: 'Waiting for you', waitingOn: 'question' }] }),
+      )
+      s.expect(Locator.inside(Locator.attr('data-section', 'needs-you'), Locator.attr('data-thread', 'asks'))).toExist()
+      s.expect(Locator.attr('data-section', 'idle')).toBeAbsent()
+    }),
+  )
+
+  it.effect('scene: a facts read that failed still draws the rows, under Idle', () =>
+    Effect.gen(function* () {
+      const s = yield* loadedScene([thread('quiet', 2)])
+      s.subscription(Subscription.keyOf('facts', ['quiet', 0]), ThreadListMessage.LoadedFacts({ facts: [] }))
+      s.expect(Locator.inside(Locator.attr('data-section', 'idle'), Locator.attr('data-thread', 'quiet'))).toExist()
     }),
   )
 
@@ -348,10 +376,7 @@ describe('the thread list empty drafts', () => {
 describe('the thread list rows', () => {
   it.effect('scene: a rename field with an empty name stays open and says why Enter saves nothing', () =>
     Effect.gen(function* () {
-      const s = yield* HtmlScene.make(ThreadListNoDeps, {})
-      s.resolve(LoadThreadsPage, ThreadListMessage.ReceivedPage({ threads: [thread('a', 2)], next: null, append: false, empty: [] }))
-      s.resolve(ReadClock, ThreadListMessage.Ticked({ now: 10_000 }))
-      s.resolve(ReadClock, ThreadListMessage.Ticked({ now: 10_000 }))
+      const s = yield* loadedScene([thread('a', 2)])
       pick(s, 'a', 'rename')
       s.expect(Locator.attr('id', 'rename-a')).toExist()
       s.mounted(SelectRenameTitle)
@@ -366,10 +391,7 @@ describe('the thread list rows', () => {
 
   it.effect('scene: F2 renames in place, Finder and VS Code style: the glyph stays beside the field and Enter saves', () =>
     Effect.gen(function* () {
-      const s = yield* HtmlScene.make(ThreadListNoDeps, {})
-      s.resolve(LoadThreadsPage, ThreadListMessage.ReceivedPage({ threads: [thread('a', 2)], next: null, append: false, empty: [] }))
-      s.resolve(ReadClock, ThreadListMessage.Ticked({ now: 10_000 }))
-      s.resolve(ReadClock, ThreadListMessage.Ticked({ now: 10_000 }))
+      const s = yield* loadedScene([thread('a', 2)])
       s.keydown(Locator.attr('id', 'select-a'), 'F2')
       s.mounted(SelectRenameTitle)
       s.expect(Locator.attr('id', 'rename-a')).toHaveValue('a')
@@ -410,10 +432,7 @@ describe('the thread list rows', () => {
 
   it.effect('scene: a search with no hit offers Clear search, which empties the field', () =>
     Effect.gen(function* () {
-      const s = yield* HtmlScene.make(ThreadListNoDeps, {})
-      s.resolve(LoadThreadsPage, ThreadListMessage.ReceivedPage({ threads: [thread('a', 2)], next: null, append: false, empty: [] }))
-      s.resolve(ReadClock, ThreadListMessage.Ticked({ now: 10_000 }))
-      s.resolve(ReadClock, ThreadListMessage.Ticked({ now: 10_000 }))
+      const s = yield* loadedScene([thread('a', 2)])
       s.type(Locator.attr('id', 'thread-search'), 'nothing-matches')
       s.resolve(SearchThreads, ThreadListMessage.FoundHits({ hits: [] }))
       s.expect(Locator.text('No threads found.')).toExist()
@@ -447,10 +466,7 @@ describe('the thread list rows', () => {
   it.effect('scene: the row of the thread the shell shows reads as current', () =>
     Effect.gen(function* () {
       shellChannel.publish({ activeThreadId: 'a', openThreadIds: [] })
-      const s = yield* HtmlScene.make(ThreadListNoDeps, {})
-      s.resolve(LoadThreadsPage, ThreadListMessage.ReceivedPage({ threads: [thread('a', 2), thread('b', 1)], next: null, append: false, empty: [] }))
-      s.resolve(ReadClock, ThreadListMessage.Ticked({ now: 10_000 }))
-      s.resolve(ReadClock, ThreadListMessage.Ticked({ now: 10_000 }))
+      const s = yield* loadedScene([thread('a', 2), thread('b', 1)])
       s.expect(Locator.attr('data-thread', 'a')).toExist()
       s.expect(Locator.attr('aria-current', 'page')).toExist()
     }),
