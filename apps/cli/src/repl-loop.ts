@@ -49,7 +49,7 @@ interface Session {
   readonly project: string
   readonly agent: string | undefined
   readonly model: string | undefined
-  /** The last turn's run: `/approve`, `/reject` and `/interrupt` act on it. */
+  /** The last turn's run: `/approve`, `/reject` and `/stop` act on it. */
   readonly runId: string | null
   /** The approval this terminal last printed: `/approve` answers that call and no other (multiplayer M6). */
   readonly shown: (ShownApproval & { readonly runId: string }) | null
@@ -567,8 +567,16 @@ export const replLoop = (options: ReplLoopOptions): Effect.Effect<void, CliFailu
                 if (Option.isNone(key)) return yield* Deferred.succeed(leave, undefined)
                 if (key.value.name === 'return' || key.value.name === 'enter') {
                   yield* out.diagnostic('\n')
-                  yield* steer(typed)
+                  const line = typed.trim()
                   typed = ''
+                  // `/stop` while the turn runs stops it, as Ctrl-C does; it is never sent to the agent as a message.
+                  if (line === '/stop') {
+                    pressed = 1
+                    yield* out.status('[stopping the turn… Ctrl-C to leave the REPL]')
+                    yield* Effect.forkChild(Fiber.interrupt(fiber))
+                    continue
+                  }
+                  yield* steer(line)
                   continue
                 }
                 if (key.value.name === 'backspace') {
@@ -969,8 +977,8 @@ export const replLoop = (options: ReplLoopOptions): Effect.Effect<void, CliFailu
               )
               return false
             }
-            case 'interrupt':
-              if (current.runId === null) yield* out.status('no turn to interrupt.')
+            case 'stop':
+              if (current.runId === null) yield* out.status('no turn to stop.')
               else {
                 const stopped = yield* calls
                   .invoke(agentInterrupt, { runId: current.runId, reason: 'interrupted from the REPL' })

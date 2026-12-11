@@ -142,6 +142,9 @@ const oneShotDecide =
       yield* out.status(`approval needed: ${pending.reason}`)
       const approved = yield* Prompt.run(Prompt.Confirm({ message: 'Approve this call?', initial: false })).pipe(
         Effect.catchTag('QuitError', () => Effect.succeed(false)),
+        // The call was answered on another surface (the web, `mao runs approve`): the question is taken back and the turn
+        // goes on printing here.
+        Effect.onInterrupt(() => out.status(`${eraseLine}[answered elsewhere]`)),
       )
       return approved ? ('approve' as const) : ('reject' as const)
     })

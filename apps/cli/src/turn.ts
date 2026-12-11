@@ -205,26 +205,38 @@ export interface TurnOutcome {
  * Answers parked approvals until the run is terminal or someone chose to leave it parked. `runs.approve`/`runs.reject`
  * drive the resumed run in this process and return once it rests again.
  */
+/** The run's journal from the wait `key` on: everything after the entry that parked on it. */
+const afterWait = (calls: ReplCalls, runId: string, key: string) =>
+  calls
+    .stream(runsWatch, { runId })
+    .pipe(Stream.dropUntil(entry => entry.event._tag === 'Lifecycle' && entry.event.state === 'waitingApproval' && entry.event.pendingApproval?.key === key))
+
+/** Follows the journal past the answered wait `key` to the run's next rest, then reads the run again. */
+const pastWait = (calls: ReplCalls, runId: string, key: string) =>
+  Effect.gen(function* () {
+    yield* RunStates.untilResting(afterWait(calls, runId, key)).pipe(Effect.mapError(cliErrors.renderError))
+    return yield* calls.invoke(runsGet, { runId }).pipe(Effect.mapError(cliErrors.renderError))
+  })
+
+/**
+ * Completes once the wait `key` moved on without this process (`mao runs approve` in another shell, the web card): a
+ * prompt still asking about it is then withdrawn instead of holding the terminal on a question nobody needs answered.
+ */
+const answeredElsewhere = (calls: ReplCalls, runId: string, key: string) =>
+  afterWait(calls, runId, key).pipe(
+    Stream.filter(entry => entry.event._tag === 'Lifecycle'),
+    Stream.runHead,
+    Effect.mapError(cliErrors.renderError),
+    Effect.flatMap(moved => (Option.isSome(moved) ? Effect.succeed('elsewhere' as const) : Effect.never)),
+  )
+
 const settle = <R>(calls: ReplCalls, runId: string, decide: Decide<R>) =>
   Effect.gen(function* () {
     let run: RunSummary = yield* calls.invoke(runsGet, { runId }).pipe(Effect.mapError(cliErrors.renderError))
-    /** Follows the journal past the answered live wait `key` to the run's next rest, then reads the run again. */
-    const pastLiveWait = (key: string) =>
-      Effect.gen(function* () {
-        yield* RunStates.untilResting(
-          calls
-            .stream(runsWatch, { runId })
-            .pipe(
-              Stream.dropUntil(
-                entry => entry.event._tag === 'Lifecycle' && entry.event.state === 'waitingApproval' && entry.event.pendingApproval?.key === key,
-              ),
-            ),
-        ).pipe(Effect.mapError(cliErrors.renderError))
-        return yield* calls.invoke(runsGet, { runId }).pipe(Effect.mapError(cliErrors.renderError))
-      })
+    const pastLiveWait = (key: string) => pastWait(calls, runId, key)
     while (run.state === 'waitingApproval' && run.pendingApproval !== null) {
       const pending = run.pendingApproval
-      const answer = yield* decide(pending, run)
+      const answer = yield* decide(pending, run).pipe(Effect.raceFirst(answeredElsewhere(calls, runId, pending.key)))
       if (answer === 'park') return run
       // The CLI that asked runs under this process's drive: leaving would end the only process that can hand it the
       // answer, so this one stays until the answer given on another surface moved the run on.
@@ -456,8 +468,13 @@ const runTurn = <R>(options: TurnOptions<R>): Effect.Effect<TurnOutcome, CliFail
 
     // Detached from this fiber's interruption: on Ctrl-C the driver keeps going until `agent.interrupt` ends the run.
     const driver = yield* Effect.gen(function* () {
-      if (start._tag === 'answer') yield* answer(calls, { runId, answer: start.answer, reason: start.reason, shown: start.shown })
-      else {
+      if (start._tag === 'answer') {
+        const waiting = start.shown?.key ?? (yield* calls.invoke(runsGet, { runId }).pipe(Effect.mapError(cliErrors.renderError))).pendingApproval?.key
+        yield* answer(calls, { runId, answer: start.answer, reason: start.reason, shown: start.shown })
+        // A live wait (an agent CLI that asked mid-turn) goes on in the drive that asked, not in `runs.approve`: follow the
+        // journal to the turn's next rest, so the answer it writes is printed here (the REPL's `/approve`).
+        if (waiting !== undefined) yield* pastWait(calls, runId, waiting)
+      } else {
         if (start._tag === 'message') yield* awaitRecorded(calls, runId)
         const resting = yield* RunStates.untilResting(calls.stream(runsWatch, { runId })).pipe(Effect.mapError(cliErrors.renderError))
         // A run this turn started publishes `ApprovalNeeded` before it parks, so that line and the park are already on

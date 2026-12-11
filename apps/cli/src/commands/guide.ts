@@ -144,7 +144,7 @@ another machine; \`mao tests run <files…>\` shards test files across workers.`
 Ctrl-C interrupts the turn (agent.interrupt), waits for it to end cancelled, and exits 130.`,
   repl: `Bare \`mao\` on a terminal opens the REPL (\`mao repl\` forces it, e.g. with piped stdin). Type a message to run a
 turn; text streams as it arrives. \`mao repl -c\` continues the most recent thread, \`mao repl -r\` picks one (arrow keys or
-a digit, Enter), \`mao repl -r <id>\` opens a given one. Slash commands: /new /threads /switch /model /agent /approve /reject /interrupt
+a digit, Enter), \`mao repl -r <id>\` opens a given one. Slash commands: /new /threads /switch /model /agent /approve /reject /stop
 /compact /status /help /exit, plus every command as /<command> (/runs list, /ops describe threads.list).
 !<cmd> runs a shell command in the project; @path attaches a file. Ctrl-C interrupts a running turn; at the prompt,
 press it twice to leave (or Ctrl-D, /exit). History lives in $MAOCODE_HOME/history. Nothing is lost on exit: threads

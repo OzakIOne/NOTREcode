@@ -518,7 +518,7 @@ export const replCommands: ReadonlyArray<{ readonly name: string; readonly usage
   { name: 'agent', usage: '/agent [id]', summary: 'Show the agents, or use one for the next turns.', target: ops('agents.list') },
   { name: 'approve', usage: '/approve', summary: 'Approve the call the current run waits for.', target: ops('runs.get', 'runs.approve') },
   { name: 'reject', usage: '/reject [reason]', summary: 'Reject the call the current run waits for.', target: ops('runs.get', 'runs.reject') },
-  { name: 'interrupt', usage: '/interrupt', summary: 'Stop the running turn (Ctrl-C does the same).', target: ops('agent.interrupt') },
+  { name: 'stop', usage: '/stop', summary: 'Stop the running turn (Ctrl-C does the same).', target: ops('agent.interrupt') },
   {
     name: 'steer',
     usage: '/steer [--now] <message>',
