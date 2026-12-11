@@ -606,9 +606,14 @@ export const makeAccounts = (deps: AccountsDeps) => {
     )
     if (probe._tag === 'Failure') {
       if (probe.failure.timedOut !== true) return yield* probe.failure
-      // The CLI never answered: a usage window nobody could read is unknown, with what to run by hand.
+      // A slow CLI is not a spent plan (owner 2026-12-11: a quota check that missed its 5 s twice refused every strict
+      // turn until the reading expired): a known reading still within its TTL, the probe's or the windows the last turn
+      // reported, stays the answer. With none, the window is unknown, with what to run by hand, and saved as already
+      // stale so the next lease reads it again instead of trusting a remembered timeout.
+      const reported = effectiveQuota(yield* deps.store.state(account.id), now)
+      if (reported?.state === 'known' && !quotaStale(reported, now)) return reported
       const byHand = ShellCommands.line({ environment, command: [binary, ...prefix, ...driver.quota.args] })
-      return yield* save(unknownQuota(account, `${probe.failure.message}; run it by hand: ${byHand}`, now))
+      return yield* save({ ...unknownQuota(account, `${probe.failure.message}; run it by hand: ${byHand}`, now), checkedAt: now - deps.settings.quotaTtlMs })
     }
     const output = probe.success
     const reading = driver.quota.parse(output.stdout)

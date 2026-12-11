@@ -970,4 +970,33 @@ describe('a probe of an official CLI that never answers', () => {
     // A real child process and a real clock: 10 s covers a loaded runner, where the bound is 200 ms.
     10_000,
   )
+
+  // Owner 2026-12-11: a quota check that missed its 5 s replaced the last good reading with `unknown`, and every strict
+  // turn was refused until that remembered timeout expired.
+  it.live(
+    'a read that times out keeps the reading the last turn reported, and a strict lease still runs on it',
+    () =>
+      Effect.gen(function* () {
+        const where = yield* scratch
+        const { kernel } = yield* accountsKernel({
+          accounts: { cli: fakeCli(where.fakeCli, { 'cc-1': { loggedIn: true, usageDelayMs: 60_000 } }), probeTimeoutMs: 200 },
+        })
+        yield* kernel.invoke(accountsAdd, { id: 'cc-1', kind: 'claude' })
+        yield* kernel.invoke(agentExternalRateLimits, {
+          agent: 'claude-code',
+          threadId: 't1',
+          account: 'cc-1',
+          windows: [{ id: 'five_hour', usedPercent: 42, resetsAt: 4_102_444_800_000, status: 'allowed' }],
+        })
+        const quota = yield* kernel.invoke(accountsQuota, { account: 'cc-1' })
+        assert.strictEqual(quota.state, 'known')
+        assert.deepStrictEqual(
+          quota.windows.map(window => window.usedPercent),
+          [42],
+        )
+        const lease = yield* kernel.invoke(agentExternalAccount, { agent: 'claude-code', threadId: 't1', exclude: [], strictQuota: true })
+        assert.strictEqual(lease.account, 'cc-1')
+      }),
+    10_000,
+  )
 })
