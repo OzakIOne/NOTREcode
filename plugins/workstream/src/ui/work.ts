@@ -6,6 +6,7 @@ import { css } from '@maocode/design/css'
 import { TextKit } from '@maocode/runtime-contracts/text'
 import { IslandEvents, IslandInstance, type IslandModule, IslandParams } from '@maocode/web-plugin'
 import { buttonClasses } from '@maocode/web-plugin/button-classes'
+import { KeyboardList } from '@maocode/web-plugin/keyboard-list'
 import { KernelClient } from '@maocode/web-plugin/client'
 import { copyText } from '@maocode/web-plugin/clipboard'
 import { CountBadge } from '@maocode/web-plugin/count-badge'
@@ -3208,8 +3209,11 @@ export const WorkNoDeps = WorkDef.make({
       })
       if (caret === '') return $
       // An open peek follows the caret (Linear's peek under j/k): the next item opens in its place.
-      if ($.model.item === '') return $.evolve({ caret }).run(focusRow(caret))
-      return $.evolve({ caret, item: caret, resolving: '', words: '' }).run(workUrl.save({ ...workUrlValues($.model), item: caret }), focusRow(caret))
+      if ($.model.item === '') return $.evolve({ caret }).run(...KeyboardList.focusRow(rowRef(caret)))
+      return $.evolve({ caret, item: caret, resolving: '', words: '' }).run(
+        workUrl.save({ ...workUrlValues($.model), item: caret }),
+        ...KeyboardList.focusRow(rowRef(caret)),
+      )
     },
     ClosedDetail: $ => {
       const back = $.model.item

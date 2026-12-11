@@ -1,3 +1,4 @@
+import { RevealActiveListRow } from '@maocode/web-plugin/keyboard-list'
 import { Subscription } from '@effect/ui'
 import { HtmlCommand } from '@effect/ui/html'
 import { HtmlScene } from '@effect/ui/html/testing'
@@ -210,6 +211,7 @@ describe('the Files panel', () => {
         .type(query, 'idx:2')
         .expectExact(SearchFiles.make({ thread: 't1', query: 'idx' }))
         .resolve(SearchFiles, FilesMessage.FoundFiles({ query: 'idx', paths: ['src/index.ts', 'test/index.test.ts'] }))
+        .expectMount(RevealActiveListRow({ id: 'files-result-0' }))
         .expect(Locator.attr('data-files-tree'))
         .toBeAbsent()
         .expect(Locator.attr('data-files-result', 'src/index.ts'))

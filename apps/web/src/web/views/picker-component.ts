@@ -1,6 +1,7 @@
 import { Command, Component, Subscription, UiSchema } from '@effect/ui'
 import { Html, HtmlCommand } from '@effect/ui/html'
 import { Popover } from '@effect/ui-kit'
+import { RevealActiveListRow } from '@maocode/web-plugin/keyboard-list'
 import { ThreadModelRoute } from '@maocode/agent-loop/contracts'
 import { configGet, configSet } from '@maocode/config/contracts'
 import { Effect, Option, Schema, Stream } from 'effect'
@@ -57,6 +58,7 @@ export const PickerEvents = UiSchema.TaggedEnum({
 
 const PickerModel = Schema.Struct({
   facts: PickerFacts,
+  reveal: Schema.String,
   query: Schema.String,
   queryEchoes: Schema.Array(Schema.String),
   chains: Chains,
@@ -487,13 +489,6 @@ const efforts = [
 
 const rowId = (rowKey: string) => `model-option-${encodeURIComponent(rowKey)}`
 
-export const RevealActive = Command.make('picker/RevealActive', { args: { key: Schema.String } }, ({ key }) =>
-  Effect.sync(() => {
-    globalThis.document?.getElementById(rowId(key))?.scrollIntoView?.({ block: 'nearest' })
-    return PickerMessage.Focused()
-  }),
-)
-
 /**
  * The search field: it takes the focus as the panel appears, from whichever control opened it. A touch screen leaves it
  * alone: its keyboard would rise over the sheet's rows before the person chose to search them.
@@ -600,6 +595,7 @@ const PickerNoDeps = PickerDef.make({
     const facts = pickerChannel.current()
     const opened = $.set({
       facts,
+      reveal: facts.picker.active,
       query: facts.picker.query,
       queryEchoes: [],
       chains: [],
@@ -623,9 +619,9 @@ const PickerNoDeps = PickerDef.make({
       // The catalog landed: the picked route may sit below the fold, so it scrolls into view once.
       if (!$.model.facts.picker.loading || facts.picker.loading) return next
       const { active } = listed({ ...$.model, facts })
-      return active === '' ? next : next.run(RevealActive.make({ key: active }))
+      return next.evolve({ reveal: active })
     },
-    Typed: ($, { value }) => $.evolve({ query: value, queryEchoes: [...$.model.queryEchoes, value] }).emit(PickerEvents.Typed({ value })),
+    Typed: ($, { value }) => $.evolve({ query: value, queryEchoes: [...$.model.queryEchoes, value], reveal: '' }).emit(PickerEvents.Typed({ value })),
     PressedKey: ($, { key }) => {
       if (key === 'Escape') return $.model.addingFallbackTo === '' ? $.emit(PickerEvents.Closed()) : $.evolve({ addingFallbackTo: '' })
       const { rows, active } = listed($.model)
@@ -642,7 +638,7 @@ const PickerNoDeps = PickerDef.make({
         return $.evolve({ chains, addingFallbackTo: '', error: '' }).run(SaveChains.make({ chains }))
       }
       const next = Picker.nextKey(rows, active, key === 'ArrowDown' ? 1 : -1)
-      return next === '' ? $ : $.emit(PickerEvents.Moved({ key: next })).run(RevealActive.make({ key: next }))
+      return next === '' ? $ : $.evolve({ reveal: next }).emit(PickerEvents.Moved({ key: next }))
     },
     Picked: ($, { key }) => {
       if ($.model.addingFallbackTo === '') {
@@ -656,7 +652,8 @@ const PickerNoDeps = PickerDef.make({
       return $.evolve({ chains, addingFallbackTo: '', error: '' }).run(SaveChains.make({ chains }))
     },
     // A touch screen fires mouseenter on the tapped row: only a real pointer moves the details pane.
-    Hovered: ($, { key }) => (key === $.model.facts.picker.active || touchScreen() ? $ : $.evolve({ confirmSpent: '' }).emit(PickerEvents.Moved({ key }))),
+    Hovered: ($, { key }) =>
+      key === $.model.facts.picker.active || touchScreen() ? $ : $.evolve({ confirmSpent: '', reveal: '' }).emit(PickerEvents.Moved({ key })),
     PickedAccount: ($, { key, account }) => {
       const payer = listed($.model)
         .rows.find(row => row.key === key)
@@ -950,6 +947,7 @@ const PickerNoDeps = PickerDef.make({
             ]),
         h.div
           .attr('id', 'picker-list')
+          .onMount(RevealActiveListRow({ id: active !== '' && model.reveal === active ? rowId(active) : '' }))
           .class(styles.list)
           .attr('role', 'listbox')
           .attr('aria-label', 'Models')

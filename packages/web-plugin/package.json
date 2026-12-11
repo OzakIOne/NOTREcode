@@ -45,6 +45,8 @@
     "./host-call": "./src/host-call.ts",
     "./slot-items": "./src/slot-items.ts",
     "./menu-items": "./src/menu-items.ts",
+    "./keyboard-list": "./src/keyboard-list.ts",
+    "./list-keys": "./src/list-keys.ts",
     "./path-openers": "./src/path-openers.ts",
     "./code-block-actions": "./src/code-block-actions.ts",
     "./approval-views": "./src/approval-views.ts",

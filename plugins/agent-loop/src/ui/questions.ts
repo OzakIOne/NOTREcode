@@ -6,6 +6,7 @@ import { TextKit } from '@maocode/runtime-contracts/text'
 import { threadsList } from '@maocode/threads/contracts'
 import { threadsSeenMany } from '@maocode/threads/seen'
 import { IslandEvents, type IslandModule, IslandParams } from '@maocode/web-plugin'
+import { NavigateListRows } from '@maocode/web-plugin/list-keys'
 import { KernelClient } from '@maocode/web-plugin/client'
 import { describeError } from '@maocode/web-plugin/errors'
 import { srOnly } from '@maocode/web-plugin/design'
@@ -1120,6 +1121,7 @@ export const QuestionsNoDeps = QuestionsDef.make({
       return h.div
         .class(styles.frame)
         .attr('data-questions-list', '')
+        .onMount(NavigateListRows({ row: '[data-question-row]' }))
         .children(
           ...sectionsOf(shown, model.url.status).map((section, index) => {
             const fresh = section.rows.filter(isNew)

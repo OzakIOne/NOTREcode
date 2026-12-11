@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { RevealListRow } from '@maocode/web-plugin/keyboard-list'
 import { HtmlCommand } from '@effect/ui/html'
 import { HtmlScene } from '@effect/ui/html/testing'
 import { Locator } from '@effect/ui/testing'
@@ -92,9 +93,15 @@ describe('the palette’s theme quick pick', () => {
     Effect.gen(function* () {
       const s = yield* openedPage()
       // The page opens on the first row (the light scheme): each arrow press moves onto the next one and paints it.
-      s.keydown(input, 'ArrowDown').emitted(PaletteEvents.Previewed({ command: choose({ mode: 'dark' }) }))
-      s.keydown(input, 'ArrowDown').emitted(PaletteEvents.Previewed({ command: choose({ mode: 'system' }) }))
-      s.keydown(input, 'ArrowDown').emitted(PaletteEvents.Previewed({ command: choose({ name: 'default' }) }))
+      s.keydown(input, 'ArrowDown')
+        .emitted(PaletteEvents.Previewed({ command: choose({ mode: 'dark' }) }))
+        .resolve(RevealListRow, undefined)
+      s.keydown(input, 'ArrowDown')
+        .emitted(PaletteEvents.Previewed({ command: choose({ mode: 'system' }) }))
+        .resolve(RevealListRow, undefined)
+      s.keydown(input, 'ArrowDown')
+        .emitted(PaletteEvents.Previewed({ command: choose({ name: 'default' }) }))
+        .resolve(RevealListRow, undefined)
       // Enter keeps the theme the highlight is on, through the command a click would run.
       s.keydown(input, 'Enter').emitted(PaletteEvents.Ran({ command: choose({ name: 'default' }) }))
     }),
@@ -103,7 +110,9 @@ describe('the palette’s theme quick pick', () => {
   it.effect('Escape over a previewed theme puts the page back before the palette closes', () =>
     Effect.gen(function* () {
       const s = yield* openedPage()
-      s.keydown(input, 'ArrowDown').emitted(PaletteEvents.Previewed({ command: choose({ mode: 'dark' }) }))
+      s.keydown(input, 'ArrowDown')
+        .emitted(PaletteEvents.Previewed({ command: choose({ mode: 'dark' }) }))
+        .resolve(RevealListRow, undefined)
       s.keydown(input, 'Escape')
         .emitted(PaletteEvents.Unpreviewed({ command: choose({ mode: 'dark' }) }))
         .emitted(PaletteEvents.Closed())

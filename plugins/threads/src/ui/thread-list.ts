@@ -1,4 +1,5 @@
 import { Command, Component, Mount, Subscription, UiSchema } from '@effect/ui'
+import { KeyboardList } from '@maocode/web-plugin/keyboard-list'
 import { askPerson } from '@maocode/web-plugin/ask-person'
 import { PageDialog } from '@maocode/web-plugin/dialog'
 import { Html, HtmlCommand } from '@effect/ui/html'
@@ -1230,8 +1231,6 @@ const returnFocus = (threadId: string) => HtmlCommand.Focus.make({ ref: rowActio
 /** The row's own button: the list's one Tab stop, which J/K and the arrows move from row to row. */
 const rowSelectRef = (threadId: string) => Html.ref(`thread-row-select-${threadId}`, 'button')
 
-const focusRow = (threadId: string) => HtmlCommand.Focus.make({ ref: rowSelectRef(threadId) }).pipe(Command.asNoop)
-
 /**
  * Linear's list keys over the rows in the order the list draws them: J and ArrowDown the next row, K and ArrowUp the
  * previous one, Home and End the ends. Past either end the cursor stays put.
@@ -1592,7 +1591,7 @@ const makeThreadList = (compact: boolean) =>
           opened({ threadId, title, newTab, focus }),
         )
       },
-      MovedCursor: ($, { threadId }) => $.evolve({ cursor: threadId }).run(focusRow(threadId)),
+      MovedCursor: ($, { threadId }) => $.evolve({ cursor: threadId }).run(...KeyboardList.focusRow(rowSelectRef(threadId))),
       RegistryChanged: ($, { version }) => $.evolve({ registry: version }),
       PressedRow: ($, { threadId, title, x, y }) => $.emit(IslandEvents.PressedSource({ kind: 'thread', params: { threadId }, title, x, y })),
       StartedNew: $ => {

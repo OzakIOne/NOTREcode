@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { NavigateListRows } from '@maocode/web-plugin/list-keys'
 import { Subscription } from '@effect/ui'
 import { HtmlScene } from '@effect/ui/html/testing'
 import { Locator } from '@effect/ui/testing'
@@ -119,6 +120,7 @@ describe('the Questions card and the panel across threads dot the same rows', ()
         .resolve(ReadOpening, QuestionsMessage.Opened({ thread: '', item: '' }))
         .resolve(questionsUrl.writing, undefined)
         .resolve(LoadBoard, QuestionsMessage.Loaded({ board: boardOf(rows), now: 400 }))
+        .expectMount(NavigateListRows({ row: '[data-question-row]' }))
         .expectHas(ReadThreadsSeen.make({ threads: ['t-1', 't-2'] }))
         .resolve(
           ReadThreadsSeen,
@@ -198,6 +200,7 @@ describe('the Questions card and the panel across threads dot the same rows', ()
         .resolve(ReadOpening, QuestionsMessage.Opened({ thread: 't-1', item: '' }))
         .resolve(questionsUrl.writing, undefined)
         .resolve(LoadBoard, QuestionsMessage.Loaded({ board, now }))
+        .expectMount(NavigateListRows({ row: '[data-question-row]' }))
         .resolve(ReadThreadsSeen, QuestionsMessage.SawThreads({ seen: [{ thread: 't-1', at: null }] }))
         .expect(Locator.attr('data-question-meta'))
         .toHaveText('coder·answered 5m·You answered')

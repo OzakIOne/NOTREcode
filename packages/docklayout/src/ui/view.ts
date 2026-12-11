@@ -948,13 +948,14 @@ const ShowBody = Mount.make('LayoutShowBody', { args: { key: Schema.String } }, 
 
 /**
  * Names the keys beside a menu's entries and places it in the window by its button (flip, shift, size; owner round 33),
- * with the lazy key table and DOM reads.
+ * and lets the arrows step its entries, with the lazy key table, DOM reads and list keys.
  */
 const PlaceMenu = Mount.make('LayoutPlaceMenu', { args: {} }, (node: HTMLElement) =>
-  Effect.promise(() => Promise.all([import('../keys.ts'), import('../dom.ts')])).pipe(
-    Effect.map(([keys, dom]) => {
+  Effect.promise(() => Promise.all([import('../keys.ts'), import('../dom.ts'), import('@maocode/web-plugin/list-keys')])).pipe(
+    Effect.flatMap(([keys, dom, lists]) => {
       keys.KeyHints.labelMenu(node)
       dom.LayoutDom.placeMenu(node)
+      return lists.ListKeys.navigate({ list: node, row: '[role="menuitem"]' })
     }),
     Effect.as(Component.noop),
   ),

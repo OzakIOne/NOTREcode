@@ -19,6 +19,7 @@ import { popupMaxHeight } from '../design/common.ts'
 import { css } from '../design/css.ts'
 import { describeError } from '../errors.ts'
 import { iconMasks } from '@maocode/web-plugin/icons'
+import { KeyboardList } from '@maocode/web-plugin/keyboard-list'
 import { KernelClient } from '../kernel-client.ts'
 import { composerFieldIn } from './composer-field.ts'
 import { composerRequest, composerRequests } from './composer-requests.ts'
@@ -359,9 +360,7 @@ export const compose = (host: Host) =>
           follow()
         }
         place()
-        const active = menu.querySelector('[data-active="true"]')
-        // The arrows move the list, not the field: keep the row the keys are on inside the room the viewport left.
-        if (active instanceof HTMLElement) active.scrollIntoView({ block: 'nearest' })
+        KeyboardList.reveal(menu.querySelector('[data-active="true"]'))
       }
       const onInput = () => Queue.offerUnsafe(events, { _tag: 'Drafted' })
       const onClosed = () => Queue.offerUnsafe(events, { _tag: 'Closed' })

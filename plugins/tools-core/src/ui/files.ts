@@ -9,6 +9,7 @@ import { KernelClient } from '@maocode/web-plugin/client'
 import { classes, phoneTargets, truncate } from '@maocode/web-plugin/design'
 import { describeError } from '@maocode/web-plugin/errors'
 import { Highlight, type Tone } from '@maocode/web-plugin/highlight'
+import { RevealActiveListRow } from '@maocode/web-plugin/keyboard-list'
 import { iconMasks } from '@maocode/web-plugin/icons'
 import { PanelParts } from '@maocode/web-plugin/panel'
 import { SelectField } from '@maocode/web-plugin/select-field'
@@ -2198,6 +2199,7 @@ const results = (h: H, model: FilesModel) => {
     return h.div.attr('data-files-results', '').class(styles.treeBody).children(h.p.class(styles.failed).children(model.resultsError))
   return h.ul
     .attr('id', 'files-results')
+    .onMount(RevealActiveListRow({ id: model.results[model.resultCursor] === undefined ? '' : `files-result-${model.resultCursor}` }))
     .attr('role', 'listbox')
     .attr('aria-label', 'Matching files')
     .attr('data-files-results', '')

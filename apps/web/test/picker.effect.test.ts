@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { RevealActiveListRow } from '@maocode/web-plugin/keyboard-list'
 import { HtmlCommand } from '@effect/ui/html'
 import { HtmlScene } from '@effect/ui/html/testing'
 import { Locator } from '@effect/ui/testing'
@@ -8,16 +9,7 @@ import type { AgentInfo } from '@maocode/agent-loop/contracts'
 import type { ModelInfo } from '@maocode/models/contracts'
 import { Effect } from 'effect'
 import { pageRegistry } from '../src/web/shell/page-registry.ts'
-import {
-  LoadDetails,
-  OpenSettingsFix,
-  PickerEvents,
-  PickerMessage,
-  PickerPanel,
-  RevealActive,
-  SaveChains,
-  SaveStartRoute,
-} from '../src/web/views/picker-component.ts'
+import { LoadDetails, OpenSettingsFix, PickerEvents, PickerMessage, PickerPanel, SaveChains, SaveStartRoute } from '../src/web/views/picker-component.ts'
 import { type PickerFacts, pickerChannel } from '../src/web/views/picker-facts.ts'
 import { pickerInitial } from '../src/web/views/picker.ts'
 
@@ -66,6 +58,7 @@ describe('the picker draws the shell’s picker state', () => {
       const s = yield* HtmlScene.make(PickerPanel, { scope: '' })
       s.resolve(HtmlCommand.Focus, { found: true })
       s.resolve(LoadDetails, PickerMessage.LoadedDetails({ chains: [], startRoute: null }))
+      s.expectMount(RevealActiveListRow({ id: '' }))
       s.expect(Locator.attr('data-value', 'model:scripted/default')).toHaveAttribute('data-selected', 'true')
       s.expect(Locator.attr('data-value', 'model:scripted/default')).toHaveAttribute('data-active', 'true')
       s.expect(Locator.attr('data-value', 'model:anthropic/claude')).toBeAbsent()
@@ -83,8 +76,8 @@ describe('the picker draws the shell’s picker state', () => {
       const s = yield* HtmlScene.make(PickerPanel, { scope: '' })
       s.resolve(HtmlCommand.Focus, { found: true })
       s.resolve(LoadDetails, PickerMessage.LoadedDetails({ chains: [], startRoute: null }))
+      s.expectMount(RevealActiveListRow({ id: '' }))
       s.keydown(Locator.attr('id', 'picker-search'), 'ArrowDown').emitted(PickerEvents.Moved({ key: 'model:scripted/alt' }))
-      s.resolve(RevealActive, PickerMessage.Focused())
       s.subscription('facts', PickerMessage.Received({ facts: facts({ active: 'model:scripted/alt' }) }))
       s.keydown(Locator.attr('id', 'picker-search'), 'Enter').emitted(PickerEvents.Ran({ key: 'model:scripted/alt', effort: null, account: null }))
       // Escape is the popover's to notice: it asks to close with that reason, which closes the picker.
@@ -98,6 +91,7 @@ describe('the picker draws the shell’s picker state', () => {
       const s = yield* HtmlScene.make(PickerPanel, { scope: '' })
       s.resolve(HtmlCommand.Focus, { found: true })
       s.resolve(LoadDetails, PickerMessage.LoadedDetails({ chains: [], startRoute: null }))
+      s.expectMount(RevealActiveListRow({ id: '' }))
       s.type(Locator.attr('id', 'picker-search'), 'zzz').emitted(PickerEvents.Typed({ value: 'zzz' }))
       s.expect(Locator.attr('id', 'picker-empty')).toHaveText('No models or accounts match.')
     }),
@@ -119,6 +113,7 @@ describe('the picker draws the shell’s picker state', () => {
       const s = yield* HtmlScene.make(PickerPanel, { scope: '' })
       s.resolve(HtmlCommand.Focus, { found: true })
       s.resolve(LoadDetails, PickerMessage.LoadedDetails({ chains: [], startRoute: null }))
+      s.expectMount(RevealActiveListRow({ id: '' }))
       s.expect(Locator.attr('id', 'picker-empty')).toHaveText('No model can run yet.')
       s.click(Locator.attr('id', 'picker-fix'))
       s.expectExact(OpenSettingsFix.make({ section: 'plugin:ai-accounts.accounts' })).resolve(OpenSettingsFix, PickerMessage.Focused())
@@ -131,6 +126,7 @@ describe('the picker draws the shell’s picker state', () => {
       const s = yield* HtmlScene.make(PickerPanel, { scope: '' })
       s.resolve(HtmlCommand.Focus, { found: true })
       s.resolve(LoadDetails, PickerMessage.LoadedDetails({ chains: [], startRoute: null }))
+      s.expectMount(RevealActiveListRow({ id: '' }))
       s.expect(Locator.attr('id', 'picker-empty')).toHaveText('No model can run yet: add an AI account with mao accounts add on the host.')
       s.expect(Locator.attr('id', 'picker-fix')).toBeAbsent()
       // The plugins' sections arrive after a picker opened at boot: the fix appears once one declares it.
@@ -151,6 +147,7 @@ describe('the picker draws the shell’s picker state', () => {
       const s = yield* HtmlScene.make(PickerPanel, { scope: '' })
       s.resolve(HtmlCommand.Focus, { found: true })
       s.resolve(LoadDetails, PickerMessage.LoadedDetails({ chains: [], startRoute: null }))
+      s.expectMount(RevealActiveListRow({ id: '' }))
       const row = Locator.attr('data-value', 'choice:claude:claude-opus-5-5')
       s.expect(row).toHaveAttribute('data-selected', 'true')
       s.expect(Locator.inside(row, Locator.attr('data-part', 'row-account'))).toHaveText('Claude Work')
@@ -185,9 +182,11 @@ describe('the picker draws the shell’s picker state', () => {
         }),
       )
       s.click(Locator.attr('id', 'picker-add-fallback'))
+      s.expectMount(RevealActiveListRow({ id: '' }))
       s.expect(Locator.attr('id', 'picker-fallback-banner')).toHaveText('Pick a fallback for scripted/altCancel')
       s.click(Locator.attr('data-value', 'model:scripted/default'))
       s.expectExact(SaveChains.make({ chains: [['scripted/alt', 'scripted/default']] })).resolve(SaveChains, PickerMessage.SavedChains({ error: '' }))
+      s.expectMount(RevealActiveListRow({ id: '' }))
       s.expect(Locator.attr('data-fallback', 'scripted/default')).toExist()
       s.click(Locator.attr('data-effort', 'high')).emitted(PickerEvents.Ran({ key: 'model:scripted/alt', effort: 'high', account: null }))
     }),
@@ -203,6 +202,7 @@ describe('the picker draws the shell’s picker state', () => {
       const s = yield* HtmlScene.make(PickerPanel, { scope: '' })
       s.resolve(HtmlCommand.Focus, { found: true })
       s.resolve(LoadDetails, PickerMessage.LoadedDetails({ chains: [], startRoute: null }))
+      s.expectMount(RevealActiveListRow({ id: 'model-option-choice%3Aclaude%3Aclaude-opus-5-5' }))
       s.expect(Locator.attr('id', 'picker-start')).toHaveText('Use for new threads')
       s.click(Locator.attr('id', 'picker-start'))
       const route = { model: 'claude/claude-opus-5-5', account: 'claude-work', effort: null }
@@ -228,6 +228,7 @@ describe('the picker draws the shell’s picker state', () => {
       const s = yield* HtmlScene.make(PickerPanel, { scope: '' })
       s.resolve(HtmlCommand.Focus, { found: true })
       s.resolve(LoadDetails, PickerMessage.LoadedDetails({ chains: [], startRoute: null }))
+      s.expectMount(RevealActiveListRow({ id: '' }))
       s.expect(Locator.attr('data-value', 'model:openai/gpt-5')).toHaveAttribute('data-active', 'false')
       s.expect(Locator.attr('id', 'picker-signin')).toHaveText(/^openai\s*Signed out\s*Sign in…$/u)
       s.click(Locator.attr('id', 'picker-signin-button'))
@@ -242,6 +243,7 @@ describe('the picker draws the shell’s picker state', () => {
       const s = yield* HtmlScene.make(PickerPanel, { scope: '' })
       s.resolve(HtmlCommand.Focus, { found: true })
       s.resolve(LoadDetails, PickerMessage.LoadedDetails({ chains: [], startRoute: null }))
+      s.expectMount(RevealActiveListRow({ id: '' }))
       s.expect(Locator.attr('id', 'picker-signin')).toHaveText(/Sign an account in with mao accounts add on the host\.$/u)
       s.expect(Locator.attr('id', 'picker-signin-button')).toBeAbsent()
     }),
@@ -258,6 +260,7 @@ describe('the picker draws the shell’s picker state', () => {
       const s = yield* HtmlScene.make(PickerPanel, { scope: '' })
       s.resolve(HtmlCommand.Focus, { found: true })
       s.resolve(LoadDetails, PickerMessage.LoadedDetails({ chains: [], startRoute: null }))
+      s.expectMount(RevealActiveListRow({ id: '' }))
       const row = Locator.attr('data-value', 'choice:claude:claude-opus-5-5')
       s.expect(Locator.inside(row, Locator.attr('data-part', 'row-account'))).toHaveText('Claude Reserve')
       s.expect(Locator.inside(row, Locator.attr('data-part', 'row-left'))).toHaveText('Spent')

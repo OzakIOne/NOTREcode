@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { RevealListRow } from '@maocode/web-plugin/keyboard-list'
 import { HtmlCommand } from '@effect/ui/html'
 import { HtmlLocator, HtmlScene } from '@effect/ui/html/testing'
 import { Locator, Story } from '@effect/ui/testing'
@@ -183,7 +184,7 @@ describe('the palette lists and runs', () => {
       const rows = restingRows()
       const second = rows[1]
       assert.isDefined(second)
-      s.keydown(input, 'ArrowDown')
+      s.keydown(input, 'ArrowDown').resolve(RevealListRow, undefined)
       s.expect(Locator.attr('data-value', second?.key ?? '')).toHaveAttribute('aria-selected', 'true')
       s.keydown(input, 'Enter').emitted(PaletteEvents.Ran({ command: second?.command ?? { id: 'page.thread.new', input: {} } }))
     }),
@@ -195,7 +196,7 @@ describe('the palette lists and runs', () => {
       s.resolve(HtmlCommand.Focus, { found: true })
       const rows = restingRows()
       const last = rows[rows.length - 1]
-      s.keydown(input, 'ArrowUp')
+      s.keydown(input, 'ArrowUp').resolve(RevealListRow, undefined)
       s.expect(Locator.attr('data-value', last?.key ?? '')).toHaveAttribute('aria-selected', 'true')
     }),
   )
@@ -342,7 +343,7 @@ describe("the palette's prefixes, from the scopes plugins contribute", () => {
       s.expect(Locator.attr('data-value', 'prefix:f')).toHaveText('Filesf:')
       s.expect(Locator.attr('data-value', 'prefix:>')).toHaveText('Commands>')
       s.expect(Locator.attr('id', 'palette-prefixes')).toHaveAttribute('aria-expanded', 'true')
-      s.keydown(input, 'ArrowDown')
+      s.keydown(input, 'ArrowDown').resolve(RevealListRow, undefined)
       s.keydown(input, 'Enter').resolve(HtmlCommand.Focus, { found: true })
       s.expect(Locator.attr('id', 'palette-tab-tools-core-files')).toHaveAttribute('aria-selected', 'true')
       s.expect(input).toHaveValue('')

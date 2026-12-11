@@ -1,3 +1,4 @@
+import { NavigateListRows } from '@maocode/web-plugin/list-keys'
 import { HtmlScene } from '@effect/ui/html/testing'
 import { Locator } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
@@ -131,6 +132,7 @@ const opened = (url: Partial<typeof questionsUrl.defaults> = {}, boardValue: Que
       .resolve(ReadOpening, QuestionsMessage.Opened({ thread: '', item: '' }))
       .resolve(questionsUrl.writing, undefined)
       .resolve(LoadBoard, QuestionsMessage.Loaded({ board: boardValue }))
+    if (boardValue.rows.length > 0) s.expectMount(NavigateListRows({ row: '[data-question-row]' }))
     if (boardValue.rows.some(each => each.threadId !== null)) s.resolve(ReadThreadsSeen, QuestionsMessage.SawThreads({ seen: [{ thread: 't-1', at: seenAt }] }))
     return s
   })
@@ -177,6 +179,7 @@ describe('the card and the panel agree on what is new', () => {
             .resolve(ReadOpening, QuestionsMessage.Opened({ thread: 't-1', item }))
             .resolve(questionsUrl.writing, undefined)
             .resolve(LoadBoard, QuestionsMessage.Loaded({ board: fixture }))
+            .expectMount(NavigateListRows({ row: '[data-question-row]' }))
             .resolve(ReadThreadsSeen, QuestionsMessage.SawThreads({ seen: [{ thread: 't-1', at: seen }] }))
         })
       const s = yield* pinned('open')
@@ -343,6 +346,7 @@ describe('Questions panel', () => {
         .resolve(ReadOpening, QuestionsMessage.Opened({ thread: 't-1', item: '' }))
         .resolve(questionsUrl.writing, undefined)
         .resolve(LoadBoard, QuestionsMessage.Loaded({ board }))
+        .expectMount(NavigateListRows({ row: '[data-question-row]' }))
         .resolve(ReadThreadsSeen, QuestionsMessage.SawThreads({ seen: [{ thread: 't-1', at: 5 }] }))
         .expect(Locator.inside(Locator.attr('data-question-row', 'q:bbbbbbbb'), Locator.attr('data-question-new', 'true')))
         .toExist()
@@ -374,6 +378,7 @@ describe('Questions panel', () => {
         .expectHas(LoadBoard.make({ thread: 't-1' }))
         // An older read across threads may still answer: the pinned panel shows only its own thread's rows.
         .resolve(LoadBoard, QuestionsMessage.Loaded({ board: across, threads, now }))
+        .expectMount(NavigateListRows({ row: '[data-question-row]' }))
         // The tab names its thread, as the header's chip does.
         .emitted(IslandEvents.TitleChanged({ title: 'Questions check' }))
         .resolve(
@@ -423,6 +428,7 @@ describe('Questions panel', () => {
         .resolve(ReadOpening, QuestionsMessage.Opened({ thread: 't-1', item: '' }))
         .resolve(questionsUrl.writing, undefined)
         .resolve(LoadBoard, QuestionsMessage.Loaded({ board }))
+        .expectMount(NavigateListRows({ row: '[data-question-row]' }))
         .resolve(ReadThreadsSeen, QuestionsMessage.SawThreads({ seen: [{ thread: 't-1', at: null }] }))
         .expect(Locator.attr('data-question-row', 'q:bbbbbbbb'))
         .toHaveAttribute('aria-expanded', 'true')
@@ -456,6 +462,7 @@ describe('Questions panel', () => {
         .resolve(AnswerQuestion, QuestionsMessage.Answered({ id: 'q:bbbbbbbb' }))
         .expectHas(LoadBoard.make({ thread: '' }))
         .resolve(LoadBoard, QuestionsMessage.Loaded({ board }))
+        .expectMount(NavigateListRows({ row: '[data-question-row]' }))
     }),
   )
 
@@ -472,6 +479,7 @@ describe('Questions panel', () => {
         .resolve(UseReplyCommand, QuestionsMessage.Answered({ id: 'q:bbbbbbbb' }))
         .expectHas(LoadBoard.make({ thread: '' }))
         .resolve(LoadBoard, QuestionsMessage.Loaded({ board }))
+        .expectMount(NavigateListRows({ row: '[data-question-row]' }))
     }),
   )
 

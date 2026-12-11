@@ -1,3 +1,4 @@
+import { NavigateListRows } from '@maocode/web-plugin/list-keys'
 import { HtmlScene } from '@effect/ui/html/testing'
 import { Locator } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
@@ -86,6 +87,7 @@ describe('the Notifications panel', () => {
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(NotificationInboxNoDeps, {})
       s.resolve(Load, InboxMessage.Loaded({ items: [ask] }))
+      s.expectMount(NavigateListRows({ row: '[data-inbox-row-focus]' }))
       const row = Locator.attr('data-inbox-item', 'row-1')
       s.expect(Locator.inside(row, Locator.attr('data-part', 'title'))).toHaveText('Which style should the docs use?')
       s.expect(Locator.inside(row, Locator.attr('data-part', 'thread'))).toHaveText('Docs style')
@@ -111,6 +113,7 @@ describe('the Notifications panel', () => {
       const other: InboxItem = { ...ask, id: 'row-9', thread: 'thread-9', title: 'Group the changelog by?' }
       const s = yield* HtmlScene.make(NotificationInboxNoDeps, {})
       s.resolve(Load, InboxMessage.Loaded({ items: [ask, other] }))
+      s.expectMount(NavigateListRows({ row: '[data-inbox-row-focus]' }))
       const row = Locator.attr('data-inbox-item', 'row-1')
       s.click(Locator.inside(row, Locator.attr('data-choice', 'Concise')))
       s.resolve(RunAnswer, InboxMessage.Decided({ notice: '' }))
@@ -125,6 +128,7 @@ describe('the Notifications panel', () => {
       s.click(Locator.inside(Locator.attr('data-inbox-item', 'row-9'), Locator.attr('data-answer', 'Skip')))
       s.resolve(RunAnswer, InboxMessage.Refused({ message: 'run-1 is not waiting' }))
       s.resolve(Load, InboxMessage.Loaded({ items: [other] }))
+      s.expectMount(NavigateListRows({ row: '[data-inbox-row-focus]' }))
       s.expect(Locator.inside(Locator.attr('data-inbox-item', 'row-9'), Locator.attr('data-part', 'settled'))).toBeAbsent()
       s.expect(Locator.inside(Locator.attr('data-inbox-item', 'row-9'), Locator.attr('data-choice', 'Concise'))).toExist()
     }),
@@ -135,6 +139,7 @@ describe('the Notifications panel', () => {
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(NotificationInboxNoDeps, {})
       s.resolve(Load, InboxMessage.Loaded({ items: [ask] }))
+      s.expectMount(NavigateListRows({ row: '[data-inbox-row-focus]' }))
       const concise = Locator.attr('data-choice', 'Concise')
       s.expect(Locator.inside(concise, Locator.attr('data-part', 'choice-label'))).toHaveText('Concise')
       s.expect(Locator.inside(concise, Locator.attr('data-part', 'choice-hint'))).toHaveText('Short pages')
@@ -155,6 +160,7 @@ describe('the Notifications panel', () => {
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(NotificationInboxNoDeps, {})
       s.resolve(Load, InboxMessage.Loaded({ items: [ask] }))
+      s.expectMount(NavigateListRows({ row: '[data-inbox-row-focus]' }))
       s.click(Locator.inside(Locator.attr('data-inbox-item', 'row-1'), Locator.attr('data-part', 'title'))).emitted(
         IslandEvents.RunCommand({ command: 'thread.open', input: { threadId: 'thread-1' } }),
       )
@@ -167,6 +173,7 @@ describe('the Notifications panel', () => {
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(NotificationInboxNoDeps, {})
       s.resolve(Load, InboxMessage.Loaded({ items: [ask] }))
+      s.expectMount(NavigateListRows({ row: '[data-inbox-row-focus]' }))
       const row = Locator.attr('data-inbox-item', 'row-1')
       s.expect(Locator.inside(row, Locator.attr('data-part', 'answers'))).toBeAbsent()
       const skip = Locator.inside(Locator.inside(row, Locator.attr('data-part', 'choices')), Locator.attr('data-answer', 'Skip'))
@@ -188,6 +195,7 @@ describe('the Notifications panel', () => {
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(NotificationInboxNoDeps, {})
       s.resolve(Load, InboxMessage.Loaded({ items: [{ ...ask, status: 'read' }] }))
+      s.expectMount(NavigateListRows({ row: '[data-inbox-row-focus]' }))
       const row = Locator.attr('data-inbox-item', 'row-1')
       s.expect(Locator.inside(row, Locator.attr('data-part', 'skip-hint'))).toBeAbsent()
       s.expect(Locator.inside(row, Locator.text('The agent continues without an answer'))).toBeAbsent()
@@ -196,6 +204,7 @@ describe('the Notifications panel', () => {
       s.expect(dot).toHaveAttribute('data-dot', 'waiting')
       const settled = yield* HtmlScene.make(NotificationInboxNoDeps, {})
       settled.resolve(Load, InboxMessage.Loaded({ items: [{ ...ask, status: 'read', resolvedAt: 5 }] }))
+      settled.expectMount(NavigateListRows({ row: '[data-inbox-row-focus]' }))
       settled.expect(Locator.attr('data-part', 'unread')).toHaveAttribute('data-dot', 'read')
     }),
   )
@@ -207,6 +216,7 @@ describe('the Notifications panel', () => {
       const elsewhere: InboxItem = { ...ask, id: 'row-3', thread: 'thread-2' }
       const s = yield* HtmlScene.make(NotificationInboxNoDeps, {})
       s.resolve(Load, InboxMessage.Loaded({ items: [ask, again, elsewhere] }))
+      s.expectMount(NavigateListRows({ row: '[data-inbox-row-focus]' }))
       s.expect(Locator.attr('data-inbox-item', 'row-1')).toBeAbsent()
       const repeats = Locator.inside(Locator.attr('data-inbox-item', 'row-2'), Locator.attr('data-part', 'repeats'))
       s.expect(repeats).toHaveText('2 asks')

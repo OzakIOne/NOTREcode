@@ -6,6 +6,7 @@ import { panelClasses, panelIcons, PanelParts } from '@maocode/web-plugin/panel'
 import { css } from '@maocode/design/css'
 import { IslandEvents, type IslandModule } from '@maocode/web-plugin'
 import { buttonClasses } from '@maocode/web-plugin/button-classes'
+import { NavigateListRows } from '@maocode/web-plugin/list-keys'
 import { KernelClient } from '@maocode/web-plugin/client'
 import { BrandMarks } from '@maocode/web-plugin/provider-icon'
 import { Identity } from '@maocode/web-plugin/identity'
@@ -396,150 +397,156 @@ export const NotificationInboxNoDeps = Definition.make({
 
     /** One row: what it asks of a person, the evidence it carries, and the decisions its producer declared. */
     const rows = () =>
-      h.ul.class(panelClasses.list).children(
-        drawn.map(({ item, repeats, firstAt }) => {
-          const status = statusOf(item)
-          const actions = status === undefined ? InboxActions.oneClick(item, now) : []
-          const answers = status === undefined ? (item.answers ?? []) : []
-          const waits = status === undefined && item.kind === 'needsApproval' && item.resolvedAt === null
-          return h.li
-            .key(item.id)
-            .attr('data-inbox-item', item.id)
-            .attr('data-inbox-state', item.kind)
-            .class(styles.row)
-            .children(
-              h.div
-                .attr('data-part', 'head')
-                .class(styles.head)
-                .children(
-                  item.actor === undefined
-                    ? h.span.attr('data-part', 'mark').attr('aria-hidden', 'true').class(styles.mark).class(marks[item.kind])
-                    : // An ask leads with the unread dot and who asks (Linear's inbox, GitHub's notification rows).
-                      h.span
-                        .attr('data-part', 'lead')
-                        .class(styles.lead)
-                        .children(
-                          h.span
-                            .attr('data-part', 'unread')
-                            .attr('data-dot', waits ? 'waiting' : item.status === 'unread' && status === undefined ? 'unread' : 'read')
-                            .attr('aria-hidden', 'true')
-                            .class(
-                              styles.mark,
-                              waits ? styles.waiting : marks[item.kind],
-                              (item.status === 'unread' && status === undefined) || waits ? false : styles.read,
-                            ),
-                          askerMark(h, item.actor).attr('data-part', 'avatar').attr('data-actor', item.actor),
-                        ),
-                  h.span.class(styles.titleLine).children(
-                    item.thread === null
-                      ? h.span.attr('id', partId(item, 'title')).attr('data-part', 'title').class(styles.title).children(item.title)
-                      : Button(h, { props: { type: 'button' }, onPress: InboxMessage.OpenedThread({ item: item.id }) })
-                          .attr('id', partId(item, 'title'))
-                          .attr('data-part', 'title')
-                          .attr('data-tip', item.threadTitle === undefined ? 'Open the thread' : `Open ${item.threadTitle}`)
-                          .class(styles.title, styles.titleLink)
-                          .children(item.title),
-                    repeats === 1
-                      ? []
-                      : h.span
-                          .attr('data-part', 'repeats')
-                          .attr('data-tip', `Asked ${repeats} times, first ${TextKit.age({ now, at: firstAt, style: 'row' })} ago`)
-                          .attr('aria-label', `Asked ${repeats} times`)
-                          .class(styles.repeats)
-                          .children(`${repeats} asks`),
-                  ),
-                  h.div
-                    .attr('data-part', 'meta')
-                    .class(styles.meta)
-                    .children(
-                      // An ask names where it waits, then who asks: "Docs style · codex asked you · 2m".
-                      item.threadTitle === undefined ? [] : [h.span.attr('data-part', 'thread').children(item.threadTitle), separator(h)],
-                      item.reason === undefined
-                        ? h.span.attr('data-part', 'state').class(stateTones[item.kind]).children(stateLabels[item.kind])
-                        : h.span.attr('data-part', 'reason').class(styles.reason).children(item.reason),
-                      item.reason === undefined ? [] : [separator(h)],
-                      h.span
-                        .attr('data-part', 'age')
-                        .class(styles.age)
-                        .attr('data-tip', TextKit.timestamp({ at: item.createdAt }))
-                        .children(TextKit.age({ now, at: item.createdAt, style: 'row' })),
-                    ),
-                ),
-              // An ask's row is its question: the body under it would say the question again and list its choices as text,
-              // so the row draws the choices one press answers, or nothing.
-              item.reason !== undefined
-                ? status !== undefined
-                  ? h.p
-                      .attr('data-part', 'settled')
-                      .attr('role', 'status')
-                      .class(styles.settled)
-                      .children(h.span.attr('aria-hidden', 'true').class(styles.settledCheck).children('✓ '), status)
-                  : (item.choices ?? []).length === 0
-                    ? []
-                    : h.div
-                        .attr('data-part', 'choices')
-                        .attr('role', 'group')
-                        .attr('aria-label', 'Answer')
-                        .class(styles.choices)
-                        .children(
-                          (item.choices ?? []).map((choice, index) =>
-                            Button(h, { props: { type: 'button', disabled: model.busy }, onPress: InboxMessage.ChoseAnswer({ item: item.id, index }) })
-                              .key(`choice-${index}`)
-                              .attr('data-choice', choice.label)
-                              // The chip names its answer: no tooltip to repeat it (it hid the next row); a reader hears the verb.
-                              .attr(
-                                'aria-label',
-                                choice.hint === undefined || choice.hint === '' ? `Answer: ${choice.label}` : `Answer: ${choice.label}, ${choice.hint}`,
-                              )
-                              .class(buttonClasses.choice)
-                              .children(
-                                h.span.attr('data-part', 'choice-label').children(choice.label),
-                                choice.hint === undefined || choice.hint === ''
-                                  ? []
-                                  : h.span.attr('data-part', 'choice-hint').class(buttonClasses.choiceHint).children(choice.hint),
+      h.ul
+        .class(panelClasses.list)
+        .onMount(NavigateListRows({ row: '[data-inbox-row-focus]' }))
+        .children(
+          drawn.map(({ item, repeats, firstAt }) => {
+            const status = statusOf(item)
+            const actions = status === undefined ? InboxActions.oneClick(item, now) : []
+            const answers = status === undefined ? (item.answers ?? []) : []
+            const waits = status === undefined && item.kind === 'needsApproval' && item.resolvedAt === null
+            return h.li
+              .key(item.id)
+              .attr('data-inbox-item', item.id)
+              .attr('tabindex', item.thread === null ? '0' : undefined)
+              .attr('data-inbox-row-focus', item.thread === null ? '' : undefined)
+              .attr('data-inbox-state', item.kind)
+              .class(styles.row)
+              .children(
+                h.div
+                  .attr('data-part', 'head')
+                  .class(styles.head)
+                  .children(
+                    item.actor === undefined
+                      ? h.span.attr('data-part', 'mark').attr('aria-hidden', 'true').class(styles.mark).class(marks[item.kind])
+                      : // An ask leads with the unread dot and who asks (Linear's inbox, GitHub's notification rows).
+                        h.span
+                          .attr('data-part', 'lead')
+                          .class(styles.lead)
+                          .children(
+                            h.span
+                              .attr('data-part', 'unread')
+                              .attr('data-dot', waits ? 'waiting' : item.status === 'unread' && status === undefined ? 'unread' : 'read')
+                              .attr('aria-hidden', 'true')
+                              .class(
+                                styles.mark,
+                                waits ? styles.waiting : marks[item.kind],
+                                (item.status === 'unread' && status === undefined) || waits ? false : styles.read,
                               ),
+                            askerMark(h, item.actor).attr('data-part', 'avatar').attr('data-actor', item.actor),
                           ),
-                          // The quiet answers (Skip) end the chip row, never on a line of their own.
-                          answers.map((answer, index) => answerButton(item, answer, index)),
-                        )
-                : // The evidence is a scroll well of its own, named by the row it belongs to: a reader tabbing through a
-                  // phone's inbox hears which notification they are reading before they scroll it.
-                  h.p
-                    .attr('data-part', 'evidence')
-                    .attr('role', 'group')
-                    .attr('aria-labelledby', partId(item, 'title'))
-                    .class(styles.evidence)
-                    .children(bodyFor(item, [...actions, ...answers])),
-              // Only the decisions the row carries as data: a surface never invents an answer for it.
-              actions.length === 0
-                ? []
-                : h.div
-                    .attr('data-part', 'actions')
-                    .class(styles.actions)
-                    .children(
-                      actions.map(action =>
-                        Button(h, {
-                          props: { type: 'button', disabled: model.busy },
-                          onPress: InboxMessage.Chose({ item: item.id, action: action.id }),
-                        })
-                          .key(action.id)
-                          .attr('data-decision', action.id)
-                          .attr('data-decision-style', action.style)
-                          .class(decisionButtons[action.style], styles.touch)
-                          .children(action.label),
-                      ),
+                    h.span.class(styles.titleLine).children(
+                      item.thread === null
+                        ? h.span.attr('id', partId(item, 'title')).attr('data-part', 'title').class(styles.title).children(item.title)
+                        : Button(h, { props: { type: 'button' }, onPress: InboxMessage.OpenedThread({ item: item.id }) })
+                            .attr('id', partId(item, 'title'))
+                            .attr('data-part', 'title')
+                            .attr('data-inbox-row-focus', '')
+                            .attr('data-tip', item.threadTitle === undefined ? 'Open the thread' : `Open ${item.threadTitle}`)
+                            .class(styles.title, styles.titleLink)
+                            .children(item.title),
+                      repeats === 1
+                        ? []
+                        : h.span
+                            .attr('data-part', 'repeats')
+                            .attr('data-tip', `Asked ${repeats} times, first ${TextKit.age({ now, at: firstAt, style: 'row' })} ago`)
+                            .attr('aria-label', `Asked ${repeats} times`)
+                            .class(styles.repeats)
+                            .children(`${repeats} asks`),
                     ),
-              // The answers the tool the run waits on declares (Open, Skip), in place of a decision: each a bordered button, so a
-              // quiet one never reads as plain text.
-              answers.length === 0 || (item.reason !== undefined && (item.choices ?? []).length > 0)
-                ? []
-                : h.div
-                    .attr('data-part', 'answers')
-                    .class(styles.actions)
-                    .children(answers.map((answer, index) => answerButton(item, answer, index))),
-            )
-        }),
-      )
+                    h.div
+                      .attr('data-part', 'meta')
+                      .class(styles.meta)
+                      .children(
+                        // An ask names where it waits, then who asks: "Docs style · codex asked you · 2m".
+                        item.threadTitle === undefined ? [] : [h.span.attr('data-part', 'thread').children(item.threadTitle), separator(h)],
+                        item.reason === undefined
+                          ? h.span.attr('data-part', 'state').class(stateTones[item.kind]).children(stateLabels[item.kind])
+                          : h.span.attr('data-part', 'reason').class(styles.reason).children(item.reason),
+                        item.reason === undefined ? [] : [separator(h)],
+                        h.span
+                          .attr('data-part', 'age')
+                          .class(styles.age)
+                          .attr('data-tip', TextKit.timestamp({ at: item.createdAt }))
+                          .children(TextKit.age({ now, at: item.createdAt, style: 'row' })),
+                      ),
+                  ),
+                // An ask's row is its question: the body under it would say the question again and list its choices as text,
+                // so the row draws the choices one press answers, or nothing.
+                item.reason !== undefined
+                  ? status !== undefined
+                    ? h.p
+                        .attr('data-part', 'settled')
+                        .attr('role', 'status')
+                        .class(styles.settled)
+                        .children(h.span.attr('aria-hidden', 'true').class(styles.settledCheck).children('✓ '), status)
+                    : (item.choices ?? []).length === 0
+                      ? []
+                      : h.div
+                          .attr('data-part', 'choices')
+                          .attr('role', 'group')
+                          .attr('aria-label', 'Answer')
+                          .class(styles.choices)
+                          .children(
+                            (item.choices ?? []).map((choice, index) =>
+                              Button(h, { props: { type: 'button', disabled: model.busy }, onPress: InboxMessage.ChoseAnswer({ item: item.id, index }) })
+                                .key(`choice-${index}`)
+                                .attr('data-choice', choice.label)
+                                // The chip names its answer: no tooltip to repeat it (it hid the next row); a reader hears the verb.
+                                .attr(
+                                  'aria-label',
+                                  choice.hint === undefined || choice.hint === '' ? `Answer: ${choice.label}` : `Answer: ${choice.label}, ${choice.hint}`,
+                                )
+                                .class(buttonClasses.choice)
+                                .children(
+                                  h.span.attr('data-part', 'choice-label').children(choice.label),
+                                  choice.hint === undefined || choice.hint === ''
+                                    ? []
+                                    : h.span.attr('data-part', 'choice-hint').class(buttonClasses.choiceHint).children(choice.hint),
+                                ),
+                            ),
+                            // The quiet answers (Skip) end the chip row, never on a line of their own.
+                            answers.map((answer, index) => answerButton(item, answer, index)),
+                          )
+                  : // The evidence is a scroll well of its own, named by the row it belongs to: a reader tabbing through a
+                    // phone's inbox hears which notification they are reading before they scroll it.
+                    h.p
+                      .attr('data-part', 'evidence')
+                      .attr('role', 'group')
+                      .attr('aria-labelledby', partId(item, 'title'))
+                      .class(styles.evidence)
+                      .children(bodyFor(item, [...actions, ...answers])),
+                // Only the decisions the row carries as data: a surface never invents an answer for it.
+                actions.length === 0
+                  ? []
+                  : h.div
+                      .attr('data-part', 'actions')
+                      .class(styles.actions)
+                      .children(
+                        actions.map(action =>
+                          Button(h, {
+                            props: { type: 'button', disabled: model.busy },
+                            onPress: InboxMessage.Chose({ item: item.id, action: action.id }),
+                          })
+                            .key(action.id)
+                            .attr('data-decision', action.id)
+                            .attr('data-decision-style', action.style)
+                            .class(decisionButtons[action.style], styles.touch)
+                            .children(action.label),
+                        ),
+                      ),
+                // The answers the tool the run waits on declares (Open, Skip), in place of a decision: each a bordered button, so a
+                // quiet one never reads as plain text.
+                answers.length === 0 || (item.reason !== undefined && (item.choices ?? []).length > 0)
+                  ? []
+                  : h.div
+                      .attr('data-part', 'answers')
+                      .class(styles.actions)
+                      .children(answers.map((answer, index) => answerButton(item, answer, index))),
+              )
+          }),
+        )
     return h.section
       .attr('id', 'notification-inbox')
       .attr('data-panel-page', '')

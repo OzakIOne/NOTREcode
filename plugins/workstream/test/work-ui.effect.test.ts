@@ -142,8 +142,10 @@ const measured = <S extends { resolve: (command: typeof HtmlCommand.Measure, val
 const FocusArgs = Schema.Struct({ ref: Schema.Struct({ key: Schema.String }) })
 
 /** The elements the pending focus commands name, by ref key (`WorkRow-<row key>`). */
-const focusing = (pending: ReadonlyArray<{ readonly command: { readonly args: unknown } }>) =>
-  pending.flatMap(entry => Option.toArray(Schema.decodeUnknownOption(FocusArgs)(entry.command.args)).map(args => args.ref.key))
+const focusing = (pending: ReadonlyArray<{ readonly command: { readonly args: unknown; readonly name: string } }>) =>
+  pending
+    .filter(entry => entry.command.name === 'HtmlCommand.focus')
+    .flatMap(entry => Option.toArray(Schema.decodeUnknownOption(FocusArgs)(entry.command.args)).map(args => args.ref.key))
 
 const opened = (url: Partial<typeof workUrl.defaults> = {}, opening = WorkMessage.Opened({ thread: '', item: '', instance: '' })) =>
   Effect.gen(function* () {
@@ -669,6 +671,7 @@ describe('Workstreams panel', () => {
         .toHaveAttribute('data-caret', 'true')
         .keydown(first, 'j')
         .resolve(HtmlCommand.Focus, { found: true })
+        .resolve(HtmlCommand.ScrollIntoView, { found: true })
         .expect(second)
         .toHaveAttribute('data-caret', 'true')
         .keydown(second, 'Enter')
@@ -679,6 +682,7 @@ describe('Workstreams panel', () => {
         .keydown(second, 'k')
         .resolve(workUrl.writing, undefined)
         .resolve(HtmlCommand.Focus, { found: true })
+        .resolve(HtmlCommand.ScrollIntoView, { found: true })
         .expect(Locator.attr('data-work-detail', 'tm000003'))
         .toExist()
         .keydown(first, 'Escape')
@@ -794,7 +798,10 @@ describe('Workstreams panel', () => {
         // The caret's row is folded away: j goes on below its group, not back to the top of the list.
         .keydown(Locator.attr('data-work-collapse', 'built'), 'j')
       assert.deepStrictEqual(focusing(s.pending), ['WorkRow-/dev/maocode:ld000001'])
-      s.resolve(HtmlCommand.Focus, { found: true }).expect(Locator.attr('data-work-row', 'ld000001')).toHaveAttribute('data-caret', 'true')
+      s.resolve(HtmlCommand.Focus, { found: true })
+        .resolve(HtmlCommand.ScrollIntoView, { found: true })
+        .expect(Locator.attr('data-work-row', 'ld000001'))
+        .toHaveAttribute('data-caret', 'true')
       const stretched = yield* HtmlScene.make(WorkNoDeps, {})
       stretched
         .resolve(workUrl.reading, { ...workUrl.defaults, item: '/dev/maocode:bt000020' })
@@ -1053,6 +1060,7 @@ describe('Workstreams panel', () => {
         .click(Locator.attr('data-work-action', 'next'))
         .resolve(workUrl.writing, undefined)
         .resolve(HtmlCommand.Focus, { found: true })
+        .resolve(HtmlCommand.ScrollIntoView, { found: true })
         .expect(Locator.attr('data-work-detail', 'tm000002'))
         .toBeAbsent()
         .expect(Locator.attr('data-work-sheet', 'true'))
@@ -1060,6 +1068,7 @@ describe('Workstreams panel', () => {
         .click(Locator.attr('data-work-action', 'previous'))
         .resolve(workUrl.writing, undefined)
         .resolve(HtmlCommand.Focus, { found: true })
+        .resolve(HtmlCommand.ScrollIntoView, { found: true })
         .expect(Locator.attr('data-work-detail', 'tm000002'))
         .toExist()
     }),

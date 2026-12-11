@@ -1,5 +1,6 @@
 import { Command, Component, Mount, Subscription, UiSchema } from '@effect/ui'
 import { Html, HtmlCommand } from '@effect/ui/html'
+import { RevealListRow } from '@maocode/web-plugin/keyboard-list'
 import { SelectField } from '@maocode/web-plugin/select-field'
 import { Duration, Effect, Queue, Schema, Stream } from 'effect'
 import { classes, inlineError, truncate } from '../design/common.ts'
@@ -632,7 +633,7 @@ export const PaletteNoDeps = PaletteDef.make({
       const rows = paletteRows($.model, $.props.context, $.props.object)
       const before = rows.find(row => row.key === activeKey($.model, rows))
       const after = rows.find(row => row.key === key)
-      const moved = $.evolve({ active: key })
+      const moved = $.evolve({ active: key }).run(RevealListRow.make({ id: `palette-row-${key}` }).pipe(Command.asNoop))
       if (after?.previews === true) return moved.emit(PaletteEvents.Previewed({ command: after.command }))
       return before?.previews === true ? moved.emit(PaletteEvents.Unpreviewed({ command: before.command })) : moved
     },

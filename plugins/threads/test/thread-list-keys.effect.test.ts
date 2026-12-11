@@ -53,7 +53,7 @@ const expectStop = (s: Scene, stop: string) => {
 
 const press = (s: Scene, from: string, key: string, to: string) => {
   s.keydown(row(from), key)
-  s.expectHas(HtmlCommand.Focus).resolve(HtmlCommand.Focus, { found: true })
+  s.expectHas(HtmlCommand.Focus).resolve(HtmlCommand.Focus, { found: true }).resolve(HtmlCommand.ScrollIntoView, { found: true })
   expectStop(s, to)
 }
 
@@ -78,7 +78,7 @@ describe('the thread list is one Tab stop', () => {
     Effect.gen(function* () {
       const s = yield* loadedScene
       s.keydown(Locator.attr('id', 'thread-search'), 'ArrowDown')
-      s.expectHas(HtmlCommand.Focus).resolve(HtmlCommand.Focus, { found: true })
+      s.expectHas(HtmlCommand.Focus).resolve(HtmlCommand.Focus, { found: true }).resolve(HtmlCommand.ScrollIntoView, { found: true })
       expectStop(s, 'a')
       s.click(row('c'))
         .emitted(IslandEvents.PressedSource({ kind: 'thread', params: { threadId: 'c' }, title: 'c', x: 0, y: 0 }))
