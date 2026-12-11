@@ -10,7 +10,7 @@ import { QuotaCard, type QuotaChip } from '../src/ui/status.ts'
 /**
  * The status bar's account card, as dshfiles' AccountUsageCard (owner round 35, r35-img5): the plan badge, each window's
  * bar with what is left and when it resets, extra usage, when it was read, the rules that hold it with a way to configure
- * them, and the Enable account switch under a rule.
+ * them, and the enable switch at the end of its header.
  */
 
 const hour = 3_600_000
@@ -68,7 +68,7 @@ describe('the account card', () => {
       s.expect(Locator.attr('data-part', 'account-plan'))
         .toHaveText('Team')
         .expect(Locator.attr('data-account-window', 'five_hour'))
-        .toHaveText(/Session.*71% left.*Resets in 2h/)
+        .toHaveText(/Session.*71% left · 2h/)
         .expect(Locator.attr('data-account-window', 'seven_day'))
         .toHaveText(/Weekly.*60% left/)
         .expect(Locator.attr('data-part', 'account-updated'))
@@ -76,7 +76,8 @@ describe('the account card', () => {
     }),
   )
 
-  it.effect('scene: the Enable account switch sits under the card, checked while the account routes', () =>
+  // Owner 2026-12-11: the full-width "Enable account" row took a line per card; the switch now ends the name's line.
+  it.effect('scene: the enable switch ends the card header, named for its account, checked while the account routes', () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(host(chip()), {})
       s.expect(Locator.attr('data-account-card-menu', 'claude-work'))
@@ -84,7 +85,9 @@ describe('the account card', () => {
         .expect(Locator.attr('data-account-enable', 'claude-work'))
         .toHaveAttribute('aria-checked', 'true')
         .expect(Locator.attr('data-account-enable', 'claude-work'))
-        .toHaveText('Enable account')
+        .toHaveAttribute('aria-label', /^Turn off /)
+        .expect(Locator.text('Enable account'))
+        .toBeAbsent()
         .click(Locator.attr('data-account-enable', 'claude-work'))
         .expect(Locator.attr('data-toggled-for', 'claude-work'))
         .toExist()
@@ -101,7 +104,7 @@ describe('the account card', () => {
       s.expect(Locator.attr('data-part', 'account-limit'))
         .toHaveText('Limit reached')
         .expect(Locator.attr('data-account-window', 'five_hour'))
-        .toHaveText(/0% left · limit reached/)
+        .toHaveText(/0% left · 2h/)
         .expect(Locator.attr('data-account-window', 'five_hour'))
         .toHaveAttribute('data-spent', '')
         .expect(Locator.attr('data-account-window', 'seven_day'))

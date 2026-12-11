@@ -129,8 +129,18 @@ const resetWords = (window: QuotaWindow, now: number) => {
   return spend === undefined ? when : `${spend} · ${when}`
 }
 
-/** One window: label and what is left on a line, the bar, then its reset with the exact time on hover. */
-const row = <M>(h: Html.Tags<M>, input: { readonly window: QuotaWindow; readonly now: number; readonly pane?: boolean }) => {
+/** `36% left · 4d 9h`: what is left and the countdown on one line, for a card that draws a window on two lines. */
+const denseWords = (window: QuotaWindow, now: number) => {
+  const reset = QuotaSummary.isOver(window, now) ? null : QuotaSummary.formatResetShort(window.resetsAt, now)
+  const left = QuotaSummary.isSpent(window, now) ? '0% left' : leftWords(window, now)
+  return reset === null ? left : `${left} · ${reset}`
+}
+
+/**
+ * One window: label and what is left on a line, the bar, then its reset with the exact time on hover. `dense` (the
+ * status bar's cards) puts the countdown beside what is left, so a window takes two lines instead of three.
+ */
+const row = <M>(h: Html.Tags<M>, input: { readonly window: QuotaWindow; readonly now: number; readonly pane?: boolean; readonly dense?: boolean }) => {
   const window = input.window
   const over = QuotaSummary.isOver(window, input.now)
   const spent = QuotaSummary.isSpent(window, input.now)
@@ -146,12 +156,22 @@ const row = <M>(h: Html.Tags<M>, input: { readonly window: QuotaWindow; readonly
       h.span.class(styles.label).children(labelOf(window)),
       h.span
         .class(styles.left, input.pane === true ? styles.leftPane : '', windowTone === 'ok' ? '' : toneText[windowTone])
-        .children(leftWords(window, input.now)),
+        .attr(
+          'data-tip',
+          input.dense === true
+            ? `${resetWords(window, input.now)}${window.resetsAt === null ? '' : ` · ${TextKit.timestamp({ at: window.resetsAt })}`}`
+            : undefined,
+        )
+        .children(input.dense === true ? denseWords(window, input.now) : leftWords(window, input.now)),
       meter(h, { left: over ? 0 : QuotaSummary.percentLeft(window), tone: windowTone, pane: input.pane === true }),
-      h.span
-        .class(styles.reset)
-        .attr('data-tip', window.resetsAt === null ? undefined : TextKit.timestamp({ at: window.resetsAt }))
-        .children(resetWords(window, input.now)),
+      ...(input.dense === true
+        ? []
+        : [
+            h.span
+              .class(styles.reset)
+              .attr('data-tip', window.resetsAt === null ? undefined : TextKit.timestamp({ at: window.resetsAt }))
+              .children(resetWords(window, input.now)),
+          ]),
     )
 }
 

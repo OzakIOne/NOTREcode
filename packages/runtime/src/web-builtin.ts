@@ -101,9 +101,15 @@ const WebConfig = Schema.Struct({
       pinned: Schema.Array(Schema.String),
       hidden: Schema.Array(Schema.String),
       shortNames: Schema.Boolean,
+      size: Schema.optionalKey(
+        Schema.Struct({
+          width: Schema.Number.check(Schema.isBetween({ minimum: 280, maximum: 960 })),
+          height: Schema.Number.check(Schema.isBetween({ minimum: 240, maximum: 1600 })),
+        }),
+      ),
     }).annotate({
       description:
-        "The status bar's chips (an AI account's id for the account chips): their order, the pinned ones drawn first, the hidden ones, and whether a chip shows its short name. Set from a chip's menu; other open pages follow within a minute.",
+        "The status bar's chips (an AI account's id for the account chips): their order, the pinned ones drawn first, the hidden ones, whether a chip shows its short name, and the size the account cards were dragged to. Set from a chip's menu and the cards' corner grip; every open page follows at once.",
       default: { order: [], pinned: [], hidden: [], shortNames: true },
       // The chips the status bar has are the AI accounts: Settings lists them to drag into order, pin and hide.
       [settingSourceKey]: { operation: 'accounts.list', id: 'account.id', label: 'account.displayName', order: 'order', flags: ['pinned', 'hidden'] },

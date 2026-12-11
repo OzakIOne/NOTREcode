@@ -932,6 +932,8 @@ export const makeShellView = (options: ShellViewOptions) => {
               'core:status-row': () =>
                 h.div
                   .class(shellStyles.statusRow)
+                  // The bar's left end is where a status item's own popover opens from (the AI accounts' cards, as DSH's).
+                  .attr('id', 'page-statusbar')
                   .attr('data-statusbar', '')
                   .children(
                     webmcpStrip(h, model, true),

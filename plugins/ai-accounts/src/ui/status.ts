@@ -74,11 +74,15 @@ const Chip = Schema.Struct({
  * The status bar's chip preferences (`web.statusChips`), read and written by id: this plugin cannot depend on the
  * config plugin's contracts (config reaches the runtime, which loads this plugin).
  */
+/** The cards' size a person dragged (DSH's resizable usage popover); unset, the cards keep their default. */
+const CardsSize = Schema.Struct({ width: Schema.Number, height: Schema.Number })
+type CardsSize = typeof CardsSize.Type
 const Prefs = Schema.Struct({
   order: Schema.Array(Schema.String),
   pinned: Schema.Array(Schema.String),
   hidden: Schema.Array(Schema.String),
   shortNames: Schema.Boolean,
+  size: Schema.optionalKey(CardsSize),
 })
 type Prefs = typeof Prefs.Type
 const prefsKey = 'web.statusChips'
@@ -137,6 +141,11 @@ const Message = UiSchema.TaggedEnum({
   Fitted: { shown: Schema.Number },
   /** The "+N" chip: its popover lists the accounts it holds, or closes. */
   ToggledOverflow: { open: Schema.Boolean },
+  /** The bar the chips sit in (its element id, `''` outside one): the cards open from its left end, as DSH's do. */
+  FoundBar: { id: Schema.String },
+  /** The cards' corner grip was dragged to this size, or nudged by `dw` × `dh` with the arrow keys. */
+  Resized: { width: Schema.Number, height: Schema.Number },
+  NudgedSize: { dw: Schema.Number, dh: Schema.Number },
   /** The cards' +: the add-account dialog opens over the page and the cards close. */
   PressedAddAccount: {},
   ClosedAddAccount: { added: Schema.String },
@@ -259,21 +268,22 @@ export class SetEnabled extends Command.Service<SetEnabled>()('ai-accounts-statu
   )
 }
 
+/** The chip preferences as `web.statusChips` stores them: the size only once the cards were dragged. */
+const prefsValue = (prefs: Prefs) => {
+  const value = { order: [...prefs.order], pinned: [...prefs.pinned], hidden: [...prefs.hidden], shortNames: prefs.shortNames }
+  return prefs.size === undefined ? value : { ...value, size: { width: prefs.size.width, height: prefs.size.height } }
+}
+
 /** Writes the chip preferences (`config.set`, the owner's page), then the chips read them back. */
 export class SavePrefs extends Command.Service<SavePrefs>()('ai-accounts-status/SavePrefs', { args: { prefs: Prefs }, success: Message }) {
   static readonly layer = this.toLayer(
     Effect.gen(function* () {
       const client = yield* KernelClient
       return ({ prefs }) =>
-        client
-          .invokeById('config.set', {
-            key: prefsKey,
-            value: { order: [...prefs.order], pinned: [...prefs.pinned], hidden: [...prefs.hidden], shortNames: prefs.shortNames },
-          })
-          .pipe(
-            Effect.as(Message.Refreshed()),
-            Effect.orElseSucceed(() => Message.Refreshed()),
-          )
+        client.invokeById('config.set', { key: prefsKey, value: prefsValue(prefs) }).pipe(
+          Effect.as(Message.Refreshed()),
+          Effect.orElseSucceed(() => Message.Refreshed()),
+        )
     }),
   )
 }
@@ -356,6 +366,72 @@ export const FitChips = Mount.makeStream('FitAccountChips', { args: {} }, (eleme
       stop => Effect.sync(stop),
     ),
   ).pipe(Stream.changes),
+)
+
+/** The cards' size before a person drags them: dshfiles' 340 px column, as tall as 640 px fit. */
+const defaultSize: CardsSize = { width: 340, height: 640 }
+/** One card column at least, three at most; the page's own height bounds the rest (`maxHeight`). */
+const clampSize = (size: CardsSize): CardsSize => ({
+  width: Math.round(Math.min(960, Math.max(280, size.width))),
+  height: Math.round(Math.min(1600, Math.max(240, size.height))),
+})
+/** A card's reading older than the newest by more than this says its own "Updated …" (the plugin's quota TTL). */
+const lagAllowance = 5 * 60_000
+/** The arrow keys on the grip: 16 px wider or narrower, taller or shorter (the cards grow up and to the right). */
+const nudges = new Map([
+  ['ArrowRight', { dw: 16, dh: 0 }],
+  ['ArrowLeft', { dw: -16, dh: 0 }],
+  ['ArrowUp', { dw: 0, dh: 16 }],
+  ['ArrowDown', { dw: 0, dh: -16 }],
+])
+
+/** The status bar the chips sit in, by its element id: the cards open from its left end instead of the chips' own. */
+export const FindBar = Mount.make('AccountChipsBar', { args: {} }, (element: Element) => Effect.sync(() => element.closest('[data-statusbar]')?.id ?? ''))
+
+/**
+ * DSH's resizable usage popover: the cards open up and right from the bar's left end, so their top-right grip is the
+ * corner a drag moves. The drag sizes the popup itself while it moves and reports the size once, on release, which the
+ * chip preferences keep (`web.statusChips.size`).
+ */
+export const ResizeCards = Mount.makeStream('ResizeAccountCards', { args: {} }, (grip: Element) =>
+  Stream.callback<CardsSize>(queue =>
+    Effect.acquireRelease(
+      Effect.sync(() => {
+        const popup = grip.closest('[data-part="account-cards"]')
+        if (!(popup instanceof HTMLElement)) return () => undefined
+        let from: { readonly left: number; readonly bottom: number } | null = null
+        const sized = (event: PointerEvent) => clampSize({ width: event.clientX - (from?.left ?? 0), height: (from?.bottom ?? 0) - event.clientY })
+        const move = (event: PointerEvent) => {
+          if (from === null) return
+          const size = sized(event)
+          popup.style.width = `${size.width}px`
+          popup.style.height = `${size.height}px`
+        }
+        const up = (event: PointerEvent) => {
+          if (from === null) return
+          Queue.offerUnsafe(queue, sized(event))
+          from = null
+          document.removeEventListener('pointermove', move)
+          document.removeEventListener('pointerup', up)
+        }
+        const down = (event: Event) => {
+          if (!(event instanceof PointerEvent) || event.button !== 0) return
+          event.preventDefault()
+          const box = popup.getBoundingClientRect()
+          from = { left: box.left, bottom: box.bottom }
+          document.addEventListener('pointermove', move)
+          document.addEventListener('pointerup', up)
+        }
+        grip.addEventListener('pointerdown', down)
+        return () => {
+          grip.removeEventListener('pointerdown', down)
+          document.removeEventListener('pointermove', move)
+          document.removeEventListener('pointerup', up)
+        }
+      }),
+      stop => Effect.sync(stop),
+    ),
+  ),
 )
 
 /** The chips in the order the person set: pinned first, then their order, then the rest as the accounts list them. */
@@ -561,8 +637,9 @@ const styles = {
     boxShadow: 'popover',
   }),
   tipName: css.class({ fontWeight: 'semibold' }),
-  // dshfiles' usage popover: 340 px wide, a header strip over a scrolling grid of cards.
+  // dshfiles' usage popover: 340 px wide, a header strip over a scrolling grid of cards; a dragged size replaces both.
   popover: css.class({
+    position: 'relative',
     boxSizing: 'border-box',
     width: 'min(340px, calc(100vw - 16px))',
     maxHeight: 'min(640px, 75vh)',
@@ -577,6 +654,28 @@ const styles = {
     boxShadow: 'popover',
     outline: 'none',
     overflow: 'hidden',
+  }),
+  // DSH's corner grip: two diagonal strokes at the top-right, the corner that moves as the cards open upward.
+  grip: css.class({
+    position: 'absolute',
+    top: 0,
+    right: 0,
+    zIndex: 1,
+    width: '14px',
+    height: '14px',
+    padding: 0,
+    borderWidth: 0,
+    backgroundColor: 'fg-subtle',
+    cursor: 'nesw-resize',
+    touchAction: 'none',
+    maskRepeat: 'no-repeat',
+    maskPosition: 'center',
+    maskSize: 'contain',
+    maskImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' stroke='black' stroke-width='1.25' stroke-linecap='round'%3E%3Cpath d='M5 2l7 7M9 2l3 3'/%3E%3C/svg%3E")`,
+    _hover: { backgroundColor: 'fg' },
+    '&:focus-visible': { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent' },
+    touch: { display: 'none' },
+    phone: { display: 'none' },
   }),
   cardsHead: css.class({
     display: 'flex',
@@ -626,6 +725,19 @@ const styles = {
     overscrollBehavior: 'contain',
   }),
   emptyCards: css.class({ gridColumn: '1 / -1', margin: 0, padding: 1, fontSize: 'xs', color: 'fg-muted' }),
+  cardsFoot: css.class({
+    flex: 'none',
+    margin: 0,
+    paddingInline: 1.5,
+    paddingBlock: 0.5,
+    borderTopWidth: '1px',
+    borderTopStyle: 'solid',
+    borderTopColor: 'border',
+    fontSize: '3xs',
+    color: 'fg-muted',
+    fontVariantNumeric: 'tabular-nums',
+    phone: { fontSize: '2xs' },
+  }),
   hiddenFoot: css.class({
     flex: 'none',
     paddingInline: 1.5,
@@ -697,6 +809,7 @@ const styles = {
     // A spent account says so with its border, badge and red window: a tinted card on top read as an alarm.
     '&[data-limit]': { borderColor: 'danger' },
     '&[data-disabled] > [data-part="account-card-body"]': { opacity: 0.5 },
+    '&[data-disabled] [data-part="account-card-name"]': { color: 'fg-muted' },
   }),
   cardBody: css.class({ display: 'flex', flexDirection: 'column', gap: 0.75, minWidth: 0 }),
   cardHead: css.class({ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }),
@@ -742,7 +855,6 @@ const styles = {
     textOverflow: 'ellipsis',
     whiteSpace: 'nowrap',
   }),
-  off: css.class({ flex: 'none', fontSize: '3xs', fontWeight: 'medium', letterSpacing: 'open', color: 'fg-muted' }),
   note: css.class({ margin: 0, fontSize: '3xs', color: 'fg-muted', fontVariantNumeric: 'tabular-nums', phone: { fontSize: '2xs' } }),
   unread: css.class({ display: 'flex', flexDirection: 'column', gap: 0.25, fontSize: 'xs', color: 'fg-muted', '& > p': { margin: 0 } }),
   unreadTitle: css.class({ fontWeight: 'semibold' }),
@@ -757,8 +869,6 @@ const styles = {
     fontSize: '3xs',
     color: 'fg',
   }),
-  // dshfiles' AccountEnabledToggle: under a rule, the switch then its words.
-  enableRow: css.class({ display: 'flex', paddingTop: 0.5, borderTopWidth: '1px', borderTopStyle: 'solid', borderTopColor: 'border', color: 'fg' }),
   footLink: css.class({
     flex: 'none',
     minHeight: '24px',
@@ -809,6 +919,8 @@ const Model = Schema.Struct({
   fit: Schema.NullOr(Schema.Number),
   /** The "+N" chip's list of the accounts it holds is open. */
   overflowOpen: Schema.Boolean,
+  /** The status bar's element id (`FoundBar`): what the cards open against, `''` for the chips' own row. */
+  barId: Schema.String,
 })
 
 /** The add-account dialog the AI accounts panel opens too, loaded with the first press of +. */
@@ -833,6 +945,8 @@ const quotaCard = <M>(
     readonly now: number
     readonly onToggleEnabled: M
     readonly onBudgets: M
+    /** Its own "Updated …" line: the cards say it once in their foot, and a card only when its reading lags (default on). */
+    readonly updated?: boolean
   },
 ) => {
   const each = input.chip
@@ -844,25 +958,35 @@ const quotaCard = <M>(
     .attr('data-limit', full && each.enabled ? '' : undefined)
     .attr('data-disabled', each.enabled ? undefined : '')
     .children(
+      // The switch ends the name's line, as a list of integrations toggles each row in place: no row of its own.
+      h.div.class(styles.cardHead).children(
+        chipMark(h, each),
+        h.p.class(styles.cardName).attr('data-part', 'account-card-name').children(each.name),
+        ...(each.plan === null
+          ? []
+          : [
+              h.span
+                .class(styles.plan)
+                .attr('data-part', 'account-plan')
+                .attr('data-tip', `Subscription plan: ${planLabel(each.plan)}`)
+                .children(planLabel(each.plan)),
+            ]),
+        ...(full && each.enabled ? [h.span.class(styles.badge).attr('data-part', 'account-limit').children('Limit reached')] : []),
+        AccountParts.switchControl(h, {
+          id: `account-enable-${each.id}`,
+          label: each.enabled ? `Turn off ${each.name}` : `Turn on ${each.name}`,
+          checked: each.enabled,
+          onToggle: input.onToggleEnabled,
+          showLabel: false,
+          size: 'small',
+        })
+          .attr('data-account-enable', each.id)
+          .attr('data-tip', each.enabled ? 'On · used for model routing' : 'Off · not used for model routing'),
+      ),
       h.div
         .class(styles.cardBody)
         .attr('data-part', 'account-card-body')
         .children(
-          h.div.class(styles.cardHead).children(
-            chipMark(h, each),
-            h.p.class(styles.cardName).children(each.name),
-            ...(each.enabled ? [] : [h.span.class(styles.off).children('OFF')]),
-            ...(each.plan === null
-              ? []
-              : [
-                  h.span
-                    .class(styles.plan)
-                    .attr('data-part', 'account-plan')
-                    .attr('data-tip', `Subscription plan: ${planLabel(each.plan)}`)
-                    .children(planLabel(each.plan)),
-                ]),
-            ...(full && each.enabled ? [h.span.class(styles.badge).attr('data-part', 'account-limit').children('Limit reached')] : []),
-          ),
           ...(each.windows.length === 0
             ? [
                 h.div
@@ -870,7 +994,7 @@ const quotaCard = <M>(
                   .attr('data-part', 'account-unread')
                   .children(h.p.class(styles.unreadTitle).children(each.signedOut ? 'Sign in again' : 'Quota unavailable'), h.p.children(unreadWords(each))),
               ]
-            : each.windows.map(window => QuotaWindowView.row(h, { window, now: input.now }))),
+            : each.windows.map(window => QuotaWindowView.row(h, { window, now: input.now, dense: true }))),
           ...(each.extra === null || !each.extra.enabled
             ? []
             : [QuotaWindowView.amountRow(h, { label: 'Extra usage', amount: extraAmount(each.extra), used: extraUsed(each.extra), part: 'account-extra' })]),
@@ -899,21 +1023,15 @@ const quotaCard = <M>(
             ...(each.inUse ? ['In use by this thread'] : []),
             ...(each.working === 0 ? [] : [workingWords(each.working)]),
           ]),
-          h.p
-            .class(styles.note)
-            .attr('data-part', 'account-updated')
-            .children(QuotaWindowView.updated({ checkedAt: each.checkedAt, now: input.now })),
+          ...(input.updated === false
+            ? []
+            : [
+                h.p
+                  .class(styles.note)
+                  .attr('data-part', 'account-updated')
+                  .children(QuotaWindowView.updated({ checkedAt: each.checkedAt, now: input.now })),
+              ]),
         ),
-      h.div.class(styles.enableRow).children(
-        AccountParts.switchControl(h, {
-          id: `account-enable-${each.id}`,
-          label: 'Enable account',
-          checked: each.enabled,
-          onToggle: input.onToggleEnabled,
-          showLabel: true,
-          labelAfter: true,
-        }).attr('data-account-enable', each.id),
-      ),
     )
 }
 
@@ -949,6 +1067,7 @@ export const AccountStatusNoDeps = StatusDef.make({
       bar: defaultBar,
       fit: null,
       overflowOpen: false,
+      barId: '',
     }).run(LoadAccounts.make({ edits: 0 }), LoadRules.make(), RefreshAccounts.make({ edits: 0 })),
   update: {
     // A read that started before the page's last change answers with the preferences that change replaced.
@@ -957,6 +1076,16 @@ export const AccountStatusNoDeps = StatusDef.make({
     // The bar measured its own line: the chips past that count fold into "+N".
     Fitted: ($, { shown }) => $.evolve({ fit: shown }),
     ToggledOverflow: ($, { open }) => $.evolve({ overflowOpen: open }),
+    FoundBar: ($, { id }) => $.evolve({ barId: id }),
+    Resized: ($, { width, height }) => {
+      const prefs = { ...$.model.prefs, size: clampSize({ width, height }) }
+      return $.evolve({ prefs, prefsEdits: $.model.prefsEdits + 1 }).run(SavePrefs.make({ prefs }))
+    },
+    NudgedSize: ($, { dw, dh }) => {
+      const from = $.model.prefs.size ?? defaultSize
+      const prefs = { ...$.model.prefs, size: clampSize({ width: from.width + dw, height: from.height + dh }) }
+      return $.evolve({ prefs, prefsEdits: $.model.prefsEdits + 1 }).run(SavePrefs.make({ prefs }))
+    },
     LoadedRules: ($, { rules }) => $.evolve({ rules }),
     OpenedChipMenu: ($, { account }) => $.evolve({ menuFor: account, menuOpen: true, open: false, tip: '' }),
     ToggledChipMenu: ($, { open }) => $.evolve({ menuOpen: open && $.model.menuFor !== '' }),
@@ -1208,6 +1337,10 @@ export const AccountStatusNoDeps = StatusDef.make({
       model.now,
     )
     const hiddenCards = inProvider.filter(chip => model.prefs.hidden.includes(chip.id))
+    // One "Updated …" for the cards, from the newest reading; a card whose reading lags it by more than a refresh says
+    // its own (Opus, council r1: every card repeated the same line).
+    const newest = Math.max(0, ...shownCards.map(each => each.checkedAt ?? 0))
+    const lags = (each: Chip) => each.checkedAt !== null && newest - each.checkedAt > lagAllowance
     const providerTab = (provider: 'all' | AccountKind) =>
       h.button
         .key(provider)
@@ -1230,10 +1363,12 @@ export const AccountStatusNoDeps = StatusDef.make({
         open: model.open,
         id: 'account-cards',
         triggerId: model.cardsFor === '' ? null : chipId(model.cardsFor),
-        anchor: rowId,
+        // DSH's cards open from the bar's left end, whichever chip was pressed; outside a bar, from the chips' row.
+        anchor: model.barId === '' ? rowId : model.barId,
         side: 'top',
         align: 'start',
         sideOffset: 6,
+        alignOffset: model.barId === '' ? 0 : 6,
         collisionPadding: 8,
       },
       onEmit: {
@@ -1243,7 +1378,7 @@ export const AccountStatusNoDeps = StatusDef.make({
       },
       view: popover => {
         const portal = popover.portal(h.dialog.class(styles.floating))
-        return h.span.children(
+        return h.span.onMount(FindBar({}).pipe(Mount.map(id => Message.FoundBar({ id })))).children(
           ...(portal === undefined
             ? []
             : [
@@ -1253,7 +1388,27 @@ export const AccountStatusNoDeps = StatusDef.make({
                       .popup(h.div.class(styles.popover))
                       .attr('aria-label', 'AI account usage')
                       .attr('data-part', 'account-cards')
+                      .style(
+                        model.prefs.size === undefined
+                          ? {}
+                          : {
+                              width: `min(${model.prefs.size.width}px, calc(100vw - 16px))`,
+                              height: `min(${model.prefs.size.height}px, calc(100vh - 56px))`,
+                              maxHeight: 'none',
+                            },
+                      )
                       .children(
+                        h.button
+                          .attr('type', 'button')
+                          .attr('aria-label', 'Resize the account cards')
+                          .attr('data-tip', 'Drag to resize · arrow keys')
+                          .attr('data-part', 'account-cards-grip')
+                          .class(styles.grip)
+                          .onMount(ResizeCards({}).pipe(Mount.map(size => Message.Resized(size))))
+                          .on('keydown', ({ key }) => {
+                            const step = nudges.get(key)
+                            return step === undefined ? undefined : Message.NudgedSize(step)
+                          }),
                         h.div.class(styles.cardsHead).children(
                           h.div
                             .class(styles.providers)
@@ -1311,9 +1466,18 @@ export const AccountStatusNoDeps = StatusDef.make({
                                     now: model.now,
                                     onToggleEnabled: Message.ToggledEnabled({ account: each.id }),
                                     onBudgets: Message.PressedBudgets({ account: each.id }),
+                                    updated: lags(each),
                                   }),
                                 )),
                           ),
+                        ...(newest === 0
+                          ? []
+                          : [
+                              h.p
+                                .class(styles.cardsFoot)
+                                .attr('data-part', 'account-cards-updated')
+                                .children(QuotaWindowView.updated({ checkedAt: newest, now: model.now })),
+                            ]),
                         ...(hiddenCards.length === 0
                           ? []
                           : [

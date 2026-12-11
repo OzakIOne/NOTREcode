@@ -6,10 +6,12 @@ import { Effect } from 'effect'
 import {
   AccountStatusMessage,
   AccountStatusNoDeps,
+  FindBar,
   FitChips,
   LoadAccounts,
   LoadRules,
   RefreshAccounts,
+  ResizeCards,
   SavePrefs,
   SetEnabled,
   type QuotaChip,
@@ -87,7 +89,9 @@ const opened = (hidden: ReadonlyArray<string> = []) =>
       .resolve(RefreshAccounts, loaded([chip(), claude, alex], hidden))
       .click(Locator.attr('data-account-chip', hidden.includes('codex-default') ? 'claude-work' : 'codex-default'))
       .resolve(RefreshAccounts, loaded([chip(), claude, alex], hidden))
-      .resolve(LoadRules, AccountStatusMessage.LoadedRules({ rules: [] })),
+      .resolve(LoadRules, AccountStatusMessage.LoadedRules({ rules: [] }))
+      // The cards' corner grip: a drag reports one size on release.
+      .expectMount(ResizeCards({})),
   )
 
 const mounted = () =>
@@ -96,10 +100,29 @@ const mounted = () =>
       .resolve(LoadAccounts, loaded([chip()]))
       // The bar's fit-to-width mount (`FitChips`) runs for the bar's whole life: acknowledged, never ended here.
       .expectMount(FitChips({}))
+      // The bar the chips sit in: the cards open from its left end.
+      .mounted(FindBar, 'page-statusbar')
       .resolve(LoadRules, AccountStatusMessage.LoadedRules({ rules: [] })),
   )
 
 describe('the status bar account chips', () => {
+  // Owner 2026-12-11: DSH's usage popover is resizable from its corner; ours had one fixed size.
+  it.effect('scene: the cards keep the size their corner grip was dragged or nudged to, saved with the chip preferences', () =>
+    Effect.gen(function* () {
+      const s = yield* opened()
+      s.mounted(ResizeCards({}), { width: 620, height: 480 })
+        .expectHas(SavePrefs.make({ prefs: { order: [], pinned: [], hidden: [], shortNames: true, size: { width: 620, height: 480 } } }))
+        .resolve(SavePrefs, AccountStatusMessage.Refreshed())
+        .resolve(LoadAccounts, loaded([chip(), claude, alex]))
+        .expect(Locator.attr('data-part', 'account-cards'))
+        .toHaveAttribute('style', /width:\s?min\(620px.*height:\s?min\(480px/)
+        .keydown(Locator.attr('data-part', 'account-cards-grip'), 'ArrowRight')
+        .expectHas(SavePrefs.make({ prefs: { order: [], pinned: [], hidden: [], shortNames: true, size: { width: 636, height: 480 } } }))
+        .resolve(SavePrefs, AccountStatusMessage.Refreshed())
+        .resolve(LoadAccounts, loaded([chip(), claude, alex]))
+    }),
+  )
+
   // Owner 2026-12-11: disabling or removing an account in the AI accounts panel left the chips stale until the minute tick.
   it.effect('scene: a write to an account or to the bar settings, anywhere, reads the chips again at once', () =>
     Effect.gen(function* () {
@@ -174,6 +197,7 @@ describe('the status bar account chips', () => {
         .expectHas(RefreshAccounts.make({ edits: 0 }))
         .resolve(RefreshAccounts, loaded([chip()]))
         .resolve(LoadRules, AccountStatusMessage.LoadedRules({ rules: [] }))
+        .expectMount(ResizeCards({}))
         .expect(Locator.attr('data-part', 'account-limit'))
         .toBeAbsent()
         .expect(Locator.attr('data-account-window', 'primary'))
@@ -272,6 +296,7 @@ describe('the status bar account chips', () => {
       s.resolve(LoadAccounts, loaded(many))
         .resolve(RefreshAccounts, loaded(many))
         .expectMount(FitChips({}))
+        .mounted(FindBar, 'page-statusbar')
         .mounted(FitChips, 4)
         .resolve(LoadRules, AccountStatusMessage.LoadedRules({ rules: [] }))
         .expect(Locator.attr('data-account-chip'))
@@ -301,6 +326,7 @@ describe('the status bar account chips', () => {
         s.resolve(LoadAccounts, readWithoutSetting([unknown, never, signedOut]))
           .resolve(RefreshAccounts, readWithoutSetting([unknown, never, signedOut]))
           .expectMount(FitChips({}))
+          .mounted(FindBar, 'page-statusbar')
           .resolve(LoadRules, AccountStatusMessage.LoadedRules({ rules: [] }))
           // `unknown`'s windows all reset since and `never` has none: both read nothing.
           .expect(Locator.attr('data-account-chip', 'codex-shot'))
@@ -319,6 +345,7 @@ describe('the status bar account chips', () => {
       s.resolve(LoadAccounts, loaded([alex, never], [], 'all'))
         .resolve(RefreshAccounts, loaded([alex, never], [], 'all'))
         .expectMount(FitChips({}))
+        .mounted(FindBar, 'page-statusbar')
         .resolve(LoadRules, AccountStatusMessage.LoadedRules({ rules: [] }))
         .expect(Locator.attr('data-account-chip', 'codex-never'))
         .toHaveText(/^CNR/u)
