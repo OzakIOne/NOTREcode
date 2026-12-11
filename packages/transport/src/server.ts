@@ -725,6 +725,7 @@ const serveConnection = (options: {
       const effect =
         frame._tag === 'Invoke'
           ? invoke(dispatch, requestOf(frame)).pipe(
+              Effect.catchCause(cause => (Cause.hasDies(cause) ? socketDefect(frame.operation, cause) : Effect.failCause(cause))),
               Effect.matchEffect({ onSuccess: output => send({ _tag: 'Result', id: frame.id, output }), onFailure: fail(frame.id) }),
             )
           : streamed(frame).pipe(Effect.matchEffect({ onSuccess: send, onFailure: fail(frame.id) }))
@@ -824,6 +825,24 @@ const defectAnswer = (cause: Cause.Cause<unknown>) =>
       ),
     )
   })
+
+/**
+ * The socket's answer to a defect in an invoke: the same `InternalError` the HTTP caller reads, inside the wire's
+ * `OperationFailed`, so the call ends at once instead of leaving its caller waiting on a reply that never comes (a
+ * paired server whose output did not encode hung its caller until that caller's own timeout).
+ */
+const socketDefect = Effect.fn('socket invoke defect')(function* (operationId: string, cause: Cause.Cause<WireError>) {
+  const correlationId = yield* defectCorrelationId
+  yield* Effect.logError('socket invoke defect', { operationId, correlationId }, cause)
+  const hint = `Run mao traces get ${correlationId} on the server`
+  return yield* Effect.fail(
+    new OperationFailed({
+      operationId,
+      error: encodeHttpWireError(new InternalError({ correlationId, message: 'the server failed unexpectedly', hint })),
+      hint,
+    }),
+  )
+})
 
 const statusOf = (error: WireError): number => {
   switch (error._tag) {

@@ -60,7 +60,9 @@ const start = Effect.gen(function* () {
     // The server's fibers inherit this context, so what it logs about a defect lands in `logged`.
     Effect.provide(Logger.layer([logger], { mergeWithExisting: false })),
   )
-  const defectLogs = Effect.sync(() => logged.filter(line => line.message[0] === 'http invoke defect' || line.message[0] === 'shared stream defect'))
+  const defectLogs = Effect.sync(() =>
+    logged.filter(line => line.message[0] === 'http invoke defect' || line.message[0] === 'shared stream defect' || line.message[0] === 'socket invoke defect'),
+  )
   return { server, defectLogs }
 })
 
@@ -92,6 +94,38 @@ describe('a defect at the server', () => {
         assert.strictEqual(invokes.length, 1, 'the cause is logged once, not per answer')
         assert.include(invokes[0]?.cause ?? '', secret, 'the server side keeps the detail')
       }),
+    )
+
+    it.effect('a defect in invoke over the socket answers a failure frame, without its stack, instead of silence', () =>
+      Effect.gen(function* () {
+        const installation = yield* start
+        const socket = yield* Socket.makeWebSocket(installation.server.wsUrl)
+        const pull = yield* Socket.readerString(socket)
+        const writer = yield* socket.writer
+        yield* writer.write(encodeClientFrame({ _tag: 'Hello', token: 'alice-token', protocol: { min: 2, max: 2 } }))
+        const [welcome] = yield* pull
+        assert.strictEqual((yield* decodeServerFrame(welcome ?? ''))._tag, 'Welcome')
+        yield* writer.write(encodeClientFrame({ _tag: 'Invoke', id: 'i1', operation: defectInvoke.id, input: {} }))
+        // Before the fix the call's fiber died and no frame ever came: the caller waited until its own timeout.
+        const [raw] = yield* pull.pipe(Effect.timeoutOrElse({ duration: '5 seconds', orElse: () => Effect.succeed(['silence']) }))
+        assert.include(raw ?? '', '"Failure"', 'the caller is answered')
+        const frame = yield* decodeServerFrame(raw ?? '')
+        assert.notInclude(raw ?? '', secret, 'the frame carries no path from the defect')
+        assert.notInclude(raw ?? '', stackFrame, 'the frame carries no stack frame')
+        const wire =
+          frame._tag === 'Failure'
+            ? Schema.decodeUnknownOption(
+                Schema.Struct({
+                  _tag: Schema.Literal('OperationFailed'),
+                  error: Schema.Struct({ _tag: Schema.Literal('InternalError'), correlationId: Schema.String }),
+                }),
+              )(frame.error)
+            : Option.none()
+        assert.isTrue(Option.isSome(wire), 'the failure is the same InternalError the HTTP caller reads')
+        assert.match(Option.isSome(wire) ? wire.value.error.correlationId : '', correlationId)
+        const logs = yield* installation.defectLogs
+        assert.include(logs.map(line => line.cause).join('\n'), secret, 'the server side keeps the detail')
+      }).pipe(Effect.scoped),
     )
 
     it.effect('a defect in a shared stream reaches its subscribers without its stack, under a correlation id', () =>
