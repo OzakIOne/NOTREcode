@@ -154,12 +154,13 @@ const fakeWorker = definePlugin({
 /** A CLI that never answers and never exits: the probe's bound is the only thing that ends it. */
 const silent = 'setInterval(() => {}, 1000)'
 
-const kernelWithWorker = (script = answersOnEof, probeTimeoutMs?: number) =>
+/** `readTimeoutMs` bounds the status probe and the quota read alike. */
+const kernelWithWorker = (script = answersOnEof, readTimeoutMs?: number) =>
   accountsKernel({
     accounts: {
       cli: { opencode: { binary: process.execPath, args: ['-e', script] } },
       cliTimeoutMs: 10_000,
-      ...(probeTimeoutMs === undefined ? {} : { probeTimeoutMs }),
+      ...(readTimeoutMs === undefined ? {} : { probeTimeoutMs: readTimeoutMs, quotaReadTimeoutMs: readTimeoutMs }),
     },
     plugins: [fakeWorker],
   })
