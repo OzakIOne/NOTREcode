@@ -4,7 +4,7 @@ import { contribute, definePlugin, Kernel } from '@maocode/kernel'
 import { threadsCreate } from '@maocode/threads/contracts'
 import { configSet } from '@maocode/config/contracts'
 import { Effect, Ref, type Scope } from 'effect'
-import { type AgentInfo, agentRun, agentsGet, agentsList } from '../src/index.ts'
+import { type AgentInfo, type AgentLoopSettings, agentRun, agentsGet, agentsList } from '../src/index.ts'
 import { scratch, session } from './harness.ts'
 
 /**
@@ -63,7 +63,12 @@ const live = (name: string, test: () => Effect.Effect<void, unknown, NodeService
 
 const withRuntimes = (
   use: (calls: Ref.Ref<ReadonlyArray<string>>) => Effect.Effect<void, unknown, Kernel>,
-  options: { readonly defaultAgent?: string; readonly models?: Readonly<Record<string, ReadonlyArray<string>>> } = {},
+  options: {
+    readonly defaultAgent?: string
+    readonly models?: Readonly<Record<string, ReadonlyArray<string>>>
+    /** The loop's whole settings, in place of the default and agent above. */
+    readonly agentLoop?: AgentLoopSettings
+  } = {},
 ) =>
   Effect.gen(function* () {
     const dirs = yield* scratch
@@ -74,7 +79,7 @@ const withRuntimes = (
         workspace: dirs.workspace,
         config: true,
         turns: [],
-        agentLoop: { defaultModel: 'scripted/default', defaultAgent: options.defaultAgent ?? 'codex' },
+        agentLoop: options.agentLoop ?? { defaultModel: 'scripted/default', defaultAgent: options.defaultAgent ?? 'codex' },
         plugins: [runtimeAgent('codex', calls, options.models?.['codex']), runtimeAgent('claude-code', calls, options.models?.['claude-code'])],
       },
       use(calls),
@@ -126,6 +131,31 @@ describe('a model id picks its runtime', () => {
           assert.deepStrictEqual(yield* Ref.get(calls), ['codex codex/gpt-6.1-sol'])
         }),
       { defaultAgent: 'default', models: { codex: ['gpt-6.1-sol'], 'claude-code': ['sonnet'] } },
+    ),
+  )
+
+  // Owner d22#1099: the role is picked in the composer's agent select, the model in the model picker. A role of the loop's
+  // own with a CLI's model runs on that CLI instead of failing on the native loop, which cannot serve the model.
+  live("a native role with a CLI's model route runs on that CLI", () =>
+    withRuntimes(
+      calls =>
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          const route = { model: 'claude-code/claude-opus-5-5', account: null, effort: null }
+          const started = yield* kernel.invoke(agentRun, { threadId: 'thread-fixture', agent: 'reviewer', route, wait: false })
+          assert.strictEqual(started.runId, 'fixture-claude-code-run')
+          assert.deepStrictEqual(yield* Ref.get(calls), ['claude-code none'])
+        }),
+      {
+        agentLoop: {
+          defaultModel: 'scripted/default',
+          defaultAgent: 'default',
+          agents: [
+            { id: 'default', model: 'scripted/default' },
+            { id: 'reviewer', instructions: 'Review the diff.' },
+          ],
+        },
+      },
     ),
   )
 

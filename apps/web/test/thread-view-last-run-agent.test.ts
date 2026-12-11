@@ -8,7 +8,7 @@ import { openThread, ThreadViewMessage, type ThreadViewModel, ThreadViewPart } f
 
 const send = (model: ThreadViewModel, message: ThreadViewMessage) => ThreadViewPart.update(model, message).model
 
-const context = ThreadViewMessage.ReceivedContext({ me: 'sam', agentId: 'builder', model: 'scripted/default', agents: { builder: 'Builder' } })
+const context = ThreadViewMessage.ReceivedContext({ me: 'sam', agentId: 'builder', model: 'scripted/default', agents: { builder: 'Builder' }, profiles: [] })
 
 describe('the composer after a restart', () => {
   it('reopens a thread on the agent and model of its last run, not the installation default', () => {

@@ -22,7 +22,7 @@ const shared = (): ThreadViewModel => {
   const opened = openThread(ThreadViewPart.init().model, 't1', 'Pairing', undefined)
   const known = send(
     opened,
-    ThreadViewMessage.ReceivedContext({ me: 'sam', agentId: 'builder', model: 'scripted/default', agents: { builder: 'Builder' } }),
+    ThreadViewMessage.ReceivedContext({ me: 'sam', agentId: 'builder', model: 'scripted/default', agents: { builder: 'Builder' }, profiles: [] }),
   ).model
   return send(known, ThreadViewMessage.SharedRevision({ draftId: 'd1', seq: 7 })).model
 }
@@ -85,7 +85,7 @@ describe('Queue for the agent while anyone’s turn runs', () => {
 
   it('a guest’s page, which may not list the agents, queues for the thread’s own agent by name and names none on send', () => {
     const opened = openThread(ThreadViewPart.init().model, 't1', 'Pairing', undefined)
-    const guest = send(opened, ThreadViewMessage.ReceivedContext({ me: 'guest:i1:1', agentId: '', model: '', agents: {} })).model
+    const guest = send(opened, ThreadViewMessage.ReceivedContext({ me: 'guest:i1:1', agentId: '', model: '', agents: {}, profiles: [] })).model
     const busy = { ...guest, busy: true, runId: 'run-9', draft: 'and the docs' }
     assert.strictEqual(ComposerBar.queueLabel(busy), 'Queue for the agent (Enter)', 'never "default"')
     const elsewhere = send(busy, ThreadViewMessage.ReceivedThreadAgent({ thread: 't2', id: 'finch', name: 'Finch' })).model

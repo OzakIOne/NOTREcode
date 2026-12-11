@@ -223,6 +223,13 @@ export const ThreadViewModel = Schema.Struct({
   effort: Schema.String,
   /** The installation's default agent, which a thread with no picker choice runs with. */
   defaultAgent: Schema.Struct({ id: Schema.String, model: Schema.String }),
+  /**
+   * The agent profile (role) picked in the composer's agent select on this page, apart from the model route: `''` is the
+   * default profile, `null` means no pick here, so the thread's stored one (`threadAgent`) counts (`roleOf`).
+   */
+  role: Schema.NullOr(Schema.String),
+  /** The ids `agents.list` names as profiles a person can pick (the loop's own, not a CLI runtime's). */
+  profiles: Schema.Array(Schema.String),
   /** Delivery of the steering messages sent from this page, by message id. */
   steers: Schema.Record(Schema.String, SteerEntry),
   /** The agents' names by id (`agents.list`): the seat says who a queued message is for. */
@@ -472,7 +479,13 @@ export const ThreadViewMessage = UiSchema.TaggedEnum({
   Steered: { runId: Schema.String, delivered: Schema.String, messageId: Schema.String, mode: SteerMode },
   ReceivedMessages: { event: MessagesEvent },
   ReceivedAgentEvent: { event: AgentEvent },
-  ReceivedContext: { me: Schema.String, agentId: Schema.String, model: Schema.String, agents: Schema.Record(Schema.String, Schema.String) },
+  ReceivedContext: {
+    me: Schema.String,
+    agentId: Schema.String,
+    model: Schema.String,
+    agents: Schema.Record(Schema.String, Schema.String),
+    profiles: Schema.Array(Schema.String),
+  },
   /** `participants.resolve` answered for the authors the timeline had no profile for. */
   ReceivedNames: { profiles: Schema.Array(Profile) },
   /**
@@ -587,6 +600,7 @@ class LoadContext extends Command.Service<LoadContext>()('LoadContext', { args: 
               agentId: agent?.id ?? '',
               model: agent?.model ?? '',
               agents: Object.fromEntries(agents.flatMap(each => (each.name === undefined || each.name === '' ? [] : [[each.id, each.name] as const]))),
+              profiles: agents.flatMap(each => (each.external === true || each.harness != null ? [] : [each.id])),
             })
           }),
         )
@@ -1406,6 +1420,22 @@ const steerNow = (model: ThreadViewModel, correlationId: string): ThreadViewStep
 const askedAgent = (model: ThreadViewModel): ThreadViewModel['agent'] =>
   !model.agentPicked && model.agent.id === model.defaultAgent.id && model.agent.model === model.defaultAgent.model ? { id: '', model: '' } : model.agent
 
+/**
+ * The thread's agent profile: this page's pick, else the one stored on the thread (`agents.ofThread`) when it is a
+ * profile and not the default; `''` runs the default profile.
+ */
+const roleOf = (model: ThreadViewModel): string => {
+  if (model.role !== null) return model.role
+  return model.profiles.includes(model.threadAgent) && model.threadAgent !== model.defaultAgent.id ? model.threadAgent : ''
+}
+
+/** Who a send names: the role when there is one (its turn keeps the model route), else the picked runtime or agent. */
+const sentAgent = (model: ThreadViewModel): ThreadViewModel['agent'] => {
+  const role = roleOf(model)
+  const asked = askedAgent(model)
+  return role === '' ? asked : { id: role, model: model.route === null ? '' : asked.model }
+}
+
 const submitted = (model: ThreadViewModel, correlationId: string): ThreadViewStep => {
   if (model.sending !== null) return only(model)
   if (model.busy && model.pending.length > 0) return queuedWithFiles(model, correlationId)
@@ -1440,8 +1470,8 @@ const submitted = (model: ThreadViewModel, correlationId: string): ThreadViewSte
       SendMessage.make({
         threadId: model.threadId,
         text,
-        agentId: askedAgent(model).id,
-        model: askedAgent(model).model,
+        agentId: sentAgent(model).id,
+        model: sentAgent(model).model,
         effort: model.effort,
         route: model.route,
         keepRoute: false,
@@ -1819,8 +1849,8 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
           SendMessage.make({
             threadId: message.threadId,
             text: message.text,
-            agentId: askedAgent(model).id,
-            model: askedAgent(model).model,
+            agentId: sentAgent(model).id,
+            model: sentAgent(model).model,
             effort: model.effort,
             route: model.route,
             keepRoute: true,
@@ -2013,6 +2043,7 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
       return only({
         ...model,
         agentNames: message.agents,
+        profiles: message.profiles,
         me: message.me,
         defaultAgent: { id: message.agentId, model: message.model },
         agent: model.agent.id === '' ? { id: message.agentId, model: message.model } : model.agent,
@@ -2437,6 +2468,8 @@ const emptyModel: ThreadViewModel = {
   accountName: '',
   effort: '',
   defaultAgent: { id: '', model: '' },
+  role: null,
+  profiles: [],
   steers: {},
   agentNames: {},
   threadAgent: '',
@@ -2504,7 +2537,14 @@ export const openThread = (
   threadId: string,
   title: string,
   choice:
-    | { readonly id: string; readonly model: string; readonly effort?: string; readonly route?: ThreadModelRoute | null; readonly accountName?: string }
+    | {
+        readonly id: string
+        readonly model: string
+        readonly effort?: string
+        readonly route?: ThreadModelRoute | null
+        readonly accountName?: string
+        readonly role?: string
+      }
     | undefined,
   project = '',
 ): ThreadViewModel => {
@@ -2527,6 +2567,8 @@ export const openThread = (
     me: current.me,
     agentNames: current.agentNames,
     defaultAgent: current.defaultAgent,
+    profiles: current.profiles,
+    role: choice?.role ?? null,
     agent: choice === undefined ? current.defaultAgent : { id: choice.id, model: choice.model },
     agentPicked: choice !== undefined,
     route: choice?.route ?? null,
@@ -2613,7 +2655,14 @@ export const Recording = {
     threadId: string,
     title: string,
     choice:
-      | { readonly id: string; readonly model: string; readonly effort?: string; readonly route?: ThreadModelRoute | null; readonly accountName?: string }
+      | {
+          readonly id: string
+          readonly model: string
+          readonly effort?: string
+          readonly route?: ThreadModelRoute | null
+          readonly accountName?: string
+          readonly role?: string
+        }
       | undefined,
   ): ThreadViewModel => ({
     ...openThread(current, threadId, title, choice),
@@ -3245,4 +3294,5 @@ export class ThreadViewPart {
   static readonly subscriptions = subscriptions
   static readonly view = view
   static readonly preferencesOf = preferencesOf
+  static readonly roleOf = roleOf
 }

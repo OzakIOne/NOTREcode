@@ -49,6 +49,7 @@ import { contextPlace } from './thread/context-shown.ts'
 import { type ThreadPanelModel, ThreadPanelPart } from './thread/thread-panel-part.ts'
 import { composerPopoverSlot, type ThreadRegionName, ThreadRegions } from './thread/thread-regions.ts'
 import { ThreadAccess } from './thread/thread-rights.ts'
+import { ThreadViewPart } from './thread/thread-view-part.ts'
 
 /** The thread header's panel icons: a quiet group before the ⋯; a phone's header folds them (the palette opens each). */
 const launcherStyles = { strip: css.class({ display: 'inline-flex', alignItems: 'center', gap: 0.25, phone: { display: 'none' } }) }
@@ -434,13 +435,13 @@ export const makeShellView = (options: ShellViewOptions) => {
       ): Content =>
         region(h, model, {
           name,
-          // `agent`: the profile the page picked for the next turn (a new thread has no record yet; an open one keeps the
-          // pick until its turn runs), so an item names who answers next. `reader`: who sits in the composer's place, so a
+          // `agent`: the agent profile (role) the thread runs, apart from its model route (`roleOf`; `''` lets an item read
+          // the thread's own), so an item names who answers next. `reader`: who sits in the composer's place, so a
           // plugin's item can stand in for the reader's line (`readerOf`).
           input:
             threadId === ''
-              ? { threadId, agent: threadView.agent.id }
-              : { threadId, agent: threadView.agent.id, reader: ThreadAccess.readerOf(threadView.rights) },
+              ? { threadId, agent: ThreadViewPart.roleOf(threadView) }
+              : { threadId, agent: ThreadViewPart.roleOf(threadView), reader: ThreadAccess.readerOf(threadView.rights) },
           when: threadId === '' ? undefined : regionWhen(name),
           key: `${panel}:${threadId}`,
           core,

@@ -91,7 +91,40 @@ class KeepPickerRoute extends Command.Service<KeepPickerRoute>()('KeepPickerRout
   )
 }
 
+/**
+ * The composer's agent select stores the thread's role as its `agent-loop.defaultAgent` (thread scope), so a reload and
+ * `agent.run` with no agent named keep it; `''` (the default profile) unsets it.
+ */
+class KeepThreadAgent extends Command.Service<KeepThreadAgent>()('KeepThreadAgent', {
+  args: { thread: Schema.String, agent: Schema.String },
+  success: ShellMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* KernelClient
+      return ({ thread, agent }) => {
+        const target = { key: 'agent-loop.defaultAgent', scope: 'thread' as const, thread }
+        return configContracts.pipe(
+          Effect.flatMap(config => (agent === '' ? client.invoke(config.configUnset, target) : client.invoke(config.configSet, { ...target, value: agent }))),
+          Effect.as(ShellMessage.PickerSaved()),
+          Effect.catch(error =>
+            Effect.sync(() => {
+              toasts.show({ message: `The agent could not be saved: ${describeError(error)}. Pick it again to keep it for this thread.` })
+              return ShellMessage.PickerSaved()
+            }),
+          ),
+        )
+      }
+    }),
+  )
+}
+
 const pickedEffort = Schema.decodeUnknownOption(ReasoningEffort)
+
+/** A choice keeps the role the composer's agent select picked on this page, whichever control changed. */
+const roleKept = (role: string | null) => (role === null ? {} : { role })
+
+const roleSetting = 'agent-loop.defaultAgent'
 
 export const shellCommands = Layer.mergeAll(
   ThreadPanelPart.layer,
@@ -102,6 +135,7 @@ export const shellCommands = Layer.mergeAll(
   layoutCommands,
   RetryConnection.layer,
   KeepPickerRoute.layer,
+  KeepThreadAgent.layer,
 )
 
 type ShellServices = Layer.Success<typeof shellCommands>
@@ -949,7 +983,14 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
         })
         const effort = Option.getOrNull(pickedEffort(message.effort ?? item.threadView.effort))
         const route = { model: picked.model, account: picked.account || null, effort }
-        const choice = { id: picked.agentId, model: picked.model, effort: effort ?? '', route, accountName: picked.accountName }
+        const choice = {
+          id: picked.agentId,
+          model: picked.model,
+          effort: effort ?? '',
+          route,
+          accountName: picked.accountName,
+          ...roleKept(item.threadView.role),
+        }
         const thread = item.threadView.threadId
         const choiceKey = thread || newThreadChoiceKey
         const threads = {
@@ -972,26 +1013,26 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
           focusChip(model),
         ])
       }
-      // The composer's agent menu (owner round 51): an agent profile runs on its own model, so the choice names no model.
+      // The composer's agent select (owner, d22 message 1099): the role sits beside the model route and never replaces it, nor the
+      // other way round. An open thread stores it; a new thread drafts it for the thread its first message makes.
       case 'PickerAgent': {
         const item = ShellRead.currentThread(model)
         if (item === undefined) return step(model)
-        const threadId = item.threadView.threadId
+        const view = item.threadView
+        const threadId = view.threadId
         const choiceKey = threadId === '' ? newThreadChoiceKey : threadId
-        const choice = { id: message.agent, model: '', effort: item.threadView.effort }
+        const isDefault = message.agent === view.defaultAgent.id || model.picker.agents.some(agent => agent.id === message.agent && agent.isDefault)
+        const role = isDefault ? '' : message.agent
+        const { [roleSetting]: _replaced, ...others } = view.drafted
+        const drafted = threadId !== '' ? view.drafted : role === '' ? others : { ...others, [roleSetting]: role }
+        const choice = { id: view.agent.id, model: view.agent.model, effort: view.effort, route: view.route, accountName: view.accountName, role }
         return step(
           {
             ...model,
-            threads: {
-              ...model.threads,
-              [model.currentPanel]: {
-                ...item,
-                threadView: { ...item.threadView, agent: { id: choice.id, model: choice.model }, route: null, accountName: '', agentPicked: true },
-              },
-            },
+            threads: { ...model.threads, [model.currentPanel]: { ...item, threadView: { ...view, role, drafted } } },
             agentChoices: { ...model.agentChoices, [choiceKey]: choice },
           },
-          threadId === '' ? [] : [KeepPickerRoute.make({ thread: threadId, route: null })],
+          threadId === '' ? [] : [KeepThreadAgent.make({ thread: threadId, agent: role })],
         )
       }
       case 'PickerSaved':
@@ -1006,7 +1047,7 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
         const effort = Option.getOrNull(pickedEffort(message.effort))
         const decoded = Schema.decodeUnknownOption(ThreadModelRoute)({ model: view.agent.model, account: view.route?.account ?? null, effort })
         const route = Option.getOrNull(decoded)
-        const choice = { id: view.agent.id, model: view.agent.model, effort: effort ?? '', accountName: view.accountName, route }
+        const choice = { id: view.agent.id, model: view.agent.model, effort: effort ?? '', accountName: view.accountName, route, ...roleKept(view.role) }
         return step(
           {
             ...model,

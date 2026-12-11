@@ -33,8 +33,9 @@ describe('the composer agent menu', () => {
       const s = yield* HtmlScene.make(ThreadToolsNoDeps, {})
       s.expectExact(Load.make()).resolve(Load, Message.Loaded({ thread: 't-1', agents, presets, current: 'default' }))
       const trigger = Locator.attr('id', 'thread-tools-t-1')
-      s.expect(trigger).toHaveText('maocode')
-      s.expect(trigger).toHaveAttribute('aria-label', 'Agent for this thread: maocode')
+      // Owner d22#1099: the select reads "Agent" while the thread runs the default profile.
+      s.expect(trigger).toHaveText('Agent')
+      s.expect(trigger).toHaveAttribute('aria-label', 'Agent for this thread: Agent')
       s.expect(Locator.attr('aria-label', 'Agent for this thread')).toHaveText(/^maocode\s*Default.*Designer.*Reviewer/u)
       s.expect(Locator.inside(Locator.attr('data-agent-option', 'designer'), Locator.attr('data-agent-icon', 'designer'))).toHaveAttribute('data-icon', 'pen')
       s.expect(Locator.inside(Locator.attr('data-agent-option', 'default'), Locator.attr('data-agent-icon', 'default'))).toHaveAttribute('data-icon', 'bot')

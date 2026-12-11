@@ -14,8 +14,9 @@ import { agentPresetsList } from '../contracts.ts'
  * The composer's agent menu (`thread.composer.start`), owner round 51: "These tool profiles should just be agent
  * profiles (or All tools)." Each row is an agent profile: who it is (glyph, name) and, in the details, what it is for
  * and the policy it carries (the preset it names, else All tools). A pick runs the thread's next turns as that profile
- * (`page.picker.agent`), on its own model, instructions and policy; the profiles themselves are edited in the Agents
- * panel. A new thread's pick is the page's agent choice, applied when the first message creates the thread.
+ * (`page.picker.agent`), with its instructions and policy, on the model the model picker chose (owner d22#1099: roles
+ * stay out of the model picker); the thread stores it. The profiles themselves are edited in the Agents panel. A new
+ * thread's pick is drafted and written on the thread its first message creates.
  *
  * Owner round 37 (r37-img10) gave it DSH's model-picker grammar, kept here: one line per choice at Linear's dropdown
  * density (glyph, name, the check on the current one, a quiet Default mark), then the details of the row under the keys
@@ -101,7 +102,8 @@ export class Load extends Command.Service<Load>()('agent-presets-tools/Load', { 
               thread: threadId,
               agents: profiles,
               presets: list.presets.map(preset => ({ id: preset.id, name: preset.name, tools: preset.tools ?? null })),
-              current: currentId === '' ? (profiles.find(profile => profile.isDefault)?.id ?? '') : currentId,
+              // A thread whose agent is a CLI runtime (its model route) runs the default profile.
+              current: profiles.some(profile => profile.id === currentId) ? currentId : (profiles.find(profile => profile.isDefault)?.id ?? ''),
             })
           }),
           Effect.catch(error => Effect.succeed(Message.Failed({ error: failure(error, 'read') }))),
@@ -265,7 +267,8 @@ export const ThreadToolsNoDeps = ToolsDef.make({
     const suffix = model.threadId === '' ? '' : `-${model.threadId}`
     const ordered = [...model.agents.filter(agent => agent.isDefault), ...model.agents.filter(agent => !agent.isDefault)]
     const current = ordered.find(agent => agent.id === model.current)
-    const label = current?.name ?? 'Agent'
+    // Owner d22#1099: the select reads "Agent" while the thread runs the default profile.
+    const label = current === undefined || current.isDefault ? 'Agent' : current.name
     const policyOf = (profile: Profile) => model.presets.find(preset => preset.id === profile.policy)
     const shown = ordered.find(agent => agent.id === (model.highlighted ?? model.current)) ?? ordered[0]
     const items = ordered.map(agent => ({ value: agent.id, label: agent.name }))

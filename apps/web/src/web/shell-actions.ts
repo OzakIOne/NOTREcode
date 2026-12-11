@@ -966,7 +966,7 @@ export const shellActions: ReadonlyArray<ShellAction> = [
     name: 'picker.agent',
     title: 'Run the thread as another agent',
     description:
-      "Makes the focused thread's next turns run as the agent profile `agent` names (`mao agents list`), on that profile's own model, instructions and policy. Run only when the user asked.",
+      "Makes the focused thread's next turns run as the agent profile `agent` names (`mao agents list`), with its instructions and policy, on the model route the thread's model picker chose; the thread keeps it. Run only when the user asked.",
     input: Schema.Struct({ agent: Schema.String.annotate({ description: 'The agent profile’s handle, without the @.' }) }),
     run: call => [call.m.PickerAgent({ agent: call.input.agent })],
   }),
@@ -2642,7 +2642,7 @@ export const paletteless = {
   'composer.folder': "it needs a folder: the new-thread page's folder chip lists the projects and browses the server's folders",
   'composer.host': "it needs a server name: the new-thread page's Runs on chip lists the paired servers",
   'thread.folder.pick': "a refused tool's Pick a folder runs it; the folder chip itself opens the same picker",
-  'picker.agent': "it needs an agent: the composer's agent menu lists the agent profiles, and the model picker lists them with their models",
+  'picker.agent': "it needs an agent: the composer's agent select, right of +, lists the agent profiles",
   'composer.popover': "it needs a popover item: the composer's / and + rows that hang one (MCP servers) run it, and the item's own close",
   'thread.folder': "it needs a folder: a plain chat's folder chip (Pick a folder) lists the projects and browses the server's folders",
   'ui.locate': "it needs a slot and an item: the plugin panel's Contributions › Show runs it for each UI item a plugin adds",

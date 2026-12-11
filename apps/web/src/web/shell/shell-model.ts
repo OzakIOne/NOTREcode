@@ -137,6 +137,8 @@ export const ShellModel = Schema.Struct({
       effort: Schema.optionalKey(Schema.String),
       route: Schema.optionalKey(Schema.NullOr(ThreadModelRoute)),
       accountName: Schema.optionalKey(Schema.String),
+      /** The agent profile picked in the composer's agent select, apart from the model; `''` is the default profile. */
+      role: Schema.optionalKey(Schema.String),
     }),
   ),
   palette: PaletteState,
@@ -329,7 +331,7 @@ export const ShellMessage = UiSchema.TaggedEnum({
   PickerSaved: {},
   /** The effort row: `''` follows the provider's default, else `low`, `medium` or `high`. */
   PickerEffort: { effort: Schema.String },
-  /** `page.picker.agent`: the agent profile the focused thread runs from its next turn, on that profile's own model. */
+  /** `page.picker.agent`: the agent profile the focused thread runs from its next turn; its model route stays as picked. */
   PickerAgent: { agent: Schema.String },
   PickerCatalog: { agents: Schema.Array(AgentInfo), models: Schema.Array(ModelInfo), accounts: Schema.Array(PickerAccount) },
   PickerFailed: { message: Schema.String },

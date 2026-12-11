@@ -285,7 +285,7 @@ describe('thread view messages', () => {
   })
 
   it('a first send with nothing picked names no agent, model or route, so the server starts the installation’s route', () => {
-    const context = ThreadViewMessage.ReceivedContext({ me: 'alice', agentId: 'default', model: '', agents: {} })
+    const context = ThreadViewMessage.ReceivedContext({ me: 'alice', agentId: 'default', model: '', agents: {}, profiles: [] })
     const fresh = send({ ...threadViewInitial('', ''), draft: 'Hi' }, context).model
     const created = send(fresh, { _tag: 'Submitted' })
     const sent = send(created.model, ThreadViewMessage.CreatedThread({ threadId: 't9', title: 'Hi', text: 'Hi', correlationId: '' }))

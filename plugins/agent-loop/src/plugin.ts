@@ -344,9 +344,12 @@ export const agentLoopPlugin = (options: AgentLoopSettings = {}) =>
           const kernel = yield* Kernel
           const caller = yield* CurrentInvocation
           // A model id names its runtime: an unnamed turn that asks for `claude-code/…` runs on claude-code, whatever the
-          // thread's or the installation's default agent is (a codex default would refuse that model at once).
+          // thread's or the installation's default agent is (a codex default would refuse that model at once). So does a
+          // turn naming a role of this loop's own (the composer's agent select), whose model the model picker chose apart.
           const askedModel = input.route?.model ?? input.model
-          const runtime = input.agent === undefined && askedModel !== undefined ? yield* runtimeOfModel(askedModel) : undefined
+          const role = input.agent === undefined ? undefined : settings.agents.find(agent => agent.id === input.agent)
+          const roleOnly = role !== undefined && role.harness === undefined
+          const runtime = (input.agent === undefined || roleOnly) && askedModel !== undefined ? yield* runtimeOfModel(askedModel) : undefined
           if (runtime !== undefined) return yield* kernel.invoke(agentRun, { ...input, agent: runtime })
           // A thread's own agent and model (`config.set --thread`) apply unless the caller names one; its preset's model
           // comes after both, before the agent's own.

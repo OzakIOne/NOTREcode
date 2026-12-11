@@ -42,7 +42,8 @@ describe('web: the composer agent menu', () => {
 
             // The composer's agent menu (owner round 51): the thread runs the default profile until it picks another.
             yield* seeAttached(page, '[data-thread-agent="default"] [data-thread-tools]:not([disabled])')
-            assert.strictEqual(yield* Effect.promise(() => page.locator('[data-thread-tools]').innerText()), 'maocode')
+            // Owner d22#1099: the select right of `+` reads "Agent" until a role is picked.
+            assert.strictEqual(yield* Effect.promise(() => page.locator('[data-thread-tools]').innerText()), 'Agent')
             yield* Effect.promise(() => page.locator('[data-thread-tools]').click())
             yield* seeAttached(page, '[data-agent-option="reviewer"]')
             // The popover floats against the control once it is measured, a frame after it opened.
@@ -82,6 +83,13 @@ describe('web: the composer agent menu', () => {
             yield* seeAttached(page, '[role="menu"] [data-agent-option]:first-child[data-default]')
             yield* paths.shoot(page, `presets-${viewport.name}-05-executor.png`)
             yield* Effect.promise(() => page.close())
+            // The thread keeps its pick: another page on the same thread reads it back from the thread.
+            const again = yield* open(viewport)
+            tools = yield* pairedTools(again, viewport)
+            yield* openThread(created.id)
+            yield* seeAttached(again, '[data-thread-agent="executor"]')
+            yield* seeText(again, '[data-thread-tools]', 'Executor')
+            yield* Effect.promise(() => again.close())
           }
           assert.deepStrictEqual(pageErrors, [], 'no page errors')
         }).pipe(Effect.scoped),
