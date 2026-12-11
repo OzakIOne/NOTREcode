@@ -1,5 +1,5 @@
 import { Kernel } from '@maocode/kernel'
-import { type Message, messagesList } from '@maocode/threads/contracts'
+import { type Message, messagesList, Quotes } from '@maocode/threads/contracts'
 import { Effect, Schema } from 'effect'
 import { ExternalSpent, sessionMarkerKind, sessionSpentKind } from '@maocode/agent-runtime-contracts'
 
@@ -76,13 +76,18 @@ const attachmentLine = (part: Attachment, images: boolean) => {
  * vanishing, and a message of screenshots alone is still input the CLI answers. `images` is whether this turn hands the
  * CLI the pictures themselves.
  */
-const promptLine = (message: Message, images = false) =>
-  message.parts.flatMap(part => {
+const promptLine = (message: Message, images = false) => {
+  const lines = message.parts.flatMap(part => {
     if (part._tag === 'AttachmentRef') return [attachmentLine(part, images)]
     if (part._tag !== 'Text') return []
     if (message.author.kind === 'agent') return [`[${message.author.id}] ${part.text}`]
     return [part.text]
   })
+  // A person answering a question by quoting it says most of the answer in the comments (owner 2026-12-11: "resume"
+  // carried two answered questions the CLI never read).
+  const quotes = Quotes.of(message.parts)
+  return quotes.length === 0 ? lines : [...lines, Quotes.prompt(quotes)]
+}
 
 /**
  * A message the agent wrote only to record its CLI session. It says which session a later turn resumes; it is not an
