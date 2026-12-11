@@ -53,6 +53,7 @@ export const PickerEvents = UiSchema.TaggedEnum({
   /** A pick: `effort` null keeps the thread's, `account` null takes the row's best account. */
   Ran: { key: Schema.String, effort: Schema.NullOr(Schema.String), account: Schema.NullOr(Schema.String) },
   Effort: { effort: Schema.String },
+  InstallationRouteSaved: {},
   Closed: {},
 })
 
@@ -679,7 +680,10 @@ const PickerNoDeps = PickerDef.make({
       if (route === undefined || usedForNew(shown, $.model.startRoute)) return $
       return $.evolve({ savingStart: true, error: '' }).run(SaveStartRoute.make({ route }))
     },
-    SavedStartRoute: ($, { startRoute, error }) => $.evolve({ startRoute, error, savingStart: false }),
+    SavedStartRoute: ($, { startRoute, error }) => {
+      const next = $.evolve({ startRoute, error, savingStart: false })
+      return error === '' ? next.emit(PickerEvents.InstallationRouteSaved()) : next
+    },
     ToggledAddFallback: ($, { on }) => {
       const { rows, active } = listed($.model)
       const shown = rows.find(row => row.key === active)

@@ -155,6 +155,7 @@ export const ShellModel = Schema.Struct({
   /** The command a palette row or a key named before the actions' chunk arrived; the update runs it once the chunk is here. */
   pageRun: Schema.NullOr(PaletteCommand),
   picker: PickerState,
+  installationRoute: Schema.NullOr(ThreadModelRoute),
   /** The `thread.composer.popover` item open above the focused composer card (`page.composer.popover`); `''`: none. */
   composerPopover: Schema.String,
   /** The thread the panels should show, asked for by the update; a subscription hands it to the layout once. */
@@ -335,6 +336,8 @@ export const ShellMessage = UiSchema.TaggedEnum({
   /** A pick: `effort` null keeps the thread's, `account` null takes the row's best account. */
   PickerRan: { key: Schema.String, effort: Schema.NullOr(Schema.String), account: Schema.NullOr(Schema.String) },
   PickerSaved: {},
+  InstallationRouteSaved: {},
+  ReceivedInstallationRoute: { route: Schema.NullOr(ThreadModelRoute) },
   /** The effort row: `''` follows the provider's default, else `low`, `medium` or `high`. */
   PickerEffort: { effort: Schema.String },
   /** `page.picker.agent`: the agent profile the focused thread runs from its next turn; its model route stays as picked. */

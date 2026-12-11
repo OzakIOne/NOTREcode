@@ -57,6 +57,26 @@ const newThreadChoiceKey = 'new'
 /** Settings' contract is a chunk of its own (bundle-budget.test.ts): a kept picker route fetches it on the first save. */
 const configContracts = loadChunk(() => import('@maocode/config/contracts'))
 
+const readRoute = Schema.decodeUnknownOption(ThreadModelRoute)
+
+class ReadInstallationRoute extends Command.Service<ReadInstallationRoute>()('ReadInstallationRoute', {
+  args: {},
+  success: ShellMessage,
+  mode: 'switch',
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* KernelClient
+      return () =>
+        configContracts.pipe(
+          Effect.flatMap(config => client.invoke(config.configGet, { key: 'agent-loop.modelRoute' })),
+          Effect.map(found => ShellMessage.ReceivedInstallationRoute({ route: Option.getOrNull(readRoute(found.settings[0]?.value)) })),
+          Effect.orElseSucceed(() => ShellMessage.ReceivedInstallationRoute({ route: null })),
+        )
+    }),
+  )
+}
+
 /** The reconnect bar's Retry now: the transport dials at once (`TransportClient.retryNow`) and nothing waits any more. */
 class RetryConnection extends Command.Service<RetryConnection>()('RetryConnection', { args: {}, success: ShellMessage }) {
   static readonly layer = this.toLayer(
@@ -135,6 +155,7 @@ export const shellCommands = Layer.mergeAll(
   StatusItems.save.layer,
   layoutCommands,
   RetryConnection.layer,
+  ReadInstallationRoute.layer,
   KeepPickerRoute.layer,
   KeepThreadAgent.layer,
 )
@@ -746,7 +767,7 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
             restarted: model.restarted || reconnected,
             panels: retried.model,
           },
-          [...lifted(retried.commands, toPanels), ...(reconnected ? [CheckBuild.make()] : [])],
+          [...lifted(retried.commands, toPanels), ReadInstallationRoute.make({}), ...(reconnected ? [CheckBuild.make()] : [])],
         )
       }
       case 'ReceivedNextAttempt':
@@ -1051,6 +1072,10 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
       }
       case 'PickerSaved':
         return step(model)
+      case 'InstallationRouteSaved':
+        return step(model, [ReadInstallationRoute.make({})])
+      case 'ReceivedInstallationRoute':
+        return step({ ...model, installationRoute: message.route })
       // The effort row keeps the picker open: the model is the next thing a person often changes.
       case 'PickerEffort': {
         const item = ShellRead.currentThread(model)
@@ -1402,6 +1427,7 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
       palettePreview: '',
       pageRun: null,
       picker: pickerInitial,
+      installationRoute: null,
       composerPopover: '',
       threadPanelRequest: null,
       closedThreads: [],

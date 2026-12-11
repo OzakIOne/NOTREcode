@@ -282,9 +282,12 @@ export const makeShellView = (options: ShellViewOptions) => {
     // A picked model wins; otherwise the model the thread last answered on, so the chip never hides what runs.
     const running = ModelChanges.currentOf(threadView.messages)
     const runningLabel = running === null ? '' : ModelChanges.label(running)
-    const shownModel = threadView.agent.model !== '' ? threadView.agent.model : runningLabel
-    const accountLabel = threadView.accountName
-    const chipLabel = chipModelLabel({ model: shownModel, runtime: threadView.agent.id, account: accountLabel })
+    const installationRoute = threadId === '' && !threadView.agentPicked && !threadView.role ? model.installationRoute : null
+    const shownModel = installationRoute?.model ?? (threadView.agent.model !== '' ? threadView.agent.model : runningLabel)
+    const shownRuntime = installationRoute === null ? threadView.agent.id : (installationRoute.model.split('/')[0] ?? '')
+    const accountLabel = installationRoute?.account ?? threadView.accountName
+    const effort = installationRoute?.effort ?? threadView.effort
+    const chipLabel = chipModelLabel({ model: shownModel, runtime: shownRuntime, account: accountLabel })
     const isCurrent = model.currentPanel === '' || model.threads[model.currentPanel] === item
     // Where the context column stands (one home per fact): the header and the dock draw what it shows only where it does not.
     const context = contextPlace({ shown: item.contextShown, open: model.contextColumn.open })
@@ -343,19 +346,19 @@ export const makeShellView = (options: ShellViewOptions) => {
           h.button
             .attr('id', scopedId('model-chip'))
             .class(shellStyles.chip)
-            .attr('data-tip', [accountLabel, chipLabel, threadView.effort === '' ? '' : effortLabel(threadView.effort)].filter(Boolean).join(' · '))
+            .attr('data-tip', [accountLabel, chipLabel, effort === '' ? '' : effortLabel(effort)].filter(Boolean).join(' · '))
             .attr('aria-expanded', String(model.picker.open && isCurrent))
             .attr('aria-haspopup', 'dialog')
             .attr('aria-controls', 'model-picker')
             .on('click', ShellMessage.ToggledPicker())
             .children(
               // DSH's chip: the maker's mark before the model's name.
-              providerIcon(h, { agent: threadView.agent.id, provider: '', model: shownModel }),
+              providerIcon(h, { agent: shownRuntime, provider: '', model: shownModel }),
               ...(accountLabel === '' ? [] : [h.span.class(shellStyles.chipAccount).children(accountLabel)]),
               h.span.class(shellStyles.chipLabel).attr('data-part', 'chip-label').children(chipLabel),
               // A tight pane swaps in the short name, whole (`paneTight`): the mark and a name, never one letter.
               h.span.class(shellStyles.chipShort).attr('data-part', 'chip-short').children(modelShortName(chipLabel)),
-              ...(threadView.effort === '' ? [] : [h.span.class(shellStyles.chipEffort).children(`· ${effortLabel(threadView.effort)}`)]),
+              ...(effort === '' ? [] : [h.span.class(shellStyles.chipEffort).children(`· ${effortLabel(effort)}`)]),
               h.i.class(iconMasks.chevronDown).attr('aria-hidden', 'true'),
             ),
           isCurrent ? picker(h, model, scopedId('')) : null,
@@ -678,6 +681,8 @@ export const makeShellView = (options: ShellViewOptions) => {
                 return ShellMessage.PickerRan({ key: event.key, effort: event.effort, account: event.account })
               case 'Effort':
                 return ShellMessage.PickerEffort({ effort: event.effort })
+              case 'InstallationRouteSaved':
+                return ShellMessage.InstallationRouteSaved()
               case 'Closed':
                 return ShellMessage.ClosedPicker()
             }

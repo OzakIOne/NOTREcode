@@ -85,6 +85,13 @@ describe('web: the first send of a new thread', () => {
           const call = (operation: string, input: Schema.Json) => invoke({ server, token, operation, input })
           yield* call('config.set', {
             key: 'agent-loop.modelRoute',
+            value: { model: 'codex/gpt-6.1-sol', account: null, effort: null },
+            scope: 'installation',
+          })
+          yield* Effect.promise(() => setup.reload())
+          yield* seeText(setup, '#model-chip [data-part="chip-label"]', 'gpt-6.1-sol')
+          yield* call('config.set', {
+            key: 'agent-loop.modelRoute',
             value: { model: 'claude-code/sonnet', account: null, effort: null },
             scope: 'installation',
           })
@@ -106,8 +113,7 @@ describe('web: the first send of a new thread', () => {
           yield* Effect.all([listed, Effect.promise(() => page.reload())], { concurrency: 'unbounded' })
           yield* seeAttached(page, '#connection[data-status="connected"]')
           yield* seeAttached(page, '#message-draft')
-          yield* seeAttached(page, '#model-chip')
-          yield* Effect.promise(() => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))))
+          yield* seeText(page, '#model-chip [data-part="chip-label"]', 'sonnet')
           yield* Effect.promise(() => page.locator('#message-draft').fill(prompt))
           yield* Effect.promise(() => page.locator('#message-draft').press('Enter'))
 
