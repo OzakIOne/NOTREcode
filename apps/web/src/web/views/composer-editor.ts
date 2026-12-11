@@ -503,11 +503,14 @@ export class ComposerEditor extends HTMLElement {
   }
 
   /**
-   * Enter inside a Markdown list item continues or ends the list (`markdown-lists.ts`) instead of reaching the Send
-   * binding. Not while a recalled message waits to be sent again, nor while the `@` or `/` list is open: its Enter picks.
+   * Shift+Enter inside a Markdown list item continues or ends the list (`markdown-lists.ts`) instead of a bare line
+   * break; plain Enter always reaches the Send binding, as in dshfiles' composer (owner 2026-12-11: Enter on a `- ` line
+   * added a bullet instead of sending). Not while a recalled message waits to be sent again, nor while the `@` or `/`
+   * list is open.
    */
   #listEdit(event: KeyboardEvent): ListEdit | null {
-    if (event.key !== 'Enter' || !plainKey(event) || this.#composing || this.recalling || this.getAttribute('aria-expanded') === 'true') return null
+    const shiftEnter = event.key === 'Enter' && event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey && !event.isComposing
+    if (!shiftEnter || this.#composing || this.recalling || this.getAttribute('aria-expanded') === 'true') return null
     const [start, end] = this.#readSelection()
     return MarkdownLists.enter({ value: this.value, start, end })
   }

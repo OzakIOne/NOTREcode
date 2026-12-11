@@ -1,7 +1,7 @@
 /**
- * Markdown list continuation in the composer, as GitHub's comment box, Linear, Notion and Slack do it: Enter inside a
- * list item opens the next item with the same marker (an ordered one counts up, a task one starts unchecked), and Enter
- * on an item with nothing after its marker ends the list instead. Outside a list item Enter keeps its meaning (send).
+ * Markdown list continuation in the composer, as dshfiles' composer and Slack do it: Shift+Enter inside a list item opens
+ * the next item with the same marker (an ordered one counts up, a task one starts unchecked), and Shift+Enter on an item
+ * with nothing after its marker ends the list instead. Plain Enter always sends.
  */
 
 /** A line's list marker: indentation, `-`/`*`/`+` or `1.`/`1)`, the space after it, and a task box. */

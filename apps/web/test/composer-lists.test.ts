@@ -4,9 +4,9 @@ import { ComposerEditor, defineComposerEditor } from '../src/web/views/composer-
 import { MarkdownLists } from '../src/web/views/markdown-lists.ts'
 
 /**
- * Enter inside a Markdown list item continues the list instead of sending (GitHub's comment box, Linear, Notion, Slack):
- * the same marker on the next line, an ordered one counting up, a task one unchecked; Enter on an empty item ends the
- * list; Enter anywhere else still reaches the Send binding.
+ * Shift+Enter inside a Markdown list item continues the list (dshfiles' composer, Slack): the same marker on the next
+ * line, an ordered one counting up, a task one unchecked; Shift+Enter on an empty item ends the list. Plain Enter always
+ * reaches the Send binding.
  */
 
 /** The draft after Enter at `|` in `marked`, or `null` when Enter is left to the Send binding. */
@@ -94,10 +94,18 @@ const press = (field: ComposerEditor, init: KeyboardEventInit) => {
   return { reachedSend, prevented: event.defaultPrevented, drafted }
 }
 
-describe("the composer's editor applies list continuation on Enter", () => {
-  it('Enter at the end of a list item continues it, reports the draft and never reaches Send', () => {
+describe("the composer's editor applies list continuation on Shift+Enter", () => {
+  // Owner 2026-12-11: Enter on a `- ` line added a bullet instead of sending; dshfiles' composer sends on Enter, always.
+  it('plain Enter on a list item reaches the Send binding and leaves the draft alone', () => {
     const field = editorWith('- milk', 6)
-    const pressed = press(field, { key: 'Enter' })
+    assert.deepStrictEqual(press(field, { key: 'Enter' }), { reachedSend: true, prevented: false, drafted: undefined })
+    assert.strictEqual(field.value, '- milk')
+    field.remove()
+  })
+
+  it('Shift+Enter at the end of a list item continues it, reports the draft and never reaches Send', () => {
+    const field = editorWith('- milk', 6)
+    const pressed = press(field, { key: 'Enter', shiftKey: true })
     assert.isFalse(pressed.reachedSend)
     assert.isTrue(pressed.prevented)
     assert.strictEqual(field.value, '- milk\n- ')
@@ -106,35 +114,34 @@ describe("the composer's editor applies list continuation on Enter", () => {
     field.remove()
   })
 
-  it('Enter on an empty item ends the list instead of sending', () => {
+  it('Shift+Enter on an empty item ends the list', () => {
     const field = editorWith('1. one\n2. ', 10)
-    const pressed = press(field, { key: 'Enter' })
+    const pressed = press(field, { key: 'Enter', shiftKey: true })
     assert.isFalse(pressed.reachedSend)
     assert.strictEqual(field.value, '1. one\n')
     field.remove()
   })
 
-  it('Enter outside a list, Shift+Enter and Mod+Enter in one reach the Send binding unchanged', () => {
+  it('Shift+Enter outside a list and Mod+Enter in one reach the key bindings unchanged', () => {
     const plain = editorWith('hello', 5)
-    assert.deepStrictEqual(press(plain, { key: 'Enter' }), { reachedSend: true, prevented: false, drafted: undefined })
+    assert.deepStrictEqual(press(plain, { key: 'Enter', shiftKey: true }), { reachedSend: true, prevented: false, drafted: undefined })
     assert.strictEqual(plain.value, 'hello')
     plain.remove()
     const list = editorWith('- milk', 6)
-    assert.isTrue(press(list, { key: 'Enter', shiftKey: true }).reachedSend)
     assert.isTrue(press(list, { key: 'Enter', metaKey: true }).reachedSend)
     assert.isTrue(press(list, { key: 'Enter', ctrlKey: true }).reachedSend)
     assert.strictEqual(list.value, '- milk')
     list.remove()
   })
 
-  it('a recalled message and an open `@` list keep Enter for themselves', () => {
+  it('a recalled message and an open `@` list keep Shift+Enter for themselves', () => {
     const recalled = editorWith('- earlier', 9)
     recalled.recalling = true
-    assert.isTrue(press(recalled, { key: 'Enter' }).reachedSend)
+    assert.isTrue(press(recalled, { key: 'Enter', shiftKey: true }).reachedSend)
     recalled.remove()
     const completing = editorWith('- see @', 7)
     completing.setAttribute('aria-expanded', 'true')
-    assert.isTrue(press(completing, { key: 'Enter' }).reachedSend)
+    assert.isTrue(press(completing, { key: 'Enter', shiftKey: true }).reachedSend)
     completing.remove()
   })
 })
