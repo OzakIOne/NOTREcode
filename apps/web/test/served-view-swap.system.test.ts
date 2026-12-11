@@ -1,10 +1,9 @@
 import { assert, describe, it } from '@effect/vitest'
 import { chromium, type Locator, type Page } from '@playwright/test'
 import { Effect, FileSystem, Path, Schema } from 'effect'
-import { ChildProcess } from 'effect/process'
 import { ViewManifests } from '../src/view-manifest.ts'
 import { platform } from './dev-session.ts'
-import { runMao, setupLeft, startOwnedServe } from './served-app.ts'
+import { buildWeb, runMao, setupLeft, startOwnedServe } from './served-app.ts'
 
 /**
  * A page open on `mao serve` when a new web build is served (`mao-update` then `mao serve restart`): a build whose shell
@@ -18,7 +17,6 @@ import { runMao, setupLeft, startOwnedServe } from './served-app.ts'
  */
 
 const cliEntry = `${import.meta.dirname}/../../cli/src/main.ts`
-const webBuild = `${import.meta.dirname}/../src/build.ts`
 const threadList = '@maocode/threads/ui/thread-list'
 
 const Manifest = Schema.fromJsonString(
@@ -36,14 +34,6 @@ const seen = (locator: Locator, what: string) =>
   )
 
 const composer = (page: Page) => page.getByRole('combobox', { name: 'Message' })
-
-/** `vite build` of this tree into `outDir`: the page's own build. */
-const buildWeb = (outDir: string) =>
-  Effect.gen(function* () {
-    const child = yield* ChildProcess.make(globalThis.process.execPath, [webBuild, '--out-dir', outDir], { extendEnv: true, stdout: 'ignore', stderr: 'pipe' })
-    const code = yield* child.exitCode
-    if (Number(code) !== 0) return yield* Effect.die(new Error(`the web build exited ${String(code)}`))
-  })
 
 /**
  * The next build: `from` with the thread list's chunk replaced by `edit` of it under a new name (or by a name nothing

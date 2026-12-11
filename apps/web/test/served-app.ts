@@ -13,6 +13,7 @@ import type {} from './served-bundle-global.ts'
  */
 
 const cliBuild = `${import.meta.dirname}/../../cli/build.ts`
+const webBuild = `${import.meta.dirname}/../src/build.ts`
 
 /** The checkout whose `node_modules` a launcher subprocess imports `effect` from (a `--input-type=module` script resolves from its cwd). */
 const repoRoot = `${import.meta.dirname}/../../..`
@@ -123,6 +124,14 @@ export const servedBundle = Effect.gen(function* () {
   )
   return bundle
 })
+
+/** `vite build` of this tree into `outDir`, as `MAOCODE_WEB_DIST` serves one. */
+export const buildWeb = (outDir: string) =>
+  Effect.gen(function* () {
+    const child = yield* ChildProcess.make(globalThis.process.execPath, [webBuild, '--out-dir', outDir], { extendEnv: true, stdout: 'ignore', stderr: 'pipe' })
+    const code = yield* child.exitCode
+    if (Number(code) !== 0) return yield* Effect.die(new Error(`the web build exited ${String(code)}`))
+  })
 
 /**
  * A served home's config whose first visit stays on the app (`web.setupOpens: never`): a brand-new installation would
@@ -286,12 +295,21 @@ const alive = (pid: number): boolean => {
 /** `<home>/servers/serve.lock`: the pid of the one `mao serve` a home runs. */
 export const Lock = Schema.fromJsonString(Schema.Struct({ pid: Schema.Int }))
 
-/** `mao <args>` from the bundle against the scratch home; its exit code and both outputs. */
-export const runMao = (options: { readonly bundle: string; readonly home: string; readonly cwd: string; readonly args: ReadonlyArray<string> }) =>
+/**
+ * `mao <args>` from the bundle against the scratch home; its exit code and both outputs. `env` reaches what it starts: the
+ * server `mao serve restart` boots runs with it.
+ */
+export const runMao = (options: {
+  readonly bundle: string
+  readonly home: string
+  readonly cwd: string
+  readonly args: ReadonlyArray<string>
+  readonly env?: Readonly<Record<string, string>>
+}) =>
   Effect.gen(function* () {
     const child = yield* ChildProcess.make(globalThis.process.execPath, [options.bundle, ...options.args], {
       cwd: options.cwd,
-      env: { HOME: options.home, MAOCODE_HOME: options.home, MAOCODE_OPEN: '0', MAOCODE_SHARED_SERVER: 'off' },
+      env: { ...options.env, HOME: options.home, MAOCODE_HOME: options.home, MAOCODE_OPEN: '0', MAOCODE_SHARED_SERVER: 'off' },
       extendEnv: true,
       stdin: 'ignore',
     })

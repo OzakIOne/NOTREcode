@@ -26,6 +26,14 @@ const own: Promise<string | undefined> = ownBuild === undefined ? Promise.resolv
 /** Whoever draws the "Reload to update" prompt: the shell's bar. */
 const listeners = new Set<() => void>()
 let updateReady = false
+/** The server refused one of this page's operation contracts: only a reload brings the matching code, whatever the manifest says. */
+let contractsDrifted = false
+
+const announceUpdate = () => {
+  if (updateReady) return
+  updateReady = true
+  for (const listener of listeners) listener()
+}
 
 type Outcome = 'current' | 'swapped' | 'update'
 
@@ -34,15 +42,15 @@ type Outcome = 'current' | 'swapped' | 'update'
  * undone), or a stylesheet that still swaps in place.
  */
 const look = async (): Promise<Outcome> => {
+  if (contractsDrifted) return 'update'
   const [booted, served] = await Promise.all([own, servedManifest()])
   // The swap's chunk is shell code: a build that dropped it has a new shell, which the prompt covers.
   const outcome = await import('./build-swap.ts').then(
     swap => swap.look({ ownBuild, own: booted, served }),
     (): Outcome => (served === undefined ? 'current' : 'update'),
   )
-  const announce = outcome === 'update' && !updateReady
-  updateReady = outcome === 'update'
-  if (announce) for (const listener of listeners) listener()
+  if (outcome === 'update') announceUpdate()
+  else updateReady = contractsDrifted
   return outcome
 }
 
@@ -62,6 +70,14 @@ export const BuildSkew = {
    * reload a changed shell needs.
    */
   recoverLoad: (): Effect.Effect<'retry' | 'reloading'> => Effect.map(checked, outcome => (outcome === 'update' ? 'reloading' : 'retry')),
+  /**
+   * The server answers another contract for an operation this page calls (`ProtocolError` `contract`): a newer server
+   * took over. The page keeps what it drew and the bar offers the reload, which loads the server's own build.
+   */
+  contractDrift: Effect.sync(() => {
+    contractsDrifted = true
+    announceUpdate()
+  }),
   /** After the connection came back: the server may have restarted on a new build, so check before anything fails. */
   afterReconnect: Effect.asVoid(checked),
   /** Vite reports every failed chunk preload, the shell's own lazy imports included, as `vite:preloadError`. */
