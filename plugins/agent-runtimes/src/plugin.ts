@@ -105,6 +105,14 @@ interface JoinedTurn {
 }
 
 /** After this agent claimed or started a run for the thread, a later call joins it instead of spawning a second CLI. */
+/** Why a turn opens a new CLI session although the thread recorded one (`ExternalTurnInput.freshCause`). */
+const freshCauseOf = (input: { readonly neverResumes: boolean; readonly asked: boolean; readonly dropped: boolean }) => {
+  if (input.neverResumes) return 'never-resumes' as const
+  if (input.asked) return 'asked' as const
+  if (input.dropped) return 'model-changed' as const
+  return undefined
+}
+
 const activeRun = (threadId: string, agent: string) =>
   Effect.gen(function* () {
     const kernel = yield* Kernel
@@ -572,6 +580,11 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
               const asked = route?.model ?? input.model ?? selectedModel
               const requested = asked === undefined ? undefined : Option.getOrUndefined(cliModel(definition.id, asked))
               const session = stored !== null && definition.protocol === vibeProtocolId && requested !== undefined && stored.model !== requested ? null : stored
+              const freshCause = freshCauseOf({
+                neverResumes: definition.resume === false,
+                asked: input.freshSession === true,
+                dropped: stored !== null && session === null,
+              })
               const runId = input.runId ?? crypto.randomUUID()
               // The claim is recorded before the lock is released, with the binding it runs as, so the next caller joins
               // this run id and this executor rather than the empty journal.
@@ -583,6 +596,7 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
                 after,
                 through,
                 session,
+                freshCause,
                 selectedModel,
                 route,
                 effort,
@@ -593,7 +607,7 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
           if (claimed._tag === 'Joined') return { runId: claimed.runId, started: false, state: claimed.state, ...claimed.posted }
           /** The model choice the turn froze: it rides along only when one was made, so an unselected model stays unset. */
           const choice = choiceOf(claimed.route?.model ?? input.model, claimed.selectedModel)
-          const anyAccount: typeof ExternalTurnInput.Type = {
+          const fromThread: typeof ExternalTurnInput.Type = {
             threadId: thread.id,
             agent: definition.id,
             user: caller.participant,
@@ -602,6 +616,7 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
             sessionId: claimed.session?.sessionId ?? null,
             sessionAccount: claimed.session?.account ?? null,
           }
+          const anyAccount: typeof ExternalTurnInput.Type = claimed.freshCause === undefined ? fromThread : { ...fromThread, freshCause: claimed.freshCause }
           // A picked route names the exact account: the turn leases only that one.
           const pinned = claimed.route?.account ?? null
           const unbound: typeof ExternalTurnInput.Type = pinned === null ? anyAccount : { ...anyAccount, account: pinned }

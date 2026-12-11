@@ -152,6 +152,9 @@ const refusalOf = (text: string): 'quota' | 'auth' | null => {
 
 const noAccount: ExternalAccountLease = { account: null, environment: {} }
 
+/** What Claude Code prints, before any output, when `--resume` names a session its profile does not hold. */
+const lostSessionPattern = /No conversation found with session ID/u
+
 const artifactScheme = 'artifact:'
 
 /** What `artifacts.get` answers with `include: "base64"`, read by id: the artifacts plugin is another plugin's. */
@@ -545,6 +548,14 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
             )
           : Effect.succeed(noAccount)
 
+    /** Why this turn's CLI session is new, in the words the continuation brief opens with. */
+    const freshSessionCause = (at: { readonly lost: boolean; readonly to: string | null }) => {
+      if (at.lost) return `${deps.binary} could not find the earlier session`
+      if (input.freshCause === 'asked') return 'a fresh session was asked for'
+      if (input.freshCause === 'model-changed') return 'another model was asked for, which this CLI cannot switch inside a session'
+      if (input.sessionId === null) return 'no earlier session could be resumed'
+      return `the earlier session ran as ${input.sessionAccount ?? 'the default login'} and could not be carried to ${at.to ?? 'the default login'}`
+    }
     const carryLoaded = Option.isSome(yield* Effect.option(kernel.operation(agentExternalSessionCarry.id)))
     /**
      * Whether the thread's session now lives in the profile of `account` too: the account plugin copies it there, so a
@@ -960,6 +971,8 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
       readonly account: string | null
       readonly images: ReadonlyArray<ExternalImage>
       readonly instructionsDirectory: string | null
+      /** Prefixes the continuation brief a fresh session reads first; the warm session's first line carries it. */
+      readonly withContinuation: (text: string) => string
     }): KeeperOptions | undefined => {
       if (deps.keeperHome === null || !options.local || report !== undefined || runsOnAppServer(options)) return undefined
       const cleanup = [
@@ -968,7 +981,9 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
       ]
       for (const directory of cleanup) keeperOwned.add(directory)
       // A warm session answers each pending message on its own line; with none (a synthetic prompt) the turn runs alone.
-      const messages = deps.warmSessions === null || input.wake !== undefined ? [] : ExternalThreadHistory.linesOf(history, range)
+      const messages = (deps.warmSessions === null || input.wake !== undefined ? [] : ExternalThreadHistory.linesOf(history, range)).map((line, index) =>
+        index === 0 ? { ...line, text: options.withContinuation(line.text) } : line,
+      )
       const warm = deps.warmSessions
       const session =
         warm === null || (messages.length === 0 && input.wake === undefined)
@@ -1106,6 +1121,8 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
        * it, the next lease's own "no account available" would hide what really went wrong.
        */
       let notDispatched: RemoteTurnNotDispatched | null = null
+      /** The CLI said the session it was asked to resume does not exist: the next attempt starts fresh, with the brief. */
+      let sessionLost = false
       while (true) {
         // Re-leased through the same request, so a caller's pinned account, the model and the quota rule stay as asked.
         const leased = yield* lease(failed).pipe(
@@ -1132,7 +1149,21 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
         const host = leased.host
         const local = host === undefined || host === 'local'
         // A CLI session lives in the profile that created it: another account resumes it only once it is carried there.
-        const resumable = leased.account === (input.sessionAccount ?? null) || (local && (yield* carrySession(leased.account))) ? input.sessionId : null
+        const resumable =
+          !sessionLost && (leased.account === (input.sessionAccount ?? null) || (local && (yield* carrySession(leased.account)))) ? input.sessionId : null
+        // A fresh session on a thread the agent already worked in is told what it continues.
+        const continuation =
+          resumable === null && input.freshCause !== 'never-resumes'
+            ? ExternalThreadHistory.continuationOf(history, {
+                after: input.after,
+                agent: input.agent,
+                threadId: input.threadId,
+                // A worker's run gets no gateway (see `mcpGateway` below), and its home holds no copy of the thread.
+                reach: !local ? 'none' : deps.mcpGateway === undefined ? 'cli' : 'tools',
+                cause: freshSessionCause({ lost: sessionLost, to: leased.account }),
+              })
+            : null
+        const withContinuation = (text: string) => (continuation === null ? text : `${continuation}\n\n${text}`)
         yield* Ref.set(currentAccount, leased.account)
         yield* Ref.set(currentHost, leased.host ?? 'local')
         yield* Ref.set(sessionId, resumable)
@@ -1155,7 +1186,7 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
               cwd: root.root,
               environment: { ...leasedEnvironment, ...instructions },
               protocol: deps.protocol,
-              prompt: images.length === 0 ? prompt : ExternalThreadHistory.promptOf(history, { ...range, images: true }),
+              prompt: withContinuation(images.length === 0 ? prompt : ExternalThreadHistory.promptOf(history, { ...range, images: true })),
               images,
               sessionId: resumable,
               fullAccess,
@@ -1180,7 +1211,7 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
               unregister: () => deps.unregister(runId),
               onEvents,
               onNotifications,
-              keeper: keeperFor({ local, account: leased.account, images, instructionsDirectory }),
+              keeper: keeperFor({ local, account: leased.account, images, instructionsDirectory, withContinuation }),
             }
             if (!local && deps.protocol.promptOnSession === true)
               return yield* new ExternalAgentFailure({
@@ -1262,6 +1293,16 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
         const silent = (yield* Ref.get(produced)) === producedBefore
         const refusal =
           (reported !== null || result.exitCode !== 0) && silent && result.signal === null ? refusalOf(`${reported ?? ''}\n${result.stderr}`) : null
+        // Once per turn: a session that is gone (a carried copy the CLI cannot load, a profile wiped) is not a failure of the
+        // turn, which runs again in a fresh session told what it continues.
+        if (resumable !== null && silent && result.signal === null && lostSessionPattern.test(`${reported ?? ''}\n${result.stderr}`)) {
+          sessionLost = true
+          yield* Effect.logWarning('the CLI could not find the session it was asked to resume; starting a fresh one', {
+            agent: input.agent,
+            sessionId: resumable,
+          })
+          continue
+        }
         if (leased.account === null || refusal === null) return { ...result, account: leased.account, failedAccounts: failed }
         const answer = yield* kernel
           .invoke(agentExternalAccountFailed, {

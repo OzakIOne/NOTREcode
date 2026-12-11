@@ -31,7 +31,9 @@ describe.concurrent('a fresh CLI session on demand', () => {
           const fresh = yield* kernel.invoke(agentRun, { threadId, agent: 'claude-code', freshSession: true, wait: true })
           assert.strictEqual(fresh.state, 'completed')
           const afterFresh = yield* messagesOf(threadId)
-          assert.include(textOf(afterFresh), 'prompt:second resume:none', 'the fresh turn starts a new CLI session, without --resume')
+          // The fresh session first reads what it continues, then the pending message.
+          assert.include(textOf(afterFresh), 'new claude-code session: a fresh session was asked for')
+          assert.include(textOf(afterFresh), '</conversation-context>\n\nsecond resume:none', 'the fresh turn starts a new CLI session, without --resume')
           const markers = sessionMarkers(afterFresh)
           // The fake CLI names its session `sess-1` either way, so the count is what says the fresh turn wrote a marker of its
           // own: turn 1's session, then the one the fresh turn started.
@@ -66,8 +68,12 @@ describe.concurrent('a fresh CLI session on demand', () => {
           const fresh = yield* kernel.invoke(agentRun, { threadId, agent: 'claude-code', freshSession: true, wait: true })
           assert.strictEqual(fresh.state, 'completed')
           const text = textOf(yield* messagesOf(threadId))
-          assert.strictEqual(text.split('prompt:second resume:none').length - 1, 1, 'the fresh turn sent the last message, without --resume')
-          assert.strictEqual(text.split('prompt:first').length - 1, 1, 'an input an earlier turn answered is not sent again')
+          assert.strictEqual(
+            text.split('</conversation-context>\n\nsecond resume:none').length - 1,
+            1,
+            'the fresh turn sent the last message, without --resume',
+          )
+          assert.notInclude(text, 'first\n\nsecond resume:none', 'an input an earlier turn answered is not sent again')
         }),
       ),
     spawns(3),

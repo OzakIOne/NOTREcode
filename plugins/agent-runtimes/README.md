@@ -219,7 +219,12 @@ quota (`usage limit`, `rate limit`, `quota`, …) or sign-in refusal, the turn r
 runs again on the next account, up to `accountAttempts` (default 3) processes, inside the same journaled activity. The
 session marker records the account. A turn leased to another account first asks `agent.external.session.carry` to copy
 the session into the new profile and resumes it when that worked; otherwise it starts a fresh CLI session (the old one
-lives in the other profile). Without an account plugin nothing changes: the CLI uses its own login. The rate-limit windows a
+lives in the other profile). A fresh session on a thread the agent already answered in (no carry, `freshSession`, or a
+session Claude Code reports as `No conversation found`, which runs the turn again once in a fresh session) first reads a
+`<conversation-context>` brief ([src/history.ts](src/history.ts) `continuationOf`): why the session is new, where to read
+the rest (`messages_list` with `view: "text"`, `threads_search`), the plan it last published, the person's latest
+messages with their quotes, its own latest answers and the tool calls that never got a result. About 15 KB, no model
+call. Without an account plugin nothing changes: the CLI uses its own login. The rate-limit windows a
 leased turn reports go to `agent.external.rateLimits`, so the account plugin keeps its quota current without a probe
 process; a failed report is logged and never fails the turn.
 

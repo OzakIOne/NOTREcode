@@ -154,7 +154,8 @@ describe.concurrent('external turns run as an account', () => {
           assert.notInclude(textOf(afterFirst), 'usage limit', 'the refused attempt posted no content')
           assert.deepStrictEqual(markers(afterFirst).at(-1), { agent: 'claude-code', sessionId: 'sess-1', account: 'ok' })
 
-          // Same account next turn: the session resumes. Another account: its profile lacks the session, so it starts fresh.
+          // Same account next turn: the session resumes. Another account, with no plugin to carry the session into its
+          // profile: a fresh session, told what it continues before the pending message.
           yield* post(thread.id, 'second')
           yield* kernel.invoke(agentRun, { threadId: thread.id, agent: 'claude-code', wait: true })
           assert.include(textOf(yield* messagesOf(thread.id)), 'prompt:second resume:sess-1')
@@ -162,7 +163,11 @@ describe.concurrent('external turns run as an account', () => {
           yield* post(thread.id, 'third')
           yield* kernel.invoke(agentRun, { threadId: thread.id, agent: 'claude-code', wait: true })
           const text = textOf(yield* messagesOf(thread.id))
-          assert.include(text, 'prompt:third resume:none')
+          assert.include(text, 'prompt:<conversation-context source="maocode">')
+          assert.include(text, 'the earlier session ran as ok and could not be carried to spare')
+          assert.match(text, /## Latest messages to you\n\n\[seq \d+\] first\n\n\[seq \d+\] second\n\n## Your latest answers/u)
+          assert.match(text, /## Your latest answers\n\n\[seq \d+\] prompt:first resume:none[^]*\[seq \d+\] prompt:second resume:sess-1/u)
+          assert.include(text, '</conversation-context>\n\nthird resume:none')
           assert.include(text, `profile:${profiles}/spare`)
         }),
       )
@@ -200,6 +205,40 @@ describe.concurrent('external turns run as an account', () => {
           yield* kernel.invoke(agentRun, { threadId: thread.id, agent: 'claude-code', wait: true })
           assert.lengthOf(yield* Ref.get(carried), 1)
           assert.include(textOf(yield* messagesOf(thread.id)), 'prompt:fourth resume:sess-1')
+          // A fresh session a person asks for still recalls the thread, and says why it is new.
+          yield* post(thread.id, 'fifth')
+          yield* kernel.invoke(agentRun, { threadId: thread.id, agent: 'claude-code', wait: true, freshSession: true })
+          const fresh = textOf(yield* messagesOf(thread.id))
+          assert.include(fresh, 'new claude-code session: a fresh session was asked for')
+          assert.include(fresh, '</conversation-context>\n\nfifth resume:none')
+        }),
+      )
+    }),
+  )
+
+  live('a session the CLI cannot find runs the turn again in a fresh session, told what it continues', () =>
+    Effect.gen(function* () {
+      const dirs = yield* scratch
+      const profiles = `${dirs.home}/profiles`
+      const preference = yield* Ref.make<ReadonlyArray<string>>(['ok'])
+      const refused = yield* Ref.make<ReadonlyArray<Refused>>([])
+      const carried = yield* Ref.make<ReadonlyArray<Carried>>([])
+      yield* session(
+        { ...dirs, mode: 'claude', plugins: [accountRouter({ profiles, preference, refused, carried })] },
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          const thread = yield* kernel.invoke(threadsCreate, { title: 'lost' })
+          yield* post(thread.id, 'first')
+          yield* kernel.invoke(agentRun, { threadId: thread.id, agent: 'claude-code', wait: true })
+          // The carry says it copied the session, but the new profile cannot load it.
+          yield* Ref.set(preference, ['amnesiac'])
+          yield* post(thread.id, 'second')
+          const second = yield* kernel.invoke(agentRun, { threadId: thread.id, agent: 'claude-code', wait: true })
+          assert.strictEqual(second.state, 'completed')
+          const text = textOf(yield* messagesOf(thread.id))
+          assert.include(text, 'prompt:<conversation-context source="maocode">')
+          assert.include(text, 'could not find the earlier session')
+          assert.include(text, '</conversation-context>\n\nsecond resume:none')
         }),
       )
     }),

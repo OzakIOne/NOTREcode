@@ -37,6 +37,12 @@ const claude = prompt => {
     process.exitCode = 1
     return
   }
+  // A profile named `amnesiac` holds no session at all: a resume fails before any output, as Claude Code's does.
+  if (profile.endsWith('/amnesiac') && flag('--resume') !== null) {
+    process.stderr.write(`No conversation found with session ID: ${flag('--resume')}\n`)
+    process.exitCode = 1
+    return
+  }
   // A prompt asking for it reports no model, as a warm session's wake turn does: it prints no init line.
   if (!prompt.includes('silent-model')) write({ type: 'system', subtype: 'init', session_id: session, model: 'claude-sonnet-4-5' })
   // A prompt naming `wait-for:<file>` has read its prompt (it writes `<file>.started`), then holds until `<file>` exists:

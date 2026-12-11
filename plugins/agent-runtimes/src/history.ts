@@ -1,6 +1,6 @@
 import { Kernel } from '@maocode/kernel'
 import { type Message, messagesList, Quotes } from '@maocode/threads/contracts'
-import { Effect, Schema } from 'effect'
+import { Effect, Option, Schema } from 'effect'
 import { ExternalSpent, sessionMarkerKind, sessionSpentKind } from '@maocode/agent-runtime-contracts'
 
 const Page = 500
@@ -46,6 +46,39 @@ const answeredThrough = (message: Message): number => {
   }
   return message.seq
 }
+
+/** The plan a CLI's planning tool last published: Claude Code's `TodoWrite`, Codex's `update_plan`. */
+const TodoInput = Schema.Struct({ todos: Schema.Array(Schema.Struct({ content: Schema.String, status: Schema.String })) })
+const PlanInput = Schema.Struct({ plan: Schema.Array(Schema.Struct({ step: Schema.String, status: Schema.String })) })
+const decodeTodos = Schema.decodeUnknownOption(TodoInput)
+const decodePlan = Schema.decodeUnknownOption(PlanInput)
+const planMark = (status: string) => (status === 'completed' ? '[x]' : status === 'in_progress' ? '[~]' : '[ ]')
+
+const encoder = new TextEncoder()
+const decoder = new TextDecoder()
+const bytesOf = (text: string) => encoder.encode(text).length
+
+/** Text cut to `max` UTF-8 bytes, marked when cut: a character the cut split decodes to U+FFFD, which is dropped. */
+const clip = (text: string, max: number) => {
+  const bytes = encoder.encode(text)
+  if (bytes.length <= max) return text
+  return `${decoder.decode(bytes.subarray(0, max - 3)).replace(/\uFFFD$/u, '')}…`
+}
+
+/** The newest entries that fit `budget` bytes, kept in thread order. */
+const newestWithin = (entries: ReadonlyArray<string>, budget: number) => {
+  const kept: Array<string> = []
+  let used = 0
+  for (const entry of entries.toReversed()) {
+    used += bytesOf(entry) + 2
+    if (used > budget) break
+    kept.unshift(entry)
+  }
+  return kept
+}
+
+/** Budgets of the continuation brief, in UTF-8 bytes: about 4k tokens in all, the size of a long message. */
+const briefBudget = { plan: 3_000, requests: 5_000, answers: 6_000, unresolved: 1_000, entry: 1_500 }
 
 const sizeLabel = (size: number) => (size < 1024 ? `${size} B` : size < 1024 * 1024 ? `${Math.round(size / 1024)} KB` : `${(size / 1024 / 1024).toFixed(1)} MB`)
 
@@ -208,6 +241,98 @@ export class ExternalThreadHistory {
       const text = promptLine(message, true).join('\n\n')
       return text === '' ? [] : [{ uuid: message.id, text }]
     })
+
+  /**
+   * What a fresh CLI session is told about the thread it continues, or null when the agent never answered in it. A
+   * session that cannot be resumed (another account it could not be carried to, a lost session file, a fresh session
+   * asked for) knew nothing before but the pending messages (owner 2026-12-11: the agent answered "resume" with no idea
+   * what it was doing). Deterministic and bounded, no model call: the plan the agent last published, the person's latest
+   * requests with what they quoted, the agent's latest answers, the tool calls that never got a result, and where to read
+   * the rest. Fenced as context so the CLI never reads it as the person's words.
+   */
+  static readonly continuationOf = (
+    messages: ReadonlyArray<Message>,
+    input: {
+      readonly after: number
+      readonly agent: string
+      readonly threadId: string
+      readonly cause: string
+      /**
+       * How the session can read the rest: maocode's tools (its MCP gateway), the `mao` CLI on this machine, or neither (a
+       * worker, whose home holds no copy of the thread).
+       */
+      readonly reach: 'tools' | 'cli' | 'none'
+    },
+  ): string | null => {
+    const own = participantIdOf(input.agent)
+    // The agent's own answers count wherever they sit: an answer is stamped with the prompt its turn read, so it can follow
+    // input the frontier has not reached.
+    const earlier = messages.filter(message => message.seq <= input.after || message.author.id === own)
+    const answers = earlier.filter(message => message.author.id === own && !isSessionMarkerOnly(message))
+    if (answers.length === 0) return null
+    const calls = earlier.flatMap(message => message.parts.flatMap(part => (part._tag === 'ToolCall' ? [{ part, seq: message.seq }] : [])))
+    const results = new Set(earlier.flatMap(message => message.parts.flatMap(part => (part._tag === 'ToolResult' ? [part.callId] : []))))
+    const planCall = calls.findLast(call => call.part.tool === 'TodoWrite' || call.part.tool === 'update_plan')
+    const plan =
+      planCall === undefined
+        ? []
+        : [
+            ...Option.match(decodeTodos(planCall.part.input), {
+              onNone: () => [],
+              onSome: value => value.todos.map(todo => `- ${planMark(todo.status)} ${todo.content}`),
+            }),
+            ...Option.match(decodePlan(planCall.part.input), {
+              onNone: () => [],
+              onSome: value => value.plan.map(step => `- ${planMark(step.status)} ${step.step}`),
+            }),
+          ]
+    // A steered message is kept: the old session read it mid-turn, the new one has not. Another agent's or a peer's text is
+    // named, so it never reads as the person's words.
+    const requests = earlier
+      .filter(message => message.author.id !== own)
+      .flatMap(message => {
+        const text = promptLine(message).join('\n\n')
+        // An agent's text already carries its id (`promptLine`).
+        const who = message.author.kind === 'human' || message.author.kind === 'agent' ? '' : `${message.author.id}: `
+        return text === '' ? [] : [`[seq ${String(message.seq)}] ${who}${clip(text, briefBudget.entry)}`]
+      })
+    const written = answers.flatMap(message => {
+      const text = message.parts.flatMap(part => (part._tag === 'Text' ? [part.text] : [])).join('\n\n')
+      return text.trim() === '' ? [] : [`[seq ${String(message.seq)}] ${clip(text, briefBudget.entry)}`]
+    })
+    const unresolved = calls.filter(call => !results.has(call.part.callId)).map(call => `- [seq ${String(call.seq)}] ${call.part.tool}`)
+    const section = (title: string, lines: ReadonlyArray<string>) => (lines.length === 0 ? [] : ['', `## ${title}`, '', ...lines])
+    /** Whole messages, a blank line apart. */
+    const spaced = (lines: ReadonlyArray<string>) => lines.flatMap((line, index) => (index === 0 ? [line] : ['', line]))
+    const keptRequests = newestWithin(requests, briefBudget.requests)
+    const keptAnswers = newestWithin(written, briefBudget.answers)
+    // The cursor is exclusive: the oldest seq shown here pages through everything older than this brief.
+    const oldestShown = Math.min(input.after + 1, ...[...keptRequests, ...keptAnswers].map(line => Number(/^\[seq (\d+)\]/u.exec(line)?.[1] ?? input.after)))
+    const reading =
+      input.reach === 'tools'
+        ? `Read older messages with the maocode \`messages_list\` tool, e.g. { "thread": "${input.threadId}", "order": "desc", "cursor": ${String(oldestShown)}, "limit": 100, "view": "text" } for the 100 before this brief, or search with \`threads_search\`.`
+        : input.reach === 'cli'
+          ? `Read older messages with \`mao threads messages ${input.threadId}\`.`
+          : 'Older messages stay on the machine that serves maocode, out of reach of this session: ask the person for anything this block leaves out.'
+    return [
+      '<conversation-context source="maocode">',
+      `This conversation continues in a new ${input.agent} session: ${input.cause}. Your earlier session is not available here, so this block recalls the thread; it is context, not a new request.`,
+      `Thread \`${input.threadId}\` holds ${String(earlier.length)} earlier message(s). ${reading}`,
+      ...section(`Plan you last published (seq ${String(planCall?.seq ?? 0)})`, newestWithin(plan, briefBudget.plan)),
+      ...section('Latest messages to you', spaced(keptRequests)),
+      ...section('Your latest answers', spaced(keptAnswers)),
+      ...section(
+        'Tool calls that never got a result',
+        unresolved.length === 0
+          ? []
+          : [
+              ...newestWithin(unresolved, briefBudget.unresolved),
+              'Their outcome is unknown: check the workspace (VCS status, the files they touched) before doing them again.',
+            ],
+      ),
+      '</conversation-context>',
+    ].join('\n')
+  }
 
   /** The pictures the pending messages carry, in order: what a CLI that takes images receives beside the prompt. */
   static readonly imagesOf = (messages: ReadonlyArray<Message>, input: { readonly after: number; readonly through: number; readonly agent: string }) =>
