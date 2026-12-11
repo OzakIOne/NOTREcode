@@ -12,7 +12,10 @@ and each plugin's `/ui/frame/*` document under its own narrow policy). How a bro
   reads their row facts there with `host` set to the server's name. Only a caller rooted at the owner gets them. One
   WebSocket per paired server is dialed on first use and redials by itself; a server that misses the 1.5 s budget keeps
   its last-known rows, and `web.servers` says how each link stands. A forwarded list asks `localOnly`, so two servers
-  paired both ways never loop. Plan: [plans/work/fleet-threads-web.md](../../plans/work/fleet-threads-web.md).
+  paired both ways never loop. Opening such a row routes `threads.get`, `threads.access`, `messages.list|watch|send`,
+  `runs.list|get|watch|approve|reject` and `agent.run|steer|interrupt|events` to that server over the same link, ids
+  read back as `server:<name>/<id>`; streams resume from their cursor after a drop, a read gives up after 15 s, a
+  write is never resent. Plan: [plans/work/fleet-threads-web.md](../../plans/work/fleet-threads-web.md).
 - The rail foot's Copy the maocode URL puts this server's address (`runtime.info`) on the clipboard.
 
 ## Configuration

@@ -9011,6 +9011,9 @@ importers:
       '@effect/ui':
         specifier: 'catalog:'
         version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@4d6d7ec(effect@4.1.7)
+      '@maocode/agent-loop':
+        specifier: workspace:*
+        version: link:../agent-loop
       '@maocode/cli-plugin':
         specifier: workspace:*
         version: link:../../packages/cli-plugin
@@ -9023,6 +9026,12 @@ importers:
       '@maocode/mcp':
         specifier: workspace:*
         version: link:../mcp
+      '@maocode/members':
+        specifier: workspace:*
+        version: link:../members
+      '@maocode/runs':
+        specifier: workspace:*
+        version: link:../runs
       '@maocode/runtime-contracts':
         specifier: workspace:*
         version: link:../../packages/runtime-contracts
@@ -9044,6 +9053,9 @@ importers:
       '@effect/platform-node':
         specifier: 'catalog:'
         version: 4.1.7(effect@4.1.7)(redis@6.3.1)
+      '@maocode/agent-loop':
+        specifier: workspace:*
+        version: link:../../agent-loop
       '@maocode/events-bus':
         specifier: workspace:*
         version: link:../../events-bus
@@ -9053,6 +9065,12 @@ importers:
       '@maocode/kernel-test':
         specifier: workspace:*
         version: link:../../../packages/kernel/test
+      '@maocode/members':
+        specifier: workspace:*
+        version: link:../../members
+      '@maocode/runs':
+        specifier: workspace:*
+        version: link:../../runs
       '@maocode/runtime-contracts':
         specifier: workspace:*
         version: link:../../../packages/runtime-contracts

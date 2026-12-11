@@ -78,6 +78,6 @@ link in one place). Reject: a second transport, copying threads locally (federat
 | 4   | Web: host chip, group by host, offline row/header and thread bar; captures 1280+390; visual council ≥ 8                            | `DECIDED`   |
 | 5   | Live list: `threads.watch` merges each link's watch (new remote thread appears without reload)                                      | `CANDIDATE` |
 
-Resume here: slice 2 (slice 1 on `l-d10-fleet-1`).
+Resume here: slice 4 (slice 1 on `l-d10-fleet-1`, slices 2–3 on `l-d10-fleet-2`).
 
 Default on (`web-app.serverThreads`, unset = on) once a server is paired.

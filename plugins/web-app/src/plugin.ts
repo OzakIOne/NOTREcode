@@ -8,6 +8,7 @@ import type { Socket } from 'effect/socket'
 import { serversAdd, serversCheck, serversSuggest, WebServerFailure, webOpen, webServerInvoke, webServers, webServerStart } from './contracts.ts'
 import { addServer, checkServer } from './pairing.ts'
 import { makeServerLinks } from './server-links.ts'
+import { serverThreadRoutes } from './server-thread-routes.ts'
 import { serverThreadContributions } from './server-threads.ts'
 import { WebAppOptions, type WebAppOptions as WebAppSettings } from './settings.ts'
 import { copyUrlCommand, copyUrlLauncher } from './ui-metadata.ts'
@@ -24,7 +25,7 @@ export interface WebAppPluginOptions extends WebAppSettings {
   readonly http?: Layer.Layer<HttpClient.HttpClient> | undefined
   /**
    * The sockets to paired servers whose threads this server lists and opens. Default: the platform `WebSocket`, 1.5 s per
-   * dial and per list read, an offline server left alone 10 s.
+   * dial and per list read, 15 s per read of an open thread, an offline server left alone 10 s.
    */
   readonly links?:
     | {
@@ -32,6 +33,7 @@ export interface WebAppPluginOptions extends WebAppSettings {
         readonly openTimeout?: Duration.Input | undefined
         readonly retryAfter?: Duration.Input | undefined
         readonly listBudget?: Duration.Input | undefined
+        readonly readTimeout?: Duration.Input | undefined
       }
     | undefined
 }
@@ -286,7 +288,13 @@ export const webAppPlugin = (options: WebAppPluginOptions = {}) =>
       })
 
       return [
-        ...(settings.serverThreads === false ? [] : serverThreadContributions({ servers, links, listBudget: options.links?.listBudget })),
+        // Each binds only when the plugin that defines the operation is loaded: a home without runs or the agent loop still opens threads.
+        ...(settings.serverThreads === false
+          ? []
+          : [
+              ...serverThreadContributions({ servers, links, listBudget: options.links?.listBudget }),
+              ...serverThreadRoutes({ servers, links, readTimeout: options.links?.readTimeout }),
+            ].map(whenLoaded)),
         contribute(webServers).impl({ name: 'config', strength: 'default', run: listServers }),
         contribute(webOpen).impl({ name: 'web', strength: 'default', run: openOnServer }),
         contribute(webServerInvoke).impl({ name: 'web', strength: 'default', run: invokeOnServer }),
