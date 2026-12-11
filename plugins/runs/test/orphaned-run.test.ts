@@ -5,7 +5,7 @@ import { Deferred, Effect, Fiber, Layer, Stream } from 'effect'
 import { SqlClient } from 'effect/sql'
 import { TestClock } from 'effect/testing'
 import { crashPoints, linesPlugin, platform, scratch, type Services } from './fixtures.ts'
-import { runsCancel, runsGet, runsList, runsPlugin, type RunsOptions, runsStart, runsWatch } from '../src/index.ts'
+import { runsCancel, runsGet, runsList, runsPlugin, type RunsOptions, runsRecover, runsStart, runsWatch } from '../src/index.ts'
 
 /** One process lifetime on the shared journal; its crash point pauses the run before line `B`. */
 const lifetime = (options: { readonly db: string; readonly runs?: RunsOptions }) =>
@@ -69,6 +69,35 @@ describe('a running run whose process ended', () => {
       assert.strictEqual(run.state, 'failed')
       assert.include(run.reason ?? '', 'its process ended')
       assert.include(run.reason ?? '', 'mao runs retry run-1')
+    }).pipe(Effect.scoped, Effect.provide(platform)),
+  )
+
+  it.effect('a lease a recovery pass left to its recheck is still failed once no recheck came after its deadline', () =>
+    Effect.gen(function* () {
+      const { db, file } = yield* scratch
+      // Its own scope: the lifetime that drove the run must be gone, or its own lapse sweep settles the run instead.
+      yield* Effect.scoped(orphan(db, file))
+      const server = yield* lifetime({ db, runs: { timerPollInterval: '1 second' } })
+      const settled = yield* Effect.forkChild(
+        server.kernel.stream(runsWatch, { runId: 'run-1' }).pipe(
+          Stream.filter(entry => entry.event._tag === 'Lifecycle' && entry.event.state === 'failed'),
+          Stream.runHead,
+        ),
+      )
+      const sql = yield* server.sql
+      yield* sql`UPDATE runs SET owner = 'a-process-that-died', lease_until = 500 WHERE run_id = 'run-1'`
+      // The boot pass finds the live lease and leaves the run to its recheck; that watch then stops (a later pass
+      // failed), so no pass ever comes back for it.
+      const report = yield* server.kernel.invoke(runsRecover, {})
+      assert.deepStrictEqual(
+        report.leased.map(lease => lease.runId),
+        ['run-1'],
+      )
+      yield* TestClock.adjust('1 minute')
+      yield* Fiber.join(settled)
+      const run = yield* server.kernel.invoke(runsGet, { runId: 'run-1' })
+      assert.strictEqual(run.state, 'failed')
+      assert.include(run.reason ?? '', 'its process ended')
     }).pipe(Effect.scoped, Effect.provide(platform)),
   )
 })
