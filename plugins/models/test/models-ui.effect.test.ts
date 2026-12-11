@@ -39,6 +39,21 @@ const listFailure = 'ModelsPluginFailure: the provider list could not be read â€
 const recommendFailure = 'ModelsPluginFailure: the recommendation could not be read â€” check plugins.builtin.models'
 
 describe('Models on Effect UI', () => {
+  // Owner 2026-12-11: a change saved in one place shows everywhere at once. Enabling an account elsewhere left this list
+  // on the models it paid for at mount.
+  it.effect('scene: an account or a model setting written anywhere reads the list and the recommendation again', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(ModelsNoDeps, {})
+      s.resolve(LoadModels, loaded([])).resolve(LoadRecommend, ModelsMessage.LoadedRecommend({ recommendation: recommendation() }))
+      assert.include(s.subscriptions, 'changes')
+      s.subscription('changes', ModelsMessage.Changed())
+        .resolve(LoadModels, loaded([model('anthropic/claude-sonnet-4')]))
+        .resolve(LoadRecommend, ModelsMessage.LoadedRecommend({ recommendation: recommendation() }))
+        .expect(Locator.attr('data-model', 'anthropic/claude-sonnet-4'))
+        .toExist()
+    }),
+  )
+
   it.effect('scene: a failed read shows why as an alert, and no empty state claims there is nothing', () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(ModelsNoDeps, {})

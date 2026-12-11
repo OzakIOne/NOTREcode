@@ -1,4 +1,4 @@
-import { Command, Component, UiSchema, type View } from '@effect/ui'
+import { Command, Component, Subscription, UiSchema, type View } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import { Button, Combobox, Menu, Popover } from '@effect/ui-kit'
 import { AgentInfo, agentsList } from '@maocode/agent-loop/contracts'
@@ -13,12 +13,13 @@ import { transient } from '@maocode/web-plugin/transient'
 import { askPerson } from '@maocode/web-plugin/ask-person'
 import { buttonClasses } from '@maocode/web-plugin/button-classes'
 import { KernelClient } from '@maocode/web-plugin/client'
+import { changeSignals } from '@maocode/web-plugin/change-signals'
 import { classes, inlineError, phoneTargets, truncate } from '@maocode/web-plugin/design'
 import { PageDialog } from '@maocode/web-plugin/dialog'
 import { describeError } from '@maocode/web-plugin/errors'
 import { headerChip } from '@maocode/web-plugin/header-chip'
 import { SelectField } from '@maocode/web-plugin/select-field'
-import { Clock, Effect, Layer, Schema, type Types } from 'effect'
+import { Clock, Effect, Layer, Schema, Stream, type Types } from 'effect'
 import {
   AgentGlyph,
   agentGlyphNames,
@@ -405,6 +406,8 @@ export const AgentsMessage = UiSchema.TaggedEnum({
   },
   LoadFailed: { message: Schema.String },
   ClickedRetry: {},
+  /** An account, a model or an agent setting was written anywhere: the directory reads again (a dirty editor keeps its edits). */
+  StoreChanged: {},
   ClickedAgent: { handle: Schema.String },
   ClickedNew: {},
   ClickedBack: {},
@@ -2673,6 +2676,7 @@ export const AgentsNoDeps = AgentsDef.make({
     },
     LoadFailed: ($, { message }) => $.evolve({ loadError: message, busy: false }),
     ClickedRetry: $ => $.evolve({ loadError: '' }).run(LoadDirectory.make({})),
+    StoreChanged: $ => $.run(LoadDirectory.make({})),
     ClickedAgent: ($, { handle }) => {
       const next = navigate($, { handle, creating: false })
       return next.ask === undefined ? $.set({ ...next.open, plan: null }).run(LoadUsage.make({ handle }), ...replan(next.open)) : $.run(next.ask)
@@ -2853,6 +2857,16 @@ export const AgentsNoDeps = AgentsDef.make({
     },
     Failed: ($, { message }) => $.evolve({ busy: false, error: message, notice: '' }),
   },
+  // A route's account turned off, a preset hidden or the default model changed elsewhere shows here at once.
+  subscriptions: () => [
+    Subscription.make(
+      'changes',
+      changeSignals({
+        watch: ['accounts.watch'],
+        settings: key => key.startsWith('agent-presets.') || key.startsWith('agent-loop.') || key.startsWith('models.'),
+      }).pipe(Stream.map(() => AgentsMessage.StoreChanged())),
+    ),
+  ],
   view: (h, model) => {
     const detail = model.creating || model.selected !== ''
     return h.section

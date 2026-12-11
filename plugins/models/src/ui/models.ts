@@ -1,13 +1,14 @@
-import { Command, Component, UiSchema } from '@effect/ui'
+import { Command, Component, Subscription, UiSchema } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import { Button } from '@effect/ui-kit'
 import { CatalogRefresh, ModelInfo, ModelLimits, ModelRecommendation, modelsCatalogRefresh, modelsLimits, modelsList, modelsRecommend } from '../contracts.ts'
-import { Effect, Schema } from 'effect'
+import { Effect, Schema, Stream } from 'effect'
 import { classes, inlineError, phoneTargets, settingsNote, settingsPanel } from '@maocode/web-plugin/design'
 import { css } from '@maocode/design/css'
 import { IslandEvents, type IslandModule } from '@maocode/web-plugin'
 import { describeError } from '@maocode/web-plugin/errors'
 import { KernelClient } from '@maocode/web-plugin/client'
+import { changeSignals } from '@maocode/web-plugin/change-signals'
 import { buttonClasses } from '@maocode/web-plugin/button-classes'
 
 /**
@@ -24,6 +25,8 @@ export const ModelsMessage = UiSchema.TaggedEnum({
   LoadedRecommend: { recommendation: ModelRecommendation },
   LoadedLimits: { model: Schema.String, limits: Schema.NullOr(ModelLimits) },
   ClickedReload: {},
+  /** An account or a model setting was written anywhere: the list and the recommendation read again. */
+  Changed: {},
   ClickedRecommend: {},
   ClickedLimits: { model: Schema.String },
   ClickedRefreshCatalog: {},
@@ -308,6 +311,7 @@ export const ModelsNoDeps = ModelsDef.make({
     LoadedRecommend: ($, { recommendation }) => $.evolve({ recommendation, busyRecommend: false, recommendError: '' }),
     LoadedLimits: ($, { model, limits }) => $.evolve({ limits: { model, limits }, busyLimits: false, limitsError: '' }),
     ClickedReload: $ => $.evolve({ busyList: true, loading: true, listError: '' }).run(LoadModels.make()),
+    Changed: $ => $.run(LoadModels.make(), LoadRecommend.make()),
     // A read again, never a write: the recommendation is what a setup would use, not a choice this section makes.
     ClickedRecommend: $ => $.evolve({ busyRecommend: true, recommendError: '' }).run(LoadRecommend.make()),
     ClickedLimits: ($, { model }) => $.evolve({ busyLimits: true, limits: null, limitsError: '' }).run(LoadLimits.make({ model })),
@@ -327,6 +331,15 @@ export const ModelsNoDeps = ModelsDef.make({
     FailedLimits: ($, { message }) => $.evolve({ busyLimits: false, limitsError: message }),
     FailedRefreshCatalog: ($, { message }) => $.evolve({ busyCatalog: false, catalogError: message }),
   },
+  // Enabling an account pays for its models, a setting moves the default: both show here as soon as they are saved.
+  subscriptions: () => [
+    Subscription.make(
+      'changes',
+      changeSignals({ watch: ['accounts.watch'], settings: key => key.startsWith('models.') || key.startsWith('agent-loop.') }).pipe(
+        Stream.map(() => ModelsMessage.Changed()),
+      ),
+    ),
+  ],
   view: (h, model) =>
     h.section
       .attr('id', 'models-panel')

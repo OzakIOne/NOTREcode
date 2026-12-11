@@ -104,6 +104,17 @@ const field = (name: string) => Locator.attr('data-agent-field', name)
 const rowButton = (handle: string) => Locator.inside(Locator.attr('data-agent-row', handle), Locator.attr('aria-current'))
 
 describe('the Agents panel', () => {
+  // Owner 2026-12-11: a change saved in one place shows everywhere at once. An account turned off or a preset hidden
+  // elsewhere left this directory on what it read when it opened.
+  it.effect('reads the directory again when an account, a model or an agent setting is written anywhere', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(AgentsNoDeps, {})
+      s.expectExact(LoadDirectory.make({})).resolve(LoadDirectory, loaded)
+      assert.include(s.subscriptions, 'changes')
+      s.subscription('changes', AgentsMessage.StoreChanged()).expectExact(LoadDirectory.make({})).resolve(LoadDirectory, loaded)
+    }),
+  )
+
   it.effect('lists the loop’s own agents with their count, and an edit to a saved one saves the whole draft', () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(AgentsNoDeps, {})
