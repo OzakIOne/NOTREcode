@@ -1,6 +1,7 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
-import { agentEvents, agentInterrupt, agentRun, isAgentProgress } from '@maocode/agent-loop'
+import { agentEvents, agentInterrupt, agentRun, agentSteer, isAgentProgress } from '@maocode/agent-loop'
+import { agentQueueList } from '@maocode/agent-loop/queue'
 import { messagesSend } from '@maocode/threads/contracts'
 import { questionsAnswer, questionsList } from '@maocode/agent-loop/questions'
 import type { ExternalEvent } from '@maocode/agent-runtime-contracts'
@@ -804,6 +805,9 @@ describe('codex app-server: a runtime that names the protocol', () => {
             )
             const started = yield* kernel.invoke(agentRun, { threadId, agent: 'codex-app' })
             yield* Fiber.join(running)
+            const followUp = 'stop counting and reply now'
+            const steered = yield* kernel.invoke(agentSteer, { runId: started.runId, text: followUp, mode: 'now' }).pipe(Effect.result)
+            const queued = yield* kernel.invoke(agentQueueList, { threadId })
             yield* kernel.invoke(agentInterrupt, { runId: started.runId })
             const settled = yield* kernel.stream(runsWatch, { runId: started.runId }).pipe(
               Stream.map(entry => (entry.event._tag === 'Lifecycle' ? entry.event.state : null)),
@@ -812,6 +816,14 @@ describe('codex app-server: a runtime that names the protocol', () => {
               Stream.runCollect,
             )
             assert.deepStrictEqual(settled, ['cancelled'])
+            assert.deepInclude(steered, {
+              _tag: 'Success',
+              success: { runId: started.runId, mode: 'next-step', delivered: 'queued', queuedId: queued.messages[0]?.id ?? '' },
+            })
+            assert.deepStrictEqual(
+              queued.messages.map(message => message.text),
+              [followUp],
+            )
           }),
         )
       }),

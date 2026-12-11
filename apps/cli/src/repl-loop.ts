@@ -552,11 +552,12 @@ export const replLoop = (options: ReplLoopOptions): Effect.Effect<void, CliFailu
                 const watch = pending.watch ?? (yield* watchNextTurn(threadId, runId))
                 yield* Ref.set(queuedNext, { count: pending.count + 1, watch })
               }
-              yield* out.status(
-                parsed.mode === 'now'
-                  ? '[steer sent: interrupting the current step]'
-                  : `[steer sent: ${steered.delivered === 'new-run' ? 'it starts the next turn' : steered.delivered === 'queued' ? 'queued as the next turn' : 'read at the next step'}]`,
-              )
+              if (steered.delivered === 'new-run') return yield* out.status('[steer sent: it starts the next turn]')
+              if (steered.delivered === 'queued') {
+                const note = parsed.mode === 'now' && steered.mode === 'next-step' ? '; this turn cannot take a new prompt mid-run' : ''
+                return yield* out.status(`[steer sent: queued as the next turn${note}]`)
+              }
+              return yield* out.status(steered.mode === 'now' ? '[steer sent: interrupting the current step]' : '[steer sent: read at the next step]')
             }).pipe(Effect.catch(error => out.status(`[steer failed: ${error.message}; hint: ${error.hint}]`)))
           const watcher = yield* Effect.forkChild(
             Effect.gen(function* () {
@@ -972,8 +973,8 @@ export const replLoop = (options: ReplLoopOptions): Effect.Effect<void, CliFailu
                 steered.delivered === 'new-run'
                   ? `[the turn had ended; run ${steered.runId} answers it: \`mao runs watch ${steered.runId}\`]`
                   : steered.delivered === 'queued'
-                    ? '[queued: it is sent as the next turn once this one ends]'
-                    : `[steer ${mode === 'now' ? 'sent now' : 'queued for the next step'}]`,
+                    ? `[queued: it is sent as the next turn once this one ends${mode === 'now' && steered.mode === 'next-step' ? '; this turn cannot take a new prompt mid-run' : ''}]`
+                    : `[steer ${steered.mode === 'now' ? 'sent now' : 'queued for the next step'}]`,
               )
               return false
             }

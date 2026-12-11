@@ -29,6 +29,7 @@ import {
   type ExternalProtocol,
   agentExternalModels,
   claudeCodeProtocolId,
+  codexProtocolId,
   externalTurnKindOf,
   type ExternalModelCatalog,
   ExternalReasoningEffort,
@@ -41,7 +42,7 @@ import {
   vibeProtocolId,
 } from '@maocode/agent-runtime-contracts'
 import { ExternalThreadHistory, steeredPartKind } from './history.ts'
-import { cliModel, Protocols } from './protocols.ts'
+import { cliModel, codexAppServerProtocol, Protocols } from './protocols.ts'
 import { McpGateway, PlainChatRoot } from './mcp-gateway.ts'
 import { cliQuestionApprovalView, cliToolViews } from './tool-views.ts'
 import { externalTurnBody } from './turn.ts'
@@ -748,7 +749,9 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
                 .invoke(runsGet, { runId: input.runId })
                 .pipe(Effect.catchTag(runErrorTags, error => (error._tag === 'RunNotFound' ? Effect.succeed(null) : Effect.fail(runsFailure(error)))))
               if (detail === null || detail.kind !== kind) return yield* next(input)
-              const mode = input.mode ?? 'next-step'
+              // Codex cannot take a new prompt mid-turn here; accept it with the same durable queue as plain steering.
+              const queuesNow = definition.protocol === codexProtocolId || definition.protocol === codexAppServerProtocol.id
+              const mode = queuesNow ? 'next-step' : (input.mode ?? 'next-step')
               // A warm session's running turn reads the message on its live stdin (plans/work/claude-runtime.md S9).
               const warm = activeStates.some(state => state === detail.state) ? ClaudeSessions.turnOf(input.runId) : undefined
               if (warm !== undefined) return yield* steerLive({ runId: input.runId, warm, text: input.text, mode })

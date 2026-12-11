@@ -72,6 +72,27 @@ describe('Codex in a real terminal', () => {
     100_000,
   )
 
+  it.live(
+    'reports that /now queued the text when a running Codex turn cannot read it',
+    () =>
+      Effect.gen(function* () {
+        const { terminal } = yield* terminalWithCodex(['repl', '--agent', 'codex'], '--fake-long-command')
+        yield* terminal.waitFor('›', 'the REPL is ready')
+        yield* terminal.type('long running command\n')
+        yield* terminal.waitFor('running sleep 90', 'the fake Codex started its long command')
+        yield* terminal.type('/now follow up with this text\n')
+        yield* terminal.waitFor(
+          '[steer sent: queued as the next turn; this turn cannot take a new prompt mid-run]',
+          'the REPL explains where the /now text went',
+        )
+        yield* terminal.type('/stop\n')
+        yield* terminal.waitFor('■ interrupted', 'the turn stopped')
+        yield* terminal.type('/exit\n')
+        assert.isTrue(Option.isSome(yield* terminal.exitWithin('12 seconds')), 'the REPL left')
+      }).pipe(Effect.scoped, Effect.provide(platform)),
+    100_000,
+  )
+
   for (const [label, input] of [
     ['Ctrl-C', '\u0003'],
     ['/stop', '/stop\n'],
