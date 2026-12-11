@@ -14,9 +14,11 @@ import {
   ThreadTitles,
 } from '@maocode/threads/contracts'
 import { loadChunk } from '@maocode/web-plugin/chunk-load'
+import { iconMasks } from '@maocode/web-plugin/icons'
 import { Clock, Duration, Effect, Layer, Option, Queue, Schema, Stream, type Types } from 'effect'
 import { classes, inlineError } from '../../design/common.ts'
 import { css } from '../../design/css.ts'
+import { buttonClasses } from '../../ui/button-classes.ts'
 import { describeError, explainError } from '../../errors.ts'
 import { Format } from '../../format.ts'
 import { scopedId } from '../../id-scope.ts'
@@ -27,6 +29,8 @@ import { pageRegistry } from '../page-registry.ts'
 import { ToolViews } from '@maocode/runtime-contracts/tool-view'
 import { directStreams, makeKeptStreams } from '../../kept-streams.ts'
 import { CallGroups, type Item, type SteerStatus, timelineItems, timelinePage, TimelineRead, windowItems, type ToolRow } from '../../timeline.ts'
+import type { MarkOwner } from '@maocode/web-plugin/find-marks'
+import { FindInThread, FindKind, FindMatch } from '../../find-in-thread.ts'
 import { Attachments, maxPending, Pending, PickedFile } from '../../views/attachments.ts'
 import type { ComposerEvents } from '../../views/composer-component.ts'
 import type { ComposerTrayEvents } from '../../views/composer-tray-component.ts'
@@ -150,6 +154,25 @@ const AddFlow = Schema.Struct({ flow: Schema.Literals(['clone', 'machine']), sou
 /** A thread that started on a paired server: the link that opens it there, signed in. */
 const Elsewhere = Schema.Struct({ host: Schema.String, threadId: Schema.String, link: Schema.String })
 
+/**
+ * Find in thread's state: the bar's fields, and the matches over the whole thread once its older pages are read. `index`
+ * names the current match (newest-first stepping, `find-in-thread.ts`); `opens` bumps so the field focuses again.
+ */
+const FindState = Schema.Struct({
+  open: Schema.Boolean,
+  query: Schema.String,
+  /** What the bar searches: the person's messages, the agent's, the tool calls and their output (the segmented control). */
+  kinds: Schema.Array(FindKind),
+  opens: Schema.Int,
+  index: Schema.Int,
+  matches: Schema.Array(FindMatch),
+  /** The thread holds more matches than the bar lists. */
+  truncated: Schema.Boolean,
+  /** The thread's older pages are still being read: the count is not final yet. */
+  loading: Schema.Boolean,
+})
+type FindState = typeof FindState.Type
+
 export const ThreadViewModel = Schema.Struct({
   threadId: Schema.String,
   title: Schema.String,
@@ -270,6 +293,8 @@ export const ThreadViewModel = Schema.Struct({
    * snapshot's `earlier`; null when the thread's first message is loaded, so nothing is left to ask for.
    */
   earlier: Schema.NullOr(Schema.Number),
+  /** Find in thread: an open bar reads the whole thread, then matches over every message (`find-in-thread.ts`). */
+  find: FindState,
   /**
    * Playback (`replay/player.ts`): the tab is a recording, not a live session. Its streams are read directly instead of
    * through `kept-streams.ts`, which exists to survive a live tab collection's restarts.
@@ -430,6 +455,15 @@ export const ThreadViewMessage = UiSchema.TaggedEnum({
   RevealedMessage: { messageId: Schema.String, root: Schema.String },
   /** `page.timeline.turn.reveal` (the composer stack's subagent link): what plugins draw under a turn, scrolled into view. */
   RevealedTurn: { runId: Schema.String, root: Schema.String },
+  /** Find in thread: open it over this thread, searching its whole history (`query` and `tools` as the bar would start). */
+  FindOpened: { query: Schema.optionalKey(Schema.String), kinds: Schema.optionalKey(Schema.Array(FindKind)) },
+  FindClosed: {},
+  /** The find field's text, searched as it is typed. */
+  FindTyped: { value: Schema.String },
+  /** Enter (older) or Shift+Enter (newer): the next match, wrapping at both ends. */
+  FindStepped: { direction: Schema.Literals(['older', 'newer']) },
+  /** The find bar's segmented scope: `all` selects every kind (`user`, `agent`, `tools`), a kind toggles itself. */
+  FindScoped: { kind: Schema.Literals(['all', 'user', 'agent', 'tools']) },
   /** The revealed row was drawn, or it never was (the call left the window). */
   RevealSettled: { found: Schema.Boolean },
   /** Replay mode: open, load, seek, play, follow, close (`replay/thread-replay.ts`). */
@@ -1348,6 +1382,64 @@ const seekMessage = (step: ThreadViewStep): ThreadViewStep => {
   }
 }
 
+/** The scopes the segmented control shows after one press: All selects every kind (again, back to the default two), a kind toggles. */
+const scopedKinds = (current: ReadonlyArray<FindKind>, kind: 'all' | FindKind): ReadonlyArray<FindKind> => {
+  if (kind === 'all') return current.length === 3 ? [...FindInThread.defaultKinds] : ['user', 'agent', 'tools']
+  if (current.includes(kind)) return current.filter(each => each !== kind)
+  return [...current, kind]
+}
+
+/** One match's identity across a recomputed answer: a page read above the matches must not move the bar off its match. */
+const findKeyOf = (match: FindMatch): string => `${match.messageId}|${match.callId}|${String(match.occurrence)}`
+
+/** The newest message this view holds: where a search starts, and dshfiles' "reader's place". */
+const newestSeq = (model: ThreadViewModel): number => model.messages.at(-1)?.seq ?? 0
+
+/**
+ * The bar's matches over the messages this view holds now, with the current match kept when `anchor` names it (a page
+ * read above the matches, a new message below) or, for a new query or toggle, the newest match at the reader's place.
+ */
+const locatedFind = (model: ThreadViewModel, find: FindState, anchor: FindMatch | undefined): FindState => {
+  const answer = FindInThread.matches({ messages: model.messages, query: find.query, kinds: find.kinds })
+  const kept = anchor === undefined ? -1 : answer.matches.findIndex(match => findKeyOf(match) === findKeyOf(anchor))
+  const index = kept === -1 ? FindInThread.initialIndex({ matches: answer.matches, readerSeq: newestSeq(model) }) : kept
+  return { ...find, matches: answer.matches, truncated: answer.truncated, index }
+}
+
+/** The bar's state as a page just landed: its matches recomputed, and the page before read while the thread has more. */
+const findAfterLoad = (step: ThreadViewStep): ThreadViewStep => {
+  const model = step.model
+  if (!model.find.open) return step
+  const anchor = model.find.matches[model.find.index]
+  const find = locatedFind(model, { ...model.find, loading: model.earlier !== null }, anchor)
+  const refreshed = anchor === undefined && find.matches.length > 0 ? findJump({ ...model, find }, find) : only({ ...model, find })
+  return findRead({ ...refreshed, commands: [...step.commands, ...refreshed.commands] })
+}
+
+/** Reads the whole thread for the bar: one page before the loaded window at a time, shared with a seek's read. */
+const findRead = (step: ThreadViewStep): ThreadViewStep => {
+  const model = step.model
+  if (!model.find.open || model.earlier === null || model.replay) return step
+  if (step.commands.some(command => command.name === 'LoadEarlier')) return step
+  return {
+    ...step,
+    model: { ...model, find: { ...model.find, loading: true } },
+    commands: [...step.commands, LoadEarlier.make({ threadId: model.threadId, cursor: model.earlier, opened: model.opened })],
+  }
+}
+
+/** Moves the bar to its current match: a message is scrolled to and washed, a tool call's row opened and washed. */
+const findJump = (model: ThreadViewModel, find: FindState): ThreadViewStep => {
+  const match = find.matches[find.index]
+  if (match === undefined) return only({ ...model, find, seek: null })
+  if (match.callId !== '')
+    return {
+      model: { ...model, find, expanded: model.expanded.includes(match.callId) ? model.expanded : [...model.expanded, match.callId] },
+      commands: [RevealCall.make({ root: scopedId('thread-scroll'), callId: match.callId })],
+    }
+  return seekMessage(only({ ...model, find, seek: { messageId: match.messageId, root: scopedId('thread-scroll') } }))
+}
+
 const reachUnread = (step: ThreadViewStep): ThreadViewStep => {
   const model = step.model
   const seen = model.seen
@@ -1676,10 +1768,15 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
       return reportSeen(model)
     case 'Saw':
       return only({ ...model, reported: Math.max(model.reported, message.seq), seen: sawUpTo(model, message.seq) })
-    case 'ReceivedMessages':
-      return message.event._tag === 'Snapshot'
-        ? reachLine(receivedMessages(model, message.event))
-        : receivedMessages(othersFrom(model, message.event), message.event)
+    case 'ReceivedMessages': {
+      const next =
+        message.event._tag === 'Snapshot'
+          ? reachLine(receivedMessages(model, message.event))
+          : receivedMessages(othersFrom(model, message.event), message.event)
+      return next.model.find.open
+        ? only({ ...next.model, find: locatedFind(next.model, next.model.find, next.model.find.matches[next.model.find.index]) })
+        : next
+    }
     case 'ReceivedNames':
       return only({
         ...model,
@@ -1699,7 +1796,7 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
       // this tab left, for an open it has since replaced, or a second answer for a page already joined draws nothing.
       if (message.threadId !== model.threadId || message.opened !== model.opened || message.cursor !== model.earlier) return only(model)
       const loaded = withThumbs({ ...model, messages: upsertAll(model.messages, message.messages), earlier: message.next, error: '' }, message.messages)
-      return reachLine({ model: { ...loaded.model, shown: loaded.model.shown + timelinePage }, commands: loaded.commands })
+      return findAfterLoad(reachLine({ model: { ...loaded.model, shown: loaded.model.shown + timelinePage }, commands: loaded.commands }))
     }
     case 'ReceivedAgentEvent': {
       const next = onAgentEvent(model, message.event)
@@ -1756,6 +1853,35 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
       return { model, commands: [RevealTurn.make({ root: message.root, runId: message.runId })] }
     case 'RevealedMessage':
       return seekMessage(only({ ...model, seek: { messageId: message.messageId, root: message.root } }))
+    case 'FindOpened': {
+      // A query or scope given with the open is a new search; a bare open keeps the bar's last query and its match.
+      const starting = {
+        ...model.find,
+        open: true,
+        opens: model.find.opens + 1,
+        query: message.query ?? model.find.query,
+        kinds: message.kinds ?? model.find.kinds,
+        loading: model.earlier !== null,
+      }
+      const fresh = message.query !== undefined || message.kinds !== undefined
+      const anchor = fresh ? undefined : model.find.matches[model.find.index]
+      return findRead(findJump(model, locatedFind(model, starting, anchor)))
+    }
+    case 'FindClosed':
+      return only({ ...model, find: { ...model.find, open: false, loading: false } })
+    case 'FindTyped': {
+      const find = locatedFind(model, { ...model.find, open: true, query: message.value }, undefined)
+      return findRead(findJump(model, find))
+    }
+    case 'FindStepped': {
+      if (!model.find.open) return only(model)
+      const index = FindInThread.step({ index: model.find.index, count: model.find.matches.length, direction: message.direction })
+      return index < 0 ? only(model) : findJump(model, { ...model.find, index })
+    }
+    case 'FindScoped': {
+      const kinds = scopedKinds(model.find.kinds, message.kind)
+      return findRead(findJump(model, locatedFind(model, { ...model.find, open: true, kinds }, undefined)))
+    }
     case 'RevealSettled':
       return only(model)
     case 'Replay':
@@ -2064,6 +2190,7 @@ const emptyModel: ThreadViewModel = {
   seek: null,
   waitingOut: false,
   earlier: null,
+  find: { open: false, query: '', kinds: [...FindInThread.defaultKinds], opens: 0, index: -1, matches: [], truncated: false, loading: false },
   replay: false,
   project: '',
   start: { mode: 'folder', base: '', host: '', vcs: null },
@@ -2422,7 +2549,7 @@ const noticeStyles = {
 
 interface ThreadViewInputs<M> {
   /** The shell draws the timeline in its scroll column; above the composer card its notices, then the card's field. */
-  readonly part: 'timeline' | 'notices' | 'composer' | 'files'
+  readonly part: 'timeline' | 'notices' | 'composer' | 'files' | 'find'
   /** The layout's panel id: the composer's and the timeline's facts channels (`composer-facts.ts`, `timeline-facts.ts`). */
   readonly panel: string
   /** The shell drew no first-run card: an empty thread may offer its starter tasks (one prompt at a time). */
@@ -2547,6 +2674,259 @@ const filesView = <M>(h: Html.H<M>, inputs: ThreadViewInputs<M>) =>
     .class(noticeStyles.files)
     .children(ComposerTray(h, { key: `files:${inputs.panel}`, props: { panel: inputs.panel }, onEmit: event => inputs.wrap(fromTray(event)) }))
 
+const findStyles = {
+  /** The docked row under the thread's header: the bar sits at its end at 1280, across the pane at 390. */
+  dock: css.class({
+    display: 'flex',
+    flex: 'none',
+    justifyContent: 'flex-end',
+    paddingInline: 1.5,
+    paddingBlock: 0.5,
+    phone: { paddingInline: 0, paddingBlock: 0 },
+  }),
+  /** DSH's find bar, docked: a quiet card, 28 px controls, one row of fields and the scope beside them. */
+  bar: css.class({
+    boxSizing: 'border-box',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 0.5,
+    width: 'min(440px, 100%)',
+    padding: 0.5,
+    borderWidth: '1px',
+    borderStyle: 'solid',
+    borderColor: 'border',
+    borderRadius: 'lg',
+    backgroundColor: 'bg-raised',
+    // One ring for the whole card while its field has the focus (DESIGN.md, the composer's compound field).
+    '&:has(input:focus-visible)': { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus', outlineOffset: '-2px' },
+    // A phone's full-width sheet under the tab bar: no gutters, the pane's own edges.
+    phone: { width: '100%', borderRadius: 0, borderInlineWidth: 0, borderBlockWidth: '1px' },
+  }),
+  row: css.class({ display: 'flex', alignItems: 'center', gap: 0.25, minWidth: 0 }),
+  icon: css.class({ flex: 'none', width: '14px', height: '14px', marginInlineStart: '6px', marginInlineEnd: '2px', backgroundColor: 'fg-subtle' }),
+  input: css.class({
+    flex: 1,
+    minWidth: 0,
+    height: '28px',
+    paddingInline: 0.5,
+    borderWidth: 0,
+    backgroundColor: 'transparent',
+    color: 'fg',
+    fontSize: 'sm',
+    outline: 'none',
+    // The browser's search decorations duplicate our close button.
+    '&::-webkit-search-cancel-button, &::-webkit-search-decoration': { display: 'none' },
+    phone: { height: '44px', fontSize: 'field' },
+  }),
+  count: css.class({
+    flex: 'none',
+    minWidth: '56px',
+    paddingInline: 0.5,
+    color: 'fg-muted',
+    fontSize: 'xs',
+    fontVariantNumeric: 'tabular-nums',
+    textAlign: 'right',
+    whiteSpace: 'nowrap',
+  }),
+  button: css.class({ display: 'inline-flex', flex: 'none', alignItems: 'center', justifyContent: 'center', phone: { minWidth: '44px', minHeight: '44px' } }),
+  flip: css.class({ transform: 'rotate(180deg)' }),
+  /** DSH's All / User / Agent / Tools scope: a quiet chip per kind, the searched ones filled and bold. */
+  segments: css.class({ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 0.5, paddingInlineStart: '26px', phone: { paddingInlineStart: '8px' } }),
+  segment: css.class({
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: '22px',
+    paddingInline: 1,
+    borderWidth: '1px',
+    borderStyle: 'solid',
+    borderColor: 'border',
+    borderRadius: 'sm',
+    backgroundColor: 'transparent',
+    color: 'fg-muted',
+    fontSize: 'xs',
+    cursor: 'pointer',
+    _hover: { backgroundColor: 'bg-hover', color: 'fg' },
+    '&[aria-pressed="true"]': { backgroundColor: 'bg-hover', borderColor: 'border-strong', color: 'fg', fontWeight: 'semibold' },
+    _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
+    phone: { minWidth: '44px', minHeight: '44px', paddingInline: 1.5 },
+  }),
+  /** Closed, the bar leaves one invisible element behind so its marks are cleared once, without a redraw per keystroke. */
+  cleared: css.class({ display: 'none' }),
+} as const
+
+/** The find field takes the focus and selects its text each time the bar opens (or ⌘F is pressed again). */
+const FindFocus = Mount.make('ThreadFindFocus', { args: { opens: Schema.Int } }, (node: Element) =>
+  Effect.sync(() => {
+    if (node instanceof HTMLInputElement) {
+      node.focus()
+      node.select()
+    }
+  }).pipe(Effect.as(Component.noop)),
+)
+
+/** One owner per thread panel, so a bar's marks are the bar's own and closing it clears only them. */
+const findOwners = new Map<string, MarkOwner>()
+const findOwnerOf = (panel: string): MarkOwner => {
+  const known = findOwners.get(panel)
+  if (known !== undefined) return known
+  const owner: MarkOwner = { mark: Symbol(panel) }
+  findOwners.set(panel, owner)
+  return owner
+}
+
+/**
+ * Paints the bar's marks once the row its match names is drawn, as the thread view pages it in: the first paint often runs
+ * before the row lands, and the element's key moves to mount again when more rows are drawn.
+ */
+const FindMarks = Mount.make(
+  'ThreadFindMarks',
+  { args: { root: Schema.String, query: Schema.String, messageId: Schema.String, occurrence: Schema.Int } },
+  (_node: Element, args) =>
+    Effect.gen(function* () {
+      const { FindMarks: marks } = yield* Effect.promise(() => import('@maocode/web-plugin/find-marks'))
+      const root = document.getElementById(args.root)
+      if (root === null) return Component.noop
+      const owner = findOwnerOf(args.root)
+      for (let attempt = 0; attempt < 40; attempt += 1) {
+        if (marks.paint({ root, owner, query: args.query, messageId: args.messageId, occurrence: args.occurrence })) break
+        yield* Effect.sleep(Duration.millis(50))
+      }
+      return Component.noop
+    }),
+)
+
+/** Closed: drops this tab's marks. */
+const FindCleared = Mount.make('ThreadFindCleared', { args: { root: Schema.String } }, (_node: Element, args) =>
+  Effect.gen(function* () {
+    const { FindMarks: marks } = yield* Effect.promise(() => import('@maocode/web-plugin/find-marks'))
+    yield* Effect.sync(() => marks.clear(findOwnerOf(args.root)))
+    return Component.noop
+  }),
+)
+
+/**
+ * Find in thread (DSH's ThreadFindBar): a field over the timeline's top right, `n of N` counted from the newest match,
+ * Enter older and Shift+Enter newer, a toggle that also searches tool calls and their output, and Escape. Every action is
+ * a typed ThreadViewMessage; the thread view holds the matches over the whole thread, so this draws and reports only.
+ */
+const findView = <M>(h: Html.H<M>, model: ThreadViewModel, inputs: ThreadViewInputs<M>) => {
+  const root = scopedId('thread-scroll')
+  if (!model.find.open) return h.div.key(`find-cleared:${inputs.panel}`).class(findStyles.cleared).onMount(FindCleared({ root }))
+  const find = model.find
+  const count = find.matches.length
+  const label = (() => {
+    if (find.query.trim() === '') return ''
+    if (find.loading) return 'Searching…'
+    if (count === 0) return 'No results'
+    return FindInThread.label({ index: find.index, count, truncated: find.truncated })
+  })()
+  const match = find.matches[find.index]
+  const typed = (payload: { readonly value: string }) => inputs.wrap(ThreadViewMessage.FindTyped({ value: payload.value }))
+  const keyed = (payload: { readonly key: string; readonly shift: boolean; readonly composing: boolean }) => {
+    if (payload.key === 'Escape') return inputs.wrap(ThreadViewMessage.FindClosed())
+    if (payload.key !== 'Enter' || payload.composing) return undefined
+    return inputs.wrap(ThreadViewMessage.FindStepped({ direction: payload.shift ? 'newer' : 'older' }))
+  }
+  return h.div
+    .key(`find:${inputs.panel}:${String(find.opens)}`)
+    .attr('data-part', 'thread-find-dock')
+    .class(findStyles.dock)
+    .children(
+      h.div
+        .attr('role', 'search')
+        .attr('aria-label', 'Find in thread')
+        .attr('data-part', 'thread-find')
+        .class(findStyles.bar)
+        .on('keydown', payload => (payload.key === 'Escape' ? inputs.wrap(ThreadViewMessage.FindClosed()) : undefined), { preventDefault: true })
+        .children(
+          h.div.class(findStyles.row).children(
+            h.span.class(classes(iconMasks.search, findStyles.icon)).attr('aria-hidden', 'true'),
+            h.input
+              .attr('type', 'search')
+              .attr('data-find-input', '')
+              .attr('aria-label', 'Find in thread')
+              .attr('aria-describedby', scopedId('find-count'))
+              .attr('aria-keyshortcuts', 'Meta+F Control+F')
+              .attr('placeholder', 'Find in thread')
+              .attr('autocomplete', 'off')
+              .attr('spellcheck', 'false')
+              .attr('enterkeyhint', 'search')
+              .class(findStyles.input)
+              .value(find.query)
+              .onMount(FindFocus({ opens: find.opens }))
+              .on('input', typed)
+              .on('keydown', keyed, { preventDefault: true }),
+            h.span
+              .attr('id', scopedId('find-count'))
+              .attr('role', 'status')
+              .attr('aria-live', 'polite')
+              .attr('data-find-count', '')
+              .class(findStyles.count)
+              .children(label),
+            h.button
+              .attr('type', 'button')
+              .attr('data-find-step', 'older')
+              .attr('aria-label', 'Find older match (Enter)')
+              .attr('data-tip', 'Older match (Enter)')
+              .attr('data-tip-side', 'bottom')
+              .class(classes(buttonClasses.iconSm, findStyles.button))
+              .disabled(count === 0)
+              .on('click', inputs.wrap(ThreadViewMessage.FindStepped({ direction: 'older' })))
+              .children(h.span.class(classes(iconMasks.chevronDown, findStyles.flip)).attr('aria-hidden', 'true')),
+            h.button
+              .attr('type', 'button')
+              .attr('data-find-step', 'newer')
+              .attr('aria-label', 'Find newer match (Shift+Enter)')
+              .attr('data-tip', 'Newer match (Shift+Enter)')
+              .attr('data-tip-side', 'bottom')
+              .class(classes(buttonClasses.iconSm, findStyles.button))
+              .disabled(count === 0)
+              .on('click', inputs.wrap(ThreadViewMessage.FindStepped({ direction: 'newer' })))
+              .children(h.span.class(iconMasks.chevronDown).attr('aria-hidden', 'true')),
+            h.button
+              .attr('type', 'button')
+              .attr('data-find-close', '')
+              .attr('aria-label', 'Close find (Esc)')
+              .attr('data-tip', 'Close (Esc)')
+              .attr('data-tip-side', 'bottom')
+              .class(classes(buttonClasses.iconSm, findStyles.button))
+              .on('click', inputs.wrap(ThreadViewMessage.FindClosed()))
+              .children(h.span.class(iconMasks.close).attr('aria-hidden', 'true')),
+          ),
+          h.div
+            .attr('role', 'group')
+            .attr('aria-label', 'Search in')
+            .class(findStyles.segments)
+            .children(
+              ...(
+                [
+                  ['all', 'All'],
+                  ['user', 'User'],
+                  ['agent', 'Agent'],
+                  ['tools', 'Tools'],
+                ] as const
+              ).map(([kind, text]) => {
+                const pressed = kind === 'all' ? find.kinds.length === 3 : find.kinds.includes(kind)
+                return h.button
+                  .attr('type', 'button')
+                  .attr('data-find-scope', kind)
+                  .attr('aria-pressed', pressed ? 'true' : 'false')
+                  .class(findStyles.segment)
+                  .on('click', inputs.wrap(ThreadViewMessage.FindScoped({ kind })))
+                  .children(text)
+              }),
+            ),
+          match === undefined || match.callId !== ''
+            ? null
+            : h.div
+                .key(`find-marks:${inputs.panel}:${String(find.index)}:${String(model.messages.length)}:${String(model.shown)}`)
+                .class(findStyles.cleared)
+                .onMount(FindMarks({ root, query: find.query, messageId: match.messageId, occurrence: match.occurrence })),
+        ),
+    )
+}
+
 const view = <M>(h: Html.H<M>, model: ThreadViewModel, inputs: ThreadViewInputs<M>) => {
   switch (inputs.part) {
     case 'timeline':
@@ -2557,6 +2937,8 @@ const view = <M>(h: Html.H<M>, model: ThreadViewModel, inputs: ThreadViewInputs<
       return filesView(h, inputs)
     case 'composer':
       return composerView(h, model, inputs)
+    case 'find':
+      return findView(h, model, inputs)
   }
 }
 

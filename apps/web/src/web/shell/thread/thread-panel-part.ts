@@ -566,7 +566,19 @@ const styles = {
   /** Under the header: the conversation, and beside it the context column (t3code's and Claude's right-side cards). */
   stage: css.class({ display: 'flex', flex: 1, minHeight: 0 }),
   /** The conversation and its composer: the box the turn rail and the column handle sit against. */
-  conversation: css.class({ position: 'relative', display: 'flex', flex: 1, flexDirection: 'column', minWidth: 0, minHeight: 0 }),
+  conversation: css.class({
+    position: 'relative',
+    display: 'flex',
+    flex: 1,
+    flexDirection: 'column',
+    minWidth: 0,
+    minHeight: 0,
+    // The turn rail's gutter: 40 px at the pane's right edge, so a mark never sits on a bubble, a meta line or the
+    // composer's own controls (a narrow pane hides the rail and keeps the width).
+    paddingInlineEnd: '40px',
+    paneCompact: { paddingInlineEnd: 0 },
+    phone: { paddingInlineEnd: 0 },
+  }),
   /**
    * The column: 320 px (the council's width, t3code's ~300), drawn while the conversation keeps its reading measure beside
    * it (a pane of 56rem and more); a narrower pane shows the strip above the composer instead. Its width is the shell's
@@ -638,7 +650,8 @@ const styles = {
   columnHandle: css.class({ position: 'absolute', top: '12px', bottom: '160px', zIndex: 1, width: '24px', paneCompact: { display: 'none' } }),
   rail: css.class({
     position: 'absolute',
-    // Against the conversation, under the header (44 px), so it never runs over the context column.
+    // Against the conversation, under the header (44 px), so it never runs over the context column. An open find row
+    // takes its own place above it, so the rail starts below the bar instead of over it.
     top: '20px',
     right: '6px',
     bottom: '160px',
@@ -1172,6 +1185,9 @@ const view = <M, RS = never>(h: Html.H<M>, model: ThreadPanelModel, inputs: Thre
               .class(styles.conversation)
               .attr('data-part', 'conversation')
               .children(
+                // Find in thread docks under the header, inside the conversation: a row of its own at 1280, a full-width
+                // row at 390, so it never covers a transcript row, a meta line or the header's own actions.
+                ThreadViewPart.view(h, model.threadView, { part: 'find', panel: inputs.panel, wrap: toThreadView }),
                 inputs.region(ThreadRegions.rail, { 'core:rail': () => railView(h, model, inputs) }),
                 columnHandle(h, model, inputs),
                 ...ordered(
@@ -1694,16 +1710,20 @@ const turnsOf = (messages: ReadonlyArray<ThreadMessage>) => {
 const railView = <M, RS>(h: Html.H<M>, model: ThreadPanelModel, inputs: ThreadPanelInputs<M, RS>) => {
   const turns = turnsOf(model.threadView.messages)
   if (turns.length < 2) return null
-  return h.div
-    .key(`rail:${inputs.panel}`)
-    .class(styles.rail)
-    .children(
-      TurnRail(h, {
-        key: `rail:${inputs.panel}`,
-        props: { threadId: model.threadView.threadId, turns },
-        onEmit: event => inputs.wrap(ThreadPanelMessage.PressedTurn({ elementId: event.elementId })),
-      }),
-    )
+  return (
+    h.div
+      .key(`rail:${inputs.panel}`)
+      .class(styles.rail)
+      // An open find row takes the top of the conversation: the rail starts below it, never over the bar.
+      .style(model.threadView.find.open ? { top: '100px' } : {})
+      .children(
+        TurnRail(h, {
+          key: `rail:${inputs.panel}`,
+          props: { threadId: model.threadView.threadId, turns },
+          onEmit: event => inputs.wrap(ThreadPanelMessage.PressedTurn({ elementId: event.elementId })),
+        }),
+      )
+  )
 }
 
 /** The thread panel part: what the shell root calls for each thread tab, keyed by the layout's panel id. */

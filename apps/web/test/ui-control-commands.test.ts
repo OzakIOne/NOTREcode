@@ -221,6 +221,7 @@ describe('the web command catalog', () => {
       'tab.pin',
       'tab.rename',
       'thread.copy',
+      'thread.find',
       // A plain chat's folder, picked once it needs one: it sends nothing.
       'thread.folder',
       'thread.folder.pick',

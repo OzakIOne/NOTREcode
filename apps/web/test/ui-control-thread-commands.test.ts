@@ -162,6 +162,19 @@ describe('the thread’s click-only rows as commands', () => {
     }),
   )
 
+  it.effect('offers Find in thread on a focused thread, and the command opens the bar with its words', () =>
+    Effect.gen(function* () {
+      assert.isTrue(byId.has(WebCommands.id('thread.find')))
+      const view = yield* driver(page({}))
+      yield* view.controller.run(WebCommands.id('thread.find'), {}, { _tag: 'human' })
+      assert.isTrue(view.model().threads.p1?.threadView.find.open, 'the bar opens in the focused thread')
+      const typed = yield* view.controller.run(WebCommands.id('thread.find'), { query: 'watcher', kinds: ['user', 'agent', 'tools'] }, { _tag: 'human' })
+      assert.strictEqual(typed.record.outcome, 'applied')
+      assert.strictEqual(view.model().threads.p1?.threadView.find.query, 'watcher')
+      assert.deepStrictEqual(view.model().threads.p1?.threadView.find.kinds, ['user', 'agent', 'tools'])
+    }),
+  )
+
   it('sends the message the row under a long thread sends, so a driver reaches the same update', () => {
     assert.deepEqual(commandMessages('timeline.earlier', page({ earlier: 41 })), [
       ShellMessage.GotThreadsMessage({ key: 'p1', message: ThreadPanelMessage.GotThreadViewMessage({ message: ThreadViewMessage.ShowedEarlier() }) }),

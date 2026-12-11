@@ -66,6 +66,7 @@ describe('command palette rows', () => {
         ['Actions', 'action:picker.effort:page'],
         ['Actions', 'action:settings.open'],
         ['Actions', 'action:thread.replay'],
+        ['Actions', 'action:thread.find'],
         ['Actions', 'action:thread.width:page'],
         // Two ways into the theme quick pick share one page (owner round 41): Change theme… and Appearance.
         ['Actions', 'action:theme.choose:page:pick'],

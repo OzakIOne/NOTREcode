@@ -333,6 +333,10 @@ export const maocodePreset = define.preset(
       '::highlight(mao-quote)': { textDecorationLine: 'underline', textDecorationColor: 'accent', textDecorationThickness: '2px' },
       '::highlight(mao-quote-active)': { backgroundColor: 'accent-subtle', color: 'fg' },
       '::highlight(mao-quote-flash)': { backgroundColor: 'accent-subtle', color: 'fg' },
+      // Find in thread (`@maocode/web-plugin/find-marks`, CSS Custom Highlights): every occurrence of the query in a soft
+      // amber, the one the bar points at in the accent, as a browser's find bar marks its matches.
+      '::highlight(mao-find)': { backgroundColor: 'warning-subtle', color: 'warning-ink' },
+      '::highlight(mao-find-current)': { backgroundColor: 'accent', color: 'accent-fg' },
       // A plugin's UI item shown where it lives (`page.ui.locate`): outlined in the accent until the next press or key.
       '[data-ui-located]': {
         outlineWidth: '2px',

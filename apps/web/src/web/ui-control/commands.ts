@@ -86,6 +86,8 @@ const specs = {
   'thread.mark': { affects: ['items.threads'] },
   'thread.copy': { affects: ['clipboard'] },
   'thread.mention': { affects: [Composer], when: focused },
+  // Find in thread: its bar and fields live in the focused thread view; it needs an open thread to search.
+  'thread.find': { affects: ['thread.find'], when: focused },
   // The focused thread's holds part: the frame lists its `holds` row while it is open.
   'thread.holds': { affects: [`items.${WebItems.holds}`], when: focused },
   'picker.open': { affects: [Overlays], when: focused },

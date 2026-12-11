@@ -212,11 +212,15 @@ const keys = (
       // Not cancelled: an open dialog still closes on its own Escape, and the binding holds only once no overlay is open.
       if (open.replay && event.key === 'Escape' && !event.defaultPrevented && !typing)
         return Stream.make(ShellMessage.PressedShortcut({ keys: 'Escape', from: '' }))
-      // A plugin page command's own key (`PageCommand.keys`): only one the page does not keep and no other plugin claims.
+      // A key a page command's own binding names (`PageCommand.keys`, or the page's `key-bindings.ts`, such as Mod+F for
+      // Find in thread): only one the page does not keep for another meaning and no other plugin claims.
       const chord = WebKeys.chordOf(event)
-      if (chord !== undefined && !event.defaultPrevented && WebKeys.contributed(registry.pageCommands()).bindings.some(binding => binding.keys === chord)) {
-        event.preventDefault()
-        return Stream.make(ShellMessage.PressedShortcut({ keys: chord, from: event.target instanceof HTMLElement ? event.target.id : '' }))
+      if (chord !== undefined && !event.defaultPrevented) {
+        const bound = [...WebKeys.bindings, ...WebKeys.contributed(registry.pageCommands()).bindings].some(binding => binding.keys === chord)
+        if (bound) {
+          event.preventDefault()
+          return Stream.make(ShellMessage.PressedShortcut({ keys: chord, from: event.target instanceof HTMLElement ? event.target.id : '' }))
+        }
       }
       return Stream.empty
     }),

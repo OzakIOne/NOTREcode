@@ -35,6 +35,7 @@
     "./panel": "./src/panel.ts",
     "./document-column": "./src/document-column.ts",
     "./quote-marks": "./src/quote-marks.ts",
+    "./find-marks": "./src/find-marks.ts",
     "./icons": "./src/icons.ts",
     "./shell-channel": "./src/shell-channel.ts",
     "./switch": "./src/switch.ts",

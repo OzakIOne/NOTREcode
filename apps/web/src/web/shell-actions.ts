@@ -21,6 +21,7 @@ import { ReviewCardMessage as ReviewMessage } from './shell/thread/review-card-p
 import { RunControlMessage } from './shell/thread/run-control-part.ts'
 import { ThreadPanelMessage, type ThreadPanelModel } from './shell/thread/thread-panel-part.ts'
 import { ThreadViewMessage } from './shell/thread/thread-view-part.ts'
+import { FindKind } from './find-in-thread.ts'
 import { ScrubberEvents } from './replay/scrub.ts'
 import { ThreadReplayEvent } from './replay/thread-replay.ts'
 import { FrameRate, themeModes, WebTheme } from './theme.ts'
@@ -79,6 +80,12 @@ export interface PaletteEntry<Input> {
 /** The palette's view of the page when it lists actions: its context and the query typed. */
 export interface PaletteQuery extends PaletteContext {
   readonly query: string
+}
+
+/** Find in thread's starting input: only the keys the caller gave, since the contract refuses an absent key holding undefined. */
+interface FindOpening {
+  query?: string
+  kinds?: ReadonlyArray<FindKind>
 }
 
 export interface ShellAction {
@@ -1530,6 +1537,24 @@ export const shellActions: ReadonlyArray<ShellAction> = [
     },
     palette: query =>
       query.threadId === '' ? [] : query.replaying === true ? [] : [{ label: 'Replay this thread', keywords: 'replay history timeline', input: {} }],
+  }),
+  action({
+    name: 'thread.find',
+    webmcpLocal: true,
+    title: 'Find in thread',
+    description:
+      "Opens Find in thread over the focused thread and searches its whole history, the pages above the loaded window included (Enter older, Shift+Enter newer, Escape closes, `n of N`). `query` searches at once; `kinds` narrows the scopes searched (`user` for people's messages, `agent` for answers, `tools` for tool calls and their output; default `user` and `agent`, as the bar's segmented control starts). Nothing is sent.",
+    input: Schema.Struct({ query: Schema.optionalKey(Schema.String), kinds: Schema.optionalKey(Schema.Array(FindKind)) }),
+    run: call => {
+      const thread = currentThread(call.model)
+      if (typeof thread === 'string') return thread
+      if (thread.threadView.threadId === '') return 'The new-thread page has nothing to search: send its first message, or open a thread with page.thread.open.'
+      const opened: FindOpening = {}
+      if (call.input.query !== undefined) opened.query = call.input.query
+      if (call.input.kinds !== undefined) opened.kinds = call.input.kinds
+      return toThreadView(call, [ThreadViewMessage.FindOpened(opened)])
+    },
+    palette: query => (query.threadId === '' ? [] : [{ label: 'Find in thread', keywords: 'find search thread message history text tool output', input: {} }]),
   }),
   action({
     name: 'replay.seek',
