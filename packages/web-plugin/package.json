@@ -49,6 +49,7 @@
     "./code-block-actions": "./src/code-block-actions.ts",
     "./approval-views": "./src/approval-views.ts",
     "./query-answers": "./src/query-answers.ts",
+    "./change-signals": "./src/change-signals.ts",
     "./status-item": "./src/status-item.ts",
     "./folder-picker": "./src/folder-picker.ts",
     "./composer": "./src/composer.ts",

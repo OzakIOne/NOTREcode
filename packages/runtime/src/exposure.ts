@@ -848,6 +848,8 @@ export const uiOperations: ReadonlyArray<string> = [
   // Settings › Accounts reads the stored accounts and asks a CLI for its sign-in state. Adding one, signing one in and
   // adopting a detected login touch the user's subscriptions and profile directories: those stay with `@admin`.
   'accounts.list',
+  // Every account view (the status bar, the AI accounts panel, Settings › Accounts) reads again on each stored write.
+  'accounts.watch',
   // The status bar's per-account working count.
   'accounts.working',
   // The status bar's "In use by this thread".

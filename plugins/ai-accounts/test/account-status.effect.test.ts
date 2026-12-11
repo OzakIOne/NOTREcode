@@ -100,6 +100,20 @@ const mounted = () =>
   )
 
 describe('the status bar account chips', () => {
+  // Owner 2026-12-11: disabling or removing an account in the AI accounts panel left the chips stale until the minute tick.
+  it.effect('scene: a write to an account or to the bar settings, anywhere, reads the chips again at once', () =>
+    Effect.gen(function* () {
+      const s = yield* mounted()
+      assert.include(s.subscriptions, 'changes')
+      s.resolve(RefreshAccounts, loaded([chip()]))
+        .subscription('changes', AccountStatusMessage.Refreshed())
+        .expectHas(LoadAccounts.make({ edits: 0 }))
+        .resolve(LoadAccounts, loaded([]))
+        .expect(Locator.attr('data-account-chip', 'codex-default'))
+        .toBeAbsent()
+    }),
+  )
+
   it.effect('scene: mounting asks accounts.refresh for the stale readings, and the chips draw the list meanwhile', () =>
     Effect.gen(function* () {
       const s = yield* mounted()

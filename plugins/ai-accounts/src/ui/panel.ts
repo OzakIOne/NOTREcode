@@ -5,9 +5,10 @@ import { buttonClasses } from '@maocode/web-plugin/button-classes'
 import { inlineError } from '@maocode/web-plugin/design'
 import { PageDialog } from '@maocode/web-plugin/dialog'
 import { headerChip } from '@maocode/web-plugin/header-chip'
+import { changeSignals } from '@maocode/web-plugin/change-signals'
 import { Layer, Stream } from 'effect'
 import { AccountNames } from '../account-names.ts'
-import type { AccountView } from '../contracts.ts'
+import { type AccountView, accountsWatch } from '../contracts.ts'
 import type { AccountModelSettingsChange } from '../panel-contracts.ts'
 import { AccountDetail } from './panel-detail.ts'
 import { modelsTab } from './panel-models.ts'
@@ -148,6 +149,7 @@ export const AiAccountsPanelNoDeps = PanelDef.make({
       const next = $.evolve({ busy: false, notice, error: '' })
       return $.model.tab === 'usage' ? next.run(LoadAccounts.make(), LoadRules.make()) : next.run(LoadAccounts.make())
     },
+    StoreChanged: $ => $.run(LoadAccounts.make()),
     Failed: ($, { message }) => $.evolve({ busy: false, checking: '', error: message }),
     Selected: ($, { target }) => {
       const next = $.evolve({ ...selection(target, true), menu: null })
@@ -227,7 +229,10 @@ export const AiAccountsPanelNoDeps = PanelDef.make({
       return closed.evolve({ ...selection(`account:${added}`, true), notice: `Added ${name}.`, error: '' }).run(LoadAccounts.make())
     },
   },
-  subscriptions: () => [Subscription.make('accountsUrl', accountsUrl.changes.pipe(Stream.map(values => PanelMessage.ReadUrl(values))))],
+  subscriptions: () => [
+    Subscription.make('accountsUrl', accountsUrl.changes.pipe(Stream.map(values => PanelMessage.ReadUrl(values)))),
+    Subscription.make('changes', changeSignals({ watch: [accountsWatch.id] }).pipe(Stream.map(() => PanelMessage.StoreChanged()))),
+  ],
   view: (h, model) => {
     const shownAccounts = model.accounts.filter(view => matches(view, model.query))
     const selectedAccount = model.accounts.find(view => `account:${view.account.id}` === model.selected)

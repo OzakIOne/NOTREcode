@@ -18,7 +18,7 @@ import { modelsLimits, modelsList } from '@maocode/models/contracts'
 import { RuntimeLocations, RuntimeProfile } from '@maocode/runtime-contracts/profile'
 import { registerSecretBackend } from '@maocode/runtime-contracts/secret-backends'
 import { migrate } from '@maocode/storage'
-import { Clock, Config, Context, Effect, FileSystem, Layer, Option, Path, Ref, Schema, Scope } from 'effect'
+import { Clock, Config, Context, Effect, FileSystem, Layer, Option, Path, PubSub, Ref, Schema, Scope, Stream } from 'effect'
 import { Digest, SecureRandom } from 'effect/crypto'
 import { HttpClient } from 'effect/http'
 import { ChildProcessSpawner } from 'effect/process'
@@ -36,7 +36,9 @@ import {
   accountsDetect,
   accountsDisable,
   accountsEnable,
+  type AccountChange,
   accountsList,
+  accountsWatch,
   accountsLogin,
   accountsMarkRefused,
   accountsModels,
@@ -218,7 +220,7 @@ export const aiAccountsPlugin = (options: AiAccountsOptions = {}) =>
         home: locations?.home ?? Option.getOrNull(yield* installationHome),
         project: locations?.project ?? Option.getOrNull(yield* projectOf),
       })
-      const store = makeStore(sql)
+      const store = makeStore({ sql, changed: yield* PubSub.unbounded<AccountChange>() })
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
       const maintenance = makeMaintenance({
@@ -929,6 +931,7 @@ export const aiAccountsPlugin = (options: AiAccountsOptions = {}) =>
         unmapped,
         unmappedModels,
         contribute(accountsList).impl({ name: 'sqlite', run: input => reconciling.pipe(Effect.andThen(accounts.list(input))) }),
+        contribute(accountsWatch).impl({ name: 'pubsub', run: () => Stream.fromPubSub(store.changes) }),
         contribute(accountsThread).impl({
           name: 'sqlite',
           run: input =>

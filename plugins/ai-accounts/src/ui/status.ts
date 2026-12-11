@@ -6,6 +6,7 @@ import { IslandEvents, type IslandModule, IslandParams } from '@maocode/web-plug
 import { KernelClient } from '@maocode/web-plugin/client'
 import { BrandMarks } from '@maocode/web-plugin/provider-icon'
 import { FocusedThread } from '@maocode/web-plugin/focused-thread'
+import { changeSignals } from '@maocode/web-plugin/change-signals'
 import { Clock, Effect, Layer, Option, Queue, Schema, Stream } from 'effect'
 import {
   AccountKind,
@@ -15,6 +16,7 @@ import {
   accountsRefresh,
   accountsThread,
   accountsUseForThread,
+  accountsWatch,
   accountsWorking,
   ExtraUsage,
   QuotaWindow,
@@ -1006,6 +1008,12 @@ export const AccountStatusNoDeps = StatusDef.make({
   subscriptions: () => [
     Subscription.make('tick', Stream.tick('60 seconds').pipe(Stream.map(() => Message.Ticked()))),
     Subscription.make('focused', Stream.unwrap(FocusedThread.use(focused => Effect.succeed(focused.switches(() => Message.Refreshed()))))),
+    // A write anywhere (the AI accounts panel, the CLI, an agent, another page) shows here at once: the accounts' own
+    // writes, and the two settings the bar draws from.
+    Subscription.make(
+      'changes',
+      changeSignals({ watch: [accountsWatch.id], settings: key => key === prefsKey || key === barKey }).pipe(Stream.map(() => Message.Refreshed())),
+    ),
   ],
   view: (h, model) => {
     const ordered = orderedChips(model.chips, model.prefs)

@@ -121,6 +121,15 @@ const dshPreview = {
 const byRole = (role: 'button', name: string) => HtmlLocator.role(role, { name })
 
 describe('Accounts on Effect UI', () => {
+  it.effect('scene: an account written anywhere (accounts.watch) reads the rows again', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(AccountsNoDeps, {})
+      s.resolve(LoadAccounts, loaded())
+      assert.include(s.subscriptions, 'changes')
+      s.subscription('changes', AccountsMessage.StoreChanged()).expectHas(LoadAccounts.make()).resolve(LoadAccounts, loaded())
+    }),
+  )
+
   it.effect('scene: an account is a card with its state in words; the sign-in line, Copy and Check again wait behind Sign in (owner round 37)', () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(AccountsNoDeps, {})

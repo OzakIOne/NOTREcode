@@ -82,6 +82,8 @@ export const PanelMessage = UiSchema.TaggedEnum({
   /** Usage's Budgets: Settings › Budgets, where the account's rules are configured. */
   PressedBudgets: {},
   Changed: { notice: Schema.String },
+  /** An account was written anywhere (`accounts.watch`): the list and the selected account read again. */
+  StoreChanged: {},
   Failed: { message: Schema.String },
   Selected: { target: Schema.String },
   PressedBack: {},

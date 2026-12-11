@@ -1,4 +1,4 @@
-import { Command, Component, UiSchema } from '@effect/ui'
+import { Command, Component, Subscription, UiSchema } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import { Button } from '@effect/ui-kit'
 import {
@@ -11,12 +11,13 @@ import {
   accountsLogin,
   accountsQuota,
   accountsStatus,
+  accountsWatch,
   DetectedLogin,
   LoginInstructions,
 } from '../contracts.ts'
 import { accountsImportFrom, ImportResult, type ImportRow } from '../import-contracts.ts'
 import type { IslandModule } from '@maocode/web-plugin'
-import { Clock, Context, Effect, Schema } from 'effect'
+import { Clock, Context, Effect, Schema, Stream } from 'effect'
 import { copyText, CopyUnavailable } from '@maocode/web-plugin/clipboard'
 import { AccountNames } from '../account-names.ts'
 import { AccountParts } from './parts.ts'
@@ -28,6 +29,7 @@ import { inlineError, settingsPanel } from '@maocode/web-plugin/design'
 import { css } from '@maocode/design/css'
 import { describeError } from '@maocode/web-plugin/errors'
 import { KernelClient } from '@maocode/web-plugin/client'
+import { changeSignals } from '@maocode/web-plugin/change-signals'
 import { buttonClasses } from '@maocode/web-plugin/button-classes'
 
 /**
@@ -172,6 +174,8 @@ export const AccountsMessage = UiSchema.TaggedEnum({
   ClickedAddFound: {},
   /** The ticked logins and DSH rows became accounts: the rows reload. */
   Imported: {},
+  /** An account was written anywhere (`accounts.watch`): the rows read again. */
+  StoreChanged: {},
 })
 type AccountsMessage = typeof AccountsMessage.Type
 
@@ -398,7 +402,9 @@ export const AccountsNoDeps = AccountsDef.make({
     ToggledFound: ($, { key }) => $.evolve({ unticked: off => (off.includes(key) ? off.filter(each => each !== key) : [...off, key]) }),
     ClickedAddFound: $ => $.evolve({ busy: true, error: '' }).run(AddFound.make(foundSources($.model))),
     Imported: $ => $.evolve({ busy: false, unticked: [], error: '' }).emit(AccountsEvents.Changed()).run(LoadAccounts.make()),
+    StoreChanged: $ => $.run(LoadAccounts.make()),
   },
+  subscriptions: () => [Subscription.make('changes', changeSignals({ watch: [accountsWatch.id] }).pipe(Stream.map(() => AccountsMessage.StoreChanged())))],
   view: (h, model) => {
     const scope = h.props.scope ?? 'accounts'
     const id = (name: string) => `${scope}-${name}`

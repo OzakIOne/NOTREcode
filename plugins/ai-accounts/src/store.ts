@@ -1,8 +1,8 @@
 import type { Migration } from '@maocode/storage'
-import { Effect, Option, Schema } from 'effect'
+import { Effect, Option, PubSub, Schema } from 'effect'
 import { SqlClient } from 'effect/sql'
 import { AccountSlug } from './account-slug.ts'
-import { Account, AccountKind, AccountStoreFailure, AuthStatus, Quota } from './contracts.ts'
+import { Account, type AccountChange, AccountKind, AccountStoreFailure, AuthStatus, Quota } from './contracts.ts'
 
 /**
  * Whether an id is one the old default derivation made, rather than one a person typed: a DSH import slug
@@ -237,8 +237,17 @@ const fromRow = (row: AccountRow) =>
 const nullable = <A, E>(value: string | null, decode: (value: string) => Effect.Effect<A, E>) =>
   value === null ? Effect.succeed(null) : Effect.orElseSucceed(decode(value), () => null)
 
-/** The accounts table and the per-account routing state, over the `SqlClient` the entry point provides. */
-export const makeStore = (sql: SqlClient.SqlClient) => {
+/**
+ * The accounts table and the per-account routing state, over the `SqlClient` the entry point provides. Every write that
+ * lands is published on `changed` (`accounts.watch`), so every view of the accounts reads them again at once instead of
+ * on its next poll.
+ */
+export const makeStore = (options: { readonly sql: SqlClient.SqlClient; readonly changed: PubSub.PubSub<AccountChange> }) => {
+  const sql = options.sql
+  const announce =
+    (account: string, change: AccountChange['change']) =>
+    <A, E, R>(write: Effect.Effect<A, E, R>) =>
+      Effect.tap(write, () => PubSub.publish(options.changed, { account, change }))
   const rows = (query: Effect.Effect<ReadonlyArray<unknown>, unknown>) =>
     Effect.flatMap(query, found => Effect.forEach(found, row => Effect.flatMap(Schema.decodeUnknownEffect(AccountRow)(row), fromRow)))
 
@@ -268,15 +277,20 @@ export const makeStore = (sql: SqlClient.SqlClient) => {
         VALUES (${account.id}, ${account.kind}, ${account.displayName}, ${account.host}, ${account.profileDir}, ${stored.profileOwned ? 1 : 0}, ${account.secret},
           ${account.provider}, ${account.enabled ? 1 : 0}, ${account.priority}, ${JSON.stringify(account.labels)}, ${account.allowExtraUsage ? 1 : 0}, ${account.createdAt})`
       yield* sql`INSERT INTO ai_accounts_state (account_id) VALUES (${account.id})`
-    }).pipe(sql.withTransaction, Effect.mapError(storeFailure('add the account')))
+    }).pipe(sql.withTransaction, Effect.mapError(storeFailure('add the account')), announce(stored.account.id, 'added'))
 
   const setEnabled = (id: string, enabled: boolean) =>
-    sql`UPDATE ai_accounts SET enabled = ${enabled ? 1 : 0} WHERE id = ${id}`.pipe(Effect.asVoid, Effect.mapError(storeFailure('update the account')))
+    sql`UPDATE ai_accounts SET enabled = ${enabled ? 1 : 0} WHERE id = ${id}`.pipe(
+      Effect.asVoid,
+      Effect.mapError(storeFailure('update the account')),
+      announce(id, 'updated'),
+    )
 
   const update = (id: string, change: { readonly displayName: string; readonly allowExtraUsage: boolean }) =>
     sql`UPDATE ai_accounts SET display_name = ${change.displayName}, allow_extra_usage = ${change.allowExtraUsage ? 1 : 0} WHERE id = ${id}`.pipe(
       Effect.asVoid,
       Effect.mapError(storeFailure('update the account')),
+      announce(id, 'updated'),
     )
 
   /** Rewrites the priorities of `ids` to 0, 1, 2… in that order, in one transaction. */
@@ -284,6 +298,12 @@ export const makeStore = (sql: SqlClient.SqlClient) => {
     Effect.forEach(ids, (id, index) => sql`UPDATE ai_accounts SET priority = ${index} WHERE id = ${id}`, { discard: true }).pipe(
       sql.withTransaction,
       Effect.mapError(storeFailure('reorder the accounts')),
+      Effect.tap(() =>
+        PubSub.publishAll(
+          options.changed,
+          ids.map(account => ({ account, change: 'updated' as const })),
+        ),
+      ),
     )
 
   /** The account's own model settings, or the defaults before it has any (a row that no longer decodes reads as defaults). */
@@ -301,7 +321,7 @@ export const makeStore = (sql: SqlClient.SqlClient) => {
       encodeModelSettings(settings),
       json => sql`INSERT INTO ai_accounts_model_settings (account_id, settings) VALUES (${id}, ${json})
         ON CONFLICT (account_id) DO UPDATE SET settings = excluded.settings`,
-    ).pipe(Effect.asVoid, Effect.mapError(storeFailure('record the model settings')))
+    ).pipe(Effect.asVoid, Effect.mapError(storeFailure('record the model settings')), announce(id, 'updated'))
 
   const remove = (id: string) =>
     Effect.all([
@@ -309,7 +329,7 @@ export const makeStore = (sql: SqlClient.SqlClient) => {
       sql`DELETE FROM ai_accounts_sticky WHERE account_id = ${id}`,
       sql`DELETE FROM ai_accounts_state WHERE account_id = ${id}`,
       sql`DELETE FROM ai_accounts WHERE id = ${id}`,
-    ]).pipe(sql.withTransaction, Effect.asVoid, Effect.mapError(storeFailure('remove the account')))
+    ]).pipe(sql.withTransaction, Effect.asVoid, Effect.mapError(storeFailure('remove the account')), announce(id, 'removed'))
 
   const states = (ids: ReadonlyArray<string>) =>
     Effect.gen(function* () {
@@ -337,18 +357,21 @@ export const makeStore = (sql: SqlClient.SqlClient) => {
     Effect.flatMap(encodeAuth(status), json => sql`UPDATE ai_accounts_state SET auth = ${json} WHERE account_id = ${status.account}`).pipe(
       Effect.asVoid,
       Effect.mapError(storeFailure('record the auth status')),
+      announce(status.account, 'state'),
     )
 
   const saveQuota = (quota: Quota) =>
     Effect.flatMap(encodeQuota(quota), json => sql`UPDATE ai_accounts_state SET quota = ${json} WHERE account_id = ${quota.account}`).pipe(
       Effect.asVoid,
       Effect.mapError(storeFailure('record the quota')),
+      announce(quota.account, 'state'),
     )
 
   const markExhausted = (id: string, until: number | null, reason: string | null) =>
     sql`UPDATE ai_accounts_state SET exhausted_until = ${until}, exhausted_reason = ${reason} WHERE account_id = ${id}`.pipe(
       Effect.asVoid,
       Effect.mapError(storeFailure('record the exhaustion')),
+      announce(id, 'state'),
     )
 
   const touch = (id: string, at: number) =>
@@ -365,6 +388,7 @@ export const makeStore = (sql: SqlClient.SqlClient) => {
       ON CONFLICT (thread_id, kind) DO UPDATE SET account_id = excluded.account_id WHERE ai_accounts_sticky.pinned = 0`.pipe(
       Effect.asVoid,
       Effect.mapError(storeFailure('record the thread account')),
+      announce(account, 'state'),
     )
 
   /** The account each of `threads` was last routed to, one row per thread and kind. */
@@ -401,9 +425,10 @@ export const makeStore = (sql: SqlClient.SqlClient) => {
       ? sql`UPDATE ai_accounts_sticky SET pinned = 0 WHERE thread_id = ${thread} AND kind = ${kind}`
       : sql`INSERT INTO ai_accounts_sticky (thread_id, kind, account_id, pinned) VALUES (${thread}, ${kind}, ${account}, 1)
           ON CONFLICT (thread_id, kind) DO UPDATE SET account_id = excluded.account_id, pinned = 1`
-    ).pipe(Effect.asVoid, Effect.mapError(storeFailure('record the thread account')))
+    ).pipe(Effect.asVoid, Effect.mapError(storeFailure('record the thread account')), announce(account ?? '', 'state'))
 
   return {
+    changes: options.changed,
     list,
     get,
     insert,

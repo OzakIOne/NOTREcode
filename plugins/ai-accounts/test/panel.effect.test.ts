@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { HtmlScene } from '@effect/ui/html/testing'
 import { Locator } from '@effect/ui/testing'
-import { describe, it } from '@effect/vitest'
+import { assert, describe, it } from '@effect/vitest'
 import { SelectField, SelectFieldEvents } from '@maocode/web-plugin/select-field'
 import { IslandEvents } from '@maocode/web-plugin'
 import { Effect } from 'effect'
@@ -93,6 +93,19 @@ const opened = () =>
   })
 
 describe('AI accounts panel', () => {
+  it.effect('scene: an account written anywhere (accounts.watch) reads the list again, and a removed one leaves it', () =>
+    Effect.gen(function* () {
+      const s = yield* opened()
+      assert.include(s.subscriptions, 'changes')
+      s.subscription('changes', PanelMessage.StoreChanged())
+        .expectHas(LoadAccounts.make())
+        .resolve(LoadAccounts, PanelMessage.Loaded({ accounts: [work], recovery: [], now: readAt, focus: '' }))
+        .expect(Locator.attr('data-account-card', 'home'))
+        .toBeAbsent()
+        .resolve(LoadSettings, PanelMessage.LoadedSettings({ settings: settingsOf('work') }))
+    }),
+  )
+
   it.effect('scene: the list draws each account and no built-in provider, the first selected, its models read', () =>
     Effect.gen(function* () {
       const s = yield* fresh()
