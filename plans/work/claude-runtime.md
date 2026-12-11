@@ -200,7 +200,7 @@ file and shares it.
 | S8 | Thread session pool | new `agent-runtimes/src/claude-session.ts` (`SessionPool` service: key, generation, idle, warm-idle cap, LRU idle), `turn.ts` path for `claude-code`, config Schema (`idleMs`, `maxWarmIdleSessions` per installation/account with a host-derived default, `backgroundPinMs`) | new `test/claude-live.system.test.ts`: "two turns on one thread start one claude" (`FAKE_CLI_SPAWNS` has 1 line; fails: 2); "an idle session is reaped and the next turn resumes with --resume" (TestClock or `idleMs: 0`); "over the warm-idle cap the LRU idle process is reaped and the new turn starts at once"; "running turns over the cap are never refused or queued". |
 | S9 | Real steering; Now after drain | `claude-session.ts`, `plugin.ts` steer contribution for claude-code | `claude-live.system.test.ts`: "a next-step steer is answered in the running turn, and its result lists both uuids" (fails: `delivered: 'new-run'`); "Now during a running tool and a held permission drains, then answers" (fails: `SteerUnsupported`). Now is shown only after this passes. |
 | S10 | Background survival + wake runs by task id | `claude-session.ts`, `protocols.ts:462-471` (counter → task ids), threads status | `claude-live.system.test.ts`: "a task finishing after the result posts its output in a wake run correlated to its id"; "idle reap waits for an outstanding task". Both fail today: the process is gone. |
-| S12 | Remote stall line (after a `traces-first` capture of F6) | `remote-process.ts`, `work-status.ts` | `remote.system.test.ts` "a remote turn with no output for stallMs reports a stall" — fails: stays Working. |
+| S12 ✓ | Remote stall line (built 2026-12-11 on the lead's call, before an F6 capture) | `remote-process.ts`, `turn.ts`, `threads/src/remote-stalls.ts`, web/TUI timelines, `threads` CLI text | A `fleet.exec` turn silent for `remoteStallMs` (default 1 min) posts one `agent.remote-stall` notice per silence: "No output from <worker> for 1m: its CLI may be waiting on something, or the link to <worker> stalled. Check the worker with `mao fleet workers`, or stop the turn." It reports only; the turn keeps running. `remote.system.test.ts` "a remote turn with no output for remoteStallMs posts a stall line…" (red: no line in 10 s); web and TUI `timeline.test.ts` draw it as a Notice. |
 
 Order (council r1): the real S0 spike first. Then S1 + S2 with delivery cuts. S5 lands now. S6 (atomic
 message+inbox, boot drain) lands before any live write. S3 and S4 are independent. Then S7 → S8 → S9 → S10. S12
@@ -232,7 +232,7 @@ has no CLI to kill); `claudeStdin` as a per-spawn prompt (`protocols.ts:411-421`
    change (t3code `:969-974`).
 6. **Keeper per thread outliving its owner** (rule 13): idle reap + `backgroundPinMs` cap + owner pid in the record +
    the existing `leftovers` sweep; a test asserts no keeper survives `mao serve` stop after the handover window.
-7. **F6 is unverified**: S12 must not start before a trace shows the cause.
+7. **F6 is unverified**: S12 shipped without its capture (lead, 2026-12-11), so the line names the two likely causes, not the measured one.
 
 ## 5. Measured: warm session vs a CLI per turn (S8, 2026-12-11)
 

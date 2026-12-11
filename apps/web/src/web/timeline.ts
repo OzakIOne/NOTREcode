@@ -1,4 +1,14 @@
-import { Interrupts, interruptPartKind, type Message as ThreadMessage, ModelChanges, modelChangePartKind, Quote, Quotes } from '@maocode/threads/contracts'
+import {
+  Interrupts,
+  interruptPartKind,
+  type Message as ThreadMessage,
+  ModelChanges,
+  modelChangePartKind,
+  Quote,
+  Quotes,
+  RemoteStalls,
+  remoteStallPartKind,
+} from '@maocode/threads/contracts'
 import { Option, Schema } from 'effect'
 import type { Json } from 'effect/Schema'
 
@@ -376,6 +386,10 @@ export const timelineItems = (input: TimelineInput): ReadonlyArray<Item> => {
         if (first !== undefined)
           receipts.set(runId === '' ? (change?.runId ?? '') : runId, { _tag: 'Notice', key: `receipt:${key}`, text: first, receipt: true })
         else if (change !== undefined) items.push({ _tag: 'Notice', key, text: ModelChanges.describe(change) })
+      }
+      if (part._tag === 'Extension' && part.kind === remoteStallPartKind) {
+        const stall = RemoteStalls.decode(part.data)
+        if (stall !== undefined) items.push({ _tag: 'Notice', key, text: RemoteStalls.describe(stall) })
       }
       if (part._tag === 'Extension' && part.kind === interruptPartKind) {
         const interrupt = Interrupts.decode(part.data)

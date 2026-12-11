@@ -64,6 +64,8 @@ export const ExternalRuntimeOptions = Schema.Struct({
    * limit of its own: this is the remote one, where a lost worker leaves nothing to interrupt.
    */
   remoteTurnTimeoutMs: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0))),
+  /** How long a turn on a fleet worker may stream nothing before the thread says so (a stall line). Default 1 min. */
+  remoteStallMs: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0))),
   /**
    * How long a server waits for a local turn's keeper to listen, and the keeper for a server to attach before it exits
    * (without starting its CLI when nobody ever attached). Default 2 min.

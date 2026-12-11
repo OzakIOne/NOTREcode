@@ -600,6 +600,9 @@ const AgentRuntimesConfig = Schema.Struct({
   remoteTurnTimeoutMs: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0))).annotate({
     description: 'How long a turn on a fleet worker may run before its process group is killed. Default 4 h.',
   }),
+  remoteStallMs: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0))).annotate({
+    description: 'How long a turn on a fleet worker may stream nothing before its thread shows a stall line with the next step. Default 1 min.',
+  }),
   claudeSessions: Schema.Boolean.annotate({
     description:
       'Answer each thread’s Claude Code turns on one warm CLI kept between turns instead of starting one per turn (faster follow-ups, background agents outlive the turn). Experimental: off until mid-turn steering is proven. Default false.',
@@ -667,8 +670,9 @@ const agentRuntimesEntry = (options: CapabilityBuiltinsOptions): BuiltinPlugin =
       // Every one of them runs a remote turn under the same limit (unset leaves each runtime's own default) and loads the
       // person's global instructions or not alike.
       const remoteLimit = config.remoteTurnTimeoutMs === undefined ? {} : { remoteTurnTimeoutMs: config.remoteTurnTimeoutMs }
+      const stallLimit = config.remoteStallMs === undefined ? {} : { remoteStallMs: config.remoteStallMs }
       const keeperLimit = config.keeperAttachTimeoutMs === undefined ? {} : { keeperAttachTimeoutMs: config.keeperAttachTimeoutMs }
-      const turnOptions = { globalInstructions: config.globalInstructions, ...remoteLimit, ...keeperLimit }
+      const turnOptions = { globalInstructions: config.globalInstructions, ...remoteLimit, ...stallLimit, ...keeperLimit }
       // Warm sessions are Claude Code's alone (one CLI that reads many turns on its stdin).
       const idleLimit = config.claudeIdleMs === undefined ? {} : { claudeIdleMs: config.claudeIdleMs }
       const pinLimit = config.claudeBackgroundPinMs === undefined ? {} : { claudeBackgroundPinMs: config.claudeBackgroundPinMs }

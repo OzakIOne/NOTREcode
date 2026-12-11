@@ -351,6 +351,12 @@ its reason reads `the external agent on <worker> timed out after <duration>`, it
 limit, and `ExternalProcessResult.timedOutAfterMs` carries the limit that killed it. A timed-out turn applies no edits —
 the worker cannot report changes it never got to make — so those edits stay on the worker and are lost.
 
+**A silent remote turn says so.** A turn whose `fleet.exec` stream sends nothing for `agent-runtimes.remoteStallMs`
+(default 1 min) posts one `agent.remote-stall` notice to its thread per silence: "No output from <worker> for 1m: its CLI
+may be waiting on something, or the link to <worker> stalled. Check the worker with `mao fleet workers`, or stop the
+turn." The web, the TUI and `mao threads show` draw the same line. It only reports: the turn keeps running until it
+answers, is stopped, or hits `remoteTurnTimeoutMs`.
+
 ## Design decisions
 
 1. **One run kind, one activity.** A CLI turn cannot be resumed mid-process, so journaling each message would not make a

@@ -406,6 +406,8 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
         remoteSetup: definition.remoteSetup,
         /** Four hours: a worker turn survives a long build, and a lost worker still leaves a limit that ends it. */
         remoteTurnTimeoutMs: definition.remoteTurnTimeoutMs ?? 14_400_000,
+        /** One minute (plans/work/claude-runtime.md D9): long enough for a quiet build step, short enough to beat a person's doubt. */
+        remoteStallMs: definition.remoteStallMs ?? 60_000,
         /** Two minutes: a keeper on a loaded host (load 27 seen) took longer than 10 s to listen. */
         keeperAttachTimeoutMs: definition.keeperAttachTimeoutMs ?? 120_000,
         onBackground: wake => watchBackground({ turn: wake.turn, keeperId: wake.keeperId, after: wake.after, taskIds: [...wake.taskIds] }),

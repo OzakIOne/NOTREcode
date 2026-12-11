@@ -121,6 +121,7 @@ export interface SessionOptions {
   readonly runtimeOptions?:
     | {
         readonly remoteTurnTimeoutMs?: number
+        readonly remoteStallMs?: number
         readonly globalInstructions?: boolean
         readonly keeperAttachTimeoutMs?: number
         readonly claudeSessions?: boolean

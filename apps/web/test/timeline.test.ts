@@ -385,6 +385,19 @@ describe('timeline model changes', () => {
     )
   })
 
+  it('draws a silent remote turn as a notice that names the worker and the next step', () => {
+    const messages = [
+      message(1, me, [{ _tag: 'Text', text: 'Hi' }]),
+      message(2, agent, [{ _tag: 'Extension', kind: 'agent.remote-stall', data: { runId: 'r1', workerId: 'cachyos', silentForMs: 60_000 } }]),
+    ]
+    assert.deepStrictEqual(
+      rows(input({ messages })).flatMap(item => (item._tag === 'Notice' ? [item.text] : [])),
+      [
+        'No output from cachyos for 1m: its CLI may be waiting on something, or the link to cachyos stalled. Check the worker with `mao fleet workers`, or stop the turn.',
+      ],
+    )
+  })
+
   it('draws "Since you left" above the first message someone else posted after the reader last read, once', () => {
     const messages = [
       message(1_000, me, [{ _tag: 'Text', text: 'Do it' }]),

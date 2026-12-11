@@ -7,6 +7,8 @@ import {
   modelChangePartKind,
   quotePartKind,
   Quotes,
+  RemoteStalls,
+  remoteStallPartKind,
 } from '@maocode/threads/contracts'
 import { type CallerShape, type CliFailure, failure, isoTime } from '@maocode/cli-plugin'
 import { Effect, Result, Schema } from 'effect'
@@ -42,6 +44,8 @@ const partText = (part: MessagePart): string => {
       const interrupt = part.kind === interruptPartKind ? Interrupts.decode(part.data) : undefined
       // A transcript is read in the CLI: the surface it names for a stop is the terminal, never "you".
       if (interrupt !== undefined) return `[${Interrupts.describe(interrupt, { channel: 'cli' })}]`
+      const stall = part.kind === remoteStallPartKind ? RemoteStalls.decode(part.data) : undefined
+      if (stall !== undefined) return `[${RemoteStalls.describe(stall)}]`
       const change = part.kind === modelChangePartKind ? ModelChanges.decode(part.data) : undefined
       if (change === undefined) return `[${part.kind}]`
       // The first answer's receipt reads after the answer (`body`), as the web and TUI timelines draw it under it.

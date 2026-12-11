@@ -1,6 +1,6 @@
 import { Kernel, type WireError } from '@maocode/kernel'
 import { makeOscScanner } from '@maocode/inbox/osc'
-import { Cause, Effect, Exit, Fiber, Option, Ref, Schema, Stream } from 'effect'
+import { Cause, Clock, Duration, Effect, Exit, Fiber, Option, Ref, Schema, Stream } from 'effect'
 import { type ExternalProcessResult, ExternalAgentFailure } from '@maocode/agent-runtime-contracts'
 import type { ProcessRequest } from './process.ts'
 import { TextKit } from '@maocode/runtime-contracts/text'
@@ -44,6 +44,10 @@ export interface RemoteProcessRequest<E> extends ProcessRequest<E> {
   readonly setup?: ReadonlyArray<string> | undefined
   /** Kill the turn's process group on the worker after this long; the outcome then names the limit it hit. */
   readonly timeoutMs: number
+  /** After this long with no frame from the worker, `onStall` gets the silence once; output resets it. */
+  readonly stallMs: number
+  /** Reports a silent stream (the thread's stall line); the turn keeps running. */
+  readonly onStall: (silentForMs: number) => Effect.Effect<void>
   /**
    * The report file the CLI writes inside its working directory on the worker (`protocol.report`): `path` is relative to
    * that directory and sent back through `fleet.exec`'s `collect`, and `save` stores its text here, where the turn reads
@@ -265,7 +269,26 @@ export const runRemoteExternalProcess = <E>(
       const withReport = report === undefined ? withSetup : { ...withSetup, collect: [report.path] }
       // Absent, not null: no stdin at all, as for a local spawn with stdin: 'ignore'.
       const asked = stdin === null ? withReport : { ...withReport, stdin }
+      const lastFrameAt = yield* Ref.make(yield* Clock.currentTimeMillis)
+      /** One stall report per silence: a stream that stays quiet for `stallMs` says so once, and the next frame starts a new window. */
+      const watchStall = Effect.gen(function* () {
+        let reportedFor = -1
+        while (true) {
+          const last = yield* Ref.get(lastFrameAt)
+          const due = last + request.stallMs - (yield* Clock.currentTimeMillis)
+          if (due > 0) {
+            yield* Effect.sleep(Duration.millis(due))
+            continue
+          }
+          if (reportedFor !== last) {
+            reportedFor = last
+            yield* request.onStall((yield* Clock.currentTimeMillis) - last)
+          }
+          yield* Effect.sleep(Duration.millis(request.stallMs))
+        }
+      })
       const collect = kernel.streamEncoded('fleet.exec', asked).pipe(
+        Stream.tap(() => Effect.flatMap(Clock.currentTimeMillis, at => Ref.set(lastFrameAt, at))),
         Stream.mapError(failureOf),
         Stream.mapEffect(frame => decodeEvent(frame).pipe(Effect.mapError(() => frameUnderstood))),
         Stream.runForEach(handle),
@@ -274,6 +297,7 @@ export const runRemoteExternalProcess = <E>(
       )
 
       const fiber = yield* Effect.forkScoped(collect)
+      yield* Effect.forkScoped(watchStall)
       request.register({ kill: Effect.ignore(Fiber.interrupt(fiber)), pid: null })
       yield* Effect.addFinalizer(() => Effect.sync(request.unregister))
       const exit = yield* Effect.exit(Fiber.join(fiber))

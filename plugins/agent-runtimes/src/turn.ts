@@ -6,11 +6,20 @@ import type { TerminalNotification } from '@maocode/inbox/osc'
 import { usageRecord } from '@maocode/runtime-contracts/usage'
 import { reportHealth } from '@maocode/observability/health'
 import { activity, approvalDigest, awaitApproval, RunScope, runsRecord } from '@maocode/runs'
-import { type MessagePart, type ModelChange, modelChangePartKind, type ModelRef, messagesSend, threadsGet, threadsModel } from '@maocode/threads/contracts'
+import {
+  type MessagePart,
+  type ModelChange,
+  modelChangePartKind,
+  type ModelRef,
+  messagesSend,
+  remoteStallPartKind,
+  threadsGet,
+  threadsModel,
+} from '@maocode/threads/contracts'
 import { projectsList } from '@maocode/threads/projects'
 import { approvalsGetMode, type ApprovalMode, isFullAccess, workspaceRoot } from '@maocode/tools-core/contracts'
 import type { ChildProcessSpawner } from 'effect/process'
-import { Clock, Deferred, Duration, Effect, Fiber, FileSystem, Option, Path, Ref, Result, Schema } from 'effect'
+import { Cause, Clock, Deferred, Duration, Effect, Fiber, FileSystem, Option, Path, Ref, Result, Schema } from 'effect'
 import { Base64 } from 'effect/encoding'
 import {
   agentExternalAccount,
@@ -189,6 +198,8 @@ export interface TurnDeps {
   readonly remoteSetup: ReadonlyArray<string> | undefined
   /** How long a turn on a fleet worker may run before the worker kills its process group. */
   readonly remoteTurnTimeoutMs: number
+  /** How long a turn on a fleet worker may stream nothing before its thread gets a stall line. */
+  readonly remoteStallMs: number
   /** Whether a local CLI loads the person's own global instructions; false applies `protocol.withoutGlobalInstructions`. */
   readonly globalInstructions: boolean
   /** maocode's MCP server, handed to each CLI turn that runs on this machine; absent when the gateway is off. */
@@ -1135,6 +1146,12 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
                   workspace: root.root,
                   setup: deps.remoteSetup,
                   timeoutMs: deps.remoteTurnTimeoutMs,
+                  stallMs: deps.remoteStallMs,
+                  // A line that could not be posted costs the person the hint, never the turn.
+                  onStall: silentForMs =>
+                    post([{ _tag: 'Extension', kind: remoteStallPartKind, data: { runId, workerId: host, silentForMs } }]).pipe(
+                      Effect.catchCause(cause => Effect.logWarning('the stall line of a remote turn was not posted', { cause: Cause.pretty(cause) })),
+                    ),
                   // Absent when this protocol reports nothing in a file, or when no directory was made for one.
                   report: saved,
                 })

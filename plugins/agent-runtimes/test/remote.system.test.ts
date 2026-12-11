@@ -8,8 +8,8 @@ import { contribute, definePlugin, Kernel, type Plugin } from '@maocode/kernel'
 import { usageReport } from '@maocode/observability'
 import type { Runtime } from '@maocode/runtime'
 import { runsGet, runsList, runsWatch } from '@maocode/runs'
-import { messagesList, messagesSend, messagesWatch, threadsCreate } from '@maocode/threads/contracts'
-import { Deferred, Effect, Fiber, FileSystem, Layer, Path, type Scope, Stream } from 'effect'
+import { messagesList, messagesSend, messagesWatch, RemoteStalls, remoteStallPartKind, threadsCreate } from '@maocode/threads/contracts'
+import { Deferred, Effect, Fiber, FileSystem, Layer, Option, Path, type Scope, Stream } from 'effect'
 import { agentExternalAccount, vibeDefaultModel } from '../src/index.ts'
 import { scratch, session, sessionMarkers, type RuntimeMode } from './harness.ts'
 import { hostedTestFleetPlugin } from '@maocode/fleet/testing'
@@ -55,7 +55,7 @@ type Scratch = Awaited<Effect.Success<typeof scratch>>
 type SessionUse = (dirs: Scratch) => Effect.Effect<void, unknown, Kernel | Runtime | NodeServices.NodeServices>
 
 /** A runtime that hosts the fleet coordinator, a leased account on `w1`, and a real worker joined to that coordinator. */
-const withWorker = (mode: RuntimeMode, use: SessionUse, runtimeOptions?: { readonly remoteTurnTimeoutMs?: number }) =>
+const withWorker = (mode: RuntimeMode, use: SessionUse, runtimeOptions?: { readonly remoteTurnTimeoutMs?: number; readonly remoteStallMs?: number }) =>
   Effect.gen(function* () {
     const dirs = yield* scratch
     yield* session(
@@ -189,6 +189,43 @@ describe.concurrent('turns on the worker that holds the account', () => {
             assert.isTrue(cancelled._tag === 'Some', 'the run ends cancelled')
           }).pipe(Effect.ensuring(Fiber.interrupt(worker.fiber)))
         }),
+      ),
+    deadline,
+  )
+
+  live(
+    'a remote turn with no output for remoteStallMs posts a stall line that names the worker and the next step',
+    () =>
+      withWorker(
+        'hang',
+        dirs =>
+          Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const worker = yield* joinWorker(dirs.home)
+            yield* FileSystem.FileSystem.pipe(Effect.flatMap(fs => fs.writeFileString(`${dirs.workspace}/README.md`, '# fixture\n')))
+            yield* Effect.gen(function* () {
+              const thread = yield* kernel.invoke(threadsCreate, { title: 'remote stall' })
+              yield* kernel.invoke(messagesSend, { thread: thread.id, parts: [{ _tag: 'Text', text: 'work forever' }] })
+              const started = yield* kernel.invoke(agentRun, { threadId: thread.id, agent: 'claude-code' })
+              const stalled = yield* kernel.stream(messagesWatch, { thread: thread.id }).pipe(
+                Stream.flatMap(event =>
+                  event._tag === 'Delta' ? Stream.fromIterable(event.message.parts.flatMap(part => (part._tag === 'Extension' ? [part] : []))) : Stream.empty,
+                ),
+                Stream.filter(part => part.kind === remoteStallPartKind),
+                Stream.runHead,
+                Effect.timeout('10 seconds'),
+              )
+              assert.isTrue(stalled._tag === 'Some', 'a silent remote turn says so in the thread')
+              const stall = Option.flatMap(stalled, part => Option.fromNullishOr(RemoteStalls.decode(part.data)))
+              assert.isTrue(Option.isSome(stall))
+              const line = RemoteStalls.describe(Option.getOrThrow(stall))
+              assert.include(line, 'w1')
+              assert.include(line, 'mao fleet workers')
+              assert.strictEqual((yield* kernel.invoke(runsGet, { runId: started.runId })).state, 'running', 'the line reports; it stops nothing')
+              yield* kernel.invoke(agentInterrupt, { runId: started.runId })
+            }).pipe(Effect.ensuring(Fiber.interrupt(worker.fiber)))
+          }),
+        { remoteStallMs: 300 },
       ),
     deadline,
   )

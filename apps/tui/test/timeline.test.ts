@@ -67,6 +67,19 @@ describe('tui timeline model changes', () => {
     assert.deepStrictEqual(rows[0], { _tag: 'Notice', key: `${changed.id}:0`, text: 'Model scripted/default → scripted/fast (selected)' })
   })
 
+  it('draws a silent remote turn as a notice row that names the worker and the next step', () => {
+    const stalled: Message = {
+      ...message(librarian, 'stall'),
+      parts: [{ _tag: 'Extension', kind: 'agent.remote-stall', data: { runId: 'r1', workerId: 'cachyos', silentForMs: 61_200 } }],
+    }
+    const rows = timelineItems({ ...items(), messages: [stalled] })
+    assert.deepStrictEqual(rows[0], {
+      _tag: 'Notice',
+      key: `${stalled.id}:0`,
+      text: 'No output from cachyos for 1m 1s: its CLI may be waiting on something, or the link to cachyos stalled. Check the worker with `mao fleet workers`, or stop the turn.',
+    })
+  })
+
   // Lead decision 2026-12-06: the web's first-answer receipt, in the TUI too.
   it('draws the first answer’s receipt under the answer: the machine, the account and the model that handled it', () => {
     const first: Message = {
