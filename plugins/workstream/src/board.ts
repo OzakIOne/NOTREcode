@@ -5,6 +5,7 @@ import { WorkstreamFilters } from './filters.ts'
 import { WorkstreamHeadline } from './headline.ts'
 import { WorkstreamRecap } from './recap.ts'
 import { WorkstreamStale } from './stale.ts'
+import { WorkstreamTrailers } from './trailers.ts'
 
 /**
  * The Work board as a pure projection (docs/research/work-panel-2026-12-07.md): every item and canonical ask of one
@@ -50,16 +51,10 @@ const fleetPlaces = (input: {
   return places
 }
 
-const changelogLine = /^Changelog:\s*(.+?)\s*$/u
-
-const changelogOf = (description: string): ReadonlyArray<string> =>
-  description
-    .split(/\r?\n/u)
-    .flatMap(line => {
-      const match = changelogLine.exec(line.trim())
-      return match?.[1] === undefined ? [] : [match[1]]
-    })
-    .filter(line => line.toLowerCase() !== 'none')
+const changelogArea = (title: string) => {
+  const scope = /^[a-z]+\(([^)]+)\)!?:\s/u.exec(title)?.[1]?.trim().replaceAll(/[-_]+/gu, ' ')
+  return scope ? scope.replace(/^\p{Ll}/u, first => first.toUpperCase()) : 'Other changes'
+}
 
 const askStage = (ask: AskLine, commits: ReadonlyArray<{ readonly onTrunk: boolean }>, threaded: boolean): BoardStage => {
   if (ask.state === 'closed-by-owner' || ask.state === 'declined') return 'closed'
@@ -252,10 +247,10 @@ const compute = (input: {
   const changelog = ordered
     .filter(revision => revision.onTrunk && revision.at >= input.since)
     .flatMap(revision => {
-      const lines = changelogOf(revision.description)
-      return lines.length === 0
-        ? []
-        : [{ project: input.project, commit: revision.commit, title: revision.description.split('\n')[0] ?? '', at: revision.at, lines: [...lines] }]
+      const changelog = WorkstreamTrailers.parse(revision.description).changelog
+      if (changelog._tag !== 'Lines') return []
+      const title = revision.description.split(/\r?\n/u)[0] ?? ''
+      return [{ project: input.project, commit: revision.commit, title, area: changelogArea(title), at: revision.at, lines: [...changelog.lines] }]
     })
     .toReversed()
   return { rows: kept, groups: groups(kept), changelog }

@@ -96,8 +96,22 @@ const board: BoardView = {
   rows,
   groups: [],
   changelog: [
-    { project: '/dev/maocode', commit: 'aaaaaaaa1111', title: 'feat: highlight', at: now - 30 * hour, lines: ['Highlighted lines stay lit'] },
-    { project: '/dev/maocode', commit: 'cccccccc1111', title: 'feat: reveal', at: now - 10 * 24 * hour, lines: ['Reveal a file in Finder', 'Copy its path'] },
+    {
+      project: '/dev/maocode',
+      commit: 'aaaaaaaa1111',
+      title: 'feat(editor): highlight',
+      area: 'Editor',
+      at: now - 30 * hour,
+      lines: ['highlighted lines stay lit'],
+    },
+    {
+      project: '/dev/maocode',
+      commit: 'cccccccc1111',
+      title: 'feat(files): reveal',
+      area: 'Files',
+      at: now - 10 * 24 * hour,
+      lines: ['Reveal a file in Finder', 'Copy its path'],
+    },
   ],
   counts: { queued: 1, inProgress: 1, built: 1, landed: 2, closed: 0, needsYou: 1 },
   since: now - 30 * 24 * hour,
@@ -192,7 +206,7 @@ describe('Workstreams panel', () => {
       )
       assert.strictEqual(
         WorkRows.changelogMarkdown(board.changelog, ''),
-        '## Sun, Dec 6\n\n### maocode\n- Highlighted lines stay lit\n\n## Fri, Nov 27\n\n### maocode\n- Reveal a file in Finder\n- Copy its path',
+        '## Sun, Dec 6\n\n### maocode\n\n1. **Editor:** Highlighted lines stay lit\n\n## Fri, Nov 27\n\n### maocode\n\n1. **Files**\n\n   1. Reveal a file in Finder\n   2. Copy its path',
       )
     }),
   )
@@ -1186,17 +1200,18 @@ describe('Workstreams panel', () => {
       const heard: Array<string> = []
       const stop = toasts.subscribe(input => heard.push(input.message))
       const c = yield* opened({ view: 'changelog' })
-      // Off by default: the landed lines alone, one bullet each, under their day and area, with no revision title.
+      // Off by default: numbered areas and sentence-case trailer lines, without revision titles.
       c.expect(Locator.attr('data-work-changelog-revs')).toHaveAttribute('data-work-changelog-revs', 'false')
       c.expect(Locator.attr('data-work-entry')).toBeAbsent()
-      c.expect(Locator.attr('data-work-changelog')).toHaveText(/.*Highlighted lines stay lit.*/u)
+      c.expect(Locator.attr('data-work-changelog')).toHaveText(/Editor: Highlighted lines stay lit/u)
+      c.expect(Locator.attr('data-work-area', 'Editor')).toExist()
       c.click(Locator.attr('data-work-revs'))
         .expectHas(workUrl.save({ ...workUrl.defaults, view: 'changelog', revs: 'yes' }))
         .resolve(workUrl.writing, undefined)
         .expect(Locator.attr('data-work-revs'))
         .toHaveAttribute('aria-pressed', 'true')
       c.expect(Locator.attr('data-work-entry', 'aaaaaaaa1111'))
-        .toHaveText(/Highlighted lines stay lit/u)
+        .toHaveText(/highlighted lines stay lit/u)
         .click(Locator.attr('data-work-window', '30d'))
         .expectHas(LoadBoard.make({ window: '30d' }))
         .resolve(workUrl.writing, undefined)

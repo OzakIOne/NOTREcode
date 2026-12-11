@@ -62,7 +62,7 @@ const workUrlFields = {
   thread: Schema.String,
   item: Schema.String,
   window: Window,
-  /** The changelog's revision lines under each entry: off by default, so the view reads as one bullet per landed line. */
+  /** The changelog's revision lines under each entry: off by default, so the view groups the landed lines by area. */
   revs: Schema.Literals(['', 'yes']),
 }
 const WorkUrlValues = Schema.Struct(workUrlFields)
@@ -449,14 +449,35 @@ const changelogDays = (entries: BoardView['changelog'], project: string) => {
 
 const dayTitle = (day: number) => new Date(day).toLocaleDateString('en', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
 
-/** The changelog as Markdown, what Copy puts on the clipboard: one heading per day and project, one bullet per line. */
+const changelogAreas = (entries: BoardView['changelog']) => {
+  const areas = new Map<string, Set<string>>()
+  for (const entry of entries) {
+    const lines = areas.get(entry.area) ?? new Set<string>()
+    for (const line of entry.lines) lines.add(line.replace(/^\p{Ll}/u, first => first.toUpperCase()))
+    areas.set(entry.area, lines)
+  }
+  return [...areas].map(([area, lines]) => ({ area, lines: [...lines] }))
+}
+
 const changelogMarkdown = (entries: BoardView['changelog'], project: string) =>
   changelogDays(entries, project)
     .map(week =>
       [
         `## ${dayTitle(week.day)}`,
-        ...week.projects.flatMap(group => ['', `### ${nameOf(group.root)}`, ...group.entries.flatMap(entry => entry.lines.map(line => `- ${line}`))]),
-      ].join('\n'),
+        ...week.projects.flatMap(group => [
+          '',
+          `### ${nameOf(group.root)}`,
+          '',
+          ...changelogAreas(group.entries).flatMap(({ area, lines }, index) => {
+            const heading = `${index + 1}. **${area.replaceAll(/[*\\]/gu, '\\$&')}`
+            return lines.length === 1
+              ? [`${heading}:** ${lines[0]}`, '']
+              : [`${heading}**`, '', ...lines.map((line, item) => `${' '.repeat(String(index + 1).length + 2)}${item + 1}. ${line}`), '']
+          }),
+        ]),
+      ]
+        .join('\n')
+        .trimEnd(),
     )
     .join('\n\n')
 
@@ -547,7 +568,7 @@ const styles = {
     backgroundColor: 'bg-raised',
     overflow: 'hidden',
     // The board's body has no frame of its own (council round 14): its lanes sit on the page, one surface each.
-    '&[data-work-body="board"]': { borderWidth: 0, borderRadius: 0, backgroundColor: 'transparent' },
+    '&:is([data-work-body="board"], [data-work-body="compact-changelog"])': { borderWidth: 0, borderRadius: 0, backgroundColor: 'transparent' },
     // The list is the page's width: the shared width handle owns the column, so an inner lane cap would make widening
     // the page a no-op here (the page column is the only limit).
     '&[data-work-body="list"]': { boxSizing: 'border-box', width: '100%' },
@@ -1412,8 +1433,25 @@ const styles = {
   mono: css.class({ fontFamily: 'mono', fontSize: 'xs' }),
   actions: css.class({ display: 'flex', flexWrap: 'wrap', gap: 1 }),
   words: css.class({ display: 'flex', flexDirection: 'column', gap: 1 }),
-  changelog: css.class({ display: 'flex', flexDirection: 'column', gap: 2, padding: 2, phone: { padding: 1.5 } }),
+  changelog: css.class({ display: 'flex', flexDirection: 'column', gap: 4, padding: 3, maxWidth: '80ch', phone: { padding: 1.5 } }),
   week: css.class({ display: 'flex', flexDirection: 'column', gap: 1 }),
+  areaList: css.class({
+    margin: 0,
+    paddingInlineStart: '20px',
+    listStyleType: 'decimal',
+    fontSize: 'base',
+    lineHeight: 'base',
+    overflowWrap: 'anywhere',
+    '& > li + li': { marginBlockStart: '16px' },
+    '& li::marker': { color: 'fg-muted', fontVariantNumeric: 'tabular-nums' },
+  }),
+  areaLines: css.class({
+    marginTop: 1,
+    marginBottom: 1,
+    paddingInlineStart: '20px',
+    listStyleType: 'decimal',
+    '& > li + li': { marginBlockStart: '6px' },
+  }),
   projectHead: css.class({ margin: 0, fontSize: 'xs', fontWeight: 'medium', color: 'fg-subtle' }),
   entry: css.class({
     display: 'flex',
@@ -2211,7 +2249,6 @@ const changelogView = WorkDef.fragment((h, model: WorkModel) => {
       title: 'Nothing landed for users in this window',
       text: 'A landed revision names what changed in a Changelog: line.',
     })
-  // Off (the default): the landed lines alone, one bullet each, under their day and area. On: each revision and its lines.
   const linesOnly = model.revs !== 'yes'
   return h.div
     .attr('data-work-changelog', '')
@@ -2227,13 +2264,21 @@ const changelogView = WorkDef.fragment((h, model: WorkModel) => {
             h.h2.class(panelClasses.sectionTitle).children(dayTitle(week.day)),
             ...week.projects.map(group =>
               h.div.key(group.root).children(
-                (model.board?.projects.length ?? 0) > 1 ? h.h3.class(styles.projectHead).children(nameOf(group.root)) : [],
+                h.h3.class(styles.projectHead).children(nameOf(group.root)),
                 linesOnly
-                  ? h.ul
+                  ? h.ol
                       .attr('data-work-entry-lines', group.root)
-                      .class(panelClasses.list)
+                      .class(styles.areaList)
                       .children(
-                        ...group.entries.flatMap(entry => entry.lines.map((line, index) => h.li.key(`${entry.commit}-${String(index)}`).children(line))),
+                        ...changelogAreas(group.entries).map(({ area, lines }) =>
+                          h.li
+                            .key(area)
+                            .attr('data-work-area', area)
+                            .children(
+                              h.strong.children(lines.length === 1 ? `${area}:` : area),
+                              lines.length === 1 ? ` ${lines[0]}` : h.ol.class(styles.areaLines).children(...lines.map(line => h.li.key(line).children(line))),
+                            ),
+                        ),
                       )
                   : h.ul.class(panelClasses.list).children(
                       ...group.entries.map(entry =>
@@ -2931,7 +2976,11 @@ const bodyView = WorkDef.fragment((h, model: WorkModel) => {
       action: { label: 'Retry', onPress: WorkMessage.ClickedRefresh() },
     })
   if (!model.loaded || model.board === null) return PanelParts.loading(h, { label: 'Reading work', marker: 'data-work-loading' })
-  if (model.view === 'changelog') return h.div.class(styles.body).children(h.div.class(styles.scroller).children(changelogView(h, model)))
+  if (model.view === 'changelog')
+    return h.div
+      .class(styles.body)
+      .attr('data-work-body', model.revs === 'yes' ? 'changelog' : 'compact-changelog')
+      .children(h.div.class(styles.scroller).children(changelogView(h, model)))
   if (model.board.rows.length === 0)
     return PanelParts.empty(h, {
       marker: 'data-work-empty',

@@ -193,6 +193,38 @@ const pick = (page: Page, selector: string) =>
 describe('web: the Workstreams panel and the thread Workstream card', () => {
   it.layer(platform, { excludeTestServices: true })(it => {
     it.effect(
+      'reads a numbered compact changelog on desktop and phone',
+      () =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem
+          const path = yield* Path.Path
+          const root = path.resolve(import.meta.dirname, '..', '..', '..')
+          const scratch = yield* fs.makeTempDirectoryScoped({ prefix: 'maocode-changelog-' })
+          const project = path.join(scratch, 'workbench')
+          yield* fs.makeDirectory(project, { recursive: true })
+          yield* seedRepository(project, root)
+          const { open, pageErrors } = yield* openSession('[]', { devArgs: ['--project', project] })
+          const workShot = shoot({ fs, path, directory: path.join(root, 'plugins', 'workstream', 'artifacts') })
+          for (const viewport of viewports) {
+            const page = yield* open(viewport)
+            yield* openWork(page)
+            yield* pick(page, '[data-work-view="changelog"]')
+            yield* seeText(page, 'ol [data-work-area="Files"]', 'Highlighted lines stay lit while you scroll')
+            yield* seeText(page, 'ol [data-work-area="Files"] ol', "Copy a file's path")
+            yield* seeText(page, 'ol [data-work-area="Terminal"]', 'Selecting text in the terminal copies it')
+            assert.strictEqual(
+              yield* Effect.promise(() => page.locator('[data-work-body="compact-changelog"]').evaluate(node => getComputedStyle(node).borderTopWidth)),
+              '0px',
+            )
+            yield* workShot(page, `work-${viewport.name}-compact-changelog.png`)
+            yield* Effect.promise(() => page.close())
+          }
+          assert.deepStrictEqual(pageErrors, [])
+        }),
+      120_000,
+    )
+
+    it.effect(
       'shows every item and ask by stage, the person’s asks, the board, the changelog and the thread’s card',
       () =>
         Effect.gen(function* () {
@@ -803,7 +835,7 @@ describe('web: the Workstreams panel and the thread Workstream card', () => {
             yield* pick(page, '[data-work-view="changelog"]')
             yield* seeText(page, '[data-work-changelog]', 'Highlighted lines stay lit while you scroll')
             yield* seeText(page, '[data-work-changelog]', "Copy a file's path")
-            // The revision lines are off by default: one bullet per landed line under its day and area.
+            // The revision lines are off by default: the numbered list groups landed lines by area.
             yield* seeAttached(page, '[data-work-changelog-revs="false"]')
             assert.strictEqual(yield* Effect.promise(() => page.locator('[data-work-entry]').count()), 0, 'the compact changelog draws no revision entry')
             yield* pick(page, '[data-work-revs]')

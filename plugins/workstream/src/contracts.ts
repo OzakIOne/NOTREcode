@@ -413,6 +413,8 @@ export const BoardChangelogEntry = Schema.Struct({
   commit: Schema.String,
   /** The landed revision's title, what the entry links. */
   title: Schema.String,
+  /** The conventional commit scope, with unscoped changes grouped together. */
+  area: Schema.String,
   at: Schema.Int,
   /** Its `Changelog:` lines, `none` left out. */
   lines: Schema.Array(Schema.String),

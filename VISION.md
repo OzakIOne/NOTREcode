@@ -264,6 +264,8 @@ Status: ✓ done · ◐ partly built · ○ not built · ✗ rejected or deferre
 13. ◐ A swarm runs a task graph over N cheap agents in isolated workspaces with one shared cached prefix, measured against one agent; missing: starts one layer only (dependencies, the claim check at the merge and the landing are S3, retries/budget S4, the measured N=1 vs N=5 gate S5).
 14. ◐ A Workstreams panel shows every workstream, plan and ask of every project as a list grouped by stage, a board and a phone feed, with a Needs you axis, a plan's short label on its rows and keyboard moves across rows; it landed after 13 council rounds at about 7.5, below the bar of 8, with the owner's approval. missing: the board and list rail polish the council named, and per-instance ids for the panel and its error.
 
+15. ◐ The Workstreams changelog reads grouped by area with numbered items, and Copy as Markdown keeps that structure. missing: visual council and landing.
+
 ## 9. Accounts, models and budgets
 
 1. ✓ Model providers are plugins, with streaming, reasoning effort and fallback chains.

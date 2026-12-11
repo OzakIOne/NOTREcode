@@ -73,7 +73,7 @@ const revisions = [
     commit: 'aaaaaaaa1111',
     onTrunk: true,
     at: now - 30 * hour,
-    description: 'feat: highlight\n\nWork-Done: tm000001\nChangelog: Highlighted lines stay lit',
+    description: 'feat(editor): highlight\n\nWork-Done: tm000001\nChangelog: Highlighted lines stay lit',
   }),
   revision({ commit: 'dddddddd1111', onTrunk: true, at: now - 20 * hour, description: 'feat: half\n\nWork-Item: tm000003\nChangelog: none' }),
   revision({ commit: 'bbbbbbbb1111', onTrunk: false, at: now - 26 * hour, description: 'feat: built\n\nWork-Done: tm000002' }),
@@ -168,8 +168,8 @@ describe('WorkstreamBoard', () => {
 
   it('lists one changelog entry per landed commit in the window, without none', () => {
     assert.deepStrictEqual(compute().changelog, [
-      { project, commit: 'aaaaaaaa1111', title: 'feat: highlight', at: now - 30 * hour, lines: ['Highlighted lines stay lit'] },
-      { project, commit: 'cccccccc1111', title: 'feat: ask landed', at: now - 50 * hour, lines: ['Reveal in Finder', 'Copy path'] },
+      { project, commit: 'aaaaaaaa1111', title: 'feat(editor): highlight', area: 'Editor', at: now - 30 * hour, lines: ['Highlighted lines stay lit'] },
+      { project, commit: 'cccccccc1111', title: 'feat: ask landed', area: 'Other changes', at: now - 50 * hour, lines: ['Reveal in Finder', 'Copy path'] },
     ])
   })
 
