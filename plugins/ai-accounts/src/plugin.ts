@@ -4,6 +4,7 @@ import { accountsPanel, accountsSettingsSection, accountStatusChips, harnessesSe
 import {
   agentExternalAccount,
   agentExternalAccountFailed,
+  agentExternalSessionCarry,
   agentExternalModels,
   agentExternalRateLimits,
   type ExternalAccountLease,
@@ -94,6 +95,7 @@ import {
 import { provisionPolicy } from './provision-policy.ts'
 import { rewriteAccountIdReferences } from './account-id-sweep.ts'
 import { makeProvisionStore, provisionMigrations } from './provision-store.ts'
+import { SessionCarry } from './session-carry.ts'
 import { makeStore, migrations } from './store.ts'
 import { makeUpdatePlans, updatePlanMigrations } from './update-plans.ts'
 import { healthyAlternative, subscriptionRoute } from './subscription-route.ts'
@@ -197,6 +199,7 @@ export const aiAccountsPlugin = (options: AiAccountsOptions = {}) =>
       ...provisionOperations,
       agentExternalAccount,
       agentExternalAccountFailed,
+      agentExternalSessionCarry,
       agentExternalModels,
       agentExternalRateLimits,
       harnessVersionTargets,
@@ -895,6 +898,26 @@ export const aiAccountsPlugin = (options: AiAccountsOptions = {}) =>
                 }),
               ),
             ),
+        }),
+        contribute(agentExternalSessionCarry).impl({
+          name: `session-carry-${agent}`,
+          match: { keys: [agent] },
+          run: input =>
+            Effect.gen(function* () {
+              /** The profile an account's CLI keeps its sessions in, on this machine; the default login's for null. */
+              const profileOf = (account: string | null) =>
+                account === null
+                  ? Effect.succeed(settings.defaultProfiles[kind])
+                  : Effect.map(store.get(account), found =>
+                      Option.isSome(found) && found.value.account.host === localHost ? found.value.account.profileDir : null,
+                    )
+              if (kind !== 'claude') return { carried: false, detail: `${kind} sessions are not carried between profiles` }
+              const from = yield* profileOf(input.from)
+              const to = yield* profileOf(input.to)
+              if (from === null || to === null) return { carried: false, detail: 'both profiles must live on this machine' }
+              if (from === to) return { carried: true, detail: 'both accounts share one profile' }
+              return yield* SessionCarry.claude({ fs, path, from, to, sessionId: input.sessionId })
+            }).pipe(Effect.catch(error => Effect.succeed({ carried: false, detail: `the session could not be copied: ${error.message}` }))),
         }),
       ])
 

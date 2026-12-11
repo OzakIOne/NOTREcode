@@ -646,6 +646,31 @@ export const agentExternalAccountFailed = defineOperation({
   matchKey: input => input.agent,
 })
 
+/**
+ * A CLI keeps its session inside the profile that created it, so a turn leased to another account would start blank
+ * (owner 2026-12-11: a timeout moved a thread to another Claude account and the agent forgot what it was doing). An
+ * account plugin copies the session into the leased profile, so the turn resumes it; `carried` false says why it could
+ * not, and the turn starts a fresh session with a continuation brief instead.
+ */
+export const agentExternalSessionCarry = defineOperation({
+  id: 'agent.external.session.carry',
+  kind: 'mutation',
+  description:
+    "Copies an external agent CLI's session from the profile of the account that ran it into the profile of the account leased for the next turn, so that turn resumes it. Never moves or deletes the original. Runs only when a turn changes account.",
+  seam: true,
+  input: Schema.Struct({
+    agent: Schema.String,
+    threadId: Schema.String,
+    sessionId: Schema.String,
+    /** The account the session ran under; null for the CLI's own default login. */
+    from: Schema.NullOr(Schema.String),
+    /** The account leased for this turn; null for the CLI's own default login. */
+    to: Schema.NullOr(Schema.String),
+  }),
+  output: Schema.Struct({ carried: Schema.Boolean, detail: Schema.String }),
+  matchKey: input => input.agent,
+})
+
 /** No protocol with this id was loaded, so an `agent.external` runtime cannot build its command line. */
 export class UnknownProtocol extends Schema.TaggedError<UnknownProtocol>()('UnknownProtocol', {
   protocol: Schema.String,

@@ -210,7 +210,11 @@ A subscription is not a model route: its turns run through the official CLI as a
    the CLI with that environment (or streams it on `host` when the account's profile lives on a fleet worker, see
    [Turns on a remote worker](#turns-on-a-remote-worker)), and on a quota or sign-in refusal _before any output_ reports `agent.external.accountFailed`
    and retries with the next account (`accountAttempts`, default 3). A CLI session lives in the profile that created it:
-   the session marker records the account, and a turn on another account starts a fresh session. With no account of the
+   the session marker records the account, and a turn on another account asks `agent.external.session.carry` to copy it
+   ([src/session-carry.ts](src/session-carry.ts)): a Claude Code session file and its side folder, found by the session
+   id under `<profile>/projects/`, land in the same project folder of the new profile (complete records only, through a
+   rename; the source stays; a copy that already extends the source is kept; its `todos/<session>-*` follow). Other kinds, or a profile on a worker, answer
+   `carried: false` and the turn starts a fresh session. With no account of the
    kind configured the CLI keeps its own default login, as before; so does an external agent the `agents` option does
    not map (a custom `externalAgentPlugin` such as `claude-hang`), through a `default`-strength unkeyed impl the keyed
    ones override (`test/accounts.test.ts`; without it the turn failed with `no implementation of agent.external.account

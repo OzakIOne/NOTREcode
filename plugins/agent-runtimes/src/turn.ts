@@ -25,6 +25,7 @@ import {
   agentExternalAccount,
   agentExternalAccountFailed,
   agentExternalRateLimits,
+  agentExternalSessionCarry,
   type ExternalAccountLease,
   ExternalAccountUnavailable,
   ExternalAgentFailure,
@@ -460,6 +461,8 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
           })
       : undefined
     const sessionId = yield* Ref.make<string | null>(input.sessionId)
+    /** The account the thread's latest marker names for the session: a session carried to another account is marked again. */
+    const markedAccount = yield* Ref.make<string | null>(input.sessionAccount ?? null)
     /**
      * What the session marker stores: the account the session was opened under, and the model it was opened with, which a
      * CLI that refuses `--model` on a resume (Vibe) keeps running. A turn that selected no model leaves the key out, so
@@ -541,6 +544,32 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
               }),
             )
           : Effect.succeed(noAccount)
+
+    const carryLoaded = Option.isSome(yield* Effect.option(kernel.operation(agentExternalSessionCarry.id)))
+    /**
+     * Whether the thread's session now lives in the profile of `account` too: the account plugin copies it there, so a
+     * turn moved to another account (quota, timeout, sign-in, a person's pick) resumes the session instead of starting
+     * blank. Any refusal or failure reads as not carried, and the turn starts a fresh session.
+     */
+    const carrySession = (account: string | null) =>
+      input.sessionId === null || !carryLoaded
+        ? Effect.succeed(false)
+        : kernel
+            .invoke(agentExternalSessionCarry, {
+              agent: input.agent,
+              threadId: input.threadId,
+              sessionId: input.sessionId,
+              from: input.sessionAccount ?? null,
+              to: account,
+            })
+            .pipe(
+              withInvocation(as),
+              Effect.tap(result =>
+                Effect.logInfo('carried the CLI session to another account', { agent: input.agent, threadId: input.threadId, to: account, ...result }),
+              ),
+              Effect.map(result => result.carried),
+              Effect.catchCause(cause => Effect.as(Effect.logWarning('the CLI session could not be carried to another account', { cause }), false)),
+            )
 
     /** The model the thread last recorded; undefined until the first answer of this turn reads it. */
     const recorded = yield* Ref.make<ModelRef | null | undefined>(undefined)
@@ -632,9 +661,11 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
           if (event._tag === 'Session') {
             // A protocol may name its session on every line (opencode does): the marker records a change, not a line.
             const previous = yield* Ref.get(sessionId)
+            const account = yield* Ref.get(currentAccount)
             yield* Ref.set(sessionId, event.sessionId)
-            if (event.sessionId !== previous)
-              yield* effect(postKeyed([{ _tag: 'Extension', kind: sessionMarkerKind, data: markerData(event.sessionId, yield* Ref.get(currentAccount)) }]))
+            if (event.sessionId !== previous || account !== (yield* Ref.get(markedAccount)))
+              yield* effect(postKeyed([{ _tag: 'Extension', kind: sessionMarkerKind, data: markerData(event.sessionId, account) }]))
+            yield* Ref.set(markedAccount, account)
             continue
           }
           if (event._tag === 'Model') {
@@ -1097,16 +1128,16 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
                 : `${input.agent} was proved ready on ${pinned.account}, but the account seam now leases ${leased.account ?? 'no account'}, so this turn was not started`,
             hint: 'Call agent.run again: it checks the account before it starts anything. `mao accounts list` shows where each account lives.',
           })
-        // A CLI session lives in the profile that created it: another account starts fresh.
-        const resumable = leased.account === (input.sessionAccount ?? null) ? input.sessionId : null
+        // A lease naming a worker means the profile (and its quota) lives there: the CLI runs in that worker's snapshot.
+        const host = leased.host
+        const local = host === undefined || host === 'local'
+        // A CLI session lives in the profile that created it: another account resumes it only once it is carried there.
+        const resumable = leased.account === (input.sessionAccount ?? null) || (local && (yield* carrySession(leased.account))) ? input.sessionId : null
         yield* Ref.set(currentAccount, leased.account)
         yield* Ref.set(currentHost, leased.host ?? 'local')
         yield* Ref.set(sessionId, resumable)
         yield* Ref.set(failure, null)
         const producedBefore = yield* Ref.get(produced)
-        // A lease naming a worker means the profile (and its quota) lives there: the CLI runs in that worker's snapshot.
-        const host = leased.host
-        const local = host === undefined || host === 'local'
         const attempt = (
           exportDir: string | null,
           instructions: Readonly<Record<string, string>>,

@@ -8,6 +8,7 @@ import { Effect, Ref, type Scope } from 'effect'
 import {
   agentExternalAccount,
   agentExternalAccountFailed,
+  agentExternalSessionCarry,
   agentExternalRateLimits,
   ExternalAccountUnavailable,
   type ExternalRateLimitWindow,
@@ -41,6 +42,25 @@ const rateLimitsRecorder = (reported: Ref.Ref<ReadonlyArray<Reported>>) =>
       ),
   })
 
+interface Carried {
+  readonly sessionId: string
+  readonly from: string | null
+  readonly to: string | null
+}
+
+const sessionCarrier = (carried: Ref.Ref<ReadonlyArray<Carried>>) =>
+  contribute(agentExternalSessionCarry).impl({
+    name: 'carry',
+    run: request =>
+      Effect.as(
+        Ref.update(carried, entries => [...entries, { sessionId: request.sessionId, from: request.from, to: request.to }]),
+        {
+          carried: true,
+          detail: 'copied',
+        },
+      ),
+  })
+
 /**
  * A stand-in for `@maocode/ai-accounts` behind the seam this package defines: it leases the first account in
  * `preference` that is neither excluded nor refused, as a `CLAUDE_CONFIG_DIR`, and records refusals.
@@ -51,13 +71,21 @@ const accountRouter = (input: {
   readonly refused: Ref.Ref<ReadonlyArray<Refused>>
   /** Set: also fills the rate-limit seam and records what each turn reported. */
   readonly reported?: Ref.Ref<ReadonlyArray<Reported>>
+  /** Set: also fills the session-carry seam, records each carry and answers `carried: true`. */
+  readonly carried?: Ref.Ref<ReadonlyArray<Carried>>
 }) =>
   definePlugin({
     id: 'fixture-accounts',
     version: '1.0.0',
-    operations: [agentExternalAccount, agentExternalAccountFailed, ...(input.reported === undefined ? [] : [agentExternalRateLimits])],
+    operations: [
+      agentExternalAccount,
+      agentExternalAccountFailed,
+      ...(input.reported === undefined ? [] : [agentExternalRateLimits]),
+      ...(input.carried === undefined ? [] : [agentExternalSessionCarry]),
+    ],
     setup: Effect.succeed([
       ...(input.reported === undefined ? [] : [rateLimitsRecorder(input.reported)]),
+      ...(input.carried === undefined ? [] : [sessionCarrier(input.carried)]),
       contribute(agentExternalAccount).impl({
         name: 'lease',
         run: request =>
@@ -136,6 +164,42 @@ describe.concurrent('external turns run as an account', () => {
           const text = textOf(yield* messagesOf(thread.id))
           assert.include(text, 'prompt:third resume:none')
           assert.include(text, `profile:${profiles}/spare`)
+        }),
+      )
+    }),
+  )
+
+  // Owner 2026-12-11: a timeout moved a thread to another Claude account, whose profile lacked the session, and the agent
+  // answered "resume" with no memory of the work.
+  live('a turn moved to another account resumes the session the account plugin carried into its profile', () =>
+    Effect.gen(function* () {
+      const dirs = yield* scratch
+      const profiles = `${dirs.home}/profiles`
+      const preference = yield* Ref.make<ReadonlyArray<string>>(['ok'])
+      const refused = yield* Ref.make<ReadonlyArray<Refused>>([])
+      const carried = yield* Ref.make<ReadonlyArray<Carried>>([])
+      yield* session(
+        { ...dirs, mode: 'claude', plugins: [accountRouter({ profiles, preference, refused, carried })] },
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          const thread = yield* kernel.invoke(threadsCreate, { title: 'carry' })
+          yield* post(thread.id, 'first')
+          yield* kernel.invoke(agentRun, { threadId: thread.id, agent: 'claude-code', wait: true })
+          yield* kernel.invoke(agentRun, { threadId: thread.id, agent: 'claude-code', wait: true, message: { parts: [{ _tag: 'Text', text: 'second' }] } })
+          assert.deepStrictEqual(yield* Ref.get(carried), [], 'the same account resumes without a carry')
+          yield* Ref.set(preference, ['spare'])
+          yield* post(thread.id, 'third')
+          yield* kernel.invoke(agentRun, { threadId: thread.id, agent: 'claude-code', wait: true })
+          assert.deepStrictEqual(yield* Ref.get(carried), [{ sessionId: 'sess-1', from: 'ok', to: 'spare' }])
+          const messages = yield* messagesOf(thread.id)
+          assert.include(textOf(messages), 'prompt:third resume:sess-1')
+          assert.include(textOf(messages), `profile:${profiles}/spare`)
+          // The session is marked again under the account it now lives in, so the next turn on it needs no carry.
+          assert.deepStrictEqual(markers(messages).at(-1), { agent: 'claude-code', sessionId: 'sess-1', account: 'spare' })
+          yield* post(thread.id, 'fourth')
+          yield* kernel.invoke(agentRun, { threadId: thread.id, agent: 'claude-code', wait: true })
+          assert.lengthOf(yield* Ref.get(carried), 1)
+          assert.include(textOf(yield* messagesOf(thread.id)), 'prompt:fourth resume:sess-1')
         }),
       )
     }),
