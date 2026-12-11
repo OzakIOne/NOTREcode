@@ -418,6 +418,10 @@ export const BoardChangelogEntry = Schema.Struct({
   at: Schema.Int,
   /** Its `Changelog:` lines, `none` left out. */
   lines: Schema.Array(Schema.String),
+  /** The jj change id, beside `commit`, for the entry's details. */
+  change: Schema.optionalKey(Schema.String),
+  /** The work items the revision advanced or finished (`Work-Item`, `Work-Done`), for the entry's details. */
+  items: Schema.optionalKey(Schema.Array(Schema.String)),
 })
 export type BoardChangelogEntry = typeof BoardChangelogEntry.Type
 

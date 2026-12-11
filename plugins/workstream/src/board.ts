@@ -247,10 +247,23 @@ const compute = (input: {
   const changelog = ordered
     .filter(revision => revision.onTrunk && revision.at >= input.since)
     .flatMap(revision => {
-      const changelog = WorkstreamTrailers.parse(revision.description).changelog
+      const links = WorkstreamTrailers.parse(revision.description)
+      const changelog = links.changelog
       if (changelog._tag !== 'Lines') return []
       const title = revision.description.split(/\r?\n/u)[0] ?? ''
-      return [{ project: input.project, commit: revision.commit, title, area: changelogArea(title), at: revision.at, lines: [...changelog.lines] }]
+      const items = [...new Set([...links.items, ...links.done])]
+      return [
+        {
+          project: input.project,
+          commit: revision.commit,
+          change: revision.change,
+          title,
+          area: changelogArea(title),
+          at: revision.at,
+          lines: [...changelog.lines],
+          items,
+        },
+      ]
     })
     .toReversed()
   return { rows: kept, groups: groups(kept), changelog }

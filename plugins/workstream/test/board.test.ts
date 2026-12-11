@@ -166,10 +166,29 @@ describe('WorkstreamBoard', () => {
     assert.strictEqual(row?.note, 'Untouched line — queue C', 'the sheet reads the line’s own words, not its marks')
   })
 
-  it('lists one changelog entry per landed commit in the window, without none', () => {
+  // The changelog's line details name each revision's change id and the work items it advanced (owner 2026-12-12).
+  it('lists one changelog entry per landed commit in the window, without none, with its change id and work items', () => {
     assert.deepStrictEqual(compute().changelog, [
-      { project, commit: 'aaaaaaaa1111', title: 'feat(editor): highlight', area: 'Editor', at: now - 30 * hour, lines: ['Highlighted lines stay lit'] },
-      { project, commit: 'cccccccc1111', title: 'feat: ask landed', area: 'Other changes', at: now - 50 * hour, lines: ['Reveal in Finder', 'Copy path'] },
+      {
+        project,
+        commit: 'aaaaaaaa1111',
+        change: 'chaaaaaaaa1111',
+        title: 'feat(editor): highlight',
+        area: 'Editor',
+        at: now - 30 * hour,
+        lines: ['Highlighted lines stay lit'],
+        items: ['tm000001'],
+      },
+      {
+        project,
+        commit: 'cccccccc1111',
+        change: 'chcccccccc1111',
+        title: 'feat: ask landed',
+        area: 'Other changes',
+        at: now - 50 * hour,
+        lines: ['Reveal in Finder', 'Copy path'],
+        items: [],
+      },
     ])
   })
 
