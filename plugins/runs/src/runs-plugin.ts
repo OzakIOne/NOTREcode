@@ -849,14 +849,21 @@ const makeEngine = (options: {
 
   const advanced = (run: RunSummary): Advanced => ({ _tag: 'Advanced', run })
 
-  /** Keeps the claim's lease live while this process drives; stops once a newer claim superseded it. */
+  /**
+   * Keeps the claim's lease live while this process drives; stops once a newer claim superseded it. A beat that fails
+   * (another process held SQLite's write lock past the busy timeout) is retried at the next one: ending here let the
+   * lease lapse under a live drive, and the next recovery took the run from it.
+   */
   const heartbeat = (runId: string, epoch: number) =>
     Effect.gen(function* () {
       while (true) {
         yield* Effect.sleep(Duration.millis(heartbeatMillis))
-        if (!(yield* journal.heartbeat({ runId, epoch, leaseMillis }))) return
+        const beat = yield* journal
+          .heartbeat({ runId, epoch, leaseMillis })
+          .pipe(Effect.catchCause(cause => Effect.as(Effect.logWarning(`run ${runId} missed a lease heartbeat; retrying at the next one`, cause), true)))
+        if (!beat) return
       }
-    }).pipe(Effect.catchCause(cause => Effect.logWarning(`run ${runId} lost its lease heartbeat; another process may recover it`, cause)))
+    })
 
   /**
    * Claims the run, applies `event` and pending signals, then drives it if it is running. `steal: false` leaves a

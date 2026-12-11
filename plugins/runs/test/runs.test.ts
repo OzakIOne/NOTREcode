@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import { contribute, definePlugin, Kernel, makeKernel, withInvocation } from '@maocode/kernel'
 import { SqlitePlatform } from '@maocode/storage-sqlite'
-import { Clock, Deferred, Effect, Fiber, Layer, Option, Queue, Ref, Stream } from 'effect'
+import { Clock, Deferred, Effect, Fiber, Layer, Option, Queue, Ref, Schedule, Stream } from 'effect'
 import { TestClock } from 'effect/testing'
 import { SqlClient } from 'effect/sql'
 import { migrate } from '@maocode/storage'
@@ -651,6 +651,49 @@ describe.concurrent('runs operations', () => {
       yield* Fiber.interrupt(driving)
       assert.deepStrictEqual(yield* fileLines(file), ['run-1/line:A\tA', 'run-1/line:B\tB'])
     }).pipe(Effect.scoped, Effect.provide(platform)),
+  )
+})
+
+describe('a driving process keeps its lease through a failed heartbeat', () => {
+  /**
+   * x1-subagents: a CLI turn failed "never started" because a second process drove it while the first was still about to
+   * launch. Another `mao` process writing to the same home holds SQLite's write lock past the 5 s busy timeout, one
+   * heartbeat fails, and the heartbeat fiber ended for good: the lease lapsed and the next recovery took a live run.
+   * Five seconds of busy wait, so its own ceiling.
+   */
+  it.live(
+    'a heartbeat that fails once is retried, so the lease is extended again',
+    () =>
+      Effect.gen(function* () {
+        const { db, file } = yield* scratch
+        const held = yield* gate('B')
+        const services = yield* Layer.build(SqlitePlatform.node({ filename: db }))
+        const driver = yield* makeKernel([runsPlugin({ lease: 1_000, heartbeat: 100 }), linesPlugin(), held.plugin]).pipe(Effect.provideContext(services))
+        const driving = yield* Effect.forkChild(driver.invoke(runsStart, { ...lines(file, 'A', 'B'), runId: 'run-1' }))
+        yield* held.reached
+
+        // Another process writing to the same home: its exclusive lock outlasts the driver's 5 s busy timeout, so it is
+        // held until the lease is 5.5 s past due, by which time a heartbeat waited out the timeout and failed.
+        const other = yield* Layer.build(SqlitePlatform.node({ filename: db }))
+        const sql = yield* SqlClient.SqlClient.pipe(Effect.provideContext(other))
+        const leaseUntil = sql<{ readonly lease_until: number | null }>`SELECT lease_until FROM runs WHERE run_id = 'run-1'`.pipe(
+          Effect.map(rows => rows[0]?.lease_until ?? 0),
+        )
+        yield* sql`BEGIN EXCLUSIVE`
+        yield* Effect.gen(function* () {
+          const now = yield* Clock.currentTimeMillis
+          return now > (yield* leaseUntil) + 5_500
+        }).pipe(Effect.repeat({ schedule: Schedule.spaced('100 millis'), until: failed => failed }))
+        yield* sql`COMMIT`
+
+        const extended = yield* Effect.gen(function* () {
+          const now = yield* Clock.currentTimeMillis
+          return (yield* leaseUntil) > now + 500
+        }).pipe(Effect.repeat({ schedule: Schedule.spaced('50 millis'), until: live => live }), Effect.timeoutOption('2 seconds'))
+        assert.isTrue(Option.isSome(extended), 'the driver extended its lease again once the lock was gone')
+        yield* Fiber.interrupt(driving)
+      }).pipe(Effect.scoped, Effect.provide(platform)),
+    20_000,
   )
 })
 
