@@ -57,7 +57,6 @@ for _ in $(seq 1 12); do
   jj new "$r" >/dev/null 2>&1
   regen=0
   for f in $files; do
-    case " $budgets " in *" $f "*) jj restore --from main@origin "$f" >/dev/null 2>&1; continue ;; esac
     # One list for every resolver: classify.sh, shared with the lander (tooling/land-queue/land-git.sh).
     case $(bash "$HERE/classify.sh" "$f") in
       main) jj restore --from main@origin "$f" >/dev/null 2>&1 ;;
