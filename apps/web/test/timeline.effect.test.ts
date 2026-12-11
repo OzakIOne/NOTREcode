@@ -275,7 +275,10 @@ describe('the message chrome DSH draws around the rows', () => {
       // The newest answer keeps its actions in view; Copy puts that answer's text on the clipboard.
       s.expect(Locator.attr('data-last', 'true')).toExist()
       s.click(Locator.attr('data-copy', 'm2:0'))
-      s.expectHas(CopyMessage.make({ key: 'm2:0', text: 'Shipped.' })).resolve(CopyMessage, TimelineMessage.CopyAnswered({ key: 'm2:0', copied: true }))
+      s.expectHas(CopyMessage.make({ key: 'm2:0', text: 'Shipped.', image: '' })).resolve(
+        CopyMessage,
+        TimelineMessage.CopyAnswered({ key: 'm2:0', copied: true }),
+      )
       s.expect(Locator.attr('data-copy', 'm2:0')).toHaveAttribute('aria-label', 'Copied')
     }),
   )
@@ -704,7 +707,7 @@ describe("a message's ⋯ lists the plugins' entries", () => {
     sizes: {},
   }
 
-  it.effect('no ⋯ while no plugin adds an entry', () =>
+  it.effect('no ⋯ while no plugin adds an entry: Copy is the icon, never a menu row', () =>
     Effect.gen(function* () {
       const s = yield* opened('t-menu-none', { items: [prose] })
       s.expect(Locator.attr('data-message-menu', 'm2:0')).toBeAbsent()
@@ -733,6 +736,33 @@ describe("a message's ⋯ lists the plugins' entries", () => {
       )
       s.expect(Locator.attr('data-message-menu-item', 'plugin:backlog/add-message')).toBeAbsent()
     }).pipe(Effect.scoped),
+  )
+})
+
+describe("a message's Copy carries its annotations and files", () => {
+  const shot = 'data:image/png;base64,iVBORw0KGgo='
+  const annotated: Item = {
+    _tag: 'User',
+    key: 'm1',
+    messageId: 'm1',
+    author: undefined,
+    authorName: undefined,
+    text: 'Ship it.',
+    steer: undefined,
+    files: [{ uri: 'artifact:shot', name: 'shot.png', mediaType: 'image/png', size: 2048 }],
+    quotes: [{ text: 'The watcher misses a read.', comment: 'Why twice?', messageId: 'm0' }],
+    at: 1,
+  }
+  const markdown = 'Ship it.\n\n> The watcher misses a read.\n>\n> Comment: Why twice?\n\n![shot.png](artifact:shot)'
+
+  it.effect("the copy button copies the Markdown, and the message's image alongside it", () =>
+    Effect.gen(function* () {
+      const s = yield* opened('t-copy-payload', { items: [annotated], thumbs: { 'artifact:shot': shot } })
+      s.expect(Locator.attr('data-copy', 'm1')).toHaveAttribute('data-tip', 'Copy text, annotations and images')
+      s.click(Locator.attr('data-copy', 'm1'))
+      s.expectHas(CopyMessage.make({ key: 'm1', text: markdown, image: shot })).resolve(CopyMessage, TimelineMessage.CopyAnswered({ key: 'm1', copied: true }))
+      s.expect(Locator.attr('data-copy', 'm1')).toHaveAttribute('aria-label', 'Copied')
+    }),
   )
 })
 

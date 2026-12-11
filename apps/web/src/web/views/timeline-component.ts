@@ -19,7 +19,8 @@ import { pagePathOpeners } from '@maocode/web-plugin/path-openers'
 import { pageCodeBlockActions } from '@maocode/web-plugin/code-block-actions'
 import { type FileRef, type Item, MessageLines, type SteerStatus, TimelineRead, type ToolRow } from '../timeline.ts'
 import { buttonClasses } from '../ui/button-classes.ts'
-import { copyText } from '@maocode/web-plugin/clipboard'
+import { copyRich, copyText } from '@maocode/web-plugin/clipboard'
+import { messageCopyPayload } from './message-copy.ts'
 import type { IslandEvents } from '@maocode/web-plugin'
 import { Attachments } from './attachments.ts'
 import { chipStyles, MentionChips, MentionLabels } from './mention-chips.ts'
@@ -61,7 +62,9 @@ export const TimelineMessage = UiSchema.TaggedEnum({
   /** The page's plugin UI changed (a tool view or a card arrived): the rows read the registry again. */
   RegistryChanged: { version: Schema.Number },
   /** Copy on a message: its text onto the clipboard, the row says "Copied" until another copy. */
-  Copied: { key: Schema.String, text: Schema.String },
+  /** Copy on a message: its Markdown onto the clipboard, the row says "Copied" until another copy. `image`: the message's
+   * first image as a data URL, which the clipboard may also carry as a picture (empty when it has none). */
+  Copied: { key: Schema.String, text: Schema.String, image: Schema.String },
   CopyAnswered: { key: Schema.String, copied: Schema.Boolean },
   /** A message's ⋯ pressed (shown while a plugin adds an entry to its menu): its menu opens, or closes. */
   ToggledMessageMenu: { key: Schema.String },
@@ -86,8 +89,8 @@ export const TimelineMessage = UiSchema.TaggedEnum({
 })
 
 /** The clipboard write behind a message's Copy: typed, so a replay or a test reads which message it copied. */
-export const CopyMessage = Command.make('CopyMessage', { args: { key: Schema.String, text: Schema.String } }, ({ key, text }) =>
-  Effect.map(copyText(text), copied => TimelineMessage.CopyAnswered({ key, copied })),
+export const CopyMessage = Command.make('CopyMessage', { args: { key: Schema.String, text: Schema.String, image: Schema.String } }, ({ key, text, image }) =>
+  Effect.map(image === '' ? copyText(text) : copyRich({ text, image }), copied => TimelineMessage.CopyAnswered({ key, copied })),
 )
 
 /**
@@ -1186,7 +1189,7 @@ export const Timeline = TimelineDef.make({
     Received: ($, { facts }) => $.evolve({ facts }),
     Ticked: ($, { now }) => $.evolve({ now }),
     RegistryChanged: ($, { version }) => $.evolve({ registry: version }),
-    Copied: ($, { key, text }) => $.run(CopyMessage.make({ key, text })),
+    Copied: ($, { key, text, image }) => $.run(CopyMessage.make({ key, text, image })),
     CopyAnswered: ($, { key, copied }) => $.evolve({ copied: copied ? key : '' }),
     ToggledMessageMenu: ($, { key }) => $.evolve({ menu: $.model.menu === key ? '' : key }),
     ClosedMessageMenu: $ => $.evolve({ menu: '' }),
@@ -1666,11 +1669,24 @@ export const Timeline = TimelineDef.make({
     const lastProse = facts.items.findLast(item => item._tag === 'Prose' && !item.live)?.key ?? ''
 
     /**
+     * What Copy puts on the clipboard: the message's Markdown (text, annotations, file references) and its first image's
+     * drawn source, when one was read (a thumbnail, an `artifact:` image a message names).
+     */
+    const copyOf = (item: Extract<Item, { readonly _tag: 'User' }> | Extract<Item, { readonly _tag: 'Prose' }>) => {
+      const payload =
+        item._tag === 'User'
+          ? messageCopyPayload({ text: item.text, files: item.files, quotes: item.quotes })
+          : messageCopyPayload({ text: item.text, files: [], quotes: [] })
+      return { text: payload.text, image: payload.imageUri === '' ? '' : sourceOf(facts, payload.imageUri) }
+    }
+
+    /**
      * A message's Copy and what plugins put beside it (`timeline.message.meta`: its time, from the timestamps plugin),
      * DSH's MessageIconActions: the meta before Copy on a person's message, after on an answer.
      */
-    const actionsView = (item: { readonly key: string; readonly messageId: string; readonly text: string; readonly at: number }, side: 'user' | 'agent') => {
+    const actionsView = (item: Extract<Item, { readonly _tag: 'User' }> | Extract<Item, { readonly _tag: 'Prose' }>, side: 'user' | 'agent') => {
       const copied = model.copied === item.key
+      const copy = copyOf(item)
       const clock =
         item.at === 0
           ? []
@@ -1686,28 +1702,28 @@ export const Timeline = TimelineDef.make({
               key: `message-meta:${item.key}`,
               inline: true,
             })
-      const copy = h.button
+      const copyButton = h.button
         .attr('type', 'button')
         .class(styles.action)
         .attr('data-part', 'copy-message')
         .attr('data-copy', item.key)
         .attr('aria-label', copied ? 'Copied' : 'Copy message')
-        .attr('data-tip', copied ? 'Copied' : 'Copy')
-        .on('click', TimelineMessage.Copied({ key: item.key, text: item.text }))
+        .attr('data-tip', copied ? 'Copied' : 'Copy text, annotations and images')
+        .on('click', TimelineMessage.Copied({ key: item.key, text: copy.text, image: copy.image }))
         .children(h.span.class(copied ? iconMasks.check : iconMasks.copy).attr('aria-hidden', 'true'), copied ? 'Copied' : '')
       const more = messageMenu(item, side)
       return h.div
         .class(styles.actions)
         .attr('data-part', 'message-actions')
         .attr('data-last', item.key === lastProse ? 'true' : 'false')
-        .children(...(side === 'user' ? [...clock, copy, ...more] : [copy, ...more, ...clock]))
+        .children(...(side === 'user' ? [...clock, copyButton, ...more] : [copyButton, ...more, ...clock]))
     }
 
     /**
-     * The ⋯ beside Copy and its menu: the entries plugins add to a message (`MenuItem` on `message`, VS Code's
-     * `menus`), filled with this message. Nothing is drawn while no plugin adds one, so the row stays DSH's.
+     * The ⋯ beside Copy and its menu: the entries plugins add to a message (`MenuItem` on `message`, VS Code's `menus`),
+     * filled with this message. Nothing is drawn while no plugin adds one: Copy is the icon beside it, never a menu row.
      */
-    const messageMenu = (item: { readonly key: string; readonly messageId: string; readonly text: string }, side: 'user' | 'agent') => {
+    const messageMenu = (item: Extract<Item, { readonly _tag: 'User' }> | Extract<Item, { readonly _tag: 'Prose' }>, side: 'user' | 'agent') => {
       const entries = pageMenuItems.entries({
         menu: 'message',
         facts: {
@@ -1885,7 +1901,8 @@ export const Timeline = TimelineDef.make({
                     ]
                   : []),
                 ...(item.steer === undefined ? [] : [steerView(item.steer)]),
-                ...(item.text === '' ? [] : [actionsView(item, 'user')]),
+                // A message of only annotations or files still copies: its payload carries them.
+                actionsView(item, 'user'),
               ),
           ]
         }
