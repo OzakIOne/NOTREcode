@@ -17,7 +17,8 @@ const Result = Schema.Struct({
   type: Schema.Literal('result'),
   subtype: Schema.String,
   stop_reason: Schema.NullOr(Schema.String),
-  user_message_uuids: Schema.Array(Schema.String),
+  /** Absent on a wake turn's result: no message started it. */
+  user_message_uuids: Schema.optionalKey(Schema.Array(Schema.String)),
 })
 const TaskNotification = Schema.Struct({ type: Schema.Literal('system'), subtype: Schema.Literal('task_notification'), task_id: Schema.String })
 const ControlResponse = Schema.Struct({
@@ -33,8 +34,15 @@ const pick =
   <A>(decode: (data: typeof Schema.Json.Type) => Option.Option<A>, dir: string) =>
   (entries: ReadonlyArray<Entry>) =>
     entries.flatMap(entry => (entry.dir === dir ? Option.match(decode(entry.data), { onNone: () => [], onSome: value => [{ at: entry.at, value }] }) : []))
-const sent = pick(Schema.decodeUnknownOption(SentUser), 'stdin')
+const sentUsers = pick(Schema.decodeUnknownOption(SentUser), 'stdin')
 const lifecycles = pick(Schema.decodeUnknownOption(Lifecycle), 'stdout')
+/** The uuids of the messages written to the CLI, in order: each one named, or the case fails here. */
+const sent = (entries: ReadonlyArray<Entry>): ReadonlyArray<string> => sentUsers(entries).map(each => each.value.uuid)
+const nth = (uuids: ReadonlyArray<string>, index: number) => {
+  const uuid = uuids[index]
+  assert.isDefined(uuid, `the capture wrote message ${index + 1}`)
+  return uuid ?? ''
+}
 const results = pick(Schema.decodeUnknownOption(Result), 'stdout')
 const notifications = pick(Schema.decodeUnknownOption(TaskNotification), 'stdout')
 const controlResponses = pick(Schema.decodeUnknownOption(ControlResponse), 'stdout')
@@ -64,12 +72,14 @@ describe('recorded claude live sessions', () => {
     it.effect('one process answers two messages in turn, each result naming its own uuid', () =>
       Effect.gen(function* () {
         const entries = yield* read('two-turns')
-        const [first, second] = sent(entries).map(each => each.value.uuid)
+        const uuids = sent(entries)
+        const first = nth(uuids, 0)
+        const second = nth(uuids, 1)
         assert.deepStrictEqual(
           results(entries).map(each => each.value.user_message_uuids),
           [[first], [second]],
         )
-        assert.deepStrictEqual(states(entries, first ?? ''), ['queued', 'started', 'completed'])
+        assert.deepStrictEqual(states(entries, first), ['queued', 'started', 'completed'])
         assert.strictEqual(entries.filter(entry => entry.dir === 'spawn').length, 1)
       }),
     )
@@ -77,7 +87,9 @@ describe('recorded claude live sessions', () => {
     it.effect('priority next during a running tool joins the running turn: one result lists both uuids', () =>
       Effect.gen(function* () {
         const entries = yield* read('priority-next-during-running-tool')
-        const [turn, steer] = sent(entries).map(each => each.value.uuid)
+        const uuids = sent(entries)
+        const turn = nth(uuids, 0)
+        const steer = nth(uuids, 1)
         assert.deepStrictEqual(
           results(entries).map(each => each.value.user_message_uuids),
           [[turn, steer]],
@@ -88,7 +100,9 @@ describe('recorded claude live sessions', () => {
     it.effect('priority later during a running tool waits for the turn and runs as its own turn', () =>
       Effect.gen(function* () {
         const entries = yield* read('priority-later-during-running-tool')
-        const [turn, steer] = sent(entries).map(each => each.value.uuid)
+        const uuids = sent(entries)
+        const turn = nth(uuids, 0)
+        const steer = nth(uuids, 1)
         assert.deepStrictEqual(
           results(entries).map(each => each.value.user_message_uuids),
           [[turn], [steer]],
@@ -99,7 +113,9 @@ describe('recorded claude live sessions', () => {
     it.effect('priority next with no tool barrier left becomes the next turn, not part of this one', () =>
       Effect.gen(function* () {
         const entries = yield* read('priority-next-during-final-request')
-        const [turn, steer] = sent(entries).map(each => each.value.uuid)
+        const uuids = sent(entries)
+        const turn = nth(uuids, 0)
+        const steer = nth(uuids, 1)
         assert.deepStrictEqual(
           results(entries).map(each => each.value.user_message_uuids),
           [[turn], [steer]],
@@ -110,11 +126,13 @@ describe('recorded claude live sessions', () => {
     it.effect('priority now does not stop a running tool: it waits for it, then cancels the turn and runs the steer', () =>
       Effect.gen(function* () {
         const entries = yield* read('priority-now-during-sleep')
-        const [turn, steer] = sent(entries).map(each => each.value.uuid)
+        const uuids = sent(entries)
+        const turn = nth(uuids, 0)
+        const steer = nth(uuids, 1)
         const [cancelled, answered] = results(entries)
         assert.deepStrictEqual(cancelled?.value.user_message_uuids, [turn])
         assert.strictEqual(cancelled?.value.stop_reason, 'tool_use')
-        assert.include(states(entries, turn ?? ''), 'cancelled')
+        assert.include(states(entries, turn), 'cancelled')
         assert.deepStrictEqual(answered?.value.user_message_uuids, [steer])
         // The tool's own completion comes before the cancelled result: `now` waited the whole tool out.
         const toolDone = notifications(entries)[0]
@@ -126,7 +144,9 @@ describe('recorded claude live sessions', () => {
     it.effect('an interrupt stops a running tool, keeps the process, and runs the messages still queued', () =>
       Effect.gen(function* () {
         const entries = yield* read('interrupt-with-queued-later')
-        const [turn, queued] = sent(entries).map(each => each.value.uuid)
+        const uuids = sent(entries)
+        const turn = nth(uuids, 0)
+        const queued = nth(uuids, 1)
         assert.deepStrictEqual(controlResponses(entries)[0]?.value.response.response.still_queued, [queued])
         const [interrupted, next] = results(entries)
         assert.strictEqual(interrupted?.value.subtype, 'error_during_execution')
@@ -139,7 +159,8 @@ describe('recorded claude live sessions', () => {
     it.effect('an interrupt during a held permission ask cancels the ask and the same process answers the next message', () =>
       Effect.gen(function* () {
         const entries = yield* read('interrupt-held-permission')
-        const [, followUp] = sent(entries).map(each => each.value.uuid)
+        const uuids = sent(entries)
+        const followUp = nth(uuids, 1)
         assert.lengthOf(cancels(entries), 1)
         const [interrupted, next] = results(entries)
         assert.strictEqual(interrupted?.value.subtype, 'error_during_execution')
@@ -154,13 +175,16 @@ describe('recorded claude live sessions', () => {
     it.effect('a uuid the session already answered is not run again after --resume', () =>
       Effect.gen(function* () {
         const entries = yield* read('resume-same-uuid')
-        const [first, repeated, fresh] = sent(entries).map(each => each.value.uuid)
+        const uuids = sent(entries)
+        const first = nth(uuids, 0)
+        const repeated = nth(uuids, 1)
+        const fresh = nth(uuids, 2)
         assert.strictEqual(repeated, first)
         assert.deepStrictEqual(
           results(entries).map(each => each.value.user_message_uuids),
           [[first], [fresh]],
         )
-        assert.deepStrictEqual(states(entries, first ?? ''), ['queued', 'started', 'completed', 'completed'])
+        assert.deepStrictEqual(states(entries, first), ['queued', 'started', 'completed', 'completed'])
       }),
     )
 
@@ -168,10 +192,12 @@ describe('recorded claude live sessions', () => {
       it.effect(`${name}: a background agent finishing after the turn's result wakes a turn whose result names no message`, () =>
         Effect.gen(function* () {
           const entries = yield* read(name)
-          const [launch] = sent(entries).map(each => each.value.uuid)
+          const uuids = sent(entries)
+          const launch = nth(uuids, 0)
           const [launched, wake] = results(entries)
           assert.deepStrictEqual(launched?.value.user_message_uuids, [launch])
-          assert.deepStrictEqual(wake?.value.user_message_uuids, [])
+          assert.isDefined(wake)
+          assert.notProperty(wake?.value, 'user_message_uuids', 'no message started the wake turn')
           const late = notifications(entries).find(each => each.at > (launched?.at ?? 0))
           assert.isDefined(late)
           assert.isBelow(late?.at ?? Number.POSITIVE_INFINITY, wake?.at ?? 0)

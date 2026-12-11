@@ -42,7 +42,7 @@ is one patch line older.
 6. A uuid the session already answered, sent again after `--resume`, is echoed and marked `completed` without a model
    call or a result: the CLI deduplicates by uuid across processes.
 7. A background `Agent` whose subagent ends after the launching turn's result yields `task_notification`, then a wake
-   turn whose `result.user_message_uuids` is `[]`. Proven on loopback and on the real subscription; the subagent's own
+   turn whose `result` has no `user_message_uuids`. Proven on loopback and on the real subscription; the subagent's own
    Bash task is reported with `owned_by_subagent: true`.
 8. With stdin closed right after the result, the CLI waits for its background agent, runs the wake turn, then exits 0.
 
