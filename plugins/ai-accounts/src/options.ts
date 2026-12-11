@@ -85,6 +85,10 @@ export const AiAccountsOptions = Schema.Struct({
     description:
       'How long a status or quota read may hold the caller. A CLI that never answers (measured: `codex login status` stuck after a fresh login) makes the reading `unknown` with the command to run by hand, never a hung command. Default 5 s.',
   }),
+  quotaReadTimeoutMs: Schema.optionalKey(Millis).annotate({
+    description:
+      "How long a CLI's quota read may take. No turn waits on it (a turn decides on the recorded reading), so it is longer than probeTimeoutMs: `claude`'s usage request took 9.5–15 s at load 35–49, and a 5 s bound left every reading unknown. Default 30 s.",
+  }),
   /** Per CLI call that is not a probe (a login, a turn's own helper). Default 20 s. */
   cliTimeoutMs: Schema.optionalKey(Millis).annotate({ description: "Per CLI call that is not a probe (a login, a turn's own helper). Default 20 s." }),
   /** For `accounts.login` in interactive mode. Default 15 minutes. */

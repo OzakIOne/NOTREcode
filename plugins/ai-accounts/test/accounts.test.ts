@@ -973,13 +973,30 @@ describe('a probe of an official CLI that never answers', () => {
     () =>
       Effect.gen(function* () {
         const where = yield* scratch
-        const { kernel } = yield* accountsKernel({ accounts: { cli: hanging(where), probeTimeoutMs: 200 } })
+        const { kernel } = yield* accountsKernel({ accounts: { cli: hanging(where), probeTimeoutMs: 200, quotaReadTimeoutMs: 200 } })
         yield* kernel.invoke(accountsAdd, { id: 'codex-1', kind: 'codex' })
         const quota = yield* kernel.invoke(accountsQuota, { account: 'codex-1' })
         assert.strictEqual(quota.state, 'unknown')
         assert.match(quota.reason ?? '', /did not answer/)
       }),
     // A real child process and a real clock: 10 s covers a loaded runner, where the bound is 200 ms.
+    10_000,
+  )
+
+  // Owner 2026-12-11: at load 35–49 `claude`'s usage request took 9.5–15 s, so a quota read bounded like a status probe
+  // (5 s) left every reading unknown and turns ran on a quota nobody had read. No turn waits on a quota read.
+  it.live(
+    'a quota read waits past the status probe bound for a slow but healthy CLI',
+    () =>
+      Effect.gen(function* () {
+        const where = yield* scratch
+        const { kernel } = yield* accountsKernel({
+          accounts: { cli: fakeCli(where.fakeCli, { 'cc-1': { loggedIn: true, usageDelayMs: 600 } }), probeTimeoutMs: 200, quotaReadTimeoutMs: 5_000 },
+        })
+        yield* kernel.invoke(accountsAdd, { id: 'cc-1', kind: 'claude' })
+        const quota = yield* kernel.invoke(accountsQuota, { account: 'cc-1' })
+        assert.strictEqual(quota.state, 'known', quota.reason ?? '')
+      }),
     10_000,
   )
 
@@ -991,7 +1008,7 @@ describe('a probe of an official CLI that never answers', () => {
       Effect.gen(function* () {
         const where = yield* scratch
         const { kernel } = yield* accountsKernel({
-          accounts: { cli: fakeCli(where.fakeCli, { 'cc-1': { loggedIn: true, usageDelayMs: 60_000 } }), probeTimeoutMs: 200 },
+          accounts: { cli: fakeCli(where.fakeCli, { 'cc-1': { loggedIn: true, usageDelayMs: 60_000 } }), probeTimeoutMs: 200, quotaReadTimeoutMs: 200 },
         })
         yield* kernel.invoke(accountsAdd, { id: 'cc-1', kind: 'claude' })
         yield* kernel.invoke(agentExternalRateLimits, {

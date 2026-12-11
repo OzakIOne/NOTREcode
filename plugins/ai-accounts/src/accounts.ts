@@ -61,6 +61,8 @@ export interface AccountsSettings {
   readonly admissionRefreshDelay: Duration.Input
   /** Bound on a status or quota read: past it the reading is `unknown`, never a hung command. */
   readonly probeTimeout: Duration.Input
+  /** A CLI's quota read: no turn waits on it, so it may take what a loaded machine needs (`quotaReadTimeoutMs`). */
+  readonly quotaReadTimeout: Duration.Input
   readonly cliTimeout: Duration.Input
   readonly loginTimeout: Duration.Input
   readonly cli: Partial<Record<Exclude<AccountKind, 'api'>, CliOverride>>
@@ -603,7 +605,7 @@ export const makeAccounts = (deps: AccountsDeps) => {
           cwd: cwdOf(account),
           stdin: driver.quota.stdin,
           done: driver.quota.done,
-          timeout: deps.settings.probeTimeout,
+          timeout: deps.settings.quotaReadTimeout,
         })
         .pipe(Effect.mapError(error => cliFailure(account, error.message, error.hint, error.timedOut === true))),
     )

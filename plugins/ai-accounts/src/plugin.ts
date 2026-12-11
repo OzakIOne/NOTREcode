@@ -264,6 +264,7 @@ export const aiAccountsPlugin = (options: AiAccountsOptions = {}) =>
         probeDeadline: decoded.probeDeadlineMs ?? 2_000,
         admissionRefreshDelay: decoded.admissionRefreshDelayMs ?? 3_000,
         probeTimeout: decoded.probeTimeoutMs ?? 5_000,
+        quotaReadTimeout: decoded.quotaReadTimeoutMs ?? 30_000,
         cliTimeout: decoded.cliTimeoutMs ?? 20_000,
         loginTimeout: decoded.loginTimeoutMs ?? 15 * minute,
         cli: decoded.cli ?? {},
