@@ -199,25 +199,25 @@ proof; a hand probe names file:line.
 
 #### §5
 
-| Line | Status | Verdict                       | Evidence                                                                                                                                              |
-| ---- | ------ | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 5.1  | ✓      | UNVERIFIED                    | no evidence located in this pass                                                                                                                      |
-| 5.2  | ✓      | UNVERIFIED                    | no evidence located in this pass                                                                                                                      |
-| 5.4  | ✓      | CONFORMS                      | feature `workspace-jj/workspace` → `plugins/workspace-jj/test/workspaces.test.ts`                                                                     |
-| 5.5  | ✓      | CONFORMS                      | feature `workspace-jj/recipe` → `plugins/workspace-jj/test/recipe-trust.test.ts`                                                                      |
-| 5.6  | ✓      | CONFORMS                      | feature `integration-queue/batch-bisect` → `plugins/integration-queue/test/batch.system.test.ts`                                                      |
-| 5.7  | ✓      | CONFORMS                      | `plugins/workspace-jj/src/git.ts:358` (`worktree add`)                                                                                                |
-| 5.8  | ✓      | UNVERIFIED                    | no evidence located in this pass                                                                                                                      |
-| 5.10 | ✓      | UNVERIFIED                    | no evidence located in this pass                                                                                                                      |
-| 5.11 | ◐      | CONFORMS (partial, as stated) | missing: clause names the gap; not re-proven here                                                                                                     |
-| 5.13 | ✓      | UNVERIFIED                    | no evidence located in this pass                                                                                                                      |
+| Line | Status | Verdict                       | Evidence                                                                                                                                                 |
+| ---- | ------ | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 5.1  | ✓      | UNVERIFIED                    | no evidence located in this pass                                                                                                                         |
+| 5.2  | ✓      | UNVERIFIED                    | no evidence located in this pass                                                                                                                         |
+| 5.4  | ✓      | CONFORMS                      | feature `workspace-jj/workspace` → `plugins/workspace-jj/test/workspaces.test.ts`                                                                        |
+| 5.5  | ✓      | CONFORMS                      | feature `workspace-jj/recipe` → `plugins/workspace-jj/test/recipe-trust.test.ts`                                                                         |
+| 5.6  | ✓      | CONFORMS                      | feature `integration-queue/batch-bisect` → `plugins/integration-queue/test/batch.system.test.ts`                                                         |
+| 5.7  | ✓      | CONFORMS                      | `plugins/workspace-jj/src/git.ts:358` (`worktree add`)                                                                                                   |
+| 5.8  | ✓      | UNVERIFIED                    | no evidence located in this pass                                                                                                                         |
+| 5.10 | ✓      | UNVERIFIED                    | no evidence located in this pass                                                                                                                         |
+| 5.11 | ◐      | CONFORMS (partial, as stated) | missing: clause names the gap; not re-proven here                                                                                                        |
+| 5.13 | ✓      | UNVERIFIED                    | no evidence located in this pass                                                                                                                         |
 | 5.14 | ✓      | DRIFT (text)                  | missing: still lists “marking files as viewed”, built (`reviews.markViewed`, docs/research/dsh-gap-2026-12-04.md row 2); 5.15–5.18 carry no status glyph |
-| 5.19 | ✓      | UNVERIFIED                    | no evidence located in this pass                                                                                                                      |
-| 5.21 | ✓      | UNVERIFIED                    | no evidence located in this pass                                                                                                                      |
-| 5.22 | ✓      | CONFORMS                      | feature `workspace-jj/multi-repo` → `plugins/workspace-jj/test/project.test.ts`                                                                       |
-| 5.23 | ✓      | CONFORMS                      | feature `checkpoints/diff` → `plugins/checkpoints/test/checkpoints.system.test.ts`                                                                    |
-| 5.24 | ◐      | CONFORMS (partial, as stated) | missing: clause names the gap; not re-proven here                                                                                                     |
-| 5.27 | ◐      | CONFORMS (partial, as stated) | feature `thread-notify/creator-turn-notices` → `plugins/thread-notify/test/notify.test.ts`                                                            |
+| 5.19 | ✓      | UNVERIFIED                    | no evidence located in this pass                                                                                                                         |
+| 5.21 | ✓      | UNVERIFIED                    | no evidence located in this pass                                                                                                                         |
+| 5.22 | ✓      | CONFORMS                      | feature `workspace-jj/multi-repo` → `plugins/workspace-jj/test/project.test.ts`                                                                          |
+| 5.23 | ✓      | CONFORMS                      | feature `checkpoints/diff` → `plugins/checkpoints/test/checkpoints.system.test.ts`                                                                       |
+| 5.24 | ◐      | CONFORMS (partial, as stated) | missing: clause names the gap; not re-proven here                                                                                                        |
+| 5.27 | ◐      | CONFORMS (partial, as stated) | feature `thread-notify/creator-turn-notices` → `plugins/thread-notify/test/notify.test.ts`                                                               |
 
 #### §6
 
@@ -234,7 +234,7 @@ proof; a hand probe names file:line.
 | 6.9  | ✓      | UNVERIFIED                    | no evidence located in this pass                                                                                                         |
 | 6.10 | ◐      | CONFORMS (partial, as stated) | missing: clause names the gap; not re-proven here                                                                                        |
 | 6.12 | ◐      | CONFORMS (partial, as stated) | missing: clause names the gap; not re-proven here                                                                                        |
-| 6.13 | ✓      | CONFORMS                      | feature `inbox/desktop-notifications` → plugins/inbox/test/desktop-notifications.system.test.ts                                        |
+| 6.13 | ✓      | CONFORMS                      | feature `inbox/desktop-notifications` → plugins/inbox/test/desktop-notifications.system.test.ts                                          |
 | 6.14 | ✓      | UNVERIFIED                    | no evidence located in this pass                                                                                                         |
 | 6.15 | ✓      | CONFORMS                      | feature `server-clients/live` → `plugins/server-clients/test/server-clients.test.ts`                                                     |
 | 6.16 | ✓      | UNVERIFIED                    | no evidence located in this pass                                                                                                         |

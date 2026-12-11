@@ -11,8 +11,9 @@ Constraints: desktop at ~1280 px and phone at 390 px with 44 px touch targets; f
 What goes wrong today: the person can't quickly see which copies are safe to delete versus which hold unsaved work; the per-copy facts compete for attention so the screen reads as a wall of columns; on a phone the information wraps into tall, cluttered rows; the difference between a reversible and an irreversible action is easy to miss.
 
 Questions:
+
 1. Which 2–4 products solve this, or something close enough to adapt, with the best UX? Why those?
 2. What exactly to copy from each (layout regions, row anatomy, where the primary action sits), and what to skip.
 3. The usual way to make this kind of screen good, step by step.
 4. One idea we would not think of.
-Keep it under 600 words.
+   Keep it under 600 words.

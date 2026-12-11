@@ -11,15 +11,15 @@ The three-question form: what to limit, where, and how much per how often.
 
 ## What the form is now
 
-| Before                                                        | Now                                                                                       | Reference                         |
-| ------------------------------------------------------------- | ----------------------------------------------------------------------------------------- | --------------------------------- |
-| Four labelled selects (Counts, Window, For) + Limit + Name     | Three segmented rows: Limit (Spend / Tokens / Model calls), Over (Each day…), For (who)  | Vercel budget scope first         |
-| `Limit (USD)` as a bare number, micro-dollars in the payload  | `$` inside the field, typed dollars → micro-dollars, `inputmode=decimal`                  | OpenAI monthly limit, Stripe money |
-| "Give the budget a limit above zero." in the page alert       | One line under the amount, only after something was typed wrong; Save off before that    | linear.app/docs/settings          |
-| Save at the foot beside Cancel                                | `Pin` next to the amount, disabled (grey, not shorter) until the sentence is true         | GitHub Dependabot alert actions   |
-| Name field always shown; `spend-month` placeholder            | "Name this budget…" folded away; the form names the budget itself                        | Vercel (auto-named budgets)       |
-| No statement of what is being created                         | One sentence under the fields: `Spend at most $25 each month for the installation.`        | AWS Billing review step           |
-| No thresholds visible                                         | `Warn at 80% ($20), stop runs at 100% ($25).` under the sentence                          | Vercel 50/75/100 notifications    |
+| Before                                                       | Now                                                                                     | Reference                          |
+| ------------------------------------------------------------ | --------------------------------------------------------------------------------------- | ---------------------------------- |
+| Four labelled selects (Counts, Window, For) + Limit + Name   | Three segmented rows: Limit (Spend / Tokens / Model calls), Over (Each day…), For (who) | Vercel budget scope first          |
+| `Limit (USD)` as a bare number, micro-dollars in the payload | `$` inside the field, typed dollars → micro-dollars, `inputmode=decimal`                | OpenAI monthly limit, Stripe money |
+| "Give the budget a limit above zero." in the page alert      | One line under the amount, only after something was typed wrong; Save off before that   | linear.app/docs/settings           |
+| Save at the foot beside Cancel                               | `Pin` next to the amount, disabled (grey, not shorter) until the sentence is true       | GitHub Dependabot alert actions    |
+| Name field always shown; `spend-month` placeholder           | "Name this budget…" folded away; the form names the budget itself                       | Vercel (auto-named budgets)        |
+| No statement of what is being created                        | One sentence under the fields: `Spend at most $25 each month for the installation.`     | AWS Billing review step            |
+| No thresholds visible                                        | `Warn at 80% ($20), stop runs at 100% ($25).` under the sentence                        | Vercel 50/75/100 notifications     |
 
 The sentence is the gate: `canSave` is `Number(limit) > 0 && problemOf(draft) === null`, so `Saved` can change nothing, and
 the page's alert never carries a form error again (`plugins/budgets/src/ui/budget-form.ts`).
@@ -30,11 +30,11 @@ References (public docs, saved in `.tmp/refs/`): OpenAI's project page (project 
 segmented controls, https://help.openai.com/en/articles/9186755-managing-projects-in-the-api-platform) and Vercel's Spend
 Management docs (text only: the page ships no screenshots).
 
-| Round | Seats                          | Form median (a vs b) | List median (c vs d) | Outcome                                                                                |
-| ----- | ------------------------------ | -------------------- | -------------------- | -------------------------------------------------------------------------------------- |
-| 1     | Flash mathias, Flash alex, Sol | 7                    | 8                    | split form actions, an ambiguous "Pin", nested input borders: fixed                    |
-| 2     | Flash mathias, Flash alex, Sol | 8                    | 8                    | the focus ring still read nested against Sol: fixed; row labels given weight           |
-| 3     | Flash mathias, Flash alex, Sol | **7** (7, 8, 7)      | **8** (8, 7, 8)      | stop at round 3 (rule 11): the form stays under 8                                      |
+| Round | Seats                          | Form median (a vs b) | List median (c vs d) | Outcome                                                                      |
+| ----- | ------------------------------ | -------------------- | -------------------- | ---------------------------------------------------------------------------- |
+| 1     | Flash mathias, Flash alex, Sol | 7                    | 8                    | split form actions, an ambiguous "Pin", nested input borders: fixed          |
+| 2     | Flash mathias, Flash alex, Sol | 8                    | 8                    | the focus ring still read nested against Sol: fixed; row labels given weight |
+| 3     | Flash mathias, Flash alex, Sol | **7** (7, 8, 7)      | **8** (8, 7, 8)      | stop at round 3 (rule 11): the form stays under 8                            |
 
 Left open by the seats: Sol reads the segmented groups as flat against OpenAI's field-outline rhythm, and the Settings
 shell around both screens takes a third of the width (a section cannot remove it). The list, which one seat had called
@@ -44,12 +44,12 @@ shell around both screens takes a third of the width (a section cannot remove it
 
 `apps/web/artifacts/improve-r85/` (the folder this helper was given), one scratch instance:
 
-| File                        | Viewport | State                                              |
-| --------------------------- | -------- | -------------------------------------------------- |
-| `budgets-list-desktop.png`  | 1280×800 | two budgets (`spend-day`, `tokens-month`)          |
-| `budgets-list-phone.png`    | 390×844  | the same                                           |
-| `budgets-form-desktop.png`  | 1280×800 | New budget open, nothing typed                     |
-| `budgets-form-phone.png`    | 390×844  | the same                                           |
+| File                       | Viewport | State                                     |
+| -------------------------- | -------- | ----------------------------------------- |
+| `budgets-list-desktop.png` | 1280×800 | two budgets (`spend-day`, `tokens-month`) |
+| `budgets-list-phone.png`   | 390×844  | the same                                  |
+| `budgets-form-desktop.png` | 1280×800 | New budget open, nothing typed            |
+| `budgets-form-phone.png`   | 390×844  | the same                                  |
 
 ## Council
 

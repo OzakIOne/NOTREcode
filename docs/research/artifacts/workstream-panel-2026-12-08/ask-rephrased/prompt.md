@@ -7,6 +7,7 @@ The page must offer: a list grouped by stage (the default), filters (text, stage
 What goes wrong today: titles arrive with their stage typed in as raw text, so every line starts with a shouted label and the real title is cut; opening one piece squeezes the list into a narrow column where every title is truncated; the page has a fixed width and ignores the panel width; the board cards are tall and wordy, so one column shows five pieces.
 
 Questions:
+
 1. Which 2–4 products solve this (or something close enough to adapt) with the best UX? Why those?
 2. What exactly to copy from each (status display, how detail opens — overlay/peek vs split, width and density, row anatomy, keyboard), and what to skip.
 3. The usual way to make such a page good, step by step.

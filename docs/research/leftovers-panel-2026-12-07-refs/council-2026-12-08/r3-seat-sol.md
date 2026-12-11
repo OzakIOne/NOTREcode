@@ -1,12 +1,12 @@
-| Axis | A | B |
-|---|---:|---:|
-| Layout | 7.5 | 8 |
-| Density | 7 | 8.5 |
-| Type | 7.5 | 7.5 |
-| States | 8 | 6.5 |
-| Polish | 7 | 8 |
-| Phone | 7.5 | 6.5 |
-| Overall | 7.5 | 7 |
+| Axis    |   A |   B |
+| ------- | --: | --: |
+| Layout  | 7.5 |   8 |
+| Density |   7 | 8.5 |
+| Type    | 7.5 | 7.5 |
+| States  |   8 | 6.5 |
+| Polish  |   7 |   8 |
+| Phone   | 7.5 | 6.5 |
+| Overall | 7.5 |   7 |
 
 ### B should copy from A
 

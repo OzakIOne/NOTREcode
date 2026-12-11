@@ -5,14 +5,14 @@ a thread titled "Questions check" with one person message, one scripted reply, a
 ("Which mockup should the settings card use?", "Rename the package to @maocode/app?"), one answered with a typed answer
 ("No: keep it one more release.") linked to `commit 940b0ff3`, one withdrawn ("Ship the new composer on Friday?").
 
-| File | What | Viewport | Scheme | Seed | Actions | Expect | Commit | Instance |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `ours-panel-1280.png` | the Questions panel, grouped Open/Answered/History | 1280×800 | light | `.tmp/seed.sh` | open the thread, press "Open in Questions" | `2 need you` | `df10cd6d` + fixes | scratch |
-| `ours-panel-answer-1280.png` | an open row expanded: choices, typed answer, Answer/Skip, Open in thread | 1280×800 | light | same | + press the row's question | `Skip` | same | same |
-| `ours-thread-1280.png` | the thread's Questions context card at rank 340 | 1280×800 | light | same | open the thread | `2 question(s) wait for your answer` | same | same |
-| `ours-panel-390.png` | the same panel on a phone | 390×844 | light | same | open the thread, the strip line, "Open in Questions" | panel heading | same | same |
-| `ours-thread-390.png` | the phone strip with the Questions line | 390×844 | light | same | open the thread | the wait line | same | same |
-| `ours-thread-sheet-390.png` | the phone sheet: the card, rows, "Open in Questions" | 390×844 | light | same | press the strip line | Questions card | same | same |
+| File                         | What                                                                     | Viewport | Scheme | Seed           | Actions                                              | Expect                               | Commit             | Instance |
+| ---------------------------- | ------------------------------------------------------------------------ | -------- | ------ | -------------- | ---------------------------------------------------- | ------------------------------------ | ------------------ | -------- |
+| `ours-panel-1280.png`        | the Questions panel, grouped Open/Answered/History                       | 1280×800 | light  | `.tmp/seed.sh` | open the thread, press "Open in Questions"           | `2 need you`                         | `df10cd6d` + fixes | scratch  |
+| `ours-panel-answer-1280.png` | an open row expanded: choices, typed answer, Answer/Skip, Open in thread | 1280×800 | light  | same           | + press the row's question                           | `Skip`                               | same               | same     |
+| `ours-thread-1280.png`       | the thread's Questions context card at rank 340                          | 1280×800 | light  | same           | open the thread                                      | `2 question(s) wait for your answer` | same               | same     |
+| `ours-panel-390.png`         | the same panel on a phone                                                | 390×844  | light  | same           | open the thread, the strip line, "Open in Questions" | panel heading                        | same               | same     |
+| `ours-thread-390.png`        | the phone strip with the Questions line                                  | 390×844  | light  | same           | open the thread                                      | the wait line                        | same               | same     |
+| `ours-thread-sheet-390.png`  | the phone sheet: the card, rows, "Open in Questions"                     | 390×844  | light  | same           | press the strip line                                 | Questions card                       | same               | same     |
 
 Pairs (ours and a real reference screenshot of the same screen):
 

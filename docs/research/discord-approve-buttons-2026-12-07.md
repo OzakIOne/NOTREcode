@@ -23,14 +23,14 @@ line, replaced by "Approved by @alex" once answered.
 
 ## What we took
 
-| Element | Best at it | maocode before | Verdict |
-| --- | --- | --- | --- |
-| Buttons under the request, in the channel | GitHub, CircleCI | a line naming `mao runs approve` | copy: Approve (success) and Deny (danger), line kept |
-| Say what is asked | GitHub (environment, run) | nothing | adapt: the run's own approval sentence, quoted |
-| Settle in place: "Approved by" and no buttons | CircleCI, GitHub | — | copy: `✅ Approved by @alex` / `❌ Denied by @alex`, reason kept |
-| Who may click | GitHub (required reviewers) | — | adapt: `chat-bridge.prompters`, the people who may start the turn |
-| Refuse privately, change nothing | GitHub | — | copy: an ephemeral line, the run keeps waiting |
-| A stale button | slack-approval (timeout) | — | adapt: a press on an answered wait rewrites the message as answered |
+| Element                                       | Best at it                  | maocode before                   | Verdict                                                             |
+| --------------------------------------------- | --------------------------- | -------------------------------- | ------------------------------------------------------------------- |
+| Buttons under the request, in the channel     | GitHub, CircleCI            | a line naming `mao runs approve` | copy: Approve (success) and Deny (danger), line kept                |
+| Say what is asked                             | GitHub (environment, run)   | nothing                          | adapt: the run's own approval sentence, quoted                      |
+| Settle in place: "Approved by" and no buttons | CircleCI, GitHub            | —                                | copy: `✅ Approved by @alex` / `❌ Denied by @alex`, reason kept    |
+| Who may click                                 | GitHub (required reviewers) | —                                | adapt: `chat-bridge.prompters`, the people who may start the turn   |
+| Refuse privately, change nothing              | GitHub                      | —                                | copy: an ephemeral line, the run keeps waiting                      |
+| A stale button                                | slack-approval (timeout)    | —                                | adapt: a press on an answered wait rewrites the message as answered |
 
 What none of them needed: a button bound to one approval wait (`mao:run:<run>:approve:<wait key>`), so a stale button
 never approves a later call of the same run; and the resumed turn's next approval posts its own buttons.

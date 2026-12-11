@@ -5,14 +5,14 @@ Seats, all given the same 8 images (pixels, not descriptions): `gpt-6.2-sol` (co
 
 ## Per-capture scores (ours)
 
-| Capture | Sol | Flash alex | Flash mathias | Median |
-| --- | --- | --- | --- | --- |
-| S1 Questions panel vs GitHub "Jump to conversation" | 6.4 | 6.5 | 6 | 6.4 |
-| S2 thread Questions card vs Linear activity panel | 6.0 | 6.5 | 6 | 6.0 |
-| S3 expanded open row | 6 | 6.5 | 6 | 6 |
-| S4 phone panel (390) | 6 | 6.5 | 6.5 | 6.5 |
-| S5 phone thread strip | 7 | 7 | 6.5 | 7 |
-| S6 phone sheet | 6 | 6.5 | 7 | 6.5 |
+| Capture                                             | Sol | Flash alex | Flash mathias | Median |
+| --------------------------------------------------- | --- | ---------- | ------------- | ------ |
+| S1 Questions panel vs GitHub "Jump to conversation" | 6.4 | 6.5        | 6             | 6.4    |
+| S2 thread Questions card vs Linear activity panel   | 6.0 | 6.5        | 6             | 6.0    |
+| S3 expanded open row                                | 6   | 6.5        | 6             | 6      |
+| S4 phone panel (390)                                | 6   | 6.5        | 6.5           | 6.5    |
+| S5 phone thread strip                               | 7   | 7          | 6.5           | 7      |
+| S6 phone sheet                                      | 6   | 6.5        | 7             | 6.5    |
 
 References, for the two pairs only: GitHub 9 / 9 / 8.5, Linear 9 / 9 / 8.7.
 

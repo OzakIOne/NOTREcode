@@ -8,7 +8,7 @@ drivable inside maocode. What does maocode already have, what is missing, and wh
 
 1. **`plugins/integration-queue`** is maocode's landing queue: `integrations.enqueue | list | cancel | retry | move |
    watch`, a SQLite-backed store, a per-target claim, batches stacked on a scratch bookmark, the project checks as a
-   gate, and a **Landing queue** web panel / TUI screen. It lands *thread workspaces* into a project's base; its entries
+   gate, and a **Landing queue** web panel / TUI screen. It lands _thread workspaces_ into a project's base; its entries
    are threads, its files are maocode's own. Off by default (`plugins.builtin.integration-queue.enabled`).
 2. **`workstream.board`** already carries a per-row `queue` field (`{ position, status }`), filled today from
    `integrations.list` for a built row's threads (`plugins/workstream/src/plugin.ts`, `plugins/workstream/src/board.ts`).
@@ -18,7 +18,7 @@ drivable inside maocode. What does maocode already have, what is missing, and wh
    `land-queue.txt` as `<id12> <bookmark>` lines. `lead-tools/qadd.sh` (a wrapper over `qadd.ts`) is the only supported
    enqueue: it validates the commit through jj, runs the precheck, then appends under
    `lead-tools/.qadd.lock` (`mkdir` lock, 5-minute stale takeover). `landq.sh status --json` is the only view of it.
-4. **`plans/31-deferred.md`** (WH25) already decided the *in-harness* queue consumes Workstream trailers; nothing there
+4. **`plans/31-deferred.md`** (WH25) already decided the _in-harness_ queue consumes Workstream trailers; nothing there
    covers the fleet's file queue.
 
 ## The gap
@@ -33,7 +33,7 @@ and its lock are unverified knowledge outside the repository.
 
 Extend **`plugins/integration-queue`**; do not add a second queue plugin. The two queues remain different objects — one
 lands thread workspaces in maocode's own storage and the other is a plain file the shell consumer drains — so the
-extension is a *source* inside the one landing-queue plugin, not a second install, panel family or rendering.
+extension is a _source_ inside the one landing-queue plugin, not a second install, panel family or rendering.
 
 1. **Slice 1 (this change, read side, off by default).** A `fleet: { queue, ledger, qadd?, repo? }` option (absolute
    paths, no defaults, no home assumptions) turns on `landing.queue` (ordered lines: 12-hex id, bookmark, position, last

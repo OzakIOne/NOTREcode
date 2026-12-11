@@ -10,28 +10,28 @@ yourself instead of letting agents pick paths. then your disk view can name ever
 
 ## 1. Why, measured on this Mac (2026-12-07)
 
-| Reading | Value | Command |
-| ------- | ----- | ------- |
-| Free space at the start of the incident | **2.3 GB** of 461 GB | owner report, 2026-12-07 |
-| Free space after the emergency cleanup (~19:08) | **67 GB** | `df -h /` |
-| `~/dev` | **255 GB** | `du -sh ~/dev` |
-| `~/dev/maocode-threads` (the fleet's thread workspaces) | **181 GB** | `du -sh /Users/astahmer/dev/maocode-threads` |
-| Thread workspace folders there | **152** (`ls -d .../*/ \| wc -l`) | |
-| pnpm content store | **22 GB** | `du -sh "$(pnpm store path)"` → `~/.local/share/pnpm/store/v11` |
-| DSH's Node compile cache | **185 MB** | `du -sh ~/.cache/dshfiles/node-compile-cache` |
-| maocode's own home | **194 MB** | `du -sh ~/.maocode` |
-| pnpm metadata/download cache | **135 MB** | `du -sh ~/Library/Caches/pnpm` |
-| node-gyp cache | **64 MB** | `du -sh ~/Library/Caches/node-gyp` |
-| Largest single thread workspace | **3.5 GB** (`agent-web-ux`), then eight more at 2.3–2.6 GB | `du -s -m /Users/astahmer/dev/maocode-threads/*/ \| sort -rn` |
-| Other cache directories, post-cleanup | Google 2.8 GB, playwright 1.9 GB, codex-runtimes 2.2 GB, qmd 2.2 GB, nub 1.8 GB, pnpm 1.2 GB, dshfiles 1.1 GB, node 364 MB | `du -s -m ~/Library/Caches/* ~/.cache/*` |
-| One `node_modules` per workspace | **143 GB** across 78 trees at depth ≤ 2 (of the 181 GB total) | `find … -name node_modules -print0 \| xargs -0 du -s -m` summed |
-| Thread `.tmp` scratch folders | **0.5 GB** total | `du -s -m …/*/.tmp` summed |
+| Reading                                                 | Value                                                                                                                      | Command                                                         |
+| ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| Free space at the start of the incident                 | **2.3 GB** of 461 GB                                                                                                       | owner report, 2026-12-07                                        |
+| Free space after the emergency cleanup (~19:08)         | **67 GB**                                                                                                                  | `df -h /`                                                       |
+| `~/dev`                                                 | **255 GB**                                                                                                                 | `du -sh ~/dev`                                                  |
+| `~/dev/maocode-threads` (the fleet's thread workspaces) | **181 GB**                                                                                                                 | `du -sh /Users/astahmer/dev/maocode-threads`                    |
+| Thread workspace folders there                          | **152** (`ls -d .../*/ \| wc -l`)                                                                                          |                                                                 |
+| pnpm content store                                      | **22 GB**                                                                                                                  | `du -sh "$(pnpm store path)"` → `~/.local/share/pnpm/store/v11` |
+| DSH's Node compile cache                                | **185 MB**                                                                                                                 | `du -sh ~/.cache/dshfiles/node-compile-cache`                   |
+| maocode's own home                                      | **194 MB**                                                                                                                 | `du -sh ~/.maocode`                                             |
+| pnpm metadata/download cache                            | **135 MB**                                                                                                                 | `du -sh ~/Library/Caches/pnpm`                                  |
+| node-gyp cache                                          | **64 MB**                                                                                                                  | `du -sh ~/Library/Caches/node-gyp`                              |
+| Largest single thread workspace                         | **3.5 GB** (`agent-web-ux`), then eight more at 2.3–2.6 GB                                                                 | `du -s -m /Users/astahmer/dev/maocode-threads/*/ \| sort -rn`   |
+| Other cache directories, post-cleanup                   | Google 2.8 GB, playwright 1.9 GB, codex-runtimes 2.2 GB, qmd 2.2 GB, nub 1.8 GB, pnpm 1.2 GB, dshfiles 1.1 GB, node 364 MB | `du -s -m ~/Library/Caches/* ~/.cache/*`                        |
+| One `node_modules` per workspace                        | **143 GB** across 78 trees at depth ≤ 2 (of the 181 GB total)                                                              | `find … -name node_modules -print0 \| xargs -0 du -s -m` summed |
+| Thread `.tmp` scratch folders                           | **0.5 GB** total                                                                                                           | `du -s -m …/*/.tmp` summed                                      |
 
-Caveat on the numbers: the 19:08 cleanup already removed the worst offenders, so every cache reading above is *after* the fire. The 48 GB Node compile cache is **measured, since deleted**: the r82-disk helper measured it before removing it on 2026-12-07 (lead's report, 19:0x; not re-verifiable here because the directory is gone — the two compile caches left today are 185 MB and 364 MB). That one figure is why the shared caches are measured and shown beside the thread workspaces instead of being ignored. What the readings do show is the shape of the problem: ~181 GB in thread workspaces, ~22 GB in one shared store, and a volume at 86 %.
+Caveat on the numbers: the 19:08 cleanup already removed the worst offenders, so every cache reading above is _after_ the fire. The 48 GB Node compile cache is **measured, since deleted**: the r82-disk helper measured it before removing it on 2026-12-07 (lead's report, 19:0x; not re-verifiable here because the directory is gone — the two compile caches left today are 185 MB and 364 MB). That one figure is why the shared caches are measured and shown beside the thread workspaces instead of being ignored. What the readings do show is the shape of the problem: ~181 GB in thread workspaces, ~22 GB in one shared store, and a volume at 86 %.
 
-What went wrong, stated as the person's pain: nobody could answer *which thread* used the space, *what inside it* (checkout,
-dependencies, scratch, artifacts), *how much would deleting it actually free* when most of it is hard-linked to the pnpm
-store or clone-shared, *which shared cache* is bloated, and *what is safe to delete while a session is running*. The
+What went wrong, stated as the person's pain: nobody could answer _which thread_ used the space, _what inside it_ (checkout,
+dependencies, scratch, artifacts), _how much would deleting it actually free_ when most of it is hard-linked to the pnpm
+store or clone-shared, _which shared cache_ is bloated, and _what is safe to delete while a session is running_. The
 cleanup was `rm -rf` by hand in Finder on a live machine, which is exactly the failure mode golden rules 13, 17 and 18
 exist to prevent. Nothing in maocode today answers any of it: `host.metrics` reports the home volume's free space only
 (`packages/host-monitor/src/contracts.ts` `disk`), the fleet has a per-worker free-disk floor
@@ -64,8 +64,8 @@ before they saw our design:
   children sorted by size, a collector tray at the bottom ("staged for deletion"), then one "Delete…" action with a
   confirmation that names the total.
 - **Accounting is the interesting part:** hard links are detected, the first occurrence (primary link) counts and every
-  parallel link is given a virtual size of 0, so folder totals do not double-count; APFS *full* clones are treated the
-  same way (first occurrence counted, rest 0) since macOS 14, and *partial* clones are explicitly declared
+  parallel link is given a virtual size of 0, so folder totals do not double-count; APFS _full_ clones are treated the
+  same way (first occurrence counted, rest 0) since macOS 14, and _partial_ clones are explicitly declared
   unaccountable: "macOS does not currently provide any reliable tools to count the partially shared blocks". Soft links
   count as small files ([DaisyDisk guide, hard links](https://daisydiskapp.com/guide/4/en/HardLinks/)).
 - **States:** scanning with progress; hidden space and purgeable space called out separately; restricted folders need
@@ -141,27 +141,27 @@ before they saw our design:
 ### 3.10 The X post (thread-named folders)
 
 - "Set every chat's worktree, tmp dir and files folder yourself instead of letting agents pick paths. Then your disk view
-  can name every folder by its chat" — the attribution trick is *we choose the paths*, so the view can say
+  can name every folder by its chat" — the attribution trick is _we choose the paths_, so the view can say
   "server 6.32 GB" instead of `/tmp/xyz`.
 - **Take:** attribute by the owner that declared the path (a thread's workspace record, an artifact owner, a configured
   root with a label), and an explicit "unattributed" bucket for everything else, instead of guessing from names.
 
 ## 4. Comparison table: element → best reference → maocode today → verdict
 
-| Element | Best reference | maocode today | Verdict |
-| ------- | -------------- | ------------- | ------- |
-| Attribute space to one thread/session | X post (choose paths, name by chat) + VS Code per-workspace storage | None; `host.metrics` has the volume only | **Copy**: owner-declared roots, `unattributed` bucket |
-| Size / shared / unique / reclaimable | `docker system df -v`, Docker Desktop | None | **Copy** the four numbers; compute with an inode-set walk |
-| Hard links and full clones counted once | DaisyDisk | None | **Copy** the first-occurrence rule; partial clones marked unknown |
-| What deleting frees now | Nix GC `--print-dead`, Docker "RECLAIMABLE" | `leftovers.list` says removable, not how much | **Copy**: `reclaimableBytes` per item, measured delta after |
-| Preview then confirm, removable ops | Nix dry run, DaisyDisk tray, Docker cleanup sheet | `leftovers.remove` needs `confirm: true`; `workspaces.remove` refuses unintegrated work | **Adapt** into one preview receipt + `confirm: true` |
-| Shared cache cleanup through its owner | `pnpm store prune` | None | **Copy**: run the owner's prune, report its freed total |
-| Dependency tree as a reclaim unit | npkill | None | **Copy** with age and liveness, not raw deletion |
-| Warning before the volume fills | macOS Storage (free-space warning), Docker disk-usage alerting (recall) | None | **Adapt**: floor + percent, one notice per crossing/day, recovery notice |
-| First screen: categories + one action each | Docker Desktop, macOS Storage | None | **Copy**: volume header, then Threads and Shared stores |
-| Fast scan, off the request path | ncdu (one walk), VS Code (per-workspace index) | N/A | **Adapt**: persistent per-path snapshot, incremental, stale-while-revalidate |
-| Treemap/sunburst to spot one huge directory | GrandPerspective, DaisyDisk | N/A | **Skip** for v1; optional drill-down later |
-| Time axis: what grew and why | none in the field (seats' idea) | N/A | **Build**: snapshot diff per path ("+4.2 GB overnight: thread X, dependencies") |
+| Element                                     | Best reference                                                          | maocode today                                                                           | Verdict                                                                         |
+| ------------------------------------------- | ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| Attribute space to one thread/session       | X post (choose paths, name by chat) + VS Code per-workspace storage     | None; `host.metrics` has the volume only                                                | **Copy**: owner-declared roots, `unattributed` bucket                           |
+| Size / shared / unique / reclaimable        | `docker system df -v`, Docker Desktop                                   | None                                                                                    | **Copy** the four numbers; compute with an inode-set walk                       |
+| Hard links and full clones counted once     | DaisyDisk                                                               | None                                                                                    | **Copy** the first-occurrence rule; partial clones marked unknown               |
+| What deleting frees now                     | Nix GC `--print-dead`, Docker "RECLAIMABLE"                             | `leftovers.list` says removable, not how much                                           | **Copy**: `reclaimableBytes` per item, measured delta after                     |
+| Preview then confirm, removable ops         | Nix dry run, DaisyDisk tray, Docker cleanup sheet                       | `leftovers.remove` needs `confirm: true`; `workspaces.remove` refuses unintegrated work | **Adapt** into one preview receipt + `confirm: true`                            |
+| Shared cache cleanup through its owner      | `pnpm store prune`                                                      | None                                                                                    | **Copy**: run the owner's prune, report its freed total                         |
+| Dependency tree as a reclaim unit           | npkill                                                                  | None                                                                                    | **Copy** with age and liveness, not raw deletion                                |
+| Warning before the volume fills             | macOS Storage (free-space warning), Docker disk-usage alerting (recall) | None                                                                                    | **Adapt**: floor + percent, one notice per crossing/day, recovery notice        |
+| First screen: categories + one action each  | Docker Desktop, macOS Storage                                           | None                                                                                    | **Copy**: volume header, then Threads and Shared stores                         |
+| Fast scan, off the request path             | ncdu (one walk), VS Code (per-workspace index)                          | N/A                                                                                     | **Adapt**: persistent per-path snapshot, incremental, stale-while-revalidate    |
+| Treemap/sunburst to spot one huge directory | GrandPerspective, DaisyDisk                                             | N/A                                                                                     | **Skip** for v1; optional drill-down later                                      |
+| Time axis: what grew and why                | none in the field (seats' idea)                                         | N/A                                                                                     | **Build**: snapshot diff per path ("+4.2 GB overnight: thread X, dependencies") |
 
 ## 5. Round-1 answers, verbatim
 
@@ -225,24 +225,24 @@ awareness. (Its answer to questions 2–4 was cut off by the seat's output limit
 ## 6. Design: `plugins/disk`
 
 A new plugin (working name `disk`), not an extension of `host-monitor`: host-monitor samples the machine and owns the
-Host panel; this one owns *attribution* — which thread, which root, what dies with it — and the reclaim lifecycle.
-It *reads* `host.metrics` for the volume instead of sampling it a second time (golden rule 15), and it *removes* through
+Host panel; this one owns _attribution_ — which thread, which root, what dies with it — and the reclaim lifecycle.
+It _reads_ `host.metrics` for the volume instead of sampling it a second time (golden rule 15), and it _removes_ through
 the operations that own each item (`workspaces.remove`, `artifacts.remove`, the package manager's own prune), never with
 its own `rm`. It is off until the volume is configured? No: the panel and the warning work with no configuration
-(volume + a `df`-based floor), and the *walk* needs at least one declared root; with none it says which setting names one.
+(volume + a `df`-based floor), and the _walk_ needs at least one declared root; with none it says which setting names one.
 
 ### 6.1 Operations (every channel, golden rules 3 and 12)
 
-| Operation | Kind | What it answers |
-| --------- | ---- | --------------- |
-| `disk.usage` | query | The snapshot: volume (`totalBytes`, `availableBytes`, `usedBytes`, threshold, trend), `threads[]` (`thread`, `title`, `state`, `sizeBytes`, `uniqueBytes`, `sharedBytes`, `breakdown` per role, `lastWriteAt`), `stores[]` (`id`, `kind`, `path`, `sizeBytes`, `reclaimableBytes`, `consumers`), `unattributed[]`, `scan` (`at`, `ageMs`, `state`, `walked`, `estimated`, `errors`) |
-| `disk.scan` | mutation | Starts an incremental walk off the request path; answers a scan id and the span it records. Never blocks a read |
-| `disk.preview` | query | A receipt for a proposed reclaim: input `{ kind, ids }` → `{ items, bytesUnique, bytesSharedStays, skipped[], estimate, stale }`. Changes nothing |
-| `disk.reclaim` | mutation | `confirm: true` **and** the preview's `expectedFreeBytes`; re-validates the selection against a fresh reading, removes through each item's owning operation, measures `availableBytes` before and after, answers the receipt or a refusal naming what changed |
-| `disk.roots` | internal query | The contribution seam: `workspaces-jj` contributes each thread workspace with its thread, `artifacts` its artifact root, `processes` its log root, `cache` its store directory; a configured root contributes itself. A root nobody contributes stays `unattributed` |
-| `disk.headroom` | query | The pre-flight: `{ needBytes }` → whether a heavy install/build fits above the floor, and if not, the ranked suggestion that would. The cheapest way to stop filling the disk is to refuse before the fill |
-| `disk.rootAssign` | mutation | Writes one configured root (path + label + kind) so the next walk attributes it; the inline "assign this folder" in the unattributed bucket. Configuration, not deletion, so no `confirm` field |
-| `disk.reclaimLedger` | query | Every past reclaim: promised bytes, measured bytes at settle, the rolling estimate error per kind. Shown next to the estimate it corrects (§6.7) |
+| Operation            | Kind           | What it answers                                                                                                                                                                                                                                                                                                                                                                     |
+| -------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `disk.usage`         | query          | The snapshot: volume (`totalBytes`, `availableBytes`, `usedBytes`, threshold, trend), `threads[]` (`thread`, `title`, `state`, `sizeBytes`, `uniqueBytes`, `sharedBytes`, `breakdown` per role, `lastWriteAt`), `stores[]` (`id`, `kind`, `path`, `sizeBytes`, `reclaimableBytes`, `consumers`), `unattributed[]`, `scan` (`at`, `ageMs`, `state`, `walked`, `estimated`, `errors`) |
+| `disk.scan`          | mutation       | Starts an incremental walk off the request path; answers a scan id and the span it records. Never blocks a read                                                                                                                                                                                                                                                                     |
+| `disk.preview`       | query          | A receipt for a proposed reclaim: input `{ kind, ids }` → `{ items, bytesUnique, bytesSharedStays, skipped[], estimate, stale }`. Changes nothing                                                                                                                                                                                                                                   |
+| `disk.reclaim`       | mutation       | `confirm: true` **and** the preview's `expectedFreeBytes`; re-validates the selection against a fresh reading, removes through each item's owning operation, measures `availableBytes` before and after, answers the receipt or a refusal naming what changed                                                                                                                       |
+| `disk.roots`         | internal query | The contribution seam: `workspaces-jj` contributes each thread workspace with its thread, `artifacts` its artifact root, `processes` its log root, `cache` its store directory; a configured root contributes itself. A root nobody contributes stays `unattributed`                                                                                                                |
+| `disk.headroom`      | query          | The pre-flight: `{ needBytes }` → whether a heavy install/build fits above the floor, and if not, the ranked suggestion that would. The cheapest way to stop filling the disk is to refuse before the fill                                                                                                                                                                          |
+| `disk.rootAssign`    | mutation       | Writes one configured root (path + label + kind) so the next walk attributes it; the inline "assign this folder" in the unattributed bucket. Configuration, not deletion, so no `confirm` field                                                                                                                                                                                     |
+| `disk.reclaimLedger` | query          | Every past reclaim: promised bytes, measured bytes at settle, the rolling estimate error per kind. Shown next to the estimate it corrects (§6.7)                                                                                                                                                                                                                                    |
 
 `threads[].state`: `running` (a turn is executing), `idle` (no turn, last write < N days), `stale` (last write ≥ N
 days), `unknown` (the liveness check could not answer — treated as running for reclaim). `breakdown` roles: `checkout`
@@ -259,7 +259,7 @@ days), `unknown` (the liveness check could not answer — treated as running for
    size depend on the order the scan happened to reach the folders (caught by Sol in round 2). Holder sets are stored
    only for multiply-linked inodes (the exceptions, not the million single-link files), capped at 8 roots plus "more".
 2. **Reclaimable is computed for the selection, not the row.** A preview answers: for every inode reachable from the
-   selected items, do *all* of its holders belong to the selection? If yes its bytes die, if no they stay. So deleting
+   selected items, do _all_ of its holders belong to the selection? If yes its bytes die, if no they stay. So deleting
    one workspace that links the store frees almost nothing, deleting thirty of them frees a lot, and the receipt shows
    `bytesUnique` (dies with this item alone), `bytesSet` (dies with the whole selection) and `bytesStayShared`. This is
    Docker's SHARED/UNIQUE pair, made exact for a set.
@@ -329,7 +329,7 @@ irreversible large action and gets the strictest preview.
 
 1. **Selection** is a typed item: `thread-workspace`, `thread-dependencies`, `thread-scratch`, `thread-artifacts`,
    `store-prune`, `artifact-release`. Nothing is preselected (a pre-checked destructive set is "prune everything"
-   wearing a hat); instead one ranked suggestion line ("3 sessions, 18.4 GB, idle > 2 h, nothing pending") loads *into*
+   wearing a hat); instead one ranked suggestion line ("3 sessions, 18.4 GB, idle > 2 h, nothing pending") loads _into_
    the receipt for review. The UI cannot add a `running`/`unknown` item; the CLI may name one, and the preview lists it
    as blocked with an action, not a sentence: "reclaim at end of turn" or "stop the session, then reclaim".
 2. **Preview** (query, no side effects): exact items (paths collapsed to counts), `bytesUnique` (dies with that item),
@@ -344,7 +344,7 @@ irreversible large action and gets the strictest preview.
    preview and changes nothing.
 4. **Execute** through the owner, re-validating every gate at execution time, not at preview time (minutes pass between
    confirm and delete): workspace tree → `workspaces.remove` (which already refuses unintegrated work unless forced);
-   dependencies/scratch/artifacts → the plugin's own removal of *only* those roles, inside the workspace it validated,
+   dependencies/scratch/artifacts → the plugin's own removal of _only_ those roles, inside the workspace it validated,
    each item taking an owner marker so a human and a scheduled reclaimer cannot collide; store → the store's own prune via
    `ChildProcess`; artifact → `artifacts.remove`. A divergence is reported, never forced ("2 skipped: became live").
 5. **Trash is not space.** On the same volume a move to the trash frees nothing, so it is not the default here: the big
@@ -409,19 +409,19 @@ an agent tool:
    agent; `disk.reclaim` is human-only through the existing approval path. The preventative verb (`disk.headroom`) is the more
    valuable one: a heavy install asks "is there room for this build" before it fills the disk.
 
-3. **Scale**: 500 roots, ~1 M files, one walk; the snapshot table is bounded (one row per directory, pruned when a root
+5. **Scale**: 500 roots, ~1 M files, one walk; the snapshot table is bounded (one row per directory, pruned when a root
    disappears) and the receipt is capped (`maxItems`), with "and N more" instead of a giant list.
-4. **Portability**: the walk uses Effect `FileSystem`/`Path` (no `node:*`); allocated-block and inode readings come from
+6. **Portability**: the walk uses Effect `FileSystem`/`Path` (no `node:*`); allocated-block and inode readings come from
    the platform's stat where Effect exposes them, otherwise from one adapter with the reason, listed in
    `packages/transport/test/no-node-imports.test.ts`. APFS-specific labels disappear on Linux (ext4/btrfs hard links work
    the same; reflinks are the Linux clone case and share the same "estimated" label).
-5. **Privacy**: paths are local, never sent to a model or a peer by default; a paired host's view needs the `disk` grant
+7. **Privacy**: paths are local, never sent to a model or a peer by default; a paired host's view needs the `disk` grant
    the host-monitor reads already use (peer operation `peers.disk.usage`), and the receipt never includes file contents.
-6. **Decided (lead, 2026-12-07)**: the first release measures **only declared roots** — each thread workspace from
+8. **Decided (lead, 2026-12-07)**: the first release measures **only declared roots** — each thread workspace from
    `workspaces.list`, the caches maocode knows (the pnpm store path and the Node compile cache), and any folder a person
    assigns. No whole-home walk and no Full Disk Access; walking everything is a later setting, not the default, because
    the owned, bounded set is what the plugin can attribute and what a person can confirm.
-7. **Open**: whether a thread's `node_modules` should be reclaimed by the plugin or always rebuilt from the recipe (the
+9. **Open**: whether a thread's `node_modules` should be reclaimed by the plugin or always rebuilt from the recipe (the
    latter is safer and slower); whether the dependency tree belongs in the workspace recipe at all (a shared store per
    project would make most of the problem disappear — Vibe's compaction idea, a plan row of its own); directory-level
    incremental reuse, now measured: a full walk of the 152 real workspaces reads 9 559 806 files and 842 216 folders in
@@ -430,29 +430,29 @@ an agent tool:
 
 ## 7. Adopt / adapt / reject log (adopt-from-reference)
 
-| Item | Source | Verdict | Why | Where it lands | Proof (phase 2) |
-| ---- | ------ | ------- | --- | -------------- | --------------- |
-| First-occurrence unique counting for hard links/full clones; partial clones marked unaccountable | DaisyDisk guide, hard links | **adapt** | The published, honest rule, but first-occurrence makes unique size scan-order dependent (Sol, round 2); we keep the honesty, not the rule | `plugins/disk/src/walk.ts` | test: two hard-linked files, one root each → unique sums to one file, order-independent |
-| Collector tray = preview basket | DaisyDisk | **adopt** | Preview then one commit matches golden rule 17 | reclaim sheet | test: preview selects nothing running, confirm required |
-| Size / Shared / Unique / Reclaimable | `docker system df -v` | **adopt** | The vocabulary the per-thread row needs | `disk.usage` fields | schema test |
-| Per-category cleanup that refuses in-use items | Docker Desktop disk usage | **adapt** | Ours is per item and per root, refusal from liveness | `disk.reclaim` | test: running thread refused |
-| Roots + dry run printing the deletion list | Nix GC | **adapt** | Live session/process/recent write = root; preview prints items | liveness + preview | test: lease protects a root |
-| Store cleanup through its own tool | `pnpm store prune` docs | **adopt** | The owner knows what is unreferenced; we only report | store contribution | test: prune invoked, freed reported |
-| Dependency tree as a reclaim unit with age | npkill | **adopt** | `node_modules` is the bulk here | `thread-dependencies` | test: selection by age |
-| One fast walk, sorted table, `--exclude`, apparent vs disk | ncdu/dust | **adapt** | CLI surface | `mao disk` | CLI capture |
-| Volume bar with threshold + category actions | macOS Storage settings | **adapt** | Warning + one action per row | panel header | capture 1280/390 |
-| Free-space warning + recovery notice, rate-limited | Sol/Vibe answers (recall, no product verified) | **adopt** | Cheap and the point of the ask | `disk.lowSpace` | test: crossing notifies once, recovery resolves |
-| Per-session space ledger (delta over time) | Vibe answer | **adopt** | Turns cleanup into policy; nearly free from snapshots | snapshot diff rows | test: two snapshots yield a delta |
-| Reclaim ledger: promised vs measured bytes, rolling error per kind | Vibe round 2 | **adopt** | The numbers are the weak part; the ledger is the cheapest guard | `disk.reclaimLedger` | test: promised 10, measured 4 → error recorded |
-| Rebuild cost per reclaim item | Vibe round 2 | **adopt** | Turns reclaim into a real tradeoff ("deps: `pnpm install`, ~40 s") | preview receipt | test: cost present for dependencies |
-| Reclaim only through the human-only approval path; agents get read + propose + headroom | Sol and Vibe round 2; plugin rule 2 | **adopt** | The agent is also the workspace owner and must not self-authorize | `disk.reclaim`, `disk.headroom` | test: an agent's call is refused, a person's goes through |
-| Separate store-prune flow and confirm from session reclaim | Vibe round 2 | **adopt** | Mixed confirmation is how a week gets bricked | panel + CLI | test: one flow cannot carry both kinds |
-| Trash as the removal default | Vibe round 1 (dropped in round 2) | **reject** | On the same volume trash frees nothing; the big items are regenerable | — | — |
-| Pre-checked "select idle and large" | Vibe round 2 | **reject** | A pre-checked destructive set is "prune everything" with a hat | ranked suggestion line instead | — |
-| Sunburst/treemap as the primary screen | DaisyDisk, GrandPerspective | **reject** | Answers "which file", not "which thread"; heavy | — | — |
-| Opaque "smart cleanup" recommendations | macOS Storage, CleanMyMac-style | **reject** | A receipt or nothing (owner rule; golden rule 17) | — | — |
-| Deleting a raw path without an owning operation | — | **reject** | Two writers for one folder | — | — |
-| FSEvents watcher in v1 | Vibe answer | **defer** | Incremental mtime + nightly reconcile is enough while a rescan is cheap; reopen if the measured walk is too slow | 31-deferred | — |
+| Item                                                                                             | Source                                         | Verdict    | Why                                                                                                                                       | Where it lands                  | Proof (phase 2)                                                                         |
+| ------------------------------------------------------------------------------------------------ | ---------------------------------------------- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- | --------------------------------------------------------------------------------------- |
+| First-occurrence unique counting for hard links/full clones; partial clones marked unaccountable | DaisyDisk guide, hard links                    | **adapt**  | The published, honest rule, but first-occurrence makes unique size scan-order dependent (Sol, round 2); we keep the honesty, not the rule | `plugins/disk/src/walk.ts`      | test: two hard-linked files, one root each → unique sums to one file, order-independent |
+| Collector tray = preview basket                                                                  | DaisyDisk                                      | **adopt**  | Preview then one commit matches golden rule 17                                                                                            | reclaim sheet                   | test: preview selects nothing running, confirm required                                 |
+| Size / Shared / Unique / Reclaimable                                                             | `docker system df -v`                          | **adopt**  | The vocabulary the per-thread row needs                                                                                                   | `disk.usage` fields             | schema test                                                                             |
+| Per-category cleanup that refuses in-use items                                                   | Docker Desktop disk usage                      | **adapt**  | Ours is per item and per root, refusal from liveness                                                                                      | `disk.reclaim`                  | test: running thread refused                                                            |
+| Roots + dry run printing the deletion list                                                       | Nix GC                                         | **adapt**  | Live session/process/recent write = root; preview prints items                                                                            | liveness + preview              | test: lease protects a root                                                             |
+| Store cleanup through its own tool                                                               | `pnpm store prune` docs                        | **adopt**  | The owner knows what is unreferenced; we only report                                                                                      | store contribution              | test: prune invoked, freed reported                                                     |
+| Dependency tree as a reclaim unit with age                                                       | npkill                                         | **adopt**  | `node_modules` is the bulk here                                                                                                           | `thread-dependencies`           | test: selection by age                                                                  |
+| One fast walk, sorted table, `--exclude`, apparent vs disk                                       | ncdu/dust                                      | **adapt**  | CLI surface                                                                                                                               | `mao disk`                      | CLI capture                                                                             |
+| Volume bar with threshold + category actions                                                     | macOS Storage settings                         | **adapt**  | Warning + one action per row                                                                                                              | panel header                    | capture 1280/390                                                                        |
+| Free-space warning + recovery notice, rate-limited                                               | Sol/Vibe answers (recall, no product verified) | **adopt**  | Cheap and the point of the ask                                                                                                            | `disk.lowSpace`                 | test: crossing notifies once, recovery resolves                                         |
+| Per-session space ledger (delta over time)                                                       | Vibe answer                                    | **adopt**  | Turns cleanup into policy; nearly free from snapshots                                                                                     | snapshot diff rows              | test: two snapshots yield a delta                                                       |
+| Reclaim ledger: promised vs measured bytes, rolling error per kind                               | Vibe round 2                                   | **adopt**  | The numbers are the weak part; the ledger is the cheapest guard                                                                           | `disk.reclaimLedger`            | test: promised 10, measured 4 → error recorded                                          |
+| Rebuild cost per reclaim item                                                                    | Vibe round 2                                   | **adopt**  | Turns reclaim into a real tradeoff ("deps: `pnpm install`, ~40 s")                                                                        | preview receipt                 | test: cost present for dependencies                                                     |
+| Reclaim only through the human-only approval path; agents get read + propose + headroom          | Sol and Vibe round 2; plugin rule 2            | **adopt**  | The agent is also the workspace owner and must not self-authorize                                                                         | `disk.reclaim`, `disk.headroom` | test: an agent's call is refused, a person's goes through                               |
+| Separate store-prune flow and confirm from session reclaim                                       | Vibe round 2                                   | **adopt**  | Mixed confirmation is how a week gets bricked                                                                                             | panel + CLI                     | test: one flow cannot carry both kinds                                                  |
+| Trash as the removal default                                                                     | Vibe round 1 (dropped in round 2)              | **reject** | On the same volume trash frees nothing; the big items are regenerable                                                                     | —                               | —                                                                                       |
+| Pre-checked "select idle and large"                                                              | Vibe round 2                                   | **reject** | A pre-checked destructive set is "prune everything" with a hat                                                                            | ranked suggestion line instead  | —                                                                                       |
+| Sunburst/treemap as the primary screen                                                           | DaisyDisk, GrandPerspective                    | **reject** | Answers "which file", not "which thread"; heavy                                                                                           | —                               | —                                                                                       |
+| Opaque "smart cleanup" recommendations                                                           | macOS Storage, CleanMyMac-style                | **reject** | A receipt or nothing (owner rule; golden rule 17)                                                                                         | —                               | —                                                                                       |
+| Deleting a raw path without an owning operation                                                  | —                                              | **reject** | Two writers for one folder                                                                                                                | —                               | —                                                                                       |
+| FSEvents watcher in v1                                                                           | Vibe answer                                    | **defer**  | Incremental mtime + nightly reconcile is enough while a rescan is cheap; reopen if the measured walk is too slow                          | 31-deferred                     | —                                                                                       |
 
 ## 8. Round 2 (default design shown to the seats)
 
@@ -461,8 +461,8 @@ Prompt: [disk-usage-2026-12-07-seats.md](disk-usage-2026-12-07-seats.md). Answer
 cannot rewrite them. Flash returned no round-2 answer (its whole budget went to reasoning); Sol and Vibe answered.
 
 **Sol** called the default strong and changed three things. (1) A seen-inode walk that assigns each inode to its first
-path makes "unique" depend on scan order: keep shared references as a group and compute reclaimable for the *whole
-selected set* by which references remain; show OS-reported allocated bytes separately from logical size; treat
+path makes "unique" depend on scan order: keep shared references as a group and compute reclaimable for the _whole
+selected set_ by which references remain; show OS-reported allocated bytes separately from logical size; treat
 post-cleanup free-space delta as an estimate since other disk activity moves it. (2) Trash frees nothing until emptied —
 say "moved to trash; space retained" and show permanent cleanup separately; directory mtime misses writes inside a
 directory, so use change events where available plus periodic full scans while keeping the snapshot age visible. (3) The
@@ -539,15 +539,15 @@ Judged on `apps/web/artifacts/scene-disk-populated-1280-dark.png` and `scene-dis
 Storage panel, dark, desktop and phone). Seats: DeepSeek 4.1 Flash (pixels), GPT Sol (pixels), Mistral Vibe (pixels in
 round 3, the written description in the final round — the vibe CLI lost its attachment in one round and said so).
 
-| Round | Flash | Sol | Vibe | Median | What the seats named |
-| ----- | ----- | --- | ---- | ------ | -------------------- |
-| 1 | 6 | 6.5 | 7 | **6.5** | phone rows balloon, an idle row said "reclaim once it is idle", the two-tone bar did not read as unique/shared, an unlabelled number, "288 h ago", accent meant both used and freeable, no legend |
-| 2 | — (empty answer: the seat spent its budget reasoning) | 7 | refused to score without its attachment | **7** | phone prelude too long, badges and figures shift with width, mute contrast |
-| 3 | 7 | — (its invocation failed) | 7 | **7** | running row still showed a plain "reclaimable" number, phone footer stacked into two lines, the legend mixed two taxonomies, no visible used fill |
-| final | 8 | 8 | 8 | **8** | ship; only nits left (row rhythm and micro-label contrast at 390 px, a compact sort menu on a phone) |
-| after the Leftovers split (3 image seats: Flash mathias, Flash alex, Sol) | 8 | 7 (alex) / 7 (Sol) | — | **7** | row bars imply parity across rows because each is drawn to its own ratio; the volume bar needs used/free/threshold text, not a bare tick; repeated "Review in Leftovers…" is noisy on a phone; status chips read as pills; the below-warning state should be louder |
-| after the first fix pass (shared-max bars, labelled volume bar with a loud under-floor line, quiet row link, plain status, caveat disclosure) | 8 | 7 (alex) / 7 (Sol) | — | **7** | phone controls read small to two seats, "Review in Leftovers…" truncated at 390 px, "Preview prune…" read disabled, “unconfirmed” used the reclaimable accent |
-| after the second fix pass (short "Leftovers" label, enabled-tone prune, striped unconfirmed fill, no `!important`) | 8.5 | 8 (alex) / 7 (Sol) | — | **8** | mathias ships; nits left: "walk just now" jargon, the floor marker on the volume bar, and (alex/Sol) phone rows reading crowded. Targets measured in the DOM at 44 px for every control, so the "~34 px" reads were a perception of the small label inside a 44 px box; the recipe's phone rule is what produces it |
+| Round                                                                                                                                         | Flash                                                 | Sol                       | Vibe                                    | Median  | What the seats named                                                                                                                                                                                                                                                                                                |
+| --------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- | ------------------------- | --------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1                                                                                                                                             | 6                                                     | 6.5                       | 7                                       | **6.5** | phone rows balloon, an idle row said "reclaim once it is idle", the two-tone bar did not read as unique/shared, an unlabelled number, "288 h ago", accent meant both used and freeable, no legend                                                                                                                   |
+| 2                                                                                                                                             | — (empty answer: the seat spent its budget reasoning) | 7                         | refused to score without its attachment | **7**   | phone prelude too long, badges and figures shift with width, mute contrast                                                                                                                                                                                                                                          |
+| 3                                                                                                                                             | 7                                                     | — (its invocation failed) | 7                                       | **7**   | running row still showed a plain "reclaimable" number, phone footer stacked into two lines, the legend mixed two taxonomies, no visible used fill                                                                                                                                                                   |
+| final                                                                                                                                         | 8                                                     | 8                         | 8                                       | **8**   | ship; only nits left (row rhythm and micro-label contrast at 390 px, a compact sort menu on a phone)                                                                                                                                                                                                                |
+| after the Leftovers split (3 image seats: Flash mathias, Flash alex, Sol)                                                                     | 8                                                     | 7 (alex) / 7 (Sol)        | —                                       | **7**   | row bars imply parity across rows because each is drawn to its own ratio; the volume bar needs used/free/threshold text, not a bare tick; repeated "Review in Leftovers…" is noisy on a phone; status chips read as pills; the below-warning state should be louder                                                 |
+| after the first fix pass (shared-max bars, labelled volume bar with a loud under-floor line, quiet row link, plain status, caveat disclosure) | 8                                                     | 7 (alex) / 7 (Sol)        | —                                       | **7**   | phone controls read small to two seats, "Review in Leftovers…" truncated at 390 px, "Preview prune…" read disabled, “unconfirmed” used the reclaimable accent                                                                                                                                                       |
+| after the second fix pass (short "Leftovers" label, enabled-tone prune, striped unconfirmed fill, no `!important`)                            | 8.5                                                   | 8 (alex) / 7 (Sol)        | —                                       | **8**   | mathias ships; nits left: "walk just now" jargon, the floor marker on the volume bar, and (alex/Sol) phone rows reading crowded. Targets measured in the DOM at 44 px for every control, so the "~34 px" reads were a perception of the small label inside a 44 px box; the recipe's phone rule is what produces it |
 
 Fixes applied between rounds, in the seats' order of impact: one honest state model ("after turn", "· unknown", each
 blocked row naming what its state means), one footer line with the actions right-aligned, the used fill visible again

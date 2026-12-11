@@ -9,10 +9,10 @@ OUGABOUGA
    ```json
    {
      "routes": [
-       {"model": "flash", "accounts": {"mode": "any"}},
-       {"model": "glm", "accounts": {"mode": "ordered", "aliases": ["work"]}},
-       {"model": "sonnet", "accounts": {"mode": "pool", "aliases": ["work", "personal"]}},
-       {"model": "gpt", "accounts": {"mode": "prefer", "first": "personal"}}
+       { "model": "flash", "accounts": { "mode": "any" } },
+       { "model": "glm", "accounts": { "mode": "ordered", "aliases": ["work"] } },
+       { "model": "sonnet", "accounts": { "mode": "pool", "aliases": ["work", "personal"] } },
+       { "model": "gpt", "accounts": { "mode": "prefer", "first": "personal" } }
      ]
    }
    ```

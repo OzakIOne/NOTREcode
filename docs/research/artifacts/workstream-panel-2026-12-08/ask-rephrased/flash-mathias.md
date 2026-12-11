@@ -1,6 +1,7 @@
 1. **Linear, Height, GitHub Projects.** Linear has the best dense list/board, filters, saved views, keyboard, and side-peek detail. Height has compact boards, inbox/triage, and fast peeks. GitHub Projects has native commits/PRs, merged state, and source references; adapt its data model, not its clunky UI.
 
 2. **Copy / skip**
+
 - **Linear:** Copy status as a small icon/pill separate from the title; strip typed stage prefixes at ingest. Default to a grouped list with a filter bar, including a saved **Needs me** view. Row anatomy: status, title (2 lines max), kind, workstream/project chip, needs-me dot, age. Detail opens as a right-side **overlay/peek**, not a persistent split; Esc closes, focus is trapped, list keeps its width. Copy `j/k`, Enter, Esc, Cmd+K, mobile single-pane. Skip cycles, roadmap, team permissions, nested-issue machinery.
 - **Height:** Copy compact board cards: title + status + needs-you marker, 2 lines max, no description; horizontal stage columns; quick peek/triage. Skip AI autopilot/noise.
 - **GitHub Projects:** Copy commit/PR badges (merged/unmerged), source `file#line`, and changelog generation from landed/merged events grouped by day. Skip table configuration and verbose automations.

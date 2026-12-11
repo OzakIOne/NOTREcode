@@ -6,16 +6,16 @@ Seats, all given the same 10 images (pixels, not descriptions): `gpt-6.2-sol` (c
 
 ## Per-capture scores (ours)
 
-| Capture | Sol | Flash alex | Flash mathias | Median | Round 1 |
-| --- | --- | --- | --- | --- | --- |
-| S1 panel vs GitHub "Jump to conversation" | 6.9 | 6.4 | 6.4 | 6.4 | 6.4 |
-| S2 thread card vs Linear activity panel | 7.1 | 6.8 | 6.6 | 6.8 | 6.0 |
-| S3 expanded open row | 7.0 | 7.7 | 6.3 | 7.0 | 6.0 |
-| S4 Answered tab | 6.9 | 6.9 | 6.6 | 6.9 | 6.5 |
-| S5 direction filter ("You asked") | 7.2 | 7.0 | 6.2 | 7.0 | 6.5* |
-| S6 phone panel (390) | 7.6 | 7.2 | 6.5 | 7.2 | 6.5 |
-| S7 phone thread strip (390) | 7.7 | 7.4 | 6.9 | 7.4 | 7.0 |
-| S8 phone sheet (390) | 6.4 | 6.9 | 5.9 | 6.4 | 6.5 |
+| Capture                                   | Sol | Flash alex | Flash mathias | Median | Round 1 |
+| ----------------------------------------- | --- | ---------- | ------------- | ------ | ------- |
+| S1 panel vs GitHub "Jump to conversation" | 6.9 | 6.4        | 6.4           | 6.4    | 6.4     |
+| S2 thread card vs Linear activity panel   | 7.1 | 6.8        | 6.6           | 6.8    | 6.0     |
+| S3 expanded open row                      | 7.0 | 7.7        | 6.3           | 7.0    | 6.0     |
+| S4 Answered tab                           | 6.9 | 6.9        | 6.6           | 6.9    | 6.5     |
+| S5 direction filter ("You asked")         | 7.2 | 7.0        | 6.2           | 7.0    | 6.5*    |
+| S6 phone panel (390)                      | 7.6 | 7.2        | 6.5           | 7.2    | 6.5     |
+| S7 phone thread strip (390)               | 7.7 | 7.4        | 6.9           | 7.4    | 7.0     |
+| S8 phone sheet (390)                      | 6.4 | 6.9        | 5.9           | 6.4    | 6.5     |
 
 \* Round 1 had no direction-filter capture; the closest phone-panel cell was 6.5. References, for the two pairs only:
 GitHub 8.0–8.7, Linear 8.5–9.1 as scored by these seats.

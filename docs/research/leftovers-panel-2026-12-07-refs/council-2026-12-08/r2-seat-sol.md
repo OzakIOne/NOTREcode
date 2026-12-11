@@ -1,14 +1,14 @@
 OUGABOUGA
 
-| axis | A | B |
-|---|---:|---:|
-| layout | 7 | 8 |
+| axis    |   A |   B |
+| ------- | --: | --: |
+| layout  |   7 |   8 |
 | density | 8.5 | 7.5 |
-| type | 7.5 | 7.5 |
-| states | 7.5 | 8 |
-| polish | 7 | 8 |
-| phone | 6 | 7.5 |
-| overall | 7 | 7.5 |
+| type    | 7.5 | 7.5 |
+| states  | 7.5 |   8 |
+| polish  |   7 |   8 |
+| phone   |   6 | 7.5 |
+| overall |   7 | 7.5 |
 
 **A should copy from B**
 

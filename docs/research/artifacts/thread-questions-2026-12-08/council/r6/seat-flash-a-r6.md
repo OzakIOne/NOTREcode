@@ -1,41 +1,44 @@
 [0m
+
 > build · deepseek-v4.1-flash
-[0m→ [0mRead docs/research/artifacts/thread-questions-2026-12-08/council/r6/pair1-a.png 
-[0m→ [0mRead docs/research/artifacts/thread-questions-2026-12-08/council/r6/ours-panel-1280.png 
+> [0m→ [0mRead docs/research/artifacts/thread-questions-2026-12-08/council/r6/pair1-a.png
+> [0m→ [0mRead docs/research/artifacts/thread-questions-2026-12-08/council/r6/ours-panel-1280.png
 > build · deepseek-v4.1-flash
-[0m→ [0mRead docs/research/artifacts/thread-questions-2026-12-08/council/r6/pair2-a.png 
-[0m→ [0mRead docs/research/artifacts/thread-questions-2026-12-08/council/r6/ours-thread-1280.png 
+> [0m→ [0mRead docs/research/artifacts/thread-questions-2026-12-08/council/r6/pair2-a.png
+> [0m→ [0mRead docs/research/artifacts/thread-questions-2026-12-08/council/r6/ours-thread-1280.png
 > build · deepseek-v4.1-flash
-[0m→ [0mRead docs/research/artifacts/thread-questions-2026-12-08/council/r6/ours-panel-answer-1280.png 
-[0m→ [0mRead docs/research/artifacts/thread-questions-2026-12-08/council/r6/ours-panel-answered-1280.png 
+> [0m→ [0mRead docs/research/artifacts/thread-questions-2026-12-08/council/r6/ours-panel-answer-1280.png
+> [0m→ [0mRead docs/research/artifacts/thread-questions-2026-12-08/council/r6/ours-panel-answered-1280.png
 > build · deepseek-v4.1-flash
-[0m→ [0mRead docs/research/artifacts/thread-questions-2026-12-08/council/r6/ours-panel-direction-1280.png 
-[0m→ [0mRead docs/research/artifacts/thread-questions-2026-12-08/council/r6/ours-panel-390.png 
+> [0m→ [0mRead docs/research/artifacts/thread-questions-2026-12-08/council/r6/ours-panel-direction-1280.png
+> [0m→ [0mRead docs/research/artifacts/thread-questions-2026-12-08/council/r6/ours-panel-390.png
 > build · deepseek-v4.1-flash
-[0m→ [0mRead docs/research/artifacts/thread-questions-2026-12-08/council/r6/ours-thread-390.png 
-[0m→ [0mRead docs/research/artifacts/thread-questions-2026-12-08/council/r6/ours-thread-sheet-390.png 
+> [0m→ [0mRead docs/research/artifacts/thread-questions-2026-12-08/council/r6/ours-thread-390.png
+> [0m→ [0mRead docs/research/artifacts/thread-questions-2026-12-08/council/r6/ours-thread-sheet-390.png
 > build · deepseek-v4.1-flash
-[0m→ [0mRead docs/research/artifacts/thread-questions-2026-12-08/council/r6/ours-panel-answer-390.png 
+> [0m→ [0mRead docs/research/artifacts/thread-questions-2026-12-08/council/r6/ours-panel-answer-390.png
 > build · deepseek-v4.1-flash
-OUGABOUGA
+> OUGABOUGA
 
 **Pair 1 — GitHub panel (ref) vs S1**
 
 GitHub 8·9·7·9·7 → **8**. Actor + avatar, time, body ellipsis, file, one state chip; group header once, not per row.
 Ours 7·6·7·6·7 → **7**.
+
 1. Meta "web-dev · 1m" names a place, not an asker; no avatar, no snippet. Can't see who asks, from where.
 2. Card repeats "Needs you" on all three rows; panel omits it. Same list, two grammars.
 3. "Needs you (3)" holds one row: "1 new since today" splits mid-group and files two still-open rows under "Earlier". Count and placement contradict. In S4 the same divider dangles with nothing above it.
-Ship: GitHub's row anatomy on ours.
+   Ship: GitHub's row anatomy on ours.
 
 **Pair 2 — Linear (ref) vs S2**
 
 Linear 9·8·9·8·9 → **9**. Actor first, relative time, muted system line, artifact card, composer pinned.
 Ours 7·6·7·6·7 → **7**.
+
 1. 292 px rail, no actor on any row; "Needs you ×3" is the loudest text in the card.
 2. Answer quote has no answerer; "commit 373bd54b" too faint to read as provenance.
 3. "Open in Questions" is a 148 px orphan chip, left-aligned under a full-width list.
-Ship: ours, only after transplanting Linear's actor/time/artifact hierarchy.
+   Ship: ours, only after transplanting Linear's actor/time/artifact hierarchy.
 
 **Own screens**
 

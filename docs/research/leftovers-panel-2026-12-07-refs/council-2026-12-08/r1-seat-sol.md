@@ -1,14 +1,14 @@
 OUGABOUGA
 
-| axis | A | B |
-|---|---:|---:|
-| layout | 7.5 | 8 |
-| density | 8 | 8.5 |
-| type | 8 | 7 |
-| states | 7 | 8 |
-| polish | 8 | 7.5 |
-| phone | 7 | 7.5 |
-| overall | 7 | 7.5 |
+| axis    |   A |   B |
+| ------- | --: | --: |
+| layout  | 7.5 |   8 |
+| density |   8 | 8.5 |
+| type    |   8 |   7 |
+| states  |   7 |   8 |
+| polish  |   8 | 7.5 |
+| phone   |   7 | 7.5 |
+| overall |   7 | 7.5 |
 
 ### 1. Weaker side: A should copy from B
 

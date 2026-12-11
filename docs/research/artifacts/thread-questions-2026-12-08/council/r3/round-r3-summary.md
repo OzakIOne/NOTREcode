@@ -9,16 +9,16 @@ Round 2 median was ~6.5. Round 3's per-capture median is ~7.2.
 
 ## Per-capture scores (ours)
 
-| Capture | Sol | Flash alex | Flash mathias | Median | Round 2 | Δ |
-| --- | --- | --- | --- | --- | --- | --- |
-| S1 panel vs GitHub "Jump to conversation" | 7.2 | 7.2 | 7.3 | 7.2 | 6.4 | +0.8 |
-| S2 thread card vs Linear activity panel | 7.1 | 7.1 | 7.5 | 7.1 | 6.8 | +0.3 |
-| S3 expanded open row | 7.2 | 7.5 | 7.6 | 7.5 | 7.0 | +0.5 |
-| S4 Answered tab | 7.3 | 7.6 | 7.4 | 7.4 | 6.9 | +0.5 |
-| S5 direction filter ("You asked") | 7.2 | 7.2 | 7.2 | 7.2 | 7.0 | +0.2 |
-| S6 phone panel (390) | 7.2 | 6.4 | 7.2 | 7.2 | 7.2 | 0.0 |
-| S7 phone thread strip (390) | 7.8 | 7.0 | 7.6 | 7.6 | 7.4 | +0.2 |
-| S8 phone sheet (390) | 7.0 | 6.5 | 7.3 | 7.0 | 6.4 | +0.6 |
+| Capture                                   | Sol | Flash alex | Flash mathias | Median | Round 2 | Δ    |
+| ----------------------------------------- | --- | ---------- | ------------- | ------ | ------- | ---- |
+| S1 panel vs GitHub "Jump to conversation" | 7.2 | 7.2        | 7.3           | 7.2    | 6.4     | +0.8 |
+| S2 thread card vs Linear activity panel   | 7.1 | 7.1        | 7.5           | 7.1    | 6.8     | +0.3 |
+| S3 expanded open row                      | 7.2 | 7.5        | 7.6           | 7.5    | 7.0     | +0.5 |
+| S4 Answered tab                           | 7.3 | 7.6        | 7.4           | 7.4    | 6.9     | +0.5 |
+| S5 direction filter ("You asked")         | 7.2 | 7.2        | 7.2           | 7.2    | 7.0     | +0.2 |
+| S6 phone panel (390)                      | 7.2 | 6.4        | 7.2           | 7.2    | 7.2     | 0.0  |
+| S7 phone thread strip (390)               | 7.8 | 7.0        | 7.6           | 7.6    | 7.4     | +0.2 |
+| S8 phone sheet (390)                      | 7.0 | 6.5        | 7.3           | 7.0    | 6.4     | +0.6 |
 
 References, for the two pairs only: GitHub 8.3–8.5 and Linear 8.5–8.7 as scored by these seats.
 

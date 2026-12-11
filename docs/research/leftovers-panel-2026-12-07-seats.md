@@ -32,7 +32,7 @@ Questions:
 
 ## Round 1 — Sol (codex, GPT Sol)
 
-```
+````
 OUGABOUGA. **No single product covers the whole job.** These are UX references from general product knowledge, not live-checked feature claims.
 
 ## SHOWCASE
@@ -72,46 +72,52 @@ OUGABOUGA. **No single product covers the whole job.** These are UX references f
 - Delete means one risky decision with little comparison.
 + One row per copy shows work, ignored data, live use, and reclaimable space separately.
 + Every action previews exact effects; reversible cleanup offers restore.
-```
+````
 
 3. **One idea to add early**
 
    Keep a small **session manifest** outside each repository when the agent session creates its copy: session ID, project, path, VCS type, creation time, and a heartbeat. Use it to identify copies and sessions reliably, then verify current work and process state from local sources. That turns “which session made this?” from a path-guessing problem into inventory data.
+
 ```
 
 ## Round 1 — Vibe (Mistral)
 
 ```
+
 ## The shape of the problem
 
 This is a triage queue, not a report. The paragraph fails because prose can't be compared, selected, sorted or keyed. Every fact you need is a field, and every field is one of four states. That framing decides which existing products are worth borrowing from — and which are worth stealing a single mechanic from.
 
 ## 1. Four products, four distinct mechanics
 
-| Product | What it is the best at here | Why it fits |
-|---|---|---|
-| **Docker Desktop → Resources / disk usage** | Row + bulk + "reclaimable" framing | Hundreds of disposable artifacts, each with a size, a live `In use` badge, type tabs, checkboxes and a footer that sums the selection. Structurally this *is* the screen. |
-| **LazyGit** (secondary: k9s) | Keyboard-only acting on a list, safely | Always-visible context key hints, `space` select vs `enter` drill-in, two-keystroke arming (`d d`) so one stray key is inert, and an inline commit list with id/author/age/subject — the exact row-detail anatomy. |
-| **Graphite** `gt sync` / GitHub branch page | Deriving "safe", and making delete reversible | "Merged into trunk" computed as one signal, cleanup scoped to merged only, unmerged ones visibly left alone, plus a restore path after the fact. |
-| **Linear** inbox (secondary: Sentry issue queue) | Grouping + sort over one list, and bulk confirmation text | Two independent menus over one row set, a selection bar that appears only on selection and states count + verb, and confirmations generated from the selection that name the undo window. |
+| Product                                          | What it is the best at here                               | Why it fits                                                                                                                                                                                                        |
+| ------------------------------------------------ | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Docker Desktop → Resources / disk usage**      | Row + bulk + "reclaimable" framing                        | Hundreds of disposable artifacts, each with a size, a live `In use` badge, type tabs, checkboxes and a footer that sums the selection. Structurally this _is_ the screen.                                          |
+| **LazyGit** (secondary: k9s)                     | Keyboard-only acting on a list, safely                    | Always-visible context key hints, `space` select vs `enter` drill-in, two-keystroke arming (`d d`) so one stray key is inert, and an inline commit list with id/author/age/subject — the exact row-detail anatomy. |
+| **Graphite** `gt sync` / GitHub branch page      | Deriving "safe", and making delete reversible             | "Merged into trunk" computed as one signal, cleanup scoped to merged only, unmerged ones visibly left alone, plus a restore path after the fact.                                                                   |
+| **Linear** inbox (secondary: Sentry issue queue) | Grouping + sort over one list, and bulk confirmation text | Two independent menus over one row set, a selection bar that appears only on selection and states count + verb, and confirmations generated from the selection that name the undo window.                          |
 
-Skip editors' source-control views as a *model*: one repo at a time, a file tree, no decision. Take one thing from them — the "outgoing commits" list — because that flat list of commits is the correct row-detail shape.
+Skip editors' source-control views as a _model_: one repo at a time, a file tree, no decision. Take one thing from them — the "outgoing commits" list — because that flat list of commits is the correct row-detail shape.
 
 ## 2. Copy / skip, per product
 
 **Docker Desktop**
+
 - Copy: header leading with total reclaimable ("44 GB can be reclaimed"); tabular right-aligned sizes; `In use` derived from live state; type tabs as grouping; sticky selection footer with running total; a confirm that enumerates count and total freed.
 - Skip: the noun soup (`dangling`, `<none>`, anonymous volumes) — you have four plain states, use them; "Prune all unused" as one global button with an internal checkbox maze; auto-prune on launch; anything that deletes without a person.
 
 **LazyGit**
-- Copy: one-line key-hint footer that changes with focus; `/` incremental filter; a *list* as the confirmation modal rather than a yes/no question; `space`/`enter` split.
+
+- Copy: one-line key-hint footer that changes with focus; `/` incremental filter; a _list_ as the confirmation modal rather than a yes/no question; `space`/`enter` split.
 - Skip: the four-pane workbench and tab model — this is one list, not a git client; staging-area vocabulary; operations only reversible via reflog.
 
 **Graphite / GitHub branches**
+
 - Copy: the merge-state derivation and the fact that the bulk offer is scoped to `merged` only; per-copy "3 commits ahead" counter as the primary signal; restore-after-delete.
 - Skip: stacked PRs (one more concept for no benefit); auto force-push; the hosted-service dependency — this must work offline.
 
 **Linear**
+
 - Copy: `Group by` and `Order by` as independent controls that never remove rows from view; the selection bar; destructive copy generated from the selection that names the undo window and the count; `j/k/x/undo`.
 - Skip: saved views, project scoping, notification-driven workflows, background auto-archive (silent state change on work someone may need).
 
@@ -128,9 +134,10 @@ Skip editors' source-control views as a *model*: one repo at a time, a file tree
 **Step 4 — grouping.** A segmented control, one level, no trees. `By reason` (default): Safe / Unlanded / Ignored / In use — in that order, because it is the triage order and free money comes first. `By kind`: working copy / process / background run / artifact. `By project` and `By session` once someone runs twelve agents over four repos. Section headers carry count and total size, collapse state persists, sort applies within groups, global totals never disappear.
 
 **Step 5 — preview and confirmation.** The preview is the row expanded, on the same screen, with the same keys live. Buttons name the effect: `Integrate 13 commits into main`, not `OK`.
-- *Integrate*: target trunk/bookmark, the commit list, `13 commits · 4 files · last touched 6d ago`, and a conflict warning if it is cheap to detect.
-- *Discard*: the commits are the confirmation — interactive, deselection allowed, with one factual line underneath: "these 13 commits exist nowhere else and cannot be recovered." Two-step for one row, type-the-name only for a bulk discard.
-- *Delete*: split it. **Archive is the primary button** — pack unlanded commits and ignored files into one dated bundle, remove the folder, say `Restorable until Mar 14 · 3.1 GB → 240 MB`. The honest compaction number is what makes people actually click it. Permanent delete lives in the overflow menu, never beside the primary.
+
+- _Integrate_: target trunk/bookmark, the commit list, `13 commits · 4 files · last touched 6d ago`, and a conflict warning if it is cheap to detect.
+- _Discard_: the commits are the confirmation — interactive, deselection allowed, with one factual line underneath: "these 13 commits exist nowhere else and cannot be recovered." Two-step for one row, type-the-name only for a bulk discard.
+- _Delete_: split it. **Archive is the primary button** — pack unlanded commits and ignored files into one dated bundle, remove the folder, say `Restorable until Mar 14 · 3.1 GB → 240 MB`. The honest compaction number is what makes people actually click it. Permanent delete lives in the overflow menu, never beside the primary.
 
 **Step 6 — bulk.** Selection bar appears only when something is selected and never covers rows: `12 selected · 4.1 GB · Clear`. The one-keystroke offer is "select all safe". For mixed selections the bulk verb is the most conservative common action — you cannot bulk-discard unlanded work without the preview listing every commit from every row. Rows swept in that were in use show struck-through with `skipped — in use`, so the protection is visible. Archive gets a persistent undo toast; permanent delete never gets toast-only undo.
 
@@ -142,14 +149,16 @@ Two cross-cutting notes. The list must be derived in one pass from local VCS and
 
 ## 4. The idea you would not think of
 
-**Stop building the list; make copies expire.** Every copy gets a lease written *by the session that creates it* — a small manifest with agent name, project, start time and a heartbeat — plus a rule: a copy with zero unlanded commits, zero ignored files and a heartbeat older than N days is archived automatically. Then the folder never reaches 150 and the screen is an *exception queue* — unlanded, ignored, in use — instead of a backlog you triage in a panic. The list, the grouping, the bulk actions all still exist and all still matter, but they now apply to the 10% that genuinely needs a person.
+**Stop building the list; make copies expire.** Every copy gets a lease written _by the session that creates it_ — a small manifest with agent name, project, start time and a heartbeat — plus a rule: a copy with zero unlanded commits, zero ignored files and a heartbeat older than N days is archived automatically. Then the folder never reaches 150 and the screen is an _exception queue_ — unlanded, ignored, in use — instead of a backlog you triage in a panic. The list, the grouping, the bulk actions all still exist and all still matter, but they now apply to the 10% that genuinely needs a person.
 
 Two things fall out for free: the heartbeat makes "in use" reliable across reboots and across process-tree ambiguity, and it makes opening the list O(1) per row instead of a process walk — which is your "must not spend seconds per row" constraint dissolving rather than being optimized. Fail closed on a missing heartbeat: unknown means in use, and the row surfaces for a human.
+
 ```
 
 ## Round 1 — Flash (DeepSeek 4.1, mathias; low reasoning effort)
 
 ```
+
 ## Recommendation
 
 Build a **local copy-triage queue**, not a report. The product should feel like a cleanup queue: summary counts, grouped rows, structured evidence, bulk selection, and a two-step action preview. No prose paragraphs.
@@ -172,12 +181,14 @@ None solves the whole problem; the UX should be a composite.
 **Why:** GitHub’s branch views already teach people to read branch state as facts: stale, ahead/behind, merged/open PR, last update, delete/restore. It is the closest mental model for “this copy has work that is not on trunk.”
 
 **Copy:**
+
 - Status-first row: branch/bookmark name, repo, age, ahead/behind or unique-commit count, merged/landed state.
 - “Stale” filtering and grouping.
 - Delete action with a confirmation step and, where possible, restore/undo.
 - The distinction between “merged/landed” and “has unmerged work.”
 
 **Skip:**
+
 - GitHub’s remote-host assumptions. These copies are local worktrees/clones; some commits may never have been pushed anywhere.
 - PR-centric workflow. A copy may have no PR and no remote branch.
 - GitHub’s permission and org chrome.
@@ -187,12 +198,14 @@ None solves the whole problem; the UX should be a composite.
 **Why:** This is the best reference for showing local repository facts without opening a terminal: ahead/behind, commit list, commit message, hash, age, changed files, diffstat, and open-diff affordances.
 
 **Copy:**
+
 - “Ahead of trunk by N commits” as a compact fact.
 - A commit list with fixed columns: short ID, subject, age, files changed, rough size.
 - Per-commit detail: changed files, diffstat, and a diff peek.
 - Inline actions to open the copy, reveal the folder, or inspect a commit.
 
 **Skip:**
+
 - The editor-first tree view.
 - Full source-control client features: staging, branches, remotes, merge editor, etc.
 - Extension/marketplace chrome.
@@ -202,6 +215,7 @@ None solves the whole problem; the UX should be a composite.
 **Why:** Container/disk cleanup tools are good at exactly the dangerous part: show what is reclaimable, let people select many objects, preview the reclaim, and confirm irreversible removal.
 
 **Copy:**
+
 - Disk usage per row and aggregate reclaimable space.
 - Selection of many rows, then a review step.
 - A preview that enumerates affected objects and total reclaim.
@@ -209,6 +223,7 @@ None solves the whole problem; the UX should be a composite.
 - “Unused/safe” filters.
 
 **Skip:**
+
 - Container/image/volume taxonomy and Docker terms.
 - “Prune all unused” as a default primary action.
 - Automatic destructive cleanup without per-selection preview.
@@ -218,6 +233,7 @@ None solves the whole problem; the UX should be a composite.
 **Why:** These products make a long list of decisions fast: grouped rows, focus distinct from selection, multi-select, command menu, sticky action bar, and keyboard movement without pointer use.
 
 **Copy:**
+
 - `j/k` or arrow movement; `space`/`x` selection; shift-range selection.
 - A command palette for actions and jumps.
 - Group headers with counts and “select all in group.”
@@ -225,6 +241,7 @@ None solves the whole problem; the UX should be a composite.
 - “Peek”/detail sheet without losing list position.
 
 **Skip:**
+
 - Issue assignment, comments, notifications, inbox/email semantics.
 - Workflow states that do not map to copy cleanup.
 
@@ -232,12 +249,12 @@ None solves the whole problem; the UX should be a composite.
 
 ## 2. What each reference should contribute, precisely
 
-| Reference | Copy exactly | Skip |
-|---|---|---|
-| GitHub Branches | Branch/bookmark row with age, ahead/behind, merged/stale status; delete confirmation; restore where possible | Remote-host, PR, org, permission model |
-| VS Code Source Control / GitLens | Local commit list with ID, message, age, changed-file count, diffstat; ahead/behind; open diff/reveal | Editor tree, staging, full Git client |
-| Docker Desktop prune | Disk-size column, aggregate reclaimable, bulk selection, preview of affected objects, destructive confirm | Container/image/volume jargon; auto-prune defaults |
-| Linear Triage / Superhuman | Focus vs selection, keyboard model, group headers, command palette, sticky bulk action bar | Issue tracking, comments, notifications |
+| Reference                        | Copy exactly                                                                                                 | Skip                                               |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------- |
+| GitHub Branches                  | Branch/bookmark row with age, ahead/behind, merged/stale status; delete confirmation; restore where possible | Remote-host, PR, org, permission model             |
+| VS Code Source Control / GitLens | Local commit list with ID, message, age, changed-file count, diffstat; ahead/behind; open diff/reveal        | Editor tree, staging, full Git client              |
+| Docker Desktop prune             | Disk-size column, aggregate reclaimable, bulk selection, preview of affected objects, destructive confirm    | Container/image/volume jargon; auto-prune defaults |
+| Linear Triage / Superhuman       | Focus vs selection, keyboard model, group headers, command palette, sticky bulk action bar                   | Issue tracking, comments, notifications            |
 
 ---
 
@@ -293,6 +310,7 @@ Desktop row, roughly:
 Do not place a destructive icon next to the checkbox. Destructive actions live behind a review step.
 
 On mobile at 390 px:
+
 - Row becomes two lines: title + status badge; second line age · size · commit count.
 - Tap expands a detail sheet with the same facts.
 - Action bar is thumb-reachable at the bottom.
@@ -306,8 +324,8 @@ At row level, use a fixed compact summary:
 
 Expanded, use a real commit table with the same columns everywhere:
 
-| ID | Subject | Age | Files | Rough size |
-|---|---|---|---|---|
+| ID  | Subject | Age | Files | Rough size |
+| --- | ------- | --- | ----- | ---------- |
 
 - Show total row for the copy: N commits, total rough size.
 - Use monospace for IDs.
@@ -321,12 +339,14 @@ If a commit’s change is already present in trunk under a different SHA, mark i
 ### Step 5: Show ignored files and in-use state as facts
 
 Ignored files:
+
 - List path, size, and type; do not show contents.
 - Flag sensitive names such as `.env`, keys, local config.
 - In deletion preview, enumerate exactly what will be destroyed.
 - Offer “Archive files” or “Move to Trash” by default.
 
 In use:
+
 - Show session/process name, PID, and “started inside this copy.”
 - Disable delete while in use, or make the preview explicitly say what process must stop.
 - Provide “Open terminal” / “Stop session” as separate actions, not mixed with delete.
@@ -339,12 +359,14 @@ Two grouping modes:
 - **By kind:** working copy, process, background run, artifact.
 
 Group headers must show:
+
 - Count.
 - Total disk.
 - “Select all in group.”
 - Collapsible state.
 
 Sorting:
+
 - Age: last activity first or oldest first.
 - Size: largest first.
 - Session/project.
@@ -361,6 +383,7 @@ Every action opens a preview sheet:
 - **Delete copy:** path, disk reclaimed, ignored files affected, processes affected, blockers, and whether it is recoverable.
 
 Confirmation rules:
+
 - No destructive action on row click, Enter, or double-click.
 - The confirm button label includes the verb and count: “Delete 12 copies,” “Discard 3 commits.”
 - Permanent deletion requires a stronger confirmation than trash/archive.
@@ -383,6 +406,7 @@ Confirmation rules:
 ### Step 9: Keyboard-first and phone
 
 Keyboard model:
+
 - Move focus with arrows or `j/k`.
 - Toggle selection with `space` or `x`.
 - Extend selection with `Shift` + movement.
@@ -394,6 +418,7 @@ Keyboard model:
 - Group jump shortcuts, e.g. jump to Safe, Unlanded, In use, Ignored.
 
 Phone:
+
 - Same data, not a reduced view.
 - Two-line rows and expandable detail sheets.
 - Filters as horizontally scrollable chips.
@@ -425,7 +450,8 @@ That turns the “safe” group from a naive reachability check into a trustwort
 ## Round 1b — Flash, a second run of the same prompt (same seat, low effort)
 
 Recorded because it splits the references differently (DaisyDisk/GrandPerspective as the size reference) and adds the "compare view as the basis for what work is here" point. Its answer:
-```
+
+````
 ## 1. Best products to adapt
 
 The closest good UX is not one product. Adapt four patterns:
@@ -708,7 +734,8 @@ This changes the cleanup question from “which folder is old and large?” to �
 
 ## Round 2 prompt (the default design, shown to the seats)
 
-```
+````
+
 Answer from knowledge only; do not run commands or edit files. This is a product-design question; there is no codebase to inspect.
 
 Round 2. Below is the design we landed on after round 1 (which you did not see; its answers are opaque to you). Read it, then answer two things: (a) what you would change in this default, (b) what, from the kind of answer you would normally give, you now drop or downgrade. Be concrete and short. If something is missing, name the missing element rather than a general warning.
@@ -730,14 +757,17 @@ Our default design:
 11. The panel sits beside a separate disk-usage panel that measures bytes (volume free space, thresholds, shared package stores, per-copy unique vs shared bytes, reclaim receipts). The two must not be two lists of the same copies, so we split by question rather than by object: the leftovers panel owns eligibility and decides land / abandon / remove (it never measures bytes itself, it reads the disk panel's per-path numbers and shows "?" when that panel is off); the disk panel owns measurement and reclaim bytes, and for a workspace it delegates the last mile to the same eligibility preview and the same removal operation. They cross-link both ways. We rejected a single merged panel because the two need different headers, different defaults and different units (roots, stores and unattributed bytes are not leftovers; processes, runs and artifacts have no bytes), and because either plugin being switched off must degrade the other's screen rather than break it.
 
 Questions:
+
 1. What would you change in this default, and why? Name the two or three changes that matter most.
 2. What in your own round-1-style answer do you now drop or downgrade?
 3. Is the ownership split between the two panels right, or does it create the very duplication we are trying to avoid?
+
 ```
 
 ## Round 2 — Sol (codex, GPT Sol)
 
 ```
+
 OUGABOUGA
 
 ## SHOWCASE
@@ -755,17 +785,21 @@ OUGABOUGA
 ```
 
 ⋯ Mobile visibility rule is the missing design element.
+
 ```
 
 ## Round 2 — Flash (DeepSeek 4.1, mathias; low reasoning effort)
 
 ```
+
 **1) What I’d change most**
-- **Split “reason” into blocker + work evidence.** Keep one *action state* group (`blocked`, `needs review`, `safe to remove`) but do not collapse unique commits and ignored files into a single exclusive reason. Precedence as written hides “in use **and** has 3 unlanded commits” inside the in-use group and makes “safe” bulk selection less trustworthy.
+
+- **Split “reason” into blocker + work evidence.** Keep one _action state_ group (`blocked`, `needs review`, `safe to remove`) but do not collapse unique commits and ignored files into a single exclusive reason. Precedence as written hides “in use **and** has 3 unlanded commits” inside the in-use group and makes “safe” bulk selection less trustworthy.
 - **Add cross-copy dedupe and action-time revalidation.** For parallel sessions, the same patch/commit may exist in several copies. Group sibling copies, dedupe Land, and show “same work also in copy X.” Before Land/Abandon/Remove, re-check process liveness, path identity, and whether the work is still unique; the cached-scan receipt must invalidate visibly if the world changed.
 - **Make disposition a small plan, not one primary verb.** A copy may need “Land then remove” or “archive ignored files then remove.” Missing element: an archive/export action for ignored files that exist nowhere else. Also, typed confirmation should apply to any irreversible bulk **Remove**, not only something labeled “bulk discard.”
 
 **2) What I’d drop or downgrade from my usual answer**
+
 - Drop the instinct for **one unified cleanup list** as the default; split-by-question is better if the disk panel does not become a second copy list.
 - Downgrade **eager per-row byte measurement** and “show exact size always”; cached numbers with `?` are correct.
 - Drop **default preselection / one-click safe sweep**; no preselection + ranked suggestion + receipt is right.
@@ -774,5 +808,7 @@ OUGABOUGA
 
 **3) Is the two-panel ownership split right?**
 Right at the **ownership** level, risky at the **UI** level. Leftovers should own copy identity, eligibility, verbs, and receipts. Disk should own roots, stores, unattributed bytes, and per-path measurement. The duplication appears if disk also renders an actionable per-copy list. Fix: disk shows only aggregate “leftover copies” plus a link; per-copy byte numbers appear in the leftovers expansion. If disk needs a workspace drilldown, use the same read-only row component and “open in leftovers,” not a second set of verbs. Missing shared element: **canonical copy ID + one shared receipt/action contract**.
+
 ```
 
+```

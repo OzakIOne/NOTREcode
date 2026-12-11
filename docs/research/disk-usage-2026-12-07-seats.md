@@ -122,7 +122,7 @@ Its most useful consequence: once you can see deltas, the best reclaim action st
 
 ## Round 1 — Flash (DeepSeek 4.1; output truncated by the seat's own limit)
 
-```
+````
 Build a **session-aware storage dashboard**, not another file browser. The strongest UX is a hybrid of desktop disk visualizers and developer cleanup screens.
 
 ## 1. Products to adapt, and why
@@ -138,7 +138,8 @@ If the machine is Xcode-heavy, **DevCleaner for```
 
 ## Round 2 prompt (the default design shown for critique)
 
-```
+````
+
 Answer from knowledge only; do not run commands or edit files. This is round 2 of a product-design question. Nothing here is code.
 
 You answered round 1: which products solve "which session ate my disk" best and what to copy. Here is the default design I am settling on from your answers and my own research. Show what you would change, and say explicitly what from your own round-1 answer you now drop.
@@ -146,6 +147,7 @@ You answered round 1: which products solve "which session ate my disk" best and 
 Default design: a "Storage" surface inside a coding-agent harness (web panel + CLI + agent calls).
 
 First screen: volume header (free/used bar, the warning threshold drawn on it, "as of 4 min ago" with a rescan action, a trend arrow and a "full in ~6 days at this rate" projection). Below it two lists:
+
 1. Sessions (one per agent session), sorted by reclaimable space: name, state chip (running / idle / stale), total size, an inline composition bar (checkout / dependencies / scratch / artifacts), expandable breakdown, multi-select where running rows are disabled with the reason shown, and a "select idle and large" default.
 2. Shared stores: package-manager content store, compiler caches, container data, harness artifacts: bytes, reclaimable bytes, how many sessions use them, one action each.
 3. An "unattributed" bucket for directories nobody claims.
@@ -167,19 +169,22 @@ Config: roots are declared by the parts that own them (workspace owner, artifact
 Explicitly rejected: sunburst or treemap as the primary view; a "prune everything" default; deleting a raw path without a receipt; showing displayed size as freed space.
 
 Answer:
+
 1. What would you change in this default, and why?
 2. What in your own round-1 answer do you now drop?
 3. What is the biggest risk you see in this default, and the cheapest way to reduce it?
+
 ```
 
 ## Round 2 — Sol (codex)
 
 ```
+
 OUGABOOGA. Strong default. Me change accounting, undo, and deletion timing.
 
 ## SHOWCASE
 
-1. **Change accounting.** A seen-inode walk counts an inode once, but assigning it to the first path makes “unique” depend on scan order. Keep shared references as a group; calculate reclaimable bytes for the *whole selected set* by checking which references remain. Show OS-reported allocated bytes separately from logical size. Treat copy-on-write sharing and the post-cleanup free-space delta as estimates, since other disk activity can move that number.
+1. **Change accounting.** A seen-inode walk counts an inode once, but assigning it to the first path makes “unique” depend on scan order. Keep shared references as a group; calculate reclaimable bytes for the _whole selected set_ by checking which references remain. Show OS-reported allocated bytes separately from logical size. Treat copy-on-write sharing and the post-cleanup free-space delta as estimates, since other disk activity can move that number.
 
 2. **Change Undo and freshness.** Moving files to trash usually frees no space until the trash is emptied. Say “moved to trash; space retained” until then, and show permanent cleanup separately. Directory mtime alone can miss writes inside a directory; use filesystem change events where available and periodic full scans, while keeping the snapshot age visible.
 
@@ -199,30 +204,32 @@ OUGABOOGA. Strong default. Me change accounting, undo, and deletion timing.
 4. **Drop from my round-1 framing.** I can’t see the literal round-1 answer in this turn, so I can’t truthfully name its exact bullets. Substantively, I’d drop any suggestion to use a disk analyzer’s visual layout as the main model, and any claim that a first-seen inode walk is enough to assign per-session reclaimable space. Keep path drill-down as a useful detail; don’t make its display the accounting model.
 
 5. **Biggest risk: a stale preview causes deletion after a session becomes active or its path changes.** Recent-write age won’t catch that race. Cheapest fix: have the owning operation recheck session liveness and stable item identity just before deletion; skip changed items and refresh the receipt.
+
 ```
 
 ## Round 2 — Vibe (Mistral)
 
 ```
+
 Three sections, ordered by how much I think each change matters.
 
 ## 1. What I would change
 
 **Swap what the row's bar encodes.** The composition bar (checkout / deps / scratch / artifacts) answers "what is in here." The page's question is "what dies if I delete this." Make the bar two-tone: unique vs shared. Category composition moves one level down, into the expansion, where it is diagnostic rather than decisive. Same pixels, better question.
 
-**Demote three of the four numbers to the receipt.** Size / Shared / Unique / Reclaimable on every row trains the eye to ignore all four. Keep Reclaimable on the row, because it drives the decision; put the decomposition in the expansion and the receipt. But separate the two vocabularies: Size/Shared/Unique/Reclaimable are *facts* and must stay honest even for a protected row ("8.4 GB reclaimable — blocked: turn running"). Eligible/Blocked is a *gate*, a separate predicate. Right now "reclaimable" is quietly doing both jobs and the skipped-items list contradicts the number.
+**Demote three of the four numbers to the receipt.** Size / Shared / Unique / Reclaimable on every row trains the eye to ignore all four. Keep Reclaimable on the row, because it drives the decision; put the decomposition in the expansion and the receipt. But separate the two vocabularies: Size/Shared/Unique/Reclaimable are _facts_ and must stay honest even for a protected row ("8.4 GB reclaimable — blocked: turn running"). Eligible/Blocked is a _gate_, a separate predicate. Right now "reclaimable" is quietly doing both jobs and the skipped-items list contradicts the number.
 
 **Give disabled running rows an action, not a sentence.** Running rows disabled with a reason strands the user exactly where they care most. The disabled state should carry the recovery: "stop session, then reclaim" / "queue for end of turn." A blocked row with a satisfying action beats a blocked row with an explanation.
 
 **Cut the projection from the header; keep the floor.** "Full in ~6 days at this rate" is a linear fit on a sawtooth workload — installs spike, prunes drop. A wrong forecast inside a warning surface teaches people to ignore warnings. Keep the absolute floor as the trigger (reliable), and put trend in history as a fact: "grew 4.2 GB in 24h," plus a conditional "floor in ~6 days if nothing changes," always paired with the largest lever. If you keep any projection, it must state its basis and suppress itself under high variance.
 
-**Move ceremony toward the irreversible, away from the reversible.** "Shared stores: one action each" inverts the risk budget. Store prune is the only genuinely irreversible large action in the design and it has the least preview. Shared-store reclaim needs the full receipt flow, and session reclaim and store reclaim must be *separate flows with separate confirms* — one confirm that deletes your sessions and prunes the CI cache is how people brick a week.
+**Move ceremony toward the irreversible, away from the reversible.** "Shared stores: one action each" inverts the risk budget. Store prune is the only genuinely irreversible large action in the design and it has the least preview. Shared-store reclaim needs the full receipt flow, and session reclaim and store reclaim must be _separate flows with separate confirms_ — one confirm that deletes your sessions and prunes the CI cache is how people brick a week.
 
 **Invert the trash default.** Trash on the same volume frees nothing: 30 GB into the bin is a receipt that says "freed 0 B." For a coding harness the big items are regenerable, so the correct default is permanent delete for scratch/artifacts with a named regeneration path ("rebuild with `pnpm install`, ~4 min"), and trash only for things expensive to recreate. Your measured-delta honesty breaks at the last step otherwise.
 
 **Add rebuild cost.** The missing column, and the one that turns reclaim into a real tradeoff: deps that reinstall in 40 s are free to delete; a 4-minute install on a flaky registry is not. Derivable from past operation durations or a static per-ecosystem table.
 
-**Make unattributed a coverage number, not a graveyard.** A growing "14 GB unattributed" makes the total untrustworthy, which is the one thing that kills this surface. Show attribution coverage in the header (98.2%), break down *why* attribution failed (outside declared roots, root declared late, moved, permissions), and allow inline "assign to X" that writes a rule the next walk honours.
+**Make unattributed a coverage number, not a graveyard.** A growing "14 GB unattributed" makes the total untrustworthy, which is the one thing that kills this surface. Show attribution coverage in the header (98.2%), break down _why_ attribution failed (outside declared roots, root declared late, moved, permissions), and allow inline "assign to X" that writes a rule the next walk honours.
 
 **Per-root age, not one global age.** External harness roots scanned hourly and a workspace scanned every 2 min cannot share one staleness number; a single "as of 4 min ago" will be wrong for at least one root and the header number is the one users check first. Show worst-case age, expandable to per-root. Also add the missing states — queued / running (dirs walked) / failed (reason) — or people click rescan three times.
 
@@ -230,7 +237,7 @@ Three sections, ordered by how much I think each change matters.
 
 **Re-validate at execution, not at preview.** Minutes pass between confirm and delete. Re-check every gate at execution time, take a per-item owner marker so human and scheduled reclaimers cannot collide, and report divergences in the receipt ("2 skipped: became live").
 
-**Drop the preselected "select idle and large."** A pre-checked destructive set is "prune everything" wearing a hat, which you rejected. Nothing preselected; instead one ranked suggestion line ("3 sessions, 18.4 GB, idle >2h, nothing pending") that loads *into the receipt for review*.
+**Drop the preselected "select idle and large."** A pre-checked destructive set is "prune everything" wearing a hat, which you rejected. Nothing preselected; instead one ranked suggestion line ("3 sessions, 18.4 GB, idle >2h, nothing pending") that loads _into the receipt for review_.
 
 **Design the full-disk path.** Undesigned today, and it is the moment that matters: walk fails, snapshot cannot persist, panel is useless. Keep the last snapshot immutable and cheap to serve, degrade the scan (dir sizes, capped depth, no hashing), and define a panic path that prunes self-owned regenerable scratch under a bounded budget with no confirmation — because at 100% free, the user cannot even render your preview. Alongside it: a small reserve so logs and receipts can still be written.
 
@@ -242,15 +249,15 @@ Three sections, ordered by how much I think each change matters.
 
 ## 2. What I drop from my round 1 answer
 
-| Then | Why I drop it now | Replaced by |
-|---|---|---|
-| Copy DaisyDisk's sunburst for the shared/unknown bucket | It makes the gap legible without fixing its cause; the global walk already yields the sorted answer | Coverage % plus inline ownership assignment |
-| Reversible-by-default, trash plus undo, as the safety story | Trash frees nothing on the same volume, and the big items are regenerable | Permanent delete of regenerable things with a named rebuild path; trash only for precious ones |
-| "Biggest folders" leaderboard as the landing view (ncdu / OmniDiskSweeper) | Wrong unit. The writable thing is the session, not the directory | Session-ranked list, directories as an expansion |
-| "Find large files" as a feature | In a harness the large files are known outputs; a list mostly invites deleting something important | Rebuild cost plus composition detail |
-| Continuous background scanning for freshness | Walking a dev machine constantly is itself the load | Per-root intervals, mtime incremental, periodic full reconcile |
-| Per-directory hard quotas as the primary mechanism | Not portable across harness roots and ecosystems | Optional caps on shared stores only |
-| Pre-checked "clean top N" convenience | It is the rejected default with extra steps | Ranked suggestion that loads into the receipt |
+| Then                                                                       | Why I drop it now                                                                                   | Replaced by                                                                                    |
+| -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Copy DaisyDisk's sunburst for the shared/unknown bucket                    | It makes the gap legible without fixing its cause; the global walk already yields the sorted answer | Coverage % plus inline ownership assignment                                                    |
+| Reversible-by-default, trash plus undo, as the safety story                | Trash frees nothing on the same volume, and the big items are regenerable                           | Permanent delete of regenerable things with a named rebuild path; trash only for precious ones |
+| "Biggest folders" leaderboard as the landing view (ncdu / OmniDiskSweeper) | Wrong unit. The writable thing is the session, not the directory                                    | Session-ranked list, directories as an expansion                                               |
+| "Find large files" as a feature                                            | In a harness the large files are known outputs; a list mostly invites deleting something important  | Rebuild cost plus composition detail                                                           |
+| Continuous background scanning for freshness                               | Walking a dev machine constantly is itself the load                                                 | Per-root intervals, mtime incremental, periodic full reconcile                                 |
+| Per-directory hard quotas as the primary mechanism                         | Not portable across harness roots and ecosystems                                                    | Optional caps on shared stores only                                                            |
+| Pre-checked "clean top N" convenience                                      | It is the rejected default with extra steps                                                         | Ranked suggestion that loads into the receipt                                                  |
 
 One thing I would double down on rather than drop: unique-inode accounting. It is the only number in this design that is exactly right.
 
@@ -259,8 +266,10 @@ One thing I would double down on rather than drop: unique-inode accounting. It i
 **Biggest risk is not deletion — it is authoritative-looking numbers that are wrong.** Clone-aware unique bytes are undetectable from a JS walk; on-disk size is wrong for sparse and compressed files; attribution is a heuristic; trash frees nothing; incremental scans drift. You have already fail-closed the destructive path, so data loss is guarded. Nothing guards the numbers, and this surface's only asset is that people believe them. The first time a reclaim promises 12 GB and frees 2 GB, the panel becomes decoration — which is how every storage tool dies.
 
 **Cheapest reduction: ship the ledger before the trend arrow.** Persist every reclaim with promised-bytes and measured-bytes-after-settle, display the rolling ratio next to the estimate it corrects ("last 5 reclaims: estimated 12.1 GB, freed 5.8 GB — clones"), and gate bulk confirmation while the stated uncertainty for a selection exceeds a fraction of its own size or while attribution coverage is below threshold. One UI element, one table, one gate, and it converts the part you cannot compute into the part you learn.
+
 ```
 
 ## Round 2 — Flash (DeepSeek 4.1)
 
 The seat spent its whole budget in reasoning and returned empty content; no answer to record. Its round-1 Q1 answer stands above.
+```
