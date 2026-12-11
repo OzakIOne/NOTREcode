@@ -1,0 +1,7 @@
+Pair 1 — A (p1-a) 5/10: L7/D7/T6/S4/P6. Familiar master–detail and tight diff density, but no fast day jump, no grouped day/area view, and exact IDs/work item/conversation are not inline. B (p1-b) 9/10: L9/D8/T9/S9/P9. Right day rail, grouped list, numbered changes, and inline revision/IDs/work/threads match the job. Weaker A should copy B’s day rail/grouping and inline metadata block. Ship B. Outside components: A’s repo/branch header, Changes tab, file/diff pane; B’s Threads sidebar and top tab bar.
+
+Pair 2 — C (p2-c) 9/10: L9/D8/T9/S9/P9. The failed row cleanly separates Asked / Why it failed / Retry / Open thread; failed/succeeded and expanded states are clear. D (p2-d) 4/10: L6/D7/T6/S3/P4. Raw log and red X show failure, but there is no asked, progress, reason summary, or working actions; expansion only reveals logs. Weaker D should copy C’s Asked/why/actions hierarchy and status treatment, keeping raw log secondary. Ship C. Outside components: C’s Threads sidebar, Context pane, composer; D’s job header/duration above the step.
+
+PAIR1 A 5 B 9
+PAIR2 C 9 D 4
+MEDIAN 9

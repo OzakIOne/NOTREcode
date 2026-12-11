@@ -103,6 +103,7 @@ const board: BoardView = {
       area: 'Editor',
       at: now - 30 * hour,
       lines: ['highlighted lines stay lit'],
+      change: 'zxqwtlpkrmvn',
     },
     {
       project: '/dev/maocode',
@@ -1233,6 +1234,27 @@ describe('Workstreams panel', () => {
         .toBeAbsent()
       assert.deepStrictEqual(heard, ['Copied the changelog.'])
       stop()
+    }),
+  )
+
+  // Owner 2026-12-12: over 90 days the changelog was hundreds of lines with no way to jump to a day or see a line's ids.
+  it.effect('scene: the changelog has a day rail that jumps to a day, and a line opens its ids and landing time in place', () =>
+    Effect.gen(function* () {
+      const c = yield* opened({ view: 'changelog' })
+      const days = WorkRows.changelogDays(board.changelog, '')
+      c.expect(Locator.attr('data-work-day-rail')).toExist()
+      const newest = String(days[0]?.day ?? 0)
+      c.expect(Locator.attr('data-work-day-mark', newest)).toHaveAttribute('aria-label', /· 1 change$/u)
+      c.click(Locator.attr('data-work-day-mark', newest)).resolve(HtmlCommand.ScrollIntoView, { found: true })
+      c.expect(Locator.attr('data-work-day-mark', newest)).toHaveAttribute('aria-current', 'true')
+      c.expect(Locator.attr('data-work-line-details')).toBeAbsent()
+      c.click(Locator.inside(Locator.attr('data-work-area', 'Editor'), Locator.attr('data-work-line-toggle')))
+      c.expect(Locator.attr('data-work-line-details')).toHaveText(/feat\(editor\): highlight/u)
+      c.expect(Locator.attr('data-work-copy', 'aaaaaaaa1111')).toHaveText('aaaaaaaa1111')
+      c.expect(Locator.attr('data-work-copy', 'zxqwtlpkrmvn')).toExist()
+      c.expect(Locator.attr('data-work-line-details')).toHaveText(/No work item linked/u)
+      c.click(Locator.inside(Locator.attr('data-work-area', 'Editor'), Locator.attr('data-work-line-toggle')))
+      c.expect(Locator.attr('data-work-line-details')).toBeAbsent()
     }),
   )
 

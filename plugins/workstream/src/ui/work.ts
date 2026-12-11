@@ -127,6 +127,12 @@ export const WorkMessage = UiSchema.TaggedEnum({
   CancelledResolve: {},
   ConfirmedResolve: {},
   Resolved: { id: Schema.String, state: Schema.String },
+  /** The changelog's day rail or Jump to day: scroll to that day's heading. */
+  JumpedToDay: { day: Schema.Number },
+  /** A landed sentence's details opened or closed. */
+  ToggledLine: { key: Schema.String },
+  /** A changelog line's work item: the list opens on it. */
+  OpenedItem: { key: Schema.String },
 })
 
 /** The params the panel was opened with, read once. */
@@ -252,6 +258,10 @@ const WorkModel = Schema.Struct({
   /** The close or decline being worded for the selected ask, `''` when none. */
   resolving: Schema.Literals(['', 'closed-by-owner', 'declined']),
   words: Schema.String,
+  /** The changelog line whose details are open, `''` when none. Transient. */
+  openLine: Schema.String,
+  /** The day the rail or Jump to day last went to, `0` before any. Transient. */
+  jumpedDay: Schema.Number,
 })
 type WorkModel = typeof WorkModel.Type
 
@@ -437,8 +447,9 @@ const changelogDays = (entries: BoardView['changelog'], project: string) => {
   const days = new Map<number, Map<string, Array<BoardView['changelog'][number]>>>()
   for (const entry of entries) {
     if (project !== '' && entry.project !== project) continue
+    // The person's own day: a line that landed at 00:55 their time reads under the day they saw it land.
     const date = new Date(entry.at)
-    const day = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate())
+    const day = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()
     const projects = days.get(day) ?? new Map<string, Array<BoardView['changelog'][number]>>()
     projects.set(entry.project, [...(projects.get(entry.project) ?? []), entry])
     days.set(day, projects)
@@ -448,17 +459,28 @@ const changelogDays = (entries: BoardView['changelog'], project: string) => {
     .map(([day, projects]) => ({ day, projects: [...projects.entries()].map(([root, list]) => ({ root, entries: list })) }))
 }
 
-const dayTitle = (day: number) => new Date(day).toLocaleDateString('en', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
+const dayTitle = (day: number) => new Date(day).toLocaleDateString('en', { weekday: 'short', month: 'short', day: 'numeric' })
 
+/**
+ * A day's entries by area: each landed sentence once (a squash can repeat one), with the revisions that carry it, so its
+ * details name every one of them.
+ */
 const changelogAreas = (entries: BoardView['changelog']) => {
-  const areas = new Map<string, Set<string>>()
+  const areas = new Map<string, Map<string, Array<BoardView['changelog'][number]>>>()
   for (const entry of entries) {
-    const lines = areas.get(entry.area) ?? new Set<string>()
-    for (const line of entry.lines) lines.add(line.replace(/^\p{Ll}/u, first => first.toUpperCase()))
+    const lines = areas.get(entry.area) ?? new Map<string, Array<BoardView['changelog'][number]>>()
+    for (const line of entry.lines) {
+      const text = line.replace(/^\p{Ll}/u, first => first.toUpperCase())
+      lines.set(text, [...(lines.get(text) ?? []), entry])
+    }
     areas.set(entry.area, lines)
   }
-  return [...areas].map(([area, lines]) => ({ area, lines: [...lines] }))
+  return [...areas].map(([area, lines]) => ({ area, lines: [...lines].map(([text, sources]) => ({ text, sources })) }))
 }
+
+/** How many sentences a day shows: its rail mark's length and its heading's count. */
+const dayCount = (day: ReturnType<typeof changelogDays>[number]) =>
+  day.projects.reduce((sum, group) => sum + changelogAreas(group.entries).reduce((lines, area) => lines + area.lines.length, 0), 0)
 
 const changelogMarkdown = (entries: BoardView['changelog'], project: string) =>
   changelogDays(entries, project)
@@ -470,8 +492,8 @@ const changelogMarkdown = (entries: BoardView['changelog'], project: string) =>
           ...changelogAreas(group.entries).flatMap(({ area, lines }, index) => {
             const heading = `${index + 1}. **${area.replaceAll(/[*\\]/gu, '\\$&')}`
             return lines.length === 1
-              ? [`${heading}:** ${lines[0]}`, '']
-              : [`${heading}**`, '', ...lines.map((line, item) => `${' '.repeat(String(index + 1).length + 2)}${item + 1}. ${line}`), '']
+              ? [`${heading}:** ${lines[0]?.text ?? ''}`, '']
+              : [`${heading}**`, '', ...lines.map((line, item) => `${' '.repeat(String(index + 1).length + 2)}${item + 1}. ${line.text}`), '']
           }),
         ]),
       ]
@@ -1433,7 +1455,111 @@ const styles = {
   actions: css.class({ display: 'flex', flexWrap: 'wrap', gap: 1 }),
   words: css.class({ display: 'flex', flexDirection: 'column', gap: 1 }),
   changelog: css.class({ display: 'flex', flexDirection: 'column', gap: 4, padding: 3, maxWidth: '80ch', phone: { padding: 1.5 } }),
-  week: css.class({ display: 'flex', flexDirection: 'column', gap: 1 }),
+  week: css.class({ display: 'flex', flexDirection: 'column', gap: 1, scrollMarginTop: '4px' }),
+  /** The day stays named while its lines scroll under it (GitHub's commit list). */
+  // On a phone it sits under the sticky Jump to day, never behind it.
+  dayHead: css.class({ position: 'sticky', top: 0, zIndex: 1, backgroundColor: 'bg', paddingBlock: 1, marginBlock: 0, phone: { top: '52px' } }),
+  dayCount: css.class({ color: 'fg-subtle', fontWeight: 'normal', fontVariantNumeric: 'tabular-nums' }),
+  /** The changelog's scroller and its day rail side by side; the rail steps aside on a phone. */
+  changelogBody: css.class({ display: 'flex', flex: '1 1 auto', minHeight: 0, minWidth: 0 }),
+  dayRail: css.class({
+    flex: 'none',
+    width: '64px',
+    overflowY: 'auto',
+    paddingBlock: 3,
+    borderInlineStartWidth: '1px',
+    borderInlineStartStyle: 'solid',
+    borderInlineStartColor: 'border',
+    phone: { display: 'none' },
+  }),
+  dayRailList: css.class({ listStyleType: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 0.25 }),
+  dayMark: css.class({
+    display: 'flex',
+    alignItems: 'center',
+    gap: 0.75,
+    width: '100%',
+    height: '22px',
+    paddingInline: 1,
+    border: 'none',
+    background: 'transparent',
+    cursor: 'pointer',
+    borderRadius: 'sm',
+    _hover: { backgroundColor: 'bg-hover' },
+    _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent' },
+    '&[aria-current="true"] > span:last-child': { backgroundColor: 'accent' },
+    '&[aria-current="true"] > span:first-child': { color: 'accent-ink' },
+  }),
+  dayMarkDate: css.class({ width: '16px', textAlign: 'end', fontSize: 'xs', color: 'fg-subtle', fontVariantNumeric: 'tabular-nums' }),
+  dayMarkBar: css.class({ display: 'block', height: '6px', borderRadius: 'full', backgroundColor: 'fg-muted', transition: 'background-color 120ms' }),
+  dayRailMonth: css.class({ display: 'block', paddingInline: 1, paddingBlock: 0.5, fontSize: 'xs', fontWeight: 'medium', color: 'fg-muted' }),
+  wrap: css.class({ overflowWrap: 'anywhere' }),
+  /** A phone's Jump to day, where the rail has no room. */
+  dayJump: css.class({ display: 'none', phone: { display: 'block', position: 'sticky', top: 0, zIndex: 2, backgroundColor: 'bg', paddingBlock: 1 } }),
+  lineToggle: css.class({
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    verticalAlign: 'middle',
+    width: '20px',
+    height: '20px',
+    padding: 0,
+    border: 'none',
+    borderRadius: 'sm',
+    background: 'transparent',
+    color: 'fg-subtle',
+    cursor: 'pointer',
+    _hover: { backgroundColor: 'bg-hover', color: 'fg' },
+    _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent', opacity: 1 },
+    '&[aria-expanded="true"] > span': { transform: 'rotate(180deg)' },
+    // Quiet until the line is pointed at (GitHub's row actions): a chevron on every line read as noise.
+    opacity: 0,
+    '&[aria-expanded="true"]': { opacity: 1 },
+    phone: { width: '32px', height: '32px', opacity: 1 },
+  }),
+  lineChevron: css.class({ width: '12px', height: '12px', transition: 'transform 120ms' }),
+  lineDetails: css.class({
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 1,
+    marginBlock: 1,
+    padding: 1.5,
+    borderWidth: '1px',
+    borderStyle: 'solid',
+    borderColor: 'border',
+    borderRadius: 'md',
+    backgroundColor: 'bg-raised',
+    fontSize: 'sm',
+  }),
+  lineFacts: css.class({
+    display: 'grid',
+    gridTemplateColumns: 'max-content minmax(0, 1fr)',
+    columnGap: 2,
+    rowGap: 0.5,
+    margin: 0,
+    '& dt': { color: 'fg-subtle' },
+    '& dd': { margin: 0, minWidth: 0, display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center' },
+    '& + &': { paddingTop: 1, borderBlockStartWidth: '1px', borderBlockStartStyle: 'solid', borderBlockStartColor: 'border' },
+  }),
+  ids: css.class({ fontFamily: 'mono', fontSize: 'xs' }),
+  idCopy: css.class({
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 0.5,
+    fontFamily: 'mono',
+    fontSize: 'xs',
+    paddingBlock: 0,
+    paddingInline: 0.5,
+    borderWidth: '1px',
+    borderStyle: 'solid',
+    borderColor: 'border',
+    borderRadius: 'sm',
+    background: 'bg',
+    color: 'fg',
+    cursor: 'pointer',
+    _hover: { borderColor: 'border-strong' },
+  }),
+  none: css.class({ color: 'fg-subtle' }),
+  idCopyIcon: css.class({ width: '11px', height: '11px', color: 'fg-subtle' }),
   areaList: css.class({
     margin: 0,
     paddingInlineStart: '20px',
@@ -1443,6 +1569,7 @@ const styles = {
     overflowWrap: 'anywhere',
     '& > li + li': { marginBlockStart: '16px' },
     '& li::marker': { color: 'fg-muted', fontVariantNumeric: 'tabular-nums' },
+    '& li:hover > [data-work-line-toggle], & li:hover > span > [data-work-line-toggle]': { opacity: 1 },
   }),
   areaLines: css.class({
     marginTop: 1,
@@ -2239,6 +2366,133 @@ const boardView = WorkDef.fragment((h, model: WorkModel, rows: ReadonlyArray<Boa
     )
 })
 
+const dayRef = (day: number) => Html.ref(`WorkDay-${String(day)}`, 'section')
+
+/** The exact landing time, in the person's own zone: the line's details, where the day heading only names the day. */
+const landedAt = (at: number) => new Date(at).toLocaleString('en', { dateStyle: 'medium', timeStyle: 'long' })
+
+/** A copyable id in a line's details: the first 12 characters, the whole id copied. */
+const idCopy = (h: Html.H<typeof WorkMessage.Type>, input: { readonly id: string; readonly what: string }) =>
+  h.button
+    .attr('type', 'button')
+    .class(styles.idCopy)
+    .attr('data-tip', `Copy ${input.what} ${input.id}`)
+    .attr('data-work-copy', input.id)
+    .on('click', WorkMessage.ClickedCopy({ text: input.id, what: input.what }))
+    .children(input.id.slice(0, 12), h.span.class(classes(iconMasks.copy, styles.idCopyIcon)).attr('aria-hidden', 'true'))
+
+/**
+ * A landed sentence's details, opened under it (GitHub's commit list, Linear's peek, kept in place as the seats asked so
+ * the list never loses its scroll): per revision that carries it, its title, commit and change ids, the exact time, the
+ * work items it advanced and their threads. What the revision does not record is said, never left blank.
+ */
+const lineDetails = (h: Html.H<typeof WorkMessage.Type>, model: WorkModel, sources: ReadonlyArray<BoardView['changelog'][number]>) =>
+  h.div.class(styles.lineDetails).attr('data-work-line-details', '').children(
+    ...sources.map(entry => {
+      const rows = (entry.items ?? []).flatMap(id => model.board?.rows.filter(row => row.id === id && row.project === entry.project) ?? [])
+      const threads = [...new Map(rows.flatMap(row => row.threads).map(thread => [thread.id, thread])).values()]
+      return h.dl.key(entry.commit).class(styles.lineFacts).children(
+        h.dt.children('Revision'),
+        h.dd.class(styles.wrap).children(entry.title),
+        h.dt.children('Ids'),
+        h.dd.class(styles.ids).children(idCopy(h, { id: entry.commit, what: 'commit id' }), entry.change === undefined ? null : idCopy(h, { id: entry.change, what: 'change id' })),
+        h.dt.children('Landed'),
+        h.dd.children(h.time.attr('datetime', new Date(entry.at).toISOString()).children(landedAt(entry.at))),
+        h.dt.children('Work'),
+        h.dd.children(
+          ...(rows.length === 0
+            ? [h.span.class(styles.none).children('No work item linked')]
+            : rows.map(row =>
+                h.button
+                  .key(row.key)
+                  .attr('type', 'button')
+                  .class(styles.linkButton)
+                  .attr('data-work-open-item', row.key)
+                  .on('click', WorkMessage.OpenedItem({ key: row.key }))
+                  .children(`${row.id} · ${row.title}`),
+              )),
+        ),
+        h.dt.children('Threads'),
+        h.dd.children(
+          ...(threads.length === 0
+            ? [h.span.class(styles.none).children(rows.length === 0 ? 'None recorded' : 'None on its work items')]
+            : threads.map(thread =>
+                h.button
+                  .key(thread.id)
+                  .attr('type', 'button')
+                  .class(styles.linkButton)
+                  .attr('data-work-open-thread', thread.id)
+                  .on('click', WorkMessage.OpenedThread({ threadId: thread.id }))
+                  .children(thread.title === '' ? thread.id.slice(0, 8) : thread.title),
+              )),
+        ),
+      )
+    }),
+  )
+
+/** One landed sentence: its words, a quiet details toggle, and its details once opened. */
+const lineView = (
+  h: Html.H<typeof WorkMessage.Type>,
+  model: WorkModel,
+  line: { readonly key: string; readonly text: string; readonly sources: ReadonlyArray<BoardView['changelog'][number]> },
+) => {
+  const open = model.openLine === line.key
+  const detailsId = domId(model, `work-line-${line.key.replaceAll(/[^A-Za-z0-9_-]/gu, '-').slice(0, 64)}`)
+  return [
+    h.span.attr('data-work-line', '').children(line.text),
+    ' ',
+    h.button
+      .attr('type', 'button')
+      .class(styles.lineToggle)
+      .attr('data-work-line-toggle', '')
+      .attr('aria-expanded', open ? 'true' : 'false')
+      .attr('aria-controls', detailsId)
+      .attr('aria-label', `${open ? 'Hide details' : 'Details'}: ${line.text}`)
+      .on('click', WorkMessage.ToggledLine({ key: line.key }))
+      .children(h.span.class(classes(iconMasks.chevronDown, styles.lineChevron)).attr('aria-hidden', 'true')),
+    open ? h.div.attr('id', detailsId).children(lineDetails(h, model, line.sources)) : h.div.attr('id', detailsId).attr('hidden', ''),
+  ]
+}
+
+/**
+ * The day rail (the thread's minimap, Google Photos' scrubber, a contribution strip): one mark per day, newest on top,
+ * its length the number of sentences that day, so busy days stand out; a press jumps to the day, the jumped one stays
+ * marked, and a hover names the day and its count. On a phone a Jump to day select stands in for it.
+ */
+const dayRail = (h: Html.H<typeof WorkMessage.Type>, model: WorkModel, days: ReadonlyArray<ReturnType<typeof changelogDays>[number]>) => {
+  const counts = days.map(dayCount)
+  const most = Math.max(1, ...counts)
+  return h.nav
+    .class(styles.dayRail)
+    .attr('aria-label', 'Days')
+    .attr('data-work-day-rail', '')
+    .children(
+      h.ol.class(styles.dayRailList).children(
+        ...days.map((each, index) => {
+          const count = counts[index] ?? 0
+          const label = `${dayTitle(each.day)} · ${String(count)} ${count === 1 ? 'change' : 'changes'}`
+          const month = new Date(each.day).getMonth()
+          const firstOfMonth = index === 0 || new Date(days[index - 1]?.day ?? 0).getMonth() !== month
+          return h.li.key(String(each.day)).children(
+            firstOfMonth ? h.span.class(styles.dayRailMonth).attr('aria-hidden', 'true').children(new Date(each.day).toLocaleDateString('en', { month: 'short' })) : null,
+            h.button
+              .attr('type', 'button')
+              .class(styles.dayMark)
+              .attr('data-work-day-mark', String(each.day))
+              .attr('aria-label', label)
+              .attr('data-tip', label)
+              .attr('aria-current', model.jumpedDay === each.day ? 'true' : undefined)
+              .on('click', WorkMessage.JumpedToDay({ day: each.day }))
+              .children(
+                h.span.class(styles.dayMarkDate).attr('aria-hidden', 'true').children(String(new Date(each.day).getDate())),
+                h.span.class(styles.dayMarkBar).attr('style', `width: ${String(Math.max(4, Math.round((count / most) * 32)))}px`),
+              ),
+          )
+        }),
+      ),
+    )
+}
+
 const changelogView = WorkDef.fragment((h, model: WorkModel) => {
   const weeks = changelogDays(model.board?.changelog ?? [], model.project)
   if (weeks.length === 0)
@@ -2254,13 +2508,31 @@ const changelogView = WorkDef.fragment((h, model: WorkModel) => {
     .attr('data-work-changelog-revs', String(!linesOnly))
     .class(styles.changelog)
     .children(
+      weeks.length < 2
+        ? null
+        : h.div.class(styles.dayJump).attr('data-work-day-jump', '').children(
+            SelectField(h, {
+              key: 'day-jump',
+              props: {
+                id: domId(model, 'work-day-jump'),
+                label: 'Jump to day',
+                value: model.jumpedDay === 0 ? '' : String(model.jumpedDay),
+                placeholder: 'Jump to day',
+                options: weeks.map(each => ({ value: String(each.day), label: `${dayTitle(each.day)} · ${String(dayCount(each))}` })),
+              },
+              onEmit: ({ value }) => WorkMessage.JumpedToDay({ day: Number(value) }),
+            }),
+          ),
       ...weeks.map(week =>
         h.section
           .key(String(week.day))
+          .ref(dayRef(week.day))
           .attr('data-work-day', String(week.day))
           .class(styles.week)
           .children(
-            h.h2.class(panelClasses.sectionTitle).children(dayTitle(week.day)),
+            h.h2
+              .class(classes(panelClasses.sectionTitle, styles.dayHead))
+              .children(dayTitle(week.day), h.span.class(styles.dayCount).children(` · ${String(dayCount(week))}`)),
             ...week.projects.map(group =>
               h.div.key(group.root).children(
                 !linesOnly || week.projects.length > 1 ? h.h3.class(styles.projectHead).children(nameOf(group.root)) : null,
@@ -2275,7 +2547,15 @@ const changelogView = WorkDef.fragment((h, model: WorkModel) => {
                             .attr('data-work-area', area)
                             .children(
                               h.strong.children(lines.length === 1 ? `${area}:` : area),
-                              lines.length === 1 ? ` ${lines[0]}` : h.ol.class(styles.areaLines).children(...lines.map(line => h.li.key(line).children(line))),
+                              lines.length === 1
+                                ? h.span.children(' ', ...lineView(h, model, { key: `${String(week.day)}|${group.root}|${area}|${lines[0]?.text ?? ''}`, text: lines[0]?.text ?? '', sources: lines[0]?.sources ?? [] }))
+                                : h.ol
+                                    .class(styles.areaLines)
+                                    .children(
+                                      ...lines.map(line =>
+                                        h.li.key(line.text).children(...lineView(h, model, { key: `${String(week.day)}|${group.root}|${area}|${line.text}`, ...line })),
+                                      ),
+                                    ),
                             ),
                         ),
                       )
@@ -2979,7 +3259,12 @@ const bodyView = WorkDef.fragment((h, model: WorkModel) => {
     return h.div
       .class(styles.body)
       .attr('data-work-body', model.revs === 'yes' ? 'changelog' : 'compact-changelog')
-      .children(h.div.class(styles.scroller).children(changelogView(h, model)))
+      .children(
+        h.div.class(styles.changelogBody).children(
+          h.div.class(styles.scroller).children(changelogView(h, model)),
+          changelogDays(model.board.changelog, model.project).length < 2 ? null : dayRail(h, model, changelogDays(model.board.changelog, model.project)),
+        ),
+      )
   if (model.board.rows.length === 0)
     return PanelParts.empty(h, {
       marker: 'data-work-empty',
@@ -3127,6 +3412,8 @@ export const WorkNoDeps = WorkDef.make({
       headerMenu: false,
       resolving: '',
       words: '',
+      openLine: '',
+      jumpedDay: 0,
     }).run(
       workUrl.load(values => WorkMessage.ReadUrl({ values })),
       ReadOpening.make({}),
@@ -3218,6 +3505,13 @@ export const WorkNoDeps = WorkDef.make({
       const closed = $.evolve({ item: '', resolving: '', words: '' }).run(workUrl.save({ ...workUrlValues($.model), item: '' }))
       return back === '' ? closed : closed.run(focusBack($.model, back))
     },
+    JumpedToDay: ($, { day }) =>
+      Number.isFinite(day) && day > 0
+        ? $.evolve({ jumpedDay: day }).run(HtmlCommand.scrollIntoView(dayRef(day), () => WorkMessage.Focused(), { block: 'start' }))
+        : $,
+    ToggledLine: ($, { key }) => $.evolve({ openLine: $.model.openLine === key ? '' : key }),
+    OpenedItem: ($, { key }) =>
+      $.evolve({ view: 'list', item: key, caret: key, openLine: '' }).run(workUrl.save({ ...workUrlValues($.model), view: 'list', item: key })),
     OpenedThread: ($, { threadId }) => $.evolve({ rowMenu: '' }).emit(IslandEvents.RunCommand({ command: 'thread.open', input: { threadId, newTab: true } })),
     ClickedCopy: ($, { text, what }) => $.evolve({ rowMenu: '' }).run(CopyValue.make({ text, what })),
     Copied: ($, { what, ok }) => {

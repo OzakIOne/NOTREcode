@@ -1,0 +1,44 @@
+## Pair 1: "What changed" list
+
+**A (the other product's history list):** layout 8, density 8, type 7, states 6, polish 8, so **7**.
+**B (ours):** layout 7, density 6, type 7, states 5, polish 5, so **6**.
+
+- B does what the task asks and A does not. It groups changes by day and then by product area, has a day rail and a Jump to day control, and opens one line's details in place.
+- B's weak spots:
+  - "Runs" is a heading with its changes numbered under it, but "Compute:", "Triggers:" and "Transport:" are bold labels inside a single sentence. The two levels don't match.
+  - On the phone the "Runs" heading is missing, so the numbered lines have no area above them.
+  - The example opened shows "No work item linked" and "None recorded", so the linked work item and conversation are never shown actually working.
+  - The ids look like chips but have no copy button.
+  - Next to "Revision lines" there is an empty button with only a chevron.
+  - The rail's day numbers are very small to click.
+  - On the phone, the chevron after each wrapped line sits loose at the end of the text.
+- **What B should copy from A:**
+  - A metadata line under each row (time, and later the ids) so a row can be scanned without opening it.
+  - Full-width rows that are easy to click, with a strong selected state.
+  - Its tighter vertical rhythm.
+- **Ship B**, after restoring the missing phone heading and showing a filled-in work item and conversation link.
+
+## Pair 2: Failed helper, expanded
+
+**C (ours):** layout 7, density 7, type 7, states 7, polish 6, so **7**.
+**D (the other product's failed step):** layout 7, density 5, type 8, states 4, polish 7, so **6**.
+
+- D has a strong failure icon and clear type, but it is only a log. It doesn't say what was asked or why it failed, and shows no actions.
+- C has Asked, Why it failed, Retry and Open thread, which is right. Its gaps:
+  - **How far it got is missing.** There is no count of steps or tool calls before the failure.
+  - **Retry may not work.** The error says the request itself was invalid ("Check the model id"), so retrying the same request will likely fail again. That breaks "only actions that work". Offer a way to change the model, or explain why Retry would now succeed.
+  - The Asked text ends in "file:li…" with no way to expand it.
+  - The header reason is cut off: "Failed · the model reject…".
+  - On the phone, the sticky "All turns" filter bar covers the "Why it failed" label.
+- **What C should copy from D:** the large, clear failure icon in the header, and line-numbered output that can be expanded, to show how far the helper got.
+- **Ship C.**
+
+## Outside each screen's own part
+- **Pair 1:** the left sidebar with cut-off labels ("VCS gr…", "Audit the …"), the tab bar, and the Layout bar at the bottom.
+- **Pair 2:**
+  - On desktop: the floating filter and up/down controls between the thread and the Context panel, the Context/Where panel, the "(no scripted turn left…)" message, the reply box, and the turns/tokens line.
+  - On the phone: the "Where" panel sitting above the reply box.
+
+PAIR1 A 7 B 6
+PAIR2 C 7 D 6
+MEDIAN 6.5
