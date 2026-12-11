@@ -323,12 +323,19 @@ describe('background tasks of a warm Claude Code session', () => {
             Effect.timeout('20 seconds'),
           )
           const record = yield* kernel.invoke(runsRecord, { runId: wake?.runId ?? '' })
+          // While the task ran the thread had a run of its own saying so; the task's end settled it.
+          const background = yield* kernel.invoke(runsList, { kind: 'agent.external.claude-code.background', threadId: thread.id })
           // The subagent's answer is the `Agent` call's tool result, posted by the wake run.
-          return { posted: JSON.stringify(yield* messagesOf(thread.id)), wakeEntry: record.entries.find(entry => entry.name === 'external-wake') }
+          return {
+            posted: JSON.stringify(yield* messagesOf(thread.id)),
+            wakeEntry: record.entries.find(entry => entry.name === 'external-wake'),
+            background: background.map(run => run.state),
+          }
         }),
       )
       assert.include(outcome.posted, 'subagent finished its task', "the subagent's late result is on the thread")
       assert.deepInclude(outcome.wakeEntry?.data, { taskIds: ['a882e6aa1e60086d9'] })
+      assert.deepStrictEqual(outcome.background, ['completed'], 'the background work showed as its own run until the task reported')
       assert.lengthOf(yield* spawnsOf(spawns), 1, 'the same claude answered both')
     }),
   )

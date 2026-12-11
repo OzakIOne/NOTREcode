@@ -27,13 +27,15 @@ const lifecycleStepOf = (entry: RunEvent, threadOf: (runId: string) => string | 
   const event = entry.event
   if (threadId === undefined || event._tag !== 'Lifecycle') return undefined
   if (RunStates.isTerminal(event.state)) return { threadId, state: null, refresh: true }
+  // A run parked on work that still goes on (a CLI session's background tasks, a timer) is working, never idle.
+  if (event.state === 'waiting') return { threadId, state: 'running', refresh: false }
   if (event.answered === undefined) return undefined
   return { threadId, state: event.state === 'waitingApproval' ? 'waiting' : 'running', refresh: false }
 }
 
 /** Whether a lifecycle change moves a row: the run ended, or someone answered its approval. */
 const movesRow = (entry: RunEvent): boolean =>
-  entry.event._tag === 'Lifecycle' && (RunStates.isTerminal(entry.event.state) || entry.event.answered !== undefined)
+  entry.event._tag === 'Lifecycle' && (RunStates.isTerminal(entry.event.state) || entry.event.state === 'waiting' || entry.event.answered !== undefined)
 
 /**
  * The rows the runs' lifecycle moves. A run this page saw no turn step of (it parked before the page opened, or it is

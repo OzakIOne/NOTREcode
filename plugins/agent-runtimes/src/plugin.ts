@@ -16,7 +16,20 @@ import { ThreadModelRoute } from '@maocode/agent-loop/contracts'
 import { EventBus } from '@maocode/events-bus'
 import { Host } from '@maocode/host'
 import { contribute, CurrentInvocation, definePlugin, Kernel, Verdict, whenLoaded } from '@maocode/kernel'
-import { RunStateConflict, runKind, runsCancel, runsGet, runsList, runsRecord, runsRecover, runsRetry, runsStart, type RunSummary } from '@maocode/runs'
+import {
+  awaitEvent,
+  RunStateConflict,
+  runKind,
+  runsCancel,
+  runsGet,
+  runsList,
+  runsRecord,
+  runsRecover,
+  runsRetry,
+  runsSignal,
+  runsStart,
+  type RunSummary,
+} from '@maocode/runs'
 import { messagesSend, ThreadArchived, threadsGet } from '@maocode/threads/contracts'
 import { ChildProcessSpawner } from 'effect/process'
 import { workspaceRoot } from '@maocode/tools-core/contracts'
@@ -61,6 +74,15 @@ const runsFailure = (error: { readonly _tag: string }) =>
 const decodeTurnInput = Schema.decodeUnknownOption(ExternalTurnInput)
 
 /** A wake a warm session's turn left pending: the turn, the session line it settled at and its tasks still running. */
+/**
+ * A warm session's background work after its turn settled, as a run of its own: it waits until the session reports the
+ * work ended, so the thread reads as working meanwhile (owner 2026-12-11: a session still running tasks looked idle).
+ * Its own kind, so `activeRun` never joins it and a new message still starts a turn.
+ */
+const BackgroundWork = Schema.Struct({ threadId: Schema.String, keeperId: Schema.String, after: Schema.Int, tasks: Schema.Int })
+const backgroundEventOf = (work: { readonly keeperId: string; readonly after: number }) => `agent.background:${work.keeperId}:${String(work.after)}`
+const backgroundRunIdOf = (work: { readonly keeperId: string; readonly after: number }) => `background-${work.keeperId}-${String(work.after)}`
+
 const PendingWake = Schema.Struct({ turn: ExternalTurnInput, keeperId: Schema.String, after: Schema.Int, taskIds: Schema.Array(Schema.String) })
 type PendingWake = typeof PendingWake.Type
 const encodePendingWake = Schema.encodeSync(Schema.fromJsonString(PendingWake))
@@ -285,6 +307,15 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
           const file = wakeFile(wake)
           if (keeperHome === null || file === null) return
           yield* fileSystem.writeFileString(file, encodePendingWake(wake), { mode: 0o600 })
+          const kernel = yield* Kernel
+          // Shown while the work runs; a re-armed wake finds its run already started (its id is fixed by the session line).
+          const work = { threadId: wake.turn.threadId, keeperId: wake.keeperId, after: wake.after, tasks: wake.taskIds.length }
+          yield* kernel
+            .invoke(runsStart, { kind: backgroundKind, runId: backgroundRunIdOf(work), input: work, threadId: work.threadId })
+            .pipe(Effect.catchCause(cause => Effect.logDebug('the background-work run was not started', { cause })))
+          const settled = kernel
+            .invoke(runsSignal, { event: backgroundEventOf(work), runId: backgroundRunIdOf(work) })
+            .pipe(Effect.catchCause(cause => Effect.logDebug('the background-work run was not settled', { cause })))
           const record = yield* KeeperClient.find({ home: keeperHome, runId: wake.keeperId })
           const reported = Option.isNone(record)
             ? Option.none()
@@ -302,8 +333,8 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
                 Effect.option,
                 Effect.map(Option.flatten),
               )
+          yield* settled
           if (Option.isSome(reported)) {
-            const kernel = yield* Kernel
             yield* kernel.invoke(runsStart, {
               kind,
               runId: `wake-${wake.keeperId}-${String(wake.after)}`,
@@ -378,6 +409,7 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
       // Probed at most once a minute: a CLI installed while maocode runs shows up without a restart.
       const installed = yield* Effect.cachedWithTTL(cliInstalled({ fs: fileSystem, path })(binary), '1 minute')
       const kind = externalTurnKindOf(definition.id)
+      const backgroundKind = `${kind}.background`
       const keeperHome = (yield* CliLedger).home
       /**
        * The boot sweep, once `runs.recover` re-drove the runs this home left running (each settles from its keeper or its
@@ -682,6 +714,28 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
           // The CLI runs on the owner's subscription login: only a caller rooted at the owner starts it, never a grant.
           ownerOnly: true,
           run: body,
+        }),
+        ...runKind({
+          kind: backgroundKind,
+          description: "A warm CLI session's background work after its turn settled: waits until the session reports it ended.",
+          input: BackgroundWork,
+          output: Schema.Struct({}),
+          // Spends nothing: it only waits for the session this runtime already runs.
+          startOperation: null,
+          ownerOnly: true,
+          run: work =>
+            awaitEvent(backgroundEventOf(work), {
+              key: 'background',
+              timeout: Duration.millis(definition.claudeBackgroundPinMs ?? 14_400_000),
+              reason: {
+                label: work.tasks === 1 ? 'A background task is still running' : `${String(work.tasks)} background tasks are still running`,
+                detail: `${definition.id} reports their end on this thread`,
+                hint: null,
+                attempt: null,
+                attempts: null,
+                retryNow: null,
+              },
+            }).pipe(Effect.as({})),
         }),
         contribute(agentRun).impl({
           name: definition.id,

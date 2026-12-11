@@ -56,6 +56,20 @@ describe('a turn step as the thread list reads it', () => {
     )
   })
 
+  // Owner 2026-12-11: a CLI session still running background tasks after its turn read as idle.
+  it('reads a run parked on work that goes on as working', () => {
+    const waiting: RunEvent = {
+      cursor: 8,
+      runId: 'background-1',
+      at: 0,
+      event: { _tag: 'Lifecycle', state: 'waiting', reason: null, pendingApproval: null },
+    }
+    assert.deepStrictEqual(
+      TurnSteps.ofLifecycle(waiting, () => 'thread-1'),
+      { threadId: 'thread-1', state: 'running', refresh: false },
+    )
+  })
+
   // Daily-drive: a stopped turn kept reading "Thinking", and an external turn (which published no TurnFinished) "running",
   // until a reload. A run that ends says so in its lifecycle whatever its runtime published.
   it('a run that ends without a TurnFinished (stopped, failed, an external CLI) leaves its row idle and reads the facts again', () => {
