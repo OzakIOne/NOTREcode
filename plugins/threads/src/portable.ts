@@ -60,6 +60,7 @@ import {
 import { seenOperations, threadsSee, threadsSeen, threadsSeenMany } from './seen-contracts.ts'
 import { emptyFacts, threadsCounts, threadsFacts, threadsMark } from './facts-contracts.ts'
 import { ThreadLineage } from './lineage.ts'
+import { MessageViews } from './message-view.ts'
 import { ThreadModels } from './thread-model.ts'
 import { ReplayIndex } from './replay-index.ts'
 import { Housekeeping, type ThreadsHousekeepingOptions } from './housekeeping.ts'
@@ -783,6 +784,12 @@ export const makePortableThreadsPlugin = (
               const last = messages.at(-1)
               return { messages, next: rows.length > limit && last ? last.seq : null }
             }),
+        }),
+        // A finalize, so every implementation (a paired server's, a shared thread's) answers the text view the same way.
+        contribute(messagesList).finalize({
+          name: 'text-view',
+          map: (page, input) =>
+            Effect.succeed(input.view === 'text' ? { ...page, messages: page.messages.flatMap(message => MessageViews.text(message) ?? []) } : page),
         }),
         contribute(messagesWatch).impl({
           name: 'sqlite',

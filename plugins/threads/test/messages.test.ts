@@ -52,6 +52,37 @@ describe('messages', () => {
     }).pipe(Effect.provide(database)),
   )
 
+  // Owner 2026-12-11: an agent reading its thread back got 1.3 MB for 500 messages, reasoning and tool output included.
+  it.live('the text view keeps text, quotes and attachments, clips tool input and output, and drops other extensions', () =>
+    Effect.gen(function* () {
+      const kernel = yield* makeKernelWithBus([threadsPlugin])
+      const thread = yield* createThread(kernel)
+      const quote = { _tag: 'Extension', kind: 'quote', data: { text: 'which one?', comment: 'the first', messageId: '' } } as const
+      yield* kernel
+        .invoke(messagesSend, {
+          thread: thread.id,
+          parts: [
+            { _tag: 'Text', text: 'Reading the file' },
+            { _tag: 'ToolCall', callId: 'c1', tool: 'read', input: { path: 'src/a.ts' } },
+            { _tag: 'ToolResult', callId: 'c1', output: 'x'.repeat(5_000), isError: false },
+            { _tag: 'Extension', kind: 'reasoning', data: { summary: 'checked imports' } },
+            quote,
+          ],
+        })
+        .pipe(withInvocation(agent))
+      yield* kernel.invoke(messagesSend, { thread: thread.id, parts: [{ _tag: 'Extension', kind: 'reasoning', data: {} }] }).pipe(withInvocation(agent))
+      const page = yield* kernel.invoke(messagesList, { thread: thread.id, view: 'text' })
+      assert.lengthOf(page.messages, 1, 'a message of other extensions alone is left out')
+      const parts = page.messages[0]?.parts ?? []
+      assert.deepStrictEqual(parts[0], { _tag: 'Text', text: 'Reading the file' })
+      assert.deepStrictEqual(parts[1], { _tag: 'ToolCall', callId: 'c1', tool: 'read', input: '{"path":"src/a.ts"}' })
+      const result = parts[2]
+      assert.isTrue(result?._tag === 'ToolResult' && typeof result.output === 'string' && result.output.length < 300 && result.output.endsWith('…'))
+      assert.deepStrictEqual(parts.slice(3), [quote])
+      assert.lengthOf((yield* kernel.invoke(messagesList, { thread: thread.id })).messages, 2, 'the full view is unchanged')
+    }).pipe(Effect.provide(database)),
+  )
+
   it.live('cursor pagination, oldest or newest first, with a next cursor until the last page', () =>
     Effect.gen(function* () {
       const kernel = yield* makeKernelWithBus([threadsPlugin])
