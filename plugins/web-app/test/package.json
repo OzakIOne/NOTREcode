@@ -6,9 +6,12 @@
   "type": "module",
   "devDependencies": {
     "@effect/platform-node": "catalog:",
+    "@maocode/events-bus": "workspace:*",
     "@maocode/kernel": "workspace:*",
+    "@maocode/kernel-test": "workspace:*",
     "@maocode/runtime-contracts": "workspace:*",
     "@maocode/storage-sqlite": "workspace:*",
+    "@maocode/threads": "workspace:*",
     "@maocode/transport": "workspace:*",
     "@maocode/web-app": "workspace:*"
   }

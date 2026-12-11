@@ -45,8 +45,9 @@ A paired server is trusted as the owner's fleet: no share step. This server prox
    (`status: online | connecting | offline`, `lastSeenAt`). Reconnect safety is the client's: streams resume from cursor.
 2. **Id**: `server:<name>/<id>` for a thread or run there (the form `runs.elsewhere` already uses for a server row). One
    parser, one `qualify` that prefixes the thread and run ids in an answer and strips them from an input.
-3. **Owner only**: paired rows and routes exist for `ownerCaller` (moved to a shared `@maocode/kernel` helper or kept in
-   `web-app`, whichever has no new dependency); a guest or paired device here never borrows the token.
+3. **Owner only**: paired rows and routes exist for a caller `callerRootedAtOwner` (`@maocode/kernel`) accepts; a guest
+   or paired device here never borrows the token. A forwarded `threads.list` carries `localOnly: true`, so two servers
+   paired both ways never ask each other in a loop.
 4. **List**: `threads.list` finalize (`band: 'outermost'`) asks every paired server's first page concurrently (1.5 s
    budget each), merges with the shared page merge (`@maocode/threads/page-merge`, also used by federation). A server
    that misses the budget contributes its **last-known rows** (memory cache), so the row does not vanish; unknown before
@@ -56,6 +57,7 @@ A paired server is trusted as the owner's fleet: no share step. This server prox
    `runs.list`, `runs.get`, `runs.watch`, `agent.events` → `client.invokeById` / `client.stream` on the link.
 6. **Act** when the host grants it: `messages.send`, `agent.run`, `agent.steer`, `agent.interrupt`, `runs.approve`,
    `runs.reject` forwarded; the rights come from the host's own `threads.access` (unknown → offered, host decides).
+   It spends that machine's accounts (lead, 2026-12-11: yes for the owner), so the run row names the host's account.
 7. **Web**: the row chip shows the host's name (monitor icon, like the fleet-worker row) instead of "Remote"; a third
    list group `host` (Tailscale Machines / Linear group-by: one header per host with its status dot + "offline · 3m");
    an offline host's thread view shows the last messages with one bar "cachyos is offline · retrying" (the page's own
@@ -76,10 +78,6 @@ link in one place). Reject: a second transport, copying threads locally (federat
 | 4   | Web: host chip, group by host, offline row/header and thread bar; captures 1280+390; visual council ≥ 8                            | `DECIDED`   |
 | 5   | Live list: `threads.watch` merges each link's watch (new remote thread appears without reload)                                      | `CANDIDATE` |
 
-Resume here: slice 1.
+Resume here: slice 2 (slice 1 on `l-d10-fleet-1`).
 
-## Open for the owner
-
-1. Acting on a paired server's thread spends that host's model accounts under the owner's session there. Assumed yes
-   for the owner, never for a guest.
-2. Default on (`web-app.serverThreads: true`) once a server is paired.
+Default on (`web-app.serverThreads`, unset = on) once a server is paired.

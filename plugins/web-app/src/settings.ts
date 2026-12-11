@@ -10,5 +10,8 @@ export const WebAppOptions = Schema.Struct({
   servers: Schema.optionalKey(Schema.Array(WebServer).check(Schema.isMaxLength(32))).annotate({
     description: 'Servers shown by `web.servers` and reached by `web.open` (`mao web open <name>`).',
   }),
+  serverThreads: Schema.optionalKey(Schema.Boolean).annotate({
+    description: "List the paired servers' threads beside this server's own and open them here; on unless set to false.",
+  }),
 })
 export type WebAppOptions = typeof WebAppOptions.Encoded

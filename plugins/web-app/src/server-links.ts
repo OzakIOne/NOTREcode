@@ -1,0 +1,120 @@
+import type { WebServer } from '@maocode/runtime-contracts/servers'
+import { connect, type ConnectionStatus, type TransportClient } from '@maocode/transport/client'
+import { Clock, Duration, Effect, Exit, Layer, Scope, Stream, SynchronizedRef } from 'effect'
+import { Socket } from 'effect/socket'
+import { type LinkStatus, WebServerFailure } from './contracts.ts'
+
+interface LinkState {
+  readonly client: TransportClient | undefined
+  /** The client's own scope: closing it closes its socket. */
+  readonly scope: Scope.Closeable | undefined
+  readonly status: LinkStatus
+  /** When the last dial failed; a call inside `retryAfter` of it answers offline without dialing again. */
+  readonly failedAt: number | undefined
+  readonly lastSeenAt: number | null
+}
+
+export interface ServerLinkOptions {
+  readonly servers: ReadonlyArray<WebServer>
+  readonly tokenOf: (server: WebServer) => Effect.Effect<string, WebServerFailure>
+  readonly webSocket?: Layer.Layer<Socket.WebSocketConstructor> | undefined
+  /** How long one dial may take before the server counts as offline. Default 1.5 s. */
+  readonly openTimeout?: Duration.Input | undefined
+  /** How long an offline server is left alone before a call dials it again. Default 10 s. */
+  readonly retryAfter?: Duration.Input | undefined
+}
+
+export interface ServerLinks {
+  /** The paired server's socket, dialed on first use and redialed by the client itself after a drop. */
+  readonly client: (server: WebServer) => Effect.Effect<TransportClient, WebServerFailure>
+  readonly status: (server: WebServer) => Effect.Effect<{ readonly status: LinkStatus; readonly lastSeenAt: number | null }>
+}
+
+const offline = (server: WebServer, reason: string) =>
+  new WebServerFailure({
+    message: `${server.name} is offline: ${reason}`,
+    hint: `Start \`mao serve\` on ${server.name} (or check \`mao servers list\`); its threads come back on their own once it answers.`,
+  })
+
+const linkStatusOf = (status: ConnectionStatus): LinkStatus => {
+  if (status === 'connected') return 'online'
+  return status === 'reconnecting' ? 'connecting' : 'offline'
+}
+
+/** `http(s)://` is the address a paired server is recorded with; its WebSocket listens on the same one as `ws(s)://`. */
+const webSocketUrl = (url: string) => url.replace(/\/+$/u, '').replace(/^http(s?):\/\//u, 'ws$1://')
+
+/**
+ * One socket per paired server, owned by the plugin generation that made it: dialed lazily, so a server nobody reads
+ * costs nothing, and kept open, so reads and live streams share it and resume from their cursor after a drop.
+ */
+export const makeServerLinks = Effect.fn('server links make')(function* (options: ServerLinkOptions) {
+  const scope = yield* Effect.scope
+  const retryAfter = Duration.toMillis(Duration.fromInputUnsafe(options.retryAfter ?? '10 seconds'))
+  const states = new Map(
+    yield* Effect.forEach(options.servers, server =>
+      Effect.map(
+        SynchronizedRef.make<LinkState>({ client: undefined, scope: undefined, status: 'unknown', failedAt: undefined, lastSeenAt: null }),
+        state => [server.name, state] as const,
+      ),
+    ),
+  )
+
+  const stateOf = (server: WebServer) => {
+    const state = states.get(server.name)
+    return state === undefined ? Effect.fail(offline(server, 'it is not paired with this server')) : Effect.succeed(state)
+  }
+
+  const follow = (state: SynchronizedRef.SynchronizedRef<LinkState>, client: TransportClient, owner: Scope.Scope) =>
+    client.status.pipe(
+      Stream.runForEach(status =>
+        Effect.flatMap(Clock.currentTimeMillis, now =>
+          SynchronizedRef.update(state, current => ({
+            ...current,
+            status: linkStatusOf(status),
+            lastSeenAt: status === 'connected' ? now : current.lastSeenAt,
+          })),
+        ),
+      ),
+      Effect.forkIn(owner),
+    )
+
+  const dial = (server: WebServer, state: SynchronizedRef.SynchronizedRef<LinkState>) =>
+    SynchronizedRef.modifyEffect(state, (current): Effect.Effect<readonly [Exit.Exit<TransportClient, WebServerFailure>, LinkState]> =>
+      Effect.gen(function* () {
+        if (current.client !== undefined && current.status !== 'offline') return [Exit.succeed(current.client), current] as const
+        const now = yield* Clock.currentTimeMillis
+        if (current.failedAt !== undefined && now - current.failedAt < retryAfter) return [Exit.fail(offline(server, 'its last dial failed')), current] as const
+        const token = yield* Effect.exit(options.tokenOf(server))
+        if (Exit.isFailure(token)) return [Exit.failCause(token.cause), current] as const
+        // A client the server ended (a refused token) is replaced: its socket and status follower go with its scope.
+        if (current.scope !== undefined) yield* Scope.close(current.scope, Exit.void)
+        const child = yield* Scope.fork(scope)
+        const dialed = yield* connect(webSocketUrl(server.url), { token: token.value, openTimeout: options.openTimeout ?? '1500 millis' }).pipe(
+          Scope.provide(child),
+          Effect.provide(options.webSocket ?? Socket.layerWebSocketConstructorGlobal),
+          Effect.exit,
+        )
+        if (Exit.isFailure(dialed)) {
+          yield* Scope.close(child, Exit.void)
+          return [
+            Exit.fail(offline(server, 'it did not answer')),
+            { client: undefined, scope: undefined, status: 'offline', failedAt: now, lastSeenAt: current.lastSeenAt },
+          ] as const
+        }
+        yield* follow(state, dialed.value, child)
+        return [Exit.succeed(dialed.value), { client: dialed.value, scope: child, status: 'online', failedAt: undefined, lastSeenAt: now }] as const
+      }),
+    ).pipe(Effect.flatten)
+
+  const links: ServerLinks = {
+    client: server =>
+      Effect.flatMap(stateOf(server), state => dial(server, state)).pipe(Effect.withSpan('server link dial', { attributes: { server: server.name } })),
+    status: server =>
+      Effect.matchEffect(stateOf(server), {
+        onFailure: () => Effect.succeed({ status: 'unknown' as const, lastSeenAt: null }),
+        onSuccess: state => Effect.map(SynchronizedRef.get(state), current => ({ status: current.status, lastSeenAt: current.lastSeenAt })),
+      }),
+  }
+  return links
+})

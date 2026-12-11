@@ -121,6 +121,7 @@ is in composability §5.
 
 ## 2026-12-04 — any plugin off (golden rule 1)
 
-| Plan                                | Status                | What this file decides or records                                                                                                                                                                                                 |
-| ----------------------------------- | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [any-plugin-off](any-plugin-off.md) | S1–S5 landed; S6 open | The matrix of every built-in off (seven surfaces each), the causes of what broke, the CI subset and the periodic `plugins/any-off`. S1–S5 landed; S6 has its live rows, its `--server` client and installed-plugin rows are open. |
+| Plan                                      | Status                | What this file decides or records                                                                                                                                                                                                 |
+| ----------------------------------------- | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [any-plugin-off](any-plugin-off.md)       | S1–S5 landed; S6 open | The matrix of every built-in off (seven surfaces each), the causes of what broke, the CI subset and the periodic `plugins/any-off`. S1–S5 landed; S6 has its live rows, its `--server` client and installed-plugin rows are open. |
+| [fleet-threads-web](fleet-threads-web.md) | S1 built; S2–S4 open  | A paired server's threads in this web UI: merged list, live open, send and steer, grouped by machine, offline rows.                                                                                                               |

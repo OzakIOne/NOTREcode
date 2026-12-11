@@ -16,12 +16,22 @@ export class WebServerFailure extends Schema.TaggedError<WebServerFailure>()('We
   hint: Schema.String,
 }) {}
 
+/**
+ * How this server's link to a paired server stands: `unknown` before anything asked it, `online` while its socket is
+ * welcomed, `connecting` while it redials after a drop, `offline` when the last dial failed.
+ */
+export const LinkStatus = Schema.Literals(['unknown', 'online', 'connecting', 'offline'])
+export type LinkStatus = typeof LinkStatus.Type
+
 export const webServers = defineOperation({
   id: 'web.servers',
   kind: 'query',
-  description: 'The servers this installation can sign into, by name: their URLs, never their tokens. Read-only.',
+  description:
+    'The servers this installation can sign into, by name: their URLs, never their tokens, and how the link to each stands (unknown until something asked it, online, connecting, offline) with when it last answered. Read-only.',
   input: Schema.Struct({}),
-  output: Schema.Struct({ servers: Schema.Array(Schema.Struct({ name: Schema.String, url: Schema.String })) }),
+  output: Schema.Struct({
+    servers: Schema.Array(Schema.Struct({ name: Schema.String, url: Schema.String, status: LinkStatus, lastSeenAt: Schema.NullOr(Millis) })),
+  }),
   error: WebServerFailure,
 })
 

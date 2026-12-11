@@ -49,6 +49,16 @@ join policy, so a member can verify their own standing without asking the owner 
 expiry; approving a run is never one of them. Decided with the retired team-space plan
 rows TV1–TV14.
 
+## The owner's own fleet (`DECIDED` 2026-12-11)
+
+**A server the owner paired is the owner's fleet: its threads show in this server's list and open here with no share
+step.** Federation stays the cross-owner path (one capability per thread); within one owner, the pairing token
+(`web-app.servers`, the owner's own session there) is the trust. This server proxies over one reconnecting transport
+socket per paired server, so the token never reaches a browser and a phone reaches only this server. Rows are
+`server:<name>/<id>`, offered only to a caller rooted at the owner, and an offline server keeps its last-known rows.
+Acting on such a thread spends that machine's accounts: allowed for the owner, never for a guest, and the run row names
+the machine's account. Plan and slices: [fleet threads in the web UI](work/fleet-threads-web.md).
+
 ## Consistency per resource (`PREFERRED`)
 
 | Resource                                   | Model                                                                      |

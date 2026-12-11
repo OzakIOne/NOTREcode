@@ -2,10 +2,13 @@ import { contribute, definePlugin, whenLoaded } from '@maocode/kernel'
 import { exposeTools } from '@maocode/mcp/contracts'
 import type { WebServer } from '@maocode/runtime-contracts/servers'
 import { contributeUi } from '@maocode/runtime-contracts/ui'
-import { Effect, Layer, Option, Schema } from 'effect'
+import { type Duration, Effect, Layer, Option, Schema } from 'effect'
 import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } from 'effect/http'
+import type { Socket } from 'effect/socket'
 import { serversAdd, serversCheck, serversSuggest, WebServerFailure, webOpen, webServerInvoke, webServers, webServerStart } from './contracts.ts'
 import { addServer, checkServer } from './pairing.ts'
+import { makeServerLinks } from './server-links.ts'
+import { serverThreadContributions } from './server-threads.ts'
 import { WebAppOptions, type WebAppOptions as WebAppSettings } from './settings.ts'
 import { copyUrlCommand, copyUrlLauncher } from './ui-metadata.ts'
 
@@ -19,6 +22,18 @@ export interface WebAppPluginOptions extends WebAppSettings {
   readonly resolveSecret?: ((ref: string) => Effect.Effect<string, { readonly message: string }>) | undefined
   /** HTTP for the one call `web.open` makes to a paired server. Default: the platform `fetch`. */
   readonly http?: Layer.Layer<HttpClient.HttpClient> | undefined
+  /**
+   * The sockets to paired servers whose threads this server lists and opens. Default: the platform `WebSocket`, 1.5 s per
+   * dial and per list read, an offline server left alone 10 s.
+   */
+  readonly links?:
+    | {
+        readonly webSocket?: Layer.Layer<Socket.WebSocketConstructor> | undefined
+        readonly openTimeout?: Duration.Input | undefined
+        readonly retryAfter?: Duration.Input | undefined
+        readonly listBudget?: Duration.Input | undefined
+      }
+    | undefined
 }
 
 const failure = (message: string, hint: string) => new WebServerFailure({ message, hint })
@@ -123,10 +138,13 @@ export const webAppPlugin = (options: WebAppPluginOptions = {}) =>
        * The servers this installation signs into, by name and address: the same `web-app.servers` entries `mao servers`
        * writes and `--server` reads. Never their tokens: a token is a credential, and this answer crosses the transport.
        */
-      const listServers = () => Effect.succeed({ servers: servers.map(server => ({ name: server.name, url: server.url })) })
+      const listServers = () =>
+        Effect.forEach(servers, server => Effect.map(links.status(server), link => ({ name: server.name, url: server.url, ...link }))).pipe(
+          Effect.map(listed => ({ servers: listed })),
+        )
 
       /** The paired server's token: resolved here, on the machine that keeps it, and never named in a message. */
-      const tokenOf = (server: WebServer) =>
+      const tokenOf = (server: WebServer): Effect.Effect<string, WebServerFailure> =>
         Effect.gen(function* () {
           const resolve = options.resolveSecret
           if (resolve === undefined)
@@ -259,7 +277,16 @@ export const webAppPlugin = (options: WebAppPluginOptions = {}) =>
           return { thread, link: linkToThread(login.link, thread) }
         }).pipe(Effect.withSpan('web server start'))
 
+      const links = yield* makeServerLinks({
+        servers,
+        tokenOf,
+        webSocket: options.links?.webSocket,
+        openTimeout: options.links?.openTimeout,
+        retryAfter: options.links?.retryAfter,
+      })
+
       return [
+        ...(settings.serverThreads === false ? [] : serverThreadContributions({ servers, links, listBudget: options.links?.listBudget })),
         contribute(webServers).impl({ name: 'config', strength: 'default', run: listServers }),
         contribute(webOpen).impl({ name: 'web', strength: 'default', run: openOnServer }),
         contribute(webServerInvoke).impl({ name: 'web', strength: 'default', run: invokeOnServer }),

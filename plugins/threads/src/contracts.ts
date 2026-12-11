@@ -197,6 +197,9 @@ export const threadsList = defineOperation({
     includeArchived: Schema.optionalKey(Schema.Boolean).annotate({ description: 'Include archived threads; omitted hides them.' }),
     limit: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 200 }))),
     cursor: Schema.optionalKey(Schema.String).annotate({ description: 'The `next` of the previous page; omit for the first page.' }),
+    localOnly: Schema.optionalKey(Schema.Boolean).annotate({
+      description: "Only this installation's own threads, without the ones paired servers or shares add; omitted adds them.",
+    }),
   }),
   output: Schema.Struct({
     threads: Schema.Array(Thread),

@@ -9026,6 +9026,12 @@ importers:
       '@maocode/runtime-contracts':
         specifier: workspace:*
         version: link:../../packages/runtime-contracts
+      '@maocode/threads':
+        specifier: workspace:*
+        version: link:../threads
+      '@maocode/transport':
+        specifier: workspace:*
+        version: link:../../packages/transport
       '@maocode/web-plugin':
         specifier: workspace:*
         version: link:../../packages/web-plugin
@@ -9038,15 +9044,24 @@ importers:
       '@effect/platform-node':
         specifier: 'catalog:'
         version: 4.1.7(effect@4.1.7)(redis@6.3.1)
+      '@maocode/events-bus':
+        specifier: workspace:*
+        version: link:../../events-bus
       '@maocode/kernel':
         specifier: workspace:*
         version: link:../../../packages/kernel
+      '@maocode/kernel-test':
+        specifier: workspace:*
+        version: link:../../../packages/kernel/test
       '@maocode/runtime-contracts':
         specifier: workspace:*
         version: link:../../../packages/runtime-contracts
       '@maocode/storage-sqlite':
         specifier: workspace:*
         version: link:../../storage-sqlite
+      '@maocode/threads':
+        specifier: workspace:*
+        version: link:../../threads
       '@maocode/transport':
         specifier: workspace:*
         version: link:../../../packages/transport

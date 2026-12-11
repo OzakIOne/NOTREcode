@@ -72,7 +72,7 @@ describe('web.servers and web.open: the paired servers and the links they mint',
   scenario('lists every paired server by name and address, never its token', {}, ({ kernel, peer }) =>
     Effect.gen(function* () {
       const listed = yield* kernel.invoke(webServers, {})
-      assert.deepStrictEqual(listed, { servers: [{ name: 'worker-a', url: peer.url }] }, 'name and address only')
+      assert.deepStrictEqual(listed, { servers: [{ name: 'worker-a', url: peer.url, status: 'unknown', lastSeenAt: null }] }, 'name, address and link only')
       assert.notInclude(JSON.stringify(listed), token, 'a token never crosses the transport')
       assert.notInclude(JSON.stringify(listed), alias, 'nor the reference it lives under')
     }),
