@@ -255,6 +255,11 @@ export const ExternalTurnInput = Schema.Struct({
    * exactly that worker, or refuses before the CLI starts.
    */
   execution: Schema.optionalKey(ExternalExecutionBinding),
+  /**
+   * The standing brief of the agent profile (role) the turn carries (`agent.run { profile }`), frozen when it was claimed:
+   * the CLI appends it to its own system prompt. Absent when the turn names no profile or the profile has none.
+   */
+  instructions: Schema.optionalKey(Schema.String),
 })
 export type ExternalTurnInput = typeof ExternalTurnInput.Type
 
@@ -336,6 +341,11 @@ export interface ExternalProtocolArgs {
   readonly images?: ReadonlyArray<ExternalImage>
   /** The reasoning effort the turn asks for; absent or null leaves the CLI's own default. */
   readonly effort?: ExternalReasoningEffort | null
+  /**
+   * The brief of the agent profile the turn carries (`ExternalTurnInput.instructions`), appended to the CLI's own system
+   * prompt; absent or null adds nothing. A protocol whose CLI has no such option ignores it.
+   */
+  readonly instructions?: string | null
   /**
    * The person answers each call the CLI asks about mid-turn (`ExternalProtocol.permissionPrompt`), so the CLI runs in its
    * mode that asks: `all` asks before every change, `commands` lets file edits run unasked (`auto-edit`). Absent or null

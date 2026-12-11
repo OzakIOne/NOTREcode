@@ -1,6 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
-import { agentRun } from '@maocode/agent-loop'
-import { Kernel, type Plugin } from '@maocode/kernel'
+import { type AgentInfo, agentRun, agentsGet } from '@maocode/agent-loop'
+import { contribute, definePlugin, Kernel, type Plugin } from '@maocode/kernel'
 import { runsWatch } from '@maocode/runs'
 import type { RuntimeServices } from '@maocode/runtime'
 import { Effect, Stream } from 'effect'
@@ -181,6 +181,50 @@ describe.concurrent('a codex turn on the CLI', () => {
         // before the process started, not inferred from what the CLI said afterwards.
         const policy = seen.progress.flatMap((event, index) => (event.key === 'external-approval-policy' ? [[index, event.label, event.phase] as const] : []))
         assert.deepStrictEqual(policy, [[0, 'read-only', 'started']], 'one policy entry, first in the journal')
+      }),
+    spawns(1),
+  )
+
+  // Owner d22#1099: a role picked in the composer runs on the model the picker chose; on a CLI that model's turn still
+  // carries the role's brief, as Codex's developer instructions (`-c developer_instructions=…`).
+  live(
+    "carries the brief of the agent profile a role's turn names as Codex's developer instructions",
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* scratch
+        const reviewer: AgentInfo = {
+          id: 'reviewer',
+          description: 'Reviews.',
+          instructions: 'Review the diff.',
+          model: null,
+          systemPrompt: '',
+          tools: [],
+          approvalMode: 'inherit',
+          maxSteps: null,
+          isDefault: false,
+        }
+        const profiles = definePlugin({
+          id: 'fixture-reviewer-profile',
+          version: '1.0.0',
+          setup: Effect.succeed([
+            contribute(agentsGet).around({
+              name: 'reviewer',
+              band: 'policy',
+              wrap: next => input => (input.id === 'reviewer' ? Effect.succeed(reviewer) : next(input)),
+            }),
+          ]),
+        })
+        const text = yield* session(
+          { ...dirs, mode: 'protocols', providers: [codexProvider(dirs.fakeCli)], plugins: [profiles] },
+          Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const threadId = yield* threadWith('ping')
+            const run = yield* kernel.invoke(agentRun, { threadId, agent: 'codex', profile: 'reviewer', wait: true })
+            assert.strictEqual(run.state, 'completed')
+            return textOf(yield* messagesOf(threadId))
+          }),
+        )
+        assert.include(text, '--sandbox read-only -c developer_instructions="Review the diff." ping]')
       }),
     spawns(1),
   )

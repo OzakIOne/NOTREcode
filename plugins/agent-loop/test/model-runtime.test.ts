@@ -50,9 +50,10 @@ const runtimeAgent = (id: string, calls: Ref.Ref<ReadonlyArray<string>>, models:
         strength: 'normal',
         match: { keys: [id] },
         run: input =>
-          Ref.update(calls, ids => [...ids, `${input.agent ?? 'default'} ${input.model ?? 'none'}`]).pipe(
-            Effect.as({ runId: `fixture-${id}-run`, started: true, state: 'queued' as const }),
-          ),
+          Ref.update(calls, ids => [
+            ...ids,
+            [input.agent ?? 'default', input.model ?? 'none', ...(input.profile === undefined ? [] : [`as ${input.profile}`])].join(' '),
+          ]).pipe(Effect.as({ runId: `fixture-${id}-run`, started: true, state: 'queued' as const })),
       }),
     ]),
   })
@@ -144,7 +145,7 @@ describe('a model id picks its runtime', () => {
           const route = { model: 'claude-code/claude-opus-5-5', account: null, effort: null }
           const started = yield* kernel.invoke(agentRun, { threadId: 'thread-fixture', agent: 'reviewer', route, wait: false })
           assert.strictEqual(started.runId, 'fixture-claude-code-run')
-          assert.deepStrictEqual(yield* Ref.get(calls), ['claude-code none'])
+          assert.deepStrictEqual(yield* Ref.get(calls), ['claude-code none as reviewer'], 'the CLI runs the turn carrying the role')
         }),
       {
         agentLoop: {

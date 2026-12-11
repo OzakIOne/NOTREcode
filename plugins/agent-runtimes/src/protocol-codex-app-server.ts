@@ -522,7 +522,7 @@ export const runCodexAppServerTurn = <E>(
         const server = yield* codexAppServerThread({
           spawner,
           binary: request.binary,
-          extraArgs: [...request.extraArgs, ...codexConfigArgs({ gateway: request.mcpGateway, effort: request.effort })],
+          extraArgs: [...request.extraArgs, ...codexConfigArgs({ gateway: request.mcpGateway, effort: request.effort, instructions: request.instructions })],
           cwd: request.cwd,
           environment: request.environment,
           model: request.model,

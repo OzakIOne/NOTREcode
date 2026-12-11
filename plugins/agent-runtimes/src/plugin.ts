@@ -466,6 +466,22 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
             Config.withDefault(false),
             Effect.orElseSucceed(() => false),
           )
+          // The brief of the role this turn carries (`profile`, the composer's agent select), frozen with the turn so a replay
+          // keeps the brief it was claimed with.
+          const instructions =
+            input.profile === undefined
+              ? undefined
+              : yield* kernel.invoke(agentsGet, { id: input.profile }).pipe(
+                  Effect.map(profile => profile.instructions),
+                  Effect.catch(() =>
+                    Effect.fail(
+                      new AgentLoopFailure({
+                        message: `the agent profile ${input.profile} could not be read, so its brief cannot ride on this turn`,
+                        hint: "Pick the agent again in the composer's agent select (`mao agents list` names them), then send again.",
+                      }),
+                    ),
+                  ),
+                )
           // The caller's message is posted under the claim, once nothing refuses the turn: a refused run leaves no message.
           const post = (message: NonNullable<typeof input.message>) =>
             Effect.map(kernel.invoke(messagesSend, { thread: thread.id, parts: message.parts }), posted => ({ messageId: posted.id }))
@@ -571,7 +587,8 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
           const plainTurn: typeof ExternalTurnInput.Type = claimed.effort === undefined ? chosen : { ...chosen, reasoningEffort: claimed.effort }
           // The thread's project rides along so the usage it records is grouped under it.
           const basedTurn: typeof ExternalTurnInput.Type = thread.project === null ? plainTurn : { ...plainTurn, project: thread.project }
-          const turn: typeof ExternalTurnInput.Type = strictQuota ? { ...basedTurn, strictQuota: true } : basedTurn
+          const briefed: typeof ExternalTurnInput.Type = instructions === undefined || instructions === '' ? basedTurn : { ...basedTurn, instructions }
+          const turn: typeof ExternalTurnInput.Type = strictQuota ? { ...briefed, strictQuota: true } : briefed
           const startRun = kernel.invoke(runsStart, { kind, input: turn, threadId: thread.id, runId: claimed.runId }).pipe(
             Effect.catchTag(runErrorTags, error => Effect.fail(runsFailure(error))),
             // The claim lives until the journal owns the turn: recorded, this run needs no claim (activeRun finds it), and a

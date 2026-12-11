@@ -169,6 +169,10 @@ export const agentRun = defineOperation({
     threadId: Schema.String,
     model: Schema.optionalKey(ModelId),
     agent: Schema.optionalKey(Schema.String),
+    profile: Schema.optionalKey(Schema.NonEmptyString).annotate({
+      description:
+        'The agent profile (role, `agents.list`) whose brief an external CLI turn appends to its system prompt, when `agent` names the CLI that runs it. agent.run sets it itself when it hands a role on a CLI model route to that CLI.',
+    }),
     route: Schema.optionalKey(ThreadModelRoute).annotate({
       description: 'Run this model on this exact account with this effort. Null effort lets the provider decide; null account leaves routing automatic.',
     }),

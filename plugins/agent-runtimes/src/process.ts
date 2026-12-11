@@ -188,6 +188,8 @@ export interface ProcessRequest<E> {
   readonly freshTurnHint?: string | undefined
   /** The reasoning effort the turn asks for (`ExternalProtocolArgs.effort`); the CLI's own default when null or absent. */
   readonly effort?: ExternalReasoningEffort | null
+  /** The brief of the agent profile the turn carries (`ExternalProtocolArgs.instructions`); nothing when null or absent. */
+  readonly instructions?: string | null
   /** Registers the way to stop the CLI and its process id (null when it runs on another machine), before it can produce output. */
   readonly register: (started: StartedCli) => void
   /** Drops the registration when the process scope closes, however it ended. */
@@ -321,6 +323,7 @@ export const runExternalProcess = <E>(
         images,
         directories: request.directories,
         effort: request.effort ?? null,
+        instructions: request.instructions ?? null,
         asks: prompt === undefined ? null : request.editsAllowed === true ? 'commands' : 'all',
         editsAllowed: request.editsAllowed === true,
         writableDirs,

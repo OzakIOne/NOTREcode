@@ -307,6 +307,15 @@ describe('claude code arguments', () => {
     assert.notInclude(claudeCodeProtocol.args({ prompt: 'hi', sessionId: null, fullAccess: false }), '--model')
   })
 
+  it("appends the brief of the turn's agent profile to Claude Code's system prompt, and nothing without one", () => {
+    const args = claudeCodeProtocol.args({ prompt: 'hi', sessionId: null, fullAccess: false, instructions: 'Review the diff.' })
+    assert.deepStrictEqual(args.slice(args.indexOf('--append-system-prompt'), args.indexOf('--append-system-prompt') + 2), [
+      '--append-system-prompt',
+      'Review the diff.',
+    ])
+    assert.notInclude(claudeCodeProtocol.args({ prompt: 'hi', sessionId: null, fullAccess: false }), '--append-system-prompt')
+  })
+
   it('passes the reasoning effort the turn asked for as `--effort`, and nothing when it asked for none', () => {
     const args = claudeCodeProtocol.args({ prompt: 'hi', sessionId: 's1', fullAccess: false, model: 'claude-opus-4-1', effort: 'high' })
     assert.deepStrictEqual(args.slice(args.indexOf('--effort'), args.indexOf('--effort') + 2), ['--effort', 'high'])

@@ -1070,6 +1070,7 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
                   : McpGatewayServers.forTurn(deps.mcpGateway, deps.warmSessions === null ? { threadId: input.threadId, runId } : { threadId: input.threadId }),
               model: runModel,
               effort: input.reasoningEffort ?? null,
+              instructions: input.instructions ?? null,
               askPermission,
               askQuestion,
               editsAllowed: mode === 'auto-edit',

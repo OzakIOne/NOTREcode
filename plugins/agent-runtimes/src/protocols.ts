@@ -439,6 +439,8 @@ const claudeArgs = (input: ExternalProtocolArgs) => [
   ...claudeDirectories(input),
   ...claudeGatewayArgs(input.mcpGateway),
   ...(input.effort == null ? [] : ['--effort', input.effort]),
+  // The brief of the role the turn carries (the composer's agent select), after Claude Code's own system prompt.
+  ...(input.instructions == null || input.instructions === '' ? [] : ['--append-system-prompt', input.instructions]),
   ...(input.model == null ? [] : ['--model', input.model]),
   ...(input.sessionId === null ? [] : ['--resume', input.sessionId]),
 ]
@@ -564,7 +566,7 @@ const codexArgs = (input: ExternalProtocolArgs) => [
   '--json',
   '--skip-git-repo-check',
   ...codexSandboxArgs(input),
-  ...codexConfigArgs({ gateway: input.mcpGateway, effort: input.effort }),
+  ...codexConfigArgs({ gateway: input.mcpGateway, effort: input.effort, instructions: input.instructions }),
   // `codex exec` takes its model before the `resume` subcommand and the prompt, which are the turn's positionals.
   ...(input.model == null ? [] : ['--model', input.model]),
   ...(input.sessionId === null ? [] : ['resume', input.sessionId]),

@@ -339,6 +339,13 @@ export const agentLoopPlugin = (options: AgentLoopSettings = {}) =>
             .map(agent => ({ agent: agent.id, model: `${agent.id}/${model}` }))
         })
 
+      /** The thread's own role (`agent-loop.defaultAgent --thread`) when it is a profile of this loop, not a CLI's id. */
+      const threadRole = (threadId: string) =>
+        Effect.map(ThreadSettings.overrides(threadId), overrides => {
+          const id = Option.getOrUndefined(overrides.agent)
+          return settings.agents.some(agent => agent.id === id && agent.harness === undefined) ? id : undefined
+        })
+
       const startTurn = (input: typeof agentRun.input.Type) =>
         Effect.gen(function* () {
           const kernel = yield* Kernel
@@ -350,7 +357,12 @@ export const agentLoopPlugin = (options: AgentLoopSettings = {}) =>
           const role = input.agent === undefined ? undefined : settings.agents.find(agent => agent.id === input.agent)
           const roleOnly = role !== undefined && role.harness === undefined
           const runtime = (input.agent === undefined || roleOnly) && askedModel !== undefined ? yield* runtimeOfModel(askedModel) : undefined
-          if (runtime !== undefined) return yield* kernel.invoke(agentRun, { ...input, agent: runtime })
+          if (runtime !== undefined) {
+            // The CLI carries the role's brief: the one named, else the thread's own (`agent-loop.defaultAgent --thread`).
+            const carried = roleOnly ? input.agent : yield* threadRole(input.threadId)
+            const handed = { ...input, agent: runtime }
+            return yield* kernel.invoke(agentRun, carried === undefined || carried === settings.defaultAgentId ? handed : { ...handed, profile: carried })
+          }
           // A thread's own agent and model (`config.set --thread`) apply unless the caller names one; its preset's model
           // comes after both, before the agent's own.
           const overrides = yield* ThreadSettings.overrides(input.threadId)
@@ -413,7 +425,7 @@ export const agentLoopPlugin = (options: AgentLoopSettings = {}) =>
           // A profile on an external harness: the runtime serving that id runs the turn (a binding included), on its CLI's
           // own login and model.
           const harness = settings.agents.find(entry => entry.id === (named ?? settings.defaultAgentId))?.harness
-          if (harness !== undefined) return yield* kernel.invoke(agentRun, { ...request, agent: harness })
+          if (harness !== undefined) return yield* kernel.invoke(agentRun, { ...request, agent: harness, profile: named ?? settings.defaultAgentId })
           // A binding names one CLI profile on one worker: the native loop has neither, so it refuses the turn instead of
           // running it here under a login nobody checked.
           if (input.execution !== undefined)

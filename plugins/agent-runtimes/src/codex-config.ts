@@ -24,4 +24,10 @@ const codexGatewayArgs = (gateway: McpGatewayServer | null | undefined) => {
 export const codexConfigArgs = (input: {
   readonly gateway: McpGatewayServer | null | undefined
   readonly effort: ExternalReasoningEffort | null | undefined
-}) => [...codexGatewayArgs(input.gateway), ...(input.effort == null ? [] : ['-c', `model_reasoning_effort=${JSON.stringify(input.effort)}`])]
+  /** The brief of the turn's agent profile: Codex's `developer_instructions`, a TOML string (JSON's quoting is valid TOML). */
+  readonly instructions?: string | null | undefined
+}) => [
+  ...codexGatewayArgs(input.gateway),
+  ...(input.effort == null ? [] : ['-c', `model_reasoning_effort=${JSON.stringify(input.effort)}`]),
+  ...(input.instructions == null || input.instructions === '' ? [] : ['-c', `developer_instructions=${JSON.stringify(input.instructions)}`]),
+]
