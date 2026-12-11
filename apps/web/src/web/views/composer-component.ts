@@ -108,7 +108,7 @@ const styles = {
     overflowY: 'auto',
     paddingTop: 1.5,
     paddingBottom: 0.5,
-    paddingInline: 2,
+    paddingInline: 1.5,
     border: 0,
     backgroundColor: 'transparent',
     color: 'inherit',
@@ -117,7 +117,6 @@ const styles = {
     lineHeight: 'tight',
     // `web.fontSize`, set on the thread panel: the draft reads at the size of the conversation it joins.
     $raw: { fontSize: 'var(--mao-conversation-text, 14px)' },
-    phone: { paddingInline: 1.5 },
     '& [data-image-reference]': { color: 'accent', cursor: 'zoom-in', whiteSpace: 'nowrap' },
   }),
 }

@@ -41,9 +41,17 @@ The draft holds `@Image1` (what the model reads, and what `ImageDraft` matches);
 reference does. A token pasted at a caret lands there, carries `imageRef` through the message into the model prompt
 (`@Image1: chart.png`), and removing either side removes both.
 
-## Visual council (two Flash seats, 2026-12-11)
+## Visual council (2026-12-11)
 
-Round 1: 7 / 7. Round 2: 7 / (seat out of budget). Round 3: 7 / 6. They asked for the token's `@ Image` gap (in),
-a lighter thumbnail × with a bigger tap area (in), a tighter chip (in), and a tighter chip-to-draft rhythm (in). They
-still read the token as unspaced from the low-resolution crop; the captures above show `@ Image 1` on both widths. The
-lead's Opus seat is the next vote (`opus-prompt.md` in the thread workspace).
+Two Flash seats: round 1 7 / 7, round 2 7 / (seat out of budget), round 3 7 / 6. The lead's Opus seat: **7** — 8/10 for
+the desktop, 6/10 for the phone, with two fixes before shipping:
+
+1. The phone chip had grown to 44 px like a card, the always-on thumbnail × covered the preview's corner and its tap area
+   was 32 px. Now the chip is 28 px at every width (glyph 18 px), both × buttons keep their look and get a hidden 44 × 44
+   box centred on the glyph, and the disc sits on the thumbnail's corner edge instead of over it.
+2. The draft started 4 px right of the chip and the image rail. The field's inset now matches the attachment row, so the
+   chip, the thumbnails and the text share one left edge.
+
+The browser test measures both tap areas at 390 px (the hidden box is 44 × 44 and `document.elementFromPoint` finds each
+button at the box's corners) and checks the shared left edge within 1 px; the captures above were retaken after the fix.
+No new council round was run: the owner's bar was the measurements, and the fixes are exactly the seat's A and B.

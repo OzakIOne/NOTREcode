@@ -87,12 +87,13 @@ const styles = {
     _focusVisible: { outlineOffset: '2px' },
   }),
   image: css.class({ display: 'block', width: '100%', height: '100%', objectFit: 'cover' }),
-  // DSH's ×: an 18 px disc at the item's top-right, revealed on hover or focus, always on a touch screen. Light rather
-  // than DSH's ink disc: the reference shows no × at rest, and a white badge keeps the 64 px preview the loudest thing.
+  // DSH's ×: an 18 px disc sitting on the item's top-right corner edge, so the preview's own corner stays visible,
+  // revealed on hover or focus, always on a touch screen. Light rather than DSH's ink disc: the reference shows no ×
+  // at rest, and a white badge keeps the 64 px preview the loudest thing.
   imageRemove: css.class({
     position: 'absolute',
-    top: '4px',
-    right: '4px',
+    top: '-9px',
+    right: '-9px',
     zIndex: 1,
     display: 'grid',
     placeItems: 'center',
@@ -112,9 +113,10 @@ const styles = {
     cursor: 'pointer',
     opacity: 0,
     _focusVisible: { opacity: 1 },
-    // A touch screen shows it always, with a 32 px tap area around the 18 px disc.
-    touch: { opacity: 1, '&::after': { content: '""', position: 'absolute', inset: '-7px' } },
-    phone: { opacity: 1, '&::after': { content: '""', position: 'absolute', inset: '-7px' } },
+    // A 44 px tap area centred on the 18 px disc, invisible and never changing the disc's look.
+    '&::after': { content: '""', position: 'absolute', left: '50%', top: '50%', width: '44px', height: '44px', transform: 'translate(-50%, -50%)' },
+    touch: { opacity: 1 },
+    phone: { opacity: 1 },
   }),
   body: css.class({ display: 'flex', flexDirection: 'column', flex: '1 1 0px', minWidth: 0, lineHeight: 'tight' }),
   name: css.class({ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'fg', fontSize: 'md' }),

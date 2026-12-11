@@ -101,6 +101,29 @@ const pasteChart = (page: Page) =>
 
 const highlighted = (page: Page, name: string) => Effect.promise(() => page.evaluate(highlight => CSS.highlights.has(highlight), name))
 
+/** A control's real tap area at a phone width: the invisible box `::after` draws, and whether each of its corners reaches the control. */
+const tapArea = (page: Page, selector: string) =>
+  Effect.promise(() =>
+    page.evaluate(sel => {
+      const node = document.querySelector(sel)
+      if (node === null) return null
+      const box = getComputedStyle(node, '::after')
+      const rect = node.getBoundingClientRect()
+      const x = rect.left + rect.width / 2
+      const y = rect.top + rect.height / 2
+      const reaches = [
+        [-20, -20],
+        [20, -20],
+        [-20, 20],
+        [20, 20],
+      ].every(([dx = 0, dy = 0]) => {
+        const hit = document.elementFromPoint(x + dx, y + dy)
+        return hit !== null && (hit === node || node.contains(hit))
+      })
+      return { width: Number.parseFloat(box.width), height: Number.parseFloat(box.height), reaches }
+    }, selector),
+  )
+
 describe('web: annotations', () => {
   it.layer(platform, { excludeTestServices: true })(it => {
     it.effect(
@@ -206,7 +229,8 @@ describe('web: annotations', () => {
             const annotationBounds = yield* Effect.promise(() => annotation.boundingBox())
             const thumbBounds = yield* Effect.promise(() => thumb.boundingBox())
             assert.isBelow(annotationBounds?.y ?? Infinity, thumbBounds?.y ?? 0, 'the annotation chip sits above the image rail')
-            assert.strictEqual(annotationBounds?.height, viewport.touch === true ? 42 : 30)
+            // The chip keeps DSH's 28 px everywhere: a phone must not grow it into a card (Opus seat, round 2).
+            assert.strictEqual(annotationBounds?.height, 26)
             yield* paths.shoot(page, `composer-thumbs/retry-composer-rest-${viewport.name}.png`)
             const remove = page.getByRole('button', { name: 'Remove retry-chart.png' })
             const opacity = () => Effect.promise(() => remove.evaluate(element => getComputedStyle(element).opacity))
@@ -223,12 +247,31 @@ describe('web: annotations', () => {
             }
             assert.strictEqual(yield* opacity(), '1', 'remove is revealed on hover or always visible on touch')
             if (viewport.touch === true) {
-              assert.strictEqual(
-                yield* Effect.promise(() => remove.evaluate(element => getComputedStyle(element, '::after').top)),
-                '-7px',
-                'a touch screen gets a 32 px tap area around the 18 px ×',
+              // Both × buttons keep their look and get a 44 px hit area on a phone (owner's Opus seat, round 2).
+              for (const selector of ['[data-annotations="clear"]', '[data-part="tray-remove"]']) {
+                const area = yield* tapArea(page, selector)
+                assert.isNotNull(area, `${selector} exists`)
+                assert.isAtLeast(area?.width ?? 0, 44, `${selector} is at least 44 px wide`)
+                assert.isAtLeast(area?.height ?? 0, 44, `${selector} is at least 44 px tall`)
+                assert.isTrue(area?.reaches, `${selector} really receives a press at its corners`)
+              }
+              const glyph = yield* Effect.promise(() =>
+                page.locator('[data-annotations="clear"]').evaluate(element => Number.parseFloat(getComputedStyle(element).fontSize)),
               )
+              assert.isAtLeast(glyph, 16, 'the chip × is 16–20 px, not a stretched control')
             }
+            // The draft starts on the same left edge as the chip and the image rail (Opus seat, round 2, fix B).
+            const leftEdges = yield* Effect.promise(() =>
+              page.evaluate(() => {
+                const draft = document.querySelector('#message-draft')
+                const chip = document.querySelector('[data-annotations="chip"]')
+                if (draft === null || chip === null) return null
+                const field = draft.getBoundingClientRect()
+                return [field.left + Number.parseFloat(getComputedStyle(draft).paddingLeft), chip.getBoundingClientRect().left]
+              }),
+            )
+            assert.isNotNull(leftEdges)
+            assert.isAtMost(Math.abs((leftEdges?.[0] ?? 0) - (leftEdges?.[1] ?? 0)), 1, 'the draft, the chip and the thumbnails share one left edge')
             yield* paths.shoot(page, `composer-thumbs/retry-composer-${viewport.name}.png`)
             yield* Effect.promise(() => thumb.click({ position: { x: 16, y: 46 } }))
             yield* seeVisible(page, 'img[data-gallery-image]')

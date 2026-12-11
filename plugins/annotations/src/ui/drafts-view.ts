@@ -120,20 +120,19 @@ type DraftsModel = typeof DraftsModel.Type
 
 const styles = {
   wrap: css.class({ position: 'relative', display: 'inline-flex', flex: 'none', alignItems: 'center', paddingTop: 1.5 }),
-  // DSH's attachment chip: a hairline pill with its icon and words, the × at its end.
+  // DSH's attachment chip: a hairline pill with its icon and words, the × at its end. One height everywhere: a phone
+  // must not turn it into a card (owner's Opus seat, r2).
   chip: css.class({
     display: 'inline-flex',
     alignItems: 'center',
     boxSizing: 'border-box',
-    height: '32px',
+    height: '28px',
     borderWidth: '1px',
     borderStyle: 'solid',
     borderColor: 'border-strong',
     borderRadius: 'sm',
     backgroundColor: 'bg-raised',
     color: 'fg',
-    phone: { height: '44px' },
-    touch: { height: '44px' },
   }),
   open: css.class({
     display: 'inline-flex',
@@ -152,6 +151,7 @@ const styles = {
     _hover: { backgroundColor: 'bg-hover' },
   }),
   clear: css.class({
+    position: 'relative',
     display: 'grid',
     placeItems: 'center',
     width: '24px',
@@ -162,10 +162,11 @@ const styles = {
     backgroundColor: 'transparent',
     color: 'fg-muted',
     font: 'inherit',
+    fontSize: 'lg',
     cursor: 'pointer',
     _hover: { backgroundColor: 'bg-hover', color: 'fg' },
-    phone: { width: '44px' },
-    touch: { width: '44px' },
+    // The 44 px tap area lives on an invisible box centred on the glyph, so the chip's look never grows for a finger.
+    '&::after': { content: '""', position: 'absolute', left: '50%', top: '50%', width: '44px', height: '44px', transform: 'translate(-50%, -50%)' },
   }),
   // Above the chip, over the timeline: the composer sits at the pane's foot.
   popover: css.class({
