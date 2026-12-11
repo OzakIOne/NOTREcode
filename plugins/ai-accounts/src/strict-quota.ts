@@ -1,4 +1,5 @@
 import type { AccountView, Quota, QuotaWindow, Skipped } from './contracts.ts'
+import { quotaResetLabel } from './quota-reset-label.ts'
 
 /**
  * The decision a strict external lease needs and `accounts.select` alone cannot make: routing skips an account it knows
@@ -83,7 +84,12 @@ export const strictAccount = (reading: StrictReading): StrictAccount => {
   const held = holds(quota, now)
   if (held.length > 0) {
     const resetAt = Math.max(...held)
-    return { _tag: 'Held', id, resetAt, reason: `quota exhausted until ${new Date(resetAt).toISOString()}${quota.reason === null ? '' : ` (${quota.reason})`}` }
+    return {
+      _tag: 'Held',
+      id,
+      resetAt,
+      reason: `quota exhausted until ${quotaResetLabel(view.account.kind, resetAt)}${quota.reason === null ? '' : ` (${quota.reason})`}`,
+    }
   }
   if (pastAReset(quota, now))
     return skip(`a plan window reset after its last reading (${new Date(quota.checkedAt).toISOString()}); refresh it with accounts.refresh`)

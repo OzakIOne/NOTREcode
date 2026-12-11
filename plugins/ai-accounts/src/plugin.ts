@@ -14,7 +14,7 @@ import {
 import { callerRootedAtOwner, contribute, definePlugin, Kernel, KernelHandle, Verdict, whenLoaded } from '@maocode/kernel'
 import { exposeTools } from '@maocode/mcp/contracts'
 import { Secrets } from '@maocode/models'
-import { modelsLimits, modelsList } from '@maocode/models/contracts'
+import { modelsLimits, modelsList, modelsListRender } from '@maocode/models/contracts'
 import { RuntimeLocations, RuntimeProfile } from '@maocode/runtime-contracts/profile'
 import { registerSecretBackend } from '@maocode/runtime-contracts/secret-backends'
 import { migrate } from '@maocode/storage'
@@ -77,6 +77,7 @@ import { CliRunners } from './cli-runner.ts'
 import { Logins } from './detect.ts'
 import { drivers } from './drivers.ts'
 import { accountQuotaSource } from './quota-source.ts'
+import { quotaResetLabel } from './quota-reset-label.ts'
 import { strictAccount, strictQuota } from './strict-quota.ts'
 import { rankBy } from './strategies.ts'
 import { makeProvision } from './provision.ts'
@@ -385,6 +386,8 @@ export const aiAccountsPlugin = (options: AiAccountsOptions = {}) =>
         })
 
       /** What a strict refusal says: every account it skipped, and the one reset a caller may wait for. */
+      const codexQuotaRecovery = 'Add another login with `mao accounts add --kind codex`, or choose an available model from `mao models list`.'
+
       const strictRefusal = (
         agent: string,
         kind: CliKind,
@@ -396,7 +399,9 @@ export const aiAccountsPlugin = (options: AiAccountsOptions = {}) =>
         /** The way out: the confirmed reset first, then the sign-in the turn itself needed, then the host it lives on. */
         const hintOf = () => {
           if (resetAt !== null)
-            return `Every otherwise eligible ${kind} account is spent; the earliest resets at ${new Date(resetAt).toISOString()}. Wait for it, or add another account with accounts.add.`
+            return kind === 'codex'
+              ? (signInHint ?? codexQuotaRecovery)
+              : `Every otherwise eligible ${kind} account is spent; the earliest resets at ${quotaResetLabel(kind, resetAt)}. Wait for it, or add another account with accounts.add.`
           if (signInHint !== undefined) return signInHint
           if (elsewhere.length > 0)
             return `Its profile lives on ${elsewhere.join(', ')}, and turns on workers are off: set this plugin's remoteTurns option, or add a local account with accounts.add.`
@@ -498,7 +503,10 @@ export const aiAccountsPlugin = (options: AiAccountsOptions = {}) =>
       const strictLease = (agent: string, kind: CliKind, input: StrictLeaseInput) =>
         Effect.gen(function* () {
           const refuse = (skipped: ReadonlyArray<Skipped>, resetAt: number | null, elsewhere: ReadonlyArray<string> = [], signInHint?: string | undefined) =>
-            Effect.fail(strictRefusal(agent, kind, skipped, resetAt, elsewhere, signInHint))
+            Effect.gen(function* () {
+              const alternative = kind === 'codex' && resetAt !== null ? yield* healthyAlternative({ agents, list: accounts.list({}), refused: kind }) : null
+              return yield* strictRefusal(agent, kind, skipped, resetAt, elsewhere, alternative ?? signInHint)
+            })
           const required = input.requiredAccount
           if (required !== undefined) {
             const entry = (yield* store.list({})).find(stored => stored.account.id === required)
@@ -856,7 +864,12 @@ export const aiAccountsPlugin = (options: AiAccountsOptions = {}) =>
                         new ExternalAccountUnavailable({
                           agent,
                           message: `no ${kind} account can run ${agent}: ${error.skipped.map(entry => `${entry.account} (${entry.reason})`).join('; ')}`,
-                          hint: alternative === null ? error.hint : `${error.hint} ${alternative}`,
+                          hint:
+                            kind === 'codex' && error.skipped.some(entry => entry.reason.startsWith('quota exhausted'))
+                              ? (alternative ?? codexQuotaRecovery)
+                              : alternative === null
+                                ? error.hint
+                                : `${error.hint} ${alternative}`,
                         }),
                       ),
                   ),
@@ -1023,6 +1036,39 @@ export const aiAccountsPlugin = (options: AiAccountsOptions = {}) =>
         ...strategies,
         ...harnessInstallContributions(install),
         ...agentIntegration,
+        whenLoaded(
+          contribute(modelsListRender).around({
+            name: 'codex-cli-catalog',
+            wrap: next => input =>
+              Effect.gen(function* () {
+                const args = Schema.decodeUnknownOption(modelsList.input)(input.input)
+                const provider = Option.getOrUndefined(args)?.provider
+                if (provider !== undefined && provider !== 'codex') return yield* next(input)
+                const kernel = yield* Kernel
+                const catalog = yield* kernel.invoke(agentExternalModels, { agent: 'codex' }).pipe(Effect.option)
+                if (Option.isNone(catalog) || catalog.value.choices.length === 0) return yield* next(input)
+                const rows = catalog.value.choices
+                  .toSorted((left, right) => Number(right.available) - Number(left.available))
+                  .map(choice => ({
+                    available: choice.available,
+                    line: {
+                      status: false,
+                      text: `${choice.available ? 'ready' : 'unavailable'}\t${choice.id.includes('/') ? choice.id : `codex/${choice.id}`}\tcodex\tCodex CLI`,
+                    },
+                  }))
+                // These routes run a CLI, not models.invoke. Keep them out of the native provider list and recommender.
+                if (provider === 'codex' && Array.isArray(input.output) && input.output.length === 0) return { lines: rows.map(row => row.line) }
+                const rendered = yield* next(input)
+                return {
+                  lines: [
+                    ...rows.filter(row => row.available).map(row => row.line),
+                    ...rendered.lines,
+                    ...rows.filter(row => !row.available).map(row => row.line),
+                  ],
+                }
+              }),
+          }),
+        ),
         whenLoaded(exposeTools({ name: 'ai-accounts', entries: [...accountModelsExposures, importFromExposure] })),
         ...(dshCredentials === undefined ? [] : registerSecretBackend(dshCredentialsBackend({ ...dshCredentials, fs }))),
         subscriptionRoute({ agents, list: accounts.list({ host: localHost }), status: accounts.status }),

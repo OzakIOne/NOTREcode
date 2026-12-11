@@ -1,7 +1,7 @@
 import * as NodeHttpServer from '@effect/platform-node/NodeHttpServer'
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
-import { Effect, Layer } from 'effect'
+import { Effect, FileSystem, Layer, Path } from 'effect'
 import { HttpServer, HttpServerResponse } from 'effect/http'
 import { runCliIn, scratch } from './harness.ts'
 
@@ -126,6 +126,33 @@ describe('models from the CLI', () => {
         assert.match(listed.stdout, /^alex\s+api\s+local\s+on\s+unchecked\b/mu, 'the ON column shows the enabled state')
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
     30_000,
+  )
+
+  it.live(
+    'lists the Codex subscription model ids from the same catalog as the picker',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* scratch
+        const fs = yield* FileSystem.FileSystem
+        const path = yield* Path.Path
+        const shim = path.join(dirs.root, 'codex')
+        yield* fs.writeFileString(shim, '#!/bin/sh\nprintf "Logged in using ChatGPT\\n"\n')
+        yield* fs.chmod(shim, 0o755)
+        yield* fs.writeFileString(
+          path.join(dirs.home, 'config.json'),
+          JSON.stringify({
+            plugins: { builtin: { 'ai-accounts': { config: { cli: { codex: { binary: shim } } } } } },
+          }),
+        )
+        const mao = (args: ReadonlyArray<string>) => runCliIn({ home: dirs.home, project: dirs.project, args })
+        const added = yield* mao(['accounts', 'add', '--kind', 'codex', '--id', 'codex-test'])
+        assert.isTrue(added.success, added.output)
+        const listed = yield* mao(['models', 'list', '--provider', 'codex'])
+        assert.isTrue(listed.success, listed.output)
+        assert.include(listed.stdout, '\tcodex/gpt-6.1-sol\tcodex')
+        assert.notInclude(listed.stdout, 'no model from provider codex')
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+    60_000,
   )
 
   it.live(

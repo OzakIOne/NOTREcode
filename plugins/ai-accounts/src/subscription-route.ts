@@ -160,7 +160,7 @@ export const healthyAlternative = Effect.fn('accounts healthy alternative')(func
   readonly refused: Exclude<AccountKind, 'api'>
 }) {
   const views = yield* Effect.orElseSucceed(options.list, () => [])
-  const enabled = views.filter(view => view.account.enabled)
+  const enabled = views.filter(view => view.account.enabled && view.quota?.exhausted !== true)
   const candidates = Object.entries(options.agents).filter(
     ([, kind]) =>
       kind !== options.refused &&

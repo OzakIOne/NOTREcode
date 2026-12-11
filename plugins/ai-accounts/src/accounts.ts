@@ -37,6 +37,7 @@ import { type CliKind, type DefaultProfiles, Logins } from './detect.ts'
 import { type Driver, drivers, type ProfileEnvironment, quotaProbeFailure, ShellCommands, TurnWindows } from './drivers.ts'
 import { isMistralApi, readMistralBilling, unreadMistral } from './mistral-billing.ts'
 import type { AccountState, Store, StoredAccount } from './store.ts'
+import { quotaResetLabel } from './quota-reset-label.ts'
 import { noLocalProfileReading, readVibeAccountStatus } from './vibe-account-status.ts'
 import { CopilotSignIn } from './copilot-account-status.ts'
 import { AccountNames } from './account-names.ts'
@@ -1027,6 +1028,16 @@ export const makeAccounts = (deps: AccountsDeps) => {
     return yield* list(filter)
   })
 
+  const quotaRefusal = (input: { readonly state: AccountState; readonly effective: Quota | null; readonly now: number; readonly kind: AccountKind }) => {
+    const effective = input.effective
+    const heldUntil = input.state.exhaustedUntil !== null && input.state.exhaustedUntil > input.now ? input.state.exhaustedUntil : null
+    if (effective?.exhausted !== true && heldUntil === null) return null
+    const until = effective?.exhaustedUntil ?? heldUntil
+    const reset = until === null ? '' : ` until ${quotaResetLabel(input.kind, until)}`
+    const detail = effective?.reason ?? input.state.exhaustedReason
+    return `quota exhausted${reset}${detail ? ` (${detail})` : ''}`
+  }
+
   const select = Effect.fn('accounts select')(function* (input: SelectInput) {
     const kernel = yield* Kernel
     const strategy = input.strategy ?? deps.settings.strategy
@@ -1035,11 +1046,12 @@ export const makeAccounts = (deps: AccountsDeps) => {
     const all = yield* deps.store.list({ kind: input.kind, host })
     const skipped: Array<Skipped> = []
     const considered: Array<StoredAccount> = []
+    const tried: Array<string> = []
     for (const stored of all) {
       const account = stored.account
       if (input.provider !== undefined && account.provider !== input.provider) continue
       if ((input.labels ?? []).some(label => !account.labels.includes(label))) continue
-      if (exclude.has(account.id)) skipped.push({ account: account.id, reason: 'already tried for this request' })
+      if (exclude.has(account.id)) tried.push(account.id)
       else if (!account.enabled) skipped.push({ account: account.id, reason: 'disabled; enable it with accounts.enable' })
       else considered.push(stored)
     }
@@ -1050,6 +1062,12 @@ export const makeAccounts = (deps: AccountsDeps) => {
       yield* Effect.annotateCurrentSpan({ 'reads.count': pending.length, 'reads.settled': settled })
     }
     const now = yield* Clock.currentTimeMillis
+    const prior = input.kind === 'codex' && tried.length > 0 ? yield* deps.store.states(tried) : undefined
+    for (const account of tried) {
+      const state = prior?.get(account)
+      const reason = state === undefined ? null : quotaRefusal({ state, effective: effectiveQuota(state, now), now, kind: input.kind })
+      skipped.push({ account, reason: reason ?? 'already tried for this request' })
+    }
     const classify = (readings: ReadonlyMap<string, AccountState>, at: number) => {
       const usable: Array<Candidate> = []
       const why: Array<Skipped> = []
@@ -1061,13 +1079,9 @@ export const makeAccounts = (deps: AccountsDeps) => {
           continue
         }
         const effective = effectiveQuota(state, at)
-        const exhaustedUntil = state.exhaustedUntil !== null && state.exhaustedUntil > at ? state.exhaustedUntil : null
-        if (effective?.exhausted === true || exhaustedUntil !== null) {
-          const until = effective?.exhaustedUntil ?? exhaustedUntil
-          why.push({
-            account: stored.account.id,
-            reason: `quota exhausted${until === null ? '' : ` until ${new Date(until).toISOString()}`}${effective?.reason ? ` (${effective.reason})` : ''}`,
-          })
+        const reason = quotaRefusal({ state, effective, now: at, kind: input.kind })
+        if (reason !== null) {
+          why.push({ account: stored.account.id, reason })
           continue
         }
         usable.push({ account: stored.account, remainingPercent: effective?.remainingPercent ?? null, lastUsedAt: state.lastUsedAt })
