@@ -9,6 +9,7 @@ import type { TurnChild } from '../src/contracts.ts'
 import { turnSubagentsItem, turnSubagentsLiveItem } from '../src/ui-metadata.ts'
 import turnSubagentsIsland, {
   AskStopTurnSubagent,
+  CopyFailure,
   LoadTurnSubagents,
   RetryTurnSubagent,
   StopTurnSubagent,
@@ -343,7 +344,7 @@ describe('the subagents under a turn', () => {
     }),
   )
 
-  it.effect('an open failed delegation retries at once beside Open thread; one that cannot says why, disabled', () =>
+  it.effect('an open failed delegation retries at once beside Open thread; one that cannot says why, with no dead button', () =>
     Effect.gen(function* () {
       const cancelled: TurnChild = { ...crashed, id: 'run-x', name: 'plums', retryBlockedBy: 'A cancelled run cannot be retried: delegate the task again.' }
       const s = yield* loaded([delegated, crashed, cancelled])
@@ -354,8 +355,7 @@ describe('the subagents under a turn', () => {
       s.expect(Locator.inside(body('run-a'), Locator.attr('data-part', 'retry'))).toBeAbsent()
       s.expect(Locator.inside(body('run-b'), Locator.attr('data-part', 'retry'))).toHaveText('Retry')
       s.expect(Locator.inside(body('run-b'), Locator.attr('data-part', 'retry-reason'))).toBeAbsent()
-      s.expect(Locator.inside(body('run-x'), Locator.attr('data-part', 'retry'))).toHaveAttribute('disabled')
-      s.expect(Locator.inside(body('run-x'), Locator.attr('data-part', 'retry'))).toHaveAttribute('aria-describedby', 'turn-subagent-retry-run-x')
+      s.expect(Locator.inside(body('run-x'), Locator.attr('data-part', 'retry'))).toBeAbsent()
       s.expect(Locator.inside(body('run-x'), Locator.attr('data-part', 'retry-reason'))).toHaveText(
         'A cancelled run cannot be retried: delegate the task again.',
       )
@@ -375,6 +375,42 @@ describe('the subagents under a turn', () => {
       )
       s.expect(row('run-b')).toHaveAttribute('data-state', 'running')
       s.expect(Locator.inside(body('run-b'), Locator.attr('data-part', 'retry'))).toBeAbsent()
+    }),
+  )
+
+  // Owner 2026-12-12: a failed Claude Code subagent's card was a lone disabled Retry and a note; it now reads what it was
+  // asked, its steps and why it failed, and offers what works: its call, and its failure details to hand back.
+  it.effect('an open failed CLI subagent reads Asked, Steps and Why it failed, and offers Copy failure details, never a dead Retry', () =>
+    Effect.gen(function* () {
+      const cli: TurnChild = {
+        ...base,
+        source: 'cli',
+        id: 'toolu_9',
+        name: 'Explore',
+        task: 'Find every caller of the quota probe',
+        state: 'failed',
+        result: 'Failed · rg is not installed',
+        detail: 'rg is not installed on this machine',
+        finishedAt: 9_000,
+        steps: [{ kind: 'tool', text: 'Bash · rg probe', state: 'failed', at: 2_000 }],
+        threadId: null,
+        callId: 'toolu_9',
+        retryBlockedBy: 'Claude Code ran this subagent inside its turn: ask the turn again to retry it.',
+      }
+      const s = yield* loaded([cli])
+      const body = Locator.attr('id', 'turn-subagent-body-toolu_9')
+      s.click(row('toolu_9'))
+      s.expect(Locator.inside(body, Locator.attr('data-part', 'retry'))).toBeAbsent()
+      s.expect(Locator.inside(body, Locator.attr('data-part', 'retry-reason'))).toBeAbsent()
+      s.expect(Locator.inside(body, Locator.attr('data-part', 'detail'))).toHaveText('rg is not installed on this machine')
+      s.expect(Locator.inside(body, Locator.text('Why it failed'))).toHaveText('Why it failed')
+      s.click(Locator.inside(body, Locator.attr('data-part', 'copy-failure')))
+      s.expectHas(
+        CopyFailure.make({
+          text: 'Subagent: Explore\nAsked: Find every caller of the quota probe\nLast steps:\n- Bash · rg probe\nFailed: rg is not installed on this machine',
+        }),
+      )
+      s.resolve(CopyFailure, TurnSubagentsMessage.Copied({ ok: true }))
     }),
   )
 

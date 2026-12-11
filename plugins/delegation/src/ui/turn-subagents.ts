@@ -11,6 +11,8 @@ import { PageDialog } from '@maocode/web-plugin/dialog'
 import { classes, inlineError, truncate } from '@maocode/web-plugin/design'
 import { describeError } from '@maocode/web-plugin/errors'
 import { iconMasks } from '@maocode/web-plugin/icons'
+import { copyText } from '@maocode/web-plugin/clipboard'
+import { toasts } from '@maocode/web-plugin/toast'
 import { providerIcon } from '@maocode/web-plugin/provider-icon'
 import { stackIcons, stackRow } from '@maocode/web-plugin/stack-card'
 import { Clock, Effect, Layer, Schema, Stream } from 'effect'
@@ -58,6 +60,9 @@ export const TurnSubagentsMessage = UiSchema.TaggedEnum({
   PressedRetry: { id: Schema.String },
   Retried: { id: Schema.String },
   RetryFailed: { id: Schema.String, message: Schema.String },
+  /** A failed CLI subagent's Copy failure details: what it was asked, its last steps and its error, for the turn. */
+  PressedCopy: { id: Schema.String },
+  Copied: { ok: Schema.Boolean },
 })
 
 export class LoadTurnSubagents extends Command.Service<LoadTurnSubagents>()('turn-subagents/Load', {
@@ -151,6 +156,27 @@ export class RetryTurnSubagent extends Command.Service<RetryTurnSubagent>()('tur
           }),
         )
     }),
+  )
+}
+
+/**
+ * What a failed subagent hands the person to paste back into the turn (every seat's "draft a follow-up" idea, kept to
+ * the copy): its task, its last steps and how it failed, as plain text.
+ */
+const failureDetails = (row: TurnChild) =>
+  [
+    `Subagent: ${row.name}`,
+    `Asked: ${row.task}`,
+    ...(row.steps.length === 0 ? [] : ['Last steps:', ...row.steps.slice(-5).map(step => `- ${step.text}`)]),
+    `Failed: ${row.detail ?? row.result ?? 'it ended without a closing message'}`,
+  ].join('\n')
+
+export class CopyFailure extends Command.Service<CopyFailure>()('turn-subagents/CopyFailure', {
+  args: { text: Schema.String },
+  success: TurnSubagentsMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.succeed(({ text }: { readonly text: string }) => Effect.map(copyText(text), ok => TurnSubagentsMessage.Copied({ ok }))),
   )
 }
 
@@ -379,6 +405,8 @@ const styles = {
     whiteSpace: 'pre-wrap',
     overflowWrap: 'anywhere',
   }),
+  // The quiet label over each part of an opened row.
+  partLabel: css.class({ margin: 0, color: 'fg-subtle', fontSize: 'xs', fontWeight: 'medium', '&:not(:first-child)': { marginTop: 0.5 } }),
   // What it does now or came to, after its name, muted; a failure's verdict is red.
   outcome: css.class({
     flex: 1,
@@ -404,7 +432,15 @@ const styles = {
     borderTopStyle: 'solid',
     borderTopColor: 'border',
     // The header already says how it failed in words; the raw error is a muted detail for whoever debugs it.
-    '&[data-state="failed"] > [data-part="detail"]': { color: 'fg-muted', fontFamily: 'mono', fontSize: 'xs' },
+    // The error is why it failed: readable, in a quiet danger box, never a muted afterthought (owner 2026-12-12).
+    '&[data-state="failed"] > [data-part="detail"]': {
+      color: 'fg',
+      fontFamily: 'mono',
+      fontSize: 'xs',
+      padding: 1,
+      borderRadius: 'sm',
+      backgroundColor: 'danger-subtle',
+    },
   }),
   // The task and the closing message as written, whole: their own line breaks, wrapped, never cut or scrolled.
   text: css.class({
@@ -546,21 +582,33 @@ const outcomeOf = (row: TurnChild, ended: boolean): string => {
 const closingOf = (row: TurnChild): string =>
   row.detail ?? row.result ?? (row.state === 'running' ? 'Still running: its answer shows here once it reports.' : 'It ended without a closing message.')
 
-/** A failed row's Retry beside Open thread: pressed, it retries at once; disabled, it says why under it. */
+/**
+ * A failed row's next step, only one that works (owner 2026-12-12: a disabled Retry with a note was a dead end): Retry
+ * for a subagent maocode runs; Copy failure details for one its CLI ran, to hand back to the turn.
+ */
 const retryView = Def.fragment((h, model: Model, row: TurnChild) => {
-  const reasonId = `turn-subagent-retry-${row.id}`
-  return h.span.style({ display: 'contents' }).children(
-    h.button
+  if (row.retryBlockedBy === null)
+    return h.button
       .attr('type', 'button')
       .class(classes(styles.open, styles.primary))
       .attr('data-part', 'retry')
-      .attr('aria-describedby', row.retryBlockedBy === null ? undefined : reasonId)
-      .disabled(row.retryBlockedBy !== null || model.retrying.includes(row.id))
+      .disabled(model.retrying.includes(row.id))
       .on('click', TurnSubagentsMessage.PressedRetry({ id: row.id }))
-      .children(model.retrying.includes(row.id) ? 'Retrying…' : 'Retry'),
-    row.retryBlockedBy === null ? null : h.span.attr('id', reasonId).class(styles.reason).attr('data-part', 'retry-reason').children(row.retryBlockedBy),
-  )
+      .children(model.retrying.includes(row.id) ? 'Retrying…' : 'Retry')
+  if (row.source === 'cli')
+    return h.button
+      .attr('type', 'button')
+      .class(styles.open)
+      .attr('data-part', 'copy-failure')
+      .attr('data-tip', 'Its task, last steps and error, to paste back into the turn')
+      .on('click', TurnSubagentsMessage.PressedCopy({ id: row.id }))
+      .children('Copy failure details')
+  // A maocode child that cannot be retried says what to do instead, with no button that does nothing.
+  return h.p.class(styles.reason).attr('data-part', 'retry-reason').children(row.retryBlockedBy)
 })
+
+/** A labelled part of an opened row (Asked, Steps, Why it failed): small and muted, so the words under it lead. */
+const partLabel = (h: Html.H<typeof TurnSubagentsMessage.Type>, label: string) => h.p.class(styles.partLabel).children(label)
 
 /** A CLI subagent's transcript in its opened row, newest step last (the list is drawn reversed so it stays scrolled there). */
 const stepsView = Def.fragment((h, row: TurnChild) =>
@@ -665,12 +713,18 @@ const rowView = Def.fragment((h, model: Model, row: TurnChild) => {
           .attr('data-part', 'body')
           .attr('data-state', row.state)
           .children(
-            // What it was asked, whole: the line above only had room for its name.
+            // What it was asked, then how far it got, then how it ended (Temporal's input, GitHub Actions' steps, the error
+            // last), each under its own quiet label, so a failure reads in order without guessing.
+            partLabel(h, 'Asked'),
             h.p.class(styles.task).attr('data-part', 'task').children(row.task),
             // A CLI subagent has no thread to open: its steps read here, followed live while it runs.
+            row.steps.length === 0 ? null : partLabel(h, `Steps · ${String(row.steps.length)}`),
             row.steps.length === 0 ? null : stepsView(h, row),
             // The whole closing message, nothing cut: the row above only had room for its first line. A one-line answer
             // the outcome line already reads whole is not said twice.
+            closingOf(row) === row.result || (row.steps.length > 0 && row.state === 'running' && row.detail === null)
+              ? null
+              : partLabel(h, row.state === 'failed' ? 'Why it failed' : row.state === 'running' ? 'Latest' : 'Answer'),
             closingOf(row) === row.result || (row.steps.length > 0 && row.state === 'running' && row.detail === null)
               ? null
               : h.p.class(styles.text).attr('data-part', 'detail').children(closingOf(row)),
@@ -759,6 +813,14 @@ export const TurnSubagentsNoDeps = Def.make({
     },
     Retried: ($, { id }) => $.evolve({ retrying: $.model.retrying.filter(each => each !== id) }).run(LoadTurnSubagents.make()),
     RetryFailed: ($, { id, message }) => $.evolve({ error: message, retrying: $.model.retrying.filter(each => each !== id) }),
+    PressedCopy: ($, { id }) => {
+      const row = $.model.rows.find(each => each.id === id)
+      return row === undefined ? $ : $.run(CopyFailure.make({ text: failureDetails(row) }))
+    },
+    Copied: ($, { ok }) => {
+      toasts.show({ message: ok ? 'Copied the failure details.' : 'The failure details could not be copied.' })
+      return $
+    },
     Pressed: ($, { id }) => {
       const row = $.model.rows.find(each => each.id === id)
       if (row === undefined) return $
@@ -819,7 +881,13 @@ export const TurnSubagentsNoDeps = Def.make({
 /** Each footer reads its own turn from its slot's params (`local`): a shared layer would read the first footer's. */
 export const TurnSubagents = TurnSubagentsNoDeps.pipe(
   Component.provide(
-    [LoadTurnSubagents.layer, StopTurnSubagent.layer, RetryTurnSubagent.layer, AskStopTurnSubagent.layer.pipe(Layer.provide(PageDialog.layer))],
+    [
+      LoadTurnSubagents.layer,
+      StopTurnSubagent.layer,
+      RetryTurnSubagent.layer,
+      CopyFailure.layer,
+      AskStopTurnSubagent.layer.pipe(Layer.provide(PageDialog.layer)),
+    ],
     { local: true },
   ),
 )
