@@ -12,6 +12,7 @@
     "./tui/board": "./src/tui/board.ts",
     "./ui-metadata": "./src/ui-metadata.ts",
     "./ui/board": "./src/ui/board.ts",
+    "./ui/thread-item-chip": "./src/ui/thread-item-chip.ts",
     "./ui/ready": "./src/ui/ready.ts"
   },
   "dependencies": {

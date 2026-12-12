@@ -18,7 +18,17 @@ import { workspaceLeftovers } from './leftovers.ts'
 import { shellTrailerContributions } from './shell-trailers.ts'
 import { makeRecipeStore, makeStore, migrations } from './store.ts'
 import { startContributions } from './start.ts'
-import { changesCard, landCommand, pullRequestPanel, revisionChip, turnLand, vcsHistoryPanel, workspaceChip, workspacesPanel } from './ui-metadata.ts'
+import {
+  changesCard,
+  landCommand,
+  pullRequestPanel,
+  revisionChip,
+  threadPrChip,
+  turnLand,
+  vcsHistoryPanel,
+  workspaceChip,
+  workspacesPanel,
+} from './ui-metadata.ts'
 
 /**
  * What this plugin adds to `ui.contributions`: everything when no slot is asked, else its items in that slot (the header
@@ -26,8 +36,8 @@ import { changesCard, landCommand, pullRequestPanel, revisionChip, turnLand, vcs
  */
 const slotEntries = (input: { readonly entries: ReadonlyArray<unknown>; readonly slot: string | undefined }): ReadonlyArray<unknown> => {
   if (input.slot === undefined)
-    return [...input.entries, pullRequestPanel, vcsHistoryPanel, workspacesPanel, workspaceChip, turnLand, revisionChip, landCommand, changesCard]
-  return [...input.entries, ...[workspaceChip, turnLand, revisionChip].filter(item => item.slot === input.slot)]
+    return [...input.entries, pullRequestPanel, vcsHistoryPanel, workspacesPanel, workspaceChip, turnLand, revisionChip, landCommand, changesCard, threadPrChip]
+  return [...input.entries, ...[workspaceChip, turnLand, revisionChip, threadPrChip].filter(item => item.slot === input.slot)]
 }
 import { vcsHistoryContributions } from './vcs-history.ts'
 import { type AutoWorkspace, workspaceContributions } from './workspaces.ts'

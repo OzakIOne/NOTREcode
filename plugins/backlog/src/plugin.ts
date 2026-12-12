@@ -52,6 +52,7 @@ import {
   boardLauncher,
   boardPanel,
   readyPanel,
+  threadItemChip,
 } from './ui-metadata.ts'
 
 export interface BacklogPluginOptions extends BacklogSettings {
@@ -350,7 +351,17 @@ export const backlogPlugin = (options: BacklogPluginOptions = {}) =>
         // nothing else. And the rail foot's Board, a command item the page draws.
         contributeUi({
           plugin: 'backlog',
-          entries: [readyPanel, boardPanel, boardLauncher, backlogMentionSource, backlogPaletteScope, backlogItemRowKind, addCommand, addMessageMenuItem],
+          entries: [
+            readyPanel,
+            boardPanel,
+            boardLauncher,
+            backlogMentionSource,
+            backlogPaletteScope,
+            backlogItemRowKind,
+            addCommand,
+            addMessageMenuItem,
+            threadItemChip,
+          ],
         }),
       ]
     }),

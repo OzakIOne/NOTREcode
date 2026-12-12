@@ -49,6 +49,21 @@ export const boardPanel = {
 } satisfies UiContribution
 
 /**
+ * The thread header's backlog chip (owner 2026-12-12, beside the breadcrumb and the work chip): the item the thread is an
+ * attempt at, by its tracker key when it mirrors an issue. Draws nothing for a thread no item links to.
+ */
+export const threadItemChip = {
+  _tag: 'SlotItem',
+  plugin: 'backlog',
+  slot: 'thread.header.lead',
+  id: 'backlog.thread-item',
+  rank: 62,
+  title: 'Backlog item',
+  requires: ['backlog.list'],
+  source: { _tag: 'Island', module: '@maocode/backlog/ui/thread-item-chip' },
+} satisfies UiContribution
+
+/**
  * The left rail foot's Board (owner round 6, item 2): a command item, so the page draws it as one of its own 30 px rail
  * buttons (a row of the phone's menu) on the first frame, and a press opens the board panel through `page.panel.open`. Only an enabled plugin
  * contributes, so turning the backlog off takes the button with it. Rank 100: above the page's Install (200).

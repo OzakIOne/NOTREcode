@@ -33,6 +33,21 @@ export const pullRequestPanel = {
  * otherwise. One home per fact (round 44): the context column's Changes card has Land, so the bar keeps this one compact
  * chip only where that card is not on screen (the column folded, a narrow pane, a phone), never more than a click away.
  */
+/**
+ * The thread header's pull request chip (owner 2026-12-12, GitHub's `#412` beside the breadcrumb): the pull request of the
+ * workspace's bookmark. Draws nothing without one.
+ */
+export const threadPrChip = {
+  _tag: 'SlotItem',
+  plugin: 'workspace-jj',
+  slot: 'thread.header.lead',
+  id: 'workspace-jj.thread-pr',
+  rank: 64,
+  title: 'Pull request',
+  requires: ['thread.pullRequest.list', 'workspaces.changes'],
+  source: { _tag: 'Island', module: '@maocode/workspace-jj/ui/thread-pr-chip' },
+} satisfies UiContribution
+
 export const workspaceChip = {
   _tag: 'SlotItem',
   plugin: 'workspace-jj',
