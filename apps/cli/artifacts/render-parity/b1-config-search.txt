@@ -131,8 +131,8 @@ thread-notify.enabled              true                   default
   reports each finished turn back to the creating thread: status and a bounded
   answer.
 threads.settleAfterHours           24                     default
-  Hours without a write before a thread counts as settled (what
-  `threads.housekeeping` reports). Default 24.
+  Hours without a write before a thread counts as settled: the thread list draws
+  it under Done, and `threads.housekeeping` reports it. Default 24.
 tracing.enabled                    false                  default
   Load the tracing plugin. One span per operation call, kept in a local trace
   store (traces.list, traces.get, runs.inspect) and optionally exported to an
