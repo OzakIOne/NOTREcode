@@ -134,12 +134,15 @@ describe('compute-hetzner against a local Hetzner API stub', () => {
           const userData = server?.userData ?? ''
           const enrollment = cloudInit(userData).token
           assert.isAbove(enrollment.length, 10)
+          // The prefix is spelled once: the env var name has been renamed once already (MAOCODE_ → NOTRECODE_),
+          // and a fixed slice length silently under-read the line then (the rename landed and the slice stayed 40).
+          const envLine = `printf 'NOTRECODE_ENROLLMENT_TOKEN=%s\\n' '`
           assert.deepStrictEqual(
             userData
               .split('\n')
               .filter(line => line.includes(enrollment))
-              .map(line => line.slice(0, 40)),
-            ["printf 'NOTRECODE_ENROLLMENT_TOKEN=%s\\n' '"],
+              .map(line => line.slice(0, envLine.length)),
+            [envLine],
           )
           assert.include(userData, 'rm -f worker.env')
         }),
