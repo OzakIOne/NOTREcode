@@ -1,4 +1,5 @@
 export { WorkstreamBoard } from './board.ts'
+export { defineWorkBackend } from './backend.ts'
 export { workstreamPlugin } from './plugin.ts'
 export { WorkstreamCheck } from './check.ts'
 export { WorkstreamFilters } from './filters.ts'

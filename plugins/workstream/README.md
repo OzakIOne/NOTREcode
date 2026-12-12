@@ -71,7 +71,32 @@ lander's tick revision, which the recap skips. A ticked box with no trailer is r
 | `workstream.asks.get`     | query    | one ask with its answer message, commits and threads                                                            |
 | `workstream.asks.close`   | mutation | the person's close or decline, with their words; `by: owner` required                                           |
 | `workstream.asks.merge`   | mutation | writes `dupe:` and moves evidence onto the canonical ask                                                        |
+| `workstream.backends`     | query    | the tracker backends plugins registered, and the work nodes a sync projects onto them                           |
+| `workstream.sync`         | mutation | projects the work nodes `from..to` changed onto those backends; previews unless `dryRun: false`                 |
 
 Each is an agent tool, an MCP tool, a `notre workstream …` command and a palette row. The recap reads jj directly
 (`src/repo.ts`, read-only): `vcs.log` and `vcs.show` give first lines and changed paths, not whole descriptions of many
 revisions or file contents at a revision.
+
+## Trackers
+
+The work files are the one source of truth; a tracker (GitHub Issues first, Linear later) is a **projection** of them with
+per-field ownership (WH28, [plans/work/workstream-backends.md](../../plans/work/workstream-backends.md)): the repo owns a
+node's title, checklist and status (status comes from landed trailers), the tracker owns assignee, priority and comments,
+and a tracker edit to a repo-owned field becomes a proposed work-file change, never an overwrite.
+
+Slice B1 lands the seam, not an adapter. A tracker plugin registers with `defineWorkBackend` (`src/backend.ts`): its
+descriptor is listed by `notre workstream backends`, and `notre workstream sync --from <rev>` gives it one `Projection`
+(one per workstream, phase or plan file the window changed: title, checklist, folded status) and previews the calls it
+would make. `dryRun` defaults to true, so **nothing is written unless the sync passes `--no-dry-run`**; the sync runs from
+the main line, never from an agent.
+
+```sh
+notre workstream backends                          # [] until a backend plugin is enabled
+notre workstream sync --from v2026.12.1            # preview: the changed nodes and the calls it would make
+notre workstream sync --from v2026.12.1 --no-dry-run  # write through every registered backend
+```
+
+`workstream.backend.apply` is the other half of the seam (internal, matched on the backend id): a sync fans out over the
+registered backends and collects their calls. The GitHub Issues adapter (B9, owner decision 2026-12-12: repository
+`astahmer/NOTREcode`) builds on the `gh` plumbing in `plugins/backlog/src/trackers/github.ts` rather than a second copy.

@@ -16,6 +16,8 @@ import {
   workstreamAsksMerge,
   workstreamAsksStale,
   type ThreadWork,
+  workstreamBackendApply,
+  workstreamBackends,
   workstreamBoard,
   workstreamChangelog,
   workstreamCheck,
@@ -26,9 +28,11 @@ import {
   workstreamLink,
   WorkstreamOptions,
   workstreamRecap,
+  workstreamSync,
   workstreamThread,
   workstreamUnlink,
 } from './contracts.ts'
+import { projectionsOf } from './backend.ts'
 import { questionBoardOf } from '@notrecode/agent-loop/question-board'
 import { Question, questionsBoard } from '@notrecode/agent-loop/questions'
 import { WorkstreamBoard } from './board.ts'
@@ -149,6 +153,41 @@ const exposures = exposeTools({
       _tag: 'Tool',
       operation: workstreamCheck.id,
       render: { _tag: 'Text', lines: [{ each: 'issues', lines: ['{path}:{line} {rule}: {message}'], empty: 'no workstream issue in {files} files.' }] },
+    },
+    {
+      _tag: 'Tool',
+      operation: workstreamBackends.id,
+      render: {
+        _tag: 'Text',
+        lines: [
+          {
+            each: '',
+            lines: ['{kind}  {id}'],
+            empty: 'no tracker backend: enable one (`notre plugins list`); GitHub Issues comes first.',
+          },
+        ],
+      },
+    },
+    {
+      _tag: 'Tool',
+      operation: workstreamSync.id,
+      render: {
+        _tag: 'Text',
+        lines: [
+          '{from|head:8}..{to|head:8}  {backends|count} backend(s) · {projections|count} changed node(s) · {calls|count} call(s)',
+          {
+            each: 'projections',
+            lines: ['  {nodeId}  {status|pad:8}{title|brief:52|pad:54}{checklist|count:checked}/{checklist|count} done'],
+            empty: 'nothing changed in this window: widen it with --from <rev>.',
+          },
+          { each: 'calls', lines: ['  {backend}  {action|pad:9}{nodeId}[[ {remoteId}]]'], empty: 'no backend to call.' },
+          {
+            when: '{dryRun|map:true=1,false=}',
+            lines: ['[[preview: nothing was written. Run `notre workstream sync --from {from|head:8} --no-dry-run` to write.]]'],
+          },
+          { when: '{dryRun|map:true=,false=1}', lines: ['[[written: {calls|count} call(s).]]'] },
+        ],
+      },
     },
     {
       _tag: 'Tool',
@@ -308,7 +347,7 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
       const history = WorkstreamHistory.makeStore(sql)
       const services = yield* Effect.context<ChildProcessSpawner.ChildProcessSpawner | FileSystem.FileSystem | Path.Path>()
 
-      const recap = (input: { readonly root?: string | undefined; readonly from: string; readonly to?: string | undefined }) =>
+      const readWindow = (input: { readonly root?: string | undefined; readonly from: string; readonly to?: string | undefined }) =>
         Effect.gen(function* () {
           const root = yield* rootOf(input.root)
           const from = yield* WorkstreamRepo.commitOf({ root, revision: input.from })
@@ -316,8 +355,43 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
           const history = yield* WorkstreamRepo.history({ root, from, to })
           const before = workFiles(yield* WorkstreamRepo.filesAt({ root, revision: from, roots }))
           const after = workFiles(yield* WorkstreamRepo.filesAt({ root, revision: to, roots }))
-          return { from, to, ...WorkstreamRecap.compute({ history, before, after }) }
+          return { from, to, before, after, ...WorkstreamRecap.compute({ history, before, after }) }
         }).pipe(Effect.provideContext(services), Effect.withSpan('workstream recap'))
+
+      const sync = (input: {
+        readonly root?: string | undefined
+        readonly from: string
+        readonly to?: string | undefined
+        readonly backend?: string | undefined
+        readonly dryRun?: boolean | undefined
+      }) =>
+        Effect.gen(function* () {
+          const window = yield* readWindow(input)
+          const projections = projectionsOf({ from: window.before, to: window.after, changed: window.items })
+          const kernel = yield* Kernel
+          const registered = yield* kernel.invoke(workstreamBackends, {})
+          const selected = input.backend === undefined ? registered : registered.filter(backend => backend.id === input.backend)
+          if (input.backend !== undefined && selected.length === 0)
+            return yield* new WorkstreamFailure({
+              message: `no tracker backend \`${input.backend}\`: ${registered.length === 0 ? 'none is registered' : `registered: ${registered.map(backend => backend.id).join(', ')}`}`,
+              hint: 'Run `notre workstream backends` to list them, and `notre plugins list` to see which backend plugin is on.',
+            })
+          const dryRun = input.dryRun ?? true
+          const answers = yield* Effect.forEach(
+            selected,
+            backend => kernel.invoke(workstreamBackendApply, { backend: backend.id, kind: backend.kind, projections, dryRun }),
+            { concurrency: 1 },
+          )
+          return {
+            from: window.from,
+            to: window.to,
+            dryRun,
+            backends: selected,
+            projections,
+            calls: answers.flatMap(answer => answer.calls),
+            remote: answers.flatMap(answer => answer.remote),
+          }
+        }).pipe(Effect.withSpan('workstream sync'))
 
       const resolve = (root: string, ids: ReadonlyArray<string>, now: number) =>
         Effect.gen(function* () {
@@ -677,7 +751,7 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
           name: 'jj',
           strength: 'default',
           run: input =>
-            Effect.map(recap(input), result => ({
+            Effect.map(readWindow(input), result => ({
               from: result.from,
               to: result.to,
               items: result.items,
@@ -688,8 +762,10 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
         contribute(workstreamChangelog).impl({
           name: 'jj',
           strength: 'default',
-          run: input => Effect.map(recap(input), result => ({ from: result.from, to: result.to, ...WorkstreamRecap.changelog(result) })),
+          run: input => Effect.map(readWindow(input), result => ({ from: result.from, to: result.to, ...WorkstreamRecap.changelog(result) })),
         }),
+        contribute(workstreamBackends).impl({ name: 'registry', strength: 'default', run: () => Effect.succeed([]) }),
+        contribute(workstreamSync).impl({ name: 'jj', strength: 'default', run: sync }),
         contribute(workstreamCheck).impl({
           name: 'jj',
           strength: 'default',

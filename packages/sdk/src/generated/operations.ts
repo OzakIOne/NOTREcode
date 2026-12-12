@@ -469,6 +469,7 @@ export const exposedOperationIds: ReadonlyArray<string> = [
   "workstream.asks.list",
   "workstream.asks.merge",
   "workstream.asks.stale",
+  "workstream.backends",
   "workstream.board",
   "workstream.changelog",
   "workstream.check",
@@ -476,6 +477,7 @@ export const exposedOperationIds: ReadonlyArray<string> = [
   "workstream.link",
   "workstream.recap",
   "workstream.restore",
+  "workstream.sync",
   "workstream.thread",
   "workstream.unlink",
 ]
@@ -814,6 +816,7 @@ export type ChangelogItem = { readonly project: string; readonly commit: string;
 export type Counts = { readonly queued: number; readonly inProgress: number; readonly built: number; readonly landed: number; readonly closed: number; readonly needsYou: number }
 export type WorkstreamAsksListOutput = { readonly projects: ReadonlyArray<ProjectsItem>; readonly rows: ReadonlyArray<RowsItem2>; readonly groups: ReadonlyArray<GroupsItem>; readonly changelog: ReadonlyArray<ChangelogItem>; readonly counts: Counts; readonly since: number }
 export type FlagsItem = { readonly id: string; readonly text: string; readonly state: "open" | "answered" | "decided" | "built" | "landed" | "closed-by-owner" | "declined"; readonly kind: "answered-not-built" | "built-not-landed" | "landed-not-closed"; readonly since: number; readonly ageMs: number; readonly owner: "agent" | "person" | "stakeholder" | null }
+export type WorkstreamBackendsOutputItem = { readonly id: string; readonly kind: "linear" | "github" }
 export type WorkstreamChangelogInput = { readonly root?: string; readonly from: string; readonly to?: string }
 export type NodesItem = { readonly id: string; readonly kind: "workstream" | "phase" | "plan" | "item" | "ask"; readonly title: string; readonly path: string; readonly linkedAt: number }
 export type WorkstreamLinkOutput = { readonly threadId: string; readonly nodes: ReadonlyArray<NodesItem> }
@@ -1287,6 +1290,7 @@ export interface ExposedOperations {
   readonly "workstream.asks.list": { readonly kind: "query"; readonly input: { readonly root?: string; readonly since?: number; readonly now?: number; readonly stage?: ReadonlyArray<"queued" | "in-progress" | "built" | "landed" | "closed">; readonly needsYou?: boolean; readonly workstream?: string; readonly plan?: string; readonly project?: string; readonly query?: string; readonly limit?: number }; readonly output: WorkstreamAsksListOutput }
   readonly "workstream.asks.merge": { readonly kind: "mutation"; readonly input: { readonly root?: string; readonly id: string; readonly into: string; readonly apply?: boolean }; readonly output: { readonly applied: boolean; readonly merged: Ask; readonly canonical: Ask } }
   readonly "workstream.asks.stale": { readonly kind: "query"; readonly input: { readonly root?: string; readonly messages?: ReadonlyArray<{ readonly seq: number; readonly at: number }>; readonly since?: number; readonly now?: number; readonly answeredHours?: number; readonly builtHours?: number; readonly landedHours?: number; readonly expireDays?: number; readonly nudgeDays?: number; readonly maxAgentLines?: number; readonly maxNudges?: number }; readonly output: { readonly flags: ReadonlyArray<FlagsItem>; readonly agentLines: ReadonlyArray<FlagsItem>; readonly nudges: ReadonlyArray<FlagsItem>; readonly expired: ReadonlyArray<{ readonly id: string; readonly text: string; readonly state: "declined"; readonly since: number; readonly reason: string }>; readonly medianCloseMs: number | "Infinity" | "-Infinity" | "NaN" | null } }
+  readonly "workstream.backends": { readonly kind: "query"; readonly input: unknown; readonly output: ReadonlyArray<WorkstreamBackendsOutputItem> }
   readonly "workstream.board": { readonly kind: "query"; readonly input: { readonly roots?: ReadonlyArray<string>; readonly threadId?: string; readonly since?: number; readonly now?: number; readonly stage?: ReadonlyArray<"queued" | "in-progress" | "built" | "landed" | "closed">; readonly needsYou?: boolean; readonly kind?: "item" | "ask"; readonly workstream?: string; readonly plan?: string; readonly project?: string; readonly query?: string; readonly limit?: number }; readonly output: WorkstreamAsksListOutput }
   readonly "workstream.changelog": { readonly kind: "query"; readonly input: WorkstreamChangelogInput; readonly output: { readonly from: string; readonly to: string; readonly lines: ReadonlyArray<{ readonly text: string; readonly source: "trailer" | "subject"; readonly area: string; readonly commit: string; readonly items: ReadonlyArray<string> }>; readonly missing: ReadonlyArray<string> } }
   readonly "workstream.check": { readonly kind: "query"; readonly input: { readonly root?: string }; readonly output: { readonly files: number; readonly revisions: number; readonly issues: ReadonlyArray<{ readonly rule: "malformed" | "duplicate-id" | "dangling-workstream" | "dangling-phase" | "phase-in-another-workstream" | "unknown-id" | "missing-changelog" | "landed-not-on-trunk"; readonly severity: "error" | "warning"; readonly path: string; readonly line: number; readonly message: string }> } }
@@ -1294,6 +1298,7 @@ export interface ExposedOperations {
   readonly "workstream.link": { readonly kind: "mutation"; readonly input: { readonly threadId?: string; readonly nodes: readonly [string, ...ReadonlyArray<string>]; readonly root?: string }; readonly output: WorkstreamLinkOutput }
   readonly "workstream.recap": { readonly kind: "query"; readonly input: WorkstreamChangelogInput; readonly output: { readonly from: string; readonly to: string; readonly items: ReadonlyArray<{ readonly id: string; readonly text: string; readonly workstream: string; readonly workstreamTitle: string; readonly plan: string | null; readonly planTitle: string | null; readonly phases: ReadonlyArray<string>; readonly audience: "user" | "internal"; readonly state: "done" | "partial" | "open" | "claimed" | "reverted" | "removed"; readonly movedFrom: string | null; readonly revisions: ReadonlyArray<string> }>; readonly unattributed: ReadonlyArray<string>; readonly unknown: ReadonlyArray<{ readonly id: string; readonly revisions: ReadonlyArray<string> }> } }
   readonly "workstream.restore": { readonly kind: "mutation"; readonly input: { readonly root?: string; readonly change: string; readonly apply?: boolean }; readonly output: { readonly applied: boolean; readonly item: string; readonly field: string; readonly from: string | null; readonly to: string | null; readonly path: string; readonly line: number; readonly before: string; readonly after: string } }
+  readonly "workstream.sync": { readonly kind: "mutation"; readonly input: { readonly root?: string; readonly from: string; readonly to?: string; readonly backend?: string; readonly dryRun?: boolean }; readonly output: { readonly from: string; readonly to: string; readonly dryRun: boolean; readonly backends: ReadonlyArray<WorkstreamBackendsOutputItem>; readonly projections: ReadonlyArray<{ readonly nodeId: string; readonly title: string; readonly checklist: ReadonlyArray<{ readonly id: string; readonly text: string; readonly checked: boolean }>; readonly status: "open" | "partial" | "done" | "reverted" }>; readonly calls: ReadonlyArray<{ readonly backend: string; readonly nodeId: string; readonly action: "create" | "update" | "tombstone"; readonly remoteId: string | null }>; readonly remote: ReadonlyArray<{ readonly remoteId: string; readonly url: string; readonly assignee: string | null; readonly priority: number | null; readonly title: string; readonly checklistText: string }> } }
   readonly "workstream.thread": { readonly kind: "query"; readonly input: { readonly threadId?: string }; readonly output: WorkstreamLinkOutput }
   readonly "workstream.unlink": { readonly kind: "mutation"; readonly input: { readonly threadId?: string; readonly nodes: readonly [string, ...ReadonlyArray<string>] }; readonly output: WorkstreamLinkOutput }
 }

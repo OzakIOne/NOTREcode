@@ -174,6 +174,136 @@ export const workstreamThread = defineOperation({
   error: WorkstreamFailure,
 })
 
+/**
+ * The tracker seam (WH28, plans/work/workstream-backends.md): the work files are the one source of truth and a tracker is
+ * a projection of them with per-field ownership. The core names no tracker; a backend plugin registers one descriptor and
+ * the half of the seam it implements (`defineWorkBackend` in `backend.ts`), so several sync the same node at once.
+ */
+const WorkBackendKind = Schema.Literals(['linear', 'github']).annotate({
+  description: 'The tracker family: `github` (Issues) first; `linear` stays in the union for its adapter.',
+})
+
+/** One registered tracker backend: `id` is what a sync selects and what a work file's `links:` will name (B2). */
+export const WorkBackend = Schema.Struct({
+  id: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(200)).annotate({
+    description: 'The instance, unique across plugins: `astahmer/NOTREcode` for GitHub Issues, `linear:ENG` for a Linear team.',
+  }),
+  kind: WorkBackendKind,
+})
+export type WorkBackend = typeof WorkBackend.Type
+
+/** One checklist item of a projection: the work file's item id, its words, and whether the work reads it done. */
+const ProjectionItem = Schema.Struct({ id: WorkId, text: Schema.String, checked: Schema.Boolean })
+
+/**
+ * One work node (a workstream, phase or plan file) as a tracker holds it: the tracker's object is the node, its task list
+ * the node's checklist. `nodeId` is the work file's id, the same id its `links:` will carry.
+ */
+export const Projection = Schema.Struct({
+  nodeId: WorkId,
+  title: Schema.String,
+  checklist: Schema.Array(ProjectionItem),
+  status: Schema.Literals(['open', 'partial', 'done', 'reverted']).annotate({
+    description: 'Folded from the node items: done when every one is, partial when some are, reverted after a landed revert.',
+  }),
+})
+export type Projection = typeof Projection.Type
+
+/**
+ * What a tracker holds for one node, read back and never written from here (WH28: assignee, priority and comments belong
+ * to the tracker; a title, checklist or status edit there becomes a proposed work-file change, never an overwrite).
+ */
+const RemoteState = Schema.Struct({
+  remoteId: Schema.String.annotate({ description: "The tracker's immutable id: a GitHub issue `node_id`, a Linear issue `id`." }),
+  url: Schema.String,
+  assignee: Schema.NullOr(Schema.String),
+  priority: Schema.NullOr(Schema.Int),
+  title: Schema.String,
+  checklistText: Schema.String.annotate({ description: 'The checklist as the tracker reads it back, a task list in the issue body.' }),
+})
+
+/** One write a sync would make: the tracker, the work node and the action its remote object takes. */
+const SyncCall = Schema.Struct({
+  backend: Schema.NonEmptyString,
+  nodeId: WorkId,
+  action: Schema.Literals(['create', 'update', 'tombstone']),
+  remoteId: Schema.NullOr(Schema.String),
+})
+
+/** What one backend answers: the calls it made (or, dry, would make) and the remote state it read. */
+export const BackendSync = Schema.Struct({
+  calls: Schema.Array(SyncCall),
+  remote: Schema.Array(RemoteState),
+})
+export type BackendSync = typeof BackendSync.Type
+
+/** What one backend gets: the window's changed nodes and whether it may write (`false` only from a sync asked for). */
+export const BackendApplyInput = Schema.Struct({
+  backend: Schema.NonEmptyString,
+  kind: WorkBackendKind,
+  projections: Schema.Array(Projection),
+  dryRun: Schema.Boolean,
+})
+export type BackendApplyInput = typeof BackendApplyInput.Type
+
+/** The trackers plugins registered: `[]` when none is, which a sync reports without failing. Read-only. */
+export const workstreamBackends = defineOperation({
+  id: 'workstream.backends',
+  kind: 'query',
+  description:
+    'The tracker backends plugins registered (GitHub Issues first, Linear later) and which work nodes `workstream.sync` projects onto them: each `id` names the tracker instance. Empty until a backend plugin is enabled. Read-only.',
+  input: Schema.Struct({}),
+  output: Schema.Array(WorkBackend),
+})
+
+/** One sync window: the changed nodes, the one line each backend syncs, and whether it wrote. */
+const SyncView = Schema.Struct({
+  ...Window,
+  /** `true`: nothing was written and `calls` is the preview. */
+  dryRun: Schema.Boolean,
+  backends: Schema.Array(WorkBackend),
+  projections: Schema.Array(Projection),
+  calls: Schema.Array(SyncCall),
+  remote: Schema.Array(RemoteState),
+})
+
+export const workstreamSync = defineOperation({
+  id: 'workstream.sync',
+  kind: 'mutation',
+  description:
+    'Project the work nodes the window `from..to` changed onto the registered tracker backends: each backend gets one Projection per changed node (its title, checklist and status folded from the items) and names the calls it would make. Previews by default: `dryRun` defaults to true and writes nothing; pass `dryRun: false` to write. The work files stay the source of truth, so a tracker edit turns into a proposed work-file change rather than an overwrite, and the sync runs from the main line, never from an agent. Runs only when the user asked.',
+  input: Schema.Struct({
+    root: Root,
+    from: Revision.annotate({ description: 'The older tip: a tag, a revision or a revset naming one commit on the line of `to`.' }),
+    to: Schema.optionalKey(Revision.annotate({ description: 'The newer tip; default `trunk()`, the main line.' })),
+    backend: Schema.optionalKey(Schema.Trimmed.check(Schema.isNonEmpty()).annotate({ description: 'Only this backend id; default every registered backend.' })),
+    dryRun: Schema.optionalKey(
+      Schema.Boolean.annotate({
+        description: 'true (default): list what each backend would do and write nothing. false: write, the only way a sync changes a tracker.',
+      }),
+    ),
+  }),
+  output: SyncView,
+  error: WorkstreamFailure,
+})
+
+/**
+ * The half of the seam each tracker plugin implements: one registered backend, matched on its id, turns the window's
+ * Projections into tracker writes and answers the calls it made (`dryRun` answers the calls it would make and writes
+ * nothing). Internal: a person or an agent calls `workstream.sync`, never this.
+ */
+export const workstreamBackendApply = defineOperation({
+  id: 'workstream.backend.apply',
+  kind: 'mutation',
+  seam: true,
+  description:
+    'Internal seam: one registered tracker backend creates, updates or tombstones its remote object for these projections and returns the calls it made; `dryRun` returns the calls it would make and writes nothing. workstream.sync fans out over the registered backends. Runs only from workstream.sync.',
+  input: BackendApplyInput,
+  output: BackendSync,
+  error: WorkstreamFailure,
+  matchKey: input => input.backend,
+})
+
 /** One ask read back (WH30): its line's fields, the reply message, each commit with whether trunk holds it, its canonical ask and its threads. */
 const AskView = Schema.Struct({
   id: WorkId,
@@ -629,6 +759,9 @@ export const workstreamRestore = defineOperation({
 
 export const operations = [
   workstreamBoard,
+  workstreamBackends,
+  workstreamSync,
+  workstreamBackendApply,
   workstreamHistory,
   workstreamRestore,
   workstreamRecap,
