@@ -1,6 +1,6 @@
 import { CallerGrant, Kernel } from '@maocode/kernel'
 import { Secrets } from '@maocode/models'
-import { Clock, Deferred, Effect, FileSystem, Option, Path, type Duration, type Result, Schema, type Scope, Semaphore } from 'effect'
+import { Clock, Deferred, Effect, FileSystem, Option, Path, Duration, type Result, Schema, type Scope, Semaphore } from 'effect'
 import type { HttpClient } from 'effect/http'
 import type { ChildProcessSpawner } from 'effect/process'
 import { type CliRunner, CliRunners } from './cli-runner.ts'
@@ -332,9 +332,48 @@ export const makeAccounts = (deps: AccountsDeps) => {
     return account
   })
 
+  const statusCommand = (input: {
+    driver: Driver
+    status: NonNullable<Driver['status']>
+    runner: CliRunner
+    environment: ProfileEnvironment
+    cwd: string | undefined
+    timeout: Duration.Input
+  }) => {
+    const { binary, prefix } = binaryOf(input.driver)
+    const args = [...prefix, ...input.status.args]
+    return {
+      byHand: ShellCommands.line({ environment: input.environment, command: [binary, ...args] }),
+      read: input.runner.run({ binary, args, environment: input.environment, cwd: input.cwd, timeout: input.timeout }).pipe(Effect.map(input.status.parse)),
+    }
+  }
+
+  const loginStatus = (kind: CliKind) => {
+    const driver = drivers[kind]
+    if (driver.status === null) return Effect.succeed(null)
+    const cwd = deps.settings.defaultProfiles[kind]
+    return statusCommand({
+      driver,
+      status: driver.status,
+      runner: local,
+      cwd,
+      environment: Logins.defaultEnvironment(driver.environment(cwd)),
+      timeout: Duration.min(Duration.fromInputUnsafe(deps.settings.probeTimeout), Duration.seconds(2)),
+    }).read.pipe(
+      Effect.map(reading => reading.state),
+      Effect.orElseSucceed(() => 'unknown' as const),
+    )
+  }
+
   const detect = Effect.fn('accounts detect')(function* () {
     const accounts = yield* deps.store.list({ host: localHost })
-    return yield* Logins.detect({ fs: deps.fs, path: deps.path, defaults: deps.settings.defaultProfiles, accounts: accounts.map(stored => stored.account) })
+    return yield* Logins.detect({
+      fs: deps.fs,
+      path: deps.path,
+      defaults: deps.settings.defaultProfiles,
+      loginStatus,
+      accounts: accounts.map(stored => stored.account),
+    })
   })
 
   /** One account per detected login nobody uses yet, on the CLI's own profile (never owned, so never deleted). */
@@ -500,18 +539,17 @@ export const makeAccounts = (deps: AccountsDeps) => {
       }
       return yield* recorded({ state: 'unknown', method: null, detail: driver.statusUnknown })
     }
-    const { binary, prefix } = binaryOf(driver)
-    const environment = environmentOf(account)
-    const command = [binary, ...prefix, ...driver.status.args]
-    const parse = driver.status.parse
+    const command = statusCommand({
+      driver,
+      status: driver.status,
+      runner: runnerFor(account),
+      cwd: cwdOf(account),
+      environment: environmentOf(account),
+      timeout: deps.settings.probeTimeout,
+    })
     const probe = yield* boundedReading(
-      runnerFor(account)
-        .run({ binary, args: [...prefix, ...driver.status.args], environment, cwd: cwdOf(account), timeout: deps.settings.probeTimeout })
-        .pipe(
-          Effect.map(parse),
-          Effect.mapError(error => cliFailure(account, error.message, error.hint, error.timedOut === true)),
-        ),
-      ShellCommands.line({ environment, command }),
+      command.read.pipe(Effect.mapError(error => cliFailure(account, error.message, error.hint, error.timedOut === true))),
+      command.byHand,
       detail => ({ state: 'unknown' as const, method: null, detail }),
     )
     return yield* recorded(probe)

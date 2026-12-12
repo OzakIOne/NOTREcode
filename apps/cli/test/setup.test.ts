@@ -130,7 +130,7 @@ describe('mao setup: a real first run', () => {
         assert.strictEqual(statusOf(unattended.report.steps)['harness/model-account'], 'done', 'a subscription answers: no API key is asked for')
         // Dogfooding F12: each line says what was adopted, which model and which thread, not only the action's label.
         const messages = Object.fromEntries(unattended.outcomes.map((each: { step: string; message: string }) => [each.step, each.message]))
-        assert.strictEqual(messages['ai-accounts/adopt-logins'], 'Adopt logins: claude-default, codex-default, opencode-default; agent runtimes turned on')
+        assert.strictEqual(messages['ai-accounts/adopt-logins'], 'Adopt logins: opencode-default; agent runtimes turned on')
         assert.include(messages['harness/serve-web'] ?? '', 'left for you', 'minting a credential is the owner’s decision')
         // The first task offers the adopted subscription, never a paid API model.
         assert.include(messages['harness/first-thread'] ?? '', '--route opencode')
@@ -147,11 +147,7 @@ describe('mao setup: a real first run', () => {
         const accounts = JSON.parse((yield* mao('--json', 'ops', 'run', 'accounts.list', '{}')).stdout)
         assert.deepStrictEqual(
           accounts.map((view: { account: { id: string; profileDir: string } }) => [view.account.id, view.account.profileDir]),
-          [
-            ['claude-default', path.join(dirs.home, '.claude')],
-            ['codex-default', path.join(dirs.home, '.codex')],
-            ['opencode-default', path.join(dirs.home, '.local', 'share', 'opencode')],
-          ],
+          [['opencode-default', path.join(dirs.home, '.local', 'share', 'opencode')]],
         )
         assert.notInclude((yield* mao('config', 'get', 'agent-loop.defaultModel')).stdout, 'offline/default')
         assert.include((yield* mao('config', 'get', 'approvals.mode')).stdout, 'ask')
@@ -199,6 +195,10 @@ describe('mao setup: a real first run', () => {
         })
         yield* onlyOnPath(bin)
         const mao = (...args: ReadonlyArray<string>) => runCliIn({ home: dirs.home, project: dirs.project, args })
+        const detected = JSON.parse((yield* mao('accounts', 'detect', '--json')).stdout)
+        assert.strictEqual(detected.pending, 1)
+        assert.deepInclude(detected.logins[0], { kind: 'claude', adoptable: false })
+        assert.include(detected.logins[0].hint, 'signed out')
         // The two steps a first run settles before these: adopt the login, then load the runtime it runs turns as.
         assert.isTrue((yield* mao('accounts', 'adopt')).success)
         assert.isTrue((yield* mao('plugins', 'enable', 'agent-runtimes')).success)
@@ -218,7 +218,7 @@ describe('mao setup: a real first run', () => {
 
   /**
    * The other side of `ai-accounts/agent-runtimes`: it exists for a signed-in subscription whose runtime is not loaded.
-   * The logins the walk adopts here are all signed out (the fixture CLIs answer `logged out`), so `runtimesMissing` is
+   * The profiles here are all signed out (the fixture CLIs answer `logged out`), so `runtimesMissing` is
    * empty, the check passes on its own, and the walk never touches the step: it is absent from the outcomes, and done.
    */
   live(
@@ -239,8 +239,8 @@ describe('mao setup: a real first run', () => {
         const unattended = JSON.parse(ran.stdout)
         assert.isFalse(unattended.report.complete)
         const outcomes = Object.fromEntries(unattended.outcomes.map((each: { step: string; outcome: string }) => [each.step, each.outcome]))
-        // Adopting the logins is still the run's first act: the CLIs answered, they answered signed out.
-        assert.strictEqual(outcomes['ai-accounts/adopt-logins'], 'done')
+        // There is no login to adopt until the owner signs in.
+        assert.strictEqual(outcomes['ai-accounts/adopt-logins'], 'left')
         assert.isUndefined(outcomes['ai-accounts/agent-runtimes'], 'nothing waits for a runtime, so the step does not settle')
         assert.strictEqual(statusOf(unattended.report.steps)['ai-accounts/agent-runtimes'], 'done')
         // Signing in is the owner's: the run leaves it and names it.

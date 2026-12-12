@@ -1,6 +1,6 @@
 $ mao setup
 setup: 2 blocking, 9 recommended, 4 ready
-blocking    harness/default-model	Pick a default model
-  next: mao config set agent-loop.defaultModel offline/default
+blocking    harness/model-source	Connect a model
+  next: mao accounts adopt
 blocking    harness/approvals	Choose what agents may do unasked
   next: mao config set approvals.mode ask

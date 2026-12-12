@@ -1,6 +1,6 @@
 import { Config, Effect, type FileSystem, Option, type Path } from 'effect'
-import type { Account, AccountKind, DetectedLogin } from './contracts.ts'
-import { type ProfileEnvironment } from './drivers.ts'
+import type { Account, AccountKind, AuthStatus, DetectedLogin } from './contracts.ts'
+import { drivers, type ProfileEnvironment } from './drivers.ts'
 
 export type CliKind = Exclude<AccountKind, 'api'>
 
@@ -45,12 +45,8 @@ const labels = {
 /** The kinds `accounts.adopt` handles, in the order setup offers them. */
 const cliKinds: ReadonlyArray<CliKind> = ['claude', 'codex', 'opencode', 'copilot', 'vibe']
 
-/**
- * The official CLI logins present on this machine: a default profile directory that exists. Only directory existence is
- * checked; no file inside a profile is opened, so no token is ever read. Whether the login is still valid is what
- * `accounts.status` asks the CLI afterwards.
- */
-const detectLogins = (options: {
+const detectLogins = <R>(options: {
+  readonly loginStatus: (kind: CliKind) => Effect.Effect<AuthStatus['state'] | null, never, R>
   readonly fs: FileSystem.FileSystem
   readonly path: Path.Path
   readonly defaults: DefaultProfiles
@@ -61,20 +57,36 @@ const detectLogins = (options: {
     const present = yield* Effect.forEach(cliKinds, kind => Effect.map(exists(options.defaults[kind]), here => (here ? [kind] : [])), {
       concurrency: 'unbounded',
     })
-    const found: Array<DetectedLogin> = present.flat().map(kind => {
-      const directory = options.defaults[kind]
-      const account = options.accounts.find(each => each.kind === kind && each.host === 'local' && each.profileDir === directory)
-      return {
-        kind,
-        profileDir: directory,
-        adoptable: true,
-        account: account?.id ?? null,
-        hint:
-          account === undefined
-            ? `Adopt it to route ${labels[kind]} turns through this login (accounts.adopt); maocode keeps using the CLI's own profile and never reads its tokens.`
-            : `Adopted as ${account.id}; check the sign-in with accounts.status.`,
-      }
-    })
+    const found: Array<DetectedLogin> = yield* Effect.forEach(
+      present.flat(),
+      kind =>
+        Effect.gen(function* () {
+          const directory = options.defaults[kind]
+          const account = options.accounts.find(each => each.kind === kind && each.host === 'local' && each.profileDir === directory)
+          const state = account === undefined ? yield* options.loginStatus(kind) : null
+          if (state === 'unauthenticated') {
+            const driver = drivers[kind]
+            return {
+              kind,
+              profileDir: directory,
+              adoptable: false,
+              account: null,
+              hint: `signed out; run ${[driver.binary, ...driver.login].join(' ')} then mao accounts adopt.`,
+            }
+          }
+          return {
+            kind,
+            profileDir: directory,
+            adoptable: true,
+            account: account?.id ?? null,
+            hint:
+              account === undefined
+                ? `${state === 'unknown' ? 'Sign-in unknown. ' : ''}Adopt it to route ${labels[kind]} turns through this login (accounts.adopt); maocode keeps using the CLI's own profile and never reads its tokens.`
+                : `Adopted as ${account.id}; check the sign-in with accounts.status.`,
+          }
+        }),
+      { concurrency: 'unbounded' },
+    )
     // The `gh copilot` extension stores its login with gh, which the Copilot CLI driver cannot select: report it only.
     const extension = options.path.join(options.path.dirname(options.defaults.opencode), 'gh', 'extensions', 'gh-copilot')
     if (!found.some(each => each.kind === 'copilot') && (yield* exists(extension)))

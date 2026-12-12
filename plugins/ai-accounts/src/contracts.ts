@@ -448,7 +448,7 @@ export const accountsDetect = defineOperation({
   id: 'accounts.detect',
   kind: 'query',
   description:
-    "The official CLI logins already on this machine (Claude Code's ~/.claude, Codex's ~/.codex, OpenCode's data directory, the Copilot CLI's ~/.copilot, Mistral Vibe's ~/.vibe) and whether an account uses each. Checks that the directories exist; never opens a file in them, so no token is read.",
+    "The official CLI logins already on this machine (Claude Code's ~/.claude, Codex's ~/.codex, OpenCode's data directory, the Copilot CLI's ~/.copilot, Mistral Vibe's ~/.vibe) and whether an account uses each. Checks unclaimed profiles through the CLI's status command when available; never reads tokens.",
   input: Schema.Struct({}),
   output: Detection,
   error: AccountsError,

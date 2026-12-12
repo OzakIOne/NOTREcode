@@ -1,0 +1,26 @@
+$ mao accounts detect --json
+{
+  "logins": [
+    {
+      "kind": "claude",
+      "profileDir": "<scratch>/.claude",
+      "adoptable": false,
+      "account": null,
+      "hint": "signed out; run claude auth login then mao accounts adopt."
+    }
+  ],
+  "pending": 0,
+  "adopted": 0,
+  "settled": true
+}
+$ mao accounts adopt --json
+{
+  "adopted": [],
+  "skipped": [
+    {
+      "profileDir": "<scratch>/.claude",
+      "reason": "signed out; run claude auth login then mao accounts adopt."
+    }
+  ],
+  "runtimesEnabled": false
+}

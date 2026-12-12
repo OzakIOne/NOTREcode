@@ -1,37 +1,19 @@
 $ mao --json setup --yes
-  ✓ Adopt logins: claude-default, codex-default, opencode-default
-  ✓ Turn on the runtimes
-  ✓ Use this model: offline/default
-  ✓ Use this agent: opencode
+  ✓ Adopt logins: opencode-default; agent runtimes turned on
   ✓ Set approvals: ask
-  ✓ Create thread: "First thread" (<id-1>)
+  · harness/recommended-plugins: left for you (Off by default and worth having. Discover lists every other plugin.)
+  · harness/first-thread: left for you (mao onboarding explain-repo --route opencode)
   · sessions/session-sources: left for you (mao sessions enable claude && mao sessions index)
   · sessions/import-recent: left for you (mao sessions index && mao sessions import <id>)
   ✓ Use profile: minimal
   · config/own-profile: left for you (mao profiles create <name> --from-current && mao profiles use <name>)
-  · harness/model-account: left for you (mao accounts add --kind api --provider anthropic --secret secret:ANTHROPIC_KEY)
   · harness/serve-web: left for you (mao serve)
 {
   "outcomes": [
     {
       "step": "ai-accounts/adopt-logins",
       "outcome": "done",
-      "message": "Adopt logins: claude-default, codex-default, opencode-default"
-    },
-    {
-      "step": "ai-accounts/agent-runtimes",
-      "outcome": "done",
-      "message": "Turn on the runtimes"
-    },
-    {
-      "step": "harness/default-model",
-      "outcome": "done",
-      "message": "Use this model: offline/default"
-    },
-    {
-      "step": "harness/subscription-agent",
-      "outcome": "done",
-      "message": "Use this agent: opencode"
+      "message": "Adopt logins: opencode-default; agent runtimes turned on"
     },
     {
       "step": "harness/approvals",
@@ -39,9 +21,14 @@ $ mao --json setup --yes
       "message": "Set approvals: ask"
     },
     {
+      "step": "harness/recommended-plugins",
+      "outcome": "left",
+      "message": "harness/recommended-plugins: left for you (Off by default and worth having. Discover lists every other plugin.)"
+    },
+    {
       "step": "harness/first-thread",
-      "outcome": "done",
-      "message": "Create thread: \"First thread\" (<id-1>)"
+      "outcome": "left",
+      "message": "harness/first-thread: left for you (mao onboarding explain-repo --route opencode)"
     },
     {
       "step": "sessions/session-sources",
@@ -64,11 +51,6 @@ $ mao --json setup --yes
       "message": "config/own-profile: left for you (mao profiles create <name> --from-current && mao profiles use <name>)"
     },
     {
-      "step": "harness/model-account",
-      "outcome": "left",
-      "message": "harness/model-account: left for you (mao accounts add --kind api --provider anthropic --secret secret:ANTHROPIC_KEY)"
-    },
-    {
       "step": "harness/serve-web",
       "outcome": "left",
       "message": "harness/serve-web: left for you (mao serve)"
@@ -86,6 +68,17 @@ $ mao --json setup --yes
         "unattended": "run",
         "hint": "Trust the project so its .maocode/ config and plugins load; you see what would load first.",
         "command": "mao trust",
+        "action": null
+      },
+      {
+        "plugin": "ai-accounts",
+        "id": "import-dsh",
+        "title": "Bring your accounts over from DSH",
+        "status": "done",
+        "optional": true,
+        "unattended": "leave",
+        "hint": "Each DSH account becomes a maocode account on the same official CLI home or secret: nothing is copied and nothing signs in again. No DSH on this machine? Skip this step.",
+        "command": "mao accounts import-from dsh --apply",
         "action": null
       },
       {
@@ -115,32 +108,10 @@ $ mao --json setup --yes
         "id": "model-source",
         "title": "Connect a model",
         "status": "done",
-        "optional": true,
-        "unattended": "leave",
-        "hint": "Adopt a Claude Code or Codex login (mao accounts adopt) or add an API key; until then the offline demo answers.",
-        "command": "mao accounts adopt",
-        "action": null
-      },
-      {
-        "plugin": "harness",
-        "id": "default-model",
-        "title": "Pick a default model",
-        "status": "done",
         "optional": false,
-        "unattended": "run",
-        "hint": "The cheapest available model is offered first; with no account the offline fallback answers until you add one.",
-        "command": null,
-        "action": null
-      },
-      {
-        "plugin": "harness",
-        "id": "subscription-agent",
-        "title": "Run turns on your subscription",
-        "status": "done",
-        "optional": true,
-        "unattended": "run",
-        "hint": "No subscription agent needs to be selected.",
-        "command": null,
+        "unattended": "leave",
+        "hint": "Adopt a Claude Code or Codex login (mao accounts adopt) or add an API key; until then nothing answers a turn.",
+        "command": "mao accounts adopt",
         "action": null
       },
       {
@@ -156,14 +127,107 @@ $ mao --json setup --yes
       },
       {
         "plugin": "harness",
-        "id": "first-thread",
-        "title": "Start a first thread",
-        "status": "done",
+        "id": "recommended-plugins",
+        "title": "Recommended plugins",
+        "status": "todo",
         "optional": true,
-        "unattended": "run",
-        "hint": "Create an empty thread. Find it with mao threads list, then open it and send the first message.",
-        "command": "mao threads list",
-        "action": null
+        "unattended": "leave",
+        "hint": "Off by default and worth having. Discover lists every other plugin.",
+        "command": null,
+        "observed": {
+          "operation": "plugins.recommended",
+          "path": "decided",
+          "value": false
+        },
+        "action": {
+          "operation": "plugins.applyRecommended",
+          "input": {
+            "ids": "{{plugins}}"
+          },
+          "label": "Enable",
+          "prompts": [
+            {
+              "key": "plugins",
+              "label": "Recommended plugins",
+              "default": "",
+              "choices": [
+                "backlog",
+                "agent-browser",
+                "notification-os",
+                "prompt-stash",
+                "whiteboard"
+              ],
+              "multiple": true,
+              "labels": [
+                {
+                  "value": "backlog",
+                  "label": "Backlog",
+                  "detail": "A kanban board shared by people and agents: items, claims, item → thread + workspace + agent run → review → done, `b:<id>` references and GitHub/Linear sync. Off by default."
+                },
+                {
+                  "value": "agent-browser",
+                  "label": "Browser",
+                  "detail": "A browser per thread: one Chromium process this installation starts, in a fresh profile it made, that an agent reads as roles, names and refs and drives with `navigate`, `click` and `fill`, and that closes with the thread. Off by default, because a browser is a process and machine time, and because the isolation the plan owes (OS sandbox, egress and portal grants) is not proven yet."
+                },
+                {
+                  "value": "notification-os",
+                  "label": "OS notifications",
+                  "detail": "An OS notification for each sign-in request, with Approve and Deny buttons, for the person at the machine that runs `mao serve`, and for the inbox rows a category routes to the desktop. Off by default: a popup interrupts and spawns a process. For a sign-in it shows the title and the two-word match code only, never a command, a path or the browser's request id; a click runs `web.approveAccess` or `web.denyAccess` as that person, so the request is re-checked (already decided or expired refuses) before anything is granted. It is the one desktop delivery system: an event a producer publishes pops once, and the inbox row it records never pops a second time."
+                },
+                {
+                  "value": "prompt-stash",
+                  "label": "Prompt library",
+                  "detail": "A library of reusable prompt snippets, saved and listed from any channel. Off by default."
+                },
+                {
+                  "value": "whiteboard",
+                  "label": "Whiteboard",
+                  "detail": "Excalidraw whiteboards per thread and project that agents can draw on, read back and export. Off by default."
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "plugin": "harness",
+        "id": "first-thread",
+        "title": "Explain this repo",
+        "status": "todo",
+        "optional": true,
+        "unattended": "leave",
+        "hint": "A first task that changes nothing: the agent reads the project and explains it, so you see your account answer.",
+        "command": "mao onboarding explain-repo --route opencode",
+        "observed": {
+          "operation": "threads.list",
+          "path": "threads",
+          "value": []
+        },
+        "action": {
+          "operation": "onboarding.explainRepo",
+          "input": {
+            "route": "{{account}}"
+          },
+          "label": "Explain this repo",
+          "prompts": [
+            {
+              "key": "account",
+              "label": "Answered by",
+              "default": "opencode",
+              "choices": [
+                "opencode"
+              ],
+              "multiple": false,
+              "labels": [
+                {
+                  "value": "opencode",
+                  "label": "OpenCode",
+                  "detail": "OpenCode (existing login) · its CLI's own model, no cost per call"
+                }
+              ]
+            }
+          ]
+        }
       },
       {
         "plugin": "sessions",
@@ -196,7 +260,9 @@ $ mao --json setup --yes
                 "codex",
                 "opencode",
                 "pi"
-              ]
+              ],
+              "multiple": false,
+              "labels": []
             }
           ]
         }
@@ -261,7 +327,9 @@ $ mao --json setup --yes
               "key": "name",
               "label": "Profile name (lower-case, e.g. your first name)",
               "default": null,
-              "choices": []
+              "choices": [],
+              "multiple": false,
+              "labels": []
             }
           ]
         }
@@ -281,51 +349,12 @@ $ mao --json setup --yes
         "plugin": "harness",
         "id": "model-account",
         "title": "Add an API-key model account",
-        "status": "todo",
+        "status": "done",
         "optional": true,
         "unattended": "leave",
         "hint": "Add an account for a model provider; its API key stays an environment variable (MAOCODE_SECRET_<ALIAS>), referenced as secret:<ALIAS>.",
-        "command": "mao accounts add --kind api --provider anthropic --secret secret:ANTHROPIC_KEY",
-        "observed": {
-          "operation": "plugins.info",
-          "path": "config.accounts",
-          "value": null
-        },
-        "action": {
-          "operation": "plugins.configure",
-          "input": {
-            "id": "models",
-            "config": {
-              "accounts": [
-                {
-                  "id": "{{provider}}",
-                  "provider": "{{provider}}",
-                  "apiKey": "secret:{{secret}}"
-                }
-              ]
-            }
-          },
-          "label": "Add account",
-          "prompts": [
-            {
-              "key": "provider",
-              "label": "Provider",
-              "default": "anthropic",
-              "choices": [
-                "anthropic",
-                "openai",
-                "deepseek",
-                "openrouter"
-              ]
-            },
-            {
-              "key": "secret",
-              "label": "Secret alias (the key is read from MAOCODE_SECRET_<alias>)",
-              "default": "ANTHROPIC_KEY",
-              "choices": []
-            }
-          ]
-        }
+        "command": null,
+        "action": null
       },
       {
         "plugin": "harness",
