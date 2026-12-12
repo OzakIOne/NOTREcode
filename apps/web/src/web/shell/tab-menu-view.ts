@@ -8,7 +8,7 @@ import { iconMasks, isMask } from '@maocode/web-plugin/icons'
 import { PaletteCommand, pageCommandId } from '../ui-control/palette-command.ts'
 
 /**
- * A tab's menu as drawn (DSH's, owner round 4): Pin tab and Edit title, a thread's @Mention thread, Change status › and
+ * A tab's menu as drawn (DSH's, owner round 4): Pin tab and Edit title, a thread's Mention thread, Change status › and
  * Copy ›, then Close tab, Close other tabs, Close tabs to the right, and Layout ›, each with its icon. Every entry runs a
  * typed page command (`page.tab.*`, `page.thread.*`): the palette, WebMCP and a test run the same ones without a mouse.
  *
@@ -155,7 +155,7 @@ const sectionsOf = (facts: TabFacts, header: boolean): ReadonlyArray<ReadonlyArr
     ? []
     : [
         [
-          { value: 'mention', label: '@Mention thread', icon: 'at' },
+          { value: 'mention', label: 'Mention thread', icon: 'at' },
           { value: 'status', label: 'Change status', icon: 'circleCheck', entries: statusEntries },
           { value: 'copy', label: 'Copy', icon: 'copy', entries: copyEntries },
           ...(header ? [{ value: 'replay', label: 'Replay this thread', icon: 'clock' } satisfies Entry] : []),

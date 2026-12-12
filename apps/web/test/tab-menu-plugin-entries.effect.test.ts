@@ -45,6 +45,14 @@ describe("a tab's menu lists the plugins' entries", () => {
     }),
   )
 
+  // Owner 2026-12-12: the row's @ icon already says mention; "@Mention thread" read as a double @.
+  it.effect("a thread's mention row says Mention thread once, its icon carrying the @", () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(TabMenuView, { facts: facts({}), submenu: '', header: false })
+      s.expect(Locator.attr('data-tab-menu-item', 'mention')).toHaveText('Mention thread')
+    }),
+  )
+
   it.effect('a tab that is not a thread lists the entries that need no thread', () =>
     Effect.gen(function* () {
       const share = { ...subscriptions, value: 'plugin:share/tab', label: 'Share view', command: 'page.share.view', input: { panel: 'p1' } }

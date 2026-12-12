@@ -2429,7 +2429,7 @@ export const shellActions: ReadonlyArray<ShellAction> = [
     webmcpLocal: true,
     title: 'Mention a thread in the message box',
     description:
-      "Adds `@thread:<threadId>` to the end of the focused thread's message box, as a thread tab's @Mention thread does; the agent reads that thread when the message is sent. Nothing is sent.",
+      "Adds `@thread:<threadId>` to the end of the focused thread's message box, as a thread tab's Mention thread does; the agent reads that thread when the message is sent. Nothing is sent.",
     input: Schema.Struct({ threadId: ThreadId }),
     run: call => {
       const thread = currentThread(call.model)
@@ -2703,7 +2703,7 @@ export const paletteless = {
   'status.hide': "it needs an item: a row of the status bar's items menu (page.status.menu, listed) runs it",
   'context.fold': "it needs a card: a context card's title folds or opens it, and Show or fold the context column (page.context.toggle) is listed",
   'thread.mark': 'it needs a thread id: a thread tab’s Change status › and the thread list’s row menu run it',
-  'thread.mention': 'it needs a thread id: a thread tab’s @Mention thread runs it, and the message box completes `@thread:`',
+  'thread.mention': 'it needs a thread id: a thread tab’s Mention thread runs it, and the message box completes `@thread:`',
   'palette.open': 'the palette is open already',
   'dialog.answer': 'a question in the page dialog holds the focus: its own buttons answer it, and the palette cannot open over it',
   'dialog.choose': 'the agent’s way to answer the page dialog (WebMCP); a person answers with the dialog’s own buttons',
