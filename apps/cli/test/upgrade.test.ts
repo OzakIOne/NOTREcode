@@ -321,3 +321,55 @@ describe('notre upgrade: the verdict a person reads', () => {
     ).pipe(Effect.provide(NodeServices.layer)),
   )
 })
+
+/**
+ * The command a person is told to run, per install kind (plans/17 row T10): `notre upgrade` prints these lines as its
+ * `update` rows and `--run` executes the matching argv, so the kind's own command is the whole answer a kind that cannot
+ * replace itself gives. A wrong kind here prints a command that would reinstall the wrong thing.
+ */
+describe('notre upgrade: the command it prints for each install kind', () => {
+  const cases: ReadonlyArray<{ readonly name: string; readonly facts: Parameters<typeof detectInstallation>[0]; readonly update: ReadonlyArray<string>; readonly run: ReadonlyArray<string> | null }> = [
+    {
+      name: 'an npm global install prints npm’s global add',
+      facts: { script: '/usr/lib/node_modules/@notrecode/cli/dist/notre.mjs', execPath: '/usr/bin/node', moduleUrl: 'file:///usr/lib/node_modules/@notrecode/cli/dist/chunks/upgrade.mjs', checkout: undefined },
+      update: ['npm install --global @notrecode/cli@latest'],
+      run: ['npm', 'install', '--global', '@notrecode/cli@latest'],
+    },
+    {
+      name: 'a pnpm global install prints pnpm’s global add',
+      facts: {
+        script: '/Users/bea/Library/pnpm/global/5/node_modules/@notrecode/cli/dist/notre.mjs',
+        execPath: '/Users/bea/.local/share/fnm/node-versions/v24/installation/bin/node',
+        moduleUrl: 'file:///Users/bea/Library/pnpm/global/5/node_modules/@notrecode/cli/dist/chunks/upgrade.mjs',
+        checkout: undefined,
+      },
+      update: ['pnpm add --global @notrecode/cli@latest'],
+      run: ['pnpm', 'add', '--global', '@notrecode/cli@latest'],
+    },
+    {
+      name: 'a nix install names the flake update and the profile upgrade, and never runs either',
+      facts: { script: '/nix/store/aaaa/bin/notre', execPath: '/nix/store/bbbb/bin/node', moduleUrl: 'file:///nix/store/aaaa/lib/notre.mjs', checkout: undefined },
+      update: [
+        'nix flake update notrecode   # in the flake that pins notrecode, then re-apply it (nixapply, home-manager switch, …)',
+        "nix profile upgrade --regex '.*notrecode.*'   # for a profile install",
+      ],
+      run: ['nix', 'profile', 'upgrade', '--regex', '.*notrecode.*'],
+    },
+    {
+      name: 'a Bun binary is rebuilt in a checkout and copied over itself',
+      facts: { script: undefined, execPath: '/usr/local/bin/notre', moduleUrl: 'file:///$bunfs/root/notre.mjs', checkout: undefined },
+      update: [
+        'node apps/cli/build.ts   # in a NOTREcode checkout; then notre upgrade --from <checkout>/apps/cli/dist',
+        'cp <checkout>/apps/cli/dist/notre-bun-bytecode /usr/local/bin/notre',
+      ],
+      run: null,
+    },
+  ]
+
+  it.each(cases)('$name', ({ facts, update, run }) => {
+    const installation = detectInstallation(facts)
+    assert.deepStrictEqual(installation.update, update)
+    assert.deepStrictEqual(installation.run, run)
+    assert.isFalse(installation.builds)
+  })
+})

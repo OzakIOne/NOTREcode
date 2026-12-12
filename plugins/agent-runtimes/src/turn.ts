@@ -182,7 +182,7 @@ const failureHint = (input: {
   `Check that ${input.binary} is authenticated and can run in the workspace, read its stderr in the run reason, then call agent.run again. If the CLI says its session is gone, start a fresh one: \`notre ops run agent.run '{"threadId":"${input.threadId}","agent":"${input.agent}","freshSession":true,"wait":true}'\` sends the thread's last message again in a new CLI session and waits for its answer.${input.protocolHint === undefined ? '' : ` ${input.protocolHint}`}${input.fullAccess || input.asks ? '' : guardedActionRoute}`
 
 /** Quota first: a provider's rate-limit text often also says "sign in to upgrade". */
-const refusalOf = (text: string): 'quota' | 'auth' | null => {
+export const refusalOf = (text: string): 'quota' | 'auth' | null => {
   if (/usage limit|rate[ _-]?limit|limit reached|hit your limit|quota|out of credits|insufficient_quota|\b429\b/i.test(text)) return 'quota'
   if (/not logged in|please run \/login|unauthori[sz]ed|authenticat|\b401\b|invalid api key|login required|not signed in/i.test(text)) return 'auth'
   return null
