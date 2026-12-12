@@ -82,6 +82,20 @@ describe('accounts.add', () => {
     }),
   )
 
+  it.effect('a CLI home is one account: a second id on a home another account holds is refused, naming the holder', () =>
+    Effect.gen(function* () {
+      const { kernel } = yield* accountsKernel()
+      const max = yield* kernel.invoke(accountsAdd, { id: 'max', kind: 'claude' })
+      const second = yield* Effect.flip(kernel.invoke(accountsAdd, { id: 'max-again', kind: 'claude', profileDir: max.profileDir ?? '' }))
+      assert.strictEqual(second._tag, 'AccountExists')
+      assert.strictEqual(second._tag === 'AccountExists' ? second.account : '', 'max')
+      assert.deepStrictEqual(
+        (yield* kernel.invoke(accountsList, {})).map(each => each.account.id),
+        ['max'],
+      )
+    }),
+  )
+
   it.effect('an id and a provider with "_" (a DSH instance id) are accepted; a leading "_" or an upper-case letter is not', () =>
     Effect.gen(function* () {
       const { kernel } = yield* accountsKernel()
@@ -167,12 +181,13 @@ describe('enable, disable, remove', () => {
       const owned = yield* kernel.invoke(accountsAdd, { id: 'owned', kind: 'claude' })
       const unconfirmed = yield* Effect.flip(kernel.invokeEncoded('accounts.remove', { account: 'owned' }))
       assert.strictEqual(unconfirmed._tag, 'InvalidInput')
-      const adopted = yield* kernel.invoke(accountsAdd, { id: 'adopted', kind: 'claude', profileDir: owned.profileDir ?? '' })
+      const fs = yield* FileSystem.FileSystem
+      const external = yield* fs.makeTempDirectoryScoped({ prefix: 'maocode-adopted-home-' })
+      const adopted = yield* kernel.invoke(accountsAdd, { id: 'adopted', kind: 'claude', profileDir: external })
       assert.deepStrictEqual(yield* kernel.invoke(accountsRemove, { account: 'adopted', confirm: true, deleteProfile: true }), {
         account: 'adopted',
         profileDeleted: false,
       })
-      const fs = yield* FileSystem.FileSystem
       assert.isTrue(yield* fs.exists(adopted.profileDir ?? ''))
       assert.deepStrictEqual(yield* kernel.invoke(accountsRemove, { account: 'owned', confirm: true, deleteProfile: true }), {
         account: 'owned',

@@ -293,25 +293,29 @@ describe('accounts.importFrom dsh: DSH account metadata, imported onto the offic
       }),
     )
 
-    it.effect('a conflicting id or home is reserved and reported, never overwritten', () =>
+    it.effect('a home an account already holds is that account: the row adopts it under its id, and a taken id is reported', () =>
       Effect.gen(function* () {
         const { kernel, dshHome, root } = yield* fixture
         yield* kernel.invokeEncoded('accounts.add', { id: 'claude-team-a', kind: 'claude', profileDir: `${root}/claude-work` })
         yield* kernel.invokeEncoded('accounts.add', { id: 'someone-else', kind: 'codex', profileDir: `${root}/codex-shadow` })
-        const preview = yield* kernel.invoke(accountsImportFrom, { source: 'dsh', from: dshHome })
+        yield* kernel.invokeEncoded('accounts.add', { id: 'claude-parked', kind: 'codex', profileDir: `${root}/codex-shared` })
+        const preview = yield* kernel.invoke(accountsImportFrom, { source: 'dsh', from: dshHome, apply: true })
         const byId = byInstance(preview.rows)
-        // The id and the home another account already holds: reported, with that account named.
-        assert.strictEqual(byId.get('claude_team_a')?.action, 'conflict')
-        assert.include(byId.get('claude_team_a')?.reason ?? '', 'claude-team-a')
-        assert.strictEqual(byId.get('codex_overlay')?.action, 'conflict')
-        assert.include(byId.get('codex_overlay')?.reason ?? '', 'someone-else')
-        // The two accounts added above, plus this store's own duplicate row.
-        assert.strictEqual(preview.counts.conflict, 3)
-        assert.strictEqual(preview.counts.imported, 0)
+        // One CLI home is one account, whatever id DSH or detection gave it: the row reads as that account, no second id.
+        assert.deepInclude(byId.get('claude_team_a'), { action: 'skipped', account: 'claude-team-a', imported: false })
+        assert.include(byId.get('claude_team_a')?.reason ?? '', 'already here as claude-team-a')
+        assert.deepInclude(byId.get('codex_overlay'), { action: 'skipped', account: 'someone-else', imported: false })
+        // An id another account holds on another home is still reported, never overwritten.
+        assert.strictEqual(byId.get('claude_parked')?.action, 'conflict')
+        assert.include(byId.get('claude_parked')?.reason ?? '', 'claude-parked')
+        // The id above, plus this store's own duplicate row.
+        assert.strictEqual(preview.counts.conflict, 2)
         const after = new Map((yield* listedAccounts(kernel)).map(each => [each.account.id, each.account]))
-        assert.strictEqual(after.size, 2)
         assert.strictEqual(after.get('claude-team-a')?.profileDir, `${root}/claude-work`)
         assert.strictEqual(after.get('someone-else')?.profileDir, `${root}/codex-shadow`)
+        assert.strictEqual(after.get('claude-parked')?.kind, 'codex')
+        const homes = [...after.values()].flatMap(each => (each.profileDir === null ? [] : [each.profileDir]))
+        assert.strictEqual(new Set(homes).size, homes.length)
       }),
     )
 

@@ -262,7 +262,16 @@ export const makeAccounts = (deps: AccountsDeps) => {
     const existing = yield* deps.store.list({ kind })
     // The default id names what the account is: `<provider>-<label slug>` from the name the caller gave, else the provider
     // and its next number (`claude-1`). A taken id takes a numeric suffix, so creating one never fails on a name.
-    const taken = new Set((yield* deps.store.list({})).map(each => each.account.id))
+    const all = yield* deps.store.list({})
+    // A CLI home is the account: its login, its sessions and its quota live there, so a second id on it would be the same
+    // account counted twice, with runs and quota split between two names.
+    const holder = all.find(each => each.account.host === host && each.account.profileDir !== null && each.account.profileDir === input.profileDir)
+    if (holder !== undefined)
+      return yield* new AccountExists({
+        account: holder.account.id,
+        hint: `The CLI home ${input.profileDir} is already the account ${holder.account.id}: use that id, or pass another profileDir.`,
+      })
+    const taken = new Set(all.map(each => each.account.id))
     const named = input.displayName === undefined ? undefined : { kind, provider: input.provider ?? null }
     const id =
       input.id ??

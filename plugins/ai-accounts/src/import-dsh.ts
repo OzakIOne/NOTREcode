@@ -2,7 +2,7 @@ import { CallerGrant, callerRootedAtOwner, CurrentInvocation, Kernel } from '@ma
 import { Config, Effect, FileSystem, Option, Path, Schema } from 'effect'
 import type { Exposure } from '@maocode/mcp/contracts'
 import { AccountSlug } from './account-slug.ts'
-import { AccountKind } from './contracts.ts'
+import { AccountKind, localHost } from './contracts.ts'
 import { dshRowAlias } from './dsh-credentials.ts'
 import { AccountsImportFailed, accountsImportFrom, type ImportResult, type ImportRow } from './import-contracts.ts'
 
@@ -39,6 +39,7 @@ const maxRows = 64
 const Account = Schema.Struct({
   id: Schema.String,
   kind: Schema.String,
+  host: Schema.String,
   profileDir: Schema.NullOr(Schema.String),
   secret: Schema.NullOr(Schema.String),
   enabled: Schema.Boolean,
@@ -313,7 +314,9 @@ const importAccounts = Effect.fn('dsh accounts import')(function* (options: Impo
   )
 
   const takenIds = new Map(existing.map(each => [each.account.id, each.account]))
-  const takenHomes = new Map(existing.flatMap(each => (each.account.profileDir === null ? [] : [[each.account.profileDir, each.account.id] as const])))
+  const takenHomes = new Map(
+    existing.flatMap(each => (each.account.profileDir === null || each.account.host !== localHost ? [] : [[each.account.profileDir, each.account] as const])),
+  )
   const usedIds = new Map<string, string>()
   const usedHomes = new Map<string, string>()
   const seen = new Set<string>()
@@ -429,7 +432,7 @@ const place = (input: {
   readonly options: ImportAccountsOptions
   readonly knownSecrets: ReadonlySet<string>
   readonly takenIds: ReadonlyMap<string, Account>
-  readonly takenHomes: ReadonlyMap<string, string>
+  readonly takenHomes: ReadonlyMap<string, Account>
   readonly usedIds: Map<string, string>
   readonly usedHomes: Map<string, string>
   readonly seen: Set<string>
@@ -445,6 +448,18 @@ const place = (input: {
       return yield* done(conflicted('this DSH row is listed twice in the store', 'Remove the duplicate row in DSH, then re-run.'))
     input.seen.add(row.instanceId)
     input.usedIds.set(account, row.instanceId)
+    const chosen =
+      explicitFor({ row, account, homes: input.options.homes, secrets: input.options.secrets, knownSecrets: input.knownSecrets }) ??
+      placementFor(row, account, input.knownSecrets)
+    // A CLI home is the account: a row naming a home an account of its kind already holds is that account, whatever id
+    // DSH or detection minted for it, so it reads as already here instead of a conflict or a second id.
+    const attachedAs = chosen._tag === 'home' ? input.takenHomes.get(chosen.profileDir) : undefined
+    if (chosen._tag === 'home' && attachedAs !== undefined && attachedAs.kind === chosen.kind)
+      return {
+        row,
+        account: attachedAs.id,
+        placement: stayed(`already here as ${attachedAs.id}: its CLI home ${chosen.profileDir} is that account`, 'Nothing to do.'),
+      }
     const held = input.takenIds.get(account)
     if (held !== undefined)
       return yield* done(
@@ -453,15 +468,11 @@ const place = (input: {
           `Keep it, or \`mao accounts remove ${account} --confirm\` first: an import never overwrites an account.`,
         ),
       )
-    const chosen =
-      explicitFor({ row, account, homes: input.options.homes, secrets: input.options.secrets, knownSecrets: input.knownSecrets }) ??
-      placementFor(row, account, input.knownSecrets)
     if (chosen._tag !== 'home') return yield* done(chosen)
-    const attachedAs = input.takenHomes.get(chosen.profileDir)
     if (attachedAs !== undefined)
       return yield* done(
         conflicted(
-          `the home ${chosen.profileDir} is already attached as ${attachedAs}`,
+          `the home ${chosen.profileDir} is already attached as ${attachedAs.id}, a ${attachedAs.kind} account`,
           'Attach this row to an official CLI home of its own with --homes, or remove the account that holds this one.',
         ),
       )

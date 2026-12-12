@@ -294,6 +294,7 @@ Status: ✓ done · ◐ partly built · ○ not built · ✗ rejected or deferre
 17. ✓ Model-provider failures retry and switch routes on 5xx responses.
 18. ◐ Each of an agent's routes says who pays for its model: any account, these accounts best first, these in this exact order, or one account first then any other; the routes then move on from a spent or signed-out account to the next one, and the editor names the likely next call and every account it skips. missing: the same choice for a CLI-harness agent's subscription accounts, and setting a model chain's accounts from the web picker.
 19. ◐ A thread runs exactly the model, account and reasoning effort picked for it in the composer, keeps them after a reload or a server restart, and a pick never changes the installation's default agent; the picker lists each model once under its provider with the accounts that can pay as chips showing what is left, with no agent roles and no default model rows. Use for new threads makes a route what threads with no pick start on. missing: naming a runtime from a thread's own stored CLI route when no agent is named, and the visual council's last seat.
+20. ◐ An account is its CLI home: adding a second account on a home another account holds is refused with that account's name, and importing from DSH a row whose home is already here reads as that account instead of a conflict or a second id. missing: folding the ids an installation already holds on one home into one, with their runs and threads, and a read-only preview of which ids share a home.
 
 ## 10. Interfaces
 
