@@ -245,6 +245,12 @@ describe('mao config', () => {
         assert.match(keys[enabled + 1] ?? '', /^ {4}\S/u, 'its description hangs under the key, wrapped')
         within(schema.stdout, 'config schema')
 
+        const route = yield* mao(['config', 'schema', '--key', 'agent-loop.modelRoute'])
+        assert.include(route.stdout, 'model: string')
+        assert.include(route.stdout, 'account: string | null')
+        assert.include(route.stdout, 'effort: "low" | "medium" | "high" | null')
+        within(route.stdout, 'config schema --key agent-loop.modelRoute')
+
         const key = yield* mao(['config', 'get', 'server.port'])
         assert.match(key.stdout, /^server\.port = 7340$/mu)
         assert.match(key.stdout, /^ {2}source +default$/mu, 'the block aligns its keys in one column')

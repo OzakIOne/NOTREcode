@@ -28,10 +28,17 @@ runs — Durable runs: journal, approvals, pins, recovery at boot.
     Daily `runs.prune` of settled runs older than `olderThanDays` (default 30),
     keeping the `keepLatest` newest (default 0). Unset by default: no run is
     deleted unless asked, and no fiber runs.
+    olderThanDays: integer (optional)
+    keepLatest: integer (optional)
   runs.storageWarning          object, installation/project, live, no default
     Warn in the inbox (health, once per `warnEveryDays`, default 7) when the
     journal holds more than `maxRuns` runs (default 10 000) or
     `maxHeldMegabytes` of recorded prompts (default 512), measured every
     `checkEveryHours` (default 24). On by default; `enabled: false` turns it
     off.
+    enabled: boolean (optional)
+    maxRuns: integer (optional)
+    maxHeldMegabytes: integer (optional)
+    checkEveryHours: integer (optional)
+    warnEveryDays: integer (optional)
 
