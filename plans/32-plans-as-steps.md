@@ -99,6 +99,9 @@ with the budget work in [plans/17 §BU](17-verification-debt.md#bu--budgets), no
 | The same step without `probe` spends the round (the control)         | `plugins/plans/test/probe.test.ts` — "the same step without the field spends the round…"                              |
 | A failed probe is journaled and the round still runs                 | `plugins/plans/test/probe.test.ts` — "a probe that fails is journaled, then the round it proved necessary runs"       |
 | `probe: "first"` on anything but `Checks` is refused before spending | `plugins/plans/test/probe.test.ts` — "refuses `probe: \"first\"` on a Judge step…"                                    |
+| A plan's steps run in edge order, not declaration order              | `plugins/plans/test/graph.test.ts` — "runs a diamond A → B, A → C, B/C → D in edge order…"                            |
+| A predecessor that never passes holds its dependents                 | `plugins/plans/test/graph.test.ts` — "keeps a dependent step from running when a predecessor’s check never passes"    |
+| An edge naming no step, or a cycle, is refused before anything runs  | `plugins/plans/test/graph.test.ts` — "refuses a graph whose edge names no step of the plan, and one that loops…"      |
 
 ## 5. HarnessMM-style probe: ask the guard first
 
@@ -111,7 +114,7 @@ checks. Slice 1 closes exactly that, and nothing more.
 | --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
 | S1  | `plans`: probe before the round — `Step.probe: 'first'`, journaled `step:<key>:probe-<n>`, `via: 'probe'`, receipt kept, no turn and no `run` actions            | `✓` this change |
 | S2  | `decide`: a rule layer before jev and the judge (receipt current, file exists, exit code, evidence matches), so a deterministic guard needs no HTTP and no model | `OPEN`          |
-| S3  | `plans`: graph edges — `Step.needs`, `DagLayers` validation, layers at `PlanDefinition.concurrency`                                                              | `OPEN`          |
+| S3  | `plans`: graph edges — `Step.needs`, `DagLayers` validation, layers at `PlanDefinition.concurrency`                                                              | `✓` this change |
 | S4  | `workstream`: a plan row shows its phase and current step from `plans.get` (read-only, no new state)                                                             | `OPEN`          |
 | S5  | a token meter for plans: per-step `roundTokens`/`decidedBy` from `usage.requests`, so a saving is read, not claimed                                              | `OPEN`          |
 | S6  | the PoC below, run before S2–S3 claim numbers                                                                                                                    | `OPEN`          |
@@ -127,7 +130,20 @@ as evidence. Declared `run` actions do **not** run on a probe pass: the check is
 repeating it would double a side effect. A `probe: 'first'` anywhere but on a `Checks` step is refused by
 `PlanRules.probeRefusalOf` with the reason. Off by default: absent, a step behaves as it always did.
 
-### 5.2 The PoC measurement plan (the land-and-fix loop, 3 arms)
+### 5.2 Slice 3 as built
+
+`Step.needs` names the steps a step waits for, and `PlanDefinition.concurrency` (default 1) says how many steps of one
+layer may run at once. `PlanRules.graphRefusalOf` refuses an edge naming no step of the plan, a self-loop and a longer
+cycle with `DagLayers` (shape first, then cycle), before a run exists; `PlanRules.layersOf` hands the engine its layers,
+and a graph that does not partition (a run started outside `plans.start`, so never validated) falls back to declaration
+order rather than silently dropping the steps of a cycle. The engine runs one layer at a time: a step starts only once
+every step it needs has proved its own condition, a step whose check never passes parks on `plan.extend` and holds the
+steps that need it, and a sibling that needs nothing of it can still finish inside the same layer. `plans.get` now
+reads a parked step as `waiting` even while a sibling runs beside it, instead of calling it `done` because a later
+step’s marker exists. Default `concurrency: 1` keeps every existing plan running one step at a time, in declaration
+order.
+
+### 5.3 The PoC measurement plan (the land-and-fix loop, 3 arms)
 
 Flow: the loop we repeat all day — a red `checks.run` on a one-file change, the fix, the green re-run, then land. One
 task, three arms, on a scratch home and a scratch workspace (golden rule 18), same model and same starting commit per arm.
@@ -149,7 +165,7 @@ has a bug, not a tuning problem. Cost: ~6 short runs on a cheap model; the scrip
 What the PoC does **not** prove: per-tool-call decision reuse inside a turn (HarnessMM's G4, where its 88 % number comes
 from). A plan-level probe saves _rounds_; it must never be read as "we are at HarnessMM".
 
-### 5.3 PoC numbers
+### 5.4 PoC numbers
 
 Not run yet (`OPEN`, S6). The three arms above are the script; when it runs, add a table here with calls, tokens and cost
 per arm and the verdict against the pass bar.

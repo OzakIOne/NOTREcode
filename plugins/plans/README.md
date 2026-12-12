@@ -24,12 +24,22 @@ type Step = {
   run?: Action[] // declarative work first: the trigger action union
   do?: string // the agent instruction a round follows; empty for a pure gate
   condition: Condition
+  needs?: string[] // step keys this step waits for; it starts only once they proved their condition
   probe?: 'first' | 'never' // 'first': ask a Checks condition before the first round; default 'never'
   loop?: StepLoop // maxRounds (default 20, cap 256), maxCostMicros, timeoutMillis, stallRounds
   onFail?: { repair: string } // one repair round with this instruction, then the loop continues
   after?: Action[] // runs once the condition holds, before the next step
 }
 ```
+
+### A plan can be a graph
+
+A step that declares `needs` starts only once every step it names has proved its own condition; a step whose check never
+passes parks on `plan.extend` and holds the steps that need it, while a step of its own layer that needs nothing of it can
+still finish. `PlanDefinition.concurrency` (default 1) sets how many steps of one layer run at once, so a plan without
+edges runs one step at a time in declaration order, as it always did. An edge naming no step of the plan, a self-loop and
+a longer cycle are refused before anything spends. The engine plans with `DagLayers` from `@notrecode/task-graph`, the same
+rules a workflow's steps and a swarm's tasks use.
 
 ### A step asks its guard before it spends a round
 

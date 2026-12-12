@@ -1,4 +1,5 @@
 import type { Participant } from '@notrecode/kernel'
+import { DagLayers } from '@notrecode/task-graph'
 import {
   approvalReasons,
   PlanIdInvalid,
@@ -78,9 +79,46 @@ const probeRefusalOf = (plan: PlanDefinition): PlansRefused | null => {
   return null
 }
 
+/**
+ * A step that waits for a step this plan does not hold, a self-loop and a longer cycle: the graph a layer computation can
+ * never make progress on. `DagLayers` holds the rules; each plugin words the refusal its own users read.
+ */
+const graphRefusalOf = (plan: PlanDefinition): PlansRefused | null => {
+  const nodes = plan.steps.map(step => ({ id: step.key, dependsOn: step.needs }))
+  const refusal = DagLayers.shapeRefusalOf(nodes) ?? DagLayers.cycleRefusalOf(nodes)
+  if (refusal === undefined) return null
+  switch (refusal._tag) {
+    case 'DuplicateId':
+      return new PlansRefused({
+        message: `two steps share the key ${refusal.id}`,
+        hint: 'Give every step its own `key`: it is the journal key its rounds, receipt and approval are stored under.',
+      })
+    case 'UnknownDependency':
+      return new PlansRefused({
+        message: `step ${refusal.id} needs ${refusal.dependency}, which is not a step of this plan`,
+        hint: `Name one of the plan's step keys in \`needs\`, or drop ${refusal.dependency} from ${refusal.id}.`,
+      })
+    case 'Cycle':
+      return new PlansRefused({
+        message: `the steps form a cycle: ${refusal.path.join(' → ')}`,
+        hint: 'Remove one `needs`, so every step can start once the steps it waits for proved themselves.',
+      })
+  }
+}
+
+/**
+ * The steps as the layers the engine runs: a step starts only once every step of an earlier layer is done, which is
+ * exactly a step's `needs` for a plan whose graph is valid. None of the steps is dropped: a run started outside
+ * `plans.start` (no validation) still runs every step rather than silently losing one of a cycle.
+ */
+const layersOf = (plan: PlanDefinition): ReadonlyArray<ReadonlyArray<Step>> => {
+  const layers = DagLayers.layersOf(plan.steps.map(step => ({ id: step.key, dependsOn: step.needs, step }))).map(layer => layer.map(entry => entry.step))
+  return layers.reduce((count, layer) => count + layer.length, 0) === plan.steps.length ? layers : [plan.steps]
+}
+
 /** Every refusal a drafted plan passes before anything spends, in the order a planner can fix them. */
 const refusalOf = (plan: PlanDefinition): PlansRefused | null =>
-  approvalRefusalOf(plan) ?? duplicateKeyRefusalOf(plan) ?? emptyStepRefusalOf(plan) ?? probeRefusalOf(plan)
+  approvalRefusalOf(plan) ?? duplicateKeyRefusalOf(plan) ?? emptyStepRefusalOf(plan) ?? graphRefusalOf(plan) ?? probeRefusalOf(plan)
 
 /** A step key from a todo's content: the first words, lower-cased, with everything else folded to dashes. */
 const stepKeyOf = (content: string, index: number): string => {
@@ -118,14 +156,20 @@ const stepStateOf = (input: {
   readonly rounds: number
   /** The step's newest journaled activity is a person's refusal. */
   readonly rejected: boolean
-  readonly isLast: boolean
+  /** The step parked on `plan.extend` after its newest round and nothing has resumed it yet. */
+  readonly parked: boolean
+  /** The step holds the newest activity of the whole run: the graph's current edge. */
+  readonly newest: boolean
   readonly runState: string
 }): PlanStepView['state'] => {
   if (input.rounds === 0 && !input.rejected) return 'pending'
   // A refusal is the last word on the step until a repair round follows it.
   if (input.rejected) return 'rejected'
-  if (!input.isLast) return 'done'
+  const settled = input.runState === 'completed' || input.runState === 'failed' || input.runState === 'cancelled'
+  // A parked step is waiting whichever layer of the graph it is in, even while a sibling runs beside it.
+  if (input.parked && !settled) return 'waiting'
   if (input.runState === 'completed') return 'done'
+  if (!input.newest) return 'done'
   if (input.runState === 'failed' || input.runState === 'cancelled') return 'failed'
   if (input.runState === 'waiting' || input.runState === 'waitingApproval' || input.runState === 'paused') return 'waiting'
   return 'running'
@@ -162,10 +206,11 @@ const accountRound = (input: { readonly previous: string | null; readonly curren
 }
 
 /**
- * The journal projected onto the plan's steps. A step whose round is journaled is `done` once the run got past it; the
- * last one reads `running`, `waiting` or `rejected` from the run and its own newest marker, and `failed` when the run
- * failed or was cancelled on it. The journal's activity list carries no order worth trusting, so every marker names its
- * round and the projection compares those numbers.
+ * The journal projected onto the plan's steps. A step whose round is journaled is `done` once the run got past it; a
+ * step parked on `plan.extend` reads `waiting` in whatever layer it sits, so a graph where a sibling keeps running still
+ * names the step that holds it; the newest step of the journal reads `running`, `waiting` or `rejected` from the run, and
+ * `failed` when the run failed or was cancelled on it. The journal's activity list carries no order worth trusting, so
+ * every marker names its round and the projection compares those numbers.
  */
 const stepViews = (input: {
   readonly definition: PlanDefinition
@@ -176,18 +221,24 @@ const stepViews = (input: {
     const name = PlanKeys.stepActivityOf(step.key)
     return input.activities.flatMap(activity => (activity.name.startsWith(`${name}:`) ? [activity.name.slice(name.length + 1)] : []))
   }
-  const markers = (names: ReadonlyArray<string>, kind: 'round' | 'rejected') =>
+  const markers = (names: ReadonlyArray<string>, kind: 'round' | 'rejected' | 'parked') =>
     names.flatMap(name => {
       const match = new RegExp(`^${kind}-(\\d+)$`, 'u').exec(name)
       return match?.[1] === undefined ? [] : [Number(match[1])]
     })
-  const last = input.definition.steps.findLastIndex(step => namesOf(step).length > 0)
-  return input.definition.steps.map((step, index) => {
+  const indexesOf = (step: Step) => {
+    const name = PlanKeys.stepActivityOf(step.key)
+    return input.activities.flatMap((activity, index) => (activity.name.startsWith(`${name}:`) ? [index] : []))
+  }
+  const newestIndex = Math.max(-1, ...input.definition.steps.flatMap(step => indexesOf(step)))
+  return input.definition.steps.map(step => {
     const names = namesOf(step)
     const rounds = markers(names, 'round')
     const refusals = markers(names, 'rejected')
+    const parks = markers(names, 'parked')
     const latestRound = Math.max(0, ...rounds)
     const latestRefusal = Math.max(-1, ...refusals)
+    const latestPark = Math.max(-1, ...parks)
     return {
       key: step.key,
       title: step.title ?? null,
@@ -195,7 +246,8 @@ const stepViews = (input: {
       state: stepStateOf({
         rounds: rounds.length,
         rejected: latestRefusal >= latestRound && latestRefusal >= 0,
-        isLast: index === last,
+        parked: latestPark >= latestRound && latestPark >= 0,
+        newest: Math.max(-1, ...indexesOf(step)) === newestIndex,
         runState: input.state,
       }),
       rounds: rounds.length,
@@ -288,6 +340,8 @@ export class PlanRules {
   static readonly approvalRefusalOf = approvalRefusalOf
   static readonly duplicateKeyRefusalOf = duplicateKeyRefusalOf
   static readonly emptyStepRefusalOf = emptyStepRefusalOf
+  static readonly graphRefusalOf = graphRefusalOf
+  static readonly layersOf = layersOf
   static readonly probeRefusalOf = probeRefusalOf
   static readonly refusalOf = refusalOf
   static readonly stepsFromTodos = stepsFromTodos

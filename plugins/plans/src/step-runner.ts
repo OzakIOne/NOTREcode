@@ -402,18 +402,24 @@ const runStep = (input: { readonly plan: PlanRunInput; readonly step: Step; read
   })
 
 /**
- * The plan: its steps in order, then the work it declared for when every step passed. Each step returns the rounds it
- * took, so the run's output says how much each one cost.
+ * The plan: its graph run layer by layer, then the work it declared for when every step passed. A step starts only once
+ * every step it `needs` proved its own condition, which is exactly what an earlier layer holds; a step whose check never
+ * passes parks and holds its own dependents, while a step of its layer that needs nothing of it can finish beside it.
+ * `definition.concurrency` sets how many steps of one layer may run at once (default 1: declaration order). Each step
+ * returns the rounds it took, so the run's output says how much each one cost.
  */
 export const runPlan = (input: PlanRunInput, settings: PlanSettings) =>
   Effect.gen(function* () {
-    // One at a time and in order: a step starts on the state the previous one proved, never beside it.
-    const steps = yield* Effect.forEach(input.definition.steps, step => runStep({ plan: input, step, settings }), { concurrency: 1 })
+    const concurrency = input.definition.concurrency ?? 1
+    const layers = PlanRules.layersOf(input.definition)
+    const steps = yield* Effect.forEach(layers, layer => Effect.forEach(layer, step => runStep({ plan: input, step, settings }), { concurrency }), {
+      concurrency: 1,
+    })
     if (input.definition.onComplete !== undefined)
       yield* activity('plan:on-complete', () => runActions({ plan: input, actions: input.definition.onComplete ?? [] }), {
         output: Schema.Struct({ ran: CountOutput, error: Schema.NullOr(Schema.String) }),
       })
-    return { steps }
+    return { steps: steps.flat() }
   })
 
 /** `{{plan.id}}`, `{{plan.thread}}`, `{{plan.title}}` and `{{plan.runId}}`: the only variables a plan's actions read. */

@@ -110,6 +110,10 @@ export const Step = Schema.Struct({
   }),
   do: Schema.optionalKey(Statement(4_000)).annotate({ description: 'The instruction an agent round follows; empty for a pure gate.' }),
   condition: Condition,
+  needs: Schema.optionalKey(Schema.Array(StepKey)).annotate({
+    description:
+      'Step keys this step waits for: it starts only once every step it needs proved its own condition. Omitted means it needs nothing, which is what a plain ordered plan declares.',
+  }),
   probe: Schema.optionalKey(StepProbe).annotate({
     description:
       '`first` asks this step’s `Checks` condition before its first round and skips the agent turn when it already holds; `never` (default) spends the round first. Only a `Checks` step can be probed.',
@@ -129,6 +133,9 @@ export type Step = typeof Step.Type
 export const PlanDefinition = Schema.Struct({
   title: Schema.Trimmed.check(Schema.isMinLength(1), Schema.isMaxLength(300)),
   steps: Schema.NonEmptyArray(Step).check(Schema.isMaxLength(maxSteps)),
+  concurrency: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: maxSteps }))).annotate({
+    description: 'Steps that may run at once inside one layer of the graph. Default 1: steps run one at a time, in declaration order within a layer.',
+  }),
   budgetMicros: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0))).annotate({ description: 'Spend limit of the whole plan, in micro-dollars.' }),
   onComplete: Schema.optionalKey(Schema.NonEmptyArray(TriggerAction)).annotate({ description: 'Runs once every step passed.' }),
 })
