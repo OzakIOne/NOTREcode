@@ -28,7 +28,7 @@ import {
   operations,
   type TurnChild,
 } from './contracts.ts'
-import { ChildOutcome, cliTurnChildren, oneLine } from './turn-children.ts'
+import { ChildOutcome, cliTurnChildren, maxTurnChildDepth, oneLine } from './turn-children.ts'
 import {
   resultsNoticeItem,
   rowSubagentsItem,
@@ -722,80 +722,116 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
           return messages
         }).pipe(Effect.orElseSucceed((): ReadonlyArray<Message> => []))
 
+      /** One delegation row under `parent` (null for the turn's own): the row a view draws, and nothing about its own children. */
+      const childRow = (input: {
+        readonly row: Row
+        readonly parent: string | null
+        readonly depth: number
+        readonly views: Effect.Effect<ReadonlyMap<string, ToolView>, never, Kernel>
+      }) =>
+        Effect.gen(function* () {
+          const kernel = yield* Kernel
+          const run = yield* Effect.option(kernel.invoke(runsGet, { runId: input.row.run_id }))
+          const settled = Option.match(run, { onNone: () => true, onSome: found => RunStates.isTerminal(found.state) })
+          const state: TurnChild['state'] = Option.match(run, {
+            onNone: () => 'failed',
+            onSome: found => (!settled ? 'running' : found.state === 'completed' ? 'finished' : 'failed'),
+          })
+          // `runs.retry` takes a failed run back to running; a cancelled one is final.
+          const retryBlockedBy =
+            state !== 'failed'
+              ? null
+              : Option.match(run, {
+                  onNone: () => 'Its run is gone: delegate the task again.',
+                  onSome: found => (found.state === 'failed' ? null : 'A cancelled run cannot be retried: delegate the task again.'),
+                })
+          const answer = settled ? yield* lastResult(input.row.child_thread) : null
+          const current = settled ? null : yield* latestStep(input.row.child_thread, yield* input.views)
+          const model = yield* kernel.invoke(threadsModel, { thread: input.row.child_thread }).pipe(
+            Effect.map(found => found.current?.model ?? null),
+            Effect.orElseSucceed(() => null),
+          )
+          const reason = Option.getOrNull(Option.flatMap(run, found => Option.fromNullishOr(found.reason)))
+          const result =
+            state === 'failed'
+              ? ChildOutcome.verdict({ cancelled: Option.exists(run, found => found.state === 'cancelled'), error: reason })
+              : answer === null
+                ? null
+                : oneLine(answer)
+          const detail = state === 'failed' ? (reason ?? answer) : answer
+          return {
+            source: 'notrecode' as const,
+            id: input.row.run_id,
+            name: input.row.title,
+            task: oneLine(input.row.task),
+            state,
+            result: result === '' ? null : result,
+            detail: detail === null || detail.trim() === '' ? null : TextKit.clip({ text: detail.trim(), max: 4_000 }),
+            startedAt: Option.match(run, { onNone: () => input.row.created_at, onSome: found => found.createdAt }),
+            finishedAt: settled ? Option.match(run, { onNone: () => null, onSome: found => found.updatedAt }) : null,
+            current,
+            steps: [],
+            model,
+            threadId: input.row.child_thread,
+            callId: null,
+            retryBlockedBy,
+            parent: input.parent,
+            depth: input.depth,
+          } satisfies TurnChild
+        })
+
       const turnChildren = (input: typeof delegationTurnChildren.input.Type) =>
         Effect.gen(function* () {
           const kernel = yield* Kernel
           const turn = yield* Effect.option(kernel.invoke(runsGet, { runId: input.runId }))
           // Read once per answer, and only when a row runs.
           const views = yield* Effect.cached(toolViews)
-          const delegated = yield* Effect.forEach(
-            yield* byParentRun(input.runId),
-            row =>
-              Effect.gen(function* () {
-                const run = yield* Effect.option(kernel.invoke(runsGet, { runId: row.run_id }))
-                const settled = Option.match(run, { onNone: () => true, onSome: detail => RunStates.isTerminal(detail.state) })
-                const state: TurnChild['state'] = Option.match(run, {
-                  onNone: () => 'failed',
-                  onSome: detail => (!settled ? 'running' : detail.state === 'completed' ? 'finished' : 'failed'),
-                })
-                // `runs.retry` takes a failed run back to running; a cancelled one is final.
-                const retryBlockedBy =
-                  state !== 'failed'
-                    ? null
-                    : Option.match(run, {
-                        onNone: () => 'Its run is gone: delegate the task again.',
-                        onSome: detail => (detail.state === 'failed' ? null : 'A cancelled run cannot be retried: delegate the task again.'),
-                      })
-                const answer = settled ? yield* lastResult(row.child_thread) : null
-                const current = settled ? null : yield* latestStep(row.child_thread, yield* views)
-                const model = yield* kernel.invoke(threadsModel, { thread: row.child_thread }).pipe(
-                  Effect.map(answer => answer.current?.model ?? null),
-                  Effect.orElseSucceed(() => null),
-                )
-                const reason = Option.getOrNull(Option.flatMap(run, detail => Option.fromNullishOr(detail.reason)))
-                const result =
-                  state === 'failed'
-                    ? ChildOutcome.verdict({ cancelled: Option.exists(run, detail => detail.state === 'cancelled'), error: reason })
-                    : answer === null
-                      ? null
-                      : oneLine(answer)
-                const detail = state === 'failed' ? (reason ?? answer) : answer
-                const child: TurnChild = {
-                  source: 'notrecode',
-                  id: row.run_id,
-                  name: row.title,
-                  task: oneLine(row.task),
-                  state,
-                  result: result === '' ? null : result,
-                  detail: detail === null || detail.trim() === '' ? null : TextKit.clip({ text: detail.trim(), max: 4_000 }),
-                  startedAt: Option.match(run, { onNone: () => row.created_at, onSome: detail => detail.createdAt }),
-                  finishedAt: settled ? Option.match(run, { onNone: () => null, onSome: detail => detail.updatedAt }) : null,
-                  current,
-                  steps: [],
-                  model,
-                  threadId: row.child_thread,
-                  callId: null,
-                  retryBlockedBy,
-                  parent: null,
-                  depth: 0,
-                }
-                return child
-              }),
-            { concurrency: 4 },
-          )
-          const started = Option.match(turn, { onNone: () => 0, onSome: detail => detail.createdAt })
+          const own = yield* Effect.forEach(yield* byParentRun(input.runId), row => childRow({ row, parent: null, depth: 0, views }), {
+            concurrency: 4,
+          })
+          // One read per opened row: a row a view opened (`expand`) lists its own delegations one level in, and the ones
+          // it opened list theirs, recursively. The same thread-read check runs on that child's thread, so a viewer who
+          // may not read it gets no nested rows — never an error and never a row they could not open anyway.
+          const drawn = new Map<string, TurnChild>(own.map(row => [row.id, row] as const))
+          const nested: Array<TurnChild> = []
+          const opened = new Set(input.expand ?? [])
+          const waiting = [...opened]
+          while (waiting.length > 0) {
+            const id = waiting.shift()
+            if (id === undefined || !opened.has(id)) continue
+            opened.delete(id)
+            const parent = drawn.get(id)
+            if (parent === undefined || parent.threadId === null) continue
+            const readable = yield* kernel.invoke(threadsGet, { thread: parent.threadId }).pipe(
+              Effect.as(true),
+              Effect.orElseSucceed(() => false),
+            )
+            if (!readable) continue
+            const children = yield* Effect.forEach(
+              yield* byParentRun(parent.id),
+              row => childRow({ row, parent: id, depth: Math.min(parent.depth + 1, maxTurnChildDepth), views }),
+              { concurrency: 4 },
+            )
+            for (const child of children) {
+              if (drawn.has(child.id)) continue
+              drawn.set(child.id, child)
+              nested.push(child)
+              if (opened.has(child.id)) waiting.push(child.id)
+            }
+          }
+          const started = Option.match(turn, { onNone: () => 0, onSome: found => found.createdAt })
           const messages = yield* turnMessages(input.threadId, started)
           const cli = cliTurnChildren({
             messages,
             runId: input.runId,
-            turnSettled: Option.match(turn, { onNone: () => true, onSome: detail => RunStates.isTerminal(detail.state) }),
+            turnSettled: Option.match(turn, { onNone: () => true, onSome: found => RunStates.isTerminal(found.state) }),
             // A CLI subagent's steps read through the tool views, read only when the turn has one.
             views: messages.some(message => message.parts.some(part => part._tag === 'Extension' && part.kind === 'agent.subagent')) ? yield* views : new Map(),
             now: yield* Clock.currentTimeMillis,
           })
           const account = cli.length === 0 ? null : yield* accountOfTurn(turn)
           const named = account === null ? cli : cli.map(child => ({ ...child, account }))
-          return [...delegated, ...named].toSorted((a, b) => a.startedAt - b.startedAt)
+          return [...own, ...nested, ...named].toSorted((a, b) => a.startedAt - b.startedAt)
         }).pipe(Effect.withSpan('turn subagents list', { attributes: { thread: input.threadId, run: input.runId } }))
 
       /**

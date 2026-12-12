@@ -1,12 +1,22 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { agentLoopPlugin, agentRun, agentsList } from '@notrecode/agent-loop'
-import { contribute, CurrentInvocation, defineOperation, definePlugin, delegationChain, Kernel, type Plugin } from '@notrecode/kernel'
+import { contribute, CurrentInvocation, defineOperation, definePlugin, delegationChain, Kernel, type Plugin, Verdict } from '@notrecode/kernel'
 import { agent, human } from '@notrecode/kernel-test/invocation'
 import { modelsPlugin, scriptedModels, type ScriptedStep } from '@notrecode/models'
 import type { ModelRequest } from '@notrecode/models/contracts'
 import { builtin, builtinPlugins, local } from '@notrecode/runtime'
-import { messagesList, messagesSend, type Message, messagesWatch, ModelChanges, threadsCreate, threadsModel, threadsTree } from '@notrecode/threads/contracts'
+import {
+  messagesList,
+  messagesSend,
+  type Message,
+  messagesWatch,
+  ModelChanges,
+  threadsCreate,
+  threadsGet,
+  threadsModel,
+  threadsTree,
+} from '@notrecode/threads/contracts'
 import { runsList, runsWatch } from '@notrecode/runs'
 import { type Fire, triggersHistory, triggersList, triggersPlugin, triggersRun } from '@notrecode/triggers'
 import { ConfigProvider, Deferred, Effect, FileSystem, Layer, Option, Queue, Ref, Schema, type Scope, Stream } from 'effect'
@@ -26,6 +36,16 @@ const contentOf = (request: ModelRequest) =>
  */
 const router = (request: ModelRequest) => {
   const text = contentOf(request)
+  // NESTED delegates once to a worker, then answers when that child reports back.
+  if (request.system?.includes('NESTED') === true) {
+    if (text.includes('Subagent result')) return { text: ['Inner handled.'] }
+    if (request.messages.at(-1)?.role === 'tool') return { text: ['Inner started; ending my turn.'] }
+    return { toolCalls: [{ name: 'agent_delegate', params: { tasks: [{ task: 'Task: count apples', agent: 'worker', title: 'inner' }] } }] }
+  }
+  if (text.includes('Nest one level')) {
+    if (request.messages.at(-1)?.role === 'tool' || text.includes('Subagent result')) return { text: ['Nested delegation done.'] }
+    return { toolCalls: [{ name: 'agent_delegate', params: { tasks: [{ task: 'Task: go one level deeper', agent: 'nested', title: 'outer' }] } }] }
+  }
   if (request.system?.includes('AUDITOR') === true)
     return request.messages.at(-1)?.role === 'tool' ? { text: ['checked'] } : { toolCalls: [{ name: 'fixture_whoami', params: {} }] }
   // LEAD delegates a held subagent, then holds its own turn open until the test releases it.
@@ -97,6 +117,7 @@ const session = <A, E>(
             { id: 'auditor', systemPrompt: 'AUDITOR: call the tool.', tools: ['fixture.whoami'] },
             { id: 'holder', systemPrompt: 'HOLDER: call the tool and wait.', tools: ['fixture.hold'] },
             { id: 'lead', systemPrompt: 'LEAD: delegate, then hold.', tools: ['agent.delegate', 'fixture.hold'] },
+            { id: 'nested', systemPrompt: 'NESTED: delegate to a worker, then answer.', tools: ['agent.delegate'] },
           ],
         }),
       ],
@@ -640,6 +661,79 @@ describe('the subagents of each running turn', () => {
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
     // Boots the local runtime (SQLite, every built-in) and runs one held lead turn and one held subagent turn.
     20_000,
+  )
+})
+
+describe("a subagent's own delegations", () => {
+  // S7: the rows under a turn nest as deep as the delegations do, one read per row a view opened.
+  it.live(
+    'expands one opened row into its own delegations, one level in, and gives none for a child thread its viewer cannot read',
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem
+        const home = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-delegation-nested-' })
+        const denied = yield* Ref.make<ReadonlySet<string>>(new Set())
+        const gate = definePlugin({
+          id: 'fixture.thread-grant',
+          version: '1.0.0',
+          setup: Effect.succeed([
+            contribute(threadsGet).admit({
+              name: 'fixture-thread-grant',
+              guard: input =>
+                Effect.map(Ref.get(denied), ids => (ids.has(input.thread) ? Verdict.deny('a subagent thread this viewer cannot read') : Verdict.defer)),
+            }),
+          ]),
+        })
+        yield* session(
+          home,
+          Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const thread = yield* kernel.invoke(threadsCreate, { title: 'nested delegations' })
+            yield* kernel.invoke(messagesSend, { thread: thread.id, parts: [{ _tag: 'Text', text: 'Nest one level.' }] })
+            // The supervisor only runs while its stream is read: the wake reports of both levels need it.
+            yield* Effect.forkScoped(Stream.runForEach(kernel.stream(triggersRun, {}), () => Effect.void))
+            const turn = yield* kernel.invoke(agentRun, { threadId: thread.id, agent: 'coordinator', wait: true })
+            const [outer] = yield* kernel.invoke(delegationTurnChildren, { threadId: thread.id, runId: turn.runId })
+            if (outer === undefined || outer.threadId === null) return yield* Effect.die('the coordinator started no child')
+            const outerThread = outer.threadId
+            // A's own delegation is recorded before its child starts: the report it posts to A proves the row exists.
+            const report = yield* kernel.stream(messagesWatch, { thread: outerThread }).pipe(
+              Stream.flatMap(event => Stream.fromIterable(event._tag === 'Snapshot' ? event.messages : [event.message])),
+              Stream.filter(message => textOf(message).startsWith('Subagent result')),
+              Stream.runHead,
+            )
+            assert.isDefined(report)
+            // One read per opened row: a row a view did not open lists no delegation of its own.
+            assert.deepStrictEqual(
+              (yield* kernel.invoke(delegationTurnChildren, { threadId: thread.id, runId: turn.runId })).map(row => [row.name, row.depth, row.parent]),
+              [['outer', 0, null]],
+              "the turn's own row, not what that subagent delegated",
+            )
+            assert.deepStrictEqual(
+              (yield* kernel.invoke(delegationTurnChildren, { threadId: thread.id, runId: turn.runId, expand: [outer.id] })).map(row => [
+                row.name,
+                row.depth,
+                row.parent,
+              ]),
+              [
+                ['outer', 0, null],
+                ['inner', 1, outer.id],
+              ],
+              "the opened row lists A's own delegation right under it, one level in",
+            )
+            // The same thread-read check runs on A's thread: a viewer who may not read it gets no nested rows, still no error.
+            yield* Ref.set(denied, new Set([outerThread]))
+            assert.deepStrictEqual(
+              (yield* kernel.invoke(delegationTurnChildren, { threadId: thread.id, runId: turn.runId, expand: [outer.id] })).map(row => row.name),
+              ['outer'],
+              'a denied child thread contributes nothing to the list',
+            )
+          }).pipe(Effect.provideService(CurrentInvocation, alice)),
+          [gate],
+        )
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+    // Boots the local runtime (SQLite, every built-in) and runs the coordinator, A and B turns plus two wakes.
+    25_000,
   )
 })
 

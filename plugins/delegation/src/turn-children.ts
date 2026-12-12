@@ -121,7 +121,7 @@ const decodeResume = Schema.decodeUnknownOption(Schema.Struct({ to: Schema.Strin
 const subagentPartKind = 'agent.subagent'
 
 /** How deep a row draws: Claude Code's own default spawn ceiling; a deeper subagent draws at it. */
-const maxDepth = 3
+export const maxTurnChildDepth = 3
 
 /** A subagent's transcript keeps its newest steps: a row opens to what it does, not its whole history. */
 const transcriptSteps = 40
@@ -346,7 +346,7 @@ export const cliTurnChildren = (input: {
       callId: call.callId,
       retryBlockedBy: state === 'failed' ? 'The CLI ran this subagent inside its turn: ask the turn again to retry it.' : null,
       parent: call.parent,
-      depth: Math.min(call.depth, maxDepth),
+      depth: Math.min(call.depth, maxTurnChildDepth),
     }
   }
   /** Each call already drawn: a malformed part naming its own descendant as parent cannot loop the walk. */

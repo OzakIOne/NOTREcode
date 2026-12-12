@@ -161,6 +161,12 @@ export const delegationTurnChildren = defineOperation({
   input: Schema.Struct({
     threadId: Schema.String.annotate({ description: 'The thread the turn ran in.' }),
     runId: Schema.String.annotate({ description: 'The turn (agent.turn run id).' }),
+    expand: Schema.optionalKey(
+      Schema.Array(Schema.String).check(Schema.isMaxLength(50)).annotate({
+        description:
+          'The rows a view opened (their `id`): each one’s own delegations come back under it, one level deeper, recursively. Omit to read only the turn’s own rows, one read per opened row instead of one per poll.',
+      }),
+    ),
   }),
   output: Schema.Array(TurnChild),
   error: DelegationError,
