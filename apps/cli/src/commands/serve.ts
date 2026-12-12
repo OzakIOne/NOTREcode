@@ -242,7 +242,7 @@ export const prepareServe = (options: ServeOptions): Effect.Effect<{ readonly ho
     const host = options.host ?? hints.server?.host ?? '127.0.0.1'
     const offRefusal = LocalSignIn.off({ plugins: { builtin: hints.plugins?.builtin ?? {} } }) ? LocalSignIn.remoteBindRefusal(host) : undefined
     if (offRefusal !== undefined) return yield* cliErrors.failure(offRefusal.problem, offRefusal.hint, 'config_invalid')
-    if ((hints.server?.tokens ?? []).length > 0) return { host, home: paths.home }
+    if (Array.isReadonlyArrayNonEmpty(hints.server?.tokens ?? [])) return { host, home: paths.home }
     if (!OwnerTokens.isConnectableHost(host))
       return yield* cliErrors.failure(
         `server.tokens is empty and ${host} is neither loopback nor a tailnet address, so nobody could connect`,
@@ -346,7 +346,7 @@ const announceRunning = Effect.fn('serve already running')(function* (options: {
   const out = yield* Output
   const settings = yield* CliSettings
   const ignored = ignoredFlags(options)
-  const flags = ignored.length === 0 ? '' : `; ${ignored.join(' and ')} ignored (one server per home)`
+  const flags = Array.isReadonlyArrayEmpty(ignored) ? '' : `; ${ignored.join(' and ')} ignored (one server per home)`
   const link = yield* loginLinkFor(yield* served.home)
   if (settings.json) {
     yield* out.line(JSON.stringify({ url: options.live.url, alreadyRunning: true, link: Option.getOrNull(Option.map(link, each => each.link)) }))
@@ -398,7 +398,7 @@ export const runServe = (options: ServeOptions) =>
     const takeover = options.successor === true
     // Either owner going away ends the server: the pipe a bundle proof hands it, or the test run that spawned it.
     const losses = Array.getSomes([pipeLoss, yield* testOwnerLoss])
-    const ownerLoss = losses.length === 0 ? Option.none<Effect.Effect<void>>() : Option.some(Effect.raceAll(losses))
+    const ownerLoss = Array.isReadonlyArrayEmpty(losses) ? Option.none<Effect.Effect<void>>() : Option.some(Effect.raceAll(losses))
     const serving = Effect.gen(function* () {
       // The token/config check runs before the runtime boots: a public bind with no tokens refuses at once.
       const prepared = yield* prepareServe(options)

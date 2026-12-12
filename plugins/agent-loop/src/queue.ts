@@ -74,7 +74,7 @@ const decodeStepRead = Schema.decodeUnknownOption(StepRead)
 const answers = (message: Message, seq: number) => {
   if (message.author.kind !== 'agent' || message.seq <= seq) return false
   const stamps = message.parts.flatMap(part => (part._tag === 'Extension' && part.kind === 'agent.step' ? Option.toArray(decodeStepRead(part.data)) : []))
-  return stamps.length === 0 || stamps.some(stamp => stamp.promptThrough >= seq)
+  return Array.isReadonlyArrayEmpty(stamps) || stamps.some(stamp => stamp.promptThrough >= seq)
 }
 
 const activeStates: ReadonlyArray<string> = ['queued', 'running', 'waitingApproval', 'waiting', 'paused']
@@ -280,13 +280,13 @@ export const queueContributions = Effect.gen(function* () {
           return (yield* kernel.invoke(agentRun, turn).pipe(posted)).runId
         })
       // A steer carries text only: a message with pictures or annotations waits for the running turn to end, then posts whole.
-      if (attachments.length > 0 && Option.isSome(last) && activeStates.includes(last.value.state))
+      if (Array.isReadonlyArrayNonEmpty(attachments) && Option.isSome(last) && activeStates.includes(last.value.state))
         return yield* new QueueFailure({
           message: 'a message with pictures, files or annotations is sent as the next turn, not into the running one',
           hint: 'Wait for the turn to end (it is sent then), or Stop the turn and press Send now.',
         })
       const started =
-        attachments.length > 0 || Option.isNone(last)
+        Array.isReadonlyArrayNonEmpty(attachments) || Option.isNone(last)
           ? yield* postAndRun(last)
           : yield* kernel.invoke(agentSteer, { runId: last.value.runId, text: row.text }).pipe(
               posted,
@@ -327,7 +327,7 @@ export const queueContributions = Effect.gen(function* () {
       row =>
         Effect.gen(function* () {
           const page = yield* kernel.invoke(messagesList, { thread: row.thread_id, correlationId: row.id, limit: 1 })
-          yield* page.messages.length === 0
+          yield* Array.isReadonlyArrayEmpty(page.messages)
             ? sql`UPDATE message_queue SET state = 'queued', error = NULL WHERE id = ${row.id} AND state = 'sending'`
             : sql`UPDATE message_queue SET state = 'uncertain', error = ${uncertainReason} WHERE id = ${row.id} AND state = 'sending'`
         }),
@@ -381,9 +381,9 @@ export const queueContributions = Effect.gen(function* () {
             const now = yield* Clock.currentTimeMillis
             const clientId = input.clientId ?? null
             const attachments = input.attachments ?? []
-            if (input.text.trim() === '' && attachments.length === 0)
+            if (input.text.trim() === '' && Array.isReadonlyArrayEmpty(attachments))
               return yield* new QueueFailure({ message: 'the message is empty', hint: 'Type a message or attach a picture or file, then queue it.' })
-            const attachmentsJson = attachments.length === 0 ? null : encodeAttachments(attachments)
+            const attachmentsJson = Array.isReadonlyArrayEmpty(attachments) ? null : encodeAttachments(attachments)
             const caller = (yield* CurrentInvocation).participant
             const senderJson = encodeSender(caller)
             // One transaction: the same sender id never stores two rows, and the answer is the row it stored first.
