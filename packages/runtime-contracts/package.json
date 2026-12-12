@@ -16,6 +16,7 @@
     "./decision-advice": "./src/decision-advice.ts",
     "./error-hints": "./src/error-hints.ts",
     "./kebab": "./src/kebab.ts",
+    "./markdown": "./src/markdown.ts",
     "./mention-tokens": "./src/mention-tokens.ts",
     "./notifications": "./src/notifications.ts",
     "./profile": "./src/profile.ts",

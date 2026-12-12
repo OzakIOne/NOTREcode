@@ -64,6 +64,16 @@ describe('markdown tables', () => {
     const source = table('| Name | Kind | Notes |', '| --- | --- | --- |', ['| a | fast | ok |', '| bb | slow | still going |'])
     assert.deepStrictEqual(draw(source, 12), ['Name: a', 'Kind: fast', 'Notes: ok', '', 'Name: bb', 'Kind: slow', 'Notes: stil…'])
   })
+
+  it('draws a table a list item indented under it, under that item', () => {
+    const source = ['- summary', '  | Name | Count |', '  | --- | --- |', '  | a | 1 |', '- next'].join('\n')
+    assert.deepStrictEqual(draw(source, 40), ['• summary', '  Name │ Count', '  ─────┼──────', '  a    │ 1', '• next'])
+  })
+
+  it('draws a table and a nested list from the one parse the page draws too', () => {
+    const source = [table('| Name | Count |', '| --- | --- |', ['| a | 1 |']), '', '- parent', '  - child'].join('\n')
+    assert.deepStrictEqual(draw(source, 40), ['Name │ Count', '─────┼──────', 'a    │ 1', '', '• parent', '  • child'])
+  })
 })
 
 /** A frame as evidence: the answer drawn into a real screen, compared with the file next to it. */

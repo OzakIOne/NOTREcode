@@ -31,7 +31,6 @@
     "@notrecode/delegation": "workspace:*",
     "@notrecode/design": "workspace:*",
     "@notrecode/discovery": "workspace:*",
-    "@notrecode/docklayout": "workspace:*",
     "@notrecode/drafts": "workspace:*",
     "@notrecode/drop": "workspace:*",
     "@notrecode/federation": "workspace:*",

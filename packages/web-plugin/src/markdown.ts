@@ -3,11 +3,11 @@ import type { View } from '@effect/ui'
 import type { Html } from '@effect/ui/html'
 import { Effect, Schema } from 'effect'
 import { Mentions, type MentionSpan } from '@notrecode/runtime-contracts/mention-tokens'
+import { type Block, parseBlocks } from '@notrecode/runtime-contracts/markdown'
 import { copyText } from './clipboard.ts'
 import { srOnly } from './design.ts'
 import { type Embed, type InlineRef, InlineRefs } from './inline-refs.ts'
 import {
-  type Block,
   cell,
   codeActions,
   codeBar,
@@ -18,7 +18,6 @@ import {
   headingStyle,
   linkStyle,
   linkTarget,
-  parseBlocks,
   tableFrame,
   tableScroll,
   tableStyle,

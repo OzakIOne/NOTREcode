@@ -6,7 +6,8 @@ import { Locator } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
 import { Effect, Schema } from 'effect'
 import { InlineRefs } from '@notrecode/web-plugin/inline-refs'
-import { type Block, linkTarget, parseBlocks } from '@notrecode/web-plugin/markdown-blocks'
+import { type Block, parseBlocks } from '@notrecode/runtime-contracts/markdown'
+import { linkTarget } from '@notrecode/web-plugin/markdown-blocks'
 import { CodeHighlight, type MarkdownRefs, markdownNodes, refNodes } from '@notrecode/web-plugin/markdown'
 import { pageSlots } from '@notrecode/web-plugin/page-sources'
 
@@ -506,5 +507,28 @@ describe('a fenced code block plugins extend', () => {
         'a streaming block asks no plugin to draw it',
       )
     }).pipe(Effect.scoped),
+  )
+
+  it.effect('draws a table and a nested list from the one parse the terminal draws too', () =>
+    Effect.gen(function* () {
+      const source = ['| Name | Count |', '| --- | --- |', '| a | 1 |', '', '- parent', '  - child'].join('\n')
+      // The same blocks the TUI's `markdownLines` draws: a table, then a nested list, from one AST.
+      assert.deepStrictEqual(
+        parseBlocks(source).map(block => block._tag),
+        ['Table', 'List'],
+      )
+      const s = yield* drawn(source)
+      s.expect(Locator.tag('table')).toHaveCount(1)
+      s.expect(Locator.inside(Locator.tag('li'), Locator.tag('ul'))).toHaveCount(1)
+      s.expect(Locator.tag('li')).toHaveCount(2)
+    }),
+  )
+
+  it.effect('draws a table a list item indented under it, under that item', () =>
+    Effect.gen(function* () {
+      const s = yield* drawn(['- summary', '  | Name | Count |', '  | --- | --- |', '  | a | 1 |'].join('\n'))
+      s.expect(Locator.inside(Locator.tag('li'), Locator.tag('table'))).toHaveCount(1)
+      s.expect(Locator.tag('th')).toHaveCount(2)
+    }),
   )
 })

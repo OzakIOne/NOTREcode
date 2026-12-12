@@ -1,13 +1,22 @@
 /**
- * The block shapes a timeline draws: enough Markdown for model answers, split once for every shell. The terminal renders
- * rows (`markdownLines` in apps/tui) from these blocks; the web renders its own richer parse (tables, item blocks) with
- * the same nesting rules, so a nested list draws its hierarchy on both surfaces.
+ * The block shapes a Markdown answer draws, parsed once for every surface: the terminal renders rows from these blocks
+ * (`markdownLines` in apps/tui) and the web renders elements from the same blocks (`markdownNodes` in web-plugin). Tables
+ * (`Table`) and an item's own blocks (a table or a code block indented under it) are part of the one parse, so a nested
+ * list or a table draws the same hierarchy on both (`plans/17` MD1).
  */
 
-/** One list item: its text, then the lists indented under it, each counting from its own first number. */
+/** How a table column lines its cells up, from the table's own alignment row. */
+export type Align = 'left' | 'center' | 'right'
+
+/**
+ * One list item: its text, then the lists indented under it, each counting from its own first number. `blocks` is set
+ * when the text holds more than inline prose (a table or code indented under the item): the item then draws those
+ * blocks instead of its text as one line.
+ */
 interface ListItem {
   readonly text: string
   readonly nested: ReadonlyArray<List>
+  readonly blocks?: ReadonlyArray<Block>
 }
 
 /** `start` is the first item's number when an ordered list does not start at 1. */
@@ -18,17 +27,65 @@ export interface List {
   readonly items: ReadonlyArray<ListItem>
 }
 
+/** The block shapes both surfaces draw: enough Markdown for model answers, drawn as rows or elements (never `innerHTML`). */
 export type Block =
   | { readonly _tag: 'Paragraph'; readonly text: string }
   | { readonly _tag: 'Heading'; readonly level: number; readonly text: string }
   | List
-  | { readonly _tag: 'Code'; readonly language: string; readonly text: string }
+  | { readonly _tag: 'Code'; readonly language: string; readonly text: string; readonly open?: true }
   | { readonly _tag: 'Quote'; readonly text: string }
+  | {
+      readonly _tag: 'Table'
+      readonly header: ReadonlyArray<string>
+      readonly align: ReadonlyArray<Align>
+      readonly rows: ReadonlyArray<ReadonlyArray<string>>
+    }
 
 const fence = /^\s*(```|~~~)\s*([\w+-]*)\s*$/u
 const listMarker = /^([ \t]*)([-*+]|\d{1,9}[.)])[ \t]+(.*)$/u
 const heading = /^(#{1,6})\s+(.*)$/u
 const quote = /^>\s?(.*)$/u
+const delimiterCell = /^:?-+:?$/u
+
+/** One GFM table row: pipes split cells, a backslash keeps a literal pipe, unmatched cells pad to the header. */
+const rowCells = (line: string): ReadonlyArray<string> => {
+  const cells: Array<string> = []
+  let cell = ''
+  let escaped = false
+  const trimmed = line.trim().replace(/^\|/u, '').replace(/\|$/u, '')
+  for (const character of trimmed) {
+    if (escaped) {
+      cell += character === '|' ? '|' : `\\${character}`
+      escaped = false
+      continue
+    }
+    if (character === '\\') {
+      escaped = true
+      continue
+    }
+    if (character === '|') {
+      cells.push(cell.trim())
+      cell = ''
+      continue
+    }
+    cell += character
+  }
+  cells.push((escaped ? `${cell}\\` : cell).trim())
+  return cells
+}
+
+const alignOf = (cell: string): Align => {
+  const left = cell.startsWith(':')
+  const right = cell.endsWith(':')
+  return left && right ? 'center' : right ? 'right' : 'left'
+}
+
+/** The `| :--- | ---: |` row that turns the line above into a table, with the same column count. */
+const isDelimiter = (line: string, columns: number): boolean => {
+  if (columns > 1 && !line.includes('|')) return false
+  const cells = rowCells(line)
+  return cells.length === columns && cells.every(cell => delimiterCell.test(cell))
+}
 
 /** Columns a line starts with, a tab counting up to the next four-column stop. */
 const indentOf = (line: string): number => {
@@ -106,12 +163,19 @@ const listFrom = (lines: ReadonlyArray<string>, index: number): ListRun => {
     at += 1
   }
   const start = first?.number ?? 1
-  return { list: ordered && start !== 1 ? { _tag: 'List', ordered, start, items } : { _tag: 'List', ordered, items }, next: at }
+  const drawn = items.map(item => {
+    if (!item.text.includes('\n')) return item
+    const blocks = parseBlocks(item.text)
+    return blocks.some(block => block._tag !== 'Paragraph') ? { ...item, blocks } : item
+  })
+  const list: List = ordered && start !== 1 ? { _tag: 'List', ordered, start, items: drawn } : { _tag: 'List', ordered, items: drawn }
+  return { list, next: at }
 }
 
 /**
  * Splits Markdown into blocks. An unclosed fence (a code block still streaming) runs to the end, so a partial answer
- * draws as code instead of jumping between shapes as it arrives.
+ * draws as code instead of jumping between shapes as it arrives; `open` marks it so a diagram waits for its closing
+ * fence.
  */
 export const parseBlocks = (source: string): ReadonlyArray<Block> => {
   const lines = source.replace(/\r\n?/gu, '\n').split('\n')
@@ -129,14 +193,39 @@ export const parseBlocks = (source: string): ReadonlyArray<Block> => {
       flush()
       const marker = opened[1] ?? '```'
       const body: Array<string> = []
+      let closed = false
       index += 1
-      while (index < lines.length && !(lines[index] ?? '').trim().startsWith(marker)) {
+      while (index < lines.length) {
+        if ((lines[index] ?? '').trim().startsWith(marker)) {
+          closed = true
+          break
+        }
         body.push(lines[index] ?? '')
         index += 1
       }
-      blocks.push({ _tag: 'Code', language: opened[2] ?? '', text: body.join('\n') })
+      const code = { _tag: 'Code' as const, language: opened[2] ?? '', text: body.join('\n') }
+      blocks.push(closed ? code : { ...code, open: true })
       index += 1
       continue
+    }
+    if (line.includes('|') && index + 1 < lines.length) {
+      const header = rowCells(line)
+      const delimiter = lines[index + 1] ?? ''
+      if (header.length > 0 && isDelimiter(delimiter, header.length)) {
+        flush()
+        const align = rowCells(delimiter).map(alignOf)
+        const rows: Array<ReadonlyArray<string>> = []
+        index += 2
+        while (index < lines.length) {
+          const row = lines[index] ?? ''
+          if (row.trim() === '' || !row.includes('|')) break
+          const rowS = rowCells(row)
+          rows.push(header.map((_, column) => rowS[column] ?? ''))
+          index += 1
+        }
+        blocks.push({ _tag: 'Table', header, align, rows })
+        continue
+      }
     }
     const title = heading.exec(line)
     if (title !== null) {

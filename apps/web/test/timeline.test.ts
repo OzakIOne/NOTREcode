@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Message as ThreadMessage, MessagePart, ModelChange, ParticipantRef } from '@notrecode/threads/contracts'
 import { Format } from '../src/web/format.ts'
-import { parseBlocks } from '@notrecode/docklayout/markdown'
+import { parseBlocks } from '@notrecode/runtime-contracts/markdown'
 import { type AuthorName, CallGroups, type Item, timelineItems, timelinePage, windowItems, type TimelineInput } from '../src/web/timeline.ts'
 
 const message = (seq: number, author: ThreadMessage['author'], parts: ReadonlyArray<MessagePart>, chain?: ReadonlyArray<ParticipantRef>): ThreadMessage => {
@@ -291,7 +291,7 @@ describe('markdown', () => {
       },
       { _tag: 'Code', language: 'ts', text: 'const a = 1' },
       { _tag: 'Paragraph', text: 'After' },
-      { _tag: 'Code', language: 'sh', text: 'echo' },
+      { _tag: 'Code', language: 'sh', text: 'echo', open: true },
     ])
   })
 })

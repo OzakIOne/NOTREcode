@@ -681,9 +681,6 @@ importers:
       '@notrecode/discovery':
         specifier: workspace:*
         version: link:../../plugins/discovery
-      '@notrecode/docklayout':
-        specifier: workspace:*
-        version: link:../../packages/docklayout
       '@notrecode/drafts':
         specifier: workspace:*
         version: link:../../plugins/drafts

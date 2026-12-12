@@ -64,7 +64,6 @@ const notComponents = new Map<string, string>(
     '@notrecode/docklayout/ui/body': 'the panel registry',
     '@notrecode/docklayout/serve-ui': 'serving',
     '@notrecode/docklayout/actions': 'page commands',
-    '@notrecode/docklayout/markdown': 'layout as text',
     '@notrecode/docklayout/order': 'ordering',
     '@notrecode/docklayout/ui/model': "the dock's model",
     '@notrecode/docklayout/ui/update': "the dock's update",

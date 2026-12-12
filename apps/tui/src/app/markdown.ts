@@ -1,4 +1,4 @@
-import { type List, parseBlocks } from '@notrecode/docklayout/markdown'
+import { type Align, type Block, type List, parseBlocks } from '@notrecode/runtime-contracts/markdown'
 import type { Style } from '../render/style.ts'
 import { Text } from '../render/text.ts'
 import type { Theme } from './theme.ts'
@@ -32,48 +32,6 @@ const wrapped = (text: string, width: number, prefix: string, rest: string, base
   Text.wrap(text, Math.max(1, width - prefix.length)).map((row, index) => ({
     spans: [{ text: index === 0 ? prefix : rest, style: theme.muted }, ...inline(row, base, theme)],
   }))
-
-/** How a column lines its cells up, from the alignment row. */
-type Align = 'left' | 'center' | 'right'
-
-/** A GFM table read out of a paragraph: the header cells, their alignment, and the body rows. */
-interface Table {
-  readonly header: ReadonlyArray<string>
-  readonly align: ReadonlyArray<Align>
-  readonly rows: ReadonlyArray<ReadonlyArray<string>>
-}
-
-/** A GFM alignment row (`| --- | :--: | ---: |`): one dash or more per column, optional colons, nothing else. */
-const alignmentRow = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/u
-
-/** One table row as its cells, without the outer pipes. */
-const cells = (row: string): ReadonlyArray<string> =>
-  row
-    .trim()
-    .replace(/^\|/u, '')
-    .replace(/\|$/u, '')
-    .split('|')
-    .map(cell => cell.trim())
-
-const alignOf = (cell: string): Align => {
-  const left = cell.startsWith(':')
-  const right = cell.endsWith(':')
-  return left && right ? 'center' : right ? 'right' : 'left'
-}
-
-/** The table starting at `index` — a row of cells above an alignment row — and the index after its last body row. */
-const tableAt = (lines: ReadonlyArray<string>, index: number): { readonly table: Table; readonly next: number } | undefined => {
-  const header = lines[index] ?? ''
-  const alignment = lines[index + 1]
-  if (alignment === undefined || !header.includes('|') || !alignmentRow.test(alignment)) return undefined
-  const rows: Array<ReadonlyArray<string>> = []
-  let next = index + 2
-  while (next < lines.length && (lines[next] ?? '').includes('|')) {
-    rows.push(cells(lines[next] ?? ''))
-    next += 1
-  }
-  return { table: { header: cells(header), align: cells(alignment).map(alignOf), rows }, next }
-}
 
 /** Columns a run of spans covers: a wide character counts twice, the way the terminal paints it. */
 const cellsWidth = (spans: ReadonlyArray<Span>): number => spans.reduce((sum, span) => sum + Text.width(span.text), 0)
@@ -131,11 +89,11 @@ const keyValueLine = (key: string, value: string, width: number, theme: Theme): 
 }
 
 /**
- * A table as rows: the header, a rule under it, then the body, columns separated by a box character (ASCII when the
- * theme has no color). A row is never wrapped — the widest column shrinks and its cells end in `…` — and a table wider
- * than any shrink becomes one `key: value` block per row.
+ * A table block as rows: the header, a rule under it, then the body, columns separated by a box character (ASCII when
+ * the theme has no color). A row is never wrapped — the widest column shrinks and its cells end in `…` — and a table
+ * wider than any shrink becomes one `key: value` block per row.
  */
-const tableLines = (table: Table, width: number, theme: Theme): ReadonlyArray<Line> => {
+const tableLines = (table: Extract<Block, { _tag: 'Table' }>, width: number, theme: Theme): ReadonlyArray<Line> => {
   const columns = table.header.length
   const rows = table.rows.map(row => Array.from({ length: columns }, (_, index) => row[index] ?? ''))
   const natural = Array.from({ length: columns }, (_, index) =>
@@ -166,79 +124,63 @@ const tableLines = (table: Table, width: number, theme: Theme): ReadonlyArray<Li
   ]
 }
 
-/**
- * A paragraph as rows: a GFM table inside it — a row of cells above an alignment row — draws as a table, the text
- * around it as prose, with blank rows between them.
- */
-const paragraphLines = (text: string, width: number, theme: Theme): ReadonlyArray<Line> => {
-  const source = text.split('\n')
-  const lines: Array<Line> = []
-  let prose: Array<string> = []
-  const flush = () => {
-    if (prose.length === 0) return
-    if (lines.length > 0) lines.push({ spans: [] })
-    lines.push(...wrapped(prose.join('\n'), width, '', '', theme.text, theme))
-    prose = []
-  }
-  let index = 0
-  while (index < source.length) {
-    const found = tableAt(source, index)
-    if (found === undefined) {
-      prose.push(source[index] ?? '')
-      index += 1
-      continue
-    }
-    flush()
-    if (lines.length > 0) lines.push({ spans: [] })
-    lines.push(...tableLines(found.table, width, theme))
-    index = found.next
-  }
-  flush()
-  return lines
-}
-
 /** How far one nesting level of a list indents, in columns. */
 const listStep = 2
+
+/**
+ * An item's own blocks (a table indented under it) as rows, under its text: the first block carries the item's marker,
+ * the rest line up under it, so the block reads as part of the item.
+ */
+const itemBlockLines = (blocks: ReadonlyArray<Block>, width: number, theme: Theme, prefix: string): ReadonlyArray<Line> => {
+  const under = ' '.repeat(prefix.length)
+  return blocks.flatMap((block, at) => {
+    const lead = at === 0 && block._tag === 'Paragraph' ? prefix : under
+    return blockLines(block, Math.max(1, width - prefix.length), theme).map((row, index) => ({
+      ...row,
+      spans: [{ text: index === 0 ? lead : ' '.repeat(lead.length), style: theme.muted }, ...row.spans],
+    }))
+  })
+}
 
 /** A list as rows: every item's marker and wrapping, then the lists nested under it one step in (`plans/17` MD1). */
 const listLines = (list: List, width: number, theme: Theme, depth = 0): ReadonlyArray<Line> =>
   list.items.flatMap((item, position) => {
     const marker = list.ordered ? `${(list.start ?? 1) + position}. ` : '• '
     const prefix = `${' '.repeat(depth * listStep)}${marker}`
-    const rows = wrapped(item.text, width, prefix, ' '.repeat(prefix.length), theme.text, theme)
+    const rows =
+      item.blocks === undefined
+        ? wrapped(item.text, width, prefix, ' '.repeat(prefix.length), theme.text, theme)
+        : itemBlockLines(item.blocks, width, theme, prefix)
     return [...rows, ...item.nested.flatMap(nested => listLines(nested, width, theme, depth + 1))]
   })
+
+/** One block as rows, from the shared parse both surfaces draw from (`@notrecode/runtime-contracts/markdown`). */
+const blockLines = (block: Block, width: number, theme: Theme): ReadonlyArray<Line> => {
+  switch (block._tag) {
+    case 'Paragraph':
+      return wrapped(block.text, width, '', '', theme.text, theme)
+    case 'Heading':
+      return wrapped(block.text, width, '', '', theme.heading, theme)
+    case 'List':
+      return listLines(block, width, theme)
+    case 'Quote':
+      return wrapped(block.text, width, '▎ ', '▎ ', theme.muted, theme)
+    case 'Table':
+      return tableLines(block, width, theme)
+    case 'Code': {
+      const label = block.language === '' ? 'code' : block.language
+      return [
+        { spans: [{ text: ` ${label}`, style: theme.codeLabel }], fill: theme.codeBlock },
+        ...block.text.split('\n').map(row => ({ spans: [{ text: ` ${row.replace(/\t/gu, '  ')}`, style: theme.codeBlock }], fill: theme.codeBlock })),
+      ]
+    }
+  }
+}
 
 /**
  * Markdown as terminal rows at `width` columns: headings bold, lists with markers and their nesting indented, quotes
  * with a bar, code blocks on a shaded background with their language, never wrapped (a long code line is cut so columns
- * stay aligned), and GFM tables as aligned columns under a header rule.
+ * stay aligned), and GFM tables as aligned columns under a header rule — all from the one parse the page draws too.
  */
-export const markdownLines = (source: string, width: number, theme: Theme): ReadonlyArray<Line> => {
-  const lines: Array<Line> = []
-  parseBlocks(source).forEach((block, index) => {
-    if (index > 0) lines.push({ spans: [] })
-    switch (block._tag) {
-      case 'Paragraph':
-        lines.push(...paragraphLines(block.text, width, theme))
-        return
-      case 'Heading':
-        lines.push(...wrapped(block.text, width, '', '', theme.heading, theme))
-        return
-      case 'List':
-        lines.push(...listLines(block, width, theme))
-        return
-      case 'Quote':
-        lines.push(...wrapped(block.text, width, '▎ ', '▎ ', theme.muted, theme))
-        return
-      case 'Code': {
-        const label = block.language === '' ? 'code' : block.language
-        lines.push({ spans: [{ text: ` ${label}`, style: theme.codeLabel }], fill: theme.codeBlock })
-        for (const row of block.text.split('\n'))
-          lines.push({ spans: [{ text: ` ${row.replace(/\t/gu, '  ')}`, style: theme.codeBlock }], fill: theme.codeBlock })
-        return
-      }
-    }
-  })
-  return lines
-}
+export const markdownLines = (source: string, width: number, theme: Theme): ReadonlyArray<Line> =>
+  parseBlocks(source).flatMap((block, at) => (at > 0 ? [{ spans: [] }, ...blockLines(block, width, theme)] : blockLines(block, width, theme)))

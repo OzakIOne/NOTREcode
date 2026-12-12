@@ -7,7 +7,7 @@
  * 80 is the timeline's window (`bench/web-open`). Each message is ~2 KB of answer-shaped Markdown (paragraphs, a list,
  * a fenced block, a table). JSON line, no timing assertion.
  */
-import { parseBlocks } from '../../packages/web-plugin/src/markdown-blocks.ts'
+import { parseBlocks } from '../../packages/runtime-contracts/src/markdown.ts'
 
 const messages = Number(process.argv[2] ?? 80)
 const renders = Number(process.argv[3] ?? 50)

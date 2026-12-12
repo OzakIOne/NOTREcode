@@ -14,7 +14,6 @@
     "./ui/body": "./src/ui/body.ts",
     "./serve-ui": "./src/serve-ui.ts",
     "./actions": "./src/actions.ts",
-    "./markdown": "./src/markdown.ts",
     "./order": "./src/order.ts",
     "./ui/model": "./src/ui/model.ts",
     "./ui/update": "./src/ui/update.ts",
