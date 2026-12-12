@@ -1,0 +1,4 @@
+$ mao accounts detect
+claude	<home>/.claude — signed out; run claude auth login then mao accounts adopt.
+codex	<home>/.codex — signed out; run codex login then mao accounts adopt.
+opencode	<home>/.local/share/opencode — signed out; run opencode auth login --standalone then mao accounts adopt.

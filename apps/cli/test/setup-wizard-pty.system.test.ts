@@ -28,7 +28,7 @@ const plain = (text: string) => text.replaceAll(colour, '')
 
 /**
  * Waits for text the terminal printed, with the colour gone: a prompt's frame is bold, its choices underlined and its
- * pointer glyph styled, so the raw stream never carries `Model ›` or `❯ Adopt logins` whole.
+ * pointer glyph styled, so the raw stream never carries `Answered by ›` or `❯ Adopt logins` whole.
  */
 const waitForPlain = (session: PtySession, needle: string, what: string, timeout: Duration.Input = '60 seconds') =>
   Effect.gen(function* () {
@@ -71,7 +71,9 @@ const pythonOnPath = Effect.gen(function* () {
  * `setup-presentation.test.ts` covers that line), and `setup-pty.system.test.ts` walks it with fixture CLIs on PATH.
  */
 const tail = [
+  'ai-accounts/import-dsh',
   'ai-accounts/adopt-logins',
+  'harness/recommended-plugins',
   'sessions/session-sources',
   'sessions/import-recent',
   'config/profile',
@@ -111,35 +113,21 @@ describe('mao setup on a terminal: the interactive wizard', () => {
           Effect.acquireRelease(spawnPty({ args: ['setup', ...tail], cwd: dirs.project, env, pidFile: path.join(dirs.root, pidFile) }), term)
 
         const first = yield* start('first.pid')
-        // The first step a home with no login still owes: its action, skip, later, and the pointer on the action.
-        yield* waitForPlain(first, 'Pick a default model?', 'the walk reached the first step it still owes')
-        // The first choice names the model Enter will make the default, so the answer is on screen before it is taken.
-        assert.deepStrictEqual(offered(yield* first.text(), 'Pick a default model?'), [
-          { title: 'Use this model (scripted/default)', pointed: true },
+        // The scripted route already connects a model. Approvals are the first decision still owed.
+        yield* waitForPlain(first, 'Later', 'the required approval step shows all three choices')
+        assert.deepStrictEqual(offered(yield* first.text(), 'Choose what agents may do unasked?'), [
+          { title: 'Set approvals (ask)', pointed: true },
           { title: 'Skip (stop asking)', pointed: false },
           { title: 'Later', pointed: false },
         ])
-        // Enter takes the pointed choice: the action runs with what it offers, and the run says what it did.
-        yield* first.type('\r')
-        // The values the action asks for are selects too, and the one it recommends is first there as well.
-        yield* waitForPlain(first, 'Model ›', 'the step asks which model to make the default')
-        assert.strictEqual(offered(yield* first.text(), 'Model ›')[0]?.title, 'scripted/default', 'the scripted model is offered first')
-        yield* first.type('\r')
-        yield* waitForPlain(first, 'Use this model: scripted/default', 'Enter took the default the step offered')
-
         // A required step skipped from the keyboard stops the walk asking, and the run records it as skipped.
-        yield* waitForPlain(first, 'Choose what agents may do unasked?', 'the required approval step is asked too')
-        assert.deepStrictEqual(
-          offered(yield* first.text(), 'Choose what agents may do unasked?').map(choice => choice.title),
-          ['Set approvals (ask)', 'Skip (stop asking)', 'Later'],
-        )
         yield* first.type('\u001b[B\r')
         yield* waitForPlain(first, 'skipped (mao setup --unskip harness/approvals offers it again)', 'the step was skipped, not settled')
 
         // "Later" is the third choice, two arrows down: the step is left and comes back on the next run.
-        yield* waitForPlain(first, 'Start a first thread?', 'the optional first thread is offered')
+        yield* waitForPlain(first, 'Explain this repo?', 'the optional first thread is offered')
         yield* first.type('\u001b[B\u001b[B\r')
-        yield* waitForPlain(first, 'left for later', 'the last choice leaves the step for the next run')
+        yield* waitForPlain(first, 'left for later', 'Later leaves the step for the next run')
 
         // What ended: the skipped required step still fails the run, and the end names it with both commands that act on
         // it — the one that offers it again, and the step's own.
@@ -152,21 +140,22 @@ describe('mao setup on a terminal: the interactive wizard', () => {
 
         // A second run lists what it will not ask again — done and skipped — and resumes at the first step still todo.
         const second = yield* start('second.pid')
-        yield* waitForPlain(second, 'Start a first thread?', 'the second run resumes at the step left for later')
+        yield* waitForPlain(second, 'Explain this repo?', 'the second run resumes at the step left for later')
         const resumed = plain(yield* second.text())
-        assert.include(resumed, '✓ Pick a default model', 'a step already done is listed, not asked again')
+        assert.include(resumed, '✓ Connect a model', 'a step already done is listed, not asked again')
         assert.include(resumed, '↷ Choose what agents may do unasked (skipped)', 'a skipped step is listed as skipped')
         assert.notInclude(resumed, 'Pick a default model?', 'the step the first run settled is not asked again')
         assert.isBelow(
           resumed.indexOf('↷ Choose what agents may do unasked (skipped)'),
-          resumed.indexOf('Start a first thread?'),
+          resumed.indexOf('Explain this repo?'),
           'the list of steps that need nothing comes before the first question',
         )
-        // A string prompt offers its default too: Enter takes the title the step suggests.
+        // Enter picks the action and then its scripted route; no real provider can be charged.
         yield* second.type('\r')
-        yield* waitForPlain(second, 'Title', 'the thread step asks for a title')
+        yield* waitForPlain(second, 'Answered by ›', 'the first task asks which route should answer')
+        assert.include(plain(yield* second.text()), '❯ Explain this repo', 'Enter selects the first task')
         yield* second.type('\r')
-        yield* waitForPlain(second, 'Create thread: "First thread"', 'Enter took the default title')
+        yield* waitForPlain(second, '✓ Explain this repo', 'Enter started the first task on the scripted route')
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
     180_000,
   )

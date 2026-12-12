@@ -1,6 +1,6 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
-import { Effect, FileSystem, Option, Path, Schedule } from 'effect'
+import { Effect, FileSystem, Option, Path } from 'effect'
 import { writeFixtureHome } from '../../../plugins/sessions/test/fixtures.ts'
 import { fixtureClis, recordOutput, scratch } from './harness.ts'
 import { spawnPty, type PtySession } from './pty.ts'
@@ -24,7 +24,8 @@ const LATER = '\u001b[B\u001b[B\r'
 
 // The steps this walk does not need, so it stops at the two the person leaves: the run settles them before these.
 const skipped = [
-  'harness/model-source',
+  'ai-accounts/import-dsh',
+  'harness/recommended-plugins',
   'harness/first-thread',
   'sessions/session-sources',
   'sessions/import-recent',
@@ -34,33 +35,6 @@ const skipped = [
   'harness/serve-web',
   'ai-accounts/adopt-logins',
 ].flatMap(step => ['--skip', step])
-
-/**
- * Waits for a needle the terminal printed after `anchor`. The walk offers the same action label on two steps ("Adopt
- * logins" on both the adoption and the model-source step), so `waitFor` alone would answer the second one with the text
- * of the first; the anchor is the second step's own title. An anchor, not a length read after a key: the walk can draw
- * the next prompt in the same write that answered the key, before any length is read.
- */
-const waitAfter = (session: PtySession, anchor: string, needle: string, what: string) =>
-  Effect.gen(function* () {
-    const after = (seen: string) => {
-      const at = seen.indexOf(anchor)
-      return at === -1 ? '' : seen.slice(at)
-    }
-    const found = yield* session
-      .text()
-      .pipe(
-        Effect.map(after),
-        Effect.repeat({ schedule: Schedule.spaced('50 millis'), until: seen => seen.includes(needle) }),
-        Effect.timeoutOption('60 seconds'),
-      )
-    if (Option.isNone(found))
-      return yield* Effect.fail(
-        new Error(
-          `${what}: the terminal never printed ${JSON.stringify(needle)} after ${JSON.stringify(anchor)}; saw: ${(yield* session.text()).slice(-2000)}`,
-        ),
-      )
-  })
 
 /**
  * What the terminal received with its control sequences removed: the prompts' colors, cursor moves and the bell are how
@@ -90,7 +64,7 @@ describe('mao setup on a terminal', () => {
           }),
           session => session.handle.kill({ killSignal: 'SIGKILL' }).pipe(Effect.ignore, Effect.timeoutOption('10 seconds')),
         )
-        yield* terminal.waitFor('Pick a default model', 'the walk offered the model it still needs')
+        yield* terminal.waitFor('Connect a model?', 'the walk offered the model connection it still needs')
         yield* terminal.type(LATER)
         yield* terminal.waitFor('Choose what agents may do unasked?', 'the walk offered the approval mode')
         yield* terminal.type(LATER)
@@ -110,7 +84,7 @@ describe('mao setup on a terminal', () => {
   )
 
   it.live(
-    'runs a step with its defaults, records Skip, leaves Later for the next run, and a re-run resumes there',
+    'skips import, refuses signed-out profiles, leaves the model for later and resumes at the interrupted prompt',
     () =>
       Effect.gen(function* () {
         const dirs = yield* scratch
@@ -123,8 +97,7 @@ describe('mao setup on a terminal', () => {
         const bin = yield* fixtureClis({
           root: dirs.root,
           home: dirs.home,
-          // None signed in: a signed-in subscription reopens the agent-runtimes step after adoption, and the walk below
-          // would then depend on whether the host's OpenCode driver finds the fixture login (it does on Linux).
+          // The directories outlive a logout. Their presence alone must not create accounts.
           profiles: { claude: { loggedIn: false }, codex: { loggedIn: false }, opencode: { loggedIn: false } },
         })
         // python3 and the shell stay reachable: only the CLIs a step probes by name are the fixtures (they come first).
@@ -133,6 +106,14 @@ describe('mao setup on a terminal', () => {
           MAOCODE_HOME: dirs.home,
           PATH: `${bin}:${globalThis.process?.env?.PATH ?? '/usr/bin:/bin'}`,
         }
+        const release = (session: PtySession) => session.handle.kill({ killSignal: 'SIGKILL' }).pipe(Effect.ignore, Effect.timeoutOption('10 seconds'))
+        const detected = yield* Effect.acquireRelease(
+          spawnPty({ args: ['accounts', 'detect'], cwd: dirs.project, env: environment, pidFile: path.join(dirs.root, 'detect.pid') }),
+          release,
+        )
+        yield* detected.waitFor('signed out; run claude auth login', 'detection reports the sign-out and how to recover')
+        assert.isTrue(Option.isSome(yield* detected.exitWithin('15 seconds')))
+        assert.notInclude(yield* detected.text(), 'next: mao accounts adopt')
         let terminals = 0
         const setup = Effect.acquireRelease(
           Effect.gen(function* () {
@@ -144,20 +125,17 @@ describe('mao setup on a terminal', () => {
               pidFile: path.join(dirs.root, `setup-${terminals}.pid`),
             })
           }),
-          session => session.handle.kill({ killSignal: 'SIGKILL' }).pipe(Effect.ignore, Effect.timeoutOption('10 seconds')),
+          release,
         )
 
-        // First run: Run with its defaults, Skip, Later, then quit at the prompt the walk reached.
         const first = yield* setup
-        yield* first.waitFor('Use the CLI logins already on this machine?', 'the walk offered the first pending step')
-        yield* first.type('\r')
-        yield* first.waitFor('✓ Adopt logins: claude-default, codex-default, opencode-default', 'the step ran its action with the answers it offers by default')
-
-        yield* waitAfter(first, 'Connect a model (optional)', 'Connect a model?', 'the walk offered the next pending step')
+        yield* first.waitFor('Bring your accounts over from DSH?', 'the walk offered import')
         yield* first.type('j\r')
-        yield* first.waitFor('skipped (mao setup --unskip harness/model-source offers it again)', 'Skip recorded the choice instead of running the step')
-
-        yield* first.waitFor('Pick a default model?', 'the walk offered the step after the skipped one')
+        yield* first.waitFor('skipped (mao setup --unskip ai-accounts/import-dsh offers it again)', 'Skip recorded the choice instead of importing')
+        yield* first.waitFor('Use the CLI logins already on this machine?', 'the walk offered local profiles')
+        yield* first.type('\r')
+        yield* first.waitFor('No new CLI login to adopt', 'no signed-out profile became an account')
+        yield* first.waitFor('Connect a model?', 'the model still needs connecting')
         yield* first.type('jj\r')
         yield* first.waitFor('· left for later', 'Later left the step for the next run')
 
@@ -169,13 +147,14 @@ describe('mao setup on a terminal', () => {
         assert.isTrue(Option.isSome(quit), 'the terminal left after the quit')
         const walked = yield* first.text()
 
-        // Second run on the same home: Skip held, Later did not, so the walk resumes at the step it left.
+        // The saved place takes priority over earlier steps left for later.
         const second = yield* setup
-        yield* second.waitFor('↷ Connect a model (skipped)', 'the re-run listed the skipped step as a skip rather than offering it')
-        yield* second.waitFor('Pick a default model?', 'the re-run resumed at the step left for later')
+        yield* second.waitFor('↷ Bring your accounts over from DSH (skipped)', 'the re-run listed the skipped import')
+        yield* second.waitFor('Choose what agents may do unasked?', 'the re-run resumed at the interrupted step')
         const resumedAt = yield* second.text()
-        assert.notInclude(resumedAt, 'Use the CLI logins already on this machine?', 'a step that ran first time is not offered again')
-        assert.notInclude(resumedAt, 'Connect a model (optional)', 'a skipped step is not offered again')
+        assert.notInclude(resumedAt, 'Bring your accounts over from DSH?', 'a skipped step is not offered again')
+        assert.notInclude(resumedAt, 'Connect a model?', 'the saved place comes first')
+        assert.notInclude(walked, 'Pick a default model')
         yield* second.type('\u0003')
         yield* second.waitFor('error: setup stopped', 'the re-run quit where it was told to')
         yield* second.exitWithin('15 seconds')
@@ -186,6 +165,7 @@ describe('mao setup on a terminal', () => {
           [dirs.project, '<project>'],
           [dirs.root, '<scratch>'],
         ] as const
+        yield* recordOutput({ name: 'setup-pty-detect', command: 'mao accounts detect', text: plain(yield* detected.text()), replace })
         yield* recordOutput({ name: 'setup-pty-walk', command: 'mao setup', text: plain(walked), replace })
         yield* recordOutput({
           name: 'setup-pty-resume',

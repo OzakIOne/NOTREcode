@@ -1,16 +1,15 @@
 $ mao setup  # the same scratch home, after Skip, Later and a quit
+Picking up where you left off: Choose what agents may do unasked
 ✓ Trust this project
-✓ Use the CLI logins already on this machine
+↷ Bring your accounts over from DSH (skipped)
 ✓ Turn on the runtime of your signed-in subscription
-↷ Connect a model (skipped)
-✓ Run turns on your subscription
 ✓ Network for isolated plugins
-◻ Pick a default model
-  The cheapest available model is offered first; with no account the offline
-  fallback answers until you add one.
-  or: mao config set agent-loop.defaultModel offline/default
-? Pick a default model? › 
-❯ Use this model (offline/default) 
+◻ Choose what agents may do unasked
+  ask: every change asks; auto-edit: file edits run, commands ask; full-access:
+  nothing asks. A thread or project can tighten it later.
+  or: mao config set approvals.mode ask
+? Choose what agents may do unasked? › 
+❯ Set approvals (ask) 
   Skip (stop asking) 
   Later error: setup stopped
 hint: Run `mao setup` again to continue where you left off.

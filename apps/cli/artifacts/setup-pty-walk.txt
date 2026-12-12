@@ -1,8 +1,22 @@
 $ mao setup
 ✓ Trust this project
 ✓ Turn on the runtime of your signed-in subscription
-✓ Run turns on your subscription
 ✓ Network for isolated plugins
+◻ Bring your accounts over from DSH (optional)
+  Each DSH account becomes a maocode account on the same official CLI home or
+  secret: nothing is copied and nothing signs in again. No DSH on this machine?
+  Skip this step.
+  or: mao accounts import-from dsh --apply
+? Bring your accounts over from DSH? › 
+❯ Import from DSH 
+  Skip (stop asking) 
+  Later 
+  Later, and the remaining optional steps ? Bring your accounts over from DSH? › 
+  Import from DSH 
+❯ Skip (stop asking) 
+  Later 
+  Later, and the remaining optional steps ✔ Bring your accounts over from DSH? …  Skip (stop asking)
+  · skipped (mao setup --unskip ai-accounts/import-dsh offers it again)
 ◻ Use the CLI logins already on this machine (optional)
   Adopt a Claude Code, Codex, OpenCode, Copilot or Vibe login as an account:
   maocode runs the official CLI on its own profile and never reads its tokens.
@@ -13,35 +27,21 @@ $ mao setup
   Skip (stop asking) 
   Later 
   Later, and the remaining optional steps ✔ Use the CLI logins already on this machine? …  Adopt logins
-  ✓ Adopt logins: claude-default, codex-default, opencode-default
-◻ Connect a model (optional)
+  · Adopt logins: No new CLI login to adopt — if none is signed in, sign in, then run mao setup again
+◻ Connect a model
   Adopt a Claude Code or Codex login (mao accounts adopt) or add an API key;
-  until then the offline demo answers.
+  until then nothing answers a turn.
   or: mao accounts adopt
 ? Connect a model? › 
 ❯ Adopt logins 
   Skip (stop asking) 
-  Later 
-  Later, and the remaining optional steps ? Connect a model? › 
+  Later ? Connect a model? › 
   Adopt logins 
 ❯ Skip (stop asking) 
-  Later 
-  Later, and the remaining optional steps ✔ Connect a model? …  Skip (stop asking)
-  · skipped (mao setup --unskip harness/model-source offers it again)
-◻ Pick a default model
-  The cheapest available model is offered first; with no account the offline
-  fallback answers until you add one.
-  or: mao config set agent-loop.defaultModel offline/default
-? Pick a default model? › 
-❯ Use this model (offline/default) 
+  Later ? Connect a model? › 
+  Adopt logins 
   Skip (stop asking) 
-  Later ? Pick a default model? › 
-  Use this model (offline/default) 
-❯ Skip (stop asking) 
-  Later ? Pick a default model? › 
-  Use this model (offline/default) 
-  Skip (stop asking) 
-❯ Later ✔ Pick a default model? …  Later
+❯ Later ✔ Connect a model? …  Later
   · left for later
 ◻ Choose what agents may do unasked
   ask: every change asks; auto-edit: file edits run, commands ask; full-access:
