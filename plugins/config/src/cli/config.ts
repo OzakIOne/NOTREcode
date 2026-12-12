@@ -354,6 +354,18 @@ const findSettings = (options: { readonly words: ReadonlyArray<string>; readonly
     )
   })
 
+const isSchema = (value: Schema.Json | undefined): value is Readonly<Record<string, Schema.Json>> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+const fieldType = (schema: Schema.Json): string => {
+  if (!isSchema(schema)) return 'json'
+  const choices = schema['enum']
+  if (Array.isArray(choices)) return choices.map(choice => JSON.stringify(choice)).join(' | ')
+  const alternatives = schema['anyOf']
+  if (Array.isArray(alternatives)) return alternatives.map(fieldType).join(' | ')
+  return typeof schema['type'] === 'string' ? schema['type'] : 'json'
+}
+
 /**
  * `config schema`: one group per plugin — its id and what it is for — then one line per setting, the key beside what it
  * takes (type, scopes, apply mode, default) and its own description wrapped under the key. The key column is as wide as
@@ -384,6 +396,14 @@ const showSchema = (options: { readonly plugin?: string | undefined; readonly ke
               const takes = `${type}${setting.secret ? ', secret refs' : ''}, ${setting.scopes.join('/')}, ${setting.apply}, ${declared}`
               for (const line of presentation.keyValues([{ key: setting.key, value: takes }], { width, indent: '  ', column })) yield* out.line(line)
               for (const line of detail(setting.description, width, '  ')) yield* out.line(line)
+              const properties = setting.jsonSchema['properties']
+              const required = setting.jsonSchema['required']
+              if (isSchema(properties)) {
+                for (const [name, field] of Object.entries(properties)) {
+                  const optional = Array.isArray(required) && required.includes(name) ? '' : ' (optional)'
+                  for (const line of detail(`${name}: ${fieldType(field)}${optional}`, width, '  ')) yield* out.line(line)
+                }
+              }
             }
           }),
         { discard: true },
