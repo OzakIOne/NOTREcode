@@ -18,6 +18,7 @@ import { Host } from '@notrecode/host'
 import { contribute, CurrentInvocation, definePlugin, Kernel, Verdict, whenLoaded } from '@notrecode/kernel'
 import {
   awaitEvent,
+  makeApprovalGrants,
   RunStateConflict,
   runKind,
   runsCancel,
@@ -484,7 +485,7 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
           if (run.started.kept !== true) ledger.record(run.started.pid, run.runId)
         },
         keeperHome,
-        remembered: new Map(),
+        remembered: yield* makeApprovalGrants,
         unregister: runId => {
           const pid = cliProcesses.get(runId)?.pid
           if (pid !== undefined) ledger.forget(pid)

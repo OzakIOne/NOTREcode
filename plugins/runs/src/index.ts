@@ -2,6 +2,7 @@ import { invoke } from '@notrecode/kernel'
 import { runsRecover } from './contracts.ts'
 
 export type { ApprovalDecision, ApprovalMode } from './approval.ts'
+export { type ApprovalGrantsShape, makeApprovalGrants } from './approval-grants.ts'
 export {
   ActivityTimedOut,
   ChildRunFailed,

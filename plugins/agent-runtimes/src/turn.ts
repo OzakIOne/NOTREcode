@@ -5,7 +5,7 @@ import { type Invocation, type InvokeError, Kernel, withInvocation } from '@notr
 import type { TerminalNotification } from '@notrecode/inbox/osc'
 import { usageRecord } from '@notrecode/runtime-contracts/usage'
 import { reportHealth } from '@notrecode/observability/health'
-import { activity, approvalDigest, awaitApproval, RunScope, runsRecord } from '@notrecode/runs'
+import { activity, approvalDigest, type ApprovalGrantsShape, awaitApproval, RunScope, runsRecord } from '@notrecode/runs'
 import {
   type MessagePart,
   type ModelChange,
@@ -266,11 +266,10 @@ export interface TurnDeps {
   readonly register: (run: { readonly runId: string; readonly thread: string; readonly started: StartedCli }) => void
   readonly unregister: (runId: string) => void
   /**
-   * "Allow for this thread": who approved a CLI's tool, keyed by thread, agent, tool and the person whose turn asked, in
-   * this process; the same tool then runs unasked (agent-loop's `RememberedApprovals`). A restart asks again, which is
-   * the safe way to forget.
+   * "Allow for this thread": who approved a CLI's tool, keyed by thread, agent, tool and the person whose turn asked, as
+   * stored rows (agent-loop's grants): the same tool then runs unasked, including after a server takeover.
    */
-  readonly remembered: Map<string, string>
+  readonly remembered: ApprovalGrantsShape
   /**
    * The installation home a local CLI turn's keeper records itself under, or null to run the CLI in this process as
    * before (a runtime nobody gave a home: a test, a third-party boot).
@@ -398,47 +397,48 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
     const askPermission =
       fullAccess || !approvalsLoaded
         ? undefined
-        : (request: PermissionRequest) => {
-            const asked = { tool: request.tool, input: request.input, cwd: root.root, agent: input.agent }
-            const reason = askedReason({ agent: input.agent, request, root: root.root })
-            const rememberKey = [input.threadId, input.agent, request.tool, input.user.id].join('\u0000')
-            if (deps.remembered.has(rememberKey)) return Effect.succeed(true)
-            // The card points at the call's row (its command or diff), as the agent loop's own approvals do.
-            const announce = Effect.flatMap(Ref.get(step), current =>
-              deps.publish({
-                _tag: 'ApprovalNeeded',
-                runId,
-                threadId: input.threadId,
-                step: current + 1,
-                callId: request.callId,
-                reason,
-              }),
-            )
-            return Effect.andThen(
-              announce,
-              awaitApproval(reason, {
-                key: `cli:${request.callId}:${approvalDigest(asked).slice(0, 12)}`,
-                request: asked,
-                live: true,
-                // The CLI that asked died (its keeper was killed): the card is withdrawn instead of waiting for an answer that
-                // can reach nobody, and the turn reports the cut.
-                settledElsewhere:
-                  request.gone === undefined
-                    ? undefined
-                    : Effect.as(request.gone, {
-                        by: 'agent-runtimes',
-                        rejected: `the ${input.agent} CLI that asked ended before anyone answered, so no answer can reach it`,
-                      }),
-              }),
-            ).pipe(
-              Effect.provideService(RunScope, scope),
-              Effect.map(decision => {
-                if (decision._tag === 'Approved' && decision.remember === 'thread') deps.remembered.set(rememberKey, decision.by)
-                return decision._tag === 'Approved'
-              }),
-              Effect.catch(() => Effect.succeed(false)),
-            )
-          }
+        : (request: PermissionRequest) =>
+            Effect.gen(function* () {
+              const asked = { tool: request.tool, input: request.input, cwd: root.root, agent: input.agent }
+              const reason = askedReason({ agent: input.agent, request, root: root.root })
+              const rememberKey = [input.threadId, input.agent, request.tool, input.user.id].join('\u0000')
+              // "Allow for this thread" is a stored row: a server that took this thread over still honours it (R7).
+              if ((yield* deps.remembered.find(rememberKey)) !== undefined) return true
+              // The card points at the call's row (its command or diff), as the agent loop's own approvals do.
+              const announce = Effect.flatMap(Ref.get(step), current =>
+                deps.publish({
+                  _tag: 'ApprovalNeeded',
+                  runId,
+                  threadId: input.threadId,
+                  step: current + 1,
+                  callId: request.callId,
+                  reason,
+                }),
+              )
+              const decision = yield* Effect.andThen(
+                announce,
+                awaitApproval(reason, {
+                  key: `cli:${request.callId}:${approvalDigest(asked).slice(0, 12)}`,
+                  request: asked,
+                  live: true,
+                  // The CLI that asked died (its keeper was killed): the card is withdrawn instead of waiting for an answer that
+                  // can reach nobody, and the turn reports the cut.
+                  settledElsewhere:
+                    request.gone === undefined
+                      ? undefined
+                      : Effect.as(request.gone, {
+                          by: 'agent-runtimes',
+                          rejected: `the ${input.agent} CLI that asked ended before anyone answered, so no answer can reach it`,
+                        }),
+                }),
+              ).pipe(
+                Effect.provideService(RunScope, scope),
+                Effect.catch(() => Effect.succeed(undefined)),
+              )
+              if (decision?._tag !== 'Approved') return false
+              if (decision.remember === 'thread') yield* deps.remembered.keep(rememberKey, decision.by)
+              return true
+            })
     /** Whether this CLI can ask that person mid-turn: a permission prompt, an app-server, or Codex's app-server under a mode that asks. */
     const asks =
       askPermission !== undefined &&

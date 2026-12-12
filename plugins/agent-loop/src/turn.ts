@@ -12,6 +12,7 @@ import {
   withInvocation,
 } from '@notrecode/kernel'
 import { invoke } from '@notrecode/kernel'
+import type { ApprovalGrantsShape } from '@notrecode/runs'
 import { activity, awaitApproval, awaitEvent, RunScope, StepRecords } from '@notrecode/runs/authoring'
 import { type AccountChoice, type Finish, type ModelRequest, ReasoningEffort, routeAttemptSink } from '@notrecode/models/contracts'
 import { modelsLimits } from '@notrecode/models'
@@ -173,23 +174,12 @@ export interface TurnDeps {
   }) => ReturnType<typeof hasPending>
   /** Marks the turn ended (a resumed turn replays its journaled close). */
   readonly markEnded: (runId: string) => Effect.Effect<void>
-  /** "Allow for this thread": who approved a tool for a thread's turns started by one person, in this process. */
-  readonly remembered: RememberedApprovals
+  /** "Allow for this thread": who approved a tool for a thread's turns started by one person, as stored rows. */
+  readonly remembered: ApprovalGrantsShape
   /** Keep-warm pings for idle threads (`promptCache.warm`); undefined while warming is off. */
   readonly warmer: CacheWarmer | undefined
   /** Pre-expiry compaction for long root threads (`promptCache.preExpiryCompaction`); undefined while it is off. */
   readonly compactor: PreExpiryCompactor<Kernel> | undefined
-}
-
-/**
- * Approvals given with `remember: 'thread'`, by thread, tool and the person whose turn asked: the same tool runs unasked
- * in that thread's later turns of the same person (Claude Code's "don't ask again", Codex's "always for this session").
- * Kept in memory: a restart asks again, which is the safe way to forget.
- */
-export class RememberedApprovals {
-  private readonly approvers = new Map<string, string>()
-  readonly find = (key: string): string | undefined => this.approvers.get(key)
-  readonly keep = (key: string, by: string): void => void this.approvers.set(key, by)
 }
 
 /** The person a turn acts for: the end of the agent's `onBehalfOf` chain. */
@@ -646,7 +636,7 @@ export const turnBody = (deps: TurnDeps) => (input: TurnInput) =>
             isError: true,
           } satisfies ToolOutcome
         const rememberKey = [input.threadId, operation.id, personOf(as.participant)].join('\u0000')
-        const rememberedBy = deps.remembered.find(rememberKey)
+        const rememberedBy = yield* deps.remembered.find(rememberKey)
         const sentence = yield* approvalSentence({ agent, operation, reason: first.reason })
         const request = { tool: operation.id, input: call.input, cwd: yield* callDirectory(call.input, as), agent: agent.id }
         // A remembered approval is journaled under its own name, so a replay reads who allowed it instead of asking.
@@ -654,7 +644,7 @@ export const turnBody = (deps: TurnDeps) => (input: TurnInput) =>
           rememberedBy === undefined
             ? yield* awaitApproval(sentence, { key: name, onReject: 'return', request })
             : { _tag: 'Approved' as const, by: yield* activity(`${name}:remembered`, Effect.succeed(rememberedBy), { output: Schema.String }) }
-        if (approval._tag === 'Approved' && 'remember' in approval && approval.remember === 'thread') deps.remembered.keep(rememberKey, approval.by)
+        if (approval._tag === 'Approved' && 'remember' in approval && approval.remember === 'thread') yield* deps.remembered.keep(rememberKey, approval.by)
         if (approval._tag === 'Rejected') {
           // The rejection is an answer to the model, not the end of the turn: an error result it can read and react to.
           const reason = approval.reason === undefined ? '' : `: ${approval.reason}`

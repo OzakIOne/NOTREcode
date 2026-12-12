@@ -12,6 +12,7 @@ import {
   whenLoaded,
   withInvocation,
 } from '@notrecode/kernel'
+import { makeApprovalGrants } from '@notrecode/runs'
 import { runKind } from '@notrecode/runs/authoring'
 import { runsApprove, runsCancel, runsGet, runsList, runsStart, type RunSummary } from '@notrecode/runs/contracts'
 import {
@@ -71,7 +72,7 @@ import { toolNameOf } from './tools.ts'
 import { makeSteering } from './steering.ts'
 import { agentStopCheck } from './seams.ts'
 import { AgentPresets } from './presets.ts'
-import { hasPending, RememberedApprovals, turnBody, TurnInput, TurnOutput } from './turn.ts'
+import { hasPending, turnBody, TurnInput, TurnOutput } from './turn.ts'
 import { makeCacheWarmer } from './cache-warm.ts'
 import { makePreExpiryCompactor } from './pre-expiry-compaction.ts'
 import { followInterrupts } from './interrupt-notice.ts'
@@ -185,7 +186,7 @@ export const agentLoopPlugin = (options: AgentLoopSettings = {}) =>
             }),
           ),
         markEnded: runId => Effect.sync(() => ended.add(runId)),
-        remembered: new RememberedApprovals(),
+        remembered: yield* makeApprovalGrants,
         // Nothing is made while warming is off: an install that never turns it on pays no fiber map.
         warmer: settings.promptCache.warmOn ? yield* makeCacheWarmer : undefined,
         // The pre-expiry compaction runs as the turn that armed it, on the thread's own agent and model.

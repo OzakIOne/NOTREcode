@@ -450,6 +450,63 @@ describe('a turn that asks, under a keeper', () => {
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
     60_000,
   )
+
+  /**
+   * runtime-hardening R7 (QR#6): "Allow for this thread" was kept in the old server's drive memory, so after a takeover
+   * the new server asked the same question again. A grant is a stored row, and the new server reads it.
+   */
+  it.live(
+    'Allow for this thread before a hand-over is honoured after it',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* scratch
+        const plugins = [approvalsPlugin({ defaultMode: 'ask' })]
+        const allowed = yield* session(
+          { ...dirs, mode: 'claude', keepers: true, plugins },
+          Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const thread = yield* kernel.invoke(threadsCreate, { title: 'allow for this thread, then a hand-over' })
+            yield* kernel.invoke(messagesSend, { thread: thread.id, parts: [{ _tag: 'Text', text: 'write hello' }] })
+            const started = yield* kernel.invoke(agentRun, { threadId: thread.id, agent: 'claude-code' })
+            yield* kernel.stream(runsWatch, { runId: started.runId }).pipe(
+              Stream.filter(entry => entry.event._tag === 'Lifecycle' && entry.event.state === 'waitingApproval'),
+              Stream.take(1),
+              Stream.runDrain,
+            )
+            // The person answers the card with "Allow for this thread", not a one-off Allow.
+            const asked = (yield* kernel.invoke(runsGet, { runId: started.runId })).pendingApproval
+            yield* kernel.invoke(runsApprove, { runId: started.runId, approval: asked?.key ?? '', remember: 'thread' })
+            yield* kernel.stream(runsWatch, { runId: started.runId }).pipe(
+              Stream.filter(entry => entry.event._tag === 'Lifecycle' && entry.event.state === 'completed'),
+              Stream.take(1),
+              Stream.runDrain,
+            )
+            // The old server hands its turns over and stops: the grant is all the next server gets.
+            KeeperTurns.handOver()
+            return { threadId: thread.id }
+          }).pipe(Effect.scoped),
+        )
+        const next = yield* session(
+          { ...dirs, mode: 'claude', keepers: true, plugins },
+          Effect.gen(function* () {
+            const kernel = yield* Kernel
+            yield* kernel.invoke(messagesSend, { thread: allowed.threadId, parts: [{ _tag: 'Text', text: 'write it again' }] })
+            const started = yield* kernel.invoke(agentRun, { threadId: allowed.threadId, agent: 'claude-code' })
+            const settled = yield* kernel.stream(runsWatch, { runId: started.runId }).pipe(
+              Stream.filter(entry => entry.event._tag === 'Lifecycle' && (entry.event.state === 'completed' || entry.event.state === 'failed')),
+              Stream.runHead,
+              // A bound for a loaded shared host: an answer the new server already holds settles the turn at once.
+              Effect.timeout('20 seconds'),
+            )
+            return { settled, run: yield* kernel.invoke(runsGet, { runId: started.runId }), messages: yield* messagesOf(allowed.threadId) }
+          }).pipe(Effect.scoped),
+        )
+        assert.isTrue(Option.isSome(next.settled), 'the new server did not leave the turn waiting on an approval it was already given')
+        assert.isNull(next.run.pendingApproval, 'the remembered approval came back as a card after the hand-over')
+        assert.include(textOf(next.messages), 'permission:allow mode:default')
+      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+    60_000,
+  )
 })
 
 /** The keeper record a run's keeper wrote, once it names the CLI it launched. */
