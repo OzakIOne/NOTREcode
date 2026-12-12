@@ -177,6 +177,15 @@ describe('the subagents under a turn', () => {
     }),
   )
 
+  // Owner 2026-12-12: the rows named the model, not which login paid for it.
+  it.effect("a CLI subagent's row names the account its turn ran as, after its model", () =>
+    Effect.gen(function* () {
+      const s = yield* loaded([{ ...cli, model: 'claude-opus-5-5', account: 'Claude Alex' }, delegated])
+      s.expect(part('toolu_1', 'account')).toHaveText('· Claude Alex')
+      s.expect(part('run-a', 'account')).toBeAbsent()
+    }),
+  )
+
   it.effect('a running delegation says the tool call it is on, during its turn and after it', () =>
     Effect.gen(function* () {
       const suite: TurnChild = { ...delegated, id: 'run-s', state: 'running', result: null, detail: null, finishedAt: null, current: 'Run sleep 30' }

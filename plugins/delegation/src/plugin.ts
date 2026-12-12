@@ -130,6 +130,14 @@ const decodeTurnInput = Schema.decodeUnknownOption(TurnInput)
 const AgentRunOutput = Schema.Struct({ runId: Schema.String, started: Schema.Boolean })
 const decodeAgentRun = Schema.decodeUnknownEffect(AgentRunOutput)
 const decodeAgentIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.String })))
+/** An external CLI turn's account: its result's, else its input's (a picked account, else the session's). */
+const decodeTurnAccount = Schema.decodeUnknownOption(
+  Schema.Struct({ account: Schema.optionalKey(Schema.NullOr(Schema.String)), sessionAccount: Schema.optionalKey(Schema.NullOr(Schema.String)) }),
+)
+/** `accounts.list`, read only for each account's display name, so this plugin holds no contract of ai-accounts. */
+const decodeAccountNames = Schema.decodeUnknownOption(
+  Schema.Array(Schema.Struct({ account: Schema.Struct({ id: Schema.String, displayName: Schema.String }) })),
+)
 
 const failure = (what: string) => (error: { readonly _tag: string; readonly message?: string }) =>
   new DelegationFailure({
@@ -785,8 +793,33 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
             views: messages.some(message => message.parts.some(part => part._tag === 'Extension' && part.kind === 'agent.subagent')) ? yield* views : new Map(),
             now: yield* Clock.currentTimeMillis,
           })
-          return [...delegated, ...cli].toSorted((a, b) => a.startedAt - b.startedAt)
+          const account = cli.length === 0 ? null : yield* accountOfTurn(turn)
+          const named = account === null ? cli : cli.map(child => ({ ...child, account }))
+          return [...delegated, ...named].toSorted((a, b) => a.startedAt - b.startedAt)
         }).pipe(Effect.withSpan('turn subagents list', { attributes: { thread: input.threadId, run: input.runId } }))
+
+      /**
+       * The account a CLI turn ran as, by display name: its result names it once settled, its input before (a picked
+       * account, else the session's); the name comes from the accounts plugin when one is loaded, else the id stays.
+       */
+      const accountOfTurn = (turn: Option.Option<typeof runsGet.output.Type>) =>
+        Effect.gen(function* () {
+          const id = Option.getOrNull(
+            Option.flatMap(turn, detail =>
+              Option.orElse(
+                Option.flatMap(decodeTurnAccount(detail.output), each => Option.fromNullishOr(each.account)),
+                () => Option.flatMap(decodeTurnAccount(detail.input), each => Option.fromNullishOr(each.account ?? each.sessionAccount)),
+              ),
+            ),
+          )
+          if (id === null) return null
+          const kernel = yield* Kernel
+          const listed = yield* kernel.invokeEncoded('accounts.list', {}).pipe(
+            Effect.map(decodeAccountNames),
+            Effect.orElseSucceed(() => Option.none()),
+          )
+          return Option.match(listed, { onNone: () => id, onSome: views => views.find(view => view.account.id === id)?.account.displayName ?? id })
+        })
 
       /**
        * Each thread's latest turn while it runs, with its subagents (`turnChildren`): the thread list's child rows. A

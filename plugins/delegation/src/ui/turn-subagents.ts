@@ -706,6 +706,8 @@ const modelView = Def.fragment((h, row: TurnChild) =>
             providerIcon(h, { agent: '', provider: row.model.split('/')[0] ?? '', model: row.model }),
             h.span.class(styles.modelName).children(row.model.split('/').at(-1) ?? row.model),
           ]),
+      // The login its turn ran as, after the model (owner 2026-12-12): which subscription pays for it.
+      ...(row.account === undefined ? [] : [h.span.class(styles.modelName).attr('data-part', 'account').children(`· ${row.account}`)]),
     ),
 )
 
