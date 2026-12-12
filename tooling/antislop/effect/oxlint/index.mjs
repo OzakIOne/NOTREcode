@@ -88,9 +88,115 @@ const effectOptionsSchema = [
   },
 ];
 
+// use-named-combinators is ported from effect-traits (devinjameson/effect-traits), read at b85cebc on 2026-12-12.
+// Source: https://github.com/devinjameson/effect-traits/blob/main/oxlint/effect/use-named-combinators.ts and its .md doc.
+// License: upstream ships no LICENSE file (private, unpublished), so no source text is copied: the rule's documented
+// pattern list is reimplemented here against this plugin's own AST helpers.
+const isMemberCall = (node, object, property) =>
+  node?.type === "CallExpression" &&
+  node.callee?.type === "MemberExpression" &&
+  !node.callee.computed &&
+  node.callee.object?.type === "Identifier" &&
+  node.callee.object.name === object &&
+  node.callee.property?.type === "Identifier" &&
+  node.callee.property.name === property;
+
+const matchCasesOf = (node) => {
+  const last = node.arguments.at(-1);
+  return last?.type === "ObjectExpression" ? last : undefined;
+};
+
+const caseValueOf = (cases, name) => {
+  for (const property of cases.properties) {
+    if (property.type !== "Property" || property.computed) continue;
+    const key =
+      property.key.type === "Identifier"
+        ? property.key.name
+        : property.key.type === "Literal" && typeof property.key.value === "string"
+          ? property.key.value
+          : undefined;
+    if (key === name) return property.value;
+  }
+  return undefined;
+};
+
+const returnedBy = (node) => {
+  if (node?.type !== "ArrowFunctionExpression") return undefined;
+  if (node.body.type !== "BlockStatement") return node.body;
+  const only = node.body.body.length === 1 ? node.body.body[0] : undefined;
+  return only?.type === "ReturnStatement" ? (only.argument ?? undefined) : undefined;
+};
+
+const isEmptyArray = (node) => node?.type === "ArrayExpression" && node.elements.length === 0;
+
+const isSingletonArray = (node) =>
+  node?.type === "ArrayExpression" &&
+  node.elements.length === 1 &&
+  node.elements[0]?.type !== "SpreadElement";
+
+const nothingOf = (node) => {
+  if (node?.type === "Literal" && node.value === null && node.raw === "null") return "null";
+  if (node?.type === "Identifier" && node.name === "undefined") return "undefined";
+  return undefined;
+};
+
+const isEffectCallNamed = (node, name) => isMemberCall(node, "Effect", name);
+
+const isSucceed = (node) =>
+  isMemberCall(node, "Effect", "succeed") || isEffectCallNamed(returnedBy(node), "succeed");
+
+const isFromEntriesOfEntries = (node) => {
+  if (!isMemberCall(node, "Object", "fromEntries")) return false;
+  let inner = node.arguments[0];
+  while (inner?.type === "CallExpression") {
+    if (isMemberCall(inner, "Object", "entries")) return true;
+    inner = inner.callee.type === "MemberExpression" ? inner.callee.object : undefined;
+  }
+  return false;
+};
+
 const plugin = {
   meta: { name: "effect-antislop" },
   rules: {
+    "use-named-combinators": {
+      create(context) {
+        const report = (node, instead) =>
+          context.report({
+            node,
+            message: `This rebuilds ${instead}; call it instead (use-named-combinators).`,
+          });
+        return {
+          CallExpression(node) {
+            if (isFromEntriesOfEntries(node)) {
+              report(node, "a `Record` function (`Record.map`, `Record.filter`, `Record.remove`)");
+              return;
+            }
+            const cases = matchCasesOf(node);
+            if (cases === undefined) return;
+            if (isMemberCall(node, "Option", "match")) {
+              const onNone = returnedBy(caseValueOf(cases, "onNone"));
+              const onSome = returnedBy(caseValueOf(cases, "onSome"));
+              if (isEmptyArray(onNone) && isSingletonArray(onSome)) {
+                report(node, "`Option.toArray` (after `Option.map` when the element is computed)");
+                return;
+              }
+              const nothing = nothingOf(onNone);
+              if (nothing !== undefined && caseValueOf(cases, "onSome") !== undefined) {
+                const getter = nothing === "null" ? "Option.getOrNull" : "Option.getOrUndefined";
+                report(node, `\`${getter}\` (after \`Option.map\` when the value is computed)`);
+              }
+              return;
+            }
+            if (isMemberCall(node, "Result", "match")) {
+              const onFailure = returnedBy(caseValueOf(cases, "onFailure"));
+              if (isEffectCallNamed(onFailure, "fail") && isSucceed(caseValueOf(cases, "onSuccess"))) {
+                report(node, "`Effect.fromResult` (after `Result.mapError` when the failure is changed)");
+              }
+            }
+          },
+        };
+      },
+    },
     "no-domain-effect-run": {
       meta: { schema: effectOptionsSchema },
       create(context) {
