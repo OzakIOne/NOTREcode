@@ -1,14 +1,21 @@
+import { Host } from '@notrecode/host'
+import { InstallationDirectories } from '@notrecode/runtime-contracts/installation-directories'
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
 import { instructionsSettingsSection } from './ui-metadata.ts'
 import { contribute, definePlugin, Kernel } from '@notrecode/kernel'
-import { Config, Effect, Option, Schema } from 'effect'
+import { Config, Effect, Option, Path, Schema } from 'effect'
 import { type InstructionDocument, InstructionsError, instructionsList, instructionsResolve, type ResolveInput } from './contracts.ts'
 import { type DiscoveryOptions, type DiscoveryView, makeDiscovery, type ProjectTrust } from './discovery.ts'
 
-export type InstructionsOptions = Partial<DiscoveryOptions>
+export interface InstructionsOptions extends Partial<DiscoveryOptions> {
+  /**
+   * The OS whose config layout the default `globalRoots` follow (`darwin`, `linux`, `win32`). Default: this runtime's
+   * `Host`. A test passes it to prove the layout it asserts.
+   */
+  readonly platform?: string | undefined
+}
 
-const defaults: Omit<DiscoveryOptions, 'home'> = {
-  globalRoots: ['~/.config/notrecode'],
+const defaults: Omit<DiscoveryOptions, 'home' | 'globalRoots'> = {
   fileNames: ['AGENTS.md', 'CLAUDE.md', 'CLAUDE.local.md'],
   ruleDirectories: ['.claude/rules'],
   workspaceMarkers: ['.jj', '.git'],
@@ -47,6 +54,22 @@ const projectTrust = (): Effect.Effect<ProjectTrust, never, Kernel> =>
   })
 
 /**
+ * The default global roots: this installation's own config directory for the platform (`~/.config/notrecode` on Linux,
+ * `~/Library/Application Support/notrecode` on macOS, `%APPDATA%\notrecode` on Windows). An explicit `home` is a whole
+ * person — a test's scratch home — so the layout follows it and the real environment's directories are never read.
+ */
+const defaultGlobalRoots = Effect.fn('installation config roots')(function* (input: {
+  readonly home: string | undefined
+  readonly platform: string | undefined
+  readonly path: Path.Path
+}) {
+  const host = yield* Host
+  const env = input.home === undefined ? yield* InstallationDirectories.environment : { HOME: input.home }
+  const root = InstallationDirectories.configOf({ env, platform: input.platform ?? host.platform, path: input.path })
+  return root === undefined ? [] : [root]
+})
+
+/**
  * `instructions.resolve` and `instructions.list` over the files on disk. `FileSystem` and `Path` are requirements of the
  * setup, resolved once here: a host without them does not load the plugin, rather than answering that it found no
  * instruction files. The parse cache lives in the plugin's generation, so a reload starts from fresh parses.
@@ -58,7 +81,9 @@ export const instructionsPlugin = (options: InstructionsOptions = {}) =>
     operations: [instructionsResolve, instructionsList],
     setup: Effect.gen(function* () {
       const home = options.home ?? Option.getOrUndefined(yield* Config.option(Config.String('HOME')))
-      const settings = { ...defaults, ...options, home }
+      const configured = options.globalRoots
+      const globalRoots = configured ?? (yield* defaultGlobalRoots({ home, platform: options.platform, path: yield* Path.Path }))
+      const settings = { ...defaults, globalRoots, ...options, home }
       const { discover } = yield* makeDiscovery(settings)
       /**
        * One discovery. `externalImports: 'trusted'` asks the runtime's trust floor first; the other policies never reach

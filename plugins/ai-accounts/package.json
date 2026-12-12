@@ -30,6 +30,7 @@
     "@notrecode/agent-runtime-contracts": "workspace:*",
     "@notrecode/cli-plugin": "workspace:*",
     "@notrecode/design": "workspace:*",
+    "@notrecode/host": "workspace:*",
     "@notrecode/kernel": "workspace:*",
     "@notrecode/mcp": "workspace:*",
     "@notrecode/models": "workspace:*",

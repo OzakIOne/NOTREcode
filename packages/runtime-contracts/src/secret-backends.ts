@@ -29,7 +29,7 @@ export const SecretBackendRow = Schema.Struct({
   state: Schema.Literals(secretBackendStates),
   /** Whether `secrets.set` may write here: a vault is read-only until it offers a write command. */
   writable: Schema.Boolean,
-  /** Where the values live, in the user's words (`the login keychain`, `/home/x/.notrecode/secrets/store.json`). */
+  /** Where the values live, in the user's words (`the login keychain`, `<home>/.notrecode/secrets/store.json`). */
   location: Schema.String,
   /** The one command that makes the backend usable, or null when nothing needs doing. */
   next: Schema.NullOr(Schema.String),

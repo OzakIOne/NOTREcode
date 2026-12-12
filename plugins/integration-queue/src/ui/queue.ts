@@ -340,7 +340,7 @@ const batchOf = (entries: ReadonlyArray<QueueEntry>, target: string): number =>
 const titleOf = (titles: Readonly<Record<string, string>>, entry: QueueEntry): string =>
   titles[entry.thread] ?? entry.description ?? `thread ${entry.thread.slice(0, 8)}`
 
-/** `/home/me/fleet/notre-live-proj` + `main` → `notre-live-proj › main`: the full target stays in the chip's tip. */
+/** `<home>/fleet/notre-live-proj` + `main` → `notre-live-proj › main`: the full target stays in the chip's tip. */
 const targetLabel = (entry: QueueEntry): string => `${entry.project.split('/').findLast(part => part !== '') ?? entry.project} › ${entry.base}`
 
 /** `12s`, `4m 05s`, `1h 02m`: how long a step took. */

@@ -1,138 +1,227 @@
-$ pnpm exec vitest run apps/cli/test/profiles.test.ts  # MAOCODE_SCREENSHOTS=1 refreshes this file
-$ mao profiles list
-active: minimal (defaults)
-  alex	project	+tracing,budgets,backlog,task-collab,prompt-stash,policies,references,agent-plan,goals,reviews,self-improve	approvals full-access	Alex's setup, mapped from the DSH web profile (~/.dsh/profiles/web): full access
-  full	builtin	+tracing,budgets,backlog,task-collab,prompt-stash,policies,references,agent-plan	Every first-party plugin that makes sense for one person: tracing, budgets, the 
-  minimal	builtin	The defaults: only what every installation runs (threads, runs, the inbox, MCP, 
+$ pnpm exec vitest run apps/cli/test/profiles.test.ts  # NOTRECODE_SCREENSHOTS=1 refreshes this file
+$ notre profiles list
+PROFILE    SOURCE   ADDS
+  alex     project  from full +13 plugins approvals full-access
+  full     builtin  +8 plugins
+  minimal  builtin  no plugin switches
+active: minimal (the defaults)
+base: release — the built-ins every profile and the project set over
+  packages/runtime/distribution.json
+next: notre profiles show <name> — every setting it changes
 
-$ mao profiles show alex
-alex · project · <project>/.maocode/profiles/alex.json · extends full
-Alex's setup, mapped from the DSH web profile (~/.dsh/profiles/web): full access, every first-party plugin he uses on, one JJ workspace per thread.
+$ notre profiles show alex
+alex · project · <project>/.notrecode/profiles/alex.json · extends full
+Alex's setup, mapped from the DSH web profile ($DSH_HOME/profiles/web): full access, every first-party plugin he uses on, one JJ workspace per thread.
+  1. full  builtin  plugins,approvals,accounts  via full
+  2. alex  project  <project>/.notrecode/profiles/alex.json  plugins,approvals,accounts  via alex
 differs from the defaults:
-  approvals.mode = "full-access"  [was "ask" · default]
-  inbox.desktopNotifications = {"enabled":true}  [was null · default]
-  tracing.enabled = true  [was false · default]
-  budgets.enabled = true  [was false · default]
-  backlog.enabled = true  [was false · default]
-  task-collab.enabled = true  [was false · default]
-  prompt-stash.enabled = true  [was false · default]
-  policies.enabled = true  [was false · default]
-  references.enabled = true  [was false · default]
-  workspace.autoWorkspace = true  [was null · default]
-  agent-loop.defaultModel = "opencode-go/deepseek-v4.1-flash"  [was null · default]
+  plugin tracing.enabled = true  [was false · default]
+  plugin budgets.enabled = true  [was false · default]
+  plugin backlog.enabled = true  [was false · default]
+  plugin task-collab.enabled = true  [was false · default]
+  plugin prompt-stash.enabled = true  [was false · default]
+  plugin notification-os.enabled = true  [was false · default]
+  plugin policies.enabled = true  [was false · default]
+  plugin references.enabled = true  [was false · default]
+  theme theme = "light"  [was null · default]
+  setting approvals.mode = "full-access"  [was "ask" · default]
+  setting workspace.autoWorkspace = true  [was null · default]
 
-$ mao profiles import maoprofile1.<share> --name alex-copy --place home
+$ notre profiles import notreprofile1.<share> --name alex-copy --place home
 preview alex-copy → <home>/profiles/alex-copy.json
-  approvals.mode = "full-access"  [was "ask" · default]
-  inbox.desktopNotifications = {"enabled":true}  [was null · default]
-  tracing.enabled = true  [was false · default]
-  budgets.enabled = true  [was false · default]
-  backlog.enabled = true  [was false · default]
-  task-collab.enabled = true  [was false · default]
-  prompt-stash.enabled = true  [was false · default]
-  policies.enabled = true  [was false · default]
-  references.enabled = true  [was false · default]
-  workspace.autoWorkspace = true  [was null · default]
-  agent-loop.defaultModel = "opencode-go/deepseek-v4.1-flash"  [was null · default]
-Nothing was written. Re-run with apply and confirm (`mao profiles import <share> --apply --confirm`).
+  plugin tracing.enabled = true  [was false · default]
+  plugin budgets.enabled = true  [was false · default]
+  plugin backlog.enabled = true  [was false · default]
+  plugin task-collab.enabled = true  [was false · default]
+  plugin prompt-stash.enabled = true  [was false · default]
+  plugin notification-os.enabled = true  [was false · default]
+  plugin policies.enabled = true  [was false · default]
+  plugin references.enabled = true  [was false · default]
+  theme theme = "light"  [was null · default]
+  setting approvals.mode = "full-access"  [was "ask" · default]
+  setting workspace.autoWorkspace = true  [was null · default]
+Nothing was written. Re-run with apply and confirm (`notre profiles import <share> --apply --confirm`).
 
-$ mao profiles import maoprofile1.<share> --name alex-copy --place home --apply --confirm
+$ notre profiles import notreprofile1.<share> --name alex-copy --place home --apply --confirm
 saved alex-copy → <home>/profiles/alex-copy.json
-  approvals.mode = "full-access"  [was "ask" · default]
-  inbox.desktopNotifications = {"enabled":true}  [was null · default]
-  tracing.enabled = true  [was false · default]
-  budgets.enabled = true  [was false · default]
-  backlog.enabled = true  [was false · default]
-  task-collab.enabled = true  [was false · default]
-  prompt-stash.enabled = true  [was false · default]
-  policies.enabled = true  [was false · default]
-  references.enabled = true  [was false · default]
-  workspace.autoWorkspace = true  [was null · default]
-  agent-loop.defaultModel = "opencode-go/deepseek-v4.1-flash"  [was null · default]
-Saved. Try it with `mao --profile alex-copy …`, or `mao profiles use alex-copy`.
+  plugin tracing.enabled = true  [was false · default]
+  plugin budgets.enabled = true  [was false · default]
+  plugin backlog.enabled = true  [was false · default]
+  plugin task-collab.enabled = true  [was false · default]
+  plugin prompt-stash.enabled = true  [was false · default]
+  plugin notification-os.enabled = true  [was false · default]
+  plugin policies.enabled = true  [was false · default]
+  plugin references.enabled = true  [was false · default]
+  theme theme = "light"  [was null · default]
+  setting approvals.mode = "full-access"  [was "ask" · default]
+  setting workspace.autoWorkspace = true  [was null · default]
+Saved. Try it with `notre --profile alex-copy …`, or `notre profiles use alex-copy`.
 
-$ mao profiles diff alex-copy --against alex
+$ notre profiles diff alex-copy --against alex
 alex-copy vs alex: 0 difference(s)
   (identical)
 
-$ mao --profile alex config get approvals.mode
+$ notre --profile alex config get approvals.mode
 approvals.mode = full-access
-  source   profile
-  default  ask
-  applies  live, without a restart; scopes installation, project, thread
-  profile      full-access  (<project>/.maocode/profiles/alex.json (extends full))
-  When agents ask before acting: ask, auto-edit or full-access. The stricter of all layers wins, so a project cannot loosen it.
+  source  profile
+  default ask
+  applies live, without a restart; scopes installation, project, thread
+  profile full-access
+          (<tmp>/n
+          otrecode-cli-OLzmab/project/.notrecode/profiles/alex.json (extends
+          full))
+  When agents ask before acting: ask, auto-edit or full-access. The stricter of
+  all layers wins, so a project cannot loosen it.
 
-$ mao config get approvals.mode
+$ notre config get approvals.mode
 approvals.mode = ask
-  source   default
-  default  ask
-  applies  live, without a restart; scopes installation, project, thread
-  When agents ask before acting: ask, auto-edit or full-access. The stricter of all layers wins, so a project cannot loosen it.
+  source  default
+  default ask
+  applies live, without a restart; scopes installation, project, thread
+  When agents ask before acting: ask, auto-edit or full-access. The stricter of
+  all layers wins, so a project cannot loosen it.
 
-$ mao profiles create bob --enable prompt-stash --description Bob
-created bob at <project>/.maocode/profiles/bob.json
-  prompt-stash.enabled = true  [was false · default]
-Try it once with `mao --profile bob …`; make it your default with `mao profiles use bob`. Commit the file so collaborators see it.
+$ notre profiles create bob --enable prompt-stash --description Bob
+created bob at <project>/.notrecode/profiles/bob.json
+  plugin prompt-stash.enabled = true  [was false · default]
+Try it once with `notre --profile bob …`; make it your default with `notre profiles use bob`. Commit the file so collaborators see it.
 
-$ mao --profile bob config get backlog.enabled
+$ notre --profile bob config get backlog.enabled
 backlog.enabled = false
-  source   default
-  default  false
-  applies  live, without a restart; scopes installation, project
-  Load the backlog plugin. Backlog and kanban: items, claims, item → thread + workspace + agent run → review → done, b:<id> references, GitHub/Linear sync.
+  source  default
+  default false
+  applies live, without a restart; scopes installation, project
+  Load the backlog plugin. Backlog and kanban: items, claims, item → thread +
+  workspace + agent run → review → done, b:<id> references, GitHub/Linear sync.
 
-$ mao --profile alex config get backlog.enabled
+$ notre --profile alex config get backlog.enabled
 backlog.enabled = true
-  source   profile
-  default  false
-  applies  live, without a restart; scopes installation, project
-  profile      true  (<project>/.maocode/profiles/alex.json (extends full))
-  Load the backlog plugin. Backlog and kanban: items, claims, item → thread + workspace + agent run → review → done, b:<id> references, GitHub/Linear sync.
+  source  profile
+  default false
+  applies live, without a restart; scopes installation, project
+  profile true
+          (<tmp>/n
+          otrecode-cli-OLzmab/project/.notrecode/profiles/alex.json (extends
+          full))
+  Load the backlog plugin. Backlog and kanban: items, claims, item → thread +
+  workspace + agent run → review → done, b:<id> references, GitHub/Linear sync.
 
-$ mao profiles use alex
-profile.default = alex
-alex applies from now on; `mao profiles use --clear` returns to the defaults.
+$ notre profiles create composed --use full --use alex[plugins] --place home
+created composed at <home>/profiles/composed.json
+  plugin tracing.enabled = true  [was false · default]
+  plugin budgets.enabled = true  [was false · default]
+  plugin backlog.enabled = true  [was false · default]
+  plugin task-collab.enabled = true  [was false · default]
+  plugin prompt-stash.enabled = true  [was false · default]
+  plugin notification-os.enabled = true  [was false · default]
+  plugin policies.enabled = true  [was false · default]
+  plugin references.enabled = true  [was false · default]
+  setting workspace.autoWorkspace = true  [was null · default]
+Try it once with `notre --profile composed …`; make it your default with `notre profiles use composed`.
 
-$ mao profiles list
-active: alex (installation, project)
-* alex	project	+tracing,budgets,backlog,task-collab,prompt-stash,policies,references,agent-plan,goals,reviews,self-improve	approvals full-access	Alex's setup, mapped from the DSH web profile (~/.dsh/profiles/web): full access
-  alex-copy	home	+tracing,budgets,backlog,task-collab,prompt-stash,policies,references,agent-plan,goals,reviews,self-improve	approvals full-access	Alex's setup, mapped from the DSH web profile (~/.dsh/profiles/web): full access
-  bob	project	+prompt-stash	Bob
-  full	builtin	+tracing,budgets,backlog,task-collab,prompt-stash,policies,references,agent-plan	Every first-party plugin that makes sense for one person: tracing, budgets, the 
-  minimal	builtin	The defaults: only what every installation runs (threads, runs, the inbox, MCP, 
-
-$ mao profiles diff alex --against full
-alex vs full: 4 difference(s)
-  theme theme = "light"  [was null · default]
-  setting approvals.mode = "full-access"  [was "ask" · default]
-  setting inbox.desktopNotifications = {"enabled":true}  [was null · default]
+$ notre profiles show composed
+composed · home · <home>/profiles/composed.json · extends alex → full
+  1. full  builtin  plugins,approvals,accounts  via full
+  2. alex  project  <project>/.notrecode/profiles/alex.json  plugins  via alex[plugins]
+  3. composed  home  <home>/profiles/composed.json  plugins,approvals,accounts  via composed
+differs from the defaults:
+  plugin tracing.enabled = true  [was false · default]
+  plugin budgets.enabled = true  [was false · default]
+  plugin backlog.enabled = true  [was false · default]
+  plugin task-collab.enabled = true  [was false · default]
+  plugin prompt-stash.enabled = true  [was false · default]
+  plugin notification-os.enabled = true  [was false · default]
+  plugin policies.enabled = true  [was false · default]
+  plugin references.enabled = true  [was false · default]
   setting workspace.autoWorkspace = true  [was null · default]
 
-$ mao profile list
+$ notre profiles list
+PROFILE      SOURCE   ADDS
+  alex       project  from full +13 plugins approvals full-access
+  alex-copy  home     from full +13 plugins approvals full-access
+  bob        project  +1 plugin
+  composed   home     from full + alex[plugins] +13 plugins
+  full       builtin  +8 plugins
+  minimal    builtin  no plugin switches
+active: minimal (the defaults)
+base: release — the built-ins every profile and the project set over
+  packages/runtime/distribution.json
+next: notre profiles show <name> — every setting it changes
+
+$ notre profiles create bad-part --use full[nope]
+error: full[nope]: nope is not a part of a profile
+hint: A profile contributes plugins, approvals, accounts: write `full[plugins,approvals,accounts]`, or drop the brackets to take all of it.
+
+$ notre profiles create no-parent --use ghost
+error: no profile is named ghost
+hint: Use one of alex, alex-copy, bob, composed, full, minimal (`notre profiles list`), or create it: `notre profiles create ghost`.
+
+$ notre profiles create bad-part --use full
+created bad-part at <project>/.notrecode/profiles/bad-part.json
+  plugin tracing.enabled = true  [was false · default]
+  plugin budgets.enabled = true  [was false · default]
+  plugin backlog.enabled = true  [was false · default]
+  plugin task-collab.enabled = true  [was false · default]
+  plugin prompt-stash.enabled = true  [was false · default]
+  plugin policies.enabled = true  [was false · default]
+  plugin references.enabled = true  [was false · default]
+Try it once with `notre --profile bad-part …`; make it your default with `notre profiles use bad-part`. Commit the file so collaborators see it.
+
+$ notre profiles use alex
+profile.default = alex
+alex applies from now on; `notre profiles use --clear` returns to the defaults.
+
+$ notre profiles list
+PROFILE      SOURCE   ADDS
+✓ alex       project  from full +13 plugins approvals full-access
+  alex-copy  home     from full +13 plugins approvals full-access
+  bad-part   project  from full +8 plugins
+  bob        project  +1 plugin
+  composed   home     from full + alex[plugins] +13 plugins
+  full       builtin  +8 plugins
+  minimal    builtin  no plugin switches
 active: alex (installation, project)
-* alex	project	+tracing,budgets,backlog,task-collab,prompt-stash,policies,references,agent-plan,goals,reviews,self-improve	approvals full-access	Alex's setup, mapped from the DSH web profile (~/.dsh/profiles/web): full access
-  alex-copy	home	+tracing,budgets,backlog,task-collab,prompt-stash,policies,references,agent-plan,goals,reviews,self-improve	approvals full-access	Alex's setup, mapped from the DSH web profile (~/.dsh/profiles/web): full access
-  bob	project	+prompt-stash	Bob
-  full	builtin	+tracing,budgets,backlog,task-collab,prompt-stash,policies,references,agent-plan	Every first-party plugin that makes sense for one person: tracing, budgets, the 
-  minimal	builtin	The defaults: only what every installation runs (threads, runs, the inbox, MCP, 
+base: release — the built-ins every profile and the project set over
+  packages/runtime/distribution.json
+next: notre profiles show <name> — every setting it changes
 
-$ mao profile use bob
+$ notre profiles diff alex --against full
+alex vs full: 4 difference(s)
+  plugin notification-os.enabled = true  [was false · default]
+  theme theme = "light"  [was null · default]
+  setting approvals.mode = "full-access"  [was "ask" · default]
+  setting workspace.autoWorkspace = true  [was null · default]
+
+$ notre profile list
+PROFILE      SOURCE   ADDS
+✓ alex       project  from full +13 plugins approvals full-access
+  alex-copy  home     from full +13 plugins approvals full-access
+  bad-part   project  from full +8 plugins
+  bob        project  +1 plugin
+  composed   home     from full + alex[plugins] +13 plugins
+  full       builtin  +8 plugins
+  minimal    builtin  no plugin switches
+active: alex (installation, project)
+base: release — the built-ins every profile and the project set over
+  packages/runtime/distribution.json
+next: notre profiles show <name> — every setting it changes
+
+$ notre profile use bob
 profile.default = bob (was alex)
-bob applies from now on; `mao profiles use --clear` returns to the defaults.
+bob applies from now on; `notre profiles use --clear` returns to the defaults.
 
-$ mao profile use alex
+$ notre profile use alex
 profile.default = alex (was bob)
-alex applies from now on; `mao profiles use --clear` returns to the defaults.
+alex applies from now on; `notre profiles use --clear` returns to the defaults.
 
-$ mao --profile nope profiles list
-error: configuration: no profile is named nope. Use one of alex, alex-copy, bob, full, minimal (`mao profiles list`), or create it: `mao profiles create nope`.
-hint: Use one of alex, alex-copy, bob, full, minimal (`mao profiles list`), or create it: `mao profiles create nope`.
+$ notre --profile nope profiles list
+error: configuration: no profile is named nope. Use one of alex, alex-copy, bad-part, bob, composed, full, minimal (`notre profiles list`), or create it: `notre profiles create nope`.
+hint: Use one of alex, alex-copy, bad-part, bob, composed, full, minimal (`notre profiles list`), or create it: `notre profiles create nope`.
 
-$ mao profiles remove bob --yes
-removed bob (<project>/.maocode/profiles/bob.json)
+$ notre profiles remove bob --yes
+removed bob (<project>/.notrecode/profiles/bob.json)
 Removed.
 
-$ mao profiles use --clear
+$ notre profiles use --clear
 profile.default = (defaults) (was alex)
 Back to the defaults (minimal).

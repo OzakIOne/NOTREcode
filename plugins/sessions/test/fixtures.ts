@@ -1,3 +1,5 @@
+import { Host } from '@notrecode/host'
+import { InstallationDirectories } from '@notrecode/runtime-contracts/installation-directories'
 import { Effect, FileSystem, Path } from 'effect'
 
 const lines = (...records: ReadonlyArray<unknown>) => `${records.map(record => JSON.stringify(record)).join('\n')}\n`
@@ -167,25 +169,30 @@ const opencodeFiles = {
   'part/msg_2/prt_2.json': { id: 'prt_2', type: 'text', text: 'Done: the form uses the library button.' },
 }
 
-/** Writes every fixture under a fake user home, as each tool lays its files out; returns the paths tests change. */
+/**
+ * Writes every fixture under a fake user home, as each tool lays its files out; returns the paths tests change. Each home
+ * comes from the same resolver the plugin reads with, so the fixture and the reading agree on the OS this test runs on
+ * (OpenCode's data directory is not `~/.local/share` on macOS or Windows).
+ */
 export const writeFixtureHome = (home: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
+    const homes = InstallationDirectories.harnessesOf({ env: { HOME: home }, platform: (yield* Host).platform, path })
+    const claude = path.join(homes.claude ?? home, 'projects', '-work-app', 'claude-1.jsonl')
+    const codex = path.join(homes.codex ?? home, 'sessions', '2026', '11', '21', 'rollout-2026-11-21T09-00-00-codex-1.jsonl')
+    const pi = path.join(homes.pi ?? home, 'agent', 'sessions', '--work-docs--', '2026-11-22T08-00-00-000Z_pi-1.jsonl')
+    const dsh = path.join(homes.dsh ?? home, 'storages', 'session_projcache', 'sessions', 'session-dsh-1.json')
+    const storage = path.join(homes.opencode ?? home, 'storage')
     const write = (file: string, content: string) =>
       Effect.andThen(fs.makeDirectory(path.dirname(file), { recursive: true }), fs.writeFileString(file, content))
-    const claude = path.join(home, '.claude', 'projects', '-work-app', 'claude-1.jsonl')
-    const codex = path.join(home, '.codex', 'sessions', '2026', '11', '21', 'rollout-2026-11-21T09-00-00-codex-1.jsonl')
-    const pi = path.join(home, '.pi', 'agent', 'sessions', '--work-docs--', '2026-11-22T08-00-00-000Z_pi-1.jsonl')
     yield* write(claude, claudeTranscript)
     yield* write(codex, codexRollout)
-    yield* write(path.join(home, '.codex', 'sessions', '2026', '11', '21', 'rollout-2026-11-21T08-00-00-old.jsonl.zst'), 'compressed')
+    yield* write(path.join(homes.codex ?? home, 'sessions', '2026', '11', '21', 'rollout-2026-11-21T08-00-00-old.jsonl.zst'), 'compressed')
     yield* write(pi, piSession)
-    const dsh = path.join(home, '.dsh', 'storages', 'session_projcache', 'sessions', 'session-dsh-1.json')
     yield* write(dsh, dshSession)
     // Another DSH storage keeps per-session records that are not conversations: never read.
-    yield* write(path.join(home, '.dsh', 'storages', 'thread_attention', 'sessions', 'session-dsh-1.json'), JSON.stringify({ version: 1, record: {} }))
-    const storage = path.join(home, '.local', 'share', 'opencode', 'storage')
+    yield* write(path.join(homes.dsh ?? home, 'storages', 'thread_attention', 'sessions', 'session-dsh-1.json'), JSON.stringify({ version: 1, record: {} }))
     yield* Effect.forEach(Object.entries(opencodeFiles), ([file, content]) => write(path.join(storage, file), JSON.stringify(content)), { discard: true })
     return { claude, codex, pi, dsh, opencode: path.join(storage, 'session', 'proj1', 'ses_1.json') }
   })

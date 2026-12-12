@@ -235,14 +235,14 @@ refusal: a plugin that cannot be rebuilt is reported, never silently half-applie
 
 ### This repository's `alex` profile
 
-[`.notrecode/profiles/alex.json`](../../.notrecode/profiles/alex.json) maps the user's DSH web profile (`~/.dsh/profiles/web`,
+[`.notrecode/profiles/alex.json`](../../.notrecode/profiles/alex.json) maps the user's DSH web profile (`$DSH_HOME/profiles/web`,
 read for names and non-secret settings only) onto notrecode: extends `full`, approvals `full-access` (DSH preset
 `danger-full-access`), backlog, reviews, budgets, goals, self-improve, policies, references, agent-plan, prompt-stash and
 tracing on, `workspace.autoWorkspace` (DSH `isolateByDefault`), inbox desktop notifications, theme `light`. The accounts
 (Claude, Codex, OpenCode Go, Copilot) stay in the personal `~/.notrecode/profiles/alex.json`, which layers over this
 committed profile by name. Its `notes` list what did not map (unported DSH plugins, installation-level fleet/relay, the
 default model, the workbench layout). The DSH profile configures no `@dshfiles/policies` rules, so there was nothing to
-convert (`notre dsh policies ~/.dsh/profiles/web` previews any added later).
+convert (`notre dsh policies $DSH_HOME/profiles/web` previews any added later).
 
 ## Storage (golden rule 6)
 

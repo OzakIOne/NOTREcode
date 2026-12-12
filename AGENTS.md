@@ -1,6 +1,6 @@
 # NOTREcode
 
-Plugin-first coding and multi-agent harness. Every piece of business logic is an operation that plugins replace, guard, decorate or observe. Read [README.md](README.md) and [plans/README.md](plans/README.md) before architectural work; the plans hold the status-tagged decisions. The global contract (`~/.dsh/AGENTS.md`) holds harness-neutral defaults; this file holds notrecode rules.
+Plugin-first coding and multi-agent harness. Every piece of business logic is an operation that plugins replace, guard, decorate or observe. Read [README.md](README.md) and [plans/README.md](plans/README.md) before architectural work; the plans hold the status-tagged decisions. The global contract (`$DSH_HOME/AGENTS.md`) holds harness-neutral defaults; this file holds notrecode rules.
 
 ## Baseline rules
 

@@ -1,4 +1,6 @@
 import { contribute, CurrentInvocation, definePlugin, Kernel, KernelHandle, type KernelShape, whenLoaded, withInvocation } from '@notrecode/kernel'
+import { Host } from '@notrecode/host'
+import { InstallationDirectories } from '@notrecode/runtime-contracts/installation-directories'
 import { migrate } from '@notrecode/storage'
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
 import { pastSessionsSettingsSection } from './ui-metadata.ts'
@@ -108,8 +110,10 @@ export const sessionsPlugin = (options: SessionsSettings = {}) =>
       const discovery = yield* makeDiscovery
       const batchSize = settings.batchSize ?? 20
       const home = settings.home ?? Option.getOrUndefined(yield* Config.option(Config.String('HOME')))
-      // An explicit home is a whole user home: the environment's XDG data directory belongs to the real one.
-      const dataHome = settings.home === undefined ? Option.getOrUndefined(yield* Config.option(Config.String('XDG_DATA_HOME'))) : undefined
+      // An explicit home is a whole user home: the environment's XDG directories and another harness's variables belong
+      // to the real one, so a test that names a scratch home gets that scratch home's layout and nothing else.
+      const env = settings.home === undefined ? yield* InstallationDirectories.environment : { HOME: settings.home }
+      const platform = (yield* Host).platform
 
       const enabledOf = Effect.gen(function* () {
         const rows = yield* store.sources
@@ -125,7 +129,7 @@ export const sessionsPlugin = (options: SessionsSettings = {}) =>
         Effect.gen(function* () {
           const kernel = yield* Kernel
           const configured = settings.sources?.[source]?.roots ?? []
-          const defaults = home === undefined ? [] : defaultRoots({ home, dataHome, path })[source]
+          const defaults = home === undefined ? [] : defaultRoots({ env, platform, path })[source]
           const accounts = Option.isNone(yield* Effect.option(kernel.operation('accounts.list')))
             ? []
             : yield* kernel.invokeEncoded('accounts.list', {}).pipe(

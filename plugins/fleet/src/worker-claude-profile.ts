@@ -154,7 +154,7 @@ export class WorkerClaudeProfile {
       if (!path.isAbsolute(binding.profileDir) || path.resolve(binding.profileDir) !== binding.profileDir)
         return yield* refuse(
           `the profile directory for ${input.selector} is not an absolute, normalized path`,
-          `Write an absolute path (like /Users/me/.claude-accounts/work) in ${registryFile}: a relative one would resolve against whatever directory the run happens to use.`,
+          `Write an absolute path (like <home>/.claude-accounts/work) in ${registryFile}: a relative one would resolve against whatever directory the run happens to use.`,
         )
       const profileInfo = yield* Effect.option(fs.lstat(binding.profileDir))
       if (Option.isNone(profileInfo))

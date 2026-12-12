@@ -388,7 +388,7 @@ const parseOpencode = (files: OpencodeFiles, fallbackId: string): ParsedSession 
 const rowValue = (rows: Schema.Json | undefined, name: string) => field(field(rows, name), 'val')
 
 /**
- * DSH: `~/.dsh/storages/session_projcache/sessions/session-<id>.json`, the session's projection cache. `identity` holds
+ * DSH: `$DSH_HOME/storages/session_projcache/sessions/session-<id>.json`, the session's projection cache. `identity` holds
  * the folder it started in and its creation time; `rows.<name>.val` holds one projection each: `title`, the current
  * `workingDirectory`, `timeContext.lastMessageTime`, and `turnOutline.turns` — each turn's prompt and answer, the text
  * the archive searches. The full event log stays DSH's own: an outline is not imported as a thread.

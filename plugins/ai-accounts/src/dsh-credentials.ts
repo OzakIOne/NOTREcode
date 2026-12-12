@@ -1,5 +1,7 @@
 import { type SecretBackend, SecretBackendFailure } from '@notrecode/runtime-contracts/secret-backends'
-import { Config, Effect, FileSystem, Option, Path, Redacted, Schema } from 'effect'
+import { InstallationDirectories } from '@notrecode/runtime-contracts/installation-directories'
+import { Host } from '@notrecode/host'
+import { Effect, FileSystem, Option, Path, Redacted, Schema } from 'effect'
 import { parse } from 'yaml'
 
 /**
@@ -12,7 +14,7 @@ import { parse } from 'yaml'
  *    Mistral or Command Code row, found the way DSH finds it (dshfiles `plugins/@dshfiles/ai-accounts/src/{mistral-account,
  *    commandcode-usage}.ts`, MIT): Copilot's GitHub token from the grant DSH's sign-in stored under `records:`; Mistral's
  *    and Command Code's `apiKeyEnv` from `refs`, else, unless the row is `authSource: reference`, the key their official
- *    CLI saved (`$VIBE_HOME/.env`, `~/.commandcode/auth.json`). Nothing else under `records:` is read.
+ *    CLI saved (`$VIBE_HOME/.env`, `<COMMAND_CODE_HOME>/auth.json`). Nothing else under `records:` is read.
  */
 const backendId = 'dsh'
 
@@ -71,7 +73,7 @@ export interface DshLocations {
   readonly dshHome: string
   /** `$VIBE_HOME`, else `~/.vibe`: where Vibe saved the Mistral key DSH reads for an `authSource: cli` row. */
   readonly vibeHome: string | null
-  /** `~/.commandcode`: where the Command Code CLI saved its key. */
+  /** The Command Code CLI's own home: where it saved its key. */
   readonly commandCodeHome: string | null
 }
 
@@ -182,22 +184,21 @@ export const dshCredentialsBackend = (options: DshLocations & { readonly fs: Fil
   }
 }
 
-const variable = (name: string) => Effect.orElseSucceed(Config.option(Config.String(name)), () => Option.none<string>())
-
-/** Where DSH and the CLIs it reads keep their keys: `$DSH_HOME` else `~/.dsh`; none without an absolute home. */
+/**
+ * Where DSH and the CLIs it reads keep their keys: DSH's home from the one resolver (`$DSH_HOME`, else its documented
+ * default), and none when that resolves no absolute directory, so the backend reports itself missing rather than guessing.
+ */
 export const dshLocations = Effect.gen(function* () {
   const path = yield* Path.Path
-  const absolute = (value: Option.Option<string>) =>
-    Option.filter(
-      Option.map(value, each => each.trim()),
-      each => each.startsWith('/'),
-    )
-  const home = absolute(yield* variable('HOME'))
-  const dshHome = Option.orElse(absolute(yield* variable('DSH_HOME')), () => Option.map(home, each => path.join(each, '.dsh')))
-  const vibeHome = Option.orElse(absolute(yield* variable('VIBE_HOME')), () => Option.map(home, each => path.join(each, '.vibe')))
-  return Option.map(dshHome, (each): DshLocations => ({
-    dshHome: each,
-    vibeHome: Option.getOrNull(vibeHome),
-    commandCodeHome: Option.getOrNull(Option.map(home, value => path.join(value, '.commandcode'))),
-  }))
+  const host = yield* Host
+  const env = yield* InstallationDirectories.environment
+  const homes = InstallationDirectories.harnessesOf({ env, platform: host.platform, path })
+  const usable = (value: string | undefined) => (value === undefined || !path.isAbsolute(value) ? undefined : value)
+  const dshHome = usable(homes.dsh)
+  if (dshHome === undefined) return Option.none<DshLocations>()
+  return Option.some<DshLocations>({
+    dshHome,
+    vibeHome: usable(homes.vibe) ?? null,
+    commandCodeHome: usable(homes.commandcode) ?? null,
+  })
 })

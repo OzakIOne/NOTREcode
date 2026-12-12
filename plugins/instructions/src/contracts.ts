@@ -8,7 +8,7 @@ export type InstructionScope = typeof InstructionScope.Type
 
 /** Why a document was considered. Imports inherit the scope of the document that imported them. */
 export const InstructionReason = Schema.Union([
-  /** Found in a configured global root (`~/.config/notrecode`, `~/.dsh`, …). */
+  /** Found in a configured global root: this installation's own config directory, or one a person added. */
   Schema.TaggedStruct('GlobalRoot', { root: Schema.String }),
   /** In a directory on the path from the workspace root down to `cwd`. */
   Schema.TaggedStruct('Ancestor', { directory: Schema.String, cwd: Schema.String }),

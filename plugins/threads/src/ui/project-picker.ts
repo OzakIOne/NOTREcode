@@ -100,7 +100,7 @@ const browseRequest = (query: string) => {
   return typed.leaf.startsWith('.') ? `${typed.directory}.` : typed.directory
 }
 
-/** `~` for the home folder, so a row reads `~/dev/maocode`, never `/Users/me/dev/notrecode`. */
+/** `~` for the home folder, so a row reads `~/dev/<repo>`, never one person’s absolute home. */
 const tilde = (path: string, home: string) => {
   if (home === '' || home === '/') return path
   if (path === home) return '~'

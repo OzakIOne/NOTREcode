@@ -4,7 +4,7 @@ import { Option, Schema } from 'effect'
 import { redact, redactPart } from '../redact-part.ts'
 
 /**
- * A DSH session's event log (`~/.dsh/sessions/<folder>/<session>/session.v4.jsonl.zstd`, format version 4) as notrecode
+ * A DSH session's event log (`$DSH_HOME/sessions/<folder>/<session>/session.v4.jsonl.zstd`, format version 4) as notrecode
  * thread messages, read only. One JSON event per line; the lines this view draws are the person's prompts, each step's
  * answer (reasoning, text, tool calls), each tool result, a relayed message from another agent and a compaction. Every
  * other line (requests, jobs, context injections such as the time or the skill catalog) is left out, as DSH's own thread

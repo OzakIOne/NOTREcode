@@ -676,6 +676,37 @@ const plugin = {
         }
       },
     },
+    'no-user-filesystem-literals': {
+      create(context) {
+        const filename = normalizePath(context.getFilename())
+        // A test writes its own scratch home, and a bench harness reads one it made: nothing there is a default a person
+        // inherits. The one resolver is where the names are allowed to live; every other file goes through it.
+        if (testFilePattern.test(filename) || /(?:^|\/)(?:test|tests|bench)\//u.test(filename)) return {}
+        if (filename.endsWith('/packages/runtime-contracts/src/installation-directories.ts')) return {}
+        // Screenshot scene data: a made-up persona's folder, drawn in a capture, never resolved or read. The demo path is
+        // the point of the scene, so a placeholder would make the picture show something the product cannot print.
+        if (/(?:^|\/)ui\/scenes\.ts$/u.test(filename)) return {}
+        const forbidden = [
+          { pattern: /~\/\.dsh(?![\w-])/gu, what: "another harness's home (`~/.dsh`)" },
+          { pattern: /\/Users\/[A-Za-z0-9._-]+/gu, what: 'one machine\'s home (`/Users/<name>`)' },
+          { pattern: /\/home\/[A-Za-z0-9._-]+/gu, what: "one machine's home (`/home/<name>`)" },
+        ]
+        return {
+          Program(node) {
+            const text = context.sourceCode.getText()
+            for (const each of forbidden) {
+              for (const match of text.matchAll(each.pattern)) {
+                const line = text.slice(0, match.index).split('\n').length
+                context.report({
+                  node,
+                  message: `${each.what} is a user-filesystem assumption: a default must resolve through @notrecode/runtime-contracts/installation-directories (env var first, then the platform layout), a harness home through its documented variable, and a document uses <home>. Line ${line}.`,
+                })
+              }
+            }
+          },
+        }
+      },
+    },
     'sorted-pin': {
       meta: { fixable: 'code' },
       create(context) {

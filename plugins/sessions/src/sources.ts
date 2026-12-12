@@ -1,3 +1,4 @@
+import { InstallationDirectories } from '@notrecode/runtime-contracts/installation-directories'
 import { Effect, FileSystem, Option, Path } from 'effect'
 import type { SessionSource } from './contracts.ts'
 import { type ParsedSession, SessionFormats } from './formats.ts'
@@ -36,17 +37,22 @@ const isSubagentSidechain = (path: Path.Path) => (file: string) => file.split(pa
 
 /**
  * The directories each source reads under a user home (or an AI-account profile home), as the tools lay them out:
- * Claude Code `projects/`, Codex `sessions/` and `archived_sessions/`, opencode `storage/` (XDG data), pi `sessions/`,
- * DSH's session projection cache (its other storages keep per-session records that are not conversations).
+ * Claude Code `projects/`, Codex `sessions/` and `archived_sessions/`, opencode `storage/` (its platform data directory),
+ * pi `sessions/`, DSH's session projection cache (its other storages keep per-session records that are not conversations).
+ * Every one of those homes comes from the one resolver, so a user who moved theirs with an official variable is read where
+ * it lives, and a directory another product owns is never assumed here.
  */
-export const defaultRoots = (input: { readonly home: string; readonly dataHome: string | undefined; readonly path: Path.Path }) =>
-  ({
-    claude: [input.path.join(input.home, '.claude', 'projects')],
-    codex: [input.path.join(input.home, '.codex', 'sessions'), input.path.join(input.home, '.codex', 'archived_sessions')],
-    opencode: [input.path.join(input.dataHome ?? input.path.join(input.home, '.local', 'share'), 'opencode', 'storage')],
-    pi: [input.path.join(input.home, '.pi', 'agent', 'sessions')],
-    dsh: [input.path.join(input.home, '.dsh', 'storages', 'session_projcache', 'sessions')],
-  }) satisfies Readonly<Record<FileSource, ReadonlyArray<string>>>
+export const defaultRoots = (input: { readonly env: Readonly<Record<string, string | undefined>>; readonly platform: string; readonly path: Path.Path }) => {
+  const homes = InstallationDirectories.harnessesOf(input)
+  const under = (home: string | undefined, ...segments: ReadonlyArray<string>) => (home === undefined ? [] : [input.path.join(home, ...segments)])
+  return {
+    claude: under(homes.claude, 'projects'),
+    codex: [...under(homes.codex, 'sessions'), ...under(homes.codex, 'archived_sessions')],
+    opencode: under(homes.opencode, 'storage'),
+    pi: under(homes.pi, 'agent', 'sessions'),
+    dsh: under(homes.dsh, 'storages', 'session_projcache', 'sessions'),
+  } satisfies Readonly<Record<FileSource, ReadonlyArray<string>>>
+}
 
 /** Where an AI account's own profile keeps the sessions of its CLI (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, XDG dirs). */
 export const profileRoots = (input: {

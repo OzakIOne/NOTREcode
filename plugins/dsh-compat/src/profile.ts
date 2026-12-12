@@ -4,7 +4,7 @@ import { DshCompatError, type ProfileRow, type SkippedRow } from './contracts.ts
 import { DshNaming } from './naming.ts'
 
 /**
- * DSH profiles (`~/.dsh/profiles/<name>/`) are Cordis Loader trees: `cordis.yml` holds the base rows and
+ * DSH profiles (`$DSH_HOME/profiles/<name>/`) are Cordis Loader trees: `cordis.yml` holds the base rows and
  * `cordis.patch.yml` the user's patch layer (id-targeted overrides, disables, `insert` lists; `!!js` expressions). A
  * plugin package ships its own `cordis.patch.yml` with the rows it inserts or disables. This composes those layers the
  * way DSH documents them, for the rows that matter to notrecode: which packages load, enabled or not, with which config.
@@ -161,7 +161,7 @@ const compose = Effect.fn('dsh profile compose')(function* (profile: string) {
       () =>
         new DshCompatError({
           message: `${resolved} is not a DSH profile`,
-          hint: 'Pass a profile directory such as ~/.dsh/profiles/web (it holds cordis.yml and cordis.patch.yml).',
+          hint: 'Pass a profile directory such as $DSH_HOME/profiles/web (it holds cordis.yml and cordis.patch.yml).',
         }),
     ),
   )
@@ -171,7 +171,7 @@ const compose = Effect.fn('dsh profile compose')(function* (profile: string) {
   if (base.length === 0 && patch.length === 0)
     return yield* new DshCompatError({
       message: `${directory} has no Loader rows`,
-      hint: 'Pass a DSH profile directory whose cordis.yml or cordis.patch.yml lists rows (~/.dsh/profiles/<name>).',
+      hint: 'Pass a DSH profile directory whose cordis.yml or cordis.patch.yml lists rows ($DSH_HOME/profiles/<name>).',
     })
   const start = applyPatch([], base)
   const composed = applyPatch(start.rows, patch)

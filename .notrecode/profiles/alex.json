@@ -2,7 +2,7 @@
   "format": "notrecode.profile",
   "version": 1,
   "name": "alex",
-  "description": "Alex's setup, mapped from the DSH web profile (~/.dsh/profiles/web): full access, every first-party plugin he uses on, one JJ workspace per thread.",
+  "description": "Alex's setup, mapped from the DSH web profile ($DSH_HOME/profiles/web): full access, every first-party plugin he uses on, one JJ workspace per thread.",
   "extends": "full",
   "config": {
     "plugins": {
@@ -57,12 +57,12 @@
   "theme": "light",
   "notes": [
     "Accounts (Claude, Codex, OpenCode Go, Copilot) stay in the home profile ~/.notrecode/profiles/alex.json: a profile committed in a project is shared with every collaborator, so it never carries accounts. The home profile layers over this one.",
-    "Mapped from ~/.dsh/profiles/web (106 @dshfiles packages, cordis.patch.yml rows); names only, no value copied.",
+    "Mapped from $DSH_HOME/profiles/web (106 @dshfiles packages, cordis.patch.yml rows); names only, no value copied.",
     "Approvals: DSH permission preset danger-full-access \u2192 approvals.mode full-access.",
     "jj-integration isolateByDefault \u2192 workspace.autoWorkspace; models, tools, the agent loop, memory, checkpoints, processes, sessions and ai-accounts load when a command needs them (not forced on, so one-shot commands stay fast).",
     "Notifications: DSH thread-sidebar delivers approval-needed, input-needed, turn-finished and failed to the desktop \u2192 notification-os on (it shows the inbox rows routed to the desktop; terminal notifications are on by default).",
     "Questions: DSH tool-ask-user is timed (300 s); set plugins.builtin.inbox.config.questions.defaultTimeoutSeconds = 300 once the inbox ships that setting (plans/24 \u00a71).",
-    "Policies: @dshfiles/policies is installed but the profile configures no rules; `notre dsh policies ~/.dsh/profiles/web` previews any you add later.",
+    "Policies: @dshfiles/policies is installed but the profile configures no rules; `notre dsh policies $DSH_HOME/profiles/web` previews any you add later.",
     "Default model: opencode-go/deepseek-v4.1-flash, the route the DSH session used. OpenCode Go is an API-key model provider for its OpenAI-compatible gateway (plugins/models `opencodeGoProvider`, header x-opencode-session): models.accounts gets { id, provider: \"opencode-go\", apiKey: \"secret:OPENCODE_GO_API_KEY\" } from the home layer, and agent-loop.defaultModel names the route there too: a profile committed in a project never chooses a person's model. The key stays in the environment, never in this shared file.",
     "Not mapped (keep on `notre dsh import` or wait for a port, plans/22): project-checks, test-runs, preview, whiteboard, annotations, html-render, mermaid-diagrams, turn-summary, diffs-review, diff-viewed, git-worktrees, secret-catalog, backlog-jira, backlog-notion, tweet-context, worktree-memory, sidebar-terminal, editor, queue-reorder.",
     "Not a profile setting: multi-host \u2192 fleet and phone-pairing \u2192 relay are installation settings (`notre config set fleet.enabled`, `notre plugins enable relay`); the opencode-go-mathias account belongs to someone else and is left out.",

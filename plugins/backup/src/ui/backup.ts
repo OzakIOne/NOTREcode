@@ -345,7 +345,7 @@ export const BackupNoDeps = BackupDef.make({
                   .attr('id', 'backup-archive')
                   .attr('type', 'text')
                   .attr('aria-label', 'Archive')
-                  .attr('placeholder', '/home/me/.notrecode/backups/notrecode-20261126T201500Z.tar.gz')
+                  .attr('placeholder', '<home>/.notrecode/backups/notrecode-20261126T201500Z.tar.gz')
                   .value(model.archive)
                   .on('input', ({ value }) => BackupMessage.TypedArchive({ value })),
               ),

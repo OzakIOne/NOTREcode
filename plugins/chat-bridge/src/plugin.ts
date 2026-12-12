@@ -1068,7 +1068,7 @@ export const chatBridgePlugin = (options: ChatBridgeOptions) =>
             if (input.project !== undefined && input.project !== '' && !input.project.startsWith('/'))
               return yield* new ChatBridgeRefused({
                 message: `${input.project} is not an absolute path`,
-                hint: 'Pass the repository’s full path, such as `/home/me/dev/maocode`.',
+                hint: 'Pass the repository’s full path, such as `<home>/dev/<repo>`.',
               })
             const cleared = (value: string | undefined, before: string | null) => (value === undefined ? before : value === '' ? null : value)
             const next: ChatChannel = {

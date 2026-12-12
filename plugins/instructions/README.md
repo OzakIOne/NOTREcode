@@ -20,7 +20,7 @@ import { describeReason, instructionsPlugin, instructionsResolve } from '@notrec
 import { Effect } from 'effect'
 
 const program = Effect.gen(function* () {
-  const kernel = yield* makeKernel([instructionsPlugin({ globalRoots: ['~/.config/notrecode', '~/.dsh'] })])
+  const kernel = yield* makeKernel([instructionsPlugin()])
   const resolved = yield* kernel.invoke(instructionsResolve, { cwd: '/repo/packages/web', paths: ['src/api/users.ts'] })
   for (const document of resolved.documents) console.log(document.path, '—', describeReason(document))
 }).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
@@ -28,18 +28,18 @@ const program = Effect.gen(function* () {
 
 ## Options (all optional)
 
-| Option             | Default                                         | Meaning                                                                                                                                                       |
-| ------------------ | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `globalRoots`      | `['~/.config/notrecode']`                       | Directories searched for `fileNames` before the project; `~/` expands to `home`.                                                                              |
-| `fileNames`        | `['AGENTS.md', 'CLAUDE.md', 'CLAUDE.local.md']` | Checked in each directory, in this order.                                                                                                                     |
-| `ruleDirectories`  | `['.claude/rules']`                             | Relative to each project directory; every `.md` inside (recursively) is a rule.                                                                               |
-| `workspaceMarkers` | `['.jj', '.git']`                               | The nearest ancestor of `cwd` holding one is the workspace root; none found means `cwd`.                                                                      |
-| `maxImportDepth`   | `4`                                             | Import hops below a discovered document (Claude Code's limit).                                                                                                |
-| `externalImports`  | `'deny'`                                        | Whether project/directory documents may import outside the workspace and the global roots: `'deny'`, `'allow'`, or `'trusted'` for the runtime's trust floor. |
-| `maxBytes`         | 1 MiB                                           | Larger files are skipped with a recovery hint.                                                                                                                |
-| `cacheCapacity`    | `512`                                           | Parsed files kept (least recently used evicted).                                                                                                              |
-| `racyWindowMillis` | `2000`                                          | See caching below.                                                                                                                                            |
-| `home`             | `HOME` from the Effect `Config`                 | Expands `~/`.                                                                                                                                                 |
+| Option             | Default                                         | Meaning                                                                                                                                                                                                                    |
+| ------------------ | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `globalRoots`      | this installation's config directory            | Directories searched for `fileNames` before the project: the OS one by default (`$XDG_CONFIG_HOME/notrecode`, `~/Library/Application Support/notrecode`, `%APPDATA%\notrecode`); set your own, and `~/` expands to `home`. |
+| `fileNames`        | `['AGENTS.md', 'CLAUDE.md', 'CLAUDE.local.md']` | Checked in each directory, in this order.                                                                                                                                                                                  |
+| `ruleDirectories`  | `['.claude/rules']`                             | Relative to each project directory; every `.md` inside (recursively) is a rule.                                                                                                                                            |
+| `workspaceMarkers` | `['.jj', '.git']`                               | The nearest ancestor of `cwd` holding one is the workspace root; none found means `cwd`.                                                                                                                                   |
+| `maxImportDepth`   | `4`                                             | Import hops below a discovered document (Claude Code's limit).                                                                                                                                                             |
+| `externalImports`  | `'deny'`                                        | Whether project/directory documents may import outside the workspace and the global roots: `'deny'`, `'allow'`, or `'trusted'` for the runtime's trust floor.                                                              |
+| `maxBytes`         | 1 MiB                                           | Larger files are skipped with a recovery hint.                                                                                                                                                                             |
+| `cacheCapacity`    | `512`                                           | Parsed files kept (least recently used evicted).                                                                                                                                                                           |
+| `racyWindowMillis` | `2000`                                          | See caching below.                                                                                                                                                                                                         |
+| `home`             | `HOME` from the Effect `Config`                 | Expands `~/`.                                                                                                                                                                                                              |
 
 ## Design decisions
 

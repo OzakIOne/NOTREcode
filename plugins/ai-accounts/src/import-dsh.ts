@@ -1,5 +1,7 @@
 import { CallerGrant, callerRootedAtOwner, CurrentInvocation, Kernel } from '@notrecode/kernel'
+import { InstallationDirectories } from '@notrecode/runtime-contracts/installation-directories'
 import { Config, Effect, FileSystem, Option, Path, Schema } from 'effect'
+import { Host } from '@notrecode/host'
 import type { Exposure } from '@notrecode/mcp/contracts'
 import { AccountSlug } from './account-slug.ts'
 import { AccountKind, localHost } from './contracts.ts'
@@ -207,7 +209,7 @@ const explicitFor = (options: {
     if (!mapped.startsWith('/'))
       return stayed(
         `the home mapped for this row is not an absolute path (${mapped})`,
-        `Pass the official CLI home's absolute path: --homes '{"${options.row.instanceId}":"/home/me/.local/share/opencode"}'.`,
+        `Pass the official CLI home's absolute path: --homes '{"${options.row.instanceId}":"<home>/.local/share/opencode"}'.`,
       )
     const kind = options.row.kind === 'opencode-go' ? 'opencode' : options.row.kind === 'github-copilot' ? 'copilot' : options.row.kind
     if (kind !== 'codex' && kind !== 'claude' && kind !== 'vibe' && kind !== 'opencode' && kind !== 'copilot')
@@ -531,16 +533,16 @@ const refusedCaller = (participant: { readonly kind: string; readonly id: string
 /** One environment variable, as the process the runtime booted in sees it; absent is absent, never a failure. */
 const variable = (name: string) => Config.option(Config.String(name)).pipe(Effect.orElseSucceed((): Option.Option<string> => Option.none()))
 
-/** The DSH home a run reads: the flag, then `$DSH_HOME`, then DSH's own `~/.dsh`. */
+/** The DSH home a run reads: the flag, then the one resolver (`$DSH_HOME`, else DSH's documented default). */
 const dshHomeOf = Effect.fn('dsh accounts home')(function* (given: string | undefined) {
   const path = yield* Path.Path
-  const root = (value: Option.Option<string>) => Option.filter(value, each => each.trim() !== '')
   if (given !== undefined) return given
-  const configured = root(yield* variable('DSH_HOME'))
-  if (Option.isSome(configured)) return configured.value.trim()
-  const home = root(yield* variable('HOME'))
-  if (Option.isSome(home)) return path.join(home.value.trim(), '.dsh')
-  return yield* failed('the DSH home could not be worked out', 'Pass --from <dir> (or set DSH_HOME) to name the DSH home whose accounts you mean.')
+  const host = yield* Host
+  const env = yield* InstallationDirectories.environment
+  const dshHome = InstallationDirectories.harnessesOf({ env, platform: host.platform, path }).dsh
+  if (dshHome === undefined || !path.isAbsolute(dshHome))
+    return yield* failed('the DSH home could not be worked out', 'Pass --from <dir> (or set DSH_HOME) to name the DSH home whose accounts you mean.')
+  return dshHome
 })
 
 const nothingToImport = (file: string): ImportResult => ({

@@ -38,7 +38,7 @@ optional onboarding step (`session-sources`) that enables a source.
 | `codex`     | `~/.codex/sessions/**/rollout-*.jsonl`, `~/.codex/archived_sessions`, `<CODEX_HOME>/…`                            | `response_item` messages (`input_text`/`output_text`), `function_call_output`; the replayed `<environment_context>` is skipped                                                                                                                               |
 | `opencode`  | `$XDG_DATA_HOME/opencode/storage` (`session/<project>/<id>.json`, `message/<id>/*.json`, `part/<message>/*.json`) | `text` parts by message role, a `tool` part's `state.output`                                                                                                                                                                                                 |
 | `pi`        | `~/.pi/agent/sessions/<cwd>/<time>_<id>.jsonl`                                                                    | `message` lines: `user`, `assistant`, `toolResult`                                                                                                                                                                                                           |
-| `dsh`       | `~/.dsh/storages/session_projcache/sessions/session-<id>.json` (DSH's session projection cache)                   | `turnOutline` turns: each prompt as user, each answer as assistant; title, folder and times from its rows. Search only: not importable; read it whole and live with `dshLive` (below)                                                                        |
+| `dsh`       | `<DSH_HOME>/storages/session_projcache/sessions/session-<id>.json` (DSH's session projection cache)               | `turnOutline` turns: each prompt as user, each answer as assistant; title, folder and times from its rows. Search only: not importable; read it whole and live with `dshLive` (below)                                                                        |
 | `notrecode` | `threads.list` + `messages.list` (never the threads tables)                                                       | human text as user, other text as assistant, tool results as tool output                                                                                                                                                                                     |
 
 `sources.<id>.roots` adds directories; `home` replaces `HOME` (and then the environment's `XDG_DATA_HOME` is ignored).
@@ -157,11 +157,11 @@ operations, which answer `DshLiveDisabled` with the command that turns it on.
 
 Storage read (format version 4, studied read-only on 2026-12-07):
 
-1. `~/.dsh/storages/session_projcache/sessions/<id>.json`: DSH's projection cache, one per session (`identity.createdAt`,
+1. `<DSH_HOME>/storages/session_projcache/sessions/<id>.json`: DSH's projection cache, one per session (`identity.createdAt`,
    `identity.cwd`, `rows.title.val`, `rows.workingDirectory.val`, `rows.turnBoundary.val.openTurnStartSeq` — a number
    while a turn is open — and `rows.sessionStats.val.turns/steps`). Rewritten on every DSH event, so the list reads it
    at most once per 600 ms window after the first read.
-2. `~/.dsh/sessions/<folder slug>/<id>/session.v4.jsonl.zstd`: the session's event log, one JSON event per line
+2. `<DSH_HOME>/sessions/<folder slug>/<id>/session.v4.jsonl.zstd`: the session's event log, one JSON event per line
    (`user/message` with `source.kind`, `assistant/message`, `tool/result`, `compaction/summary` among ~35 types), appended
    as one zstd frame per write (a 25.7 MB log holds 23 936 frames). The folder slug is the working directory with every
    `/` a `-`, wrapped as `-…--`; a session found nowhere else is looked up across the folders.

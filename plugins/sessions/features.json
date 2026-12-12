@@ -133,7 +133,7 @@
     {
       "id": "dsh-live",
       "title": "Follow DSH sessions live as read-only threads",
-      "summary": "With `sessions.dshLive` on, the thread list gains a DSH group (DSH's threads newest first, working state, folder, age) and opening one draws its prompts, answers and tool calls through the normal timeline from DSH's own event log, with new steps appearing as DSH writes them (file events, coalesced, never polled). The composer's place says it is a read-only DSH session and links to it in DSH (`sessions.dshGuiUrl`); the meter shows DSH's own turns and steps. Nothing under ~/.dsh is written. Run `notre sessions dsh-list` or `notre sessions dsh-get dsh:<id>`.",
+      "summary": "With `sessions.dshLive` on, the thread list gains a DSH group (DSH's threads newest first, working state, folder, age) and opening one draws its prompts, answers and tool calls through the normal timeline from DSH's own event log, with new steps appearing as DSH writes them (file events, coalesced, never polled). The composer's place says it is a read-only DSH session and links to it in DSH (`sessions.dshGuiUrl`); the meter shows DSH's own turns and steps. Nothing under DSH's home is written. Run `notre sessions dsh-list` or `notre sessions dsh-get dsh:<id>`.",
       "surfaces": ["web", "cli", "agent"],
       "operations": ["sessions.dshList", "sessions.dshGet"],
       "settings": ["sessions.dshLive", "sessions.dshGuiUrl"],

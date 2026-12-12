@@ -69,7 +69,7 @@ APFS each file is a copy-on-write clone of the store's, so `node_modules` shares
 
 ### Why a real install and not a `node_modules` symlink
 
-The thread setup script (`~/.dsh/plugins/memory/projects/Users-astahmer-dev-maocode/setup.sh`) runs the same
+The thread setup script (`$DSH_HOME/plugins/memory/projects/Users-astahmer-dev-maocode/setup.sh`) runs the same
 `pnpm install --frozen-lockfile --prefer-offline`; this tool runs that command itself so it does not depend on a
 user-local path. A symlink to the source checkout's `node_modules` is rejected: pnpm links workspace packages relatively
 (`packages/sdk/node_modules/@notrecode/kernel → ../../../kernel`), and there are 11 package-level `node_modules` beside

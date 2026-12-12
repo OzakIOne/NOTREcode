@@ -50,10 +50,11 @@ agent-plan.stepTiming              (plugin default)       default
 ai-accounts.dshCredentials         true                   default
   Resolve a `secret:NAME` nothing else holds from the keys DSH already uses,
   read at call time and never copied: a name from `refs` in
-  `$DSH_HOME/.credentials.yaml` (else `~/.dsh`), or `DSH_<ROW>` for the key DSH
-  uses for one Copilot (its sign-in's GitHub token), Mistral or Command Code row
-  (its `refs` key, else the one Vibe or the Command Code CLI saved). What
-  accounts imported from DSH use. Default true; false stops reading those files.
+  `$DSH_HOME/.credentials.yaml` (else DSH's own default home), or `DSH_<ROW>`
+  for the key DSH uses for one Copilot (its sign-in's GitHub token), Mistral or
+  Command Code row (its `refs` key, else the one Vibe or the Command Code CLI
+  saved). What accounts imported from DSH use. Default true; false stops reading
+  those files.
 ai-accounts.exhaustedCooldownMs    (plugin default)       default
   How long a runtime-reported exhaustion lasts when the provider reported no
   reset. Default 15 minutes.

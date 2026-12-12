@@ -1,4 +1,6 @@
 import { contribute, CurrentInvocation, definePlugin } from '@notrecode/kernel'
+import { Host } from '@notrecode/host'
+import { InstallationDirectories } from '@notrecode/runtime-contracts/installation-directories'
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
 import {
   type Message,
@@ -11,7 +13,7 @@ import {
   threadsGet,
   ThreadsStorageFailure,
 } from '@notrecode/threads/contracts'
-import { Config, Deferred, Duration, Effect, FileSystem, Option, Path, Ref, Schema, Semaphore, Stream } from 'effect'
+import { Deferred, Duration, Effect, FileSystem, Option, Path, Ref, Schema, Semaphore, Stream } from 'effect'
 import {
   DshLiveDisabled,
   dshOperations,
@@ -34,7 +36,7 @@ import { type Authors, decodeFrames, type DshLine, dshThreadPrefix, messagesOf }
  * composer's place says the thread is read only, with a link to DSH. Every piece is a contribution of this plugin and
  * `sessions.dshLive` turns all of them on; off, nothing of DSH's is read and other threads pay nothing.
  *
- * Read only, always: files under `~/.dsh` are opened for reading and watched, never written, moved or locked.
+ * Read only, always: files under DSH's home (`$DSH_HOME`) are opened for reading and watched, never written, moved or locked.
  */
 
 const defaultGuiUrl = 'http://127.0.0.1:3080'
@@ -105,11 +107,17 @@ export const dshLivePlugin = (options: SessionsSettings = {}, timing: DshLiveTim
       }
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
-      const home = settings.home ?? Option.getOrUndefined(yield* Config.option(Config.String('HOME'))) ?? ''
+      const host = yield* Host
+      const settingsHome = settings.home
+      const env = settingsHome === undefined ? yield* host.env : { HOME: settingsHome }
+      const dshHome = InstallationDirectories.harnessesOf({ env, platform: host.platform, path }).dsh
+      if (dshHome === undefined) {
+        return yield* new DshLiveDisabled({ hint: 'Set HOME (or DSH_HOME) to DSH’s home so notrecode can find its sessions, then retry.' })
+      }
       const guiUrl = (settings.dshGuiUrl ?? defaultGuiUrl).replace(/\/+$/, '')
       const coalesce = Duration.millis(timing.coalesceMillis ?? defaultCoalesceMillis)
-      const projDir = path.join(home, '.dsh', 'storages', 'session_projcache', 'sessions')
-      const sessionsDir = path.join(home, '.dsh', 'sessions')
+      const projDir = path.join(dshHome, 'storages', 'session_projcache', 'sessions')
+      const sessionsDir = path.join(dshHome, 'sessions')
       const logs = yield* Ref.make<ReadonlyArray<LogState>>([])
       const reading = yield* Semaphore.make(1)
 

@@ -84,7 +84,7 @@ export const accountsImportFrom = defineOperation({
   input: Schema.Struct({
     source: ImportSource.annotate({ description: 'The harness to import from: `dsh`.' }),
     from: Schema.optionalKey(Schema.NonEmptyString).annotate({
-      description: "The source's home (DSH: `$DSH_HOME`, else `~/.dsh`); only its account metadata file is read.",
+      description: "The source's home (DSH: `$DSH_HOME`, else DSH's own default home); only its account metadata file is read.",
     }),
     apply: Schema.optionalKey(Schema.Boolean).annotate({
       description: 'Create the accounts through accounts.add; without it this is a preview that writes nothing.',
