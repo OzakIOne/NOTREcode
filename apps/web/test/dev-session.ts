@@ -274,7 +274,7 @@ export const openSession = (
           if (response.status() >= 400) failures.push(`${response.status()} ${response.url()}`)
         })
         pageLogs.set(page, { errors: pageErrors, failures })
-        await page.goto(options.as === undefined ? ready.url : `${ready.url}/?as=${encodeURIComponent(options.as)}`)
+        await page.goto(options.as === undefined ? ready.url : `${ready.url}/?as=${encodeURIComponent(options.as)}`, { timeout: navigationTimeout })
         return page
       }).pipe(
         Effect.tap(page => waitStep({ page, step: 'the page connects', locator: page.locator('#connection[data-status="connected"]'), state: 'attached' })),
@@ -296,7 +296,7 @@ export const openSession = (
         })
         await remember(page)
         page.on('pageerror', error => pageErrors.push(error.message))
-        await page.goto(`${ready.url}${path}`)
+        await page.goto(`${ready.url}${path}`, { timeout: navigationTimeout })
         return page
       })
     return { paths, open, openAt, pageErrors, home }
@@ -344,6 +344,15 @@ const pageState = (page: Page) =>
  * name and with the page's state, instead of spending the whole test's budget on a wait nobody can attribute.
  */
 const stepTimeout = 45_000
+
+/**
+ * The page's first load from a dev server that has never compiled this tree: Vite transforms the module graph on
+ * demand, so a fresh copy (every session gets its own cache) pays the compile. Measured 17.6 s on the M4 and 32.8–36.8 s
+ * on cachyos while the fleet's gates ran; Playwright's 30 s default sits inside that range, so a correct page read as a
+ * product red (`thread-holds.browser.test.ts`, and every web test on that host). The element waits keep `stepTimeout`,
+ * and a test's own timeout is the outer bound.
+ */
+const navigationTimeout = 60_000
 
 /** Waits for `locator` to reach `state`; past `timeout` it fails naming `step` and dumping the page. */
 export const waitStep = (options: {

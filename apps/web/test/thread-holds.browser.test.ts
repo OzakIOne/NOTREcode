@@ -25,7 +25,10 @@ describe('web: thread archive holds', () => {
           assert.isFalse(result.isError, result.content[0]?.text ?? '')
           yield* seeText(page, '#thread-holds', 'goal')
         }).pipe(Effect.scoped),
-      90_000,
+      // 120 s: a fresh copy pays the dev server's cold Vite compile of the page (measured 61.7 s here with the fleet's
+      // gates running, 36.8 s for the navigation alone), then the scripted turn and the holds read. The navigation has
+      // its own budget in the session (`navigationTimeout`).
+      120_000,
     )
   })
 })
