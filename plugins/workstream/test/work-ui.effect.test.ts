@@ -33,6 +33,7 @@ const row = (over: Partial<Omit<BoardRow, 'title' | 'label' | 'note'>> & Pick<Bo
   commits: [],
   attention: null,
   questions: [],
+  waitingQuestions: [],
   next: null,
   command: null,
   stalled: null,
@@ -558,6 +559,34 @@ describe('Workstreams panel', () => {
       // An unheld item has no Owner in its strip at all (council round 16): no dash, no empty tile.
       const unheld = yield* opened({ item: '/dev/notrecode:tm000003' })
       unheld.expect(Locator.attr('data-work-fact', 'owner')).toBeAbsent()
+    }),
+  )
+
+  it.effect('scene: the sheet names the questions an item waits on, and an item that waits on none draws no section', () =>
+    Effect.gen(function* () {
+      const waiting = row({
+        id: 'tm000030',
+        text: 'Ship it behind a flag?',
+        stage: 'in-progress',
+        waitingQuestions: [
+          { id: 'q:5f0a1c2d3e4f', question: 'Ship on Friday?' },
+          { id: 'q:7a1b2c3d4e5f', question: 'Keep the old API?' },
+        ],
+      })
+      const withWaiting: BoardView = { ...board, rows: [...rows, waiting] }
+      const s = yield* HtmlScene.make(WorkNoDeps, {})
+      s.resolve(workUrl.reading, { ...workUrl.defaults, item: '/dev/notrecode:tm000030' })
+        .resolve(ReadOpening, WorkMessage.Opened({ thread: '', item: '', instance: '' }))
+        .resolve(LoadBoard, WorkMessage.Loaded({ board: withWaiting, now }))
+        .expect(Locator.attr('data-work-detail', 'tm000030'))
+        .toHaveAttribute('data-work-sheet', 'true')
+      // The questions come before Related: the answer is what unblocks the item, so it reads first.
+      s.expect(Locator.attr('data-work-section', 'waiting-questions')).toHaveText(/Waiting on your answer\s*2/u)
+      s.expect(Locator.attr('data-work-waiting-question', 'q:5f0a1c2d3e4f')).toHaveText(/Ship on Friday\?/u)
+      s.expect(Locator.attr('data-work-waiting-question', 'q:7a1b2c3d4e5f')).toHaveText(/Keep the old API\?/u)
+      // An item no question links to draws nothing: no empty heading, no count of zero.
+      const none = yield* opened({ item: '/dev/notrecode:tm000001' })
+      none.expect(Locator.attr('data-work-section', 'waiting-questions')).toBeAbsent()
     }),
   )
 

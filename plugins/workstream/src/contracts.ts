@@ -362,6 +362,13 @@ export type BoardStage = typeof BoardStage.Type
 /** A workstream or plan a row sits in; `short` is the plan's declared one-word label, absent when it declares none. */
 const NodeRef = Schema.Struct({ id: WorkId, title: Schema.String, short: Schema.optionalKey(Schema.String) })
 
+/**
+ * One open question an item waits on: its id, and the words it asks so the sheet needs no second read. The item never
+ * stores the link: `questions.*` holds it and the board derives this from there on every read.
+ */
+export const WaitingQuestion = Schema.Struct({ id: Schema.String, question: Schema.String })
+export type WaitingQuestion = typeof WaitingQuestion.Type
+
 export const BoardRow = Schema.Struct({
   /** `<project>:<id>`: unique across projects, what a link or a selection names. */
   key: Schema.String,
@@ -399,6 +406,12 @@ export const BoardRow = Schema.Struct({
   command: Schema.NullOr(Schema.String),
   /** An ask's questions, options, recommendation and decision; empty for a work item. */
   questions: Schema.Array(AskQuestion),
+  /**
+   * The open questions an item waits on, derived on every read from the Questions plugin's own links (§8.1, decision 1):
+   * empty once one is answered, skipped, withdrawn, expired or unlinked, with nothing written on the ledger. Only an item
+   * carries them; an ask's own `questions` above hold its decision.
+   */
+  waitingQuestions: Schema.Array(WaitingQuestion),
   /** The handoff `workstream.asks.stale` says was missed, and since when. */
   stalled: Schema.NullOr(Schema.Struct({ kind: Schema.Literals(['answered-not-built', 'built-not-landed', 'landed-not-closed']), since: Schema.Int })),
   /** A built row's place in the landing queue of its thread's target, 1 first. */

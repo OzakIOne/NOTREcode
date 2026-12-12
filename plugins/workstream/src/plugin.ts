@@ -29,13 +29,14 @@ import {
   workstreamUnlink,
 } from './contracts.ts'
 import { questionBoardOf } from '@notrecode/agent-loop/question-board'
-import { questionsBoard } from '@notrecode/agent-loop/questions'
+import { Question, questionsBoard } from '@notrecode/agent-loop/questions'
 import { WorkstreamBoard } from './board.ts'
 import { type BoardFilter, WorkstreamFilters } from './filters.ts'
 import { type AskLine, claimedOf, type WorkFile, WorkstreamMarkdown } from './markdown.ts'
 import { proposeCaptures } from './asks.ts'
 import { type FieldChange, WorkstreamHistory } from './history.ts'
 import { askRowsOf } from './question-rows.ts'
+import { waitingQuestionsOf } from './waiting-questions.ts'
 import { WorkstreamStale } from './stale.ts'
 import { WorkstreamRecap } from './recap.ts'
 import { WorkstreamRepo } from './repo.ts'
@@ -239,6 +240,7 @@ const decodeProjectList = Schema.decodeUnknownOption(ProjectList)
 const decodeQueueList = Schema.decodeUnknownOption(QueueList)
 const decodeFleetQueue = Schema.decodeUnknownOption(FleetQueue)
 const decodeWorkspaceBranch = Schema.decodeUnknownOption(WorkspaceBranch)
+const decodeOpenQuestions = Schema.decodeUnknownOption(Schema.Array(Question))
 
 /** Another plugin's query answer, or none when that plugin is off or the call fails: the board reads without it. */
 const readOptional = Effect.fn('workstream board read')(function* (operation: string, payload: { readonly [key: string]: Schema.Json }) {
@@ -555,12 +557,24 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
                 (row.workstream !== null && linkedNodes.has(row.workstream.id)),
             )
           const filtered = WorkstreamFilters.apply(rows, input)
+          /**
+           * The reverse link, derived and never stored: the open questions whose own link names an item
+           * (`docs/research/thread-questions-2026-12-08.md` §8.1, decision 1). Read as the Questions plugin's own query so
+           * the record stays the single source of truth and the plugin is replaceable; off, an item waits on nothing.
+           */
+          const openQuestions = Option.getOrElse(
+            Option.flatMap(yield* readOptional('questions.list', { status: 'open', limit: 200 }), decodeOpenQuestions),
+            (): ReadonlyArray<Question> => [],
+          )
+          const waiting = filtered.map(row =>
+            row.kind === 'item' ? { ...row, waitingQuestions: waitingQuestionsOf({ id: row.id, questions: openQuestions }) } : row,
+          )
           return {
             projects: unique.map((each, index) => ({ root: each.root, name: path.basename(each.root), error: boards[index]?.error ?? null })),
-            rows: filtered,
-            groups: WorkstreamBoard.groups(filtered),
+            rows: waiting,
+            groups: WorkstreamBoard.groups(waiting),
             changelog: boards.flatMap(board => board.changelog).toSorted((left, right) => right.at - left.at),
-            counts: WorkstreamBoard.counts(filtered),
+            counts: WorkstreamBoard.counts(waiting),
             since,
           }
         }).pipe(Effect.provideContext(services), Effect.withSpan('workstream board'))

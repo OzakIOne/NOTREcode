@@ -20,6 +20,7 @@ const row = (over: Partial<BoardRow> & Pick<BoardRow, 'id' | 'text' | 'stage' | 
   threads: [],
   commits: [],
   questions: [],
+  waitingQuestions: [],
   next: null,
   command: null,
   attention: null,

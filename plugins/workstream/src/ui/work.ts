@@ -37,8 +37,9 @@ import { type BoardRow, BoardStage, BoardView, workstreamAsksClose, workstreamBo
  * - Changelog: the landed `Changelog:` lines by day, then project.
  *
  * A row opens a docked, full-height sheet at the panel's right (the whole body on a phone or a narrow pane): the stage and
- * owner strip, the description, up to three Related rows of the same plan or file in the same project, the activity, and
- * the plumbing (Source, File, Id, Ledger) folded under Details; an ask closes or declines in the person's own words.
+ * owner strip, the description, the questions an item waits on, up to three Related rows of the same plan or file in the
+ * same project, the activity, and the plumbing (Source, File, Id, Ledger) folded under Details; an ask closes or declines
+ * in the person's own words.
  * On a focused row or card j/k step and Enter opens; j/k also work outside a text field while no sheet or menu covers the
  * rows, and Escape closes what is open (Linear). An open sheet follows the caret.
  *
@@ -2886,6 +2887,42 @@ const detailView = WorkDef.fragment((h, model: WorkModel, row: BoardRow) => {
                 ),
               )
           : [],
+        // The questions the item waits on, before Related: the person's answer is what unblocks it, and the words are
+        // enough to answer from. The ids come from the Questions record's own links, never from a field on the ledger.
+        row.waitingQuestions.length === 0
+          ? []
+          : h.section
+              .attr('data-work-section', 'waiting-questions')
+              .attr('data-work-waiting', '')
+              .class(styles.peekSection)
+              .children(
+                h.h3
+                  .class(styles.peekSectionTitle)
+                  .children(
+                    'Waiting on your answer',
+                    h.span
+                      .attr('data-work-section-count', String(row.waitingQuestions.length))
+                      .class(styles.sectionCount)
+                      .children(String(row.waitingQuestions.length)),
+                  ),
+                h.ul.class(styles.peekList).children(
+                  ...row.waitingQuestions.map(each =>
+                    h.li.key(each.id).children(
+                      h.button
+                        .attr('type', 'button')
+                        .attr('data-work-waiting-question', each.id)
+                        .attr('data-tip', `Copy ${each.id}`)
+                        .class(styles.linkRow)
+                        .on('click', WorkMessage.ClickedCopy({ text: each.id, what: 'question id' }))
+                        .children(
+                          h.span.attr('aria-hidden', 'true').class(`${iconMasks.at} ${styles.factGlyph}`),
+                          h.span.class(truncate).children(each.question),
+                          h.span.class(styles.mono).children(each.id.slice(0, 8)),
+                        ),
+                    ),
+                  ),
+                ),
+              ),
         // The rest of the item's plan (or file) in reach: three rows that fill the sheet instead of leaving it empty.
         related.length === 0
           ? []
