@@ -7,10 +7,15 @@ import { css } from '@maocode/design/css'
 
 type Align = 'left' | 'center' | 'right'
 
-/** A list item: its text, then the lists indented under it, each its own list that counts from its own first number. */
+/**
+ * A list item: its text, then the lists indented under it, each its own list that counts from its own first number.
+ * `blocks` is set when the text holds more than inline prose (a table or code indented under the item): the item then
+ * draws those blocks instead of its text as one line.
+ */
 interface ListItem {
   readonly text: string
   readonly nested: ReadonlyArray<List>
+  readonly blocks?: ReadonlyArray<Block>
 }
 
 /** `start` is the first item's number when an ordered list does not start at 1. */
@@ -157,7 +162,12 @@ const listFrom = (lines: ReadonlyArray<string>, index: number): ListRun => {
     at += 1
   }
   const start = first?.number ?? 1
-  const list: List = ordered && start !== 1 ? { _tag: 'List', ordered, start, items } : { _tag: 'List', ordered, items }
+  const drawn = items.map(item => {
+    if (!item.text.includes('\n')) return item
+    const blocks = parseBlocks(item.text)
+    return blocks.some(block => block._tag !== 'Paragraph') ? { ...item, blocks } : item
+  })
+  const list: List = ordered && start !== 1 ? { _tag: 'List', ordered, start, items: drawn } : { _tag: 'List', ordered, items: drawn }
   return { list, next: at }
 }
 

@@ -314,7 +314,14 @@ const table = <Msg>(h: Html.H<Msg>, item: Extract<Block, { _tag: 'Table' }>, ref
 const list = <Msg>(h: Html.H<Msg>, item: Extract<Block, { _tag: 'List' }>, refs: MarkdownRefs<Msg> | undefined): View.Children<Msg>[number] =>
   (item.ordered ? h.ol : h.ul)
     .attr('start', item.start === undefined ? undefined : String(item.start))
-    .children(...item.items.map(entry => h.li.children(...inline(h, entry.text, refs), ...entry.nested.map(nested => list(h, nested, refs)))))
+    .children(
+      ...item.items.map(entry =>
+        h.li.children(
+          ...(entry.blocks === undefined ? inline(h, entry.text, refs) : entry.blocks.map((nested, at) => block(h, nested, refs, at))),
+          ...entry.nested.map(nested => list(h, nested, refs)),
+        ),
+      ),
+    )
 
 const block = <Msg>(h: Html.H<Msg>, item: Block, refs: MarkdownRefs<Msg> | undefined, at: number) => {
   switch (item._tag) {

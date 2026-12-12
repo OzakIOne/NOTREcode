@@ -120,6 +120,29 @@ describe('markdown on Effect UI', () => {
     }),
   )
 
+  // Owner 2026-12-12: a table indented under a numbered item drew as one paragraph of pipes.
+  it.effect('draws a GFM table indented under a list item as a table inside that item, with the text after it', () =>
+    Effect.gen(function* () {
+      const source = [
+        '1. **Council scores:**',
+        '',
+        '   | Round | Opus | Median |',
+        '   |---|---|---|',
+        '   | 1 | 6 | 6 |',
+        '   | 2 | 7 | 7 |',
+        '',
+        '   Before building, the plan scored 7.5.',
+        '2. **What it does:** a header.',
+      ].join('\n')
+      const s = yield* drawn(source)
+      s.expect(Locator.inside(Locator.tag('li'), Locator.tag('table'))).toHaveCount(1)
+      s.expect(Locator.inside(Locator.tag('table'), Locator.tag('td'))).toHaveCount(6)
+      s.expect(Locator.text('|---|', { exact: false })).toBeAbsent()
+      s.expect(Locator.inside(Locator.tag('li'), Locator.text('Before building, the plan scored 7.5.'))).toHaveCount(1)
+      s.expect(Locator.tag('li')).toHaveCount(2)
+    }),
+  )
+
   it.effect('keeps a table inside the prose column, scrolling sideways instead of widening it', () =>
     Effect.gen(function* () {
       const s = yield* drawn('| Name | Count |\n| :--- | ---: |\n| alpha | 1 |')
