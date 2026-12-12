@@ -2344,18 +2344,27 @@ const watchAgent = (threadId: string, replay: boolean) =>
     ),
   )
 
-// A reopened thread shows the state its latest run ended in; a live turn overwrites it when it starts.
+/** The thread's turns among its runs: a turn names the agent that runs it. */
+export class ThreadTurns {
+  static readonly latest = <Run extends { readonly runId: string; readonly agent?: unknown }>(runs: ReadonlyArray<Run>): Run | undefined =>
+    runs.find(run => run.agent !== undefined)
+}
+
+// A reopened thread shows the state its latest turn ended in; a live turn overwrites it when it starts. A turn is a run
+// that names its agent: a run that only waits on a CLI session's background work names none, and while it waits the
+// thread is not working (owner 2026-12-12: "Working · Thinking" stood there with only subagents at work, as dshfiles never does).
 const readLastRun = (threadId: string): Stream.Stream<ThreadViewMessage, never, KernelClient> =>
   Stream.fromEffect(
-    KernelClient.use(client => client.invoke(runsList, { threadId, limit: 1 })).pipe(
-      Effect.map(runs =>
-        ThreadViewMessage.ReceivedLastRun({
-          runId: runs[0]?.runId ?? '',
-          active: runs[0] !== undefined && !RunStates.isTerminal(runs[0].state),
-          agent: runs[0]?.agent?.id ?? '',
-          model: runs[0]?.agent?.model ?? '',
-        }),
-      ),
+    KernelClient.use(client => client.invoke(runsList, { threadId, limit: 5 })).pipe(
+      Effect.map(runs => {
+        const turn = ThreadTurns.latest(runs)
+        return ThreadViewMessage.ReceivedLastRun({
+          runId: turn?.runId ?? '',
+          active: turn !== undefined && !RunStates.isTerminal(turn.state),
+          agent: turn?.agent?.id ?? '',
+          model: turn?.agent?.model ?? '',
+        })
+      }),
       Effect.catch(failed),
     ),
   )
