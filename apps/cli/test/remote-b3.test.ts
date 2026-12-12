@@ -175,6 +175,8 @@ describe('the same commands reach a running `mao serve` and print the same thing
         yield* check('budgets', ['budgets'])
         yield* check('budgets-status', ['budgets', 'status'])
         yield* check('budgets-status-id', ['budgets', 'status', '--id', 'counted'])
+        yield* check('budgets-status-thread', ['budgets', 'status', '--thread', seeded.thread])
+        yield* check('budgets-status-both', ['budgets', 'status', '--id', 'counted', '--thread', seeded.thread])
         yield* check('budgets-list', ['budgets', 'list'])
         yield* check('budgets-show', ['budgets', 'show', 'counted'])
         // Not compared here: a wire failure names the operation (`budgets.get failed: BudgetNotFound`), while the
