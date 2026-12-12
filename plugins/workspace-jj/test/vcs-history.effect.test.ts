@@ -56,14 +56,26 @@ const revision = (fields: Partial<Unplaced> & Pick<Unplaced, 'changeId' | 'commi
   ...fields,
 })
 
+/** The `thread-<id>` workspace the fixture's thread answers with a title, and one whose thread is gone. */
+const ownedWorkspace = { name: 'thread-4fbbaf05-6a1c-4d3e-9f2b-1c3d5e7f9a0b', label: 'Graph chip titles', thread: '4fbbaf05-6a1c-4d3e-9f2b-1c3d5e7f9a0b' }
+const goneWorkspace = { name: 'thread-0f0f0f0f-1111-4222-8333-444455556666', label: '0f0f0f0f', thread: null }
+
 /** main ← a and main ← b, merged; this checkout's working copy on the merge; another workspace's on main. */
 const unplaced: ReadonlyArray<Unplaced> = [
-  revision({ changeId: 'wwwwwwww', commitId: 'c-wc', parents: ['c-merge'], workspaces: ['default'], workingCopy: true, empty: true, timestamp: now - minute }),
+  revision({
+    changeId: 'wwwwwwww',
+    commitId: 'c-wc',
+    parents: ['c-merge'],
+    workspaces: [{ name: 'default', label: 'default', thread: null }],
+    workingCopy: true,
+    empty: true,
+    timestamp: now - minute,
+  }),
   revision({
     changeId: 'oooooooo',
     commitId: 'c-other',
     parents: ['c-main'],
-    workspaces: ['web-ux'],
+    workspaces: [{ name: 'web-ux', label: 'web-ux', thread: null }],
     empty: true,
     description: 'wip',
     timestamp: now - 5 * minute,
@@ -74,6 +86,7 @@ const unplaced: ReadonlyArray<Unplaced> = [
     commitId: 'c-a',
     parents: ['c-main'],
     description: 'feat: a',
+    workspaces: [ownedWorkspace, goneWorkspace],
     bookmarks: [
       { name: 'feat-a', remote: null },
       { name: 'feat-a', remote: 'origin' },
@@ -189,6 +202,11 @@ describe('VCS graph on Effect UI', () => {
       s.expect(Locator.attr('data-working-copy', 'true')).toHaveAttribute('data-empty', 'true')
       s.expect(Locator.attr('data-workspace', 'default')).toHaveText('default')
       s.expect(Locator.attr('data-workspace', 'web-ux')).toHaveText('web-ux')
+      // A thread's own workspace reads its thread's title; the whole `thread-<id>` name stays in the tooltip, and a
+      // workspace whose thread nothing matches leaves the id's short form instead of the long folder name.
+      s.expect(Locator.attr('data-workspace', ownedWorkspace.name)).toHaveText('Graph chip titles')
+      s.expect(Locator.attr('data-workspace', ownedWorkspace.name)).toHaveAttribute('data-tip', `Workspace ${ownedWorkspace.name}`)
+      s.expect(Locator.attr('data-workspace', goneWorkspace.name)).toHaveText('0f0f0f0f')
       s.expect(Locator.inside(row('wwwwwwww'), Locator.attr('data-description'))).toHaveText('wip · No changes')
       s.expect(Locator.inside(row('wwwwwwww'), Locator.attr('data-age'))).toHaveText('1m')
       // Bookmarks (owner round 11): one badge per name, `main` with a marker for the remote that holds it here too.

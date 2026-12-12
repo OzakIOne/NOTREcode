@@ -16,6 +16,7 @@ import {
   type VcsRef,
   VcsRepositoryNotFound,
   type VcsRevision,
+  type VcsWorkspace,
   VcsUnsupported,
   vcsFetch,
   vcsLog,
@@ -33,6 +34,7 @@ import {
   vcsShow,
   vcsUndo,
 } from './vcs-contracts.ts'
+import { workspaceLabels } from './workspace-labels.ts'
 
 /** A log of up to 1000 revisions with their bookmarks is far above the runners' 64 KiB default. */
 const logOutputBytes = 4 * 1024 * 1024
@@ -102,6 +104,9 @@ const remoteRef = (text: string): VcsRef => {
 
 /** A revision before the layout gives it its lane. */
 type Unplaced = Omit<VcsRevision, 'graph'>
+
+/** A workspace name before its thread answers: what `vcs.log` labels once all the names of a read are known. */
+const unlabelled = (name: string): VcsWorkspace => ({ name, label: name, thread: null })
 
 const lines = (output: string) => output.split('\n').filter(line => line.trim().length > 0)
 
@@ -180,7 +185,11 @@ const landmarksOf = (revisions: ReadonlyArray<Unplaced>, defaultWorkspace: strin
       changeId: changeOf(remoteTrunk?.revision),
     },
     { id: 'trunk', label: localTrunk?.ref.name ?? 'main', changeId: changeOf(localTrunk?.revision) },
-    { id: 'default', label: 'Default', changeId: changeOf(revisions.find(revision => revision.workspaces.includes(defaultWorkspace))) },
+    {
+      id: 'default',
+      label: 'Default',
+      changeId: changeOf(revisions.find(revision => revision.workspaces.some(workspace => workspace.name === defaultWorkspace))),
+    },
   ]
 }
 
@@ -337,7 +346,7 @@ export const vcsHistoryContributions = ({ jj, git, fs, path, jjBackend }: VcsHis
           parents: raw.parents,
           bookmarks: [...raw.localBookmarks.map((name): VcsRef => ({ name, remote: null })), ...raw.remoteBookmarks.map(remoteRef)],
           tags: raw.tags,
-          workspaces: raw.workspaces,
+          workspaces: raw.workspaces.map(unlabelled),
           workingCopy: raw.workingCopy,
           conflict: raw.conflict,
           immutable: raw.immutable,
@@ -412,7 +421,7 @@ export const vcsHistoryContributions = ({ jj, git, fs, path, jjBackend }: VcsHis
         parents: record.parents,
         bookmarks: decoration.bookmarks,
         tags: decoration.tags,
-        workspaces: worktrees.filter(worktree => worktree.head === record.commitId).map(worktree => worktree.name),
+        workspaces: worktrees.filter(worktree => worktree.head === record.commitId).map(worktree => unlabelled(worktree.name)),
         workingCopy: decoration.head && worktrees.some(worktree => worktree.name === current && worktree.head === record.commitId),
         conflict: false,
         immutable: false,
@@ -610,11 +619,18 @@ export const vcsHistoryContributions = ({ jj, git, fs, path, jjBackend }: VcsHis
           const current = landmarks.find(landmark => landmark.id === 'current')?.changeId ?? null
           const kept = (revision: Unplaced) => !revision.empty || revision.changeId === current || revision.bookmarks.length > 0
           const shown = input.hideEmpty === true ? listed.filter(kept) : listed
+          const revisions = placed(shown)
+          // One read of the threads that own these workspaces, so the graph names them instead of their `thread-<id>` folders.
+          const kernel = yield* Kernel
+          const labels = yield* workspaceLabels({ kernel, names: revisions.flatMap(revision => revision.workspaces.map(workspace => workspace.name)) })
           return {
             root: located.root,
             vcs: located.vcs,
             revset: input.revset ?? (located.vcs === 'jj' ? jjDefaultRevset : 'HEAD --branches'),
-            revisions: placed(shown),
+            revisions: revisions.map(revision => ({
+              ...revision,
+              workspaces: revision.workspaces.map(workspace => labels.get(workspace.name) ?? workspace),
+            })),
             truncated: read.revisions.length > limit + read.extra,
             landmarks,
             checkout,

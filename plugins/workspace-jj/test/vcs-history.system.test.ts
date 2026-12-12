@@ -79,7 +79,7 @@ describe('vcs history', () => {
         const b = byDescription(log.revisions, 'b')
         const merge = byDescription(log.revisions, 'merge')
         const workingCopy = log.revisions.find(revision => revision.workingCopy)
-        const secondHead = log.revisions.find(revision => revision.workspaces.includes('second'))
+        const secondHead = log.revisions.find(revision => revision.workspaces.some(workspace => workspace.name === 'second'))
         assert.isDefined(workingCopy)
         assert.isDefined(secondHead)
 
@@ -92,7 +92,7 @@ describe('vcs history', () => {
           { name: 'feat-a', remote: null },
           { name: 'feat-a', remote: 'git' },
         ])
-        assert.deepStrictEqual(workingCopy?.workspaces, ['default'])
+        assert.deepStrictEqual(workingCopy?.workspaces, [{ name: 'default', label: 'default', thread: null }])
         assert.deepStrictEqual(workingCopy?.parents, [merge.commitId])
         assert.deepStrictEqual(secondHead?.parents, [main.commitId])
         assert.isFalse(secondHead?.workingCopy)
@@ -317,9 +317,9 @@ describe('vcs history', () => {
           ],
         )
         assert.deepStrictEqual(base.tags, ['v1'])
-        assert.deepStrictEqual(base.workspaces, ['side-tree'])
+        assert.deepStrictEqual(base.workspaces, [{ name: 'side-tree', label: 'side-tree', thread: null }])
         assert.deepStrictEqual(merge.bookmarks, [{ name: 'main', remote: null }])
-        assert.deepStrictEqual(merge.workspaces, ['app'])
+        assert.deepStrictEqual(merge.workspaces, [{ name: 'app', label: 'app', thread: null }])
         assert.isTrue(merge.workingCopy)
         assert.isFalse(base.workingCopy)
         assert.deepStrictEqual(feature.bookmarks, [{ name: 'feature', remote: null }])

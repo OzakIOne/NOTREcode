@@ -47,6 +47,19 @@ export const VcsGraphLink = Schema.Struct({
 })
 export type VcsGraphLink = typeof VcsGraphLink.Type
 
+/**
+ * A workspace (jj) or worktree (git) whose working copy is a revision, and what to call it: a thread's own workspace is
+ * named `thread-<id>`, so it reads its thread's title instead (`label`), and a thread nothing matches leaves the id's
+ * short form. `name` is always the workspace's whole name, which a row keeps in its tooltip.
+ */
+export const VcsWorkspace = Schema.Struct({
+  name: Schema.String,
+  label: Schema.String,
+  /** The thread the label came from; null when the name is not a thread workspace, or no thread answered. */
+  thread: Schema.NullOr(Schema.String),
+})
+export type VcsWorkspace = typeof VcsWorkspace.Type
+
 /** Where one revision sits in the graph: its lane and the lanes entering, crossing and leaving its row. */
 export const VcsGraphRow = Schema.Struct({
   lane: Schema.Int,
@@ -75,8 +88,8 @@ export const VcsRevision = Schema.Struct({
   parents: Schema.Array(Schema.String),
   bookmarks: Schema.Array(VcsRef),
   tags: Schema.Array(Schema.String),
-  /** Workspaces (jj) or worktrees (git) whose working copy is this revision. */
-  workspaces: Schema.Array(Schema.String),
+  /** Workspaces (jj) or worktrees (git) whose working copy is this revision, each with what to call it. */
+  workspaces: Schema.Array(VcsWorkspace),
   /** The working copy of the checkout the log was read in (`@`, or git's `HEAD`). */
   workingCopy: Schema.Boolean,
   conflict: Schema.Boolean,

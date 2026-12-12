@@ -292,15 +292,15 @@ interface BadgeOptions {
  */
 const badges = <M>(h: Html.H<M>, revision: VcsRevision, options: BadgeOptions = {}) =>
   h.span.class(styles.badges).children(
-    ...revision.workspaces.map(name =>
+    ...revision.workspaces.map(workspace =>
       h.span
-        .key(`ws-${name}`)
-        .attr('data-workspace', name)
+        .key(`ws-${workspace.name}`)
+        .attr('data-workspace', workspace.name)
         .attr('data-current', revision.workingCopy ? '' : undefined)
-        .attr('data-tip', revision.workingCopy ? `Working copy of workspace ${name}` : `Workspace ${name}`)
+        .attr('data-tip', revision.workingCopy ? `Working copy of workspace ${workspace.name}` : `Workspace ${workspace.name}`)
         .attr('data-tip-side', 'bottom')
         .class(styles.badge)
-        .children(h.span.attr('aria-hidden', 'true').class(styles.monitor), h.span.class(styles.label).children(name)),
+        .children(h.span.attr('aria-hidden', 'true').class(styles.monitor), h.span.class(styles.label).children(workspace.label)),
     ),
     ...groupBookmarks(revision.bookmarks).map(group => bookmarkBadge(h, group, options.draggable === true, options.noun ?? 'bookmark')),
     ...revision.tags.map(tag =>

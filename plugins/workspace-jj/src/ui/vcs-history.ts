@@ -704,7 +704,14 @@ const statusLetter = { added: 'A', modified: 'M', deleted: 'D', renamed: 'R', co
 const matches = (revision: VcsRevision, query: string): boolean => {
   const needle = query.trim().toLowerCase()
   if (needle === '') return true
-  return [revision.description, revision.changeId, revision.commitId, revision.author, ...revision.bookmarks.map(ref => ref.name), ...revision.workspaces]
+  return [
+    revision.description,
+    revision.changeId,
+    revision.commitId,
+    revision.author,
+    ...revision.bookmarks.map(ref => ref.name),
+    ...revision.workspaces.flatMap(workspace => [workspace.name, workspace.label]),
+  ]
     .join('\n')
     .toLowerCase()
     .includes(needle)

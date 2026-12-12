@@ -37,7 +37,13 @@ const revision = (fields: Pick<Unplaced, 'changeId' | 'commitId' | 'parents' | '
 /** Three revisions around the named one, laid out by the plugin's own graph, as `vcs.log` answers them. */
 const rows: ReadonlyArray<VcsRevision> = (() => {
   const unplaced = [
-    revision({ changeId: 'pvxlpvxl', commitId: 'c-child', parents: ['66db976e3f00aa11'], description: 'feat(web): queue', workspaces: ['default'] }),
+    revision({
+      changeId: 'pvxlpvxl',
+      commitId: 'c-child',
+      parents: ['66db976e3f00aa11'],
+      description: 'feat(web): queue',
+      workspaces: [{ name: 'default', label: 'default', thread: null }],
+    }),
     revision({
       changeId: found.changeId,
       commitId: found.commitId,
