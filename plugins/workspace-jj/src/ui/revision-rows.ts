@@ -28,8 +28,19 @@ const fills = [
   css.class({ fill: 'graph-5' }),
   css.class({ fill: 'graph-6' }),
 ]
+/** A workspace chip is filled with its lane's colour (DSH's workspace chip), the text in the accent's ink. */
+const chipFills = [
+  css.class({ backgroundColor: 'accent' }),
+  css.class({ backgroundColor: 'graph-1' }),
+  css.class({ backgroundColor: 'graph-2' }),
+  css.class({ backgroundColor: 'graph-3' }),
+  css.class({ backgroundColor: 'graph-4' }),
+  css.class({ backgroundColor: 'graph-5' }),
+  css.class({ backgroundColor: 'graph-6' }),
+]
 const strokeOf = (color: number) => strokes[color % strokes.length] ?? ''
 const fillOf = (color: number) => fills[color % fills.length] ?? ''
+const chipFillOf = (color: number) => chipFills[color % chipFills.length] ?? ''
 
 /**
  * The graph cell is DSH's: 16 px between lanes and 12 px either side of the outer ones (`graphWidthFor` in dshfiles'
@@ -56,39 +67,76 @@ const mask = {
   maskPosition: 'center',
 } as const
 
+const badge = {
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: 0.25,
+  flex: '0 1 auto',
+  minWidth: '28px',
+  maxWidth: '160px',
+  height: '16px',
+  paddingInline: 0.5,
+  borderWidth: '1px',
+  borderStyle: 'solid',
+  borderColor: 'fg-subtle',
+  borderRadius: 'xs',
+  fontFamily: 'mono',
+  fontSize: '3xs',
+  fontWeight: 'medium',
+  lineHeight: 'none',
+  color: 'fg',
+  whiteSpace: 'nowrap',
+} as const
+
 const styles = {
   graph: css.class({ position: 'relative', flex: 'none', alignSelf: 'stretch' }),
   layer: css.class({ position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'visible' }),
   grab: css.class({ cursor: 'grab' }),
-  // Ref chips precede the title, but never take more than half of its line.
-  badges: css.class({ display: 'flex', alignItems: 'center', gap: 0.5, flex: '0 1 auto', minWidth: 0, maxWidth: '50%', overflow: 'hidden' }),
-  badge: css.class({
-    display: 'inline-flex',
+  // Ref chips precede the title, but never take more than half of its line (40% on a narrow pane).
+  badges: css.class({
+    display: 'flex',
     alignItems: 'center',
-    gap: 0.25,
+    gap: 0.5,
     flex: '0 1 auto',
-    minWidth: '28px',
-    maxWidth: '160px',
-    height: '16px',
-    paddingInline: 0.5,
-    borderWidth: '1px',
-    borderStyle: 'solid',
-    borderColor: 'fg-subtle',
-    borderRadius: 'xs',
-    fontFamily: 'mono',
-    fontSize: '3xs',
-    fontWeight: 'medium',
-    lineHeight: 'none',
-    color: 'fg',
-    whiteSpace: 'nowrap',
+    minWidth: 0,
+    maxWidth: '50%',
+    overflow: 'hidden',
+    paneNarrow: { maxWidth: '40%' },
+  }),
+  badge: css.class(badge, {
     '&[data-remote]': { borderStyle: 'dashed', borderColor: 'border-strong', color: 'fg-muted' },
-    '&[data-workspace]': { borderColor: 'border', fontFamily: 'sans', color: 'fg-muted' },
-    '&[data-workspace][data-current]': { borderColor: 'fg-muted', color: 'fg' },
     paneNarrow: { maxWidth: '96px' },
   }),
+  workspace: css.class(badge, {
+    height: '18px',
+    gap: 0.5,
+    paddingInline: 0.75,
+    borderColor: 'transparent',
+    fontFamily: 'sans',
+    fontSize: '2xs',
+    color: 'accent-fg',
+    paneNarrow: { maxWidth: '128px' },
+  }),
+  /** jj's change id at the row's end: the unique prefix bold, the rest muted (jj log's own colouring, as DSH draws it). */
+  changeId: css.class({
+    display: 'inline-flex',
+    alignItems: 'center',
+    flex: 'none',
+    minWidth: '5ch',
+    height: '16px',
+    paddingInline: 0.5,
+    borderRadius: 'xs',
+    backgroundColor: 'bg-muted',
+    fontFamily: 'mono',
+    fontSize: '3xs',
+    lineHeight: 'none',
+    color: 'fg-subtle',
+    whiteSpace: 'nowrap',
+  }),
+  unique: css.class({ fontWeight: 'semibold', color: 'fg' }),
+  italic: css.class({ fontStyle: 'italic', color: 'fg-subtle' }),
   label: css.class({ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }),
   text: css.class({ flex: '1 1 0', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }),
-  muted: css.class({ color: 'fg-subtle' }),
   stub: css.class({ strokeDasharray: '1 3', strokeOpacity: 0.6 }),
   monitor: css.class(mask, {
     width: '10px',
@@ -262,7 +310,8 @@ const bookmarkBadge = <M>(h: Html.H<M>, group: BookmarkGroup, draggable: boolean
       .children(h.span.class(styles.label).children(`${group.name}@${remote}`))
   }
   const synced = remotes.length === 0 ? '' : ` · in sync with ${remotes.join(', ')}`
-  const badge = h.span
+  // Not `badge`: that is the chips' style constant, and shadowing it stops yumcss folding `css.class(badge, …)`.
+  const chip = h.span
     .key(`b-${group.name}`)
     .attr('data-bookmark', group.name)
     .attr('data-remotes', remotes.length === 0 ? undefined : remotes.join(' '))
@@ -272,9 +321,7 @@ const bookmarkBadge = <M>(h: Html.H<M>, group: BookmarkGroup, draggable: boolean
       h.span.class(styles.label).children(group.name),
       remotes.length === 0 ? null : h.span.attr('aria-label', `on ${remotes.join(', ')}`).class(styles.cloud),
     )
-  return draggable
-    ? badge.class(styles.badge, styles.grab).draggable({ [dragTypes.bookmark]: group.name }, { effectAllowed: 'move' })
-    : badge.class(styles.badge)
+  return draggable ? chip.class(styles.badge, styles.grab).draggable({ [dragTypes.bookmark]: group.name }, { effectAllowed: 'move' }) : chip.class(styles.badge)
 }
 
 /** What a ref is called: jj's bookmark, git's branch. */
@@ -299,7 +346,7 @@ const badges = <M>(h: Html.H<M>, revision: VcsRevision, options: BadgeOptions = 
         .attr('data-current', revision.workingCopy ? '' : undefined)
         .attr('data-tip', revision.workingCopy ? `Working copy of workspace ${workspace.name}` : `Workspace ${workspace.name}`)
         .attr('data-tip-side', 'bottom')
-        .class(styles.badge)
+        .class(styles.workspace, chipFillOf(revision.graph.color))
         .children(h.span.attr('aria-hidden', 'true').class(styles.monitor), h.span.class(styles.label).children(workspace.label)),
     ),
     ...groupBookmarks(revision.bookmarks).map(group => bookmarkBadge(h, group, options.draggable === true, options.noun ?? 'bookmark')),
@@ -316,19 +363,29 @@ const badges = <M>(h: Html.H<M>, revision: VcsRevision, options: BadgeOptions = 
     ),
   )
 
-/** What the row says: the first line, or a muted "No description"; an empty revision adds a muted "No changes". */
+/** What the row says, in jj log's words: an italic "(empty)" first for an empty revision, then the first line or an italic "(no description)". */
 const summary = <M>(h: Html.H<M>, revision: VcsRevision) =>
   h.span
     .attr('data-description', '')
     .class(styles.text)
     .children(
-      revision.description === '' ? h.span.class(styles.muted).children(revision.empty ? 'wip' : 'No description') : revision.description,
-      revision.empty ? h.span.class(styles.muted).children(' · No changes') : [],
+      revision.empty ? h.span.attr('data-vcs-empty', '').class(styles.italic).children('(empty) ') : [],
+      revision.description === '' ? h.span.class(styles.italic).children('(no description)') : revision.description,
     )
 
-/** One revision row's three parts, each taking the caller's `h`. */
+/** The short id, its unique prefix (jj) bold so the part to type stands out. */
+const changeId = <M>(h: Html.H<M>, revision: VcsRevision) => {
+  const unique = revision.shortId.startsWith(revision.uniquePrefix) ? revision.uniquePrefix : ''
+  return h.span
+    .attr('data-change-id', revision.shortId)
+    .class(styles.changeId)
+    .children(unique === '' ? [] : h.span.attr('data-unique', '').class(styles.unique).children(unique), revision.shortId.slice(unique.length))
+}
+
+/** One revision row's parts, each taking the caller's `h`. */
 export class RevisionRow {
   static readonly graph = graphCell
   static readonly badges = badges
   static readonly summary = summary
+  static readonly changeId = changeId
 }

@@ -46,9 +46,11 @@ import { TextKit } from '@notrecode/runtime-contracts/text'
 
 /**
  * The VCS graph (owner round 4, item 11; named for no one tool in round 12): DSH's Jujutsu page for a git or jj
- * repository. A header row with the repository picker, a quiet `git` / `jj` badge, Fetch, Push, Undo (jj) and Refresh;
- * one target picker over the landmarks (Current, the remote trunk, the trunk, Default) that selects their revision; then one row per revision — its lane graph, its workspaces and bookmarks, its description
- * (or a muted "No changes" for an empty one) and its age. Selecting a row reads its whole description and its files.
+ * repository. A header row with the repository picker, a quiet `git` / `jj` badge, Fetch, Push, Undo (jj) and Refresh (on a
+ * phone: the picker, Refresh and ⋯);
+ * one target picker over the landmarks (Current, the remote trunk, the trunk, Default) that selects their revision; then one row per revision — its lane graph, its workspaces (chips filled in their
+ * lane colour) and bookmarks, an italic "(empty)" when it changes nothing, its description, its age and its change id
+ * with the unique prefix bold. Selecting a row reads its whole description and its files.
  *
  * A thin view: the revisions, their lanes and the landmarks come from `vcs.log`, a row's details from `vcs.show`, and
  * every button is an operation (`vcs.fetch`, `vcs.push`, `vcs.undo`). The panel's own state is which repository, the
@@ -437,6 +439,8 @@ const styles = {
     phone: { gap: 0 },
   }),
   writeAction: css.class({ phone: { display: 'none' } }),
+  /** DSH's phone header: the picker, Refresh and ⋯; the tool badge and the empty toggle wait for a wider pane. */
+  wideOnly: css.class({ phone: { display: 'none' } }),
   actionOverflow: css.class({ display: 'none', phone: { display: 'inline-flex' } }),
   square: css.class({
     display: 'inline-flex',
@@ -1041,6 +1045,7 @@ const rowView = VcsHistoryDef.fragment((h, model: VcsHistoryModel, revision: Vcs
               .attr('data-tip', TextKit.timestamp({ at: revision.timestamp }))
               .class(styles.age)
               .children(TextKit.age({ now: model.now, at: revision.timestamp, style: 'row' })),
+            RevisionRow.changeId(h, revision),
           ),
         ),
       model.draft?.changeId === revision.changeId ? draftForm(h, model, model.draft) : null,
@@ -1188,14 +1193,20 @@ const writeLabel = { fetch: 'Fetch', push: 'Push', undo: 'Undo' } satisfies Reco
 const writesFor = (vcs: VcsKind | undefined): ReadonlyArray<Write> => (vcs === 'git' ? ['fetch', 'push'] : ['fetch', 'push', 'undo'])
 const isWrite = Schema.is(Write)
 
+/** The phone's ⋯ menu: the writes, then the empty revisions' toggle, which the toolbar shows as an eye on a wider pane. */
+const emptyToggleValue = 'empty'
+
 const actionsMenu = VcsHistoryDef.fragment((h, model: VcsHistoryModel) => {
   const writes = writesFor(model.log?.vcs)
   const disabled = model.writing !== null || model.log === null
+  const emptyLabel = model.hideEmpty ? 'Show empty revisions' : 'Hide empty revisions'
+  const items = [...writes.map(value => ({ value, label: writeLabel[value], disabled })), { value: emptyToggleValue, label: emptyLabel, disabled: false }]
   return Menu(h, {
     key: 'vcs-actions',
-    props: { open: model.actionsOpen, items: writes.map(value => ({ value, label: writeLabel[value], disabled })), side: 'bottom', align: 'end' },
+    props: { open: model.actionsOpen, items, side: 'bottom', align: 'end' },
     onEmit: {
-      Picked: ({ value }) => (isWrite(value) ? VcsHistoryMessage.ClickedWrite({ write: value }) : undefined),
+      Picked: ({ value }) =>
+        isWrite(value) ? VcsHistoryMessage.ClickedWrite({ write: value }) : value === emptyToggleValue ? VcsHistoryMessage.ToggledEmpty() : undefined,
       Highlighted: () => undefined,
       RequestedQuery: () => undefined,
       Settled: () => undefined,
@@ -1215,7 +1226,15 @@ const actionsMenu = VcsHistoryDef.fragment((h, model: VcsHistoryModel) => {
           menu
             .popup(h.div.class(headerChip.popup))
             .attr('aria-label', 'Repository actions')
-            .children(...writes.map(value => menu.item({ element: h.div, value }).class(headerChip.entry, styles.menuEntry).children(writeLabel[value]))),
+            .children(
+              ...items.map(item =>
+                menu
+                  .item({ element: h.div, value: item.value })
+                  .attr('data-vcs-menu-action', item.value)
+                  .class(headerChip.entry, styles.menuEntry)
+                  .children(item.label),
+              ),
+            ),
         ),
       ),
   })
@@ -1287,7 +1306,7 @@ const toolbar = VcsHistoryDef.fragment((h, model: VcsHistoryModel) => {
             .attr('data-vcs-checkout', log.checkout.kind)
             .attr('data-tip', checkoutTip(log))
             .attr('data-tip-side', 'bottom')
-            .class(styles.kind)
+            .class(styles.kind, styles.wideOnly)
             .children(log.vcs),
     ),
     h.div.class(styles.actions).children(
@@ -1306,7 +1325,7 @@ const toolbar = VcsHistoryDef.fragment((h, model: VcsHistoryModel) => {
         .attr('aria-label', model.hideEmpty ? 'Show empty revisions' : 'Hide empty revisions')
         .attr('data-tip', model.hideEmpty ? 'Show empty revisions' : 'Hide empty revisions (the current one stays)')
         .attr('data-tip-side', 'bottom')
-        .class(styles.square)
+        .class(styles.square, styles.wideOnly)
         .children(h.span.class(model.hideEmpty ? glyphs.eyeOff : glyphs.eye).attr('aria-hidden', 'true')),
       actionsMenu(h, model),
     ),

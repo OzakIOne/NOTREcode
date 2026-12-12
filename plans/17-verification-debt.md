@@ -691,9 +691,9 @@ code's first answer (`runTui`'s `onLive`) instead of polling for a frame, which 
 
 ## VG — VCS graph (plans/work/web-polish-phase.md PP13)
 
-| ID  | Claim                                                            | Where                                                                         | Status                                                                                                                                      |
-| --- | ---------------------------------------------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| VG1 | Flat VCS graph reaches a visual council median of 8 next to DSH. | [VCS graph research](../docs/research/vcs-graph-2026-12-12.md#visual-council) | Full round 8.25; Flash follow-up after the toolbar changes 8.35/7.3, then 8.25/8.0 at equal scale. Physical phone and dark mode unverified. |
+| ID  | Claim                                                            | Where                                                                         | Status                                                                                                                                                                                                                                   |
+| --- | ---------------------------------------------------------------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| VG1 | Flat VCS graph reaches a visual council median of 8 next to DSH. | [VCS graph research](../docs/research/vcs-graph-2026-12-12.md#visual-council) | Full round 8.25; Flash follow-up after the toolbar changes 8.35/7.3, then 8.25/8.0 at equal scale. Phone row language (filled workspace chips, bold unique id, italic (empty)): Flash 8.25/8.3. Physical phone and dark mode unverified. |
 
 ## WS — Workstream (plans/work/work-hierarchy.md)
 

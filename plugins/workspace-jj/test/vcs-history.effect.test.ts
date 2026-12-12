@@ -43,6 +43,7 @@ type Unplaced = Omit<VcsRevision, 'graph'>
 
 const revision = (fields: Partial<Unplaced> & Pick<Unplaced, 'changeId' | 'commitId' | 'parents'>): Unplaced => ({
   shortId: fields.changeId.slice(0, 4),
+  uniquePrefix: fields.changeId.slice(0, 1),
   description: '',
   empty: false,
   author: 'Ada',
@@ -191,14 +192,15 @@ describe('VCS graph', () => {
 })
 
 describe('VCS graph on Effect UI', () => {
-  it.effect('scene: every revision is a row with its lanes, badges, a muted empty description and its age', () =>
+  it.effect('scene: every revision is a row with its lanes, badges, an italic (empty), its age and its change id', () =>
     Effect.gen(function* () {
       const s = yield* opened()
       s.expect(Locator.attr('data-vcs-title')).toHaveText('VCS graph')
       s.expect(Locator.attr('data-vcs-kind', 'jj')).toHaveText('jj')
       s.expect(Locator.attr('data-vcs-rows', '6')).toExist()
       s.expect(Locator.attr('data-vcs-revision')).toHaveCount(6)
-      // The working copy: its workspace pill, a muted "wip · No changes", the age from when the log was read.
+      // The working copy: its workspace chip, jj log's "(empty) (no description)", the age from when the log was read, then
+      // the change id with its unique prefix marked (DSH's row end).
       s.expect(Locator.attr('data-working-copy', 'true')).toHaveAttribute('data-empty', 'true')
       s.expect(Locator.attr('data-workspace', 'default')).toHaveText('default')
       s.expect(Locator.attr('data-workspace', 'web-ux')).toHaveText('web-ux')
@@ -207,8 +209,12 @@ describe('VCS graph on Effect UI', () => {
       s.expect(Locator.attr('data-workspace', ownedWorkspace.name)).toHaveText('Graph chip titles')
       s.expect(Locator.attr('data-workspace', ownedWorkspace.name)).toHaveAttribute('data-tip', `Workspace ${ownedWorkspace.name}`)
       s.expect(Locator.attr('data-workspace', goneWorkspace.name)).toHaveText('0f0f0f0f')
-      s.expect(Locator.inside(row('wwwwwwww'), Locator.attr('data-description'))).toHaveText('wip · No changes')
+      s.expect(Locator.inside(row('wwwwwwww'), Locator.attr('data-description'))).toHaveText('(empty) (no description)')
+      s.expect(Locator.inside(row('oooooooo'), Locator.attr('data-description'))).toHaveText('(empty) wip')
       s.expect(Locator.inside(row('wwwwwwww'), Locator.attr('data-age'))).toHaveText('1m')
+      s.expect(Locator.inside(row('wwwwwwww'), Locator.attr('data-change-id'))).toHaveText('wwww')
+      s.expect(Locator.inside(row('wwwwwwww'), Locator.attr('data-unique'))).toHaveText('w')
+      s.expect(Locator.attr('data-change-id')).toHaveCount(6)
       // Bookmarks (owner round 11): one badge per name, `main` with a marker for the remote that holds it here too.
       s.expect(Locator.attr('data-bookmark', 'main')).toHaveText('main')
       s.expect(Locator.attr('data-bookmark', 'main')).toHaveAttribute('data-remotes', 'origin')

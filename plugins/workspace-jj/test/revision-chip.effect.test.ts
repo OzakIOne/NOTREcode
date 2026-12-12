@@ -22,6 +22,7 @@ const found = { root: '/work/app', vcs: 'jj' as const, changeId: 'mtkznkrwxttuab
 type Unplaced = Omit<VcsRevision, 'graph'>
 const revision = (fields: Pick<Unplaced, 'changeId' | 'commitId' | 'parents' | 'description'> & Partial<Unplaced>): Unplaced => ({
   shortId: fields.changeId.slice(0, 4),
+  uniquePrefix: fields.changeId.slice(0, 1),
   empty: false,
   author: 'Ada',
   timestamp: 0,

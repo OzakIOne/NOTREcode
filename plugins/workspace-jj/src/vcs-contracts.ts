@@ -76,6 +76,8 @@ export const VcsRevision = Schema.Struct({
   changeId: Schema.String,
   /** The shortest unique change-id prefix (jj) or the abbreviated commit id (git). */
   shortId: Schema.String,
+  /** The start of `shortId` that alone names the revision (jj's shortest unique prefix); empty for git. */
+  uniquePrefix: Schema.String,
   commitId: Schema.String,
   /** The description's first line; empty when the revision has none. */
   description: Schema.String,

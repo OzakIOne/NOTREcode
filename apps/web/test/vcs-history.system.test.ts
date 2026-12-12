@@ -156,18 +156,25 @@ describe('VCS graph on jj', () => {
               )
             // Owner round 8: empty revisions are hidden by default, the current one kept: the other workspaces' fresh heads
             // are not rows until the toggle shows them.
-            yield* seeVisible(page, `${graphPanel} [data-vcs-action="empty"][aria-pressed="true"]`)
+            yield* seeAttached(page, `${graphPanel} [data-vcs-action="empty"][aria-pressed="true"]`)
             assert.strictEqual(yield* Effect.promise(() => panel.locator('[data-workspace="default"]').count()), 1, 'the current one stays')
             assert.strictEqual(yield* Effect.promise(() => panel.locator('[data-workspace="web-ux"]').count()), 0, 'an empty head is hidden')
             yield* paths.shoot(page, `vcs-history/${viewport.name}-00-hidden-empty.png`)
             if (phone) {
+              // DSH's phone header: the picker, Refresh (the action people press most) and ⋯, on one row.
               const more = panel.getByRole('button', { name: 'More repository actions' })
               const toolbar = yield* Effect.promise(() =>
                 panel
-                  .locator('[data-vcs-action="more"], [data-select-field="vcs-history-root"]')
+                  .locator('[data-vcs-action="more"], [data-vcs-action="refresh"], [data-select-field="vcs-history-root"]')
                   .evaluateAll(buttons => buttons.map(button => ({ top: button.getBoundingClientRect().top, height: button.getBoundingClientRect().height }))),
               )
-              assert.lengthOf(toolbar, 2)
+              assert.lengthOf(toolbar, 3)
+              const hidden = yield* Effect.promise(() =>
+                panel
+                  .locator('[data-vcs-action="empty"], [data-vcs-kind], [data-vcs-action="fetch"]')
+                  .evaluateAll(nodes => nodes.map(node => getComputedStyle(node).display)),
+              )
+              assert.deepStrictEqual(hidden, ['none', 'none', 'none'], 'the tool badge, the empty toggle and the writes wait in ⋯')
               assert.isAtMost(
                 Math.max(...toolbar.map(button => button.top)) - Math.min(...toolbar.map(button => button.top)),
                 1,
@@ -179,9 +186,14 @@ describe('VCS graph on jj', () => {
               yield* Effect.promise(() => page.getByRole('menuitem', { name: 'Push' }).click())
               yield* seeVisible(page, `${graphPanel} [data-vcs-action="cancel-push"]`)
               yield* Effect.promise(() => panel.locator('[data-vcs-action="cancel-push"]').click())
+              yield* Effect.promise(() => more.click())
+              yield* Effect.promise(() => page.getByRole('menuitem', { name: 'Show empty revisions' }).click())
+            } else {
+              yield* Effect.promise(() => panel.locator('[data-vcs-action="empty"]').click())
+              // Off the toggle, so its tooltip does not cover the capture.
+              yield* Effect.promise(() => page.mouse.move(400, 800))
             }
-            yield* Effect.promise(() => panel.locator('[data-vcs-action="empty"]').click())
-            yield* seeVisible(page, `${graphPanel} [data-vcs-action="empty"][aria-pressed="false"]`)
+            yield* seeAttached(page, `${graphPanel} [data-vcs-action="empty"][aria-pressed="false"]`)
             yield* seeVisible(page, `${graphPanel} [data-workspace="web-ux"]`)
             // Every revision of the view is a row: the trunk, the merge and its side, the open branch, three working copies.
             const rows = yield* Effect.promise(() => panel.locator('[data-vcs-revision]').count())
@@ -193,9 +205,28 @@ describe('VCS graph on jj', () => {
             assert.strictEqual(yield* Effect.promise(() => panel.locator('[data-bookmark="main@origin"], [data-bookmark="main@git"]').count()), 0)
             assert.strictEqual(yield* Effect.promise(() => panel.locator('[data-bookmark="r3-c7-rail"]').count()), 1)
             assert.strictEqual(yield* Effect.promise(() => panel.locator('[data-bookmark="sb-5-chip-menu"]').count()), 1)
-            // An empty working copy reads as DSH's muted "· No changes", and every row has its age.
-            assert.include(yield* Effect.promise(() => panel.locator('[data-working-copy="true"] [data-description]').innerText()), 'No changes')
+            // An empty working copy reads as jj log and DSH write it, an italic "(empty)"; every row has its age and its id.
+            assert.include(yield* Effect.promise(() => panel.locator('[data-working-copy="true"] [data-description]').innerText()), '(empty)')
+            assert.strictEqual(
+              yield* Effect.promise(() => panel.locator('[data-working-copy="true"] [data-vcs-empty]').evaluate(node => getComputedStyle(node).fontStyle)),
+              'italic',
+            )
             assert.strictEqual(yield* Effect.promise(() => panel.locator('[data-age]').count()), rows)
+            assert.strictEqual(yield* Effect.promise(() => panel.locator('[data-change-id]').count()), rows)
+            // DSH's row: the change id at the end, its unique prefix at the strongest weight a label takes (600, DESIGN.md
+            // "Principles" 3 and 4); a workspace chip filled with its lane's colour.
+            const id = yield* Effect.promise(() =>
+              panel.locator('[data-working-copy="true"] [data-change-id]').evaluate(node => ({
+                text: node.textContent ?? '',
+                bold: node.firstElementChild?.textContent ?? '',
+                weight: node.firstElementChild === null ? '' : getComputedStyle(node.firstElementChild).fontWeight,
+              })),
+            )
+            assert.isAtLeast(id.bold.length, 1)
+            assert.isTrue(id.text.startsWith(id.bold), JSON.stringify(id))
+            assert.strictEqual(Number(id.weight), 600)
+            const chip = yield* Effect.promise(() => panel.locator('[data-workspace="default"]').evaluate(node => getComputedStyle(node).backgroundColor))
+            assert.notInclude(['rgba(0, 0, 0, 0)', 'transparent'], chip, 'the workspace chip is filled')
             // A merge draws lanes: some row needs more than one.
             const widest = yield* Effect.promise(() =>
               panel.locator('[data-graph-lanes]').evaluateAll(cells => Math.max(...cells.map(cell => Number(cell.getAttribute('data-graph-lanes'))))),

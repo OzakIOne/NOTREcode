@@ -55,6 +55,7 @@ const jjDefaultRevset = '(trunk()..(@ | working_copies() | bookmarks()) | ancest
 const jjRevisionTemplate = [
   '"{\\"changeId\\":" ++ json(change_id)',
   '",\\"shortId\\":" ++ json(stringify(change_id.shortest(4)))',
+  '",\\"uniquePrefix\\":" ++ json(change_id.shortest(4).prefix())',
   '",\\"commitId\\":" ++ json(commit_id)',
   '",\\"description\\":" ++ json(description.first_line())',
   '",\\"author\\":" ++ json(author.name())',
@@ -75,6 +76,7 @@ const JjRevisionLine = Schema.fromJsonString(
   Schema.Struct({
     changeId: Schema.String,
     shortId: Schema.String,
+    uniquePrefix: Schema.String,
     commitId: Schema.String,
     description: Schema.String,
     author: Schema.String,
@@ -338,6 +340,7 @@ export const vcsHistoryContributions = ({ jj, git, fs, path, jjBackend }: VcsHis
         {
           changeId: raw.changeId,
           shortId: raw.shortId,
+          uniquePrefix: raw.uniquePrefix,
           commitId: raw.commitId,
           description: raw.description,
           empty: raw.empty,
@@ -413,6 +416,7 @@ export const vcsHistoryContributions = ({ jj, git, fs, path, jjBackend }: VcsHis
       return {
         changeId: record.commitId,
         shortId: record.shortId,
+        uniquePrefix: '',
         commitId: record.commitId,
         description: record.subject,
         empty: parentTree === record.tree,
@@ -450,6 +454,7 @@ export const vcsHistoryContributions = ({ jj, git, fs, path, jjBackend }: VcsHis
     const unplaced: Unplaced = {
       changeId: workingCopyId,
       shortId: workingCopyId,
+      uniquePrefix: '',
       commitId: workingCopyId,
       description: uncommittedTitle,
       empty: false,
