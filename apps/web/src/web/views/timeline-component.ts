@@ -763,16 +763,20 @@ const styles = {
     '[data-turn="user"] > &': { justifyContent: 'flex-end' },
     // Where it shows only on hover, an earlier message's row takes no height (dshfiles' hover-revealed tail): it hangs at
     // the line's end over the gap below, so an unhovered turn keeps the 12 px rhythm instead of a blank 28 px row each.
+    // Its buttons hang from the row's top, 6 px under the bubble as dshfiles' do: centred on the empty row they rose half
+    // over the bubble (owner 2026-12-12).
     hoverable: {
       wide: {
         '&:not([data-last="true"]):not(:has([data-meta-pinned])):not(:has([aria-expanded="true"]))': {
           position: 'relative',
+          top: '6px',
           zIndex: 1,
           width: 'fit-content',
           height: 0,
           minHeight: 0,
           marginTop: 0,
           marginLeft: 'auto',
+          alignItems: 'flex-start',
         },
       },
     },
