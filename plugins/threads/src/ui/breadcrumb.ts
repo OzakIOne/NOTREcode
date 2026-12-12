@@ -74,7 +74,11 @@ export const Lineage = {
     const children = nodes.filter(node => node.parent === current.id)
     // Root and parent stay readable; the generations between them fold into one `…` (Finder, Notion).
     const crumbs = ancestors.length <= 2 ? ancestors : [ancestors[0], ancestors.at(-1)].flatMap(node => (node === undefined ? [] : [node]))
-    return { current, ancestors, crumbs, folded: ancestors.length - crumbs.length, siblings, children }
+    // A family on one model reads clean: the models show only when the threads the bar and its list draw run on more than
+    // one (a council round read the same name on every row as noise).
+    const drawn = [...ancestors.slice(-1), current, ...siblings, ...children]
+    const models = new Set(drawn.flatMap(node => (node.model === null ? [] : [`${node.model.provider}/${node.model.model}`])))
+    return { current, ancestors, crumbs, folded: ancestors.length - crumbs.length, siblings, children, modelsDiffer: models.size > 1 }
   },
 }
 
@@ -246,7 +250,7 @@ export const ThreadBreadcrumbNoDeps = Def.make({
     const waiting = lineage.children.filter(node => node.state === 'waiting').length
     /** The maker's mark and the model's short name (`claude-opus-5-5`, not `anthropic/claude-opus-5-5`); nothing unknown. */
     const modelOf = (node: Node) => {
-      if (node.model === null) return []
+      if (node.model === null || !lineage.modelsDiffer) return []
       const brand = BrandMarks.of({ model: node.model.model, provider: node.model.provider })
       const name = node.model.model.split('/').at(-1) ?? node.model.model
       return [

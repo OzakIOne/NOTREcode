@@ -43,6 +43,15 @@ describe('the thread breadcrumb lineage', () => {
     )
   })
 
+  // Council 2026-12-12: the same model name on every row read as noise.
+  it('names the models only when the family runs on more than one', () => {
+    const on = (model: string) => ({ model, provider: 'anthropic' })
+    const one = family.map(each => ({ ...each, model: on('claude-opus-5-5') }))
+    assert.isFalse(Lineage.of(one, 'a')?.modelsDiffer)
+    const mixed = one.map(each => (each.id === 'b' ? { ...each, model: on('claude-haiku-4-5') } : each))
+    assert.isTrue(Lineage.of(mixed, 'a')?.modelsDiffer)
+  })
+
   it('is nothing for a thread outside the tree', () => {
     assert.isNull(Lineage.of(family, 'elsewhere'))
   })
