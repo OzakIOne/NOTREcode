@@ -17,6 +17,11 @@ const asksApproval = argv.includes('--fake-approval')
 /** `--fake-patch-approval`: announces a file change (`item/started`, with its diff) and asks before applying it. */
 const asksPatch = argv.includes('--fake-patch-approval')
 /**
+ * `--fake-kind-per-turn` (with `--fake-approval`): a patch is asked on every even turn and the command on every odd one, so
+ * a thread that remembered one kind of call is asked again for the other kind, then answered for the kind it remembered.
+ */
+const kindPerTurn = argv.includes('--fake-kind-per-turn')
+/**
  * `--fake-long-command`: the turn starts a command that never ends on its own; `turn/interrupt` ends it as interrupted,
  * unless `--fake-ignore-interrupt`. `--fake-ignore-term` survives SIGTERM, the way codex-cli drains a running command.
  */
@@ -170,7 +175,7 @@ const runTurn = (id, params) => {
     running = { threadId, turnId, item }
     return
   }
-  if (asksPatch) {
+  if (asksPatch || (kindPerTurn && seen.turns % 2 === 0)) {
     const itemId = `item_${seen.turns}_patch`
     const changes = [{ path: 'math.js', kind: { type: 'update', move_path: null }, diff: '@@ -1 +1,2 @@\n+export const sub = (a, b) => a - b;\n' }]
     notify('item/started', { threadId, turnId, item: { id: itemId, type: 'fileChange', changes, status: 'inProgress' } })

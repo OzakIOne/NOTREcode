@@ -790,6 +790,51 @@ describe('codex app-server: a runtime that names the protocol', () => {
     ),
   )
 
+  live('a shell ask carries its command line, a file_change its patch', () =>
+    Effect.flatMap(scratch, dirs =>
+      Effect.gen(function* () {
+        const path = yield* Path.Path
+        const fixture = yield* fixtureOf(path)
+        /** One turn on its own session and thread: the run's card, as a terminal or the web reads it. */
+        const parkedAsk = (mode: string, agent: string) =>
+          session(
+            {
+              ...dirs,
+              mode: 'protocols',
+              plugins: [approvalsPlugin({ defaultMode: 'ask' })],
+              providers: [
+                {
+                  definition: {
+                    id: agent,
+                    description: 'Codex through its app-server.',
+                    protocol: 'codex-app-server',
+                    binary: process.execPath,
+                    args: [fixture, mode],
+                  },
+                  protocols: [],
+                },
+              ],
+            },
+            Effect.gen(function* () {
+              const kernel = yield* Kernel
+              const threadId = yield* threadWith('list the files')
+              const started = yield* kernel.invoke(agentRun, { threadId, agent })
+              yield* statesUntil(started.runId, 'waitingApproval')
+              return (yield* kernel.invoke(runsGet, { runId: started.runId })).pendingApproval
+            }),
+          )
+        // The ask's own sentence is all a terminal can print and what the card leads with: the command line, not “shell”.
+        const shell = yield* parkedAsk('--fake-approval', 'codex-app')
+        assert.strictEqual(shell?.request?.tool, 'shell')
+        assert.strictEqual(shell?.reason, 'codex-app wants to run shell — $ ls · in /work')
+        // A patch ask has no command: it names the file and the lines it changes, and its row carries the diff itself.
+        const patch = yield* parkedAsk('--fake-patch-approval', 'codex-patch')
+        assert.strictEqual(patch?.request?.tool, 'file_change')
+        assert.strictEqual(patch?.reason, 'codex-patch wants to run file_change — edit math.js (+1/-0)')
+      }),
+    ),
+  )
+
   live('the card names the asked call, and Allow for this thread lets the next ask of that tool run unasked', () =>
     Effect.flatMap(scratch, dirs =>
       Effect.gen(function* () {

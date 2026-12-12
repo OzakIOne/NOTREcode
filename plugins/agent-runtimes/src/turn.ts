@@ -72,15 +72,35 @@ const AskedCommand = Schema.Struct({
 })
 
 /**
- * The sentence an ask parks with, which every terminal prints as the approval prompt: a command ask names the command
- * line and where it runs (`codex wants to run shell — $ ls · in /work`), because the arguments are never stored with
- * the wait and a terminal has no row to read them from.
+ * The sentence an ask parks with, which every terminal prints as the approval prompt and the run card leads with: a
+ * command ask names the command line and where it runs (`codex wants to run shell — $ ls · in /work`), and a patch ask
+ * names the file it edits and how many lines it adds and removes (`codex wants to run file_change — edit math.js (+1/-0)`),
+ * because the arguments are never stored with the wait and a terminal has no row to read them from.
  */
+const AskedPatch = Schema.Struct({ path: Schema.optionalKey(Schema.String), diff: Schema.optionalKey(Schema.String) })
+
+const changedLines = (diff: string, sign: '+' | '-') =>
+  diff
+    .split('\n')
+    .filter(line => line.startsWith(sign) && !line.startsWith(`${sign}${sign}${sign}`))
+    .length
+
+const patchSentence = (input: Schema.Json): string | undefined => {
+  const asked = Option.getOrUndefined(Schema.decodeUnknownOption(AskedPatch)(input))
+  const path = asked?.path
+  if (path === undefined || path === '') return undefined
+  const diff = asked?.diff
+  return diff === undefined ? `edit ${path}` : `edit ${path} (+${changedLines(diff, '+')}/-${changedLines(diff, '-')})`
+}
+
 const askedReason = (input: { readonly agent: string; readonly request: PermissionRequest; readonly root: string }) => {
   const head = `${input.agent} wants to run ${input.request.tool}`
   const asked = Option.getOrUndefined(Schema.decodeUnknownOption(AskedCommand)(input.request.input))
   const command = typeof asked?.command === 'string' ? asked.command : asked?.command?.join(' ')
-  if (command === undefined || command.trim() === '') return head
+  if (command === undefined || command.trim() === '') {
+    const patch = patchSentence(input.request.input)
+    return patch === undefined ? head : `${head} — ${patch}`
+  }
   return `${head} — $ ${command.replaceAll(/\s+/gu, ' ').trim()} · in ${asked?.cwd ?? input.root}`
 }
 
