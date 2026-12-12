@@ -5,7 +5,16 @@ import { Lineage } from '../src/ui/breadcrumb.ts'
  * Owner 2026-12-12: the thread header had no breadcrumb (dshfiles shows `Parent / Sub-thread ⌄`), so a sub-thread did not
  * say where it sits and its siblings were out of reach.
  */
-const node = (id: string, parent: string | null) => ({ id, title: `T ${id}`, parent, archived: false, model: null, state: 'idle' as const, host: '' })
+const node = (id: string, parent: string | null) => ({
+  id,
+  title: `T ${id}`,
+  parent,
+  forkSeq: null,
+  archived: false,
+  model: null,
+  state: 'idle' as const,
+  host: '',
+})
 const family = [node('root', null), node('a', 'root'), node('b', 'root'), node('a1', 'a'), node('a1x', 'a1'), node('a1y', 'a1')]
 
 describe('the thread breadcrumb lineage', () => {

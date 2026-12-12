@@ -1469,13 +1469,19 @@ export const shellActions: ReadonlyArray<ShellAction> = [
     webmcpLocal: true,
     title: 'Show a message in the thread',
     description:
-      'Scrolls the message `messageId` of the focused thread into view and washes it for a moment, as the Media viewer’s Jump to message does after page.thread.open. A message above the loaded window is not drawn: page.timeline.earlier loads it first.',
-    input: Schema.Struct({ messageId: Schema.String.check(Schema.isNonEmpty()) }),
+      'Scrolls the message `messageId` of the focused thread into view and washes it for a moment, as the Media viewer’s Jump to message does after page.thread.open; or, with `seq` instead, the newest message at or before that place (a sub-thread’s fork point, as the breadcrumb’s parent opens it), reading the older pages it needs.',
+    input: Schema.Struct({
+      messageId: Schema.optionalKey(Schema.String.check(Schema.isNonEmpty())),
+      seq: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+    }),
     run: call => {
       const thread = currentThread(call.model)
-      return typeof thread === 'string'
-        ? thread
-        : toThreadView(call, [ThreadViewMessage.RevealedMessage({ messageId: call.input.messageId, root: 'thread-scroll' })])
+      if (typeof thread === 'string') return thread
+      if (call.input.messageId !== undefined)
+        return toThreadView(call, [ThreadViewMessage.RevealedMessage({ messageId: call.input.messageId, root: 'thread-scroll' })])
+      if (call.input.seq !== undefined)
+        return toThreadView(call, [ThreadViewMessage.RevealedMessage({ messageId: '', root: 'thread-scroll', seq: call.input.seq })])
+      return 'Name the message: `messageId`, or `seq` for the newest message at or before that place.'
     },
   }),
   action({
@@ -2723,7 +2729,7 @@ export const paletteless = {
   'timeline.calls.toggle': 'each group of tool calls has its own head',
   'timeline.tool.reveal': 'each line of an open group of tool calls is the reveal',
   'timeline.turn.reveal': 'it needs a run id: the subagent link runs it',
-  'timeline.message.reveal': 'it needs a message id: the Media viewer’s Jump to message runs it',
+  'timeline.message.reveal': 'it needs a message id or a place: the Media viewer’s Jump to message and the breadcrumb’s parent run it',
   'timeline.earlier': 'the timeline reads older pages as the reader nears its top',
   'run.resume': 'Retry now sits on the waiting turn’s own line, beside its countdown',
   'replay.seek': 'it needs a marker id: the scrubber’s rail and its ticks run it',

@@ -347,6 +347,11 @@ export const ThreadViewModel = Schema.Struct({
       root: Schema.String,
       /** Flash the whole message once it is in view; Find in thread does not, its own marks name the match. */
       wash: Schema.Boolean,
+      /**
+       * A place rather than a message (a sub-thread's fork point, `threads.tree` `parent.seq`): the newest message at or
+       * before it, read once its page is loaded. `messageId` is `''` until then.
+       */
+      seq: Schema.optionalKey(Schema.Number),
     }),
   ),
   /** The run waits out a rate limit or an outage (its run control counts down): the timeline draws no "Working" line. */
@@ -540,7 +545,7 @@ export const ThreadViewMessage = UiSchema.TaggedEnum({
   /** A group's line pressed: the call opens to its whole row, scrolled into view in `root` and washed for a moment. */
   RevealedTool: { callId: Schema.String, root: Schema.String },
   /** `page.timeline.message.reveal` (the Media viewer's Jump to message): the message scrolled into view and washed. */
-  RevealedMessage: { messageId: Schema.String, root: Schema.String },
+  RevealedMessage: { messageId: Schema.String, root: Schema.String, seq: Schema.optionalKey(Schema.Number) },
   /** `page.timeline.turn.reveal` (the composer stack's subagent link): what plugins draw under a turn, scrolled into view. */
   RevealedTurn: { runId: Schema.String, root: Schema.String },
   /** Find in thread: open it over this thread, searching its whole history (`query` and `tools` as the bar would start). */
@@ -1664,6 +1669,19 @@ const seekMessage = (step: ThreadViewStep): ThreadViewStep => {
   const model = step.model
   const seek = model.seek
   if (seek === null || model.messages.length === 0) return step
+  if (seek.seq !== undefined && seek.messageId === '') {
+    const target = seek.seq
+    // The page holding the place is read first; then the newest message the timeline draws at or before it.
+    if ((model.messages[0]?.seq ?? 0) > target && model.earlier !== null)
+      return step.commands.some(command => command.name === 'LoadEarlier')
+        ? step
+        : { ...step, commands: [...step.commands, LoadEarlier.make({ threadId: model.threadId, cursor: model.earlier, opened: model.opened })] }
+    const before = new Set(model.messages.filter(item => item.seq <= target).map(item => item.id))
+    const drawn = rowsOf(model).findLast(item => (item._tag === 'User' || item._tag === 'Prose') && before.has(item.messageId))
+    const messageId = drawn === undefined || (drawn._tag !== 'User' && drawn._tag !== 'Prose') ? undefined : drawn.messageId
+    if (messageId === undefined) return { ...step, model: { ...model, seek: null } }
+    return seekMessage({ ...step, model: { ...model, seek: { messageId, root: seek.root, wash: seek.wash } } })
+  }
   const loaded = model.messages.some(item => item.id === seek.messageId)
   if (!loaded && model.earlier !== null)
     return step.commands.some(command => command.name === 'LoadEarlier')
@@ -2236,7 +2254,15 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
     case 'RevealedTurn':
       return { model, commands: [RevealTurn.make({ root: message.root, runId: message.runId })] }
     case 'RevealedMessage':
-      return seekMessage(only({ ...model, seek: { messageId: message.messageId, root: message.root, wash: true } }))
+      return seekMessage(
+        only({
+          ...model,
+          seek:
+            message.seq === undefined
+              ? { messageId: message.messageId, root: message.root, wash: true }
+              : { messageId: '', root: message.root, wash: true, seq: message.seq },
+        }),
+      )
     case 'FindOpened': {
       // A query or scope given with the open is a new search; a bare open keeps the bar's last query and its match.
       const starting = {

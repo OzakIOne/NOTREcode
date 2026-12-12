@@ -691,6 +691,22 @@ describe('the bounded first page', () => {
     )
   })
 
+  // Owner 2026-12-12: the breadcrumb's way up opens the parent where the sub-thread started (its fork seq).
+  it('a jump to a place reads the pages before it, then reveals the newest message at or before it', () => {
+    const model = openedOnPage(41)
+    const asked = send(model, { _tag: 'RevealedMessage', messageId: '', root: 'thread-scroll', seq: 7 })
+    assert.deepStrictEqual(
+      asked.commands.map(command => command.name),
+      ['LoadEarlier'],
+    )
+    const found = send(asked.model, { _tag: 'ReceivedEarlier', threadId: 't1', opened: model.opened, cursor: 41, messages: page(1, 40), next: null })
+    assert.deepStrictEqual(
+      found.commands.map(command => command.name),
+      ['RevealMessage'],
+    )
+    assert.deepStrictEqual(argsOf(found.commands[0]), { root: 'thread-scroll', messageId: 'm7', wash: true })
+  })
+
   it('an earlier page asked in another thread never touches the tab it was left for', () => {
     const a = openedOnPage(41)
     // The person asks A for its history, then retargets the tab to B before the answer lands.

@@ -28,6 +28,8 @@ const Node = Schema.Struct({
   id: Schema.String,
   title: Schema.String,
   parent: Schema.NullOr(Schema.String),
+  /** The parent's last seq this thread started from (`threads.tree` `parent.seq`): where going up lands. */
+  forkSeq: Schema.NullOr(Schema.Number),
   archived: Schema.Boolean,
   model: Schema.NullOr(NodeModel),
   /** `threads.facts`: working while a turn runs, waiting on a person, failed when the last turn failed. */
@@ -42,7 +44,7 @@ export const Message = UiSchema.TaggedEnum({
   Failed: {},
   Toggled: { open: Schema.Boolean },
   Picked: { value: Schema.String },
-  Opened: { threadId: Schema.String, title: Schema.String },
+  Opened: { threadId: Schema.String, title: Schema.String, seq: Schema.optionalKey(Schema.Number) },
 })
 
 const nodesOf = (tree: ThreadTree): ReadonlyArray<Node> =>
@@ -50,6 +52,7 @@ const nodesOf = (tree: ThreadTree): ReadonlyArray<Node> =>
     id: node.thread.id,
     title: node.thread.title,
     parent: node.parent?.threadId ?? null,
+    forkSeq: node.parent?.seq ?? null,
     archived: node.thread.archivedAt !== null,
     model: null,
     state: 'idle' as const,
@@ -201,8 +204,14 @@ const Model = Schema.Struct({
 
 const Def = Html.component({ name: 'ThreadBreadcrumb', model: Model, message: Message, events: IslandEvents })
 
-/** In the focused thread tab, as a sidebar row opens one (`page.thread.open`): a crumb walks the family in place. */
-const open = (threadId: string, title: string) => IslandEvents.RunCommand({ command: 'thread.open', input: { threadId, title } })
+/**
+ * In the focused thread tab, as a sidebar row opens one (`page.thread.open`): a crumb walks the family in place. Going
+ * up lands on the message the sub-thread started from (`seq`), as the Media viewer's Jump to message does.
+ */
+const open = (threadId: string, title: string, seq?: number) => [
+  IslandEvents.RunCommand({ command: 'thread.open', input: { threadId, title } }),
+  ...(seq === undefined ? [] : [IslandEvents.RunCommand({ command: 'timeline.message.reveal', input: { seq } })]),
+]
 
 const classes = (...names: ReadonlyArray<string>) => names.join(' ')
 
@@ -217,9 +226,12 @@ export const ThreadBreadcrumbNoDeps = Def.make({
       const closed = $.evolve({ open: false })
       const picked = $.model.nodes.find(node => node.id === value)
       // The thread already shown, or a value the list no longer holds, closes the list and opens nothing.
-      return value === $.model.thread || picked === undefined ? closed : closed.emit(open(picked.id, picked.title))
+      if (value === $.model.thread || picked === undefined) return closed
+      const current = $.model.nodes.find(node => node.id === $.model.thread)
+      const upTo = current?.parent === picked.id ? (current.forkSeq ?? undefined) : undefined
+      return closed.emit(...open(picked.id, picked.title, upTo))
     },
-    Opened: ($, { threadId, title }) => $.emit(open(threadId, title)),
+    Opened: ($, { threadId, title, seq }) => $.emit(...open(threadId, title, seq)),
   },
   view: (h, model) => {
     const lineage = model.loaded ? Lineage.of(model.nodes, model.thread) : null
@@ -288,7 +300,13 @@ export const ThreadBreadcrumbNoDeps = Def.make({
         .attr('data-tip', node.title)
         .attr('data-tip-side', 'bottom')
         .class(styles.crumb, styles.phoneHidden)
-        .on('click', Message.Opened({ threadId: node.id, title: node.title }))
+        .on(
+          'click',
+          // The parent opens where this thread started; an older ancestor opens at its end.
+          node.id === parent?.id && lineage.current.forkSeq !== null
+            ? Message.Opened({ threadId: node.id, title: node.title, seq: lineage.current.forkSeq })
+            : Message.Opened({ threadId: node.id, title: node.title }),
+        )
         .children(h.span.class(styles.crumbText).children(node.title))
     const separator = () => h.span.class(styles.separator, styles.phoneHidden).attr('aria-hidden', 'true').children('/')
     const countWords = `${String(lineage.children.length)} sub-thread${lineage.children.length === 1 ? '' : 's'}`
@@ -311,7 +329,12 @@ export const ThreadBreadcrumbNoDeps = Def.make({
                 .attr('aria-label', `Back to ${parent.title}`)
                 .attr('data-crumb-back', parent.id)
                 .class(styles.crumb, styles.back)
-                .on('click', Message.Opened({ threadId: parent.id, title: parent.title }))
+                .on(
+                  'click',
+                  lineage.current.forkSeq === null
+                    ? Message.Opened({ threadId: parent.id, title: parent.title })
+                    : Message.Opened({ threadId: parent.id, title: parent.title, seq: lineage.current.forkSeq }),
+                )
                 .children(h.span.class(headerChip.icon, headerChip.chevron).attr('aria-hidden', 'true').attr('style', 'transform: rotate(90deg)')),
             ]),
         ...lineage.crumbs.flatMap((node, index) => [
