@@ -15,7 +15,7 @@ costMicros }`.
 - `model`: the model this call judges with; defaults to `plugins.builtin.decide.config.model`, else the cheapest model
   this installation can call.
 
-Refusals: `DecideNotConfigured` when no model can answer, and `DecideRefused` when the judge answered nothing
+Refusals: `DecideUndecided` when the rule layer is on, no rule or classifier decided, and `modelFallback` is off; `DecideNotConfigured` when no model can answer, and `DecideRefused` when the judge answered nothing
 (`empty`), prose instead of a JSON verdict (`unreadable`) or a verdict outside `pass`/`fail` (`unknown-verdict`). A
 judge that rambles is never a pass.
 
@@ -35,6 +35,19 @@ contribute(decideAsk).impl({ name: 'jev', overrides: ['decide/judge-turn'], run:
 A classifier, a rules engine or a dedicated judge model is such an adapter (the `@dshfiles/jev` plugin in
 `~/dev/dshfiles/plugins` is the reference). The operation, its callers and its refusals stay the same, and `decidedBy`
 names whatever answered so a verdict is traceable.
+
+## A rule before the classifier
+
+`decide.rules` puts a deterministic layer in front of Jev and the judge turn, as an `around` in the `outermost` band:
+rule, then Jev, then whichever implementation is installed. It reads the `evidence` it was given as declared checks
+and their exit codes — every code `0` is a pass, any other code a fail — and answers with
+`decidedBy: 'decide/rule'`, no HTTP call and no model turn. Evidence that marks a receipt `stale` abstains, and so
+does prose with no exit code: the layer never guesses a pass.
+
+1. `decide.rules.enabled` — `false` by default.
+2. `decide.rules.modelFallback` — `false` by default. With the layer on and nothing proving the answer, the call
+   refuses with `DecideUndecided` (a hint names the evidence shape and this setting) instead of spending a turn to
+   guess. Set it to `true` to keep the judge turn as the last fallback.
 
 ## Jev, the built-in second opinion
 

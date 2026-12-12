@@ -59,6 +59,20 @@
           "test": "abstains on a timeout so the caller keeps its own rule, and the call still reaches the endpoint"
         }
       ]
+    },
+    {
+      "id": "rule-first",
+      "title": "A rule decides before any classifier or model",
+      "summary": "`decide.rules.enabled` puts a deterministic layer in front of Jev and the judge turn: the seam reads the evidence as declared checks and their exit codes — every 0 is a pass, any other code a fail — and answers with `decidedBy: 'decide/rule'`, no HTTP call and no model turn. A receipt marked stale abstains, and so does prose with no exit code. The whole layer is off by default, and so is `decide.rules.modelFallback`: with nothing proving the answer, the call refuses with `DecideUndecided` and a hint instead of spending a turn to guess.",
+      "surfaces": ["server"],
+      "operations": ["decide.ask"],
+      "settings": ["decide.rules"],
+      "proof": [
+        { "kind": "unit", "file": "plugins/decide/test/rules.test.ts", "test": "a rule decides a green receipt with no model turn and no cost" },
+        { "kind": "unit", "file": "plugins/decide/test/rules.test.ts", "test": "a nonzero exit code fails by rule, and the model is still never asked" },
+        { "kind": "unit", "file": "plugins/decide/test/rules.test.ts", "test": "no rule matches and the model fallback is off: a refusal naming the setting, never a model turn" },
+        { "kind": "unit", "file": "plugins/decide/test/rules.test.ts", "test": "rules off by default: the judge turn still decides as it always did" }
+      ]
     }
   ]
 }

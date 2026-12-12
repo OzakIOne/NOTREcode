@@ -8,6 +8,23 @@ const ModelId = Schema.String.check(Schema.isNonEmpty()).annotate({ [settingKind
 const Endpoint = Schema.String.check(Schema.isPattern(/^https?:\/\//u, { message: 'an endpoint is an http(s) URL' }))
 
 /** What the adapter uses when the config names nothing; every field below says the same in its description. */
+/**
+ * `plugins.builtin.decide.config.rules`: a deterministic layer in front of Jev and the judge turn. Off by default, and
+ * when it is on the model fallback is off too: a rule decides, else Jev, else `DecideUndecided` — a plan step's guard
+ * that cannot be proven should park with a reason, not spend a model turn to guess.
+ */
+export const DecideRules = Schema.Struct({
+  /** Read the evidence as declared checks before Jev and the judge turn. Default false. */
+  enabled: Schema.optionalKey(Schema.Boolean).annotate({
+    description: 'Read the evidence as declared checks and their exit codes before Jev and the judge turn. Default false.',
+  }),
+  /** Let the judge turn answer when no rule and no classifier decided. Default false: the call is refused with a reason. */
+  modelFallback: Schema.optionalKey(Schema.Boolean).annotate({
+    description: 'Let the judge turn answer when no rule and no classifier decided. Default false: the call is refused instead of spending a turn.',
+  }),
+})
+export type DecideRules = typeof DecideRules.Type
+
 export const jevDefaults = {
   credential: 'secret:DSH_JEV_MEMORY',
   endpoint: 'https://api.typesafe.ai/v1/systemone',

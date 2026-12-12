@@ -35,7 +35,13 @@ export class DecideRefused extends Schema.TaggedError<DecideRefused>()('DecideRe
   hint: Schema.String,
 }) {}
 
-const DecideError = Schema.Union([DecideNotConfigured, DecideRefused, ModelError])
+/** No rule decided, no classifier answered, and the model fallback is off: the seam says so instead of spending a turn. */
+export class DecideUndecided extends Schema.TaggedError<DecideUndecided>()('DecideUndecided', {
+  message: Schema.String,
+  hint: Schema.String,
+}) {}
+
+const DecideError = Schema.Union([DecideNotConfigured, DecideRefused, DecideUndecided, ModelError])
 type DecideError = typeof DecideError.Type
 
 export const DecideOutcome = Schema.Struct({
@@ -43,7 +49,7 @@ export const DecideOutcome = Schema.Struct({
   verdict: DecisionVerdict,
   /** Why, in the judge's words: what it read and what decided it. */
   reason: Statement(4_000),
-  /** The implementation that decided (`decide/judge-turn`, or the adapter a plugin contributed), so a verdict is traceable. */
+  /** The implementation that decided (`decide/rule`, `decide/jev`, `decide/judge-turn`, or the adapter a plugin contributed), so a verdict is traceable. */
   decidedBy: Schema.String,
   /** The model that answered, when the implementation is a model turn. */
   model: Schema.NullOr(Schema.String),

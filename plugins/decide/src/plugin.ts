@@ -5,11 +5,12 @@ import { decisionsSettingsSection } from './ui-metadata.ts'
 import { modelsInvoke, modelsRecommend } from '@notrecode/models'
 import { Context, Effect, Layer, Schema, Stream } from 'effect'
 import { FetchHttpClient, type HttpClient } from 'effect/http'
-import { type DecisionGate, JevConfig } from './config.ts'
+import { type DecisionGate, type DecideRules, JevConfig } from './config.ts'
 import { decisionCallers } from '@notrecode/runtime-contracts/decision-advice'
-import { DecideNotConfigured, DecideRefused, decideAsk, type DecideOutcome, operations } from './contracts.ts'
+import { DecideNotConfigured, DecideRefused, DecideUndecided, decideAsk, type DecideOutcome, operations } from './contracts.ts'
 import { decideExposures } from './exposures.ts'
 import { makeJevClassifier, type JevClassifier, type ResolveSecret } from './jev.ts'
+import { readRules } from './evidence-rules.ts'
 import { judgePrompt, judgeSystem, readVerdict } from './rules.ts'
 
 /** The decision plugin's settings (`plugins.builtin.decide.config`); every field is optional. */
@@ -22,6 +23,8 @@ export interface DecideOptions {
   readonly gates?: ReadonlyArray<DecisionGate> | undefined
   /** TypeSafe's Jev classifier as a second opinion before the judge turn; off unless `enabled`. */
   readonly jev?: JevConfig | undefined
+  /** A deterministic rule layer before Jev and the judge turn; off unless `enabled`. */
+  readonly rules?: DecideRules | undefined
   /** Resolves the Jev key's `secret:ALIAS` server-side; the runtime passes its Secrets service. */
   readonly resolveSecret?: ResolveSecret | undefined
   /** HTTP for the Jev endpoint. Default: the platform `fetch`. */
@@ -62,6 +65,39 @@ const jevContribution = (classifier: JevClassifier, context: Context.Context<Htt
         ),
       ),
   })
+
+/**
+ * The deterministic layer, as the outermost `around` on the seam: a rule that can prove the answer returns it with no
+ * HTTP call and no model turn, anything else falls through to Jev and then to whatever implementation is installed
+ * (the judge turn, or the refusal `rules.modelFallback` leaves off by default).
+ */
+const ruleContribution = () =>
+  contribute(decideAsk).around({
+    name: 'rule',
+    band: 'outermost',
+    wrap: next => input =>
+      Effect.suspend(() => {
+        const read = readRules(input)
+        if (read._tag === 'Verdict')
+          return Effect.succeed({
+            verdict: read.verdict,
+            reason: read.reason,
+            decidedBy: 'decide/rule',
+            model: null,
+            costMicros: 0,
+          } satisfies DecideOutcome)
+        return Effect.andThen(Effect.annotateCurrentSpan({ rule: 'abstain', why: read.reason }), () => next(input))
+      }).pipe(Effect.withSpan('decide rule')),
+  })
+
+/** No rule and no classifier decided, and the owner left the model fallback off: refuse, don't spend a turn. */
+const undecidedRule = () =>
+  Effect.fail(
+    new DecideUndecided({
+      message: 'no deterministic rule matched the evidence and the model fallback is off',
+      hint: 'Put each declared check and its exit code in `evidence` (for example `node --run typecheck: exit code 0`), or set `plugins.builtin.decide.config.rules.modelFallback` to true to let the judge turn decide.',
+    }),
+  )
 
 /** How much of a gated call's input the judge reads: enough for a command or a message, never a whole file. */
 const gateEvidenceChars = 8_000
@@ -179,7 +215,10 @@ const decideEntriesOf = (options: DecideOptions) => {
     }).pipe(Effect.withSpan('decide ask'))
 
   return [
-    contribute(decideAsk).impl({ name: 'judge-turn', strength: 'default', run: ask }),
+    ...(options.rules?.enabled === true ? [ruleContribution()] : []),
+    options.rules?.enabled === true && options.rules.modelFallback !== true
+      ? contribute(decideAsk).impl({ name: 'undecided', strength: 'default', run: undecidedRule })
+      : contribute(decideAsk).impl({ name: 'judge-turn', strength: 'default', run: ask }),
     // Callers append themselves in `finalize` (`DecisionCallers.declare`); the gates are this plugin's own.
     contribute(decisionCallers).impl({
       name: 'gates',
