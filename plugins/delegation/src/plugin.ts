@@ -793,6 +793,8 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
        * turn is any run `agent.run` starts, the native loop's or an external runtime's, read from the run kinds so a
        * runtime loaded later counts without this plugin naming it.
        */
+      /** How many of a thread's latest turns are read for subagents still running: a background one outlives its turn. */
+      const recentTurns = 6
       const running = (input: typeof delegationRunning.input.Type) =>
         Effect.gen(function* () {
           const kernel = yield* Kernel
@@ -801,12 +803,26 @@ export const delegationPlugin = (options: DelegationOptions = {}) =>
             [...new Set(input.threads)],
             threadId =>
               Effect.gen(function* () {
-                const latest = (yield* Effect.forEach(kinds, kind => kernel.invoke(runsList, { kind, threadId, limit: 1 }), {
+                const recent = (yield* Effect.forEach(kinds, kind => kernel.invoke(runsList, { kind, threadId, limit: recentTurns }), {
                   concurrency: 'unbounded',
-                })).flat()
-                const turn = latest.toSorted((a, b) => b.updatedAt - a.updatedAt)[0]
-                if (turn === undefined || RunStates.isTerminal(turn.state)) return []
-                const children = yield* turnChildren({ threadId, runId: turn.runId })
+                }))
+                  .flat()
+                  .toSorted((a, b) => b.updatedAt - a.updatedAt)
+                  .slice(0, recentTurns)
+                const turn = recent[0]
+                if (turn === undefined) return []
+                // A CLI's background subagent outlives the turn that started it (owner 2026-12-12: the row listed none while
+                // three ran, started by earlier turns): every recent turn's still-running children count, and the latest
+                // turn's settled ones too while it runs.
+                const perTurn = yield* Effect.forEach(
+                  recent,
+                  (each, index) =>
+                    Effect.map(turnChildren({ threadId, runId: each.runId }), children =>
+                      index === 0 && !RunStates.isTerminal(each.state) ? children : children.filter(child => child.state === 'running'),
+                    ),
+                  { concurrency: 2 },
+                )
+                const children = perTurn.flat()
                 return children.length === 0 ? [] : [{ threadId, runId: turn.runId, children }]
               }),
             { concurrency: 4 },

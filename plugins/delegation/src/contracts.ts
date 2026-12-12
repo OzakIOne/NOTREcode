@@ -174,7 +174,7 @@ export const delegationRunning = defineOperation({
   id: 'delegation.running',
   kind: 'query',
   description:
-    "For each thread whose latest turn still runs, that turn's subagents so far, running and settled: maocode delegations (each its own thread) and the external CLI's own Agent calls (rows of the parent thread, never threads), with their state, model and start time. A thread with no running turn, or whose running turn started none, is left out. One read for a whole thread list. Read-only.",
+    "For each thread: its running turn's subagents so far, running and settled, plus the subagents its recent turns started that still run (a CLI's background subagent outlives its turn): maocode delegations (each its own thread) and the external CLI's own Agent calls (rows of the parent thread, never threads), with their state, model and start time. A thread with none of these is left out. One read for a whole thread list. Read-only.",
   input: Schema.Struct({
     threads: Schema.Array(Schema.String).check(Schema.isMaxLength(100)).annotate({ description: 'The threads to read, up to 100.' }),
   }),

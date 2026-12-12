@@ -604,7 +604,36 @@ describe('the subagents of each running turn', () => {
               Stream.filter(event => event.event._tag === 'Lifecycle' && event.event.state === 'completed'),
               Stream.runHead,
             )
-            assert.deepStrictEqual(yield* kernel.invoke(delegationRunning, { threads: [thread.id] }), [], 'an ended turn has no running row')
+            assert.deepStrictEqual(
+              (yield* kernel.invoke(delegationRunning, { threads: [thread.id] })).map(row => row.children.map(child => [child.name, child.state])),
+              [[['line', 'running']]],
+              'an ended turn keeps only the subagents still running: its settled CLI call leaves the row',
+            )
+
+            // Owner 2026-12-12: a CLI's background subagent outlives the turn that started it, and the row listed none.
+            yield* kernel.invoke(messagesSend, {
+              thread: thread.id,
+              parts: [
+                { _tag: 'Extension', kind: 'agent.step', data: { runId: turn.runId, step: 100 } },
+                { _tag: 'ToolCall', callId: 'cli-2', tool: 'Agent', input: { description: 'Land the stack', run_in_background: true } },
+                {
+                  _tag: 'Extension',
+                  kind: 'agent.subagent',
+                  data: { parent: 'cli-2', activity: { _tag: 'Started', background: true, name: 'Land the stack', task: null, model: 'opus' } },
+                },
+              ],
+            })
+            const background = yield* kernel.invoke(delegationRunning, { threads: [thread.id] })
+            assert.deepStrictEqual(
+              background.map(row => row.children.map(child => [child.name, child.state])),
+              [
+                [
+                  ['line', 'running'],
+                  ['Land the stack', 'running'],
+                ],
+              ],
+              'a background subagent of an ended turn is listed while it runs, its settled siblings are not',
+            )
           }).pipe(Effect.provideService(CurrentInvocation, alice)),
           [holdFixture(released)],
         )
