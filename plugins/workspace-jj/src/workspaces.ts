@@ -1,6 +1,6 @@
 import { contribute, CurrentInvocation, type Contribution, type EachContribution, type InvokeError, Kernel, whenLoaded, withInvocation } from '@maocode/kernel'
 import { messagesSend, threadsArchive, threadsArchiveHolds, threadsCreate, threadsGet, ThreadsStorageFailure } from '@maocode/threads/contracts'
-import { workspaceRoot } from '@maocode/tools-core/contracts'
+import { workspaceReadRoots, workspaceRoot } from '@maocode/tools-core/contracts'
 import { Clock, Config, Effect, Exit, type FileSystem, Option, type Path, Schema } from 'effect'
 import type { HttpClient } from 'effect/http'
 import type { ChildProcessSpawner } from 'effect/process'
@@ -1770,6 +1770,28 @@ export const workspaceContributions = ({
                 new WorkspaceRootMissing({ message: 'workspace.root: no workspace for this thread and no installation default is registered' }),
               )
             return yield* previous.value(input)
+          }),
+      }),
+    ),
+    // A file another workspace of the thread's repository holds (a helper's screenshot, its report) is readable, so a
+    // link to it previews in the thread (owner 2026-12-12). Reads only, with the read roots' own closed hidden folders and
+    // .env files; writes and the shell stay in the thread's workspace. A root that is no jj checkout adds nothing.
+    whenLoaded(
+      contribute(workspaceReadRoots).finalize({
+        name: 'repository-workspaces',
+        map: answer =>
+          Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const root = yield* kernel.invoke(workspaceRoot, {}).pipe(
+              Effect.map(found => found.root),
+              Effect.orElseSucceed(() => null),
+            )
+            if (root === null) return answer
+            const listed = yield* jj
+              .text(['workspace', 'list', '-T', 'root ++ "\\n"'], { cwd: root, ignoreWorkingCopy: true })
+              .pipe(Effect.orElseSucceed(() => ''))
+            const siblings = listed.split('\n').filter(folder => folder !== '' && folder !== root)
+            return siblings.length === 0 ? answer : { roots: [...new Set([...answer.roots, ...siblings])] }
           }),
       }),
     ),

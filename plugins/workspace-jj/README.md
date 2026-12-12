@@ -27,7 +27,10 @@ thread workspace, on the thread's branch: one turn edits them all, and every ope
 | `workspaces.recipe`          | query    | The effective workspace recipe: `.maocode/workspace.json` plus `.worktreeinclude` copy patterns, the workspace's port slot and resolved ports, the environment to export to setup commands and to `processes.start`, and the untracked files the recipe copies. Works as a preview before create when `project` is given.                                                                                                                                                                                                                                                                |
 
 It also contributes an `impl` of `@maocode/tools-core`'s `workspace.root` (query), so `fs.*`, `shell.run` and any other
-tool that asks for the workspace root run inside the calling thread's workspace.
+tool that asks for the workspace root run inside the calling thread's workspace. A `finalize` on `workspace.readRoots`
+adds the other workspaces of that repository (`jj workspace list`), so a read (and a link preview in the thread) reaches
+a file a helper left in its own workspace; the read roots' closed hidden folders and `.env` files still apply, and writes
+and the shell stay in the thread's workspace.
 
 The thread header's workspace chip has a Land button beside it ("↑ N to land", hidden at 0) and a "Land into <base>…" menu row: both run `workspaces.integrate` after a confirmation that lists the revisions about to move, then say what landed or which revisions conflict. The palette and agents reach the same write through the `page.workspacejj.land` command (human-only, destructive).
 
