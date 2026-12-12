@@ -23,7 +23,7 @@ describe('Mermaid fences and code block actions in the web app', () => {
           const { paths, open, pageErrors } = yield* openSession(JSON.stringify([...turns, ...turns]), {
             devArgs: ['--default-model', 'scripted/default', '--token', 'web-test-owner'],
             // Run in terminal opens the owner's shell: the page holds the owner's credential, as `mao serve` at this machine gives it.
-            env: { MAOCODE_WEB_OWNER: '1' },
+            env: { NOTRECODE_WEB_OWNER: '1' },
           })
           for (const viewport of viewports) {
             const page = yield* open(viewport)

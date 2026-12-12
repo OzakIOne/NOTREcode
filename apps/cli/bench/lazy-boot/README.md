@@ -8,14 +8,14 @@ Machine: Apple M4, macOS, Node 24.11.1 (`fnm`, repo `.node-version`), hyperfine 
 agents, so wall time swings with the load: every row records `/usr/bin/uptime` next to it. **Compare instructions, CPU
 ms and module counts, never wall time.**
 
-Every run uses a **fresh `MAOCODE_HOME`** (an empty directory; a copy of `~/.maocode` whose profile extends `full` is
+Every run uses a **fresh `NOTRECODE_HOME`** (an empty directory; a copy of `~/.maocode` whose profile extends `full` is
 refused with `GenerationRejected` on this base commit, so the profile-layering numbers of the plan are not reproducible
-here) and an **empty project directory** as `MAOCODE_PROJECT`, so no plugin file is loaded. Warm up first, or the first
+here) and an **empty project directory** as `NOTRECODE_PROJECT`, so no plugin file is loaded. Warm up first, or the first
 run refreshes the command manifest (key = build) and boots everything.
 
 ### Retired instructions and CPU
 
-    export MAOCODE_HOME=/tmp/lb-c/after/home MAOCODE_PROJECT=/tmp/lb-c/project
+    export NOTRECODE_HOME=/tmp/lb-c/after/home NOTRECODE_PROJECT=/tmp/lb-c/project
     node apps/cli/src/main.ts -h                                   # writes the command manifest once
     node apps/cli/src/main.ts threads list                         # first boot after the manifest
     hyperfine -N --warmup 2 --runs 8 --export-json /tmp/lb-c/after/hf-threads.json \
@@ -41,7 +41,7 @@ A load hook counts the distinct `file:` URLs Node loads, one count line per run:
     })
     process.on('exit', () => appendFileSync(process.env.MODULE_COUNT_FILE, `${loaded.size}\n`))
 
-    export MAOCODE_HOME=/tmp/lb-c/after/home MAOCODE_PROJECT=/tmp/lb-c/project \
+    export NOTRECODE_HOME=/tmp/lb-c/after/home NOTRECODE_PROJECT=/tmp/lb-c/project \
            MODULE_COUNT_FILE=/tmp/lb-c/after/counts/threads.txt
     for i in 1 2 3; do node --import file:///tmp/lb-c/hook.mjs apps/cli/src/main.ts threads list; done
 
@@ -61,7 +61,7 @@ the C chunk (capability entries load their plugins on demand).
 | Wall clock (median of 8, load-bound) | 7.05 s    | 7.44 s    | not a signal                                 |
 | `mao -h` loaded modules              | 61        | 61        | unchanged: root help never loads the profile |
 
-`threads list` was measured with the same `MAOCODE_HOME` kind on both sides; the plan's larger absolute counts (1 113 →
+`threads list` was measured with the same `NOTRECODE_HOME` kind on both sides; the plan's larger absolute counts (1 113 →
 965 modules) came from a home whose profile enabled every capability, which this base commit cannot boot here.
 
 ## 2026-11-26 19:00, load 20.8–34.2 (E chunk: task-collab's installation key)

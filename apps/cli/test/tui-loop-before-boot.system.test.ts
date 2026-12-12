@@ -56,8 +56,8 @@ const openTui = (options: { readonly home: string; readonly env: Readonly<Record
         cwd: options.home,
         env: {
           HOME: options.home,
-          MAOCODE_HOME: options.home,
-          MAOCODE_PROJECT: options.home,
+          NOTRECODE_HOME: options.home,
+          NOTRECODE_PROJECT: options.home,
           TERM: 'xterm-256color',
           PATH: globalThis.process?.env?.PATH ?? '/usr/bin:/bin',
           ...options.env,
@@ -77,7 +77,7 @@ describe('mao tui runs its loop before a runtime answers', () => {
         const path = yield* Path.Path
         const home = yield* scratchHome('loop-in-process')
         yield* fs.writeFileString(path.join(home, 'plugins', 'hold.plugin.ts'), hold)
-        const terminal = yield* openTui({ home, env: { MAOCODE_SHARED_SERVER: 'off' } })
+        const terminal = yield* openTui({ home, env: { NOTRECODE_SHARED_SERVER: 'off' } })
         yield* terminal.waitFor(alternateScreen, '`mao tui` drew no frame', '20 seconds')
         yield* terminal.type('ttiquartz')
         yield* waitForDrawnKey(terminal, 'the TUI drew no key while its boot was held: the loop must not wait for the kernel')
@@ -106,7 +106,7 @@ describe('mao tui runs its loop before a runtime answers', () => {
             Effect.ignore,
           ),
         )
-        const terminal = yield* openTui({ home, env: { MAOCODE_SHARED_SERVER: 'auto', ...daemonKnobs } })
+        const terminal = yield* openTui({ home, env: { NOTRECODE_SHARED_SERVER: 'auto', ...daemonKnobs } })
         yield* terminal.waitFor(alternateScreen, '`mao tui` drew no frame', '20 seconds')
         yield* terminal.type('ttiquartz')
         yield* waitForDrawnKey(terminal, 'the TUI drew no key before the shared server attached it: the loop must not wait for the daemon')
@@ -123,7 +123,7 @@ describe('mao tui runs its loop before a runtime answers', () => {
         const fs = yield* FileSystem.FileSystem
         const path = yield* Path.Path
         const home = yield* scratchHome('loop-remember')
-        const terminal = yield* openTui({ home, env: { MAOCODE_SHARED_SERVER: 'off' } })
+        const terminal = yield* openTui({ home, env: { NOTRECODE_SHARED_SERVER: 'off' } })
         const cache = path.join(home, 'tui', 'first-frame.json')
         // Written once the kernel answered with the (empty) list: a signal on disk, polled, never a fixed sleep.
         const written = yield* fs
@@ -147,7 +147,7 @@ describe('mao tui runs its loop before a runtime answers', () => {
         const path = yield* Path.Path
         const home = yield* scratchHome('loop-failed')
         yield* fs.writeFileString(path.join(home, 'config.json'), '{ "server": "not a server" }')
-        const terminal = yield* openTui({ home, env: { MAOCODE_SHARED_SERVER: 'off' } })
+        const terminal = yield* openTui({ home, env: { NOTRECODE_SHARED_SERVER: 'off' } })
         const left = yield* terminal.exitWithin('30 seconds')
         assert.isTrue(Option.isSome(left), 'a TUI whose boot failed kept running')
         const text = yield* terminal.text()

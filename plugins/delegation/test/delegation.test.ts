@@ -108,7 +108,7 @@ const session = <A, E>(
     builtins: [...builtinPlugins.filter(entry => entry.id !== 'triggers' && entry.id !== 'delegation'), ...extra],
     plugins: [triggersPlugin({ reconcileInterval: '50 millis', restartDelay: '50 millis' }), delegationPlugin(delegation), ...fixtures],
   })
-  const environment = Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MAOCODE_HOME: home } })))
+  const environment = Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: home } })))
   return use.pipe(Effect.scoped, Effect.provide(runtime.pipe(Layer.provide(environment))))
 }
 

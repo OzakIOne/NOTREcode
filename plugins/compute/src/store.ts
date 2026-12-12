@@ -112,7 +112,7 @@ export const makeStore = Effect.gen(function* () {
   const failure = (what: string) => (error: unknown) =>
     new ComputeFailure({
       message: `compute ${what} failed: ${String(error)}`,
-      hint: 'Check that the installation database under MAOCODE_HOME is writable, then retry.',
+      hint: 'Check that the installation database under NOTRECODE_HOME is writable, then retry.',
     })
 
   const rowOf = (machineId: string) =>

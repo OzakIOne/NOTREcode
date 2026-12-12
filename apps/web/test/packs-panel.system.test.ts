@@ -9,7 +9,7 @@ import { fill, openSession, platform, pressKey, seeAttached, seeText, type Viewp
  * and Export hands back the setup as the string a person copies. The pack names one plugin every installation already
  * has, so the install it proves is real without reloading the profile under the page.
  *
- * Screenshots under `apps/web/artifacts/` (desktop and phone) with `MAOCODE_SCREENSHOTS=1`.
+ * Screenshots under `apps/web/artifacts/` (desktop and phone) with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [

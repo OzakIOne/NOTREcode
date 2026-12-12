@@ -109,7 +109,7 @@ const warmIdleDefault = Effect.map(
  * The installation's strict quota mode: a turn checks an account's own reading before it starts a CLI, waits on disk for
  * the reset a spent plan names, and never runs the CLI's ambient login. Read once per claim, then carried by the turn.
  */
-const externalQuotaHolds = 'MAOCODE_EXTERNAL_QUOTA_HOLDS'
+const externalQuotaHolds = 'NOTRECODE_EXTERNAL_QUOTA_HOLDS'
 
 /** The executor a turn runs as: the worker that holds `account`, that account, and the model it was asked for. */
 type TurnExecution = (typeof ExternalTurnInput.Type)['execution']

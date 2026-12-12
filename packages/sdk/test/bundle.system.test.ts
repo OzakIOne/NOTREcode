@@ -56,7 +56,7 @@ describe('@maocode/sdk/bundled', () => {
           )
 
           yield* fs.writeFileString(path.join(work, 'first-call.mjs'), script)
-          const ran = yield* run([path.join(work, 'first-call.mjs')], { cwd: work, env: { MAOCODE_HOME: path.join(work, 'home') } })
+          const ran = yield* run([path.join(work, 'first-call.mjs')], { cwd: work, env: { NOTRECODE_HOME: path.join(work, 'home') } })
           assert.strictEqual(ran.exitCode, 0, ran.stderr)
           const output = yield* Schema.decodeUnknownEffect(
             Schema.fromJsonString(Schema.Struct({ created: Schema.String, listed: Schema.Array(Schema.String) })),

@@ -51,7 +51,7 @@ describe('web: a page survives a server takeover', () => {
             home,
             cwd: project,
             // A kept successor is trusted after two seconds, so the old server leaves while the page is still open.
-            env: { MAOCODE_SHARED_SERVER: 'off', MAOCODE_SERVE_PROBATION_MS: '2000' },
+            env: { NOTRECODE_SHARED_SERVER: 'off', NOTRECODE_SERVE_PROBATION_MS: '2000' },
           })
           yield* Effect.addFinalizer(() => serve.closeOwnerPipe)
           const owner = (yield* fs.readFileString(path.join(home, 'secrets', 'SERVER_OWNER'))).trim()

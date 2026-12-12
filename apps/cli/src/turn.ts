@@ -377,7 +377,7 @@ const awaitRecorded = Effect.fn('turn run recorded wait')(function* (calls: Repl
   if (Option.isSome(yield* calls.invoke(runsGet, { runId }).pipe(Effect.option))) return
   return yield* cliErrors.failure(
     `the turn never started: the server accepted the message but recorded no run ${runId.slice(0, 8)} within ${runRecordedWithin}`,
-    'Send it again with `MAOCODE_SHARED_SERVER=off mao repl` to run it in this terminal, and run `mao server restart` so the shared server starts fresh; `mao server status` names its log.',
+    'Send it again with `NOTRECODE_SHARED_SERVER=off mao repl` to run it in this terminal, and run `mao server restart` so the shared server starts fresh; `mao server status` names its log.',
   )
 })
 

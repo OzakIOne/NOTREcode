@@ -5,7 +5,7 @@ import { Effect, FileSystem, Path, Schema, type Scope, Stream } from 'effect'
 
 /**
  * K29, plans/17 DC6: a turn on a thread with one reference attached both plans with `todos.write` and follows the note it
- * was given. The command here is the real one — `apps/cli/src/main.ts` on a scratch home, with `MAOCODE_SCRIPTED_MODEL`
+ * was given. The command here is the real one — `apps/cli/src/main.ts` on a scratch home, with `NOTRECODE_SCRIPTED_MODEL`
  * standing in for the model (a real provider: same decoding, usage and spans) — so the evidence is the operation journal
  * of the turn, not something the test wrote into a transcript.
  *
@@ -110,7 +110,7 @@ const mao = (dirs: Dirs, args: ReadonlyArray<string>, extra: Record<string, stri
       Effect.gen(function* () {
         const child = yield* ChildProcess.make(process.execPath, [entry, ...args], {
           cwd: dirs.project,
-          env: { MAOCODE_HOME: dirs.home, MAOCODE_PROJECT: dirs.project, MAOCODE_OPEN: '0', NO_COLOR: '1', ...extra },
+          env: { NOTRECODE_HOME: dirs.home, NOTRECODE_PROJECT: dirs.project, NOTRECODE_OPEN: '0', NO_COLOR: '1', ...extra },
           extendEnv: true,
           stdin: 'ignore',
           killSignal: 'SIGTERM',
@@ -157,7 +157,7 @@ describe('a reference task on the real CLI', () => {
         const dirs = yield* scratch
         const { path, fs } = dirs
         const home = { home: dirs.home, project: dirs.project }
-        const scripted = { MAOCODE_SCRIPTED_MODEL: dirs.script }
+        const scripted = { NOTRECODE_SCRIPTED_MODEL: dirs.script }
 
         // The note is a saved reference attached to the thread the turn runs on; nothing in the prompt below names its path.
         yield* ok(yield* mao(home, ['plugins', 'enable', 'references', '--json']))

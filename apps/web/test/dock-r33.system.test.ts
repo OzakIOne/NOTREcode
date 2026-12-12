@@ -7,7 +7,7 @@ import { pairedTools } from './paired-page.ts'
 /**
  * Owner round 33 on the real page, desktop and phone: a layout menu opened at the bottom of the window stays inside it
  * and prints its keys, the bottom panel's Hide control, named layouts saved and listed in the palette.
- * `MAOCODE_SCREENSHOTS=1` writes `apps/web/artifacts/dock-r33/*.png`.
+ * `NOTRECODE_SCREENSHOTS=1` writes `apps/web/artifacts/dock-r33/*.png`.
  */
 const desktop: Viewport = { name: 'desktop', width: 1280, height: 800 }
 const phone: Viewport = { name: 'phone', width: 390, height: 844, touch: true }
@@ -43,7 +43,7 @@ describe('web: owner round 33 dock fixes', () => {
       () =>
         Effect.gen(function* () {
           const { open, paths, pageErrors } = yield* openSession(JSON.stringify([{ text: ['Hi.'] }]), { browserArgs: webmcpBrowser })
-          if (globalThis.process?.env.MAOCODE_SCREENSHOTS === '1')
+          if (globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1')
             yield* (yield* FileSystem.FileSystem).makeDirectory(`${paths.artifacts}/dock-r33`, { recursive: true })
           const page = yield* open(desktop)
           const { call } = yield* pairedTools(page, desktop)

@@ -22,7 +22,7 @@ import { fill, openSession, platform, pressKey, seeAttached, seeText, type Viewp
  *   at the same offset (Inspiration 14);
  * - Open raw is the read handle `artifacts.get` minted, which `artifacts.open` redeems at that path.
  *
- * The evidence lives next to the feature: `plugins/artifacts/artifacts/`, refreshed with `MAOCODE_SCREENSHOTS=1`.
+ * The evidence lives next to the feature: `plugins/artifacts/artifacts/`, refreshed with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [
@@ -52,7 +52,7 @@ const mao = (options: { readonly home: string; readonly project: string; readonl
         const handle = yield* spawner.spawn(
           ChildProcess.make(globalThis.process.execPath, [cli, ...options.args], {
             cwd: options.project,
-            env: { HOME: options.home, MAOCODE_HOME: options.home, MAOCODE_PROJECT: options.project, MAOCODE_OPEN: '0' },
+            env: { HOME: options.home, NOTRECODE_HOME: options.home, NOTRECODE_PROJECT: options.project, NOTRECODE_OPEN: '0' },
             extendEnv: false,
             stdin: 'ignore',
           }),
@@ -113,11 +113,11 @@ const clickOn = (page: Page, selector: string) => Effect.promise(() => page.loca
 const openRow = (page: Page, name: string) =>
   Effect.promise(() => page.locator('[data-artifact]', { hasText: name }).first().locator('[data-deliverable-open]').click())
 
-/** The evidence next to the feature: a screenshot of the panel, desktop and phone, with `MAOCODE_SCREENSHOTS=1`. */
+/** The evidence next to the feature: a screenshot of the panel, desktop and phone, with `NOTRECODE_SCREENSHOTS=1`. */
 const shoot = (options: { readonly fs: FileSystem.FileSystem; readonly path: Path.Path; readonly directory: string }) => {
   const write = (page: Page, name: string) =>
     Effect.gen(function* () {
-      if (globalThis.process?.env.MAOCODE_SCREENSHOTS !== '1') return
+      if (globalThis.process?.env.NOTRECODE_SCREENSHOTS !== '1') return
       yield* options.fs.makeDirectory(options.directory, { recursive: true })
       const bytes = yield* Effect.promise(() => page.screenshot({ fullPage: true, animations: 'disabled', style: '#foldkit-devtools { display: none }' }))
       yield* writeScreenshotReported({ file: options.path.join(options.directory, name), bytes })

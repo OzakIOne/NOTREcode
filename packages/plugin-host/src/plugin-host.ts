@@ -328,8 +328,8 @@ export const makePluginHost = (options: PluginHostOptions) =>
         const unconfigured = configured === undefined || configured === null
         const unavailable = (refusal: NetworkSandboxRefused) =>
           ({ _tag: 'Unavailable', reason: refusal.reason, hint: refusal.hint, allowUnenforced }) satisfies NetworkDenial
-        if (unconfigured && (yield* host.env)['MAOCODE_TEST_NETWORK_SANDBOX'] === 'refused')
-          return unavailable(refusedWrapper(unshareName, 'MAOCODE_TEST_NETWORK_SANDBOX=refused'))
+        if (unconfigured && (yield* host.env)['NOTRECODE_TEST_NETWORK_SANDBOX'] === 'refused')
+          return unavailable(refusedWrapper(unshareName, 'NOTRECODE_TEST_NETWORK_SANDBOX=refused'))
         const resolved = unconfigured
           ? yield* resolveNetworkWrapper(host.platform).pipe(Effect.provideService(FileSystem.FileSystem, fs))
           : { _tag: 'Wrapped' as const, prefix: configured }

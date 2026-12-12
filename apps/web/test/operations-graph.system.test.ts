@@ -8,7 +8,7 @@ import { platform } from './dev-session.ts'
  * answers the frame protocol the way the page does (`mao.init`, `mao.invoke` → `mao.result`) with a realistic plan:
  * Table | Graph for the panel (kept by the page as `mao.url`), the graph's script fetched only when Graph is picked, phases as columns at 1280 px and
  * stacked at 390 px, one tab stop with arrow keys, and a card opening its plugin's page (`mao.open`).
- * `MAOCODE_SCREENSHOTS=1` writes `apps/web/artifacts/operations-graph-<viewport>.png`.
+ * `NOTRECODE_SCREENSHOTS=1` writes `apps/web/artifacts/operations-graph-<viewport>.png`.
  */
 
 const origin = 'http://operations.test'
@@ -106,7 +106,7 @@ const viewports = [
   { name: 'phone', width: 390, height: 844, touch: true },
 ] as const
 
-const screenshots = globalThis.process?.env.MAOCODE_SCREENSHOTS === '1'
+const screenshots = globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1'
 
 describe('Operations frame: the plan as a graph', () => {
   it.layer(platform, { excludeTestServices: true })(it => {

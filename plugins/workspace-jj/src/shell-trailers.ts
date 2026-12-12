@@ -31,9 +31,9 @@ import type { WorkspaceStore } from './store.ts'
 /** The trailer key and its two switches, owned by `@maocode/team` (`plugins/team/src/settings.ts`). A plugin may not import another plugin's module, so the three names are repeated here. */
 const threadTrailerKey = 'Maocode-Thread'
 const commitTrailersSetting = 'team.commitTrailers'
-const noTrailersEnv = 'MAOCODE_NO_TRAILERS'
+const noTrailersEnv = 'NOTRECODE_NO_TRAILERS'
 
-/** `MAOCODE_NO_TRAILERS=1` (or `true`) reads as off; unset, empty or `0` leaves the setting in charge. */
+/** `NOTRECODE_NO_TRAILERS=1` (or `true`) reads as off; unset, empty or `0` leaves the setting in charge. */
 const noTrailersRequested = (value: string | undefined): boolean => value === '1' || value?.toLowerCase() === 'true'
 
 /**

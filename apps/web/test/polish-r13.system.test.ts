@@ -8,7 +8,7 @@ import { pairedTools } from './paired-page.ts'
 
 /**
  * The polish round the owner approved on 2026-12-04 (R13-N), one case per item, on the real dev app. Screenshots under
- * `apps/web/artifacts/polish-r13/` with `MAOCODE_SCREENSHOTS=1`.
+ * `apps/web/artifacts/polish-r13/` with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const desktop: Viewport = { name: 'desktop', width: 1280, height: 800 }

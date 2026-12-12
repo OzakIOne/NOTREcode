@@ -22,7 +22,7 @@ const cliJson = <S extends Schema.Top>(options: { readonly args: ReadonlyArray<s
     const failed = (message: string) =>
       new ScratchFailure({
         message: `${command}: ${message}`,
-        hint: `Run \`node apps/cli/src/main.ts ${options.args.join(' ')}\` in an empty MAOCODE_HOME and fix what it reports.`,
+        hint: `Run \`node apps/cli/src/main.ts ${options.args.join(' ')}\` in an empty NOTRECODE_HOME and fix what it reports.`,
       })
     const home = yield* fs.makeTempDirectoryScoped({ prefix: 'maocode-verify-registry-' }).pipe(Effect.mapError(error => failed(error.message)))
     if (options.config !== undefined)
@@ -32,7 +32,7 @@ const cliJson = <S extends Schema.Top>(options: { readonly args: ReadonlyArray<s
         ChildProcess.make(host.execPath, [path.join(root, 'apps', 'cli', 'src', 'main.ts'), ...options.args], {
           cwd: home,
           stdin: 'ignore',
-          env: { MAOCODE_HOME: home, HOME: home, NO_COLOR: '1' },
+          env: { NOTRECODE_HOME: home, HOME: home, NO_COLOR: '1' },
           extendEnv: false,
         }),
       )

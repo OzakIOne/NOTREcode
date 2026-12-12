@@ -19,7 +19,7 @@ export interface Parsed {
 
 export const usage = `node verification/src/scratch/main.ts <command> [flags]
 
-One scripted scratch maocode instance: web + kernel on --port 0, its own MAOCODE_HOME, the scripted model (no tokens).
+One scripted scratch maocode instance: web + kernel on --port 0, its own NOTRECODE_HOME, the scripted model (no tokens).
 
   smoke [--evidence <dir>] [--turns <file>] [--url <url> --token secret:ALIAS]
                                            up → doctor → drive CLI and web → screenshots → down; the skill's own proof.
@@ -60,7 +60,7 @@ One scripted scratch maocode instance: web + kernel on --port 0, its own MAOCODE
                                            --viewport work as above.
                                            The remote web page is used as is when it serves the app; otherwise the repo's
                                            web app is served locally against that transport. The token is read from
-                                           $MAOCODE_SECRET_<ALIAS> and never printed
+                                           $NOTRECODE_SECRET_<ALIAS> and never printed
   down --dir <dir> [--dry-run]             stop its process group, delete the scratch dir, prove nothing is left
   map --check [--registry <ops.json>]      fail when the feature map and the operation registry drift (every built-in on:
                                            \`mao ops --json\` + \`tools.list {scope: all}\`; --registry reads a saved listing,
@@ -71,9 +71,9 @@ One scripted scratch maocode instance: web + kernel on --port 0, its own MAOCODE
                                            TODO row for a namespace nobody mapped — then check it. Never merge a
                                            conflicted map by hand: run this
 
---dir defaults to $MAOCODE_VERIFY_DIR. --json prints the result as JSON. Evidence defaults to verification/results/scratch/<time>/.
+--dir defaults to $NOTRECODE_VERIFY_DIR. --json prints the result as JSON. Evidence defaults to verification/results/scratch/<time>/.
 --turns <file> replays that JSON array of turns instead of the default scripted replies, so a {"toolCalls": […]} turn draws a real tool row.
---pass-env NAME[,NAME…] on up also hands the server those variables from this shell (secret:ALIAS reads MAOCODE_SECRET_ALIAS), e.g. a bot token for a live proof; values are never printed.
+--pass-env NAME[,NAME…] on up also hands the server those variables from this shell (secret:ALIAS reads NOTRECODE_SECRET_ALIAS), e.g. a bot token for a live proof; values are never printed.
 --config key=value on up (repeatable) writes that setting into the scratch home with \`mao config set\` before the server boots, so a plugin configured at boot starts with it; an unknown key or an invalid value is refused before anything starts, and no value is printed.
 --project <dir> on up boots the server on that folder, so the project-scoped built-ins (file and shell tools, the Files panel) load; without it the instance has no project.
 --url only drives a remote installation: it is refused by up, down, doctor, mao, map and processes, which own a local scratch instance.`
@@ -209,7 +209,7 @@ export const parse = (args: ReadonlyArray<string>) =>
     if (token !== undefined && url === undefined)
       return yield* new UsageError({
         message: '--token only authenticates a remote installation',
-        hint: 'Pass --token secret:ALIAS together with --url <url>; export MAOCODE_SECRET_ALIAS with a token from the remote server’s server.tokens. A local scratch instance needs no token.',
+        hint: 'Pass --token secret:ALIAS together with --url <url>; export NOTRECODE_SECRET_ALIAS with a token from the remote server’s server.tokens. A local scratch instance needs no token.',
       })
     return { command, flags, steps, configs, switches, rest } satisfies Parsed
   })

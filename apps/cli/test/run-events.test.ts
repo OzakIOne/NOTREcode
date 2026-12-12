@@ -36,7 +36,13 @@ const environment = (dirs: { readonly home: string; readonly project: string; re
   Layer.mergeAll(
     ConfigProvider.layer(
       ConfigProvider.fromEnv({
-        env: { HOME: dirs.home, MAOCODE_HOME: dirs.home, MAOCODE_PROJECT: dirs.project, MAOCODE_SHARED_SERVER: 'off', MAOCODE_SCRIPTED_MODEL: dirs.script },
+        env: {
+          HOME: dirs.home,
+          NOTRECODE_HOME: dirs.home,
+          NOTRECODE_PROJECT: dirs.project,
+          NOTRECODE_SHARED_SERVER: 'off',
+          NOTRECODE_SCRIPTED_MODEL: dirs.script,
+        },
       }),
     ),
     Stdio.layerTest({ stdin: Stream.make(new Uint8Array()), stdinIsTerminal: Effect.succeed(false), stdoutIsTerminal: Effect.succeed(false) }),
@@ -135,7 +141,7 @@ const follow = (
       NodeServices.layer,
       ConfigProvider.layer(
         ConfigProvider.fromEnv({
-          env: { HOME: options.home, MAOCODE_HOME: options.home, MAOCODE_PROJECT: options.project, MAOCODE_SHARED_SERVER: 'off', ...options.env },
+          env: { HOME: options.home, NOTRECODE_HOME: options.home, NOTRECODE_PROJECT: options.project, NOTRECODE_SHARED_SERVER: 'off', ...options.env },
         }),
       ),
       Stdio.layerTest({ stdin: Stream.make(new Uint8Array()), stdinIsTerminal: Effect.succeed(false), stdoutIsTerminal: Effect.succeed(false) }),
@@ -166,7 +172,7 @@ describe('mao runs watch: the rows a script needs survive --quiet', () => {
         const dirs = yield* scratch
         const scriptFile = dirs.file('turns.json')
         yield* dirs.writeFile(scriptFile, JSON.stringify([{ text: ['Counted.'] }]))
-        const watched = { home: dirs.home, project: dirs.project, env: { MAOCODE_SCRIPTED_MODEL: scriptFile } }
+        const watched = { home: dirs.home, project: dirs.project, env: { NOTRECODE_SCRIPTED_MODEL: scriptFile } }
         const chat = yield* runCliIn({ ...watched, args: ['chat', 'new', 'counted', '--yes', '--json'] })
         assert.isTrue(chat.success, chat.output)
         const { runId } = yield* Schema.decodeUnknownEffect(ChatRun)(chat.stdout)

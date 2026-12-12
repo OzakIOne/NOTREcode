@@ -12,7 +12,7 @@ import { fill, openSession, platform, press, seeGone, seeText, seeVisible, type 
  * handle) moves one, the trash deletes one, Send now steers the running turn with one, and once the turn completes the
  * queue's top message is its next turn. The round ↓ appears once the reader scrolls up and brings them back. The turn is held on the demo tool's approval, so it runs as long as the test needs.
  *
- * `MAOCODE_SCREENSHOTS=1` writes `artifacts/queue/{desktop,phone}-0N-*.png`.
+ * `NOTRECODE_SCREENSHOTS=1` writes `artifacts/queue/{desktop,phone}-0N-*.png`.
  */
 
 const desktop: Viewport = { name: 'desktop', width: 1280, height: 800 }

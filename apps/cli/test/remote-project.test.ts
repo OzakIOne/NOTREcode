@@ -6,7 +6,7 @@ import { runCliIn, scratch, startCli } from './harness.ts'
 const live = (name: string, test: () => Effect.Effect<void, unknown, NodeServices.NodeServices | Scope.Scope>, timeout?: number) =>
   it.live(name, () => test().pipe(Effect.scoped, Effect.provide(NodeServices.layer), Effect.orDie), timeout)
 
-const env = { MAOCODE_SECRET_ME: 'server-token' }
+const env = { NOTRECODE_SECRET_ME: 'server-token' }
 
 const ThreadFields = Schema.Struct({ id: Schema.String, title: Schema.String, project: Schema.NullOr(Schema.String) })
 const Thread = Schema.fromJsonString(ThreadFields)

@@ -10,7 +10,7 @@ import { openSession, platform, type Viewport } from './dev-session.ts'
  * runs. The turn's subagent list shows the outer row with its live step; opened from the keyboard, the inner row one level
  * in; once released, the turn answers `inner` and both rows read finished.
  *
- * `MAOCODE_SCREENSHOTS=1` writes `apps/web/artifacts/turn-subagents/claude-nested-{desktop,phone}-{running,finished}.png`.
+ * `NOTRECODE_SCREENSHOTS=1` writes `apps/web/artifacts/turn-subagents/claude-nested-{desktop,phone}-{running,finished}.png`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [
@@ -110,9 +110,9 @@ describe('web: a recorded Claude Code turn draws its nested subagents', () => {
               HOME: loginHome,
               CLAUDE_CONFIG_DIR: path.join(loginHome, '.claude'),
               PATH: `${shims}:${process.env.PATH ?? ''}`,
-              MAOCODE_WEB_ENABLE: 'agent-runtimes',
+              NOTRECODE_WEB_ENABLE: 'agent-runtimes',
               // An external CLI turn is owner-only (`runs/granted-kind`): the page speaks as the installation owner.
-              MAOCODE_WEB_OWNER: '1',
+              NOTRECODE_WEB_OWNER: '1',
             },
           })
           const first = yield* open(viewports[0] ?? { name: 'desktop', width: 1280, height: 800 })

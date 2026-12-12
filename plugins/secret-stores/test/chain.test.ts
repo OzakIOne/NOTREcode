@@ -111,7 +111,7 @@ describe('the resolution chain', () => {
     Effect.gen(function* () {
       const stored = yield* session({ env: {} })
       yield* stored.kernel.invoke(secretsSet, { value: Redacted.make('from-file'), alias: 'K' })
-      const { secrets } = yield* session({ env: { MAOCODE_SECRET_K: 'from-env' } })
+      const { secrets } = yield* session({ env: { NOTRECODE_SECRET_K: 'from-env' } })
       const resolved = yield* secrets.resolve('secret:K')
       // The file store of this second session is empty on purpose: env alone proves the order is env first.
       assert.strictEqual(Redacted.value(resolved), 'from-env')
@@ -142,7 +142,7 @@ describe('the resolution chain', () => {
       const error = yield* Effect.flip(secrets.resolve('secret:K'))
       assert.instanceOf(error, SecretNotFound)
       assert.include(error.hint, 'mao secrets set K')
-      assert.include(error.variable, 'MAOCODE_SECRET_K')
+      assert.include(error.variable, 'NOTRECODE_SECRET_K')
       // A missing key must not mention the value that is nowhere near it.
       assert.notInclude(error.message, sentinel)
     }),
@@ -150,11 +150,11 @@ describe('the resolution chain', () => {
 
   it.effect('with the plugin off, the environment is the whole chain: same result, same message', () =>
     Effect.gen(function* () {
-      const { secrets } = yield* session({ plugin: false, env: { MAOCODE_SECRET_K: 'from-env' } })
+      const { secrets } = yield* session({ plugin: false, env: { NOTRECODE_SECRET_K: 'from-env' } })
       assert.strictEqual(Redacted.value(yield* secrets.resolve('secret:K')), 'from-env')
       const error = yield* Effect.flip(secrets.resolve('secret:MISSING'))
       // Today's message is unchanged; only the hint beside it is new.
-      assert.include(error.message, 'export MAOCODE_SECRET_MISSING')
+      assert.include(error.message, 'export NOTRECODE_SECRET_MISSING')
       assert.include(error.hint, 'mao secrets set MISSING')
     }),
   )

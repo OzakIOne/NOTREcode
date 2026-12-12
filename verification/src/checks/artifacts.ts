@@ -23,13 +23,13 @@ export const artifactsVisionLive: Check = {
         command: (yield* Host).execPath,
         args: [artifactsSmokeScript],
         cwd: context.repoRoot,
-        env: { MAOCODE_SMOKE_ARTIFACTS: '1' },
+        env: { NOTRECODE_SMOKE_ARTIFACTS: '1' },
         timeoutMs: 180_000,
       })
       yield* Checks.requireThat(
         result.exitCode === 0,
         `the artifacts smoke exited ${result.exitCode}`,
-        `${Checks.tail(result.stdout, result.stderr)}\n→ run: MAOCODE_SMOKE_ARTIFACTS=1 node ${artifactsSmokeScript}`,
+        `${Checks.tail(result.stdout, result.stderr)}\n→ run: NOTRECODE_SMOKE_ARTIFACTS=1 node ${artifactsSmokeScript}`,
       )
       yield* Checks.requireThat(
         result.stdout.includes('"namesWord": true'),

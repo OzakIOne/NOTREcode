@@ -46,15 +46,15 @@ Green again after the revert: `Tests 2 passed (2)`.
 ## How to run it for real
 
 ```sh
-MAOCODE_HANDOFF_TARGET=you@other-machine \
-MAOCODE_HANDOFF_CALLBACK_HOST=192.0.2.10 \
-MAOCODE_HANDOFF_EVIDENCE=verification/artifacts/machine-handoff/handoff.json \
+NOTRECODE_HANDOFF_TARGET=you@other-machine \
+NOTRECODE_HANDOFF_CALLBACK_HOST=192.0.2.10 \
+NOTRECODE_HANDOFF_EVIDENCE=verification/artifacts/machine-handoff/handoff.json \
 pnpm exec vitest run acceptance/test/machine-handoff.system.test.ts
 ```
 
 The target needs Node 22+ and `jj` on `PATH`, and must reach this machine at the address it sees in `$SSH_CLIENT`
-(`MAOCODE_HANDOFF_NODE` names another node binary, as `compute/ssh-real` does for its worker). The run writes its
-JSON to `MAOCODE_HANDOFF_EVIDENCE` and requires both directions to read `moved` with every gate true; commit that file with
+(`NOTRECODE_HANDOFF_NODE` names another node binary, as `compute/ssh-real` does for its worker). The run writes its
+JSON to `NOTRECODE_HANDOFF_EVIDENCE` and requires both directions to read `moved` with every gate true; commit that file with
 the change.
 
 ## Limits — what this does not prove today

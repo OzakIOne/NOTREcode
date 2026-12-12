@@ -9,7 +9,7 @@ import { makeFrames, makeTestTerminal, scratchHome, type Seen } from './harness.
 
 const record = (name: string, seen: Seen) =>
   Effect.gen(function* () {
-    if (process.env['MAOCODE_SCREENSHOTS'] !== '1') return
+    if (process.env['NOTRECODE_SCREENSHOTS'] !== '1') return
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     yield* fs.writeFileString(path.join(import.meta.dirname, '..', 'artifacts', `${name}.txt`), `${seen.text}\n`)

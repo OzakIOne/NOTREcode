@@ -37,7 +37,7 @@ line at load 30–60, OOM-killed twice in a row on main-check, so two or three l
    prints in its VERDICT: `sharded 3m40s: m1 4w 803f i0s 2m31s; emi 8w 1189f i29s 3m38s; cachyos skipped (load-37…)`.
 6. **Record.** With `--record`, every shard runs with `--experimental.recordDependencies`; the per-host
    `dependencies.json` files are merged (module lists re-interned) and so are the `results.json` durations, scaled by
-   each host's speed so the next plan keeps one unit. Each shard also runs with `MAOCODE_TRACE_READS=1` (off with
+   each host's speed so the next plan keeps one unit. Each shard also runs with `NOTRECODE_TRACE_READS=1` (off with
    `SHARD_TRACE=0`), and the per-file read traces it ships back are merged into `reads.json`, the trace
    [test-select](../test-select/README.md#read-traces-package-consumers-and-the-fallback) answers data paths from.
 

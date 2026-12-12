@@ -9,7 +9,7 @@ import { ChildProcess } from 'effect/process'
  * a click opens the item page over the board, Space peeks it over the board's right, and neither moves a column — the
  * board stays laid out underneath, exactly where it was. The capture, feed and comment boxes are the page's thread
  * composer (item 12), whose typed text stays readable. The page is the scene viewer (`pnpm run sandbox`) on the
- * populated board, at 1280 and at 390; `MAOCODE_SCREENSHOTS=1` keeps the captures next to the backlog's others.
+ * populated board, at 1280 and at 390; `NOTRECODE_SCREENSHOTS=1` keeps the captures next to the backlog's others.
  */
 
 const startViewer = () =>
@@ -30,7 +30,7 @@ const startViewer = () =>
   })
 
 // The one item the scene's `backlog.get` answers for: the card the cases open.
-const shots = globalThis.process.env.MAOCODE_SCREENSHOTS === '1'
+const shots = globalThis.process.env.NOTRECODE_SCREENSHOTS === '1'
 
 const shoot = (page: Page, name: string) =>
   shots ? Effect.promise(() => page.screenshot({ path: `${import.meta.dirname}/../artifacts/${name}.png` })) : Effect.void

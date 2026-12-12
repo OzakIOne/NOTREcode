@@ -2,7 +2,7 @@ $ env -i HOME=$HOME PATH=<node>:/usr/bin:/bin TMPDIR=$TMPDIR bash --noprofile --
 ✓ up: web <web-url>, transport <ws-url>, home <scratch>/home (scripted model)
 ✓ doctor: dev process group <pid> is running
 ✓ doctor: <web-url> serves the app with its transport meta tags
-✓ doctor: MAOCODE_HOME <scratch>/home holds the dev config
+✓ doctor: NOTRECODE_HOME <scratch>/home holds the dev config
 ✓ doctor: the kernel booted on the scripted model (no provider, no tokens)
 ✓ cli: `mao status` reports the scratch home
 ✓ cli: `mao threads new "verify-maocode smoke"` created a thread

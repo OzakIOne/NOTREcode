@@ -17,22 +17,22 @@ const usage = `node tooling/cache/build-bundle.ts <web|cli> --out-dir <new-direc
   (${lanes.web.command.join(' ')} — ${lanes.cli.command.join(' ')}) and publishes only when the build passed, its inputs
   held still and no unhashed input (an untracked apps/web/.env*) could have changed it.
 
-Environment: MAOCODE_CACHE_DIR (default ~/.cache/maocode/task-cache, artifacts under its bundle/ subdirectory),
-MAOCODE_CACHE_URL + MAOCODE_CACHE_TOKEN (+ MAOCODE_CACHE_TEAM) for a remote speaking Turborepo's
-/v8/artifacts/:hash API, MAOCODE_CACHE_SIGNER_FILE for this machine's key, and MAOCODE_CACHE_SIGNER +
-MAOCODE_CACHE_SIGNING_KEY to sign from the environment (CI). Without a key nothing is signed or uploaded.`
+Environment: NOTRECODE_CACHE_DIR (default ~/.cache/maocode/task-cache, artifacts under its bundle/ subdirectory),
+NOTRECODE_CACHE_URL + NOTRECODE_CACHE_TOKEN (+ NOTRECODE_CACHE_TEAM) for a remote speaking Turborepo's
+/v8/artifacts/:hash API, NOTRECODE_CACHE_SIGNER_FILE for this machine's key, and NOTRECODE_CACHE_SIGNER +
+NOTRECODE_CACHE_SIGNING_KEY to sign from the environment (CI). Without a key nothing is signed or uploaded.`
 
 class BundleUsage extends Schema.TaggedError<BundleUsage>()('BundleUsage', { message: Schema.String, hint: Schema.String }) {}
 
 const options = Config.all({
   home: Config.String('HOME').pipe(Config.withDefault('.')),
-  dir: Config.String('MAOCODE_CACHE_DIR').pipe(Config.withDefault('')),
-  url: Config.String('MAOCODE_CACHE_URL').pipe(Config.withDefault('')),
-  token: Config.String('MAOCODE_CACHE_TOKEN').pipe(Config.withDefault('')),
-  team: Config.String('MAOCODE_CACHE_TEAM').pipe(Config.withDefault('maocode')),
-  signer: Config.String('MAOCODE_CACHE_SIGNER').pipe(Config.withDefault('')),
-  seed: Config.String('MAOCODE_CACHE_SIGNING_KEY').pipe(Config.withDefault('')),
-  signerFile: Config.String('MAOCODE_CACHE_SIGNER_FILE').pipe(Config.withDefault('')),
+  dir: Config.String('NOTRECODE_CACHE_DIR').pipe(Config.withDefault('')),
+  url: Config.String('NOTRECODE_CACHE_URL').pipe(Config.withDefault('')),
+  token: Config.String('NOTRECODE_CACHE_TOKEN').pipe(Config.withDefault('')),
+  team: Config.String('NOTRECODE_CACHE_TEAM').pipe(Config.withDefault('maocode')),
+  signer: Config.String('NOTRECODE_CACHE_SIGNER').pipe(Config.withDefault('')),
+  seed: Config.String('NOTRECODE_CACHE_SIGNING_KEY').pipe(Config.withDefault('')),
+  signerFile: Config.String('NOTRECODE_CACHE_SIGNER_FILE').pipe(Config.withDefault('')),
 })
 
 const flag = (args: ReadonlyArray<string>, name: string) => {
@@ -42,7 +42,7 @@ const flag = (args: ReadonlyArray<string>, name: string) => {
 
 /**
  * This machine's signing key: the file `keygen` wrote, else the environment (CI signs with
- * `MAOCODE_CACHE_SIGNER` + `MAOCODE_CACHE_SIGNING_KEY`). Without either nothing is signed and nothing is uploaded, and
+ * `NOTRECODE_CACHE_SIGNER` + `NOTRECODE_CACHE_SIGNING_KEY`). Without either nothing is signed and nothing is uploaded, and
  * the build still lands where it was asked to.
  */
 const signerFor = Effect.fn('cache bundle signer')(function* (

@@ -53,7 +53,7 @@ const unresponsive = (paths: ProcessPaths, message: string) =>
   new SupervisorUnavailable({
     home: paths.home,
     message,
-    hint: 'Check `supervisor.log` under MAOCODE_HOME/processes. A killed supervisor can leave `supervisor.lock` / `supervisor.json` behind; the next call takes the slot over when their pid is gone.',
+    hint: 'Check `supervisor.log` under NOTRECODE_HOME/processes. A killed supervisor can leave `supervisor.lock` / `supervisor.json` behind; the next call takes the slot over when their pid is gone.',
   })
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
@@ -227,7 +227,7 @@ export const makeSupervisorClient = (options: SupervisorClientOptions) =>
           new ProcessControlFailure({
             operation,
             message: 'the supervisor reported a failure without details',
-            hint: 'Retry; `supervisor.log` under MAOCODE_HOME/processes has the details.',
+            hint: 'Retry; `supervisor.log` under NOTRECODE_HOME/processes has the details.',
           }),
         )
       return Schema.decodeUnknownEffect(Schema.fromJsonString(ProcessesError))(encoded).pipe(
@@ -252,7 +252,7 @@ export const makeSupervisorClient = (options: SupervisorClientOptions) =>
           return yield* new ProcessControlFailure({
             operation: request.op,
             message: 'the supervisor answered without a value',
-            hint: 'Retry; `supervisor.log` under MAOCODE_HOME/processes has the details.',
+            hint: 'Retry; `supervisor.log` under NOTRECODE_HOME/processes has the details.',
           })
         return yield* Schema.decodeUnknownEffect(Schema.fromJsonString(request.output))(response.value).pipe(
           Effect.mapError(
@@ -307,7 +307,7 @@ export const makeSupervisorClient = (options: SupervisorClientOptions) =>
         return yield* new ProcessControlFailure({
           operation: 'shutdown',
           message: `the supervisor answered shutdown but was still running after ${requestTimeoutMs} ms`,
-          hint: 'Check `supervisor.log` under MAOCODE_HOME/processes for a finalizer that does not finish; `mao processes list` reattaches to it, or starts a fresh supervisor.',
+          hint: 'Check `supervisor.log` under NOTRECODE_HOME/processes for a finalizer that does not finish; `mao processes list` reattaches to it, or starts a fresh supervisor.',
         })
       })
 
@@ -330,6 +330,6 @@ export const makeSupervisorClient = (options: SupervisorClientOptions) =>
     } satisfies SupervisorClient
   })
 
-/** Named ports become `MAOCODE_PORT_<NAME>` in the child's environment, so a workspace recipe's allocation reaches it. */
+/** Named ports become `NOTRECODE_PORT_<NAME>` in the child's environment, so a workspace recipe's allocation reaches it. */
 export const portEnvironment = (ports: Readonly<Record<string, number>>): Readonly<Record<string, string>> =>
-  Object.fromEntries(Object.entries(ports).map(([name, port]) => [`MAOCODE_PORT_${name.toUpperCase().replace(/[^A-Z0-9]+/gu, '_')}`, String(port)]))
+  Object.fromEntries(Object.entries(ports).map(([name, port]) => [`NOTRECODE_PORT_${name.toUpperCase().replace(/[^A-Z0-9]+/gu, '_')}`, String(port)]))

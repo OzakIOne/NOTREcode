@@ -12,18 +12,18 @@
     "warmup": 3,
     "cwd": "/tmp/forge/bench/project",
     "env": {
-      "MAOCODE_HOME": "/tmp/forge/bench/home",
-      "MAOCODE_PROJECT": "/tmp/forge/bench/project",
+      "NOTRECODE_HOME": "/tmp/forge/bench/home",
+      "NOTRECODE_PROJECT": "/tmp/forge/bench/project",
       "NODE_NO_WARNINGS": "1",
-      "MAOCODE_SCRIPTED_MODEL": "/tmp/forge/bench/script.json",
-      "MAOCODE_SECRET_BENCH_TOKEN": "bench-only"
+      "NOTRECODE_SCRIPTED_MODEL": "/tmp/forge/bench/script.json",
+      "NOTRECODE_SECRET_BENCH_TOKEN": "bench-only"
     },
     "variants": [
       {
         "name": "node-bundle",
         "command": ["node", "/tmp/forge/out/baseline/mao.mjs"],
         "env": {
-          "MAOCODE_HOME": "/tmp/forge/bench/home-a"
+          "NOTRECODE_HOME": "/tmp/forge/bench/home-a"
         }
       },
       {
@@ -31,28 +31,28 @@
         "command": ["node", "/tmp/forge/out/baseline/mao.mjs"],
         "env": {
           "NODE_COMPILE_CACHE": "/tmp/forge/bench/cc",
-          "MAOCODE_HOME": "/tmp/forge/bench/home-b"
+          "NOTRECODE_HOME": "/tmp/forge/bench/home-b"
         }
       },
       {
         "name": "bun-bytecode",
         "command": ["/tmp/forge/out/baseline/mao-bun-bytecode"],
         "env": {
-          "MAOCODE_HOME": "/tmp/forge/bench/home-c"
+          "NOTRECODE_HOME": "/tmp/forge/bench/home-c"
         }
       },
       {
         "name": "snapshot-none",
         "command": ["node", "--snapshot-blob", "/tmp/forge/out/snapm-none/snapshot.blob", "--"],
         "env": {
-          "MAOCODE_HOME": "/tmp/forge/bench/home-d"
+          "NOTRECODE_HOME": "/tmp/forge/bench/home-d"
         }
       },
       {
         "name": "snapshot-trace",
         "command": ["node", "--snapshot-blob", "/tmp/forge/out/snapm-trace/snapshot.blob", "--"],
         "env": {
-          "MAOCODE_HOME": "/tmp/forge/bench/home-e"
+          "NOTRECODE_HOME": "/tmp/forge/bench/home-e"
         }
       }
     ],

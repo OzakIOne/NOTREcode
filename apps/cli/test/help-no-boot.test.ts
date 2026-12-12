@@ -76,7 +76,7 @@ describe('mao --help boots nothing and writes nothing', () => {
           Effect.provideService(FileSystem.FileSystem, counted),
           Effect.provideService(
             ConfigProvider.ConfigProvider,
-            ConfigProvider.fromEnv({ env: { HOME: dirs.home, MAOCODE_HOME: dirs.home, MAOCODE_PROJECT: dirs.project } }),
+            ConfigProvider.fromEnv({ env: { HOME: dirs.home, NOTRECODE_HOME: dirs.home, NOTRECODE_PROJECT: dirs.project } }),
           ),
         )
       assert.strictEqual(yield* run(['threads', 'list', '--help']), 0)

@@ -105,7 +105,7 @@ describe('mao fleet workers architecture', () => {
             server: { tokens: [{ token: 'secret:T', participant: { id: 'me', kind: 'human' } }] },
           }),
         )
-        const env = { MAOCODE_SECRET_T: 'token' }
+        const env = { NOTRECODE_SECRET_T: 'token' }
         const server = yield* startCli({ home: dirs.home, project: dirs.project, args: ['serve', '--port', '0'], env })
         const url = yield* server.nextLine
         yield* Effect.addFinalizer(() => server.stop)

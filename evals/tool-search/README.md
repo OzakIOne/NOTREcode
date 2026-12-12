@@ -17,7 +17,7 @@ node --run tool-search:eval     # or: node evals/tool-search/run.ts
 ```
 
 No key, no model, no tokens: the catalog, the ranking and the timings are local. It boots the `local` profile on a
-temporary home (`MAOCODE_HOME` under the OS temp directory, removed when the run ends), hot plugins off, nothing
+temporary home (`NOTRECODE_HOME` under the OS temp directory, removed when the run ends), hot plugins off, nothing
 configured, no MCP server connected — the catalog a fresh installation's agent sees. It prints the markdown report to
 stdout and asserts nothing about a hit rate.
 

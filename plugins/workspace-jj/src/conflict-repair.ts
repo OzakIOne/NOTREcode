@@ -13,7 +13,7 @@ import type { Jj } from './jj.ts'
  */
 
 /** The installation's one trusted checkout: the only tree whose `tooling/regen/main.ts` a repair may run. */
-export const stackRepairRootEnv = 'MAOCODE_STACK_REPAIR_ROOT'
+export const stackRepairRootEnv = 'NOTRECODE_STACK_REPAIR_ROOT'
 
 /** The only file this repair merges by hand: a ledger whose every unit appends table rows. */
 const appendOnlyLedger = 'plans/work/README.md'

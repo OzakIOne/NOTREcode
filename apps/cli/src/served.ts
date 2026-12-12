@@ -23,7 +23,7 @@ export const ServedAddress = Schema.Struct({
   url: Schema.String,
   startedAt: Schema.Number,
   /**
-   * The recovery boot: `mao serve --safe` / `MAOCODE_SAFE=1` boots core plugins only, with no profile, project config or
+   * The recovery boot: `mao serve --safe` / `NOTRECODE_SAFE=1` boots core plugins only, with no profile, project config or
    * plugin file. The record is the boot answer every other reader sees (`mao web login`, a page), so it says which boot
    * this server is: without it a page cannot tell a core-only server from a fully configured one.
    */
@@ -51,21 +51,21 @@ const recordFile = (home: string) =>
 
 const configOption = (name: string) => Config.option(Config.String(name)).pipe(Effect.orElseSucceed((): Option.Option<string> => Option.none()))
 
-/** The installation home every `mao` command resolves: `MAOCODE_HOME`, else `$HOME/.maocode`. */
+/** The installation home every `mao` command resolves: `NOTRECODE_HOME`, else `$HOME/.maocode`. */
 export const installationHome: Effect.Effect<string, CliFailure, Path.Path> = Effect.gen(function* () {
   const path = yield* Path.Path
-  const explicit = yield* configOption('MAOCODE_HOME')
+  const explicit = yield* configOption('NOTRECODE_HOME')
   if (Option.isSome(explicit) && explicit.value.trim().length > 0) return path.resolve(explicit.value)
   const userHome = yield* configOption('HOME')
   if (Option.isSome(userHome)) return path.join(userHome.value, '.maocode')
-  return yield* cliErrors.failure('no installation home', 'Set MAOCODE_HOME to the directory maocode keeps its data in.', 'config_invalid')
+  return yield* cliErrors.failure('no installation home', 'Set NOTRECODE_HOME to the directory maocode keeps its data in.', 'config_invalid')
 })
 
 /** What a person reads when the record says `safe: true`: the two ways back to the configured boot. */
-const safeLeaveHint = "Restart without --safe or unset MAOCODE_SAFE to boot with this installation's profile, project config and plugin files."
+const safeLeaveHint = "Restart without --safe or unset NOTRECODE_SAFE to boot with this installation's profile, project config and plugin files."
 
 /** Whether this process runs the recovery boot: the same provider read the runtime makes, so `--safe` and the variable agree. */
-const safeBoot: Effect.Effect<boolean> = Effect.map(configOption('MAOCODE_SAFE'), Option.match({ onNone: () => false, onSome: value => value !== '' }))
+const safeBoot: Effect.Effect<boolean> = Effect.map(configOption('NOTRECODE_SAFE'), Option.match({ onNone: () => false, onSome: value => value !== '' }))
 
 const InstallationVersion = Schema.Struct({ version: Schema.String, commit: Schema.NullOr(Schema.String) })
 
@@ -102,7 +102,7 @@ const record = (options: { readonly home: string; readonly url: string; readonly
       build,
       hot: options.hot === true,
       version: options.version ?? versionLabel,
-      ...Option.match(yield* configOption('MAOCODE_SERVE_UNIT'), { onNone: () => ({}), onSome: unit => ({ unit }) }),
+      ...Option.match(yield* configOption('NOTRECODE_SERVE_UNIT'), { onNone: () => ({}), onSome: unit => ({ unit }) }),
     }
     yield* fs.writeFileString(`${file}.${String(host.pid)}.tmp`, JSON.stringify(address), { mode: 0o600 })
     yield* fs.rename(`${file}.${String(host.pid)}.tmp`, file)
@@ -247,7 +247,7 @@ const pairedNames: Effect.Effect<ReadonlyArray<string>, never, FileSystem.FileSy
 
 /**
  * What an empty `mao web requests` adds: the home it read and whether that home's `mao serve` is up. A page asks the
- * installation that serves it, so a shell on another home (a systemd unit's `MAOCODE_HOME`) finds nobody waiting.
+ * installation that serves it, so a shell on another home (a systemd unit's `NOTRECODE_HOME`) finds nobody waiting.
  *
  * A home that runs no server but paired one has the answer one flag away, and a person who just installed on their
  * laptop does not guess `--server` (QA remote #5): the hint names the flag, the alias and the command listing aliases.
@@ -258,7 +258,7 @@ const whereRequestsWait: Effect.Effect<string, CliFailure, FileSystem.FileSystem
   if (Option.isSome(live)) return `looked in ${home}, whose \`mao serve\` at ${live.value} records every request its page sends.`
   const paired = yield* pairedNames
   /** The command that reads another installation's requests, which is where a page's requests live. */
-  const theirs = 'MAOCODE_HOME=<its home> mao web requests'
+  const theirs = 'NOTRECODE_HOME=<its home> mao web requests'
   if (paired.length === 0)
     return `looked in ${home}, where no \`mao serve\` is running: a page asks the installation that serves it. On that machine run \`${theirs}\`, or start one here with \`mao serve\`.`
   const first = quoted(paired[0] ?? '')
@@ -301,7 +301,7 @@ const writeLock = (file: string) =>
 const heldBy = (options: { readonly home: string; readonly pid: number; readonly file: string; readonly maoCommand: string }) =>
   Effect.gen(function* () {
     const live = yield* origin(options.home)
-    const elsewhere = 'or serve another installation with `MAOCODE_HOME=<another directory> mao serve`'
+    const elsewhere = 'or serve another installation with `NOTRECODE_HOME=<another directory> mao serve`'
     if (Option.isSome(live))
       return cliErrors.failure(
         `\`mao serve\` (pid ${String(options.pid)}) already serves ${options.home} at ${live.value}; two servers on one home would run its triggers and schedules twice`,

@@ -60,11 +60,11 @@ describe('a minimal install: the bundle in an empty directory with no tools', ()
         const base = {
           ...homes,
           PATH: bin,
-          MAOCODE_HOME: home,
+          NOTRECODE_HOME: home,
           // No shared server: a one-shot command boots its own runtime and exits.
-          MAOCODE_SHARED_SERVER: 'off',
+          NOTRECODE_SHARED_SERVER: 'off',
           // The test-only offline demo answers the one chat below without an account or a network.
-          MAOCODE_OFFLINE_MODEL: '1',
+          NOTRECODE_OFFLINE_MODEL: '1',
         }
         const mao = (args: ReadonlyArray<string>, extra: Record<string, string> = {}) =>
           Effect.map(

@@ -28,7 +28,7 @@ const session = <A, E>(options: { readonly home: string; readonly project: strin
   use.pipe(
     Effect.provide(
       local({ project: options.project, pluginLoad: 'off' }).pipe(
-        Layer.provideMerge(Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MAOCODE_HOME: options.home } })))),
+        Layer.provideMerge(Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: options.home } })))),
       ),
     ),
   )

@@ -4,7 +4,7 @@ import { type Cause, Deferred, Effect, Fiber, FileSystem, Path, Queue, Stream } 
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 
 /**
- * A host takes at most `MAOCODE_TEST_REMOTE_SLOTS` runs at once, whoever sends them: the laptops of two people, or two
+ * A host takes at most `NOTRECODE_TEST_REMOTE_SLOTS` runs at once, whoever sends them: the laptops of two people, or two
  * threads on one, each start their own fleet worker there, so only a lock on the host itself can count them. The test
  * holds the only slot with `flock`, starts the real `worker.sh`, reads that it waits, frees the slot and reads that the
  * shard then runs — no sleep, each step waits on the line before it.
@@ -58,7 +58,7 @@ describe('the runs one host takes at once', () => {
         const run = yield* spawner.spawn(
           ChildProcess.make('bash', [script, 'unit'], {
             cwd: workspace,
-            env: { XDG_CACHE_HOME: path.join(root, 'cache-home'), HOME: workspace, CI: '1', MAOCODE_TEST_REMOTE_SLOTS: '1' },
+            env: { XDG_CACHE_HOME: path.join(root, 'cache-home'), HOME: workspace, CI: '1', NOTRECODE_TEST_REMOTE_SLOTS: '1' },
             extendEnv: true,
             stdin: 'ignore',
           }),

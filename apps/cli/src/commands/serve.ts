@@ -181,7 +181,7 @@ const announce = (options: {
 
 /**
  * One stdout line per sign-in request: a headless server's owner reads its log (journald, launchd), not an inbox, and the
- * line names the match code and the exact command, with MAOCODE_HOME for a non-default home (the page itself never shows
+ * line names the match code and the exact command, with NOTRECODE_HOME for a non-default home (the page itself never shows
  * the path). Never the browser's request id, which is that browser's secret.
  */
 const accessRequestAnnouncer = (options: { readonly out: OutputShape; readonly maoCommand: string }) =>
@@ -253,23 +253,23 @@ export const prepareServe = (options: ServeOptions): Effect.Effect<{ readonly ho
  * server's owner, and EOF on it is the end of the server (`apps/web/test/served-app.ts`). Internal and opt-in; no
  * installation, profile or shared server sets it.
  */
-const ownerPipeVariable = 'MAOCODE_TEST_OWNER_PIPE'
+const ownerPipeVariable = 'NOTRECODE_TEST_OWNER_PIPE'
 
-/** The `MAOCODE_HOME` this process was given explicitly, or none when a command would fall back to `$HOME/.maocode`. */
-const explicitHome = Config.option(Config.String('MAOCODE_HOME')).pipe(Effect.orElseSucceed(() => Option.none<string>()))
+/** The `NOTRECODE_HOME` this process was given explicitly, or none when a command would fall back to `$HOME/.maocode`. */
+const explicitHome = Config.option(Config.String('NOTRECODE_HOME')).pipe(Effect.orElseSucceed(() => Option.none<string>()))
 
 /**
  * The owner loss a launched scratch server waits for, or `None` for every ordinary `mao serve`.
  *
  * A test that dies must take its server with it. `ignore`d stdin left nothing in the server to notice that, so an
  * orphaned child kept its port and its home's claim until something swept `mao serve :<port>` by title and age — a guess
- * at ownership, and the wrong one when the pid it guesses belongs to someone else. With `MAOCODE_TEST_OWNER_PIPE=1` the
+ * at ownership, and the wrong one when the pid it guesses belongs to someone else. With `NOTRECODE_TEST_OWNER_PIPE=1` the
  * launcher hands the server a private stdin pipe and keeps the writer: closing it, or dying, is EOF, and EOF completes
  * this effect. The caller races it against the whole boot-and-serve scope, so the listener closes and the claim is
  * released by the same finalizers a stop signal runs, and no pid is ever signalled from here.
  *
  * Two launchers this mode must refuse before anything is claimed: one whose stdin is a terminal (nothing pipes into it,
- * so the server would outlive everyone) and one that names no `MAOCODE_HOME` (the pipe would own a real installation).
+ * so the server would outlive everyone) and one that names no `NOTRECODE_HOME` (the pipe would own a real installation).
  */
 const ownerPipeLoss: Effect.Effect<Option.Option<Effect.Effect<void>>, CliFailure, Stdio.Stdio> = Effect.gen(function* () {
   const enabled = yield* Config.option(Config.String(ownerPipeVariable)).pipe(Effect.orElseSucceed(() => Option.none<string>()))
@@ -283,8 +283,8 @@ const ownerPipeLoss: Effect.Effect<Option.Option<Effect.Effect<void>>, CliFailur
     )
   if (Option.getOrElse(yield* explicitHome, () => '').trim() === '')
     return yield* cliErrors.failure(
-      `${ownerPipeVariable}=1 needs MAOCODE_HOME set to the scratch home it serves`,
-      `Set MAOCODE_HOME to the test's own directory, so a pipe that closes can never stop the installation at $HOME/.maocode.`,
+      `${ownerPipeVariable}=1 needs NOTRECODE_HOME set to the scratch home it serves`,
+      `Set NOTRECODE_HOME to the test's own directory, so a pipe that closes can never stop the installation at $HOME/.maocode.`,
       'config_invalid',
     )
   // EOF ends the stream; a read that fails means no more terms can arrive on this pipe, which is the same news.

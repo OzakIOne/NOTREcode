@@ -108,7 +108,7 @@ describe('the screenshots-current check', () => {
     expect(gate.rewritten).toEqual([{ name: 'desktop-03-approval.png', detail: '0.2048' }])
     expect(gate.message).toContain('drifted from the UI: desktop-03-approval.png (0.2048)')
     // Actionable: what to run, where, and with which switch.
-    expect(gate.evidence.join('\n')).toContain('MAOCODE_SCREENSHOTS=1 pnpm exec vitest run apps/web/test/web.system.test.ts')
+    expect(gate.evidence.join('\n')).toContain('NOTRECODE_SCREENSHOTS=1 pnpm exec vitest run apps/web/test/web.system.test.ts')
     expect(gate.evidence.join('\n')).toContain('on linux')
   })
 

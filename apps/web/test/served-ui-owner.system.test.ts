@@ -15,7 +15,7 @@ import { platform } from './dev-session.ts'
  * This proves the page against the groups the owner's session actually carries (`@default` + `@ui` + `@admin`, never
  * `@tools`): the Profile tab names `alex`, the thread header has no "!" and loads the presets, the Plan chip settles on
  * the empty plan instead of a dead pill, and Activity lists its kinds without withholding decisions from the owner.
- * `MAOCODE_SCREENSHOTS=1` writes `apps/web/artifacts/served-owner-{desktop,phone}-0{1-thread,2-profile,3-activity}.png`.
+ * `NOTRECODE_SCREENSHOTS=1` writes `apps/web/artifacts/served-owner-{desktop,phone}-0{1-thread,2-profile,3-activity}.png`.
  */
 
 const viewports = [
@@ -46,7 +46,7 @@ const startServe = (options: { readonly bundle: string; readonly home: string; r
     const child = yield* spawn({
       args: [options.bundle, 'serve', '--port', '0'],
       cwd: options.cwd,
-      env: { ...options.env, HOME: options.home, MAOCODE_HOME: options.home, MAOCODE_OPEN: '0' },
+      env: { ...options.env, HOME: options.home, NOTRECODE_HOME: options.home, NOTRECODE_OPEN: '0' },
     })
     yield* child.stderr.pipe(Stream.decodeText, Stream.runDrain, Effect.forkScoped)
     const line = yield* child.stdout.pipe(
@@ -70,7 +70,7 @@ const runMao = (options: {
     const child = yield* spawn({
       args: [options.bundle, ...options.args],
       cwd: repoRoot,
-      env: { ...options.env, HOME: options.home, MAOCODE_HOME: options.home, MAOCODE_OPEN: '0' },
+      env: { ...options.env, HOME: options.home, NOTRECODE_HOME: options.home, NOTRECODE_OPEN: '0' },
     })
     const [stdout, stderr, exit] = yield* Effect.all(
       [child.stdout.pipe(Stream.decodeText, Stream.mkString), child.stderr.pipe(Stream.decodeText, Stream.mkString), child.exitCode],
@@ -115,7 +115,7 @@ const open = (browser: Browser, viewport: (typeof viewports)[number]) =>
     }),
   )
 
-const screenshots = globalThis.process?.env.MAOCODE_SCREENSHOTS === '1'
+const screenshots = globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1'
 
 const shoot = (page: Page, name: string) =>
   Effect.gen(function* () {
@@ -171,7 +171,7 @@ describe('web: the owner’s browser on `mao serve`', () => {
             path.join(home, 'profiles', 'alex.json'),
             `${JSON.stringify({ format: 'maocode.profile', version: 1, name: 'alex', description: 'The owner’s profile', extends: 'full' }, null, 2)}\n`,
           )
-          const env = { MAOCODE_PROFILE: 'alex' }
+          const env = { NOTRECODE_PROFILE: 'alex' }
 
           const bundle = yield* servedBundle
           const serve = yield* Effect.acquireRelease(startServe({ bundle: path.join(bundle, 'mao.mjs'), home, cwd: outside, env }), ({ child }) =>
@@ -238,7 +238,7 @@ describe('web: the owner’s browser on `mao serve`', () => {
             yield* Effect.promise(() => page.locator('#profile-active[data-active-profile="alex"]').waitFor({ timeout: 30_000 }))
             assert.isTrue(
               yield* Effect.promise(
-                async () => (await page.locator('#profile-active', { hasText: 'alex, chosen with --profile or MAOCODE_PROFILE.' }).count()) === 1,
+                async () => (await page.locator('#profile-active', { hasText: 'alex, chosen with --profile or NOTRECODE_PROFILE.' }).count()) === 1,
               ),
               'the headline names the active profile and how it was chosen, not the defaults',
             )

@@ -10,7 +10,7 @@ import type { EvidenceInput } from './failure-load.ts'
  * own. Whatever a reporter cannot read is recorded as unknown (`outcome`), because a green-looking zero on a loaded
  * machine is a lie.
  *
- * Two things override it, both on purpose. `MAOCODE_TEST_LOAD_REPORT=0` opts out (the config appends no reporter), and an
+ * Two things override it, both on purpose. `NOTRECODE_TEST_LOAD_REPORT=0` opts out (the config appends no reporter), and an
  * explicit `--reporter` on the command line replaces the config's list entirely, so a run that names its reporters gets
  * exactly those; to keep the evidence, name this one too
  * (`--reporter=default --reporter=./tooling/vitest/load-reporter.ts`). This file is appended by the root config only: a

@@ -6,7 +6,7 @@ post-update evidence the decision needs.
 
     python3 apps/cli/bench/ccache-bundle.py --bundle dist/mao.mjs --root scratch/run-1 --runs 10
 
-`--mode feature` times the built-in behavior instead of the environment knob: `off` is `MAOCODE_COMPILE_CACHE=off`, `warm`
+`--mode feature` times the built-in behavior instead of the environment knob: `off` is `NOTRECODE_COMPILE_CACHE=off`, `warm`
 is the default (which enables `<home>/cache/node-compile/<build id>`) primed, and `cold` deletes that root before each run.
 
 Wall time swings with the machine's load, so every cell is interleaved round by round and the CPU time (user + system,
@@ -60,15 +60,15 @@ def environment(root: Path, home: Path, cache: Path | None) -> dict:
         "PATH": os.environ["PATH"],
         "HOME": str(root / "home"),
         "TERM": "dumb",
-        "MAOCODE_HOME": str(home),
-        "MAOCODE_PROJECT": str(root / "project"),
-        "MAOCODE_SHARED_SERVER": "off",
+        "NOTRECODE_HOME": str(home),
+        "NOTRECODE_PROJECT": str(root / "project"),
+        "NOTRECODE_SHARED_SERVER": "off",
     }
     if MODE == "env":
         if cache is not None:
             env["NODE_COMPILE_CACHE"] = str(cache)
     elif cache is None:
-        env["MAOCODE_COMPILE_CACHE"] = "off"
+        env["NOTRECODE_COMPILE_CACHE"] = "off"
     return env
 
 

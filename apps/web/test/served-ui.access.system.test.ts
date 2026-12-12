@@ -9,7 +9,7 @@ import { servedBundle, setupLeft } from './served-app.ts'
  * "Request access" on the served sign-in page, two browser viewports and a real `mao serve`: the visitor asks, the owner
  * approves from outside the page (the command the inbox names), and the page signs itself in through the poll. A second
  * round denies the request and proves the page says so and falls back to a login link.
- * `MAOCODE_SCREENSHOTS=1` writes `apps/web/artifacts/served-{desktop,phone}-access-0{1-request,2-approved,3-denied}.png`.
+ * `NOTRECODE_SCREENSHOTS=1` writes `apps/web/artifacts/served-{desktop,phone}-access-0{1-request,2-approved,3-denied}.png`.
  */
 
 const viewports = [
@@ -20,7 +20,7 @@ const viewports = [
 const repoRoot = `${import.meta.dirname}/../../..`
 const ownerToken = 'owner-token-4f2c'
 
-const screenshots = globalThis.process?.env.MAOCODE_SCREENSHOTS === '1'
+const screenshots = globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1'
 
 const spawn = (options: { readonly args: ReadonlyArray<string>; readonly cwd: string; readonly env: Readonly<Record<string, string>> }) =>
   Effect.gen(function* () {
@@ -48,7 +48,7 @@ const startServe = (options: { readonly bundle: string; readonly home: string; r
     const child = yield* spawn({
       args: [options.bundle, 'serve', '--port', '0'],
       cwd: repoRoot,
-      env: { HOME: options.userHome, MAOCODE_HOME: options.home, MAOCODE_OPEN: '0', MAOCODE_SECRET_OWNER: ownerToken },
+      env: { HOME: options.userHome, NOTRECODE_HOME: options.home, NOTRECODE_OPEN: '0', NOTRECODE_SECRET_OWNER: ownerToken },
     })
     yield* child.stderr.pipe(Stream.decodeText, Stream.runDrain, Effect.forkScoped)
     const line = yield* child.stdout.pipe(
@@ -101,7 +101,7 @@ const decideFromTheBell = (browser: Browser, url: string, match: string, viewpor
     // fallback the body carries for the log and the terminal stays out of it.
     const spoken = yield* Effect.promise(() => row.innerText())
     assert.notInclude(spoken, 'mao approve', 'the row its buttons decide names no CLI command')
-    assert.notInclude(spoken, 'MAOCODE_HOME', 'nor a home path to copy')
+    assert.notInclude(spoken, 'NOTRECODE_HOME', 'nor a home path to copy')
     assert.include(spoken, 'Match code', 'the code the owner compares stays')
     if (action === 'Approve') yield* shoot(page, `served-${viewport.name}-access-04-inbox.png`)
     yield* Effect.promise(() => decision.click())

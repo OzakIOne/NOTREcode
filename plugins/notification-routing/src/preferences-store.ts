@@ -74,7 +74,7 @@ const QuietRow = Schema.Struct({
 const failure = (message: string) =>
   new RoutingStorageFailure({
     message,
-    hint: 'Check that the SQLite database under MAOCODE_HOME is writable, then retry; the notification itself is unaffected.',
+    hint: 'Check that the SQLite database under NOTRECODE_HOME is writable, then retry; the notification itself is unaffected.',
   })
 
 /** One storage boundary: a SQLite or decoding error keeps its own tag when it already has one. */

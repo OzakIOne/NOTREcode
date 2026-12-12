@@ -18,7 +18,7 @@ const alice = human('alice', { correlationId: 'corr-web-serve' })
 const aliceConfig = { server: { port: 0, tokens: [{ token: 'secret:ALICE', participant: { id: 'alice', kind: 'human' } }] } }
 
 const serverLayer = (home: string) =>
-  server({ project: null, pluginLoad: 'off' }).pipe(Layer.provide(environment({ MAOCODE_HOME: home, MAOCODE_SECRET_ALICE: token })))
+  server({ project: null, pluginLoad: 'off' }).pipe(Layer.provide(environment({ NOTRECODE_HOME: home, NOTRECODE_SECRET_ALICE: token })))
 
 const get = (url: string) =>
   Effect.gen(function* () {
@@ -396,7 +396,7 @@ const expiredList = (body: string) => Schema.decodeUnknownSync(Schema.fromJsonSt
 
 const accessLayer = (home: string, variables: Readonly<Record<string, string>>) =>
   server({ project: null, pluginLoad: 'off' }).pipe(
-    Layer.provide(environment({ MAOCODE_HOME: home, MAOCODE_SECRET_OWNER: ownerToken, MAOCODE_SECRET_ALICE: token, ...variables })),
+    Layer.provide(environment({ NOTRECODE_HOME: home, NOTRECODE_SECRET_OWNER: ownerToken, NOTRECODE_SECRET_ALICE: token, ...variables })),
   )
 
 describe('sign-in requests approved by the owner', () => {
@@ -442,7 +442,7 @@ describe('sign-in requests approved by the owner', () => {
             assert.strictEqual(inbox.status, 200, inbox.body)
             assert.include(inbox.body, 'asks to sign in', 'the owner is notified in their inbox')
             assert.include(inbox.body, request.matchCode, 'the notification carries the code to compare')
-            assert.include(inbox.body, `MAOCODE_HOME=${dirs.home} mao approve ${request.matchCode}`, 'the owner’s notification names the home')
+            assert.include(inbox.body, `NOTRECODE_HOME=${dirs.home} mao approve ${request.matchCode}`, 'the owner’s notification names the home')
             assert.include(inbox.body, '"kind":"web.access-request"', 'the center accepted the kind from its registered producer')
             assert.include(inbox.body, '"operation":"web.approveAccess"', 'the row offers Approve as a typed operation call')
 

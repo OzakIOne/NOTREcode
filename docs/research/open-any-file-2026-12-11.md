@@ -145,7 +145,7 @@ write or rename outside the workspace, and the recents store on the server (read
    two symlink cases, the owner refusal on both operations, the roots), `plugins/tools-core/test/files-panel.effect.test.ts`
    (typed absolute and `~` paths, browse from a volume, Edit kept inside the workspace; 32 tests),
    `packages/runtime/test/guest-exposure.test.ts` (a guest or a share link never reaches `fs.open`).
-6. Captures on the scratch app (`verification/src/scratch up --project <fixture>`, scripted model, `MAOCODE_WEB_OWNER=1`
+6. Captures on the scratch app (`verification/src/scratch up --project <fixture>`, scripted model, `NOTRECODE_WEB_OWNER=1`
    so the dev page is the owner, a made-up `~/notes` in the scratch home so no real file is shown), in
    `apps/web/artifacts/open-any-file/`: `desktop-01-path.png` (a typed `~/notes/release-checklist.md`, one row),
    `desktop-02-browse-roots.png` (Home `~`), `desktop-03-browse-tree.png` (`~ / notes`, `.env` listed but closed),

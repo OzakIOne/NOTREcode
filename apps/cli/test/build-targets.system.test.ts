@@ -109,7 +109,7 @@ const serveFromSource = (options: { readonly project: string; readonly home: str
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
     const child = yield* spawner.spawn(
       ChildProcess.make('node', [path.join(options.project, 'apps/cli/src/main.ts'), 'serve', '--port', '0'], {
-        env: { MAOCODE_HOME: options.home, MAOCODE_PROJECT: options.home, MAOCODE_SECRET_TRIAL: options.secret },
+        env: { NOTRECODE_HOME: options.home, NOTRECODE_PROJECT: options.home, NOTRECODE_SECRET_TRIAL: options.secret },
         extendEnv: true,
         stdin: 'ignore',
         killSignal: 'SIGKILL',
@@ -174,7 +174,7 @@ describe.skipIf(!hostIsReleaseTarget)('apps/cli/build.ts --targets: the release 
 
           // A cross-built binary for this machine boots and answers the global flag; no home is written for `--version`.
           const home = path.join(path.dirname(dist), 'home')
-          const version = yield* run(path.join(dist, asset), ['--version'], { cwd: path.dirname(dist), env: { MAOCODE_HOME: home } })
+          const version = yield* run(path.join(dist, asset), ['--version'], { cwd: path.dirname(dist), env: { NOTRECODE_HOME: home } })
           assert.strictEqual(version.exitCode, 0, version.stderr)
           // A build made outside a Git checkout has no commit to name, so the stamp is optional here.
           assert.match(version.stdout, /^mao \d+\.\d+\.\d+(?: \(source [0-9a-f]{12}\))?\n$/u)
@@ -192,7 +192,7 @@ describe.skipIf(!hostIsReleaseTarget)('apps/cli/build.ts --targets: the release 
           const server = yield* serveFromSource({ project, home: serverHome, secret })
           const remote = yield* run(path.join(dist, asset), ['threads', 'list', '--remote-url', server.url, '--json'], {
             cwd: path.dirname(dist),
-            env: { MAOCODE_HOME: serverHome, MAOCODE_SECRET_TRIAL: secret },
+            env: { NOTRECODE_HOME: serverHome, NOTRECODE_SECRET_TRIAL: secret },
           })
           assert.strictEqual(remote.exitCode, 0, remote.stderr)
           const listed = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Struct({ threads: Schema.Array(Schema.Unknown) })))(remote.stdout)
@@ -203,7 +203,7 @@ describe.skipIf(!hostIsReleaseTarget)('apps/cli/build.ts --targets: the release 
           // `import.meta.resolve` and the built-in was excluded: every live config edit of a running `mao serve` then
           // failed with "the new plugin set was not loaded", while the previous plugin set kept serving.
           const binary = path.join(dist, asset)
-          const env = (home: string) => ({ MAOCODE_HOME: home, MAOCODE_PROJECT: home })
+          const env = (home: string) => ({ NOTRECODE_HOME: home, NOTRECODE_PROJECT: home })
           const plugins = (home: string) =>
             Effect.gen(function* () {
               const result = yield* run(binary, ['plugins', 'list', '--json'], { cwd: path.dirname(dist), env: env(home) })

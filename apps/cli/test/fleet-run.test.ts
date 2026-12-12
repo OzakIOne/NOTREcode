@@ -26,7 +26,7 @@ const block = (command: string, result: CliResult) => `$ ${command}\n${body(resu
 /**
  * `mao fleet run` on a scratch installation whose `mao serve` hosts the coordinator: no worker ever joins, so the command
  * is placed here with the reason the coordinator gives, and a worker that is not connected fails with the command that
- * lists the ones that are. Recorded under `apps/cli/artifacts/` with `MAOCODE_SCREENSHOTS=1`.
+ * lists the ones that are. Recorded under `apps/cli/artifacts/` with `NOTRECODE_SCREENSHOTS=1`.
  */
 describe('mao fleet run', () => {
   live(
@@ -42,7 +42,7 @@ describe('mao fleet run', () => {
             server: { tokens: [{ token: 'secret:T', participant: { id: 'me', kind: 'human' } }] },
           }),
         )
-        const env = { MAOCODE_SECRET_T: 'token' }
+        const env = { NOTRECODE_SECRET_T: 'token' }
         const server = yield* startCli({ home: dirs.home, project: dirs.project, args: ['serve', '--port', '0'], env })
         const url = yield* server.nextLine
         yield* Effect.addFinalizer(() => server.stop)

@@ -54,7 +54,7 @@ describe('the import-dsh onboarding step', () => {
             JSON.stringify({ accounts: [{ instanceId: 'claude_work', kind: 'claude', displayName: 'Claude work', enabled: true, homePath: claude }] }),
           )
           const env = {
-            MAOCODE_HOME: path.join(root, 'maocode'),
+            NOTRECODE_HOME: path.join(root, 'maocode'),
             HOME: home,
             DSH_HOME: dsh,
             CLAUDE_CONFIG_DIR: path.join(home, '.claude'),
@@ -95,7 +95,7 @@ describe('the import-dsh onboarding step', () => {
           assert.isDefined(step)
           if (step === undefined) return
           const answer = yield* invokeJson(step.check.operation, step.check.input ?? {}).pipe(
-            Effect.provide(installation({ MAOCODE_HOME: path.join(root, 'maocode'), HOME: home })),
+            Effect.provide(installation({ NOTRECODE_HOME: path.join(root, 'maocode'), HOME: home })),
           )
           assert.isTrue(OnboardingEvaluation.isDone(step, answer), 'nothing to bring over is a step already done')
         }).pipe(Effect.provide(NodeServices.layer)),

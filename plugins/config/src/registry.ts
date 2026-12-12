@@ -124,11 +124,11 @@ const coreSettings: ReadonlyArray<CoreSetting> = [
   {
     path: ['profile', 'default'],
     description:
-      'The user profile laid over the installation (`mao profiles list`): minimal, full or a named one. `--profile` and MAOCODE_PROFILE win for one invocation; a repository may only suggest one.',
+      'The user profile laid over the installation (`mao profiles list`): minimal, full or a named one. `--profile` and NOTRECODE_PROFILE win for one invocation; a repository may only suggest one.',
     scopes: both,
     machine: true,
     merge: 'installation-first',
-    env: { name: 'MAOCODE_PROFILE', read: raw => (raw === '' ? undefined : raw) },
+    env: { name: 'NOTRECODE_PROFILE', read: raw => (raw === '' ? undefined : raw) },
   },
   {
     path: ['profile', 'projects'],
@@ -144,7 +144,7 @@ const coreSettings: ReadonlyArray<CoreSetting> = [
     path: ['trust', 'default'],
     description: "Whether a project's .maocode/ loads before a human grants trust: ask (default) or trusted.",
     default: 'ask',
-    env: { name: 'MAOCODE_TRUST_ALL', read: raw => (raw === '1' || raw === 'true' ? 'trusted' : undefined) },
+    env: { name: 'NOTRECODE_TRUST_ALL', read: raw => (raw === '1' || raw === 'true' ? 'trusted' : undefined) },
   },
   { path: ['trust', 'reaskOnChange'], description: 'Ask again when the trusted project changed its config, hooks or plugin files.', default: true },
   {
@@ -234,7 +234,7 @@ const coreSettings: ReadonlyArray<CoreSetting> = [
   },
   {
     path: ['secrets'],
-    description: 'secret:ALIAS → the environment variable holding it (default MAOCODE_SECRET_<ALIAS>). Names only, never values.',
+    description: 'secret:ALIAS → the environment variable holding it (default NOTRECODE_SECRET_<ALIAS>). Names only, never values.',
     default: {},
   },
 ]

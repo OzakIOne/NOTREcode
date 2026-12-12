@@ -6,7 +6,7 @@ describe('the workers a run enrolls', () => {
     const parsed = parseRemoteWorkers({ workers: '', worker: '', ssh: '', file: undefined })
     assert.equal(parsed._tag, 'Unconfigured')
     const hint = parsed._tag === 'Unconfigured' ? parsed.hint : ''
-    assert.include(hint, 'MAOCODE_TEST_REMOTE_WORKERS')
+    assert.include(hint, 'NOTRECODE_TEST_REMOTE_WORKERS')
     assert.include(hint, 'mkdir -p .maocode && echo \'{"workers":[{"name":"<host>","ssh":"<user@host>"}]}\' > .maocode/test-workers.json')
     assert.notInclude(hint, '\n', 'one line to copy')
   })
@@ -18,11 +18,11 @@ describe('the workers a run enrolls', () => {
     })
     const noTarget = parseRemoteWorkers({ workers: '', worker: 'worker-b', ssh: '', file: undefined })
     assert.equal(noTarget._tag, 'Invalid')
-    assert.include(noTarget._tag === 'Invalid' ? noTarget.message : '', 'MAOCODE_TEST_REMOTE_SSH is not')
+    assert.include(noTarget._tag === 'Invalid' ? noTarget.message : '', 'NOTRECODE_TEST_REMOTE_SSH is not')
 
     const noName = parseRemoteWorkers({ workers: '', worker: '', ssh: 'you@worker-b', file: undefined })
     assert.equal(noName._tag, 'Invalid')
-    assert.include(noName._tag === 'Invalid' ? noName.message : '', 'MAOCODE_TEST_REMOTE_WORKER is not')
+    assert.include(noName._tag === 'Invalid' ? noName.message : '', 'NOTRECODE_TEST_REMOTE_WORKER is not')
   })
 
   it('reads several workers from name=ssh-target pairs, in order', () => {

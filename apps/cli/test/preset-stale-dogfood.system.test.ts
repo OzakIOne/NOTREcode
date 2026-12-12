@@ -14,7 +14,7 @@ import { writeRecording } from './scrub.ts'
  * What the recording proves, and what a reader should check against it: (1) the preview lists every plugin the preset
  * names, the unchanged one included; (2) the refused apply left the switch, the config the person edited and the
  * installation record untouched; (3) the fresh plan applies the one change it previewed and keeps the edit made since.
- * The transcript is `artifacts/preset-stale-dogfood.txt`; `MAOCODE_SCREENSHOTS=1` rewrites it, a normal run compares it.
+ * The transcript is `artifacts/preset-stale-dogfood.txt`; `NOTRECODE_SCREENSHOTS=1` rewrites it, a normal run compares it.
  */
 
 /** The fixture recipe: a file of the person's own in the scratch home, so it plans everywhere and fetches nothing. */
@@ -163,9 +163,9 @@ describe('a preset is applied from the preview it was read on, not a stale one',
           ],
         )
         const file = path.resolve(import.meta.dirname, '..', 'artifacts', 'preset-stale-dogfood.txt')
-        const capture = Option.getOrUndefined(yield* Config.option(Config.String('MAOCODE_SCREENSHOTS')))
+        const capture = Option.getOrUndefined(yield* Config.option(Config.String('NOTRECODE_SCREENSHOTS')))
         if (capture === '1') yield* writeRecording({ file, text: `${text}\n` })
-        else assert.strictEqual((yield* fs.readFileString(file)).trimEnd(), text, 'run MAOCODE_SCREENSHOTS=1 to refresh the recording')
+        else assert.strictEqual((yield* fs.readFileString(file)).trimEnd(), text, 'run NOTRECODE_SCREENSHOTS=1 to refresh the recording')
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
     },
     // Seven CLI boots on one scratch home (catalog, two previews, a configure, two applies, two infos).

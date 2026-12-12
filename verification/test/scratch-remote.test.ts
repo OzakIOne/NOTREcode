@@ -65,10 +65,10 @@ describe('--url flag parsing', () => {
 })
 
 describe('--url and --token values', () => {
-  it.effect('reads the token from MAOCODE_SECRET_<ALIAS> and keeps it redacted', () =>
+  it.effect('reads the token from NOTRECODE_SECRET_<ALIAS> and keeps it redacted', () =>
     Effect.gen(function* () {
-      const token = yield* Remote.resolveToken({ flag: 'secret:Remote_Mac', env: env({ MAOCODE_SECRET_REMOTE_MAC: 'tok-123' }) })
-      expect(Remote.tokenVariable('Remote_Mac')).toBe('MAOCODE_SECRET_REMOTE_MAC')
+      const token = yield* Remote.resolveToken({ flag: 'secret:Remote_Mac', env: env({ NOTRECODE_SECRET_REMOTE_MAC: 'tok-123' }) })
+      expect(Remote.tokenVariable('Remote_Mac')).toBe('NOTRECODE_SECRET_REMOTE_MAC')
       expect(String(token.pipe((value: { readonly value: unknown }) => value))).not.toContain('tok-123')
       expect(JSON.stringify(token)).not.toContain('tok-123')
     }).pipe(Effect.provide(NodeServices.layer)),
@@ -88,8 +88,8 @@ describe('--url and --token values', () => {
       const missing = yield* Effect.result(Remote.resolveToken({ flag: 'secret:REMOTE', env: {} }))
       expect(missing._tag).toBe('Failure')
       if (missing._tag === 'Failure') {
-        expect(missing.failure.message).toContain('MAOCODE_SECRET_REMOTE, which is not set')
-        expect(missing.failure.hint).toContain('export MAOCODE_SECRET_REMOTE=')
+        expect(missing.failure.message).toContain('NOTRECODE_SECRET_REMOTE, which is not set')
+        expect(missing.failure.hint).toContain('export NOTRECODE_SECRET_REMOTE=')
       }
 
       const empty = yield* Effect.result(Remote.resolveToken({ flag: 'secret:', env: {} }))
@@ -194,7 +194,7 @@ describe('what a --url serves', () => {
       const target = yield* Remote.resolve({
         url: 'http://box:3080',
         tokenFlag: 'secret:REMOTE',
-        env: env({ MAOCODE_SECRET_REMOTE: 'tok-123' }),
+        env: env({ NOTRECODE_SECRET_REMOTE: 'tok-123' }),
         probe: Effect.succeed({ kind: 'transport' }),
         verify: Effect.sync(() => {
           verified = true

@@ -37,6 +37,6 @@ export const session = <A, E>(options: { readonly home: string }, use: Effect.Ef
     }),
   ]
   const runtime = local({ project: null, pluginLoad: 'off', builtins: withConfigBuiltin([...builtinPlugins, ...extra]), plugins: [] })
-  const environment = Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MAOCODE_HOME: options.home } })))
+  const environment = Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: options.home } })))
   return use.pipe(Effect.provide(runtime.pipe(Layer.provide(environment))))
 }

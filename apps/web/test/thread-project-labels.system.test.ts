@@ -114,7 +114,7 @@ const labelOf = (page: Page, project: string) => Effect.promise(() => headerOf(p
 
 const expanded = (page: Page, project: string) => Effect.promise(() => headerOf(page, project).getAttribute('aria-expanded'))
 
-const screenshots = globalThis.process?.env.MAOCODE_SCREENSHOTS === '1'
+const screenshots = globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1'
 
 /** The evidence directory for this feature, made once per run that captures. */
 const evidenceDirectory = (paths: { readonly artifacts: string }) =>

@@ -13,7 +13,7 @@ import { fill, openSession, platform, pressKey, seeAttached, seeVisible, type Vi
  * reveal it without caring which dock holds it. Every row
  * comes from `vcs.log` and every detail from `vcs.show`; the test reads only the DOM.
  *
- * Screenshots under `apps/web/artifacts/vcs-history/` (desktop and phone) with `MAOCODE_SCREENSHOTS=1`.
+ * Screenshots under `apps/web/artifacts/vcs-history/` (desktop and phone) with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [
@@ -122,7 +122,7 @@ describe('VCS graph on jj', () => {
           const path = yield* Path.Path
           const project = yield* makeProject
           const { paths, openAt, pageErrors } = yield* openSession('[]', { devArgs: ['--project', project] })
-          if (globalThis.process?.env.MAOCODE_SCREENSHOTS === '1') yield* fs.makeDirectory(path.join(paths.artifacts, 'vcs-history'), { recursive: true })
+          if (globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1') yield* fs.makeDirectory(path.join(paths.artifacts, 'vcs-history'), { recursive: true })
 
           for (const viewport of viewports) {
             const page = yield* openAt(viewport, '/')

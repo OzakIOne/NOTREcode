@@ -38,7 +38,7 @@ describe('sending many attachments from the web composer', () => {
             yield* fs.makeDirectory(home, { recursive: true })
             yield* fs.writeFileString(path.join(home, 'config.json'), JSON.stringify({}))
             const runtime = local({ project: null, pluginLoad: 'off', builtins: webBuiltins({ scriptedTurns: undefined, project: null, coreTools: false }) })
-            const environment = Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MAOCODE_HOME: home } })))
+            const environment = Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: home } })))
             yield* Effect.gen(function* () {
               const kernel = yield* Kernel
               const server = yield* serve({ expose: ['messages.send', 'artifacts.put'], maxFrameBytes }).pipe(

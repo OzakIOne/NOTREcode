@@ -9,7 +9,7 @@ import { ChildProcessSpawner } from 'effect/process'
 import type { ServeRestarted, ServeRestartFailed } from '@maocode/runtime-contracts/serve-restart'
 
 /**
- * One turn of a `MAOCODE_SCRIPTED_MODEL` script: the shape `capabilityBuiltins` hands the models entry, read off that
+ * One turn of a `NOTRECODE_SCRIPTED_MODEL` script: the shape `capabilityBuiltins` hands the models entry, read off that
  * entry's own signature so this file names no plugin (`@maocode/models` owns it, and the CLI must not import it).
  */
 type ScriptedStep = NonNullable<CapabilityBuiltinsOptions['scriptedTurns']>[number]
@@ -31,7 +31,7 @@ export interface CliBuiltinsOptions {
   readonly scriptedModel?: string | undefined
   /** Turn on auto-workspace provisioning for the threads this profile creates. */
   readonly autoWorkspace: boolean
-  /** Load the test-only offline demo model (`MAOCODE_OFFLINE_MODEL=1`). */
+  /** Load the test-only offline demo model (`NOTRECODE_OFFLINE_MODEL=1`). */
   readonly offlineModel?: boolean
   /** Keep only these built-in entry ids (`ProfileBuiltins`); omitted means every entry. The `config` entry is always added. */
   readonly builtins?: ReadonlyArray<string>
@@ -76,7 +76,7 @@ export interface CliRuntimeOptions {
   readonly plugins?: ReadonlyArray<Plugin<RuntimeServices>>
   /** Hot plugin loading. One-shot commands pass `off` so the plugin host is never imported; `config` keeps `plugins.load`. */
   readonly pluginLoad?: 'watch' | 'once' | 'off' | 'config'
-  /** Scripted model turns (`MAOCODE_SCRIPTED_MODEL`); turns on the scripted provider. */
+  /** Scripted model turns (`NOTRECODE_SCRIPTED_MODEL`); turns on the scripted provider. */
   readonly scriptedTurns: ReadonlyArray<ScriptedStep> | undefined
   /** The model those turns start on when they name none: the file's `model`, else `scripted/default`. */
   readonly scriptedModel?: string | undefined

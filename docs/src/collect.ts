@@ -125,7 +125,7 @@ const mao = <S extends Schema.Top>(options: {
         ChildProcess.make(host.execPath, [path.join(options.repo, 'apps/cli/src/main.ts'), ...options.args], {
           cwd: home,
           stdin: 'ignore',
-          env: { MAOCODE_HOME: home, HOME: home, NO_COLOR: '1' },
+          env: { NOTRECODE_HOME: home, HOME: home, NO_COLOR: '1' },
           extendEnv: false,
         }),
       )
@@ -153,7 +153,7 @@ const mao = <S extends Schema.Top>(options: {
           new CollectFailed({
             command: `mao ${options.args.join(' ')}`,
             message: 'did not finish within 120 s',
-            hint: `Run \`node apps/cli/src/main.ts ${options.args.join(' ')}\` in an empty MAOCODE_HOME to see where it stops.`,
+            hint: `Run \`node apps/cli/src/main.ts ${options.args.join(' ')}\` in an empty NOTRECODE_HOME to see where it stops.`,
           }),
         ),
     }),

@@ -41,7 +41,7 @@ const initRepo = (root: string) =>
   })
 
 const tokenValue = 'server-token'
-const env = { MAOCODE_SECRET_ME: tokenValue }
+const env = { NOTRECODE_SECRET_ME: tokenValue }
 
 /** The second person's own credential on the same server: a token whose participant is not `me`. */
 const beaToken = 'bea-token'
@@ -81,7 +81,7 @@ const serverHome = (script: string, extraTokens: ReadonlyArray<typeof beaTokenEn
         2,
       ),
     )
-    return { dirs, env: { ...env, MAOCODE_SECRET_BEA: beaToken, MAOCODE_SCRIPTED_MODEL: scriptFile } }
+    return { dirs, env: { ...env, NOTRECODE_SECRET_BEA: beaToken, NOTRECODE_SCRIPTED_MODEL: scriptFile } }
   })
 
 /** A client home paired with that server, its own secret store the plain file. */

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Per-plugin boot cost of a bundled `mao` one-shot (MAOCODE_BOOT_TRACE=1), on a scratch home. Run from the repo root:
+# Per-plugin boot cost of a bundled `mao` one-shot (NOTRECODE_BOOT_TRACE=1), on a scratch home. Run from the repo root:
 #   bash bench/lazy-builtins/measure.sh [runs=3] [out-dir=<scratch>]
 # Prints, per command: wall ms per run, and the median `plugin resolve` / `plugin setup` row per plugin id.
 set -euo pipefail
@@ -8,9 +8,9 @@ work="$(mktemp -d "${TMPDIR:-/tmp}/lazy-builtins.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 out="${2:-$work/build}"
 if [ ! -f "$out/mao.mjs" ]; then node apps/cli/build.ts --no-binaries --no-web --out-dir "$out" >/dev/null; fi
-export MAOCODE_HOME="$work/home" MAOCODE_PROJECT="$work/project"
-mkdir -p "$MAOCODE_HOME" "$MAOCODE_PROJECT"
-cd "$MAOCODE_PROJECT"
+export NOTRECODE_HOME="$work/home" NOTRECODE_PROJECT="$work/project"
+mkdir -p "$NOTRECODE_HOME" "$NOTRECODE_PROJECT"
+cd "$NOTRECODE_PROJECT"
 mao() { node "$out/mao.mjs" "$@"; }
 mao --help >/dev/null 2>&1 || true
 mao threads list --json >/dev/null 2>&1 || true
@@ -20,7 +20,7 @@ measure() {
   for i in $(seq 1 "$runs"); do
     local start end rc
     start=$(date +%s%N)
-    rc=0; MAOCODE_BOOT_TRACE=1 mao "$@" >/dev/null 2>"$traces/$i.txt" || rc=$?
+    rc=0; NOTRECODE_BOOT_TRACE=1 mao "$@" >/dev/null 2>"$traces/$i.txt" || rc=$?
     end=$(date +%s%N)
     echo "$label run $i: $(( (end - start) / 1000000 )) ms exit $rc"
   done

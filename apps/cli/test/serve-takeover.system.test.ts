@@ -16,7 +16,7 @@ import { publishDist } from '../dist-swap.ts'
  * thread's `agent.events` over the WebSocket the whole time: the old server's listener closes under it, it reconnects to
  * the same address and resumes from its cursor. The gate opens only after the takeover, so the turn finishes in the old,
  * draining server; its events reach the client through the new one. Every server is owned by the test's stdin pipe
- * (`MAOCODE_TEST_OWNER_PIPE`), the successor included, so closing it leaves no process.
+ * (`NOTRECODE_TEST_OWNER_PIPE`), the successor included, so closing it leaves no process.
  *
  * Rollback: the same restart with a successor that is killed (SIGKILL, no finalizer) once the lock names it, during its
  * boot, or once the home's record names it, just after it bound. The old server takes the port back, the lock and the
@@ -124,11 +124,11 @@ const restartAcrossATurn = (options: {
     const host = yield* Host
     const dirs = yield* scratchHome
     const env = {
-      MAOCODE_SCRIPTED_MODEL: dirs.script,
-      MAOCODE_SHARED_SERVER: 'off',
-      MAOCODE_SERVE_DRAIN_MS: '120000',
+      NOTRECODE_SCRIPTED_MODEL: dirs.script,
+      NOTRECODE_SHARED_SERVER: 'off',
+      NOTRECODE_SERVE_DRAIN_MS: '120000',
       // Long enough for a successor that dies just after it bound, short enough that a kept one is trusted soon.
-      MAOCODE_SERVE_PROBATION_MS: '5000',
+      NOTRECODE_SERVE_PROBATION_MS: '5000',
       // The crash preload, for a rollback proof; empty options otherwise.
       NODE_OPTIONS: options.crash === undefined ? '' : `--require ${dirs.preload}`,
     }
@@ -296,9 +296,9 @@ const restartAcrossACliTurn = (options: { readonly bundle: string }) =>
       JSON.stringify({ approvals: { mode: 'full-access' }, plugins: { builtin: { 'agent-runtimes': { enabled: true, config: { mcpGateway: false } } } } }),
     )
     const env = {
-      MAOCODE_SHARED_SERVER: 'off',
-      MAOCODE_SERVE_DRAIN_MS: '120000',
-      MAOCODE_SERVE_PROBATION_MS: '5000',
+      NOTRECODE_SHARED_SERVER: 'off',
+      NOTRECODE_SERVE_DRAIN_MS: '120000',
+      NOTRECODE_SERVE_PROBATION_MS: '5000',
       PATH: `${bin}:${globalThis.process?.env.PATH ?? ''}`,
     }
     const served = yield* startOwnedServe({ bundle: options.bundle, home, cwd: project, env })
@@ -423,9 +423,9 @@ const restartAcrossAnAskingCliTurn = (options: { readonly bundle: string }) =>
       JSON.stringify({ approvals: { mode: 'ask' }, plugins: { builtin: { 'agent-runtimes': { enabled: true, config: { mcpGateway: false } } } } }),
     )
     const env = {
-      MAOCODE_SHARED_SERVER: 'off',
-      MAOCODE_SERVE_DRAIN_MS: '120000',
-      MAOCODE_SERVE_PROBATION_MS: '5000',
+      NOTRECODE_SHARED_SERVER: 'off',
+      NOTRECODE_SERVE_DRAIN_MS: '120000',
+      NOTRECODE_SERVE_PROBATION_MS: '5000',
       PATH: `${bin}:${globalThis.process?.env.PATH ?? ''}`,
     }
     const served = yield* startOwnedServe({ bundle: options.bundle, home, cwd: project, env })
@@ -502,7 +502,7 @@ describe('mao serve --restart', () => {
           { file: next, commit: nextCommit },
         ])
           yield* fs.writeFileString(fixture.file, `globalThis.MAO_SOURCE_COMMIT = '${fixture.commit}'; await import(${JSON.stringify(entry)});\n`)
-        const running = yield* startOwnedServe({ bundle: old, home: dirs.home, cwd: dirs.project, env: { MAOCODE_SHARED_SERVER: 'off' } })
+        const running = yield* startOwnedServe({ bundle: old, home: dirs.home, cwd: dirs.project, env: { NOTRECODE_SHARED_SERVER: 'off' } })
         const token = (yield* fs.readFileString(path.join(dirs.home, 'secrets', 'SERVER_OWNER'))).trim()
         const readVersion = invoke({ url: running.url, token, id: 'installation.version', input: {} }).pipe(Effect.flatMap(Schema.decodeUnknownEffect(Version)))
         const before = yield* readVersion

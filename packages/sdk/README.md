@@ -32,7 +32,7 @@ A remote server (token from `server.tokens` in its `config.json`; the operations
 ```ts
 import { connect } from '@maocode/sdk'
 
-const maocode = await connect('http://127.0.0.1:7340', { token: process.env.MAOCODE_TOKEN ?? '' })
+const maocode = await connect('http://127.0.0.1:7340', { token: process.env.NOTRECODE_TOKEN ?? '' })
 const thread = await maocode.threads.create({ title: 'Nightly triage' })
 for await (const event of maocode.messages.watch({ thread: thread.id })) {
   if (event._tag === 'Delta') console.log(event.message.parts)
@@ -71,7 +71,7 @@ Effect programs use `client.effect` (or `localConnection` / `remoteConnection`):
 | `participant()`, `channel`, `close()`     | Who calls run as; `'local'` or `'remote'`; closes the runtime or the socket (`await using` works).                                                                                           |
 | `errorHint({ error, channel })`           | The recovery path for any rejection: the error's own `hint`, or what to change for kernel/transport errors (expose the operation, fix the token, enable the plugin…).                        |
 
-`LocalOptions`: `home` (`MAOCODE_HOME`), `project` (default: cwd; `null` for none), `env` (config variables such as `MAOCODE_SECRET_<ALIAS>`, layered over the process environment), `profile: 'server'` (also binds the transport; its address is in `runtime.info`), `server`, `pluginLoad` (default `off`), `capabilities` (subset of `models`, `agent-loop`, `instructions`, `memory`), `scripted` (scripted model turns, made the default model), `builtins`, `plugins`, `platform`. The capability ids are `mao`'s, so one `config.json` (`plugins.builtin.<id>`) configures both.
+`LocalOptions`: `home` (`NOTRECODE_HOME`), `project` (default: cwd; `null` for none), `env` (config variables such as `NOTRECODE_SECRET_<ALIAS>`, layered over the process environment), `profile: 'server'` (also binds the transport; its address is in `runtime.info`), `server`, `pluginLoad` (default `off`), `capabilities` (subset of `models`, `agent-loop`, `instructions`, `memory`), `scripted` (scripted model turns, made the default model), `builtins`, `plugins`, `platform`. The capability ids are `mao`'s, so one `config.json` (`plugins.builtin.<id>`) configures both.
 
 ### Errors
 
@@ -88,7 +88,7 @@ A call rejects with the error value itself, not a wrapper:
 A plugin author types their own operations without touching the SDK:
 
 ```sh
-# against an installation that loads the plugin (or --url ws://… with the token in $MAOCODE_TOKEN)
+# against an installation that loads the plugin (or --url ws://… with the token in $NOTRECODE_TOKEN)
 pnpm run sdk:gen --home ~/.maocode --project . --augment --out src/maocode-operations.ts
 # narrower: only the plugin's own ids, when the installation exposes more than you want typed
 pnpm run sdk:gen --home ~/.maocode --project . --only 'notes.*' --augment --out src/maocode-operations.ts

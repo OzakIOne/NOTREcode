@@ -69,8 +69,8 @@ const keptForSecrets: ReadonlyArray<string> = ['secret-stores']
  */
 const oneShotPluginLoad = (project: string, options: { readonly withPluginHost: boolean }) =>
   Effect.gen(function* () {
-    // `mao --safe` / `MAOCODE_SAFE=1`: no plugin files at all, so a broken one cannot stop the recovery command.
-    if (Option.getOrElse(yield* Config.option(Config.String('MAOCODE_SAFE')), () => '') !== '') return 'off' as const
+    // `mao --safe` / `NOTRECODE_SAFE=1`: no plugin files at all, so a broken one cannot stop the recovery command.
+    if (Option.getOrElse(yield* Config.option(Config.String('NOTRECODE_SAFE')), () => '') !== '') return 'off' as const
     const fs = yield* FileSystem.FileSystem
     const { config } = yield* diskConfig({ project })
     if (config.plugins.load === 'off') return 'off' as const
@@ -255,7 +255,7 @@ const capabilityPlaceholders: ReadonlyArray<BuiltinPlugin> = [...serverCapabilit
 }))
 
 /**
- * The full profile: the runtime, the CLI's capability built-ins, and the scripted provider when `MAOCODE_SCRIPTED_MODEL`
+ * The full profile: the runtime, the CLI's capability built-ins, and the scripted provider when `NOTRECODE_SCRIPTED_MODEL`
  * is set. Every command module calls this dynamically, so a command that lists no capability never evaluates one.
  */
 export const withCliRuntime = <A, E>(
@@ -276,7 +276,7 @@ export const withCliRuntime = <A, E>(
     const capabilityList =
       pluginLoad === 'off' ? options.capabilities : options.capabilities === undefined ? undefined : [...serverCapabilities, ...options.capabilities]
     const enabled = new Set<Capability>(capabilityList ?? serverCapabilities)
-    // Only a command that can call a model loads the script; the file itself is read from MAOCODE_SCRIPTED_MODEL.
+    // Only a command that can call a model loads the script; the file itself is read from NOTRECODE_SCRIPTED_MODEL.
     const scripted = enabled.has('models') ? yield* loadScriptedTurns : undefined
     const only = yield* ProfileBuiltins
     const pinned: Pick<CliRuntimeOptions, 'builtins'> = only === undefined ? {} : { builtins: only }

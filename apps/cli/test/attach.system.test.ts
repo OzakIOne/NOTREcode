@@ -53,7 +53,7 @@ const liveHome = (options: {
     return { mao, client }
   })
 
-/** The one server token these tests use (the secret is never written to disk: `MAOCODE_SECRET_ME` holds it). */
+/** The one server token these tests use (the secret is never written to disk: `NOTRECODE_SECRET_ME` holds it). */
 const serverConfig = (dirs: { readonly home: string }, fs: FileSystem.FileSystem, path: Path.Path) =>
   fs.writeFileString(
     path.join(dirs.home, 'config.json'),
@@ -97,7 +97,7 @@ describe('attaching to a turn another process is driving', () => {
         const { mao, client } = yield* liveHome({
           spawner,
           entry,
-          env: { MAOCODE_HOME: dirs.home, MAOCODE_PROJECT: dirs.project, MAOCODE_SECRET_ME: 'me-token', ...scripted },
+          env: { NOTRECODE_HOME: dirs.home, NOTRECODE_PROJECT: dirs.project, NOTRECODE_SECRET_ME: 'me-token', ...scripted },
         })
         const thread = yield* client.invoke(threadsCreate, { title: 'attach' })
         yield* client.invoke(messagesSend, { thread: thread.id, parts: [{ _tag: 'Text', text: 'Read the gate' }] })
@@ -141,7 +141,7 @@ describe('attaching to a turn another process is driving', () => {
         const { mao, client } = yield* liveHome({
           spawner,
           entry,
-          env: { MAOCODE_HOME: dirs.home, MAOCODE_PROJECT: dirs.project, MAOCODE_SECRET_ME: 'me-token', ...scripted },
+          env: { NOTRECODE_HOME: dirs.home, NOTRECODE_PROJECT: dirs.project, NOTRECODE_SECRET_ME: 'me-token', ...scripted },
         })
         const thread = yield* client.invoke(threadsCreate, { title: 'finished' })
         yield* client.invoke(messagesSend, { thread: thread.id, parts: [{ _tag: 'Text', text: 'Answer once' }] })

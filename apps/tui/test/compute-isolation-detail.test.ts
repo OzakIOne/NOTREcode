@@ -106,8 +106,8 @@ const fixture = (calls: Ref.Ref<ReadonlyArray<Call>>) => {
   })
 }
 
-/** Frames are evidence (golden rule 9), written only with `MAOCODE_SCREENSHOTS=1`, so a run never rewrites them. */
-const recording = process.env['MAOCODE_SCREENSHOTS'] === '1'
+/** Frames are evidence (golden rule 9), written only with `NOTRECODE_SCREENSHOTS=1`, so a run never rewrites them. */
+const recording = process.env['NOTRECODE_SCREENSHOTS'] === '1'
 
 const record = (name: string, seen: Seen) =>
   Effect.gen(function* () {

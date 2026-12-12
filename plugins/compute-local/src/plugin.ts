@@ -95,7 +95,7 @@ const makeLocal = Effect.fn('compute-local setup')(function* (
 
 /**
  * Provider `local`: each machine is a `worker-main.ts` process on this machine with its own directory, started with
- * the one-time enrollment token in its environment (`MAOCODE_ENROLLMENT_TOKEN`), never on its command line. Its
+ * the one-time enrollment token in its environment (`NOTRECODE_ENROLLMENT_TOKEN`), never on its command line. Its
  * stderr goes to `<machine>/worker.log`. Destroying the machine kills the process group and removes the directory.
  */
 export const localComputePlugin = (options: LocalComputeOptions = {}) =>
@@ -129,7 +129,7 @@ export const localComputePlugin = (options: LocalComputeOptions = {}) =>
               ...Shell.workerFlags({ machineId: input.machineId, home: input.home, slots: input.spec.cpu ?? 1, tools, labels: input.spec.labels }),
             ],
             {
-              env: { MAOCODE_ENROLLMENT_TOKEN: input.token },
+              env: { NOTRECODE_ENROLLMENT_TOKEN: input.token },
               extendEnv: true,
               detached: true,
               stdin: 'ignore',

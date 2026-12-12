@@ -32,7 +32,7 @@ if (outcome.cached) yield * Console.log('docs/reference: skipped, its inputs and
 4. **Globs are coarse on purpose.** One that matches too much only reruns the gate; one that matches too little is a
    wrong verdict. `node_modules` and `.git` are never walked.
 5. **An input that cannot be read fails the gate** (`GateCacheFailure`) instead of being counted as unchanged.
-6. **Nothing is committed.** The cache lives in `node_modules/.cache/maocode-gates`; `MAOCODE_GATE_CACHE_DIR` points it
+6. **Nothing is committed.** The cache lives in `node_modules/.cache/maocode-gates`; `NOTRECODE_GATE_CACHE_DIR` points it
    elsewhere (the tests use a temporary directory) and `--no-cache` forces the run.
 
 ## Measured

@@ -23,13 +23,13 @@ export const goalsLiveRound: Check = {
         command: (yield* Host).execPath,
         args: [goalsSmokeScript],
         cwd: context.repoRoot,
-        env: { MAOCODE_SMOKE_GOALS: '1' },
+        env: { NOTRECODE_SMOKE_GOALS: '1' },
         timeoutMs: 300_000,
       })
       yield* Checks.requireThat(
         result.exitCode === 0,
         `the goals smoke exited ${result.exitCode}`,
-        `${Checks.tail(result.stdout, result.stderr)}\n→ run: MAOCODE_SMOKE_GOALS=1 node ${goalsSmokeScript}`,
+        `${Checks.tail(result.stdout, result.stderr)}\n→ run: NOTRECODE_SMOKE_GOALS=1 node ${goalsSmokeScript}`,
       )
       yield* Checks.requireThat(
         result.stdout.includes('"phase": "complete"'),

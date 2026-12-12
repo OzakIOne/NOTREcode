@@ -19,8 +19,8 @@ export class HostedObject {
   fetch(request: Request): Promise<Response> {
     this.#app ??= makeWorkerApp({
       storage: this.#state.storage,
-      token: this.#env.MAOCODE_TOKEN ?? '',
-      participantId: this.#env.MAOCODE_PARTICIPANT ?? 'cloudflare-worker',
+      token: this.#env.NOTRECODE_TOKEN ?? '',
+      participantId: this.#env.NOTRECODE_PARTICIPANT ?? 'cloudflare-worker',
       additionalPlugins,
       expose,
     })

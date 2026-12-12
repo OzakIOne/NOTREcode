@@ -6,7 +6,7 @@ import { fill, openSession, platform, press, seeText, type Viewport } from './de
  * Who stopped a turn (watchtower gap 6, Claude Code's `Interrupt` event): a person presses Stop on a turn parked on an
  * approval, and the timeline draws "Stopped by <who>" where the turn ended, at 1280 and 390 px. The row is the
  * `agent.interrupt` notice the agent loop posts from the run journal, so a deadline, a parent run or the budget guard
- * reads the same way. `MAOCODE_SCREENSHOTS=1` writes `apps/web/artifacts/interrupt-notice-{desktop,phone}.png`.
+ * reads the same way. `NOTRECODE_SCREENSHOTS=1` writes `apps/web/artifacts/interrupt-notice-{desktop,phone}.png`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [

@@ -12,8 +12,8 @@ import fixture, { held } from './fixtures/g2-held-tool.ts'
  */
 
 /** The gate the fixture waits for, and the budget it gives that wait: a short one keeps the failing half fast. */
-const gateVariable = 'MAOCODE_G2_GATE'
-const timeoutVariable = 'MAOCODE_G2_GATE_TIMEOUT_MS'
+const gateVariable = 'NOTRECODE_G2_GATE'
+const timeoutVariable = 'NOTRECODE_G2_GATE_TIMEOUT_MS'
 
 /** The seam `exposeTools` contributes to: the tool catalog's operation, owned by the mcp plugin in the dev app. */
 const exposure = definePlugin({

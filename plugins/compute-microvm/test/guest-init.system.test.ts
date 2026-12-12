@@ -44,7 +44,7 @@ describe('guest init', () => {
           [
             'id=$5',
             `printf '%s\\n' "$$" > ${dir}/pid-"$id"`,
-            `printf 'start %s %s\\n' "$MAOCODE_ENROLLMENT_TOKEN" "$*" > ${events}`,
+            `printf 'start %s %s\\n' "$NOTRECODE_ENROLLMENT_TOKEN" "$*" > ${events}`,
             // Same pid: killing the worker kills this sleep, nothing is left behind.
             'exec /bin/sleep 600',
           ].join('\n'),
@@ -62,7 +62,7 @@ describe('guest init', () => {
         yield* publish({ machineId: 'm1', coordinatorUrl: 'ws://172.30.0.1:4000', slots: '1', tools: 'node', labels: 'gpu', network: '', token: 'tok1' })
         const init = path.resolve(import.meta.dirname, '..', 'guest', 'maocode-guest-init.sh')
         yield* ChildProcess.make('/bin/sh', [init], {
-          env: { MAOCODE_GUEST_PATH: bin, MAOCODE_MMDS_URL: 'http://mmds', MAOCODE_MMDS_POLL_SECONDS: '0.05' },
+          env: { NOTRECODE_GUEST_PATH: bin, NOTRECODE_MMDS_URL: 'http://mmds', NOTRECODE_MMDS_POLL_SECONDS: '0.05' },
           extendEnv: true,
           stdin: 'ignore',
           stdout: 'inherit',

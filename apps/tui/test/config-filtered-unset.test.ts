@@ -15,9 +15,9 @@ import { frameMatching } from './screen-frames.ts'
  * Nothing is mocked: `config.diff`, `config.search` and `config.unset` are the real built-in config plugin's.
  */
 
-const artifacts = process.env['MAOCODE_SCREENSHOTS'] === '1'
+const artifacts = process.env['NOTRECODE_SCREENSHOTS'] === '1'
 
-/** Evidence next to the feature (golden rule 9), written only with `MAOCODE_SCREENSHOTS=1`. */
+/** Evidence next to the feature (golden rule 9), written only with `NOTRECODE_SCREENSHOTS=1`. */
 const record = (name: string, seen: Seen) =>
   Effect.gen(function* () {
     if (!artifacts) return
@@ -63,7 +63,7 @@ interface Fixture {
   readonly installation: Schema.Json
   /** The project the TUI boots on, with its own `.maocode/config.json`. */
   readonly project?: Schema.Json
-  /** Variables the runtime boots with, the way `MAOCODE_TRUST_ALL=1` reaches it in a shell. */
+  /** Variables the runtime boots with, the way `NOTRECODE_TRUST_ALL=1` reaches it in a shell. */
   readonly env?: Readonly<Record<string, string>>
 }
 
@@ -170,7 +170,7 @@ describe('the config screen after a filter', () => {
       Effect.gen(function* () {
         const { home, path, term, frames, tui } = yield* start({
           installation: { tui: { mouse: false }, trust: { default: 'ask' } },
-          env: { MAOCODE_TRUST_ALL: '1' },
+          env: { NOTRECODE_TRUST_ALL: '1' },
         })
 
         const found = yield* find(term, frames, 'trust')

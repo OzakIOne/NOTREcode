@@ -116,7 +116,7 @@ const settled = (seen: Seen) => seen.model.connection === 'ready'
 const inScreen = (seen: Seen) =>
   seen.model.overlay._tag === 'Screen' && seen.model.overlay.id === 'queue' && seen.model.overlay.rows.length === entries.length && settled(seen)
 
-const artifacts = process.env['MAOCODE_SCREENSHOTS'] === '1'
+const artifacts = process.env['NOTRECODE_SCREENSHOTS'] === '1'
 
 /** The frames, under the order's own directory: `apps/tui/artifacts/g2-queue-cancel/`. */
 const capture = (name: string, seen: Seen) =>

@@ -39,7 +39,7 @@ const servedConfig = {
 }
 
 const serverLayer = (home: string) =>
-  server({ project: null, pluginLoad: 'off' }).pipe(Layer.provide(environment({ MAOCODE_HOME: home, MAOCODE_SECRET_ALICE: aliceToken })))
+  server({ project: null, pluginLoad: 'off' }).pipe(Layer.provide(environment({ NOTRECODE_HOME: home, NOTRECODE_SECRET_ALICE: aliceToken })))
 
 const post = (options: { readonly url: string; readonly body: string; readonly headers?: Readonly<Record<string, string>> | undefined }) =>
   Effect.gen(function* () {
@@ -300,7 +300,7 @@ describe('a browser guest on a real mao serve', () => {
             // The built-in approval policy, so both ids exist in this boot's registry: the mount is not what is missing.
             Effect.provide(
               server({ project: null, pluginLoad: 'off', plugins: [approvalsPlugin()] }).pipe(
-                Layer.provide(environment({ MAOCODE_HOME: dirs.home, MAOCODE_SECRET_ALICE: aliceToken })),
+                Layer.provide(environment({ NOTRECODE_HOME: dirs.home, NOTRECODE_SECRET_ALICE: aliceToken })),
               ),
             ),
           )

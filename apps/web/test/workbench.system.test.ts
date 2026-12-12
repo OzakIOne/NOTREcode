@@ -23,7 +23,7 @@ import { pairedTools } from './paired-page.ts'
  * independent state, drag to split, keyboard maximize and float, a plugin slot item in the sidebar footer, a
  * built-in plugin's settings section (members, now a shared island), and the phone's one-panel switcher. The plugins are
  * the guide's scratchpad example (docs/guide/hello-panel) and the members built-in: apps/web has no code for either.
- * `MAOCODE_SCREENSHOTS=1` writes `artifacts/workbench/<viewport>-NN-<step>.png`.
+ * `NOTRECODE_SCREENSHOTS=1` writes `artifacts/workbench/<viewport>-NN-<step>.png`.
  */
 const turns = [{ text: ['Noted.'] }]
 
@@ -112,7 +112,7 @@ describe('workbench: panels, plugin UI and slots in the real app', () => {
       () =>
         Effect.gen(function* () {
           const { paths, open, pageErrors } = yield* openSession(JSON.stringify(variants.flatMap(() => turns)), {
-            env: { MAOCODE_WEB_PLUGINS: plugin, MAOCODE_WEB_ENABLE: 'members' },
+            env: { NOTRECODE_WEB_PLUGINS: plugin, NOTRECODE_WEB_ENABLE: 'members' },
             browserArgs: webmcpBrowser,
           })
           for (const viewport of variants) {

@@ -134,9 +134,9 @@ describe('the resume picker stays off the ordinary REPL boot', () => {
           yield* fs.makeDirectory(work)
           const env = {
             HOME: home,
-            MAOCODE_HOME: home,
-            MAOCODE_PROJECT: work,
-            MAOCODE_SHARED_SERVER: 'off',
+            NOTRECODE_HOME: home,
+            NOTRECODE_PROJECT: work,
+            NOTRECODE_SHARED_SERVER: 'off',
             PATH: globalThis.process?.env?.PATH ?? '/usr/bin:/bin',
           }
           const mao = (args: ReadonlyArray<string>, extra: Record<string, string> = {}) =>

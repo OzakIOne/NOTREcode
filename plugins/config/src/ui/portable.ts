@@ -361,7 +361,7 @@ const previewView = PortableDef.fragment((h, model: PortableModel, preview: Prev
   const notes = [
     ...preview.unknownPlugins.map(plugin => plugin.hint),
     ...preview.pendingGrants.map(grant => grant.hint),
-    ...preview.missingSecrets.map(alias => `Provide MAOCODE_SECRET_${alias}: the import names secret:${alias}.`),
+    ...preview.missingSecrets.map(alias => `Provide NOTRECODE_SECRET_${alias}: the import names secret:${alias}.`),
   ]
   const writes =
     settings.length +

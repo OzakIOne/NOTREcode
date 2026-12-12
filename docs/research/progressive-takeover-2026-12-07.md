@@ -12,7 +12,7 @@ word of our design; round 2 showed our default. Decision rows: [plans/03-harness
 1. `mao serve --takeover` boots its whole kernel first, sends SIGUSR2 to the old pid and retries the bind for 10 s.
 2. The old server closes its listener (WebSockets get 1001, pages resume from their cursors through the SQLite event
    bus), finishes every run it holds a lease on (native and external CLI alike), then exits; at 15 min
-   (`MAOCODE_SERVE_DRAIN_MS`) it interrupts the rest and the successor runs `runs.recover` once the old pid is gone.
+   (`NOTRECODE_SERVE_DRAIN_MS`) it interrupts the rest and the successor runs `runs.recover` once the old pid is gone.
 3. Native runs are journaled per activity with a lease and a fencing epoch (`plugins/runs/src/journal.ts` `claim` /
    `heartbeat` / `releaseLease`), so another process can already resume one from its last committed step.
 4. External CLI turns are a child process with a pipe; the CLI resumes its own session by id on a later turn

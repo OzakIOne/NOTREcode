@@ -210,7 +210,7 @@ export const session = <A, E>(
         }),
       ],
     })
-    const environment = Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MAOCODE_HOME: home } })))
+    const environment = Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: home } })))
     return yield* Effect.gen(function* () {
       return yield* use({ kernel: yield* Kernel, chat })
     }).pipe(Effect.provideService(CurrentInvocation, human('owner', { correlationId: 'test' })), Effect.provide(runtime.pipe(Layer.provide(environment))))

@@ -210,7 +210,7 @@ describe('mao upgrade: plan, preview and refusal', () => {
         // Older than any released version, so the preview has a downgrade to report (and the promotion to refuse).
         yield* fixtureDist({ into: dist, version: '0.0.1' })
         const run = (...args: ReadonlyArray<string>) =>
-          runCliIn({ home: dirs.home, project: dirs.project, args, env: { MAOCODE_LKG_ROOT: '', MAOCODE_LKG_ID: '' } })
+          runCliIn({ home: dirs.home, project: dirs.project, args, env: { NOTRECODE_LKG_ROOT: '', NOTRECODE_LKG_ID: '' } })
         const promoted = () => fs.exists(path.join(dirs.home, 'lkg', 'current'))
 
         // 1. A preview: the candidate and its migrations, then plainly that nothing changed.
@@ -277,7 +277,7 @@ describe('mao upgrade: the verdict a person reads', () => {
         const dirs = yield* scratch
         const path = yield* Path.Path
         const run = (...args: ReadonlyArray<string>) =>
-          runCliIn({ home: dirs.home, project: dirs.project, args, env: { MAOCODE_LKG_ROOT: '', MAOCODE_LKG_ID: '' } })
+          runCliIn({ home: dirs.home, project: dirs.project, args, env: { NOTRECODE_LKG_ROOT: '', NOTRECODE_LKG_ID: '' } })
         const running = (yield* run('--version')).stdout.trim().replace('mao ', '')
         const same = path.join(dirs.root, 'same')
         yield* fixtureDist({ into: same, version: running })

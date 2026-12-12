@@ -13,7 +13,7 @@ import { setupLeft } from './served-app.ts'
  * Managing the fleet's machines on a real `mao serve` that coordinates a fleet (the r28 fleet gaps): a host renamed in the
  * Fleet panel reads by its name with its id beside it, Forget host… shows what forgetting removes before anything goes,
  * and the Host panel's machine picker offers that fleet worker, which it cannot read, and says so with what it last
- * reported and the step that makes it readable. With `MAOCODE_SCREENSHOTS=1` it refreshes
+ * reported and the step that makes it readable. With `NOTRECODE_SCREENSHOTS=1` it refreshes
  * `plugins/fleet/artifacts/fleet-{desktop,phone}-03-forget.png` and `plugins/host-monitor/artifacts/host-{desktop,phone}-worker.png`.
  */
 
@@ -22,7 +22,7 @@ const viewports: ReadonlyArray<Viewport> = [
   { name: 'phone', width: 390, height: 844, touch: true },
 ]
 
-const screenshots = globalThis.process?.env.MAOCODE_SCREENSHOTS === '1'
+const screenshots = globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1'
 const cliMain = `${import.meta.dirname}/../../cli/src/main.ts`
 
 const runIn = (options: { readonly home: string; readonly args: ReadonlyArray<string>; readonly env: Readonly<Record<string, string>> }) =>
@@ -30,7 +30,7 @@ const runIn = (options: { readonly home: string; readonly args: ReadonlyArray<st
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
     return yield* spawner.spawn(
       ChildProcess.make(globalThis.process.execPath, options.args, {
-        env: { HOME: options.home, MAOCODE_HOME: options.home, MAOCODE_OPEN: '0', ...options.env },
+        env: { HOME: options.home, NOTRECODE_HOME: options.home, NOTRECODE_OPEN: '0', ...options.env },
         extendEnv: false,
         stdin: 'ignore',
         stdout: 'pipe',
@@ -124,7 +124,7 @@ describe('web: managing fleet machines', () => {
           const serveHome = path.join(scratch, 'serve')
           const cliHome = path.join(scratch, 'cli')
           const webToken = `web-${crypto.randomUUID()}`
-          const secrets = { MAOCODE_SECRET_WEB: webToken }
+          const secrets = { NOTRECODE_SECRET_WEB: webToken }
           yield* fs.makeDirectory(serveHome, { recursive: true })
           yield* fs.makeDirectory(cliHome, { recursive: true })
           yield* stopSupervisorOnClose({ home: serveHome })

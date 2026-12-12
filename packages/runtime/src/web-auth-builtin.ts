@@ -69,7 +69,7 @@ export const webAuthBuiltin = (): BuiltinPlugin =>
               // The inbox the sign-in request notifies: the installation's configured participant, which is the owner a
               // loopback bind mints for itself.
               ownerParticipant: runtimeConfig.participant,
-              // What the waiting page prints for the owner to run: never a secret, and MAOCODE_HOME only for a non-default home.
+              // What the waiting page prints for the owner to run: never a secret, and NOTRECODE_HOME only for a non-default home.
               maoCommand: yield* maoCommandFor({ home: runtimeConfig.home }),
             })
             const contributed = yield* plugin.setup

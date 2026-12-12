@@ -13,7 +13,7 @@ import { pairedTools } from './paired-page.ts'
  * reloaded through `page.processes.preview.reload` (the server sees a second request), restored at the same address
  * after the page itself reloads, and a site that refuses framing gets the notice and the tab instead of a grey frame.
  *
- * Two cells, 1280×800 and 390×844, light. `MAOCODE_SCREENSHOTS=1` refreshes the pair `plugins/processes/features.json`
+ * Two cells, 1280×800 and 390×844, light. `NOTRECODE_SCREENSHOTS=1` refreshes the pair `plugins/processes/features.json`
  * names, and the refused notice at the desk.
  *
  * What this does not prove: a page reached over the network (the localhost rewrite is unit-tested in

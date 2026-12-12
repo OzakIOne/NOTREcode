@@ -13,10 +13,10 @@ import { servedBundle, setupLeft } from './served-app.ts'
  * as someone who may prompt agents; Sam's own turn writes a file unasked; Lee's turn parks on its write under the
  * default, everyone but the owner, Lee's page reads "Waiting for approval" and Sam allows it; Sam opens the setting from
  * Share, picks Nobody (which asks first) and Lee's next turn writes unasked.
- * `MAOCODE_SCREENSHOTS=1` writes `apps/web/artifacts/share-permissions/{desktop-01-invite,desktop-02-asked,phone-02-waiting,desktop-03-nobody}.png`.
+ * `NOTRECODE_SCREENSHOTS=1` writes `apps/web/artifacts/share-permissions/{desktop-01-invite,desktop-02-asked,phone-02-waiting,desktop-03-nobody}.png`.
  */
 
-const screenshots = globalThis.process?.env.MAOCODE_SCREENSHOTS === '1'
+const screenshots = globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1'
 const desktop: Viewport = { name: 'desktop', width: 1280, height: 800 }
 const phone: Viewport = { name: 'phone', width: 390, height: 844, touch: true }
 
@@ -55,9 +55,9 @@ const startServe = (options: { readonly bundle: string; readonly home: string; r
           ...options.env,
           PATH: globalThis.process.env['PATH'] ?? '',
           HOME: options.home,
-          MAOCODE_HOME: options.home,
-          MAOCODE_PROJECT: options.outside,
-          MAOCODE_OPEN: '0',
+          NOTRECODE_HOME: options.home,
+          NOTRECODE_PROJECT: options.outside,
+          NOTRECODE_OPEN: '0',
         },
         extendEnv: false,
         stdin: 'ignore',
@@ -166,7 +166,7 @@ describe('web: who must approve in a shared thread', () => {
               bundle: path.join(yield* servedBundle, 'mao.mjs'),
               home: serveHome,
               outside,
-              env: { MAOCODE_SECRET_OWNER: ownerToken, MAOCODE_SCRIPTED_MODEL: scriptFile },
+              env: { NOTRECODE_SECRET_OWNER: ownerToken, NOTRECODE_SCRIPTED_MODEL: scriptFile },
             }),
             ({ child }) => child.kill().pipe(Effect.ignore),
           )

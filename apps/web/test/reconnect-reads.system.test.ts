@@ -10,7 +10,7 @@ import { openSession, platform, seeAttached, seeVisible, type Viewport } from '.
  * reads run again once the connection is back (`packages/transport/src/client.ts`, `repeatable`).
  *
  * Red-first: before the change the cut below left "could not be read" rows under the bar (4 at 1280 px, 1 at 390 px).
- * `MAOCODE_SCREENSHOTS=1` refreshes `apps/web/artifacts/reconnect/*.png`; the `-before` shots are the old client's.
+ * `NOTRECODE_SCREENSHOTS=1` refreshes `apps/web/artifacts/reconnect/*.png`; the `-before` shots are the old client's.
  */
 const desktop: Viewport = { name: 'desktop-light', width: 1280, height: 800, colorScheme: 'light' }
 /** The reads the thread's islands poll or repeat: the ones that drew a failure row each. */

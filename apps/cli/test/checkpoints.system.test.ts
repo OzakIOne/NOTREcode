@@ -69,7 +69,7 @@ describe.concurrent('checkpoints CLI', () => {
           { toolCalls: [{ name: 'fs_write', params: { path: 'work.txt', content: 'turn one\n' } }] },
           { text: ['Done.'] },
         ])
-        const first = yield* run(['chat', 'new', 'write the file', '--workspace', '--yes'], { MAOCODE_SCRIPTED_MODEL: firstScript })
+        const first = yield* run(['chat', 'new', 'write the file', '--workspace', '--yes'], { NOTRECODE_SCRIPTED_MODEL: firstScript })
         assert.isTrue(first.success, first.output)
 
         const listed = yield* run(['threads', 'list', '--json'])
@@ -83,7 +83,7 @@ describe.concurrent('checkpoints CLI', () => {
           { toolCalls: [{ name: 'fs_write', params: { path: 'work.txt', content: 'turn two\n' } }] },
           { text: ['Done.'] },
         ])
-        const second = yield* run(['chat', thread.id, 'edit it again', '--yes'], { MAOCODE_SCRIPTED_MODEL: secondScript })
+        const second = yield* run(['chat', thread.id, 'edit it again', '--yes'], { NOTRECODE_SCRIPTED_MODEL: secondScript })
         assert.isTrue(second.success, second.output)
         const turnTwo = /run ([0-9a-zA-Z-]+): completed/u.exec(second.output)?.[1] ?? ''
         assert.isNotEmpty(turnTwo, second.output)

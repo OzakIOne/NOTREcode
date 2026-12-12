@@ -444,9 +444,9 @@ describe('features:check', () => {
       // Every refusal says what to do next, never just that the file is wrong.
       expect(report.findings.filter(finding => finding.kind === 'broken').map(finding => finding.fix)).toEqual([
         'Capture the evidence and use its repository-relative file path, never a folder or a path outside the repository.',
-        'Re-capture it as a PNG (`shot --feature`, or a system test with MAOCODE_SCREENSHOTS=1) and name the file it writes.',
+        'Re-capture it as a PNG (`shot --feature`, or a system test with NOTRECODE_SCREENSHOTS=1) and name the file it writes.',
         'Commit the capture in the checkout and name that path, never a symlink to a file outside the repository.',
-        'Re-capture it as a PNG (`shot --feature`, or a system test with MAOCODE_SCREENSHOTS=1) and name the file it writes.',
+        'Re-capture it as a PNG (`shot --feature`, or a system test with NOTRECODE_SCREENSHOTS=1) and name the file it writes.',
         'Capture two distinct screenshots: the desktop and the phone are two pictures, never one file named twice.',
       ])
       expect(Features.exitWorthy(report)).toBe(true)

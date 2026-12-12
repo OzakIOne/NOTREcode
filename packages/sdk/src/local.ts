@@ -28,11 +28,11 @@ type LocalCapability = (typeof localCapabilities)[number]
 type PlatformServices = FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner
 
 export interface LocalOptions {
-  /** The installation directory (`MAOCODE_HOME`). Default: `MAOCODE_HOME`, else `~/.maocode`. */
+  /** The installation directory (`NOTRECODE_HOME`). Default: `NOTRECODE_HOME`, else `~/.maocode`. */
   readonly home?: string
   /** The project whose `.maocode/` is read (once trusted). Default: the current directory; `null` for none. */
   readonly project?: string | null
-  /** Configuration variables (`MAOCODE_SECRET_<ALIAS>`, …) layered over the process environment. */
+  /** Configuration variables (`NOTRECODE_SECRET_<ALIAS>`, …) layered over the process environment. */
   readonly env?: Readonly<Record<string, string>>
   /** `server` also binds the transport from `server.*` in the installation config (the address is in `runtime.info`). */
   readonly profile?: 'local' | 'server'
@@ -107,7 +107,7 @@ const capabilityBuiltins = (options: LocalOptions): ReadonlyArray<BuiltinPlugin>
 }
 
 const configLayer = (options: LocalOptions) => {
-  const variables = { ...options.env, ...(options.home === undefined ? {} : { MAOCODE_HOME: options.home }) }
+  const variables = { ...options.env, ...(options.home === undefined ? {} : { NOTRECODE_HOME: options.home }) }
   return Object.keys(variables).length === 0 ? Layer.empty : ConfigProvider.layerAdd(ConfigProvider.fromUnknown(variables), { asPrimary: true })
 }
 

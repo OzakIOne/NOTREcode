@@ -132,7 +132,7 @@ const readTrusted = Effect.gen(function* () {
 
 /**
  * The cache this machine reads and writes, in `signed` trust because a gate is what reads it. It is built from the same
- * `MAOCODE_CACHE_*` variables `node tooling/cache/main.ts` reads, so one machine configures both once. `None` when the
+ * `NOTRECODE_CACHE_*` variables `node tooling/cache/main.ts` reads, so one machine configures both once. `None` when the
  * enrolled keys are unreadable: a land that cannot use the cache still earns every pass, it just never skips one.
  */
 export const openCache = (input: { readonly cwd: string }) =>
@@ -141,18 +141,18 @@ export const openCache = (input: { readonly cwd: string }) =>
     const path = yield* Path.Path
     const environment = yield* host.env
     const home = environment['HOME'] ?? '.'
-    const dir = environment['MAOCODE_CACHE_DIR'] ?? ''
-    const url = environment['MAOCODE_CACHE_URL'] ?? ''
-    const token = environment['MAOCODE_CACHE_TOKEN'] ?? ''
-    const signerFile = environment['MAOCODE_CACHE_SIGNER_FILE'] ?? signerFileOf({ home, dir, path })
+    const dir = environment['NOTRECODE_CACHE_DIR'] ?? ''
+    const url = environment['NOTRECODE_CACHE_URL'] ?? ''
+    const token = environment['NOTRECODE_CACHE_TOKEN'] ?? ''
+    const signerFile = environment['NOTRECODE_CACHE_SIGNER_FILE'] ?? signerFileOf({ home, dir, path })
     const stored = yield* readSignerFile(signerFile).pipe(Effect.orElseSucceed(() => Option.none()))
-    const seed = environment['MAOCODE_CACHE_SIGNING_KEY'] ?? ''
-    const name = environment['MAOCODE_CACHE_SIGNER'] ?? ''
+    const seed = environment['NOTRECODE_CACHE_SIGNING_KEY'] ?? ''
+    const name = environment['NOTRECODE_CACHE_SIGNER'] ?? ''
     const signer = (seed !== '' && name !== '' ? Stores.signerFromSeed({ name, seed }) : undefined) ?? Option.getOrUndefined(Option.map(stored, signerOf))
     const trusted = yield* readTrusted
     if (Option.isNone(trusted)) return Option.none<CacheContext>()
     const local = dir === '' ? path.join(home, '.cache/maocode/task-cache') : dir
-    const remote = url === '' ? [] : [Stores.httpStore({ url, token, team: environment['MAOCODE_CACHE_TEAM'] ?? 'maocode', canWrite: signer !== undefined })]
+    const remote = url === '' ? [] : [Stores.httpStore({ url, token, team: environment['NOTRECODE_CACHE_TEAM'] ?? 'maocode', canWrite: signer !== undefined })]
     return Option.some({
       cwd: input.cwd,
       stores: [Stores.localStore(local), ...remote],

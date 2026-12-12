@@ -7,7 +7,7 @@ through every step a real plugin needs. Every code block below is a file of [`he
 [`docs/test/hello-plugin.system.test.ts`](../test/hello-plugin.system.test.ts) build and run exactly those files, so
 this page cannot drift from working code.
 
-| Step                                                   | You write                              | NOTREcode gives you                                       |
+| Step                                                   | You write                              | NOTREcode gives you                                     |
 | ------------------------------------------------------ | -------------------------------------- | ------------------------------------------------------- |
 | [1. Manifest](#1-manifest)                             | `maocode.plugin.json`                  | install, enable, configure, revert, onboarding          |
 | [2. Contracts](#2-contracts)                           | `defineOperation` with Effect Schemas  | typed calls, JSON Schema, validation on every channel   |
@@ -336,8 +336,8 @@ The members settings tab (`plugins/members/ui/scenes.ts`) is the worked example.
     line and `mao status` all draw it from that one declaration; while `field` counts zero, or the query fails, it draws
     nothing.
 
-Try it in the dev app: `MAOCODE_WEB_PLUGINS=docs/guide/hello-panel/src/plugin.ts pnpm --filter @maocode/web run dev`
-(`MAOCODE_WEB_ENABLE=members` also turns on a built-in that is off by default).
+Try it in the dev app: `NOTRECODE_WEB_PLUGINS=docs/guide/hello-panel/src/plugin.ts pnpm --filter @maocode/web run dev`
+(`NOTRECODE_WEB_ENABLE=members` also turns on a built-in that is off by default).
 
 ### Serving bytes over HTTP
 

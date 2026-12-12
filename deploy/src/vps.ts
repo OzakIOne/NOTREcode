@@ -14,7 +14,7 @@ const announce = Layer.effectDiscard(
 
 /**
  * The VPS profile: the runtime's `server` profile (kernel, SQLite on Node, built-ins, transport) on `NodeServices`.
- * Configuration and secrets come from the environment and `<MAOCODE_HOME>/config.json`, as for every runtime entry.
+ * Configuration and secrets come from the environment and `<NOTRECODE_HOME>/config.json`, as for every runtime entry.
  * `project: null` by default: a server installation serves its own threads, not the repository it was started from.
  */
 export const vpsLayer = (options: ProfileOptions = {}) =>

@@ -11,7 +11,7 @@ import { buildWeb, runMao, setupLeft, startOwnedServe } from './served-app.ts'
  * A page whose operation contracts no longer match the server's holds those watches, keeps what it drew and offers the
  * one reload in the bar; the reload lands on the new build with the draft back in the composer.
  *
- * The newer build is a real `vite build` of this tree, served from source with `MAOCODE_WEB_DIST`. The older page is that
+ * The newer build is a real `vite build` of this tree, served from source with `NOTRECODE_WEB_DIST`. The older page is that
  * build with the `threads.watch` input's field description edited (a contract change, so a different fingerprint) and its
  * manifest saying another shell, which is what the build before an upgrade looks like to the server after it.
  */
@@ -89,7 +89,7 @@ describe('web: a page older than the server it reconnects to', () => {
             bundle: cliEntry,
             home,
             cwd: project,
-            env: { MAOCODE_SHARED_SERVER: 'off', MAOCODE_SERVE_PROBATION_MS: '2000', MAOCODE_WEB_DIST: served },
+            env: { NOTRECODE_SHARED_SERVER: 'off', NOTRECODE_SERVE_PROBATION_MS: '2000', NOTRECODE_WEB_DIST: served },
           })
           yield* Effect.addFinalizer(() => serve.closeOwnerPipe)
           const browser = yield* Effect.acquireRelease(
@@ -109,7 +109,7 @@ describe('web: a page older than the server it reconnects to', () => {
           // `mao-update` then a takeover: the new server reads the newer build at boot.
           yield* fs.remove(served, { recursive: true })
           yield* fs.copy(newer, served)
-          const restarted = yield* runMao({ bundle: cliEntry, home, cwd: project, args: ['serve', '--restart', '--json'], env: { MAOCODE_WEB_DIST: served } })
+          const restarted = yield* runMao({ bundle: cliEntry, home, cwd: project, args: ['serve', '--restart', '--json'], env: { NOTRECODE_WEB_DIST: served } })
           assert.strictEqual(restarted.code, 0, `mao serve --restart: ${restarted.stderr}${restarted.stdout}`)
 
           const bar = page.locator('#connection-notice[data-status="update"]')

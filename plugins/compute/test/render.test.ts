@@ -16,11 +16,11 @@ const printed = (operation: string, output: unknown, input: unknown) => {
 /**
  * Recorded CLI output (golden rule 9) for the `mao compute` commands: the same render specs the hand-written commands,
  * the TUI and the web palette use, over a real provision → run → release session. Written to
- * `apps/cli/artifacts/compute-session.txt` only with `MAOCODE_SCREENSHOTS=1`.
+ * `apps/cli/artifacts/compute-session.txt` only with `NOTRECODE_SCREENSHOTS=1`.
  */
 const record = (text: string) =>
   Effect.gen(function* () {
-    const enabled = Option.getOrUndefined(yield* Config.option(Config.String('MAOCODE_SCREENSHOTS')).pipe(Effect.orElseSucceed(() => Option.none())))
+    const enabled = Option.getOrUndefined(yield* Config.option(Config.String('NOTRECODE_SCREENSHOTS')).pipe(Effect.orElseSucceed(() => Option.none())))
     if (enabled !== '1') return
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path

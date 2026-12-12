@@ -11,7 +11,7 @@ import { pairedTools } from './paired-page.ts'
  * The session turns on every plugin that is off by default, so each view the launcher can list is here; a kind that
  * shows one thread opens on a thread with one message. Each body must leave its "Loading…" line, draw text or a frame
  * with text (a heading, a list, an empty state or an error with its recovery hint: never blank), raise no page or
- * console error, and leave the layout when closed. `MAOCODE_SCREENSHOTS=1` writes
+ * console error, and leave the layout when closed. `NOTRECODE_SCREENSHOTS=1` writes
  * `apps/web/artifacts/panels/<kind>-<viewport>.png` for review.
  */
 
@@ -55,12 +55,12 @@ describe('web: every panel kind', () => {
             browserArgs: webmcpBrowser,
             devArgs: ['--project', project],
             // `federation` is installation config rather than a built-in: the Team view needs it.
-            env: { MAOCODE_WEB_ENABLE: [...off, 'federation'].join(','), ...jjIdentity },
+            env: { NOTRECODE_WEB_ENABLE: [...off, 'federation'].join(','), ...jjIdentity },
           })
           // Update maocode and the fork card read a fixture three revisions behind, not this repository's own state.
           yield* maoCli(home, ['plugins', 'configure', 'plugin-manager', JSON.stringify({ updates: { checkout } })])
           yield* maoCli(home, ['config', 'set', 'fork-sync.checkout', checkout])
-          if (globalThis.process?.env.MAOCODE_SCREENSHOTS === '1')
+          if (globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1')
             yield* (yield* FileSystem.FileSystem).makeDirectory(`${paths.artifacts}/panels`, { recursive: true })
           const failures: Array<string> = []
           const seen = new Set<string>()

@@ -80,7 +80,7 @@ def run(directory, name, mode, environment, node, project):
         env = environment.copy()
         arguments = [node]
         if mode == 'cold':
-            env['MAOCODE_HOME'] = temporary
+            env['NOTRECODE_HOME'] = temporary
         if mode == 'cached':
             env['NODE_COMPILE_CACHE'] = str(directory / 'compile-cache')
         if mode == 'coverage':
@@ -135,7 +135,7 @@ def main():
     for directory in directories:
         state = directory / 'home'
         env = {'PATH': os.environ['PATH'], 'HOME': str(home), 'TERM': 'xterm-256color',
-               'MAOCODE_HOME': str(state), 'MAOCODE_PROJECT': str(project), 'MAOCODE_SHARED_SERVER': 'off'}
+               'NOTRECODE_HOME': str(state), 'NOTRECODE_PROJECT': str(project), 'NOTRECODE_SHARED_SERVER': 'off'}
         environments[directory] = env
         if mode != 'cold' and not state.exists():
             bundle = directory / 'dist' / 'mao.mjs'

@@ -79,12 +79,12 @@ describe('machine-wide typecheck lock', () => {
     }).pipe(Effect.provide(NodeServices.layer)),
   )
 
-  it('lives in the per-user cache directory and turns off with MAOCODE_TYPECHECK_LOCK', () => {
+  it('lives in the per-user cache directory and turns off with NOTRECODE_TYPECHECK_LOCK', () => {
     assert.strictEqual(MachineLock.directoryOf({ HOME: '/home/a' }), '/home/a/.cache/maocode')
     assert.strictEqual(MachineLock.directoryOf({ HOME: '/home/a', XDG_CACHE_HOME: '/c' }), '/c/maocode')
-    assert.strictEqual(MachineLock.directoryOf({ HOME: '/home/a', MAOCODE_TYPECHECK_LOCK_DIR: '/l' }), '/l')
+    assert.strictEqual(MachineLock.directoryOf({ HOME: '/home/a', NOTRECODE_TYPECHECK_LOCK_DIR: '/l' }), '/l')
     assert.strictEqual(MachineLock.directoryOf({}), undefined)
-    for (const value of ['off', '0', 'false', 'OFF']) assert.isTrue(MachineLock.disabled({ MAOCODE_TYPECHECK_LOCK: value }), value)
-    for (const value of [undefined, '', 'on', '1']) assert.isFalse(MachineLock.disabled({ MAOCODE_TYPECHECK_LOCK: value }), String(value))
+    for (const value of ['off', '0', 'false', 'OFF']) assert.isTrue(MachineLock.disabled({ NOTRECODE_TYPECHECK_LOCK: value }), value)
+    for (const value of [undefined, '', 'on', '1']) assert.isFalse(MachineLock.disabled({ NOTRECODE_TYPECHECK_LOCK: value }), String(value))
   })
 })

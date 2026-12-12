@@ -19,14 +19,14 @@ import { demoPlugin, makeFrames, makeTestTerminal, scratchHome, type Seen } from
  * own update, view and writer, with every answer served from `@maocode/replay`'s strict scheduler. The frames are what a
  * terminal received: the cells as text and the bytes the loop wrote, so "byte-identical" is a real comparison.
  *
- * The archive and its declared frames are fixtures: `MAOCODE_REPLAY_FIXTURES=1` records the session again and rewrites
+ * The archive and its declared frames are fixtures: `NOTRECODE_REPLAY_FIXTURES=1` records the session again and rewrites
  * them (ids and timestamps differ between recordings, so a regeneration is a new fixture, not a diff).
  */
 
 const artifacts = `${import.meta.dirname}/__replay__`
 const archiveFixture = `${artifacts}/tui-session.maoreplay`
 const framesFixture = `${artifacts}/tui-session.frames.txt`
-const regenerate = process.env['MAOCODE_REPLAY_FIXTURES'] === '1'
+const regenerate = process.env['NOTRECODE_REPLAY_FIXTURES'] === '1'
 
 /** One typed character, as the TUI records it: the mutation test changes which one the user pressed. */
 const CharKey = Schema.Struct({

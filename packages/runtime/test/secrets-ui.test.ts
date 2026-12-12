@@ -42,7 +42,7 @@ const day = 24 * hour
 /** A key stored in the keychain, referenced by an account. */
 const anthropic: Row = {
   alias: 'ANTHROPIC_API_KEY',
-  variable: 'MAOCODE_SECRET_ANTHROPIC_API_KEY',
+  variable: 'NOTRECODE_SECRET_ANTHROPIC_API_KEY',
   store: 'keychain',
   uses: [{ source: 'accounts', where: 'accounts.acc_7' }],
 }
@@ -50,7 +50,7 @@ const anthropic: Row = {
 /** A variable the server's own environment holds, referenced by a plugin's config. */
 const vapid: Row = {
   alias: 'VAPID',
-  variable: 'MAOCODE_SECRET_VAPID',
+  variable: 'NOTRECODE_SECRET_VAPID',
   store: 'env',
   uses: [{ source: 'installation', where: 'plugins.builtin.inbox.config.webPush.vapidKey' }],
 }
@@ -66,7 +66,7 @@ const SetInput = Schema.Struct({ alias: Schema.String, value: Schema.String, rep
 /** A reference nothing stores yet: the config writes it, the environment does not hold it. */
 const brave: Row = {
   alias: 'BRAVE',
-  variable: 'MAOCODE_SECRET_BRAVE',
+  variable: 'NOTRECODE_SECRET_BRAVE',
   store: null,
   uses: [{ source: 'installation', where: 'plugins.builtin.web-tools.config.search.apiKey' }],
 }
@@ -109,7 +109,7 @@ const server = (initial: ReadonlyArray<Row>, paired: ReadonlyArray<Row> = []) =>
         const index = rows.findIndex(row => row.alias === asked.alias)
         const stored = rows[index]
         if (stored !== undefined && stored.store !== null && asked.replace !== true) throw new Error(`${asked.alias} is stored already`)
-        if (stored === undefined) rows.push({ alias: asked.alias, variable: `MAOCODE_SECRET_${asked.alias}`, store: 'keychain', uses: [] })
+        if (stored === undefined) rows.push({ alias: asked.alias, variable: `NOTRECODE_SECRET_${asked.alias}`, store: 'keychain', uses: [] })
         else rows[index] = { ...stored, store: 'keychain' }
         return { alias: asked.alias, reference: `secret:${asked.alias}`, store: 'keychain', location: 'the login keychain' }
       }
@@ -185,7 +185,7 @@ const section = (invoke: SecretsApi['invoke']) =>
 
 /** One process lifetime on `home`, as an entry point runs it: `use` runs inside the runtime layer, closed when it ends. */
 const session = <A, E>(options: { readonly home: string; readonly profile?: ProfileOptions; readonly use: Effect.Effect<A, E, Kernel | Runtime> }) =>
-  options.use.pipe(Effect.provide(local(options.profile).pipe(Layer.provide(environment({ MAOCODE_HOME: options.home })))))
+  options.use.pipe(Effect.provide(local(options.profile).pipe(Layer.provide(environment({ NOTRECODE_HOME: options.home })))))
 
 describe('Settings › Secrets on the plugin UI API', () => {
   it.live(
@@ -227,7 +227,7 @@ describe('Settings › Secrets on the plugin UI API', () => {
           assert.strictEqual(Locator.all(root.container, Locator.attr('data-secret-alias')).length, 2)
           // The alias, the variable it reads and the backend that resolves it, never the value or a prefix of it.
           assert.include(root.text(), 'ANTHROPIC_API_KEY')
-          assert.include(root.text(), 'MAOCODE_SECRET_VAPID')
+          assert.include(root.text(), 'NOTRECODE_SECRET_VAPID')
           assert.include(root.text(), 'keychain')
           const drawn = strings(root.container)
           assert.isFalse(

@@ -43,7 +43,7 @@ const shares: ReadonlyArray<Schema.Json> = [
   call({ model: 'vendor/over-reported', inputTokens: 1_000, outputTokens: 100, cachedTokens: 5_000, costMicros: 60_000 }),
 ]
 
-const artifacts = process.env['MAOCODE_SCREENSHOTS'] === '1'
+const artifacts = process.env['NOTRECODE_SCREENSHOTS'] === '1'
 
 /** The frames the order owns, one flat file: the Details view at 80x24 and at 120x40, in that order. */
 const record = (frames: ReadonlyArray<{ readonly name: string; readonly seen: Seen }>) =>

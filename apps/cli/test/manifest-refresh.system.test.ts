@@ -61,7 +61,7 @@ describe('a hot-added operation reaches another process without a boot', () => {
         // The CLI cache directory exists before the watch, so the manifest's own write is what wakes it.
         const cache = path.join(home, 'cache', 'cli-commands')
         yield* fs.makeDirectory(cache, { recursive: true })
-        const env = { MAOCODE_HOME: home, MAOCODE_PROJECT: home, MAOCODE_SHARED_SERVER: 'off', MAOCODE_SECRET_T: 'token' }
+        const env = { NOTRECODE_HOME: home, NOTRECODE_PROJECT: home, NOTRECODE_SHARED_SERVER: 'off', NOTRECODE_SECRET_T: 'token' }
         const asThisHome = <A, E, R>(effect: Effect.Effect<A, E, R>) => effect.pipe(Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env }))))
 
         // What the next `mao` will read: a manifest whose key matches this installation now, listing the new operation.
@@ -137,7 +137,7 @@ describe('a hot-added operation reaches another process without a boot', () => {
         }
 
         const mao = (args: ReadonlyArray<string>) =>
-          runChild({ command: process.execPath, args: [entry, ...args], cwd: home, env: { ...env, MAOCODE_BOOT_TRACE: '1' } })
+          runChild({ command: process.execPath, args: [entry, ...args], cwd: home, env: { ...env, NOTRECODE_BOOT_TRACE: '1' } })
 
         // Another process, and it boots nothing: the boot table holds no plugin row, so no runtime set up.
         const all = yield* mao(['--help', '--all'])

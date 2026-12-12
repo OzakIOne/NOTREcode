@@ -39,7 +39,7 @@ const usage = failure({
   key: 'usage.record|the usage write failed',
   source: 'usage.record',
   problem: 'the usage write failed',
-  hint: 'Check that the SQLite database under MAOCODE_HOME is writable, then retry.',
+  hint: 'Check that the SQLite database under NOTRECODE_HOME is writable, then retry.',
   state: 'failing',
   count: 3,
   notifiedAt: now - 86_000_000,

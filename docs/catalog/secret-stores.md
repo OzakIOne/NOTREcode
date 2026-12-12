@@ -3,7 +3,7 @@ readme: plugins/secret-stores/README.md
 ---
 
 Store a pasted key on this machine and resolve `secret:ALIAS` from it after the environment. The environment still wins:
-an installation that only exports `MAOCODE_SECRET_<ALIAS>` behaves exactly as before. The plain file store ships on by
+an installation that only exports `NOTRECODE_SECRET_<ALIAS>` behaves exactly as before. The plain file store ships on by
 default because every platform has it; a keyring or vault backend registers itself when its plugin loads, and `doctor`
 says which store a new key lands in.
 
@@ -13,7 +13,7 @@ says which store a new key lands in.
    a prompt (or stdin) and answers the `secret:ANTHROPIC_API_KEY` reference to configure; `mao config set models... secret:ANTHROPIC_API_KEY`
    then works on every channel.
 2. **Nothing has the key**: resolving `secret:ALIAS` fails with the one next step, `mao secrets set ALIAS` or
-   `export MAOCODE_SECRET_ALIAS`, and `mao secrets backends` says which stores are locked or missing and the command
+   `export NOTRECODE_SECRET_ALIAS`, and `mao secrets backends` says which stores are locked or missing and the command
    that makes each usable.
 3. **Rotate or drop a stored key**: `mao secrets set --replace` overwrites an existing alias, `mao secrets remove <alias> --yes`
    deletes it from the store that holds it, and both refuse to guess when a store cannot be read.

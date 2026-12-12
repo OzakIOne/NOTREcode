@@ -127,7 +127,7 @@ const dragging = (page: Page) =>
  * sessions turn it on, and the VCS graph, offered last (round 12 gave it a rail tab on purpose, like DSH's Jujutsu page),
  * says the rail is complete before they count it.
  */
-const railViews = { env: { MAOCODE_WEB_ENABLE: 'tracing' } }
+const railViews = { env: { NOTRECODE_WEB_ENABLE: 'tracing' } }
 const lastRailView = '[data-wb-rail="left"] [data-wb-rail-item][data-tip="VCS graph"]'
 
 describe('touch pointers on the dock', () => {

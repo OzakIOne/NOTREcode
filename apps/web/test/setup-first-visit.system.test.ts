@@ -15,7 +15,7 @@ const HomeConfig = Schema.fromJsonString(
   }),
 )
 
-/** `<MAOCODE_HOME>/config.json`'s `web.setupOpens`, as the page left it. */
+/** `<NOTRECODE_HOME>/config.json`'s `web.setupOpens`, as the page left it. */
 const setupOpensInHome = (home: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
@@ -32,7 +32,7 @@ describe('the setup page on a brand-new installation', () => {
         Effect.gen(function* () {
           const { home, open, openAt, pageErrors } = yield* openSession('[]', {
             // No model is set up yet: the scripted model would complete the checklist this test needs left to do.
-            env: { MAOCODE_WEB_SETUP_OPENS: 'first-visit', MAOCODE_SCRIPTED_MODEL: undefined },
+            env: { NOTRECODE_WEB_SETUP_OPENS: 'first-visit', NOTRECODE_SCRIPTED_MODEL: undefined },
           })
           // Not `open`: that waits for the shell's connection chip, which the setup page does not draw.
           const page = yield* openAt(desktop, '/')

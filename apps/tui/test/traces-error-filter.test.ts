@@ -138,7 +138,7 @@ const storeFixture = (calls: Ref.Ref<ReadonlyArray<Call>>, store: ReadonlyArray<
   })
 }
 
-const artifacts = process.env['MAOCODE_SCREENSHOTS'] === '1'
+const artifacts = process.env['NOTRECODE_SCREENSHOTS'] === '1'
 
 /** The frames, under the order's own directory: `apps/tui/artifacts/e2-traces-filter/`. */
 const record = (name: string, seen: Seen) =>

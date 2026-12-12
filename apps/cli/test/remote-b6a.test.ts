@@ -8,7 +8,7 @@ import { writeRecording } from './scrub.ts'
 /**
  * Batch B6a: the commands that stay hand-written and take `--remote` (`status`, `ops run`, `tool` and the six thread
  * commands that are not a stream). Each baseline under `artifacts/render-parity/` was recorded from the hand-written
- * command (`MAOCODE_RENDER_BASELINE=1`) before its handler learned `--remote`; the command must still print it, and must
+ * command (`NOTRECODE_RENDER_BASELINE=1`) before its handler learned `--remote`; the command must still print it, and must
  * print it whether the call runs here or on the server (the second describe).
  *
  * `parityRecorder` cannot record these: `status` boot logs carry a timestamp, `threads send` and `threads steer` print
@@ -51,13 +51,13 @@ const recorded = (text: string, dirs: Scratch, url: string | undefined) =>
     .replace(MessageSeq, '<seq>\t')
     .replace(/\bmessage seq \d+/gu, 'message seq <n>')
 
-/** Records (`MAOCODE_RENDER_BASELINE=1`, or a comma-separated list of names) or compares one command's transcript. */
+/** Records (`NOTRECODE_RENDER_BASELINE=1`, or a comma-separated list of names) or compares one command's transcript. */
 const recorder = (dirs: Scratch, env: Readonly<Record<string, string>> = {}) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     const capture = Option.getOrElse(
-      yield* Config.option(Config.String('MAOCODE_RENDER_BASELINE')).pipe(Effect.orElseSucceed(() => Option.none<string>())),
+      yield* Config.option(Config.String('NOTRECODE_RENDER_BASELINE')).pipe(Effect.orElseSucceed(() => Option.none<string>())),
       () => '',
     )
     const directory = path.resolve(import.meta.dirname, '..', 'artifacts', 'render-parity')
@@ -182,9 +182,9 @@ describe('batch B6a commands print the same text locally and over --remote-url',
         yield* dirs.write('notes.txt', 'hello world\n')
         // Two parked turns: the local steer and the remote one each need their own run still going.
         const scripted = yield* withScript(dirs, parkedScript)
-        // `MAOCODE_SECRET_ME` is the token the parity server accepts (`server.tokens` names it); the local run of a
+        // `NOTRECODE_SECRET_ME` is the token the parity server accepts (`server.tokens` names it); the local run of a
         // command that can reach `--remote-url` resolves the same alias.
-        const env = { ...scripted, MAOCODE_SECRET_ME: 'me-token' }
+        const env = { ...scripted, NOTRECODE_SECRET_ME: 'me-token' }
         // Every operation these commands call: a 403 here is a command asking for something this installation would not
         // serve a token, not a parity failure (`agent.steer`/`agent.interrupt` are the UI group, `threads.import` @admin).
         const parity = yield* remoteParity(dirs, { expose: ['@default', '@admin', 'tools.list', 'agent.steer', 'agent.interrupt'], env })

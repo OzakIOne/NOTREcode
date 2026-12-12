@@ -8,18 +8,18 @@ import { Link, type Scheme } from '../sandbox/model.ts'
  * picture on disk all say the same thing. The writer is the app's own (`screenshot-write.ts`): a capture under the pixel
  * threshold leaves the committed PNG alone, so a refresh run is not a diff.
  *
- * A capture is evidence, not a build output: only `MAOCODE_SCREENSHOTS=1` writes, and a normal run proves the picture
+ * A capture is evidence, not a build output: only `NOTRECODE_SCREENSHOTS=1` writes, and a normal run proves the picture
  * frames the real island (the scene is ready when its own state is drawn) without touching a file.
  */
 
 /** Whether this run rewrites the committed captures (golden rule 9): a test run must not churn them. */
-export const capturing = globalThis.process?.env.MAOCODE_SCREENSHOTS === '1'
+export const capturing = globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1'
 
 /**
- * The plugins whose scenes a capture run retakes (`MAOCODE_SCENE_PLUGINS=health,budgets`), every plugin when unset: a change
+ * The plugins whose scenes a capture run retakes (`NOTRECODE_SCENE_PLUGINS=health,budgets`), every plugin when unset: a change
  * retakes the groups `captures:check` names stale instead of rewriting a hundred pictures it did not touch.
  */
-export const capturedPlugin = (plugin: string, only = globalThis.process?.env.MAOCODE_SCENE_PLUGINS ?? '') =>
+export const capturedPlugin = (plugin: string, only = globalThis.process?.env.NOTRECODE_SCENE_PLUGINS ?? '') =>
   only.trim() === '' || only.split(',').some(each => each.trim() === plugin)
 
 /** The viewport a capture is taken at: a phone scene is 390 × 844, every other 1280 × 800. */

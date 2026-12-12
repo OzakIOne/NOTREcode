@@ -11,7 +11,7 @@ import { servedBundle, startServe, startServeThroughLauncher } from './served-ap
  * a sweep that matched `mao serve :<port>` by title and age, which is a guess at ownership rather than a proof of it
  * (owner report, 2027-12: orphaned test servers after five emi reboots and a dozen Vibe gateway losses).
  *
- * The fix is a pipe, not a sweep: `MAOCODE_TEST_OWNER_PIPE=1` tells the server its stdin pipe is the test that owns it,
+ * The fix is a pipe, not a sweep: `NOTRECODE_TEST_OWNER_PIPE=1` tells the server its stdin pipe is the test that owns it,
  * and EOF there stops it through the ordinary finalizers (listener closed, home's claim released). Nothing here sends a
  * signal to another pid, matches a process by name or guesses a port. This proves the two ways the pipe goes away — the
  * launcher closing its writer and the launcher dying — and that an ordinary `mao serve`, whose stdin was closed all

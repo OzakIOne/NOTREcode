@@ -270,7 +270,7 @@ export const runtimePlugin = (
                 error =>
                   new OwnerTokenFailure({
                     reason: `the owner token could not be written: ${error instanceof Error ? error.message : String(error)}`,
-                    hint: 'Check that MAOCODE_HOME is readable and writable, then run `mao serve` again or `mao setup`.',
+                    hint: 'Check that NOTRECODE_HOME is readable and writable, then run `mao serve` again or `mao setup`.',
                   }),
               ),
             ),

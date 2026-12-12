@@ -62,7 +62,7 @@ export const watchtowerPlugin = (options: WatchtowerOptions = {}) =>
       const store = makeStore(sql)
 
       const userHome = Option.getOrElse(yield* Config.option(Config.String('HOME')), () => '/')
-      const explicitHome = Option.getOrUndefined(yield* Config.option(Config.String('MAOCODE_HOME')))
+      const explicitHome = Option.getOrUndefined(yield* Config.option(Config.String('NOTRECODE_HOME')))
       const home = expandHome(settings.home ?? explicitHome ?? path.join(userHome, '.maocode'), userHome, path)
       const runner = yield* makeRunner({ timeoutMs: settings.commandTimeoutMs ?? 60_000 })
       const context = { fs, path, runner, git: makeGit(runner), http, userHome, cacheDirectory: path.join(home, 'watchtower', 'sources') }

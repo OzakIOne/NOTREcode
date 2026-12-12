@@ -170,7 +170,7 @@ const program = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem
   const home = yield* fs.makeTempDirectory({ prefix: 'maocode-tool-search-' })
   const runtime = local({ project: null, pluginLoad: 'off' }).pipe(
-    Layer.provide(Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MAOCODE_HOME: home } })))),
+    Layer.provide(Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: home } })))),
   )
   // The scratch home goes away with the run; a failed removal must not turn a finished measurement red.
   const clean = fs.remove(home, { recursive: true, force: true }).pipe(Effect.catchCause(() => Effect.void))

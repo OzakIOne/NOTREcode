@@ -9,7 +9,7 @@ import { writeRecording } from './scrub.ts'
 /**
  * Parity of the commands whose hand-written renderer moved into an exposure `render` spec (P-9). Each baseline under
  * `artifacts/render-parity/` was recorded from the hand-written command before it was deleted
- * (`MAOCODE_RENDER_BASELINE=1`); the generated command that replaced it must print the same text, stdout and stderr in
+ * (`NOTRECODE_RENDER_BASELINE=1`); the generated command that replaced it must print the same text, stdout and stderr in
  * order. Homes, projects, timestamps and thread ids are placeholders.
  */
 const cases: ReadonlyArray<{ readonly name: string; readonly args: ReadonlyArray<string> }> = [
@@ -54,7 +54,7 @@ describe('generated commands render like the hand-written ones they replaced', (
         assert.isTrue(noted.success, noted.output)
         for (const source of ['claude', 'codex', 'opencode', 'pi']) assert.isTrue((yield* eachMao(['sessions', 'enable', source])).success)
 
-        const capture = Option.getOrUndefined(yield* Config.option(Config.String('MAOCODE_RENDER_BASELINE')))
+        const capture = Option.getOrUndefined(yield* Config.option(Config.String('NOTRECODE_RENDER_BASELINE')))
         const directory = path.resolve(import.meta.dirname, '..', 'artifacts', 'render-parity')
         yield* fs.makeDirectory(directory, { recursive: true })
         const mismatches: Array<string> = []
@@ -268,7 +268,7 @@ describe('the second wave of retired commands prints what the hand-written ones 
         yield* check('trust-revoke-unconfirmed', ['trust', 'revoke'])
         yield* check('trust-revoke', ['trust', 'revoke', '--yes'])
         yield* check('trust-revoke-untrusted', ['trust', 'revoke', '--yes'])
-        yield* check('trust-revoke-default', ['trust', 'revoke', '--yes'], { MAOCODE_TRUST_ALL: '1' })
+        yield* check('trust-revoke-default', ['trust', 'revoke', '--yes'], { NOTRECODE_TRUST_ALL: '1' })
 
         // Port 9 (discard) refuses connections on loopback, so the add fails to connect at once and is still stored.
         const added = yield* mao(dirs, ['mcp', 'add', 'offline', '--url', 'http://127.0.0.1:9/mcp'])

@@ -224,10 +224,10 @@ const environmentOf = (input: {
   readonly token: string
 }) => ({
   ...input.base,
-  MAOCODE_CACHE_DIR: input.machine.store,
-  MAOCODE_CACHE_SIGNER_FILE: `${input.machine.home}/signer.json`,
-  MAOCODE_CACHE_URL: input.url,
-  MAOCODE_CACHE_TOKEN: input.token,
+  NOTRECODE_CACHE_DIR: input.machine.store,
+  NOTRECODE_CACHE_SIGNER_FILE: `${input.machine.home}/signer.json`,
+  NOTRECODE_CACHE_URL: input.url,
+  NOTRECODE_CACHE_TOKEN: input.token,
 })
 
 /** The context a land would open for this tree, built here because the committed trust list belongs to the repository. */
@@ -378,10 +378,10 @@ describe('a worker holding a reviewed checkout', () => {
                 ConfigProvider.layer(
                   ConfigProvider.fromEnv({
                     env: {
-                      MAOCODE_HOME: home,
-                      MAOCODE_SECRET_CACHE_WRITE: writeToken,
-                      MAOCODE_SECRET_ALICE: ownerToken,
-                      MAOCODE_SECRET_SERVER_OWNER: ownerToken,
+                      NOTRECODE_HOME: home,
+                      NOTRECODE_SECRET_CACHE_WRITE: writeToken,
+                      NOTRECODE_SECRET_ALICE: ownerToken,
+                      NOTRECODE_SECRET_SERVER_OWNER: ownerToken,
                     },
                   }),
                 ),
@@ -494,7 +494,7 @@ describe('a worker holding a reviewed checkout', () => {
                 NodeServices.layer,
                 ConfigProvider.layer(
                   ConfigProvider.fromEnv({
-                    env: { MAOCODE_HOME: home, MAOCODE_SECRET_CACHE_WRITE: writeToken, MAOCODE_SECRET_ALICE: 'owner-token-3f81' },
+                    env: { NOTRECODE_HOME: home, NOTRECODE_SECRET_CACHE_WRITE: writeToken, NOTRECODE_SECRET_ALICE: 'owner-token-3f81' },
                   }),
                 ),
               ),

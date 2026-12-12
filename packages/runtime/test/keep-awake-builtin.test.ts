@@ -7,7 +7,7 @@ import { local, type ProfileOptions, type Runtime } from '../src/index.ts'
 import { environment, platform, scratch } from './harness.ts'
 
 const session = <A, E>(options: { readonly home: string; readonly profile?: ProfileOptions; readonly use: Effect.Effect<A, E, Kernel | Runtime> }) =>
-  options.use.pipe(Effect.provide(local(options.profile).pipe(Layer.provide(environment({ MAOCODE_HOME: options.home })))))
+  options.use.pipe(Effect.provide(local(options.profile).pipe(Layer.provide(environment({ NOTRECODE_HOME: options.home })))))
 
 /**
  * The keep-awake built-in: one OS assertion held while work is in flight here, and the status every channel reads. The

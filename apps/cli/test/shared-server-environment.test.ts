@@ -19,7 +19,7 @@ const terminalA = { PATH: '/usr/bin:/bin', HOME: '/tmp/a', MAO_PROBE: 'a', TERM_
 const terminalB = { PATH: '/usr/bin:/bin', MAO_PROBE: 'b', TERM_SECRET_TOKEN: 'b-only' }
 
 /** What the daemon runs with: the allowlist, never a terminal's environment. */
-const daemon = { PATH: '/usr/bin:/bin', HOME: '/tmp/daemon', MAOCODE_MODEL: 'scripted' }
+const daemon = { PATH: '/usr/bin:/bin', HOME: '/tmp/daemon', NOTRECODE_MODEL: 'scripted' }
 
 /**
  * The daemon's session state as the plugin sees it: thread → the terminal's environment, project → the allowlist

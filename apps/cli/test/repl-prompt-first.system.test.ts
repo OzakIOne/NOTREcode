@@ -27,9 +27,9 @@ describe('the REPL prompt', () => {
             cwd: dirs.project,
             env: {
               HOME: dirs.home,
-              MAOCODE_HOME: dirs.home,
-              MAOCODE_PROJECT: dirs.project,
-              MAOCODE_SHARED_SERVER: 'off',
+              NOTRECODE_HOME: dirs.home,
+              NOTRECODE_PROJECT: dirs.project,
+              NOTRECODE_SHARED_SERVER: 'off',
               PATH: globalThis.process?.env?.PATH ?? '/usr/bin:/bin',
             },
             pidFile: path.join(dirs.root, 'repl-prompt.pid'),

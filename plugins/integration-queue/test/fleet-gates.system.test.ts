@@ -30,8 +30,8 @@ import { asThread, boot, collect, database, gateTracer, initRepo, jj, platform, 
  * documents.
  */
 
-/** `MAOCODE_STACK_REPAIR_ROOT`: the one trusted checkout whose regeneration may repair a stack conflict. */
-const repairRootEnv = 'MAOCODE_STACK_REPAIR_ROOT'
+/** `NOTRECODE_STACK_REPAIR_ROOT`: the one trusted checkout whose regeneration may repair a stack conflict. */
+const repairRootEnv = 'NOTRECODE_STACK_REPAIR_ROOT'
 
 /** The eight gates of the production manifest, cheapest first: what the profile file must declare, byte for byte. */
 const productionGates = [
@@ -641,7 +641,7 @@ const repairFixture = Effect.gen(function* () {
   const path = yield* Path.Path
   const checkout = yield* checkoutRoot
   const { root: created, command } = yield* initRepo
-  // `MAOCODE_STACK_REPAIR_ROOT` names the checkout the way an installation does, canonically: a temporary directory on
+  // `NOTRECODE_STACK_REPAIR_ROOT` names the checkout the way an installation does, canonically: a temporary directory on
   // macOS is reached through `/var` -> `/private/var`, and the repair refuses that shorter spelling.
   const root = yield* fs.realPath(created)
   const write = (file: string, text: string) =>

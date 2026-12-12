@@ -14,8 +14,8 @@
     { "tag": "v2", "new_sqlite_classes": ["RelayRoom"] },
   ],
   "vars": {
-    "MAOCODE_TOKEN": "local-test-token",
-    "MAOCODE_PARTICIPANT": "local-test",
-    "MAOCODE_PROBE": "1",
+    "NOTRECODE_TOKEN": "local-test-token",
+    "NOTRECODE_PARTICIPANT": "local-test",
+    "NOTRECODE_PROBE": "1",
   },
 }

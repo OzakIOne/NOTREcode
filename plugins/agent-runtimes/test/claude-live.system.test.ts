@@ -120,7 +120,7 @@ describe('warm Claude Code sessions', () => {
       const spawns = path.join(path.dirname(dirs.home), 'spawns.log')
       const capture = yield* path.fromFileUrl(new URL('./fixtures/claude-live/two-turns.ndjson', import.meta.url))
       const claude = yield* shim(dirs, 'replay', { FAKE_CLAUDE_CAPTURE: capture, FAKE_CLI_SPAWNS: spawns })
-      const mcpGateway = { name: 'maocode', command: process.execPath, args: ['mao', 'mcp', 'serve'], env: { MAOCODE_HOME: dirs.home } }
+      const mcpGateway = { name: 'maocode', command: process.execPath, args: ['mao', 'mcp', 'serve'], env: { NOTRECODE_HOME: dirs.home } }
       yield* session(
         { ...dirs, mode: 'claude', keepers: true, claudeBinary: claude, mcpGateway, runtimeOptions: { claudeSessions: true } },
         Effect.gen(function* () {

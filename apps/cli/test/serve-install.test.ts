@@ -13,7 +13,7 @@ import { runCliIn, scratch } from './harness.ts'
  * and must not come back: `mao serve` now exits 0 on a signal.
  *
  * The unit text is asserted from a temp directory, so this runs on any machine. The real `systemctl --user` steps only
- * run with `MAOCODE_SERVE_INSTALL_LIVE=1`, on Linux, and clean up after themselves.
+ * run with `NOTRECODE_SERVE_INSTALL_LIVE=1`, on Linux, and clean up after themselves.
  */
 
 const live = (name: string, test: () => Effect.Effect<void, unknown, NodeServices.NodeServices | Scope.Scope>, timeout?: number) =>
@@ -27,14 +27,14 @@ describe('mao serve install', () => {
   it('systemd: runs this binary on its address, survives a restart, and needs no SuccessExitStatus', () => {
     const text = unit()
     assert.include(text, 'ExecStart=/usr/bin/node /opt/mao/mao.mjs serve --host 100.64.12.34 --port 7340')
-    assert.include(text, 'Environment=MAOCODE_HOME=/home/alice/.maocode')
+    assert.include(text, 'Environment=NOTRECODE_HOME=/home/alice/.maocode')
     assert.include(text, 'Restart=on-failure')
     assert.include(text, 'KillMode=process')
     assert.include(text, 'WantedBy=default.target')
     assert.notInclude(text, 'SuccessExitStatus', 'mao serve exits 0 on SIGTERM/SIGINT, so the 130 workaround is gone')
     // A home directory is a poor project: it reads the whole home and warns about an untrusted `~/.maocode` on every start.
     assert.include(text, 'WorkingDirectory=/home/alice/.maocode')
-    assert.include(text, 'Environment=MAOCODE_PROJECT=/home/alice/.maocode')
+    assert.include(text, 'Environment=NOTRECODE_PROJECT=/home/alice/.maocode')
     assert.notInclude(text, 'WorkingDirectory=%h', 'the whole home is neither the project nor a safe working directory')
     // A user unit, not a system one: no User=, no root-owned state.
     assert.notInclude(text, 'User=')
@@ -43,7 +43,7 @@ describe('mao serve install', () => {
   it('systemd: a takeover keeps the server under the unit', () => {
     const text = unit()
     // The server records the unit it runs under, so `mao serve` asks it to start the next server inside the unit.
-    assert.include(text, 'Environment=MAOCODE_SERVE_UNIT=maocode-serve.service')
+    assert.include(text, 'Environment=NOTRECODE_SERVE_UNIT=maocode-serve.service')
     // The old server, the main process until then, hands the main pid to the next one through systemd-notify.
     assert.include(text, 'NotifyAccess=all')
   })
@@ -62,12 +62,12 @@ describe('mao serve install', () => {
     assert.include(text, '<string>serve</string>')
     assert.include(text, '<string>--port</string>')
     assert.include(text, '<key>WorkingDirectory</key>')
-    assert.include(text, '<key>MAOCODE_PROJECT</key>')
+    assert.include(text, '<key>NOTRECODE_PROJECT</key>')
     assert.include(text, '<key>RunAtLoad</key>')
     assert.include(text, '<key>SuccessfulExit</key>')
     assert.notInclude(text, 'KillMode', 'that is a systemd-only setting')
     // The server records the agent it runs under, so `mao serve` restarts the agent instead of leaving it.
-    assert.include(text, '<key>MAOCODE_SERVE_UNIT</key>\n    <string>com.maocode.serve</string>')
+    assert.include(text, '<key>NOTRECODE_SERVE_UNIT</key>\n    <string>com.maocode.serve</string>')
   })
 
   it('quotes an argument that systemd would otherwise split', () => {
@@ -81,9 +81,9 @@ describe('mao serve install', () => {
     assert.include(text, 'ExecStart="/opt/mao home/mao" serve --host 127.0.0.1')
   })
 
-  it('units: writes where the service manager reads, never under MAOCODE_HOME', () => {
-    // The installation home moves with MAOCODE_HOME; the service manager only reads the *OS user's* config directory. The
-    // VPS trial wrote `$MAOCODE_HOME/.config/systemd/user` and `systemctl --user enable` answered "Unit does not exist".
+  it('units: writes where the service manager reads, never under NOTRECODE_HOME', () => {
+    // The installation home moves with NOTRECODE_HOME; the service manager only reads the *OS user's* config directory. The
+    // VPS trial wrote `$NOTRECODE_HOME/.config/systemd/user` and `systemctl --user enable` answered "Unit does not exist".
     assert.strictEqual(serveUnit.unitsDirectory({ flavor: 'systemd', userHome: '/home/alice', xdgConfigHome: undefined }), '/home/alice/.config/systemd/user')
     assert.strictEqual(serveUnit.unitsDirectory({ flavor: 'systemd', userHome: '/home/alice', xdgConfigHome: '/srv/xdg' }), '/srv/xdg/systemd/user')
     assert.strictEqual(
@@ -201,10 +201,10 @@ describe('mao serve install', () => {
         assert.notInclude(fallbackText, 'WorkingDirectory=%h')
         if (flavor === 'systemd') {
           assert.include(fallbackText, `WorkingDirectory=${dirs.home}`)
-          assert.include(fallbackText, `Environment=MAOCODE_PROJECT=${dirs.home}`)
+          assert.include(fallbackText, `Environment=NOTRECODE_PROJECT=${dirs.home}`)
         } else {
           assert.strictEqual(workingDirectoryOf(fallbackText), dirs.home)
-          assert.include(fallbackText, `<key>MAOCODE_PROJECT</key>\n    <string>${dirs.home}</string>`)
+          assert.include(fallbackText, `<key>NOTRECODE_PROJECT</key>\n    <string>${dirs.home}</string>`)
         }
 
         const chosen = yield* install('--project', dirs.project)
@@ -212,10 +212,10 @@ describe('mao serve install', () => {
         const text = yield* read()
         if (flavor === 'systemd') {
           assert.include(text, `WorkingDirectory=${dirs.project}`)
-          assert.include(text, `Environment=MAOCODE_PROJECT=${dirs.project}`)
+          assert.include(text, `Environment=NOTRECODE_PROJECT=${dirs.project}`)
         } else {
           assert.strictEqual(workingDirectoryOf(text), dirs.project)
-          assert.include(text, `<key>MAOCODE_PROJECT</key>\n    <string>${dirs.project}</string>`)
+          assert.include(text, `<key>NOTRECODE_PROJECT</key>\n    <string>${dirs.project}</string>`)
         }
       }),
     60_000,
@@ -244,7 +244,7 @@ describe('mao serve install', () => {
         if (flavor === 'systemd') {
           assert.include(text, 'ExecStart=')
           assert.include(text, 'serve --host 100.64.12.34 --port 9000')
-          assert.include(text, `Environment=MAOCODE_HOME=${dirs.home}`)
+          assert.include(text, `Environment=NOTRECODE_HOME=${dirs.home}`)
           assert.include(text, 'KillMode=process')
           assert.notInclude(text, 'SuccessExitStatus')
         } else {
@@ -313,8 +313,8 @@ describe('mao serve install', () => {
     60_000,
   )
 
-  it.live.skipIf((globalThis.process?.env.MAOCODE_SERVE_INSTALL_LIVE ?? '') !== '1' || globalThis.process?.platform !== 'linux')(
-    'the real systemctl --user path, behind MAOCODE_SERVE_INSTALL_LIVE=1',
+  it.live.skipIf((globalThis.process?.env.NOTRECODE_SERVE_INSTALL_LIVE ?? '') !== '1' || globalThis.process?.platform !== 'linux')(
+    'the real systemctl --user path, behind NOTRECODE_SERVE_INSTALL_LIVE=1',
     () =>
       Effect.gen(function* () {
         const dirs = yield* scratch
@@ -326,7 +326,7 @@ describe('mao serve install', () => {
           spawner.string(
             ChildProcess.make(globalThis.process.execPath, [path.join(import.meta.dirname, '..', 'src', 'main.ts'), ...args], {
               cwd: root,
-              env: { HOME: dirs.home, MAOCODE_HOME: dirs.home, MAOCODE_OPEN: '0' },
+              env: { HOME: dirs.home, NOTRECODE_HOME: dirs.home, NOTRECODE_OPEN: '0' },
               extendEnv: false,
               stdin: 'ignore',
               stdout: 'pipe',
@@ -434,7 +434,7 @@ describe.skipIf(withoutBun)(`the built release binary installs itself (bun: ${bu
           const built = yield* run('node', [path.join(project, 'apps/cli/build.ts'), '--out-dir', dist, '--targets', hostTarget], { cwd: project })
           assert.strictEqual(built.exitCode, 0, built.stderr)
           const binary = path.join(dist, `mao-${hostTarget}`)
-          const env = { MAOCODE_HOME: home, MAOCODE_PROJECT: home, HOME: home, NO_COLOR: '1' }
+          const env = { NOTRECODE_HOME: home, NOTRECODE_PROJECT: home, HOME: home, NO_COLOR: '1' }
           const installed = yield* run(binary, ['serve', 'install', '--dir', units, '--host', '127.0.0.1', '--port', '7340'], {
             cwd: root,
             env,

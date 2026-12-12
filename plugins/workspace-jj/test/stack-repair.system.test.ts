@@ -18,8 +18,8 @@ const environment = {
   GIT_ALLOW_PROTOCOL: 'file',
 }
 
-/** `MAOCODE_STACK_REPAIR_ROOT`: the one trusted checkout whose regeneration may repair a stack conflict. */
-const repairRootEnv = 'MAOCODE_STACK_REPAIR_ROOT'
+/** `NOTRECODE_STACK_REPAIR_ROOT`: the one trusted checkout whose regeneration may repair a stack conflict. */
+const repairRootEnv = 'NOTRECODE_STACK_REPAIR_ROOT'
 
 /** The fixture project's only generated file. */
 const generatedOutput = 'out/greeting.gen.ts'

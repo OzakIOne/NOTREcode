@@ -7,7 +7,7 @@ import { fill, openSession, platform, press, seeAttached, seeText, type Viewport
 /**
  * The shell's chrome holds still (owner round 13): the theme switch repaints without moving or dropping an element,
  * scrolling the timeline never takes the line under the composer away, a rail item's full name shows in the shell's
- * tooltip, and the conversation-width handle never slides under the sidebar. `MAOCODE_SCREENSHOTS=1` writes
+ * tooltip, and the conversation-width handle never slides under the sidebar. `NOTRECODE_SCREENSHOTS=1` writes
  * `apps/web/artifacts/chrome-r13/<step>.png`.
  */
 

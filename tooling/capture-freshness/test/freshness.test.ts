@@ -48,7 +48,7 @@ describe('capture freshness', () => {
           after.map(group => group.key),
           ['panel:demo'],
         )
-        assert.strictEqual(after[0]?.refresh, 'MAOCODE_SCREENSHOTS=1 node --run proofs:generate -- --group panel:demo', 'retakes that group alone')
+        assert.strictEqual(after[0]?.refresh, 'NOTRECODE_SCREENSHOTS=1 node --run proofs:generate -- --group panel:demo', 'retakes that group alone')
         assert.deepStrictEqual(after[0]?.captures, [
           'apps/web/artifacts/generated/panel-demo-view-desktop.png',
           'apps/web/artifacts/generated/panel-demo-view-phone.png',

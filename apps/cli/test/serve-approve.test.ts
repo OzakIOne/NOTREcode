@@ -28,7 +28,7 @@ describe('a run started in `mao serve`, answered from a one-shot command', () =>
           path.join(dirs.home, 'config.json'),
           JSON.stringify({ server: { tokens: [{ token: 'secret:ME', participant: { id: 'me', kind: 'human' } }], expose: ['@default', 'agent.run'] } }),
         )
-        const env = { MAOCODE_SECRET_ME: 'me-token', MAOCODE_SCRIPTED_MODEL: script }
+        const env = { NOTRECODE_SECRET_ME: 'me-token', NOTRECODE_SCRIPTED_MODEL: script }
         // No plugin file anywhere: before the fix, `mao serve` pinned the plugin host and the one-shot command had none.
         const server = yield* startCli({ home: dirs.home, project: dirs.project, args: ['serve', '--port', '0'], env })
         let wsUrl = ''
@@ -64,7 +64,7 @@ describe('a run started in `mao serve`, answered from a one-shot command', () =>
           path.join(dirs.home, 'config.json'),
           JSON.stringify({ server: { tokens: [{ token: 'secret:ME', participant: { id: 'me', kind: 'human' } }], expose: ['@default', 'agent.run'] } }),
         )
-        const env = { MAOCODE_SECRET_ME: 'me-token', MAOCODE_SCRIPTED_MODEL: script }
+        const env = { NOTRECODE_SECRET_ME: 'me-token', NOTRECODE_SCRIPTED_MODEL: script }
         const server = yield* startCli({ home: dirs.home, project: dirs.project, args: ['serve', '--port', '0'], env })
         let wsUrl = ''
         while (!wsUrl.startsWith('ws://')) wsUrl = yield* server.nextLine
@@ -74,12 +74,12 @@ describe('a run started in `mao serve`, answered from a one-shot command', () =>
         const parked = yield* client.invoke(agentRun, { threadId: thread.id, wait: true })
         assert.strictEqual(parked.state, 'waitingApproval')
 
-        // Another terminal without MAOCODE_SCRIPTED_MODEL loads a different plugin set: it cannot drive this run's pin.
+        // Another terminal without NOTRECODE_SCRIPTED_MODEL loads a different plugin set: it cannot drive this run's pin.
         const foreign = yield* runCliIn({
           home: dirs.home,
           project: dirs.project,
           args: ['runs', 'approve', parked.runId, '--yes'],
-          env: { MAOCODE_SECRET_ME: 'me-token' },
+          env: { NOTRECODE_SECRET_ME: 'me-token' },
         })
         assert.isFalse(foreign.success, 'the approval is refused')
         assert.include(foreign.failure?.message ?? '', 'different plugins in another process', 'the refusal says why')

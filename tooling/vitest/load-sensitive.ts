@@ -107,7 +107,7 @@ const loadText = (row: TestRow): string => (row.minLoad === null || row.maxLoad 
 
 const describe = (value: Report): string => {
   if (value.lines === 0)
-    return 'No failure evidence in these logs: the load reporter writes a line only for a red case (`MAOCODE_TEST_LOAD_REPORT=0` turns it off).'
+    return 'No failure evidence in these logs: the load reporter writes a line only for a red case (`NOTRECODE_TEST_LOAD_REPORT=0` turns it off).'
   const rows = value.tests.map(
     row =>
       `${row.verdict.padEnd(16)}${row.file} > ${row.test}  ${TextKit.plural({ count: row.failures, one: 'failure' })}${row.timeouts === 0 ? '' : ` (${TextKit.plural({ count: row.timeouts, one: 'timeout' })})`}, ${loadText(row)}`,

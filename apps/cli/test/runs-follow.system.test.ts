@@ -141,7 +141,7 @@ const workspace = Effect.gen(function* () {
       { match: 'echo', text: ['Done.'] },
     ]),
   )
-  const env = { MAOCODE_HOME: home, MAOCODE_PROJECT: project, MAOCODE_SCRIPTED_MODEL: turns }
+  const env = { NOTRECODE_HOME: home, NOTRECODE_PROJECT: project, NOTRECODE_SCRIPTED_MODEL: turns }
   return { home, project, turns, env }
 })
 
@@ -243,11 +243,11 @@ describe('mao runs follow and mao runs stop', () => {
         const recorded = (command: string, result: Spawned) =>
           [`$ ${command}`, ...[result.stdout, result.stderr].map(text => text.trimEnd()).filter(text => text.length > 0)].join('\n')
         const text = [
-          recorded('MAOCODE_HOME=<scratch> mao -p "run the echo"   # the shell call parks: stdin is a pipe', first.refused),
-          `$ MAOCODE_HOME=<scratch> mao runs follow <run>\n${followed.join('\n')}`,
-          recorded('MAOCODE_HOME=<scratch> mao runs approve <run> --yes   # in another terminal', approved),
-          recorded('MAOCODE_HOME=<scratch> mao runs stop <run>', refusedStop),
-          recorded('MAOCODE_HOME=<scratch> mao runs stop <run> --yes', stopped),
+          recorded('NOTRECODE_HOME=<scratch> mao -p "run the echo"   # the shell call parks: stdin is a pipe', first.refused),
+          `$ NOTRECODE_HOME=<scratch> mao runs follow <run>\n${followed.join('\n')}`,
+          recorded('NOTRECODE_HOME=<scratch> mao runs approve <run> --yes   # in another terminal', approved),
+          recorded('NOTRECODE_HOME=<scratch> mao runs stop <run>', refusedStop),
+          recorded('NOTRECODE_HOME=<scratch> mao runs stop <run> --yes', stopped),
         ].join('\n\n')
 
         const file = path.resolve(import.meta.dirname, '..', 'artifacts', 'runs-follow.txt')
@@ -275,10 +275,10 @@ describe('mao runs follow and mao runs stop', () => {
           ],
           home,
         })
-        const screenshots = Option.getOrUndefined(yield* Config.option(Config.String('MAOCODE_SCREENSHOTS')).pipe(Effect.orElseSucceed(() => Option.none())))
+        const screenshots = Option.getOrUndefined(yield* Config.option(Config.String('NOTRECODE_SCREENSHOTS')).pipe(Effect.orElseSucceed(() => Option.none())))
         if (screenshots === '1') return yield* writeRecording({ file, text: normalized })
         const committed = yield* fs.readFileString(file)
-        assert.strictEqual(normalized, committed, 'record again with MAOCODE_SCREENSHOTS=1')
+        assert.strictEqual(normalized, committed, 'record again with NOTRECODE_SCREENSHOTS=1')
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
     90_000,
   )

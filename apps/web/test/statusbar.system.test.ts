@@ -9,7 +9,7 @@ import { click, maoCli, openMenu, openSession, openThreads, platform, seeText, s
  * DSH), the Update maocode panel it opens, an update confirmed in the page dialog, and the rail foot's Pair a phone and
  * DSH's Settings gear. The server's plugin-manager is pointed at a fixture checkout (`plugin-manager.updates`), so
  * nothing here reads or moves this repository. Screenshots under `apps/web/artifacts/statusbar/` with
- * `MAOCODE_SCREENSHOTS=1`.
+ * `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [

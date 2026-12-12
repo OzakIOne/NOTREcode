@@ -193,7 +193,7 @@ const program = Effect.gen(function* () {
   const statusText = yield* spawner.string(
     ChildProcess.make(node, [path.join(baseline, 'mao.mjs'), '--profile', profile, 'status', '--json'], {
       cwd: project,
-      env: { MAOCODE_HOME: home, MAOCODE_PROJECT: project, NODE_NO_WARNINGS: '1' },
+      env: { NOTRECODE_HOME: home, NOTRECODE_PROJECT: project, NODE_NO_WARNINGS: '1' },
       extendEnv: true,
     }),
   )

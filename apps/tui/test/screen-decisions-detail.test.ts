@@ -82,7 +82,7 @@ const ringFixture = (calls: Ref.Ref<ReadonlyArray<Call>>) =>
     ]),
   })
 
-const artifacts = process.env['MAOCODE_SCREENSHOTS'] === '1'
+const artifacts = process.env['NOTRECODE_SCREENSHOTS'] === '1'
 
 /** The frames, under the order's own directory: `apps/tui/artifacts/g2-decisions-detail/`. */
 const record = (name: string, seen: Seen) =>

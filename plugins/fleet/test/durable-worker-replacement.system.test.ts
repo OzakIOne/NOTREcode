@@ -13,7 +13,7 @@ import { expectedOutput, type FixtureTest, live, makeWorkspace, testPath, waitFo
 import { makeTestCoordinator } from '../src/testing.ts'
 
 /**
- * The opt-in recovery lane: with `MAOCODE_FLEET_RECOVER_READONLY_TESTS=1`, a durable `tests.run` whose synced workers all
+ * The opt-in recovery lane: with `NOTRECODE_FLEET_RECOVER_READONLY_TESTS=1`, a durable `tests.run` whose synced workers all
  * disappear waits for an eligible replacement instead of running the leftovers here. Read-only, scratch-only test
  * commands only: a shard that never committed is scratch work, a committed one is replayed from the journal.
  *
@@ -37,8 +37,8 @@ const recoverLane = (waitMs: number) =>
     ConfigProvider.ConfigProvider,
     ConfigProvider.fromEnvRecord({
       ...globalThis.process.env,
-      MAOCODE_FLEET_RECOVER_READONLY_TESTS: '1',
-      MAOCODE_FLEET_RECOVER_WAIT_MS: String(waitMs),
+      NOTRECODE_FLEET_RECOVER_READONLY_TESTS: '1',
+      NOTRECODE_FLEET_RECOVER_WAIT_MS: String(waitMs),
     }),
   )
 
@@ -74,7 +74,7 @@ const startLane = Effect.fn('fleet late-worker lane')(function* (input: { readon
     const handle = yield* ChildProcess.make(
       globalThis.process.execPath,
       [workerMain, '--url', enrollment.url, '--id', worker.workerId, '--home', homeDirectory, '--slots', String(worker.slots)],
-      { env: { MAOCODE_ENROLLMENT_TOKEN: enrollment.token }, extendEnv: true, stdin: 'ignore', stdout: 'inherit', stderr: 'inherit' },
+      { env: { NOTRECODE_ENROLLMENT_TOKEN: enrollment.token }, extendEnv: true, stdin: 'ignore', stdout: 'inherit', stderr: 'inherit' },
     )
     return {
       workerId: worker.workerId,

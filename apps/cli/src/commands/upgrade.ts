@@ -74,12 +74,12 @@ const installation = Effect.gen(function* () {
 
 /**
  * Where the release comes from: the repository's own `cli-v*` releases, unless a fork or a mirror names another origin
- * (`MAOCODE_RELEASE_API` answers the same JSON as `api.github.com`, `MAOCODE_RELEASE_REPO` names the workflow whose
+ * (`NOTRECODE_RELEASE_API` answers the same JSON as `api.github.com`, `NOTRECODE_RELEASE_REPO` names the workflow whose
  * attestation is verified).
  */
 const releaseOrigin = Effect.gen(function* () {
-  const apiUrl = yield* Config.option(Config.String('MAOCODE_RELEASE_API'))
-  const repository = yield* Config.option(Config.String('MAOCODE_RELEASE_REPO'))
+  const apiUrl = yield* Config.option(Config.String('NOTRECODE_RELEASE_API'))
+  const repository = yield* Config.option(Config.String('NOTRECODE_RELEASE_REPO'))
   return { apiUrl: Option.getOrUndefined(apiUrl), repository: Option.getOrUndefined(repository) }
 })
 
@@ -179,7 +179,7 @@ const previewCandidate = (options: { readonly dist: string; readonly node: strin
     const path = yield* Path.Path
     const fresh = path.join(options.workdir, 'preview-home')
     yield* fs.makeDirectory(fresh, { recursive: true })
-    const env = { MAOCODE_HOME: fresh, MAOCODE_PROJECT: options.workdir, MAOCODE_LKG_ID: '', MAOCODE_LKG_ROOT: '', NO_COLOR: '1' }
+    const env = { NOTRECODE_HOME: fresh, NOTRECODE_PROJECT: options.workdir, NOTRECODE_LKG_ID: '', NOTRECODE_LKG_ROOT: '', NO_COLOR: '1' }
     const entry = path.join(options.dist, 'mao.mjs')
     const booted = yield* capture({ command: options.node, args: [entry, '--version'], cwd: options.workdir, env, timeout: '60 seconds' })
     const candidate = Version.exec(booted.stdout)?.[1]

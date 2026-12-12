@@ -5,7 +5,7 @@ import { fill, openSession, openSettings, platform, seeAttached, seeText, settin
 /**
  * Owner round 35 (image 11): Settings › Profile could only switch away from the active profile, never edit it. On the
  * real app a profile created there opens in place with Edit, and Save renames it while it stays the active one.
- * `MAOCODE_SCREENSHOTS=1` writes `apps/web/artifacts/profile-r35-*.png`.
+ * `NOTRECODE_SCREENSHOTS=1` writes `apps/web/artifacts/profile-r35-*.png`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [

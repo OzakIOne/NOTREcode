@@ -77,7 +77,7 @@ describe('mao config', () => {
 
         const preview = yield* mao(target, ['config', 'import', exportFile])
         assert.include(preview.stdout, 'set    server.port = 8080  [installation]')
-        assert.include(preview.stderr, 'missing secrets: MAOCODE_SECRET_CLI_TOKEN')
+        assert.include(preview.stderr, 'missing secrets: NOTRECODE_SECRET_CLI_TOKEN')
         assert.isFalse(yield* fs.exists(path.join(target.home, 'config.json')), 'a preview writes nothing')
         const unattended = yield* mao(target, ['config', 'import', exportFile, '--apply'])
         assert.include(unattended.failure?.hint, '--apply --yes')
@@ -159,7 +159,7 @@ describe('mao config', () => {
           path.join(dirs.project, '.maocode', 'config.json'),
           JSON.stringify({ plugins: { builtin: { threads: { config: { autoArchive: false } } } } }),
         )
-        const env = { MAOCODE_TRUST_ALL: '1' }
+        const env = { NOTRECODE_TRUST_ALL: '1' }
         const mao = (args: ReadonlyArray<string>) => runCliIn({ home: dirs.home, project: dirs.project, args, env })
 
         // A value wider than the room its column has: cut for the listing, whole through the one-key read.

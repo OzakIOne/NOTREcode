@@ -18,7 +18,7 @@ import { count, engine, fill, maoCli, openSession, platform, press, seeText, see
  * - WebKit refuses the grant the same way, takes the write, and refuses a page's `navigator.clipboard.read()` ("not
  *   allowed by the user agent"): the paste is what proves the write landed there, and it carries the PNG as a File.
  *
- * `MAOCODE_BROWSER=webkit|firefox` runs this file on either engine (`verification/src/checks/browser-engines.ts`);
+ * `NOTRECODE_BROWSER=webkit|firefox` runs this file on either engine (`verification/src/checks/browser-engines.ts`);
  * Chromium stays the default.
  */
 
@@ -91,7 +91,7 @@ describe('web: an image pasted from the real clipboard', () => {
           const scratch = yield* fs.makeTempDirectoryScoped({ prefix: 'maocode-clipboard-' })
           const gate = path.join(scratch, 'release')
           const { paths, home, open, pageErrors } = yield* openSession(script, {
-            env: { MAOCODE_WEB_PLUGINS: `${import.meta.dirname}/fixtures/g2-held-tool.ts`, MAOCODE_G2_GATE: gate },
+            env: { NOTRECODE_WEB_PLUGINS: `${import.meta.dirname}/fixtures/g2-held-tool.ts`, NOTRECODE_G2_GATE: gate },
           })
           yield* maoCli(home, ['config', 'set', 'agent-loop.agents', JSON.stringify([{ id: 'default', tools: ['g2.hold'] }])])
           for (const viewport of viewports) {

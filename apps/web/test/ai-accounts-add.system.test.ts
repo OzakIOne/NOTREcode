@@ -8,7 +8,7 @@ import { fill, maoCli, openSession, platform, pressKey, seeAttached, seeGone, se
  * Add account and the status bar's + open one dialog, "Add account · Choose a provider", then "Connect <provider> ·
  * Added only after verification" with the subscription and API-key modes. Cancel removes the disabled account the
  * subscription mode prepared. A phone draws the dialog as a full-height sheet. Screenshots under
- * `apps/web/artifacts/ai-accounts-add/` with `MAOCODE_SCREENSHOTS=1`.
+ * `apps/web/artifacts/ai-accounts-add/` with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const desktop: Viewport = { name: 'desktop', width: 1440, height: 900, colorScheme: 'light' }

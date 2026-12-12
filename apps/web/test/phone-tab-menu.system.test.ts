@@ -10,7 +10,7 @@ import { writeScreenshotReported } from './screenshot-write.ts'
  * title renames it in place. The gesture is the page's (`row-press.ts`): a touch held 500 ms within 10 px; iOS reports no
  * context menu, so the pointer events are what the test sends.
  *
- * Evidence: `apps/web/artifacts/phone-tab-menu-*.png`, refreshed with `MAOCODE_SCREENSHOTS=1`.
+ * Evidence: `apps/web/artifacts/phone-tab-menu-*.png`, refreshed with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const phone: Viewport = { name: 'phone', width: 390, height: 844, touch: true }
@@ -44,7 +44,7 @@ describe('web: the phone tab switcher’s long-press menu', () => {
           const page = yield* open(phone)
           const shot = (name: string) =>
             Effect.gen(function* () {
-              if (globalThis.process?.env.MAOCODE_SCREENSHOTS !== '1') return
+              if (globalThis.process?.env.NOTRECODE_SCREENSHOTS !== '1') return
               const directory = path.resolve(import.meta.dirname, '..', 'artifacts')
               yield* fs.makeDirectory(directory, { recursive: true })
               const bytes = yield* Effect.promise(() => page.screenshot({ animations: 'disabled', style: '#foldkit-devtools { display: none }' }))

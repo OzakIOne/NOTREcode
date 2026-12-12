@@ -46,7 +46,7 @@ const session = <A, E>(home: string, use: Effect.Effect<A, E, Kernel | Scope.Sco
     builtins: [...builtinPlugins.filter(entry => entry.id !== 'delegation'), ...extra],
     plugins: [prStewardPlugin()],
   })
-  const environment = Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MAOCODE_HOME: home } })))
+  const environment = Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: home } })))
   return use.pipe(Effect.scoped, Effect.provide(runtime.pipe(Layer.provide(environment))), Effect.provideService(CurrentInvocation, alice))
 }
 

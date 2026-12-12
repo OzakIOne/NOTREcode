@@ -54,7 +54,7 @@ describe('web: Add a machine… suggestions', () => {
           const bin = yield* fakeTailscaleOnPath
           const { paths, open, pageErrors } = yield* openSession('[]', {
             browserArgs: webmcpBrowser,
-            env: { MAOCODE_WEB_ENABLE: 'tailscale', PATH: `${bin}:${globalThis.process?.env.PATH ?? ''}` },
+            env: { NOTRECODE_WEB_ENABLE: 'tailscale', PATH: `${bin}:${globalThis.process?.env.PATH ?? ''}` },
           })
           for (const viewport of viewports) {
             const page = yield* open(viewport)

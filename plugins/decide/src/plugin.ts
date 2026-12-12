@@ -34,7 +34,7 @@ const defaultMaxOutputTokens = 1_000
 const noSecretStore: ResolveSecret = ref =>
   Effect.fail({
     message: `${ref} cannot be resolved: this installation wired no secret store for the decide plugin`,
-    hint: 'Export MAOCODE_SECRET_DSH_JEV_MEMORY in the server environment, or turn `decide.jev.enabled` off.',
+    hint: 'Export NOTRECODE_SECRET_DSH_JEV_MEMORY in the server environment, or turn `decide.jev.enabled` off.',
   })
 
 /**

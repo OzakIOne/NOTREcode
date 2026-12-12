@@ -28,7 +28,7 @@ import { pairedTools } from './paired-page.ts'
  * which is what a person sees.
  *
  * Four cells, light and dark at 1280×800 and 390×844, as the desktop and phone rule wants. The two matched light cells
- * are the committed pair (`MAOCODE_SCREENSHOTS=1` refreshes them); the four cells' measurements are recorded in
+ * are the committed pair (`NOTRECODE_SCREENSHOTS=1` refreshes them); the four cells' measurements are recorded in
  * `apps/web/artifacts/thread-browser-evidence.md` next to the pair.
  *
  * What this does not prove: a browser on a remote host, a real phone's touch input, or anything off loopback. The
@@ -181,7 +181,7 @@ describe('the thread browser panel on the running app', () => {
           const file = path.join(artifacts, name)
           assert.isTrue(
             yield* fs.exists(file),
-            `${name} is missing: capture it with MAOCODE_SCREENSHOTS=1 pnpm exec vitest run apps/web/test/thread-browser-panel.system.test.ts`,
+            `${name} is missing: capture it with NOTRECODE_SCREENSHOTS=1 pnpm exec vitest run apps/web/test/thread-browser-panel.system.test.ts`,
           )
         }
       }),
@@ -199,7 +199,7 @@ describe('the thread browser panel on the running app', () => {
           const { paths, open, pageErrors, home } = yield* openSession(
             JSON.stringify(variants.flatMap(() => turns)),
             // `agent-browser` is off by default: it is a process and machine time an installation chooses to spend.
-            { env: { MAOCODE_WEB_ENABLE: 'agent-browser' } },
+            { env: { NOTRECODE_WEB_ENABLE: 'agent-browser' } },
           )
 
           for (const viewport of variants) {

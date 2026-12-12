@@ -27,11 +27,11 @@ describe('criterion 2: an agent runs end to end (loop, tools, compaction, JJ wor
         yield* jjRepository(project, { 'notes.txt': 'hello\n' })
         const where = yield* installation({ project })
         const script = path.join(where.root, 'turns.json')
-        /** `MAOCODE_SCRIPTED_MODEL`: the scripted provider replays these turns through the real models path, in call order. */
+        /** `NOTRECODE_SCRIPTED_MODEL`: the scripted provider replays these turns through the real models path, in call order. */
         const chat = (turns: Schema.Json, args: ReadonlyArray<string>) =>
           Effect.andThen(
             where.writeText(script, JSON.stringify(turns)),
-            maoOk(cli, where, ['chat', ...args], { ...jjEnvironment, MAOCODE_SCRIPTED_MODEL: script }),
+            maoOk(cli, where, ['chat', ...args], { ...jjEnvironment, NOTRECODE_SCRIPTED_MODEL: script }),
           )
 
         // Memory: a note saved from the CLI is filed for this project and reaches the next prompt as the digest.
@@ -61,7 +61,7 @@ describe('criterion 2: an agent runs end to end (loop, tools, compaction, JJ wor
         assert.include(workspaces.stdout, `${threadId}\tmain\t${workspace}`)
 
         const contextOf = (thread: string) =>
-          Effect.flatMap(maoOk(cli, where, ['op', 'run', 'agent.context', JSON.stringify({ threadId: thread })], { MAOCODE_SCRIPTED_MODEL: script }), ran =>
+          Effect.flatMap(maoOk(cli, where, ['op', 'run', 'agent.context', JSON.stringify({ threadId: thread })], { NOTRECODE_SCRIPTED_MODEL: script }), ran =>
             decodeContext(ran.stdout.trim()),
           )
         const context = yield* contextOf(threadId)

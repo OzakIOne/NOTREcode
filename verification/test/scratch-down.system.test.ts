@@ -63,7 +63,7 @@ const runScratch = (options: { readonly args: ReadonlyArray<string>; readonly le
     const main = path.resolve(import.meta.dirname, '..', 'src', 'scratch', 'main.ts')
     const handle = yield* spawner.spawn(
       ChildProcess.make(host.execPath, [main, ...options.args], {
-        env: { MAOCODE_HOME: options.ledger, NO_COLOR: '1', CI: '1' },
+        env: { NOTRECODE_HOME: options.ledger, NO_COLOR: '1', CI: '1' },
         extendEnv: true,
         stdin: 'ignore',
       }),
@@ -84,7 +84,7 @@ const downThroughBash = (options: { readonly dir: string; readonly ledger: strin
     const main = path.resolve(import.meta.dirname, '..', 'src', 'scratch', 'main.ts')
     const handle = yield* spawner.spawn(
       ChildProcess.make('bash', ['-c', `"${host.execPath}" "${main}" down --dir "${options.dir}"`], {
-        env: { MAOCODE_HOME: options.ledger, NO_COLOR: '1', CI: '1' },
+        env: { NOTRECODE_HOME: options.ledger, NO_COLOR: '1', CI: '1' },
         extendEnv: true,
         stdin: 'ignore',
       }),

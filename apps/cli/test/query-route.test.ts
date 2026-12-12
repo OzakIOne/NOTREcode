@@ -11,7 +11,7 @@ import { scratch } from './harness.ts'
 
 /** The variables `queryRoute` reads, for one scratch home: the home itself and the project the query names. */
 const environment = (options: { readonly home: string; readonly project: string }) =>
-  ConfigProvider.layer(ConfigProvider.fromEnv({ env: { HOME: options.home, MAOCODE_HOME: options.home, MAOCODE_PROJECT: options.project } }))
+  ConfigProvider.layer(ConfigProvider.fromEnv({ env: { HOME: options.home, NOTRECODE_HOME: options.home, NOTRECODE_PROJECT: options.project } }))
 
 /** A daemon of this build, home and secret set that published its slot, as `mao server start` leaves it: no process behind it. */
 const publishSlot = (home: string) =>
@@ -22,7 +22,7 @@ const publishSlot = (home: string) =>
     const key = new Uint8Array(32).fill(3)
     yield* fs.makeDirectory(path.join(home, 'servers'), { recursive: true })
     yield* fs.writeFile(path.join(home, 'servers', 'key'), key)
-    const env = { ...(yield* host.env), MAOCODE_HOME: home, HOME: home }
+    const env = { ...(yield* host.env), NOTRECODE_HOME: home, HOME: home }
     const paths = yield* slotPaths({ home, build: yield* buildKey, envKey: yield* envKey({ key, env }) })
     yield* fs.makeDirectory(paths.directory, { recursive: true })
     yield* fs.writeFileString(paths.token, 'scratch-token\n')

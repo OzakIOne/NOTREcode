@@ -52,10 +52,10 @@ export interface HotBuiltinsOptions {
    * heap stays flat across saves on the real path (docs/research/hmr-memory-2026-12-08.md §4) while RSS swings by
    * hundreds of MB with no trend. The baseline is the lowest heap of the `heapWindow` reloads after the first one (which
    * builds the module graph and its transform cache), and the lowest of the last `heapWindow` is what counts, so one
-   * reload caught before a GC never trips it. Default 64; 0 turns it off. `MAOCODE_HOT_MEMORY_BOUND_MB` overrides it.
+   * reload caught before a GC never trips it. Default 64; 0 turns it off. `NOTRECODE_HOT_MEMORY_BOUND_MB` overrides it.
    */
   readonly memoryBoundMb?: number | undefined
-  /** The RSS (MB) past which a reload hands the server over whatever its heap does. Default 2048; 0 turns it off. `MAOCODE_HOT_RSS_CEILING_MB` overrides it. */
+  /** The RSS (MB) past which a reload hands the server over whatever its heap does. Default 2048; 0 turns it off. `NOTRECODE_HOT_RSS_CEILING_MB` overrides it. */
   readonly rssCeilingMb?: number | undefined
 }
 
@@ -288,8 +288,8 @@ export const watchHotBuiltins = (options: HotBuiltinsOptions) =>
     type Prepared = Effect.Success<ReturnType<typeof prepare>>
 
     const host = yield* Host
-    const memoryBoundMb = yield* megabytesSetting(options.memoryBoundMb, 'MAOCODE_HOT_MEMORY_BOUND_MB', 64)
-    const rssCeilingMb = yield* megabytesSetting(options.rssCeilingMb, 'MAOCODE_HOT_RSS_CEILING_MB', 2048)
+    const memoryBoundMb = yield* megabytesSetting(options.memoryBoundMb, 'NOTRECODE_HOT_MEMORY_BOUND_MB', 64)
+    const rssCeilingMb = yield* megabytesSetting(options.rssCeilingMb, 'NOTRECODE_HOT_RSS_CEILING_MB', 2048)
     /** The heap after each settled reload but the first, the last `heapWindow` of them; and the baseline (`memoryBoundMb`). */
     const heapSamples = yield* Ref.make<{ readonly reloads: number; readonly recent: ReadonlyArray<number>; readonly baseline: number | undefined }>({
       reloads: 0,

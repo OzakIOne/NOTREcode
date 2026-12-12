@@ -9,7 +9,7 @@ import { runCliIn, scratch, type Scratch } from './harness.ts'
 /**
  * The plugin-manager batch of the remote-cmds plan (B4): every `mao plugins …` / `mao packs …` command that used to
  * call the kernel in this process. Their baselines were recorded from the hand-written commands with
- * `MAOCODE_RENDER_BASELINE=1`; the generated commands that replace some of them, and the `--remote` paths of the rest,
+ * `NOTRECODE_RENDER_BASELINE=1`; the generated commands that replace some of them, and the `--remote` paths of the rest,
  * must print the same text.
  */
 
@@ -195,7 +195,7 @@ describe('the plugin-manager batch prints what the hand-written commands printed
         const source = yield* greeterSource(dirs)
         // The writes the plugin manager exposes live in `@admin` (a plugin runs with this installation's authority).
         // `remoteParity` resolves the token itself; the direct remote calls below pass the same environment.
-        const remoteEnv = { MAOCODE_SECRET_ME: 'me-token' }
+        const remoteEnv = { NOTRECODE_SECRET_ME: 'me-token' }
         const remote = yield* remoteParity(dirs, { expose: ['@default', '@admin'], env: remoteEnv })
         // `trusted`: the greeter runs in-process, so a loaded machine cannot time its isolated setup out.
         const installed = yield* setState(dirs, ['plugins', 'install', source, '--grant', 'trusted'])

@@ -38,7 +38,7 @@ const seedManifest = (dirs: Scratch) =>
       Effect.provide(
         Layer.mergeAll(
           ConfigProvider.layer(
-            ConfigProvider.fromEnv({ env: { HOME: dirs.home, MAOCODE_HOME: dirs.home, MAOCODE_PROJECT: dirs.project, MAOCODE_SHARED_SERVER: 'off' } }),
+            ConfigProvider.fromEnv({ env: { HOME: dirs.home, NOTRECODE_HOME: dirs.home, NOTRECODE_PROJECT: dirs.project, NOTRECODE_SHARED_SERVER: 'off' } }),
           ),
           output.layer,
           Stdio.layerTest({ stdin: Stream.empty }),

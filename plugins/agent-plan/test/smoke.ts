@@ -1,7 +1,7 @@
 /**
  * Opt-in smoke for plans/17 DC6: a real model plans and follows an attached reference. It spends one account's tokens,
- * so it never runs under vitest: set MAOCODE_SMOKE_AGENT_PLAN=1 and a real DEEPSEEK_API_KEY, then
- * `node plugins/agent-plan/test/smoke.ts`. MAOCODE_SMOKE_WORKSPACE picks the scratch root (default: a temp directory).
+ * so it never runs under vitest: set NOTRECODE_SMOKE_AGENT_PLAN=1 and a real DEEPSEEK_API_KEY, then
+ * `node plugins/agent-plan/test/smoke.ts`. NOTRECODE_SMOKE_WORKSPACE picks the scratch root (default: a temp directory).
  *
  * The same commands as the recorded run in `artifacts/dogfood-k29.md`, which used a scripted model and therefore decided
  * the turns itself. Here the turns are the model's: the claim is that it records a plan with `todos_write` and that it
@@ -19,7 +19,7 @@ const cli = new URL('../../../apps/cli/src/main.ts', import.meta.url)
 const model = 'deepseek/deepseek-flash'
 /**
  * `secrets` maps an alias to the variable it is read from, so `secret:DEEPSEEK_API_KEY` resolves the plain variable a
- * person already exports (the default is `MAOCODE_SECRET_DEEPSEEK_API_KEY`).
+ * person already exports (the default is `NOTRECODE_SECRET_DEEPSEEK_API_KEY`).
  */
 const config = {
   secrets: { DEEPSEEK_API_KEY: 'DEEPSEEK_API_KEY' },
@@ -65,7 +65,7 @@ const mao = (dirs: Dirs, args: ReadonlyArray<string>) =>
       Effect.gen(function* () {
         const child = yield* ChildProcess.make(process.execPath, [entry, ...args], {
           cwd: dirs.project,
-          env: { MAOCODE_HOME: dirs.home, MAOCODE_PROJECT: dirs.project, MAOCODE_OPEN: '0', NO_COLOR: '1' },
+          env: { NOTRECODE_HOME: dirs.home, NOTRECODE_PROJECT: dirs.project, NOTRECODE_OPEN: '0', NO_COLOR: '1' },
           extendEnv: true,
           stdin: 'ignore',
           killSignal: 'SIGTERM',
@@ -89,7 +89,7 @@ const program = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
   const fallback = yield* fs.makeTempDirectoryScoped({ prefix: 'maocode-smoke-agent-plan-' })
-  const root = yield* Config.String('MAOCODE_SMOKE_WORKSPACE').pipe(Config.withDefault(fallback))
+  const root = yield* Config.String('NOTRECODE_SMOKE_WORKSPACE').pipe(Config.withDefault(fallback))
   const home = path.join(root, 'home')
   const project = path.join(root, 'project')
   yield* fs.makeDirectory(home, { recursive: true })
@@ -127,9 +127,9 @@ const program = Effect.gen(function* () {
 })
 
 Effect.gen(function* () {
-  if ((yield* Config.String('MAOCODE_SMOKE_AGENT_PLAN').pipe(Config.withDefault(''))) !== '1')
+  if ((yield* Config.String('NOTRECODE_SMOKE_AGENT_PLAN').pipe(Config.withDefault(''))) !== '1')
     return yield* Console.log(
-      'Skipped: set MAOCODE_SMOKE_AGENT_PLAN=1 to run one real turn that plans and reads an attached reference (it spends DEEPSEEK_API_KEY tokens).',
+      'Skipped: set NOTRECODE_SMOKE_AGENT_PLAN=1 to run one real turn that plans and reads an attached reference (it spends DEEPSEEK_API_KEY tokens).',
     )
   yield* program
 }).pipe(Effect.scoped, Effect.provide(NodeServices.layer), NodeRuntime.runMain)

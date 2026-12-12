@@ -10,7 +10,7 @@ import { mao, parityRecorder, remoteParity } from './parity.ts'
 /**
  * Batch B5 of the remote-command plan (VISION §10.5): the relay commands (`pair`, `devices list|revoke|self|confirm`,
  * `relay status`). They stay hand-written, so this file holds two recordings: the transcript they printed before they
- * learned `--remote-url` (recorded with `MAOCODE_RENDER_BASELINE=1`, kept under `artifacts/render-parity/`), and the
+ * learned `--remote-url` (recorded with `NOTRECODE_RENDER_BASELINE=1`, kept under `artifacts/render-parity/`), and the
  * same commands run locally and with `--remote-url` against one `mao serve`.
  */
 
@@ -117,7 +117,7 @@ describe('the relay commands print their recorded baseline', () => {
 })
 
 /** The token `remoteParity` writes into `server.tokens`, resolved server-side from this environment variable. */
-const tokenEnv = { MAOCODE_SECRET_ME: 'me-token' }
+const tokenEnv = { NOTRECODE_SECRET_ME: 'me-token' }
 
 describe('the relay commands reach a running `mao serve`', () => {
   it.live(

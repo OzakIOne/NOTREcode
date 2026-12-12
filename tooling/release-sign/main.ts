@@ -8,12 +8,12 @@ import { generateReleaseKey, signDist } from './sign.ts'
 const usage = `node tooling/release-sign/main.ts <command>
 
   sign <dist>                   write <dist>/SHA256SUMS.sig, the Ed25519 signature over <dist>/SHA256SUMS
-                                (the release workflow's step; the seed comes from MAOCODE_RELEASE_SIGNING_KEY)
+                                (the release workflow's step; the seed comes from NOTRECODE_RELEASE_SIGNING_KEY)
   keygen                        print a fresh release key: the seed goes into the repository's
-                                secrets.MAOCODE_RELEASE_SIGNING_KEY, the public half into
+                                secrets.NOTRECODE_RELEASE_SIGNING_KEY, the public half into
                                 apps/cli/src/release-key.ts (a commit, reviewed like code)
 
-Environment: MAOCODE_RELEASE_SIGNING_KEY — base64 of the 32-byte Ed25519 seed. It is a secret: it is read from the
+Environment: NOTRECODE_RELEASE_SIGNING_KEY — base64 of the 32-byte Ed25519 seed. It is a secret: it is read from the
 environment and never printed. Losing it means a new key, so the constant in apps/cli/src/release-key.ts moves with it.`
 
 class ReleaseSignUsage extends Schema.TaggedError<ReleaseSignUsage>()('ReleaseSignUsage', {
@@ -21,7 +21,7 @@ class ReleaseSignUsage extends Schema.TaggedError<ReleaseSignUsage>()('ReleaseSi
   hint: Schema.String,
 }) {}
 
-const seed = Config.String('MAOCODE_RELEASE_SIGNING_KEY').pipe(Config.withDefault(''))
+const seed = Config.String('NOTRECODE_RELEASE_SIGNING_KEY').pipe(Config.withDefault(''))
 
 const program = Effect.gen(function* () {
   const args = (yield* (yield* Stdio.Stdio).args).filter(arg => arg !== '--')
@@ -33,7 +33,7 @@ const program = Effect.gen(function* () {
       const key = yield* seed
       if (key === '')
         return yield* new ReleaseSignUsage({
-          message: 'MAOCODE_RELEASE_SIGNING_KEY is not set',
+          message: 'NOTRECODE_RELEASE_SIGNING_KEY is not set',
           hint: 'Export it (base64 of the 32-byte release seed) and run the step again; `keygen` prints a new one.',
         })
       const written = yield* signDist({ dir, seed: key })

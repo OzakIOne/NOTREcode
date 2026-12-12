@@ -14,5 +14,5 @@ promotes it: one note, seq 3.
 - `promoted-120x40.txt` — the answer promoted, at 120×40.
 - `promoted-80x24.txt` — the same result after a resize to 80×24.
 
-Regenerate with `MAOCODE_SCREENSHOTS=1 pnpm exec vitest run apps/tui/test/side-chat-promotion-guard.test.ts`. `.txt` is
+Regenerate with `NOTRECODE_SCREENSHOTS=1 pnpm exec vitest run apps/tui/test/side-chat-promotion-guard.test.ts`. `.txt` is
 the frame as plain text, with the ids minted per run folded to `<id>`.

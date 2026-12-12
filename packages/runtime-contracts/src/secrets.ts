@@ -32,10 +32,10 @@ export const SecretCheckOnly = Context.Reference<boolean>('maocode/runtime/Secre
 
 const prefix = 'secret:'
 
-/** The environment variable a reference reads: the alias's mapping, else `MAOCODE_SECRET_<ALIAS>` (upper-cased). */
+/** The environment variable a reference reads: the alias's mapping, else `NOTRECODE_SECRET_<ALIAS>` (upper-cased). */
 export const secretVariable = (ref: string, mapping: Readonly<Record<string, string>>) => {
   const alias = ref.startsWith(prefix) ? ref.slice(prefix.length) : ref
-  return mapping[alias] ?? `MAOCODE_SECRET_${alias.toUpperCase()}`
+  return mapping[alias] ?? `NOTRECODE_SECRET_${alias.toUpperCase()}`
 }
 
 /** An alias that can name a file in the home's secrets directory: letters, digits and underscores only. */
@@ -222,7 +222,7 @@ export type SecretScope = (typeof secretScopes)[number]
 /** One alias: the variable it resolves from, whether that variable is set, and every place the alias is referenced. */
 const SecretEntry = Schema.Struct({
   alias: Schema.NonEmptyString,
-  /** The environment variable the alias reads: the `secrets` mapping's name, else `MAOCODE_SECRET_<ALIAS>`. */
+  /** The environment variable the alias reads: the `secrets` mapping's name, else `NOTRECODE_SECRET_<ALIAS>`. */
   variable: Schema.NonEmptyString,
   state: SecretState,
   /** Where the value comes from: `env`, a backend id (`file`, `keychain`), or null when nothing holds the alias. */

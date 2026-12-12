@@ -62,5 +62,5 @@ step 11/12 maocode: inside WSL: wsl -d Ubuntu -- sh -lc 'curl -fsSL …/cli/inst
 1. `wsl -d Ubuntu -- ~/.local/bin/mao setup --web` opens the web UI's setup page, served from inside WSL; `mao` runs there, not on
    Windows.
 2. From the other machine: `ssh <windows user>@<this machine>`, then `wsl` to reach the same Linux home.
-3. `MAOCODE_RELEASE_BASE_URL` points the script and the installer it runs at another release, for a mirror or a test
+3. `NOTRECODE_RELEASE_BASE_URL` points the script and the installer it runs at another release, for a mirror or a test
    bucket.

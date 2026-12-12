@@ -6,7 +6,7 @@ import { recordOutput, runCliIn, scratch, type Scratch, startCli } from './harne
 /**
  * P18/S8: which command lists the threads a server holds, asked the way the quick start tells an operator to ask it.
  *
- * Two installations, both scratch: the service host's own `MAOCODE_HOME` (the home `mao serve` runs in, so its own
+ * Two installations, both scratch: the service host's own `NOTRECODE_HOME` (the home `mao serve` runs in, so its own
  * `threads list` needs no pairing at all) and a distinct machine's home whose only thread is its own. The paired
  * machine reaches the server's list with `--server <name>`; leaving the flag out answers this home instead, which is
  * the mutation both shapes are compared against. A listed row is not a running turn: `runs list` carries the states,
@@ -14,7 +14,7 @@ import { recordOutput, runCliIn, scratch, type Scratch, startCli } from './harne
  */
 
 /** The paired machine's own installation token: wrong for the server, which is why `--server` must send its own. */
-const clientEnv = { MAOCODE_SECRET_CLIENT_OWN: 'client-installation-token' }
+const clientEnv = { NOTRECODE_SECRET_CLIENT_OWN: 'client-installation-token' }
 
 /** A fresh machine home: its secret store is the plain 0600 file, never this machine's keyring. */
 const clientHome = Effect.gen(function* () {

@@ -12,7 +12,7 @@ const profile: ProfileOptions = { pluginLoad: 'off' }
 
 /** One process lifetime on `home`, as an entry point runs it. */
 const session = <A, E>(options: { readonly home: string; readonly use: Effect.Effect<A, E, Kernel | Runtime> }) =>
-  options.use.pipe(Effect.provide(local(profile).pipe(Layer.provide(environment({ MAOCODE_HOME: options.home })))))
+  options.use.pipe(Effect.provide(local(profile).pipe(Layer.provide(environment({ NOTRECODE_HOME: options.home })))))
 
 const titles = Effect.gen(function* () {
   const kernel = yield* Kernel

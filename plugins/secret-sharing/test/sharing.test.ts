@@ -41,7 +41,7 @@ const start = (name: string, options: SecretSharingPluginOptions = {}, env: Reco
   })
 
 const pair = Effect.gen(function* () {
-  const store = yield* start('owner', {}, { MAOCODE_SECRET_DISCORD_TOKEN: sentinel })
+  const store = yield* start('owner', {}, { NOTRECODE_SECRET_DISCORD_TOKEN: sentinel })
   const worker = yield* start('worker', { leaseCheckMs: 50, retryMs: 10, waitMs: 1_000 })
   return { store, worker }
 })

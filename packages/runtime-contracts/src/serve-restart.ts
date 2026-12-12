@@ -12,7 +12,7 @@ import { Schema } from 'effect'
  * file saved since then reached neither server (the old one already handed over, the new one not yet watching), so the
  * successor hands over once more when it finds one.
  */
-export const hotSinceVariable = 'MAOCODE_HOT_SINCE'
+export const hotSinceVariable = 'NOTRECODE_HOT_SINCE'
 
 export class ServeRestartFailed extends Schema.TaggedError<ServeRestartFailed>()('ServeRestartFailed', {
   message: Schema.String,

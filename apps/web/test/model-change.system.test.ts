@@ -13,7 +13,7 @@ import { fill, openSession, openSettings, platform, press, pressKey, seeAttached
  * the chain answers on the fallback. The chip keeps naming the model the thread asks for — the next turn tries it again —
  * while the notice row names the model that actually answered, so the two disagree for exactly one turn.
  * `apps/tui/test/model-change-frame.test.ts` is the same proof on an 80x24 frame.
- * `MAOCODE_SCREENSHOTS=1` writes `apps/web/artifacts/model-change-{desktop,phone}-0{1-model,2-failover}.png`.
+ * `NOTRECODE_SCREENSHOTS=1` writes `apps/web/artifacts/model-change-{desktop,phone}-0{1-model,2-failover}.png`.
  */
 
 const desktop: Viewport = { name: 'desktop', width: 1280, height: 800 }

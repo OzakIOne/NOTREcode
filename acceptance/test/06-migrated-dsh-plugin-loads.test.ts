@@ -47,7 +47,7 @@ describe('criterion 6: a migrated DSH plugin (prompt-stash) loads in the runtime
           ]),
         )
         const turn = yield* maoOk(cli, where, ['chat', 'new', 'Stash a prompt about writing the test first', '--agent', 'librarian', '--yes'], {
-          MAOCODE_SCRIPTED_MODEL: script,
+          NOTRECODE_SCRIPTED_MODEL: script,
         })
         assert.include(turn.stdout, 'Saved it as TDD.')
         assert.include(turn.stderr, '[tool prompts.save]')

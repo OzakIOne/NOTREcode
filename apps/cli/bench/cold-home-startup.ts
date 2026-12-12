@@ -1,6 +1,6 @@
 /* oxlint-disable antislop/no-export-bag -- bench/ is evidence, not product code: these are the cells, the argv reader, the priming step and the runner one report is reproduced from, and a namespace class would only add a level between the test and the matrix it asserts. */
 /**
- * What a *cold installation* costs a shipped `mao`: a fresh `MAOCODE_HOME` and a cold V8 compile cache are two causes, so
+ * What a *cold installation* costs a shipped `mao`: a fresh `NOTRECODE_HOME` and a cold V8 compile cache are two causes, so
  * the matrix varies them independently and adds an inert control. The 200 ms budget in `plans/03-harness.md` is a claim
  * about a cold CLI start; a run that quietly reuses yesterday's home, or a cache primed by a different build, measures
  * neither. `apps/cli/bench/perf-2026-11-27.py` varied the home (`cold`) and the compile cache (`cached`) as two separate
@@ -77,7 +77,7 @@ export const caseOf = (options: { readonly workload: string; readonly home: Home
 
 export interface PlannedCase {
   readonly case: Case
-  /** `MAOCODE_HOME` for this cell: its own directory when `fresh`, the seeded one when `reused`. */
+  /** `NOTRECODE_HOME` for this cell: its own directory when `fresh`, the seeded one when `reused`. */
   readonly home: string
   /** `NODE_COMPILE_CACHE` for this cell, or `null` so the variable is absent and the cache stays cold. */
   readonly cache: string | null
@@ -224,7 +224,7 @@ export const roundsOf = (plan: Plan): ReadonlyArray<ReadonlyArray<PlannedCase>> 
  * `NODE_COMPILE_CACHE` at all when the cell's cache is off — an empty value would be a cache under a cold name.
  */
 export const environmentOf = (plan: Plan, cell: PlannedCase) => {
-  const base = { MAOCODE_HOME: cell.home, MAOCODE_PROJECT: cell.project, MAOCODE_SHARED_SERVER: 'off' }
+  const base = { NOTRECODE_HOME: cell.home, NOTRECODE_PROJECT: cell.project, NOTRECODE_SHARED_SERVER: 'off' }
   return cell.cache === null ? base : { ...base, NODE_COMPILE_CACHE: cell.cache }
 }
 
@@ -407,9 +407,9 @@ export const prime = (plan: Plan): Effect.Effect<Priming, Refusal, ChildProcessS
             ChildProcess.make('node', [plan.artifact, ...argv], {
               cwd: plan.project,
               env: {
-                MAOCODE_HOME: home,
-                MAOCODE_PROJECT: plan.project,
-                MAOCODE_SHARED_SERVER: 'off',
+                NOTRECODE_HOME: home,
+                NOTRECODE_PROJECT: plan.project,
+                NOTRECODE_SHARED_SERVER: 'off',
                 ...(cache === null ? {} : { NODE_COMPILE_CACHE: cache }),
               },
               extendEnv: true,

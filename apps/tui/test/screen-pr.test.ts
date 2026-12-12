@@ -190,7 +190,7 @@ describe('the pull requests screen', () => {
           capabilities: ['models', 'agent-loop'],
           scripted: [{ text: ['noted'] }],
           // The token is a reference the server resolves; this installation reads it from the environment.
-          env: { MAOCODE_SECRET_GITHUB: 'fixture-token-never-printed' },
+          env: { NOTRECODE_SECRET_GITHUB: 'fixture-token-never-printed' },
           // The real workspace plugin, with the forge's transport stubbed instead of reaching GitHub, and the tools its
           // `workspace.root` contribution scopes: what an installation that configured `workspace.pullRequests.secret` runs.
           plugins: [toolsOn(root), workspaceJjPlugin({ environment: jjIdentity, pullRequests: { secret: 'secret:GITHUB', http: forge.client } })],

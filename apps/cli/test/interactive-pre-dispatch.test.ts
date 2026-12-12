@@ -21,7 +21,7 @@ const environment = (dirs: Scratch) =>
   Layer.mergeAll(
     NodeServices.layer,
     ConfigProvider.layer(
-      ConfigProvider.fromEnv({ env: { HOME: dirs.home, MAOCODE_HOME: dirs.home, MAOCODE_PROJECT: dirs.project, MAOCODE_SHARED_SERVER: 'off' } }),
+      ConfigProvider.fromEnv({ env: { HOME: dirs.home, NOTRECODE_HOME: dirs.home, NOTRECODE_PROJECT: dirs.project, NOTRECODE_SHARED_SERVER: 'off' } }),
     ),
   )
 
@@ -114,7 +114,7 @@ describe('interactive commands read neither the manifest nor the plugin lock bef
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
-      const env = { HOME: dirs.home, MAOCODE_HOME: dirs.home }
+      const env = { HOME: dirs.home, NOTRECODE_HOME: dirs.home }
       assert.strictEqual(yield* readDefaultInterface({ env }), 'repl', 'no config.json means the REPL')
       yield* fs.writeFileString(path.join(dirs.home, 'config.json'), '{"cli":{"defaultInterface":"tui"}}')
       assert.strictEqual(yield* readDefaultInterface({ env }), 'tui')

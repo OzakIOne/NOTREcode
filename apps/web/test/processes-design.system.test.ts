@@ -9,7 +9,7 @@ import { fill, openSession, platform, pressKey, type Viewport } from './dev-sess
  * one honest empty line with the Start action under it, a row that leads with its name and one status mark, and the pid,
  * command, directory, log path and restart policy behind one Details. Populated at 360 px, where a long command and the
  * supervisor's own log path have nowhere to overflow to. Logs is the recovery a failed process needs, and it only reads
- * the process it names. Screenshots under `apps/web/artifacts/` with `MAOCODE_SCREENSHOTS=1`.
+ * the process it names. Screenshots under `apps/web/artifacts/` with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [

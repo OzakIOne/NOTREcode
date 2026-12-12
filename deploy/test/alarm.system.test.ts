@@ -63,7 +63,7 @@ const fixture = (directory: string) =>
         no_bundle: true,
         durable_objects: { bindings: [{ name: 'THREADS', class_name: 'AlarmObject' }] },
         migrations: [{ tag: 'v1', new_sqlite_classes: ['AlarmObject'] }],
-        vars: { MAOCODE_TOKEN: 'local-test-token' },
+        vars: { NOTRECODE_TOKEN: 'local-test-token' },
       }),
     )
     return { config, persist: path.join(directory, 'state') }

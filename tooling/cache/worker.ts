@@ -27,8 +27,8 @@ import { openCache } from '../land/cache.ts'
  * all fall through to running the task cold — nothing here turns a red into a pass, and there is no argv a caller can add.
  *
  * Vitest loads the project's code in this process, so this lane is for trusted, reviewed checkouts only: it is not a
- * sandbox. Credentials stay where a service manager put them (the 0600 key file named by `MAOCODE_CACHE_SIGNER_FILE`, the
- * scoped `MAOCODE_CACHE_TOKEN`), never in argv, in a task payload or in a log; `fleet.run`, `fleet.exec`, an agent, a PR
+ * sandbox. Credentials stay where a service manager put them (the 0600 key file named by `NOTRECODE_CACHE_SIGNER_FILE`, the
+ * scoped `NOTRECODE_CACHE_TOKEN`), never in argv, in a task payload or in a log; `fleet.run`, `fleet.exec`, an agent, a PR
  * and a VCS-free snapshot must not be handed them either.
  */
 
@@ -45,7 +45,7 @@ const usage = `node tooling/cache/worker.ts <reviewed-full-git-sha> <task>
 Refuses, before it opens the cache or starts a task, unless this file's own checkout is the root of its Git work
 tree, is at exactly that full SHA, and holds a clean tree (tracked and untracked).
 
-Environment: the same MAOCODE_CACHE_* a land reads (see tooling/cache/README.md). Nothing is passed on the command line.`
+Environment: the same NOTRECODE_CACHE_* a land reads (see tooling/cache/README.md). Nothing is passed on the command line.`
 
 /** A worker that refused to start: a usage error, a checkout nobody reviewed, a tree that is not the pin. */
 class WorkerRefused extends Schema.TaggedError<WorkerRefused>()('WorkerRefused', {
@@ -189,7 +189,7 @@ export const workerRun = (input: {
   readonly task: WorkerTask
   /** The land's gate list. Absent: `Gates.gateList`, the exact definitions a land runs. */
   readonly gates?: ReadonlyArray<Gate> | undefined
-  /** The cache this lane reads and writes. Absent: `openCache`, the `MAOCODE_CACHE_*` this machine configures. */
+  /** The cache this lane reads and writes. Absent: `openCache`, the `NOTRECODE_CACHE_*` this machine configures. */
   readonly cache?: CacheContext | undefined
   /** What a gate process and the unit child see. Absent: this worker's own environment. */
   readonly environment?: Readonly<Record<string, string | undefined>> | undefined

@@ -18,7 +18,7 @@ import { fill, openSession, platform, pressKey, seeVisible, type Viewport } from
  * ⌘K opens the panel: a plugin-contributed kind is opened through the generic panel opener, and its island code is
  * fetched only then (nothing of it is in the page's entry chunk).
  *
- * Screenshots under `apps/web/artifacts/` (desktop and phone) with `MAOCODE_SCREENSHOTS=1`.
+ * Screenshots under `apps/web/artifacts/` (desktop and phone) with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [
@@ -139,7 +139,7 @@ describe('Landing queue panel', () => {
           const { paths, open, pageErrors } = yield* openSession('[]', {
             devArgs: ['--project', repo],
             // The queue is off by default: landing thread workspaces through it is a workflow choice.
-            env: { MAOCODE_WEB_ENABLE: 'integration-queue', ...jjIdentity },
+            env: { NOTRECODE_WEB_ENABLE: 'integration-queue', ...jjIdentity },
           })
 
           const entries = yield* Effect.gen(function* () {

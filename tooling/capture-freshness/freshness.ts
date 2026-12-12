@@ -39,8 +39,8 @@ const GeneratedTargets = Schema.Struct({
 /** The command that retakes one group: a panel group alone, so a stale plugin never costs every other picture. */
 const refreshOf = (group: CaptureGroup) =>
   group.kind === 'scene'
-    ? 'MAOCODE_SCREENSHOTS=1 pnpm exec vitest run apps/web/test/scene-captures.system.test.ts'
-    : `MAOCODE_SCREENSHOTS=1 node --run proofs:generate -- --group ${group.key}`
+    ? 'NOTRECODE_SCREENSHOTS=1 pnpm exec vitest run apps/web/test/scene-captures.system.test.ts'
+    : `NOTRECODE_SCREENSHOTS=1 node --run proofs:generate -- --group ${group.key}`
 
 /** The UI a plugin draws: its island modules, its scene declarations and fixtures, and its UI declarations. */
 const sourcesOf = (plugin: string) => [`plugins/${plugin}/src/ui/**`, `plugins/${plugin}/ui/**`, `plugins/${plugin}/src/ui-metadata.ts`]

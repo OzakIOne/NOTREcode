@@ -19,7 +19,7 @@ const ownerConfig = (extra: Readonly<Record<string, Schema.Json>> = {}): Schema.
   ...extra,
 })
 
-const serverLayer = (home: string) => server({ project: null, pluginLoad: 'off' }).pipe(Layer.provide(environment({ MAOCODE_HOME: home })))
+const serverLayer = (home: string) => server({ project: null, pluginLoad: 'off' }).pipe(Layer.provide(environment({ NOTRECODE_HOME: home })))
 
 const request = (options: { readonly method: 'GET' | 'POST'; readonly url: string; readonly headers?: Readonly<Record<string, string>> }) =>
   Effect.gen(function* () {

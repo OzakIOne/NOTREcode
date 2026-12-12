@@ -89,7 +89,7 @@ const verboseSetting = GlobalFlag.Setting('verbose')({
 const safeSetting = GlobalFlag.Setting('safe')({
   flag: Flag.Boolean('safe').pipe(
     Flag.withDefault(false),
-    Flag.withDescription('Recovery boot: core plugins only, no user profile, no project config, no plugin files (same as MAOCODE_SAFE=1).'),
+    Flag.withDescription('Recovery boot: core plugins only, no user profile, no project config, no plugin files (same as NOTRECODE_SAFE=1).'),
   ),
 })
 
@@ -268,7 +268,7 @@ const serveInstall = Command.make(
     host: Flag.optional(Flag.String('host')).pipe(Flag.withDescription('Address the unit serves instead of server.host from config.')),
     port: Flag.optional(Flag.Int('port')).pipe(Flag.withDescription('Port the unit serves instead of server.port from config.')),
     project: Flag.optional(Flag.String('project')).pipe(
-      Flag.withDescription("Directory the server treats as its project instead of the installation home (the unit's WorkingDirectory and MAOCODE_PROJECT)."),
+      Flag.withDescription("Directory the server treats as its project instead of the installation home (the unit's WorkingDirectory and NOTRECODE_PROJECT)."),
     ),
     profile: Flag.optional(Flag.String('profile')).pipe(
       Flag.withDescription(
@@ -709,7 +709,9 @@ const tui = Command.make(
     url: Flag.optional(Flag.String('url')).pipe(
       Flag.withDescription('Drive a server started with `mao serve` instead of this installation; a server `mao servers add` paired supplies its own token.'),
     ),
-    tokenEnv: Flag.optional(Flag.String('token-env')).pipe(Flag.withDescription('The environment variable holding the server token (default MAOCODE_TOKEN).')),
+    tokenEnv: Flag.optional(Flag.String('token-env')).pipe(
+      Flag.withDescription('The environment variable holding the server token (default NOTRECODE_TOKEN).'),
+    ),
     color: Flag.optional(Flag.Literals('color', tuiColors)).pipe(Flag.withDescription('Color depth; auto reads NO_COLOR, COLORTERM and TERM.')),
     mouse: Flag.optional(Flag.Boolean('mouse')).pipe(
       Flag.withDescription('Clicks and wheel scrolling (default: the tui.mouse setting, on); --no-mouse leaves plain drag to select text.'),
@@ -1670,16 +1672,16 @@ export const runCli = (argv: ReadonlyArray<string>, options: RunCliOptions = {})
       )
     const current = yield* ConfigProvider.ConfigProvider
     const fromEnv: Record<string, string> = {}
-    if (profile !== undefined) fromEnv['MAOCODE_PROFILE'] = profile
-    if (safe) fromEnv['MAOCODE_SAFE'] = '1'
+    if (profile !== undefined) fromEnv['NOTRECODE_PROFILE'] = profile
+    if (safe) fromEnv['NOTRECODE_SAFE'] = '1'
     const injected = Object.keys(fromEnv).length === 0 ? current : ConfigProvider.orElse(ConfigProvider.fromEnv({ env: fromEnv }), current)
-    // `MAOCODE_SAFE` may already be in the environment (a shell, a test's provider): read it through the same provider
+    // `NOTRECODE_SAFE` may already be in the environment (a shell, a test's provider): read it through the same provider
     // the runtime does, so `--safe` and the variable mean the same boot.
-    const envSafe = Option.getOrElse(yield* Config.option(Config.String('MAOCODE_SAFE')), () => '')
+    const envSafe = Option.getOrElse(yield* Config.option(Config.String('NOTRECODE_SAFE')), () => '')
     if (safe || envSafe !== '') {
       const out = yield* Output
       yield* out.status(
-        'safe mode: core plugins only, no profile or project plugins (no profile settings, no project config, no plugin files). Drop --safe or unset MAOCODE_SAFE to boot normally.',
+        'safe mode: core plugins only, no profile or project plugins (no profile settings, no project config, no plugin files). Drop --safe or unset NOTRECODE_SAFE to boot normally.',
       )
     }
     return yield* command.pipe(

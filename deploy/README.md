@@ -52,8 +52,8 @@ through it in local workerd and checks the bundle stays free of `node:`. Not yet
 | `vpsLayer(options?)`      | `server` profile on `NodeServices`, `project: null`; exports the runtime services. `if (import.meta.main)` launches it.                                             |
 
 Served operations (Worker): the allow-list above over `POST /invoke/<operation id>` with `Authorization: Bearer
-<MAOCODE_TOKEN>`, plus an unauthenticated `GET /health`. `x-maocode-installation` picks the Durable Object (one isolated
-SQLite database per installation; default `default`). With `MAOCODE_PROBE=1` (or `probe: true`) an unauthenticated
+<NOTRECODE_TOKEN>`, plus an unauthenticated `GET /health`. `x-maocode-installation` picks the Durable Object (one isolated
+SQLite database per installation; default `default`). With `NOTRECODE_PROBE=1` (or `probe: true`) an unauthenticated
 `GET /probe` runs the kernel probe and returns one `{ name, ok, detail }` per feature. VPS: the runtime's default
 exposure (`threads.*`, `messages.*`, `runs.*`, `runtime.info`, …), same HTTP contract. Both answer `GET /health` with
 `{ "status": "ok" }` from the transport itself (`health: true`), so a probe treats them alike.
@@ -62,13 +62,13 @@ exposure (`threads.*`, `messages.*`, `runs.*`, `runtime.info`, …), same HTTP c
 
 ```ts
 // Cloudflare, inside a Durable Object (`src/worker.ts`): build the app once, then serve every request.
-const app = makeWorkerApp({ storage: state.storage, token: env.MAOCODE_TOKEN })
+const app = makeWorkerApp({ storage: state.storage, token: env.NOTRECODE_TOKEN })
 return app.handler(request)
 ```
 
 ```sh
 # VPS, as the systemd unit runs it
-MAOCODE_HOME=/var/lib/maocode node deploy/src/vps.ts
+NOTRECODE_HOME=/var/lib/maocode node deploy/src/vps.ts
 ```
 
 ### VPS without root: release binary + user unit (the simple path)
@@ -124,18 +124,18 @@ pnpm exec vitest run --project unit deploy     # VPS only
    403 for an operation outside the allow-list, per-installation isolation; restarts workerd on the same `persist`
    directory, asserts the threads are still there and that all six kernel-probe results are ok (guards, observe tap,
    stream, timers, subscription restart + pin drift, `explain`).
-2. `test/vps.test.ts` (unit): boots `vpsLayer()` on a temp `MAOCODE_HOME` with a `config.json` and a secret token, serves
+2. `test/vps.test.ts` (unit): boots `vpsLayer()` on a temp `NOTRECODE_HOME` with a `config.json` and a secret token, serves
    `runtime.info`/`threads.create`/`threads.list` over HTTP with auth (401 without a token), then boots again on the same
    home and asserts the thread persisted.
 
-`wrangler.jsonc` binds a **local test** token (`local-test-token`), participant and `MAOCODE_PROBE=1` so the workerd test
+`wrangler.jsonc` binds a **local test** token (`local-test-token`), participant and `NOTRECODE_PROBE=1` so the workerd test
 authenticates and probes like a deploy would. Deploys do not read that file.
 
 ## The isolated proof profile, and the check that reads it back
 
 `wrangler.proof.jsonc` is the one thing here that is meant to reach a real account, and it is deliberately small: a
 Worker named `maocode-threads-proof`, the `ThreadsObject` Durable Object class with its SQLite migration, and
-`<name>.<account>.workers.dev`. No Alchemy stack, no cache Worker, no custom domain, no relay, no `MAOCODE_PROBE`, and no
+`<name>.<account>.workers.dev`. No Alchemy stack, no cache Worker, no custom domain, no relay, no `NOTRECODE_PROBE`, and no
 credential in the tree — the bearer is a **secret binding**, never a `var`.
 
 `src/worker-proof.ts` is the smoke that judges the deployment, and it has two halves:
@@ -152,10 +152,10 @@ The periodic check `deploy/cloudflare-live` (`verification/src/checks/deploy.ts`
 
 ```sh
 # The owner's environment, once per machine that should check the deployment:
-export MAOCODE_VERIFY_CLOUDFLARE=1                       # the opt-in; without it the check skips
-export MAOCODE_CF_PROOF_URL=https://maocode-threads-proof.<account>.workers.dev
-export MAOCODE_CF_PROOF_THREAD=<the id --seed printed>   # the marker is read, never created
-export MAOCODE_CF_PROOF_TOKEN=<the deployment bearer, resolved from secret:MAOCODE_CF_PROOF_TOKEN>
+export NOTRECODE_VERIFY_CLOUDFLARE=1                       # the opt-in; without it the check skips
+export NOTRECODE_CF_PROOF_URL=https://maocode-threads-proof.<account>.workers.dev
+export NOTRECODE_CF_PROOF_THREAD=<the id --seed printed>   # the marker is read, never created
+export NOTRECODE_CF_PROOF_TOKEN=<the deployment bearer, resolved from secret:NOTRECODE_CF_PROOF_TOKEN>
 
 pnpm run verify:periodic --only deploy/cloudflare-live --json
 ```
@@ -170,19 +170,19 @@ means the secret binding accepts more than the deployment bearer.
 Two credentials are involved and they are not the same one. **Deploy auth** is the official CLI's own login (`wrangler
 login`, an OAuth session on the machine — golden rule 7: subscriptions and accounts through the provider's CLI, never an
 extracted token). **The runtime bearer** is a separate secret the Worker itself checks: generate it with a secure random
-source, keep it in the owner's secret storage as `secret:MAOCODE_CF_PROOF_TOKEN`, and hand it to the deploy (as the secret
-file below) and to the smoke (as `MAOCODE_TOKEN`) — the deploy login is never the Worker's bearer. Commands run from `deploy/`:
+source, keep it in the owner's secret storage as `secret:NOTRECODE_CF_PROOF_TOKEN`, and hand it to the deploy (as the secret
+file below) and to the smoke (as `NOTRECODE_TOKEN`) — the deploy login is never the Worker's bearer. Commands run from `deploy/`:
 
 ```sh
 node src/build-worker.ts --minify                        # dist/worker.js, the profile serves it with `no_bundle: true`
 pnpm exec wrangler deploy --config wrangler.proof.jsonc --dry-run   # proves the profile without an account
 
 # A private temp dir, mode 0700, one JSON file mode 0600, removed even on failure:
-#   { "MAOCODE_TOKEN": "<the runtime bearer>" }
+#   { "NOTRECODE_TOKEN": "<the runtime bearer>" }
 pnpm exec wrangler deploy --config wrangler.proof.jsonc --secrets-file "$SECRET_FILE"
 
-MAOCODE_TOKEN=<the runtime bearer> node src/worker-proof.ts --origin https://maocode-threads-proof.<account>.workers.dev --seed
-MAOCODE_TOKEN=<the runtime bearer> node src/worker-proof.ts --origin https://maocode-threads-proof.<account>.workers.dev --thread <the id --seed printed> --json
+NOTRECODE_TOKEN=<the runtime bearer> node src/worker-proof.ts --origin https://maocode-threads-proof.<account>.workers.dev --seed
+NOTRECODE_TOKEN=<the runtime bearer> node src/worker-proof.ts --origin https://maocode-threads-proof.<account>.workers.dev --thread <the id --seed printed> --json
 ```
 
 Then set the four variables above and run `pnpm run verify:periodic --only deploy/cloudflare-live`.
@@ -214,7 +214,7 @@ machine has no credentials. Commands run from `deploy/`.
 
 `alchemy.cloudflare.ts` declares an async Worker whose `main` is `src/worker.ts` (Alchemy bundles it), binding `THREADS`
 to the `ThreadsObject` Durable Object class (SQLite storage; Alchemy ships the `exports` migration), and binds
-`MAOCODE_TOKEN` from the environment as a `secret_text`. Its `build.input.treeshake` mirrors `src/bundle.ts`, so the
+`NOTRECODE_TOKEN` from the environment as a `secret_text`. Its `build.input.treeshake` mirrors `src/bundle.ts`, so the
 deployed bundle is as free of `node:` imports as the tested one.
 
 ```sh
@@ -225,7 +225,7 @@ pnpm exec alchemy profile create prod
 pnpm exec alchemy profile edit --profile prod --add cloudflare
 
 # The bearer token every client presents. Anything random qualifies.
-export MAOCODE_TOKEN="$(node -e 'console.log(crypto.randomUUID())')"
+export NOTRECODE_TOKEN="$(node -e 'console.log(crypto.randomUUID())')"
 export ALCHEMY_PROFILE=prod
 
 pnpm exec alchemy plan --config alchemy.cloudflare.ts --stage prod     # preview: Worker + DO namespace
@@ -233,14 +233,14 @@ pnpm exec alchemy deploy --config alchemy.cloudflare.ts --stage prod    # prints
 
 URL=<url printed by deploy>
 curl "$URL/health"
-curl -X POST "$URL/invoke/threads.create" -H "authorization: Bearer $MAOCODE_TOKEN" -H 'x-maocode-installation: me' -H 'content-type: application/json' -d '{"title":"Fix login","project":"p1"}'
-curl -X POST "$URL/invoke/threads.list"   -H "authorization: Bearer $MAOCODE_TOKEN" -H 'x-maocode-installation: me' -H 'content-type: application/json' -d '{"project":"p1"}'
+curl -X POST "$URL/invoke/threads.create" -H "authorization: Bearer $NOTRECODE_TOKEN" -H 'x-maocode-installation: me' -H 'content-type: application/json' -d '{"title":"Fix login","project":"p1"}'
+curl -X POST "$URL/invoke/threads.list"   -H "authorization: Bearer $NOTRECODE_TOKEN" -H 'x-maocode-installation: me' -H 'content-type: application/json' -d '{"project":"p1"}'
 
 pnpm exec alchemy logs --config alchemy.cloudflare.ts --stage prod
 pnpm exec alchemy destroy --config alchemy.cloudflare.ts --stage prod --yes
 ```
 
-CI: set `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` and `MAOCODE_TOKEN` and run the deploy with `--yes`. The free
+CI: set `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` and `NOTRECODE_TOKEN` and run the deploy with `--yes`. The free
 plan allows 3 MB gzip per Worker; this bundle is ~130 KB gzip, so more plugins fit.
 
 ### Spend limits on the owner's account
@@ -287,15 +287,15 @@ On the host (once), write the installation config and the secret env file:
 `/etc/maocode/env` (read by the unit, optional) — only the secret value, never in the repo:
 
 ```sh
-MAOCODE_SECRET_VPS=<a long random string>
+NOTRECODE_SECRET_VPS=<a long random string>
 ```
 
 Then deploy from the repo:
 
 ```sh
 cd deploy
-export MAOCODE_VPS_HOST=root@my-vps.example.com
-export MAOCODE_VPS_PORT=7340
+export NOTRECODE_VPS_HOST=root@my-vps.example.com
+export NOTRECODE_VPS_PORT=7340
 pnpm exec alchemy deploy --config alchemy.vps.ts --stage prod --yes
 
 curl -s -o /dev/null -w '%{http_code}\n' "http://my-vps.example.com:7340/"   # 404 means the server is bound
@@ -307,7 +307,7 @@ treats any non-`000` curl status as healthy.
 
 ### AWS (deferred)
 
-Not implemented, and nothing to run. The VPS profile already runs on EC2 unchanged: point `MAOCODE_VPS_HOST` at the
+Not implemented, and nothing to run. The VPS profile already runs on EC2 unchanged: point `NOTRECODE_VPS_HOST` at the
 instance. The Alchemy-native route would be `@alchemy.run/aws` (installed, unused): an EC2 instance or ECS service
 running `src/vps.ts`, with storage either `node:sqlite` on an EBS volume (single writer) or Postgres behind the same
 `SqlClient` (`@effect/sql-pg`). Lambda is a poor fit for a long-lived kernel with subscriptions.
@@ -335,7 +335,7 @@ running `src/vps.ts`, with storage either `node:sqlite` on an EBS volume (single
    workerd, `toWebHandlerLayer(makeTransportApp(...), layer)` never resolves the request (reproduced with only the
    transport and a fake plugin); the same app served through `HttpRouter.toWebHandler` answers. The catch-all handler
    builds the app per request from the route's context (two service lookups; the kernel layer is built once).
-8. **Diagnostics are opt-in.** The kernel probe (carried from the retired spike) is mounted only with `MAOCODE_PROBE=1`, so a
+8. **Diagnostics are opt-in.** The kernel probe (carried from the retired spike) is mounted only with `NOTRECODE_PROBE=1`, so a
    deployed Worker exposes `/health` and the operation allow-list, not kernel internals. `wrangler.jsonc` sets the flag
    for the workerd test only.
 9. **Alchemy async-Worker form.** `ThreadsObject` is a plain class, so `src/worker.ts` stays a plain module that the same
@@ -369,8 +369,8 @@ benchmark measures the same shapes against these sources yet.
 2. **Subscriptions are not served over the network.** The Worker serves unary operations only; a browser WebSocket
    upgrade is not part of the Fetch app here (`request.upgrade` needs a server). `threads.watch`/`messages.watch` work
    in-process only. Hibernatable WebSockets in the DO and SSE on the VPS are the two routes.
-3. **A single token per deployment.** Every caller shares `MAOCODE_TOKEN` and the same participant id
-   (`MAOCODE_PARTICIPANT`, kind `service`). Multi-tenant identity needs another `Authenticate` layer (per-installation
+3. **A single token per deployment.** Every caller shares `NOTRECODE_TOKEN` and the same participant id
+   (`NOTRECODE_PARTICIPANT`, kind `service`). Multi-tenant identity needs another `Authenticate` layer (per-installation
    tokens), and the DO instance is chosen by a client-supplied header.
 4. **Detached `observe` taps can be cut.** Kernel observe contributions run in a `forkDetach` fiber; a tap still running
    when the Worker returns its Response may be cancelled unless forwarded to `ctx.waitUntil`. `test/wait-until.system.test.ts`

@@ -5,7 +5,7 @@ import { Host } from './host.ts'
  * The pid of the test run that owns this process, set by the leak check's global setup (`tooling/test-leaks/global.ts`)
  * in the vitest main process and inherited by every child a test spawns. Internal; no installation sets it.
  */
-export const testOwnerVariable = 'MAOCODE_TEST_OWNER_PID'
+export const testOwnerVariable = 'NOTRECODE_TEST_OWNER_PID'
 
 /**
  * The loss of the test run that started this server, or `None` outside a test run.

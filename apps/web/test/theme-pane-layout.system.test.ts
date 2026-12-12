@@ -8,7 +8,7 @@ import { openSession, platform, type Viewport } from './dev-session.ts'
  * (`base.css`), and that sheet must not change the column itself: a long thread keeps the height, width and wheel
  * scrolling it has under the plain light theme. The sheet once set `min-height: 100%` on the column, which in the
  * `column-reverse` scroller let it shrink to the pane: the turns spilled over the top, out of reach of the wheel.
- * Screenshots: `apps/web/artifacts/themes/` (`MAOCODE_SCREENSHOTS=1`).
+ * Screenshots: `apps/web/artifacts/themes/` (`NOTRECODE_SCREENSHOTS=1`).
  */
 
 // Dark: Dracula draws its picture only in its dark half, and Ember and Aurora are dark-only.
@@ -83,7 +83,7 @@ describe('web: a decorated theme keeps the conversation pane', () => {
       () =>
         Effect.gen(function* () {
           const { open, paths, pageErrors } = yield* openSession(JSON.stringify([{ text: [transcript] }, { text: [transcript] }]))
-          if (globalThis.process?.env.MAOCODE_SCREENSHOTS === '1')
+          if (globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1')
             yield* (yield* FileSystem.FileSystem).makeDirectory(`${paths.artifacts}/themes`, { recursive: true })
           for (const [viewport, title] of [
             [desktop, 'Desktop long thread'],

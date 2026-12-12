@@ -64,7 +64,7 @@ const resolvingPlugin = definePlugin({
 
 /** One process lifetime on `home`, as an entry point runs it: `use` runs inside the runtime layer, closed when it ends. */
 const session = <A, E>(options: { readonly home: string; readonly profile?: ProfileOptions; readonly use: Effect.Effect<A, E, Kernel | Runtime> }) =>
-  options.use.pipe(Effect.provide(local(options.profile).pipe(Layer.provide(environment({ MAOCODE_HOME: options.home, MAOCODE_SECRET_VAPID: value })))))
+  options.use.pipe(Effect.provide(local(options.profile).pipe(Layer.provide(environment({ NOTRECODE_HOME: options.home, NOTRECODE_SECRET_VAPID: value })))))
 
 describe('secrets.list', () => {
   it.live(
@@ -95,7 +95,7 @@ describe('secrets.list', () => {
                 },
                 {
                   alias: 'VAPID',
-                  variable: 'MAOCODE_SECRET_VAPID',
+                  variable: 'NOTRECODE_SECRET_VAPID',
                   state: 'set',
                   // The environment answers first and the secret-stores plugin is off here, so the store is `env`.
                   store: 'env',
@@ -269,7 +269,7 @@ describe('secrets.list with the secret-stores plugin loaded', () => {
         // Only named, never referenced: the alias is what `secrets.set` stores and the list reports. The plain file is
         // pinned as the write target, so the test never writes this machine's real keychain.
         yield* dirs.writeJson(dirs.installationFile, {
-          secrets: { STORED: 'MAOCODE_SECRET_STORED' },
+          secrets: { STORED: 'NOTRECODE_SECRET_STORED' },
           plugins: { builtin: { 'secret-stores': { config: { writeTo: 'file' } } } },
         })
         yield* session({
@@ -296,10 +296,10 @@ describe('secrets.list with the secret-stores plugin loaded', () => {
               }),
             )(yield* kernel.invokeEncoded('secrets.list', {}))
             const row = listed.secrets.find(entry => entry.alias === 'STORED')
-            assert.deepStrictEqual(row, { alias: 'STORED', variable: 'MAOCODE_SECRET_STORED', state: 'set', store: 'file', uses: [] })
+            assert.deepStrictEqual(row, { alias: 'STORED', variable: 'NOTRECODE_SECRET_STORED', state: 'set', store: 'file', uses: [] })
             assert.deepStrictEqual(
               listed.secrets.find(entry => entry.alias === 'ORPHAN'),
-              { alias: 'ORPHAN', variable: 'MAOCODE_SECRET_ORPHAN', state: 'set', store: 'file', uses: [] },
+              { alias: 'ORPHAN', variable: 'NOTRECODE_SECRET_ORPHAN', state: 'set', store: 'file', uses: [] },
             )
             assert.notInclude(JSON.stringify(listed), value)
             // The doctor names the store a pasted key would land in, and warns while that is a plain file.

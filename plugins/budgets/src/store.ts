@@ -173,7 +173,7 @@ export const makeStore = Effect.gen(function* () {
           error =>
             new BudgetsStorageFailure({
               message: `budgets ${what} failed: ${String(error)}`,
-              hint: 'Check that the installation database under MAOCODE_HOME is writable, then retry.',
+              hint: 'Check that the installation database under NOTRECODE_HOME is writable, then retry.',
             }),
         ),
       )

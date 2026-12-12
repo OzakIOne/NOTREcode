@@ -12,7 +12,7 @@ import { servedBundle, setupLeft } from './served-app.ts'
  * on a write. Sam sends; Lee's page follows Sam's turn, so its seat names the thread's agent as the agent directory does ("Queue for maocode", `agents.ofThread`), never its id. Lee's steer right after
  * Sam's send asks inline ("Sam sent just now · Steer anyway · Queue") and Lee queues; Sam's steer right after Lee's edit
  * asks the same way. Then both press Queue on one shared revision at once, and the queue holds it once (`drafts.claim`).
- * `MAOCODE_SCREENSHOTS=1` writes `apps/web/artifacts/multiplayer-composer/{phone-01-queue-for,phone-02-guard,desktop-01-guard,desktop-02-once,phone-03-once}.png`.
+ * `NOTRECODE_SCREENSHOTS=1` writes `apps/web/artifacts/multiplayer-composer/{phone-01-queue-for,phone-02-guard,desktop-01-guard,desktop-02-once,phone-03-once}.png`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [
@@ -20,7 +20,7 @@ const viewports: ReadonlyArray<Viewport> = [
   { name: 'phone', width: 390, height: 844, touch: true },
 ]
 
-const screenshots = globalThis.process?.env.MAOCODE_SCREENSHOTS === '1'
+const screenshots = globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1'
 
 /**
  * The page is signed in and live. Bounded, and a miss says what the page drew instead: an unbounded wait here ran into the
@@ -88,9 +88,9 @@ const startServe = (options: { readonly bundle: string; readonly home: string; r
         ...options.env,
         PATH: globalThis.process.env['PATH'] ?? '',
         HOME: options.home,
-        MAOCODE_HOME: options.home,
-        MAOCODE_PROJECT: options.outside,
-        MAOCODE_OPEN: '0',
+        NOTRECODE_HOME: options.home,
+        NOTRECODE_PROJECT: options.outside,
+        NOTRECODE_OPEN: '0',
       },
     })
     // The server's own words when it refuses to start: a config it rejects names itself here, not as a bare exit code.
@@ -223,7 +223,7 @@ describe('web: the shared composer’s etiquette', () => {
               bundle: path.join(yield* servedBundle, 'mao.mjs'),
               home: serveHome,
               outside,
-              env: { MAOCODE_SECRET_OWNER: ownerToken, MAOCODE_SCRIPTED_MODEL: scriptFile },
+              env: { NOTRECODE_SECRET_OWNER: ownerToken, NOTRECODE_SCRIPTED_MODEL: scriptFile },
             }),
             ({ child }) => child.kill().pipe(Effect.ignore),
           )

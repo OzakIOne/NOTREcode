@@ -215,7 +215,7 @@ export const makeRunner = (services: RunnerServices) => {
       })
     const root = place === 'project' ? at.project : at.home
     if (root === null)
-      return yield* new EvalRefused({ message: 'this installation has no home directory', hint: 'Set MAOCODE_HOME, or write it to the project.' })
+      return yield* new EvalRefused({ message: 'this installation has no home directory', hint: 'Set NOTRECODE_HOME, or write it to the project.' })
     const directory = place === 'project' ? path.join(root, '.maocode', 'evals') : path.join(root, 'evals')
     const file = path.join(directory, `${input.name}.eval.json`)
     if (yield* fs.exists(file).pipe(Effect.orElseSucceed(() => false)))
@@ -344,7 +344,7 @@ export const makeRunner = (services: RunnerServices) => {
     services.spawner.spawn(
       ChildProcess.make(cli.command, [...cli.args, ...args], {
         cwd: place.cwd,
-        env: { MAOCODE_HOME: place.home, MAOCODE_SCRIPTED_MODEL: place.script, NO_COLOR: '1' },
+        env: { NOTRECODE_HOME: place.home, NOTRECODE_SCRIPTED_MODEL: place.script, NO_COLOR: '1' },
         extendEnv: true,
         stdout: 'pipe',
         stderr: 'pipe',

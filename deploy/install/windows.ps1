@@ -29,7 +29,7 @@ param(
     # The WSL distribution to install and to run `mao` in.
     [string] $Distro = 'Ubuntu',
 
-    # Where the release is served: the same bucket `cli/install.sh` comes from. `MAOCODE_RELEASE_BASE_URL` wins.
+    # Where the release is served: the same bucket `cli/install.sh` comes from. `NOTRECODE_RELEASE_BASE_URL` wins.
     [string] $ReleaseBaseUrl = 'https://pub-03b1bc87d4bf4953be2823797a4755e0.r2.dev',
 
     # Where this script is served from, so an unelevated run can relaunch itself elevated with the same line.
@@ -45,8 +45,8 @@ param(
 $ErrorActionPreference = 'Stop'
 $program = 'mao windows setup'
 
-if (-not [string]::IsNullOrWhiteSpace($env:MAOCODE_RELEASE_BASE_URL)) {
-    $ReleaseBaseUrl = $env:MAOCODE_RELEASE_BASE_URL
+if (-not [string]::IsNullOrWhiteSpace($env:NOTRECODE_RELEASE_BASE_URL)) {
+    $ReleaseBaseUrl = $env:NOTRECODE_RELEASE_BASE_URL
 }
 $base = $ReleaseBaseUrl.TrimEnd('/')
 $keysBase = "$base/windows/keys/"
@@ -78,7 +78,7 @@ Options:
   -Key <key|code>       the public key this machine accepts: an ssh-ed25519 line, or a short code at
                         ${keysBase}<code>.pub
   -Distro <name>        the WSL distribution (default Ubuntu)
-  -ReleaseBaseUrl <url> where the release is served (default $base, MAOCODE_RELEASE_BASE_URL wins)
+  -ReleaseBaseUrl <url> where the release is served (default $base, NOTRECODE_RELEASE_BASE_URL wins)
   -SourceUrl <url>      where this script is served, for the elevated relaunch (default $SourceUrl)
   -NoSshd               skip the OpenSSH server and its key
   -NoMaocode            skip installing mao inside WSL

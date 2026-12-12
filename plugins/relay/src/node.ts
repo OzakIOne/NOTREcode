@@ -30,13 +30,13 @@ export const serveRelay = Effect.fn('relay serve')(function* (
 })
 
 /**
- * `node plugins/relay/src/node.ts`: a standalone relay for a VPS. `MAOCODE_RELAY_HOST` (default 127.0.0.1, put TLS in
- * front of it) and `MAOCODE_RELAY_PORT` (default 8787). Prints one `READY {"url":…}` line.
+ * `node plugins/relay/src/node.ts`: a standalone relay for a VPS. `NOTRECODE_RELAY_HOST` (default 127.0.0.1, put TLS in
+ * front of it) and `NOTRECODE_RELAY_PORT` (default 8787). Prints one `READY {"url":…}` line.
  */
 if (import.meta.main)
   Effect.gen(function* () {
-    const host = yield* Config.String('MAOCODE_RELAY_HOST').pipe(Config.withDefault('127.0.0.1'))
-    const port = yield* Config.Int('MAOCODE_RELAY_PORT').pipe(Config.withDefault(8787))
+    const host = yield* Config.String('NOTRECODE_RELAY_HOST').pipe(Config.withDefault('127.0.0.1'))
+    const port = yield* Config.Int('NOTRECODE_RELAY_PORT').pipe(Config.withDefault(8787))
     const relay = yield* serveRelay({ host, port })
     yield* Console.log(`READY ${JSON.stringify({ url: relay.url, wsUrl: relay.wsUrl })}`)
     return yield* Effect.never

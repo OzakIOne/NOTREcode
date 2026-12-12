@@ -53,21 +53,21 @@ const scenarios: ReadonlyArray<Scenario> = [
     runs: 3,
     probe: probes.plugin,
     args: ['node', 'tooling/typecheck/main.ts', '--no-cache'],
-    env: { MAOCODE_TYPECHECK_BASE: 'HEAD' },
+    env: { NOTRECODE_TYPECHECK_BASE: 'HEAD' },
   },
   {
     name: 'typecheck:affected-shared',
     runs: 2,
     probe: probes.shared,
     args: ['node', 'tooling/typecheck/main.ts', '--no-cache'],
-    env: { MAOCODE_TYPECHECK_BASE: 'HEAD' },
+    env: { NOTRECODE_TYPECHECK_BASE: 'HEAD' },
   },
   {
     name: 'typecheck:affected-plugin-cached',
     runs: 2,
     probe: probes.plugin,
     args: ['node', 'tooling/typecheck/main.ts'],
-    env: { MAOCODE_TYPECHECK_BASE: 'HEAD' },
+    env: { NOTRECODE_TYPECHECK_BASE: 'HEAD' },
   },
 ]
 

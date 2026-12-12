@@ -31,7 +31,7 @@ const live = <A, E>(body: Effect.Effect<A, E, Scope.Scope | Layer.Success<typeof
 const resolveSecret = (ref: string) =>
   ref === 'secret:HCLOUD_TOKEN'
     ? Effect.succeed(Redacted.make(stubToken))
-    : Effect.fail({ message: `${ref} is not set: export MAOCODE_SECRET_${ref.slice(7)}` })
+    : Effect.fail({ message: `${ref} is not set: export NOTRECODE_SECRET_${ref.slice(7)}` })
 
 /** The single-quoted shell words of a line, unquoted (the adapter quotes every word; test values hold no quote). */
 const words = (line: string) => [...line.matchAll(/'([^']*)'/g)].map(match => match[1] ?? '')
@@ -39,7 +39,7 @@ const words = (line: string) => [...line.matchAll(/'([^']*)'/g)].map(match => ma
 /** What cloud-init would do with the user data: read the token from the env-file line and the worker flags from ExecStart. */
 const cloudInit = (userData: string) => {
   const lines = userData.split('\n')
-  const token = words(lines.find(line => line.startsWith("printf 'MAOCODE_ENROLLMENT_TOKEN=")) ?? '')[1] ?? ''
+  const token = words(lines.find(line => line.startsWith("printf 'NOTRECODE_ENROLLMENT_TOKEN=")) ?? '')[1] ?? ''
   const exec = words(lines.find(line => line.startsWith('ExecStart=')) ?? '')
   const flag = (name: string) => exec[exec.indexOf(name) + 1] ?? ''
   return {
@@ -139,7 +139,7 @@ describe('compute-hetzner against a local Hetzner API stub', () => {
               .split('\n')
               .filter(line => line.includes(enrollment))
               .map(line => line.slice(0, 40)),
-            ["printf 'MAOCODE_ENROLLMENT_TOKEN=%s\\n' '"],
+            ["printf 'NOTRECODE_ENROLLMENT_TOKEN=%s\\n' '"],
           )
           assert.include(userData, 'rm -f worker.env')
         }),
@@ -231,7 +231,7 @@ describe('compute-hetzner against a local Hetzner API stub', () => {
         const unresolved = yield* setup({ token: 'secret:OTHER' })
         const missing = yield* Effect.flip(unresolved.kernel.invoke(computeAdapterCreate, { provider: 'hetzner', machineId: 'h6', spec: {} }))
         assert.instanceOf(missing, ComputeNotConfigured)
-        assert.include(missing.message, 'MAOCODE_SECRET_OTHER')
+        assert.include(missing.message, 'NOTRECODE_SECRET_OTHER')
 
         const refused = yield* setup({ resolveSecret: () => Effect.succeed(Redacted.make('wrong')) })
         const denied = yield* Effect.flip(refused.kernel.invoke(computeAdapterCreate, { provider: 'hetzner', machineId: 'h7', spec: {} }))

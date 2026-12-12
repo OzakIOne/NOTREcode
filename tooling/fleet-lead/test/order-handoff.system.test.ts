@@ -572,7 +572,7 @@ const cli = (fleet: PilotFleet, args: ReadonlyArray<string>) =>
     return answer
   })
 
-const pilotEnv = (fleet: PilotFleet) => ({ MAOCODE_HOME: fleet.home, PATH: `${fleet.bin}:${process.env['PATH'] ?? ''}` })
+const pilotEnv = (fleet: PilotFleet) => ({ NOTRECODE_HOME: fleet.home, PATH: `${fleet.bin}:${process.env['PATH'] ?? ''}` })
 
 interface PilotFleet {
   readonly root: string

@@ -44,8 +44,8 @@ marked `destructive`. The adapter seams are `Internal` exposures: the token neve
    destroys what it created. `mao runs timeline compute-provision-<id>` shows the steps.
 3. **Enrollment** — `fleet.enroll { workerId }` issues a token bound to the machine id and spent by its first join.
    The token is never stored (not in `compute_machines`, not in the journal: `enroll` journals only `{ workerId }`),
-   travels as `Redacted`, and each adapter hands it over out of band: `MAOCODE_ENROLLMENT_TOKEN` in the worker's
-   environment (local), ssh's stdin read by the remote shell (ssh), `docker run -e MAOCODE_ENROLLMENT_TOKEN` with the
+   travels as `Redacted`, and each adapter hands it over out of band: `NOTRECODE_ENROLLMENT_TOKEN` in the worker's
+   environment (local), ssh's stdin read by the remote shell (ssh), `docker run -e NOTRECODE_ENROLLMENT_TOKEN` with the
    value only in the docker CLI's environment (docker).
 4. **Idle TTL** — a reaper (acting as the service participant `compute:idle`) checks every `idleCheckMs` (30 s) and
    releases a `ready` machine with no outstanding work idle for `idleTtlMs` (15 min, or the spec's). `fleet.run` and
@@ -133,7 +133,7 @@ list | show | release` against `mao serve` ([recorded session](../../apps/cli/ar
    compute/docker-real` (`verification/src/checks/compute.ts`, ledger CP1).
    `test/ssh.system.test.ts`: a real host over ssh; runs only from `--only compute/ssh-real` (ledger CP2, passed on
    a Raspberry Pi 2026-11-25).
-5. `test/render.test.ts`: every render spec over a real session; `MAOCODE_SCREENSHOTS=1` rewrites
+5. `test/render.test.ts`: every render spec over a real session; `NOTRECODE_SCREENSHOTS=1` rewrites
    `apps/cli/artifacts/compute-session.txt`.
 6. Adapter packages: `compute-ssh/test/ssh.test.ts` (script quoting), `compute-docker/test/docker.test.ts` (run
    arguments, URL rewrite).
@@ -142,7 +142,7 @@ list | show | release` against `mao serve` ([recorded session](../../apps/cli/ar
 
 1. **No cloud VM has run for real.** ssh is proven on a real Raspberry Pi and docker on a real daemon, both in periodic
    checks (`compute/ssh-real`, `compute/docker-real`); `compute-hetzner` is proven against a local API stub, and its
-   real check needs `MAOCODE_VERIFY_SPEND=1` and a token. A hosted boat.dev client, a real Firecracker run (CP6) and other clouds (EC2, Fly) are
+   real check needs `NOTRECODE_VERIFY_SPEND=1` and a token. A hosted boat.dev client, a real Firecracker run (CP6) and other clouds (EC2, Fly) are
    not written ([plans/17](../../plans/17-verification-debt.md) CP3).
 2. **Images and bootstrap** are the operator's, except Firecracker rootfs images (`compute.microvm.image.build`): the
    docker or OCI image or the ssh host must already have `mao` (or Node plus the fleet package); `installCommand` is a

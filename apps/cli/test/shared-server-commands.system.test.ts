@@ -57,11 +57,11 @@ const status = (dirs: { readonly home: string; readonly project: string }) =>
   })
 
 /** The daemon a test starts directly: long idle windows so it never exits under the test. */
-const longIdle = { MAOCODE_SHARED_SERVER_IDLE_MS: '60000', MAOCODE_SHARED_SERVER_PROJECT_IDLE_MS: '60000' } as const
+const longIdle = { NOTRECODE_SHARED_SERVER_IDLE_MS: '60000', NOTRECODE_SHARED_SERVER_PROJECT_IDLE_MS: '60000' } as const
 
 const terminalEnv = (home: string, extra: Readonly<Record<string, string>> = {}) => ({
   HOME: home,
-  MAOCODE_HOME: home,
+  NOTRECODE_HOME: home,
   PATH: globalThis.process?.env?.PATH ?? '/usr/bin:/bin',
   ...extra,
 })
@@ -288,7 +288,7 @@ describe('mao server', () => {
           yield* sharedServer({
             project: paReal,
             mode: 'auto',
-            env: terminalEnv(dirs.home, { MAOCODE_SCRIPTED_MODEL: script }),
+            env: terminalEnv(dirs.home, { NOTRECODE_SCRIPTED_MODEL: script }),
             daemonEnv: longIdle,
           }).pipe(Effect.provide(buffered.layer)),
         )

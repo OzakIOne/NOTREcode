@@ -50,7 +50,7 @@ describe('webhooks on the server profile', () => {
         }).pipe(
           Effect.provide(
             server({ project: null, pluginLoad: 'off' }).pipe(
-              Layer.provide(environment({ MAOCODE_HOME: dirs.home, MAOCODE_SECRET_ALICE: 'alice-token', MAOCODE_SECRET_HOOK: hookSecret })),
+              Layer.provide(environment({ NOTRECODE_HOME: dirs.home, NOTRECODE_SECRET_ALICE: 'alice-token', NOTRECODE_SECRET_HOOK: hookSecret })),
             ),
           ),
         )

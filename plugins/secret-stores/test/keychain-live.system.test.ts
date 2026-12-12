@@ -5,17 +5,17 @@ import { keychainBackend } from '../src/keychain.ts'
 
 /**
  * The macOS keychain, live: the SEC1 / V359 row of the verification ledger, which no CI runner covers because the macOS
- * runners are GitHub's and none of them unlocks a login keychain. Opt-in (`MAOCODE_VERIFY_KEYCHAIN=1`), because this
+ * runners are GitHub's and none of them unlocks a login keychain. Opt-in (`NOTRECODE_VERIFY_KEYCHAIN=1`), because this
  * writes real items to this person's keychain: two uniquely named, disposable ones under a `maocode-verify-<hex>`
  * service, which the finalizer deletes whatever happened. The fixture test (`keychain.test.ts`) runs the same store
- * under `MAOCODE_TEST_KEYCHAIN=1`; this one proves the store's promise that an item is read, and removed, alone.
+ * under `NOTRECODE_TEST_KEYCHAIN=1`; this one proves the store's promise that an item is read, and removed, alone.
  */
-const optedIn = globalThis.process.env['MAOCODE_VERIFY_KEYCHAIN'] === '1'
+const optedIn = globalThis.process.env['NOTRECODE_VERIFY_KEYCHAIN'] === '1'
 const absent =
   globalThis.process.platform === 'darwin'
     ? optedIn
       ? false
-      : 'this test writes real keychain items: set MAOCODE_VERIFY_KEYCHAIN=1 on an unlocked Mac to run it'
+      : 'this test writes real keychain items: set NOTRECODE_VERIFY_KEYCHAIN=1 on an unlocked Mac to run it'
     : 'the macOS keychain exists only on darwin'
 
 /** The values the round trip stores: no output, error or argv of this run may contain either. */

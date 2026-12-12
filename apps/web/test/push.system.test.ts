@@ -66,8 +66,8 @@ describe('Settings › Notifications: Web Push', () => {
           const project = yield* projectWithWebPush
           const { paths, open, pageErrors } = yield* openSession('[]', {
             devArgs: ['--project', project],
-            // A project carries its settings only once trusted; MAOCODE_TRUST_ALL is that grant for a scratch project.
-            env: { MAOCODE_SECRET_VAPID: JSON.stringify(jwk), MAOCODE_TRUST_ALL: '1' },
+            // A project carries its settings only once trusted; NOTRECODE_TRUST_ALL is that grant for a scratch project.
+            env: { NOTRECODE_SECRET_VAPID: JSON.stringify(jwk), NOTRECODE_TRUST_ALL: '1' },
           })
           for (const viewport of viewports) {
             const page = yield* open(viewport)

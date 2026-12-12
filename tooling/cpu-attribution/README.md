@@ -26,7 +26,7 @@ frames (`(native):0 read`), `wasm://` frames, and code outside the root.
 ## How to run
 
 ```sh
-# profile one command from source, on a scratch MAOCODE_HOME (never ~/.maocode, never a running server)
+# profile one command from source, on a scratch NOTRECODE_HOME (never ~/.maocode, never a running server)
 node tooling/cpu-attribution/main.ts -- threads list
 node tooling/cpu-attribution/main.ts --top 5 --json -- --help
 

@@ -11,7 +11,7 @@ import { openFolds } from './fixtures/folds.ts'
  * file start one, and the page must settle: the reply appears in the timeline and the composer's right seat is Send
  * again, at 1280 and at 390 px, while `runs.get` reports the run completed.
  *
- * `MAOCODE_SCREENSHOTS=1` writes `apps/web/artifacts/external-settle-{desktop,phone}.png`.
+ * `NOTRECODE_SCREENSHOTS=1` writes `apps/web/artifacts/external-settle-{desktop,phone}.png`.
  */
 
 const desktop: Viewport = { name: 'desktop', width: 1280, height: 800 }
@@ -113,9 +113,9 @@ describe('web: a thread run by an external CLI settles to Send', () => {
               CLAUDE_CONFIG_DIR: path.join(loginHome, '.claude'),
               PATH: `${shims}:${process.env.PATH ?? ''}`,
               // The external runtime is off by default: turning it on is what a distribution does once a CLI is signed in.
-              MAOCODE_WEB_ENABLE: 'agent-runtimes',
+              NOTRECODE_WEB_ENABLE: 'agent-runtimes',
               // An external CLI turn is owner-only (`runs/granted-kind`): the page speaks as the installation owner.
-              MAOCODE_WEB_OWNER: '1',
+              NOTRECODE_WEB_OWNER: '1',
             },
           })
           const first = yield* open(desktop)

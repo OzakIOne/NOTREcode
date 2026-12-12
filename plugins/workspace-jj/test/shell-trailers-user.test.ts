@@ -112,7 +112,7 @@ describe("a user's own commit trailers", () => {
         )
         const kernel = yield* trailerKernel()
         const workspace = yield* kernel.invoke(workspacesCreate, { thread: 'tr1', project: repo.root }).pipe(withInvocation(asThread('tr1')))
-        yield* withProcessEnv({ JJ_CONFIG: config, MAOCODE_NO_TRAILERS: undefined })(
+        yield* withProcessEnv({ JJ_CONFIG: config, NOTRECODE_NO_TRAILERS: undefined })(
           shell({ kernel, command: 'echo work > note.txt && jj commit -m "feat: a shell commit"' }),
         )
         const description = yield* repo.jj.text(['log', '-r', '@-', '-T', 'description'], { cwd: workspace.path })
@@ -132,7 +132,7 @@ describe("a user's own commit trailers", () => {
         )
         const kernel = yield* trailerKernel()
         const workspace = yield* kernel.invoke(workspacesCreate, { thread: 'tr1', project: repo.root }).pipe(withInvocation(asThread('tr1')))
-        yield* withProcessEnv({ JJ_CONFIG: config, MAOCODE_NO_TRAILERS: undefined })(
+        yield* withProcessEnv({ JJ_CONFIG: config, NOTRECODE_NO_TRAILERS: undefined })(
           shell({ kernel, command: 'echo work > note.txt && jj commit -m "feat: a shell commit"' }),
         )
         const description = yield* repo.jj.text(['log', '--no-graph', '-r', '@-', '-T', 'description'], { cwd: workspace.path })
@@ -149,7 +149,7 @@ describe("a user's own commit trailers", () => {
         const config = yield* userJjConfig('[user]\nname = "Trailer User"\nemail = "trailer@maocode.test"\n')
         const kernel = yield* trailerKernel()
         const workspace = yield* kernel.invoke(workspacesCreate, { thread: 'tr1', project: repo.root }).pipe(withInvocation(asThread('tr1')))
-        yield* withProcessEnv({ JJ_CONFIG: config, MAOCODE_NO_TRAILERS: undefined })(
+        yield* withProcessEnv({ JJ_CONFIG: config, NOTRECODE_NO_TRAILERS: undefined })(
           shell({ kernel, command: 'echo work > note.txt && jj commit -m "feat: a shell commit"' }),
         )
         const description = yield* repo.jj.text(['log', '-r', '@-', '-T', 'description'], { cwd: workspace.path })

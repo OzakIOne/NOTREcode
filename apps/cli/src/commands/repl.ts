@@ -56,13 +56,13 @@ export const inProcessRepl = Effect.gen(function* () {
   // Both are read without a boot: the loop draws its banner and its prompt before the runtime exists.
   const project = yield* projectPath
   const flags = {
-    MAOCODE_HOME: Option.getOrUndefined(yield* Config.option(Config.String('MAOCODE_HOME'))),
+    NOTRECODE_HOME: Option.getOrUndefined(yield* Config.option(Config.String('NOTRECODE_HOME'))),
     HOME: Option.getOrUndefined(yield* Config.option(Config.String('HOME'))),
   }
   const home =
     installationHomeOf({ env: flags, path }) ??
     (yield* Effect.fail(
-      cliErrors.failure('neither MAOCODE_HOME nor HOME is set', 'Set MAOCODE_HOME to the directory maocode should keep its data in.', 'invalid_value'),
+      cliErrors.failure('neither NOTRECODE_HOME nor HOME is set', 'Set NOTRECODE_HOME to the directory maocode should keep its data in.', 'invalid_value'),
     ))
   // Only what a table command needs: the kernel, runtime and secrets arrive with the boot, not from here.
   const environment = yield* Effect.context<CliRequirements>()

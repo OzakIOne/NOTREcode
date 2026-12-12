@@ -354,7 +354,7 @@ export const makeInboxPlugin = (options: InboxOptions = {}) =>
             reportHealth({
               source: 'inbox.observer',
               problem: `inbox: ${what}`,
-              hint: 'The item is missing from the inbox; check that the SQLite database under MAOCODE_HOME is writable. The run or message itself is unaffected (runs.list, messages.list).',
+              hint: 'The item is missing from the inbox; check that the SQLite database under NOTRECODE_HOME is writable. The run or message itself is unaffected (runs.list, messages.list).',
               cause,
             }),
           ),

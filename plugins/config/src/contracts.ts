@@ -449,7 +449,7 @@ export const ConfigExport = Schema.Struct({
   plugins: Schema.NullOr(ExportedPlugins),
   /** The sections asked for beyond settings (`config.export` `sections`); absent when none was. */
   sections: Schema.optionalKey(ExportedSections),
-  /** The `secret:ALIAS` references the settings use: the importing side provides their values (`MAOCODE_SECRET_<ALIAS>`). */
+  /** The `secret:ALIAS` references the settings use: the importing side provides their values (`NOTRECODE_SECRET_<ALIAS>`). */
   secrets: Schema.Array(Schema.String),
 })
 export type ConfigExport = typeof ConfigExport.Type

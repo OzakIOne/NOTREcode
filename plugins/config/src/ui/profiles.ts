@@ -403,7 +403,7 @@ interface SelectedByWords {
 }
 
 const selectedByText: SelectedByWords = {
-  invocation: 'chosen with --profile or MAOCODE_PROFILE',
+  invocation: 'chosen with --profile or NOTRECODE_PROFILE',
   installation: 'the installation default',
   'installation-project': 'the installation default for this project',
   project: 'this project’s choice',

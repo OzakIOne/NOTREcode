@@ -7,7 +7,7 @@ import { openSession, platform, seeAttached, seeText, type Viewport, waitStep } 
  * Dogfood 2026-12-05 web #2 and #3 on the real app, with no model at all (a live install with no account): the model
  * picker's empty list and the failed first send each offer `Open Accounts`, the section the ai-accounts plugin declares
  * fixes `AgentModelMissing` (`SettingsSection.fixes`), and the button opens it through `page.settings.section`.
- * Screenshots under `apps/web/artifacts/settings-fix/` with `MAOCODE_SCREENSHOTS=1`.
+ * Screenshots under `apps/web/artifacts/settings-fix/` with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [
@@ -28,7 +28,7 @@ describe('web: a dead end with no model names the Settings section that fixes it
         Effect.gen(function* () {
           // No model at all: the scripted model is off, and openSession keeps the machine's signed-in CLIs and provider
           // keys out of reach, or ai-accounts adopts them while the test runs and the send no longer fails.
-          const { paths, open, pageErrors } = yield* openSession(JSON.stringify([{ text: ['unused'] }]), { env: { MAOCODE_SCRIPTED_MODEL: undefined } })
+          const { paths, open, pageErrors } = yield* openSession(JSON.stringify([{ text: ['unused'] }]), { env: { NOTRECODE_SCRIPTED_MODEL: undefined } })
           for (const viewport of viewports) {
             const page = yield* open(viewport)
             yield* Effect.promise(() => page.locator('#model-chip').click())

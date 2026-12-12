@@ -17,7 +17,7 @@ import { writeScreenshotReported } from './screenshot-write.ts'
  * asked" notice goes as soon as a check has answered, and the panel reports what the check found instead of reading its
  * own silence as an idle fleet.
  *
- * `MAOCODE_SCREENSHOTS=1` writes `plugins/runs/artifacts/elsewhere-{desktop,phone}.png`.
+ * `NOTRECODE_SCREENSHOTS=1` writes `plugins/runs/artifacts/elsewhere-{desktop,phone}.png`.
  */
 
 const viewports = [
@@ -85,7 +85,7 @@ const elsewhereCalls = (frames: ReadonlyArray<string>): ReadonlyArray<{ readonly
     }),
   )
 
-const screenshots = globalThis.process?.env.MAOCODE_SCREENSHOTS === '1'
+const screenshots = globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1'
 
 const shoot = (page: Page, name: string) =>
   Effect.gen(function* () {

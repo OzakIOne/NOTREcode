@@ -7,7 +7,7 @@
 #   rc             0 green, 1 a test failed (every shard complete), 75 a shard never completed (host failure)
 # --record adds `--experimental.recordDependencies` and merges every shard's dependencies.json and results.json into
 # <out-dir>/dependencies.json and <out-dir>/results.json (main-check keeps them as the selector's map). It also traces
-# what each file reads, lists and probes (MAOCODE_TRACE_READS=1, tooling/vitest/trace-reads.ts; SHARD_TRACE=0 turns
+# what each file reads, lists and probes (NOTRECODE_TRACE_READS=1, tooling/vitest/trace-reads.ts; SHARD_TRACE=0 turns
 # that off) and merges the traces into <out-dir>/reads.json, which the selector reads beside the record.
 # SHARD_FILES=<file>: only the unit files it lists, one per line (the lander's large selections), never the whole project.
 #
@@ -136,7 +136,7 @@ run_shard() {
   local h=$1 files=$2 log=$3 w=$4 t0 t1 rc dir="$REMOTE_ROOT/shard-$TAG"
   t0=$(date +%s); t1=$t0
   if [ "${TARGET[$h]}" = local ]; then
-    (cd "$TREE" && rm -rf "$READS" && MAOCODE_TRACE_READS=$TRACE timeout "$TIMEOUT" pnpm exec vitest run --project unit --maxWorkers="$w" $REC $(cat "$files")) >"$log" 2>&1; rc=$?
+    (cd "$TREE" && rm -rf "$READS" && NOTRECODE_TRACE_READS=$TRACE timeout "$TIMEOUT" pnpm exec vitest run --project unit --maxWorkers="$w" $REC $(cat "$files")) >"$log" 2>&1; rc=$?
   else
     local ssh_e="ssh -p ${PORT[$h]} -o ConnectTimeout=6 -o BatchMode=yes"
     # The ignored build and scratch folders stay home: tests create and delete them while the tree ships (2026-12-07,
@@ -149,7 +149,7 @@ run_shard() {
       && rsync -a -e "$ssh_e" "$files" "${TARGET[$h]}:$REMOTE_ROOT/shard-$TAG.files" >>"$log" 2>&1 \
       && rssh "${TARGET[$h]}" "${PORT[$h]}" "$RPATH; cd $dir && git init -q 2>/dev/null; timeout 900 pnpm install --frozen-lockfile --prefer-offline >../shard-$TAG.install.log 2>&1" >>"$log" 2>&1; then
       t1=$(date +%s)
-      rssh "${TARGET[$h]}" "${PORT[$h]}" "$RPATH; cd $dir && rm -rf $READS && MAOCODE_TRACE_READS=$TRACE timeout $TIMEOUT pnpm exec vitest run --project unit --maxWorkers=$w $REC \$(cat ../shard-$TAG.files)" >"$log" 2>&1; rc=$?
+      rssh "${TARGET[$h]}" "${PORT[$h]}" "$RPATH; cd $dir && rm -rf $READS && NOTRECODE_TRACE_READS=$TRACE timeout $TIMEOUT pnpm exec vitest run --project unit --maxWorkers=$w $REC \$(cat ../shard-$TAG.files)" >"$log" 2>&1; rc=$?
       [ "$RECORD" = 1 ] && rsync -a -e "$ssh_e" "${TARGET[$h]}:$dir/$CACHEDIR/dependencies.json" "${TARGET[$h]}:$dir/$CACHEDIR/results.json" "$log.cache/" >/dev/null 2>&1
       [ "$TRACE" = 1 ] && rsync -a -e "$ssh_e" "${TARGET[$h]}:$dir/$READS/" "$log.cache/reads/" >/dev/null 2>&1
     else

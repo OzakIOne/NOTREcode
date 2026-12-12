@@ -40,7 +40,7 @@ describe('a core-only build', () => {
               const child = yield* spawner.spawn(
                 ChildProcess.make(globalThis.process.execPath, [path.join(scratch, 'dist', 'mao.mjs'), ...args], {
                   cwd: path.join(scratch, 'cwd'),
-                  env: { MAOCODE_HOME: path.join(scratch, 'home'), NO_COLOR: '1' },
+                  env: { NOTRECODE_HOME: path.join(scratch, 'home'), NO_COLOR: '1' },
                   extendEnv: true,
                   stdin: 'ignore',
                 }),

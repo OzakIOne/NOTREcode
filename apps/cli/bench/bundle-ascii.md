@@ -21,7 +21,7 @@ chunk's code is ASCII (`apps/cli/test/entry-chunk.test.ts` still holds the bundl
 - **Bundles.** `node apps/cli/build.ts --no-binaries --no-web --out-dir /tmp/o6-{before,after}` from the same commit, with
   only `apps/cli/build-options.ts` differing: `{ compress: true, mangle: true }` against the same plus
   `codegen: { asciiOnly: true }`. The shipped build path, not a second copy of its rolldown options.
-- **Workload.** `node --expose-gc --max-semi-space-size=2 <dist>/mao.mjs repl` on a scratch `MAOCODE_HOME`, under a PTY,
+- **Workload.** `node --expose-gc --max-semi-space-size=2 <dist>/mao.mjs repl` on a scratch `NOTRECODE_HOME`, under a PTY,
   `NO_COLOR=1`. The driver waits for the `mao › ` prompt, types `/status`, waits for the answer to settle (2.5 s of
   silence), then signals the process, whose hook runs `global.gc()` and writes `process.memoryUsage()`.
 - **Loaded chunks.** A separate run with `NODE_V8_COVERAGE` and a clean `^D`, so the coverage file lists every module the

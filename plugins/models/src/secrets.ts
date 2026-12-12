@@ -17,7 +17,7 @@ const aliasOf = (reference: string): string | undefined =>
 /**
  * `secret:ALIAS` reads the `ALIAS` variable from the current `ConfigProvider` (the process environment by default), so the
  * same code reads `.env` files or a test provider when the entry point installs one. A runtime installation resolves
- * `MAOCODE_SECRET_<ALIAS>` instead; use that layer in a running installation, this one in a test or a script.
+ * `NOTRECODE_SECRET_<ALIAS>` instead; use that layer in a running installation, this one in a test or a script.
  */
 export const envSecrets: Layer.Layer<Secrets> = Layer.succeed(Secrets, {
   resolve: reference => {

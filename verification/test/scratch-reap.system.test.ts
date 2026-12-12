@@ -67,7 +67,7 @@ const runGc = (options: { readonly tmp: string; readonly ledger: string }) =>
     const main = path.resolve(import.meta.dirname, '..', 'src', 'scratch', 'main.ts')
     const handle = yield* spawner.spawn(
       ChildProcess.make(host.execPath, [main, 'gc', '--tmp', options.tmp], {
-        env: { MAOCODE_HOME: options.ledger, NO_COLOR: '1', CI: '1' },
+        env: { NOTRECODE_HOME: options.ledger, NO_COLOR: '1', CI: '1' },
         extendEnv: true,
         stdin: 'ignore',
       }),

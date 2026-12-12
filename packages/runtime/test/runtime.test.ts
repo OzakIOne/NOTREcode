@@ -10,7 +10,7 @@ import { environment, fixtureStep, platform, scratch, shoutPlugin } from './harn
 
 /** One process lifetime on `home`, as an entry point runs it: `use` runs inside the runtime layer, closed when it ends. */
 const session = <A, E>(options: { readonly home: string; readonly profile?: ProfileOptions; readonly use: Effect.Effect<A, E, Kernel | Runtime> }) =>
-  options.use.pipe(Effect.provide(local(options.profile).pipe(Layer.provide(environment({ MAOCODE_HOME: options.home })))))
+  options.use.pipe(Effect.provide(local(options.profile).pipe(Layer.provide(environment({ NOTRECODE_HOME: options.home })))))
 
 const noHold = { hold: Effect.void, executed: () => Effect.void }
 

@@ -23,9 +23,9 @@ later edit version `2` holds the older content of, and `extra` is the plugin add
 ## How it was shot
 
 ```sh
-MAOCODE_HOME=/tmp/n19-home MAOCODE_SECRET_WEB_DEV_TOKEN=<token> \
+NOTRECODE_HOME=/tmp/n19-home NOTRECODE_SECRET_WEB_DEV_TOKEN=<token> \
   node apps/cli/src/main.ts serve --port 0 --host 127.0.0.1 --json
-MAOCODE_SECRET_WEB_DEV_TOKEN=<token> node verification/src/scratch/main.ts shot --url <serve url> \
+NOTRECODE_SECRET_WEB_DEV_TOKEN=<token> node verification/src/scratch/main.ts shot --url <serve url> \
   --token secret:WEB_DEV_TOKEN --evidence apps/web/artifacts/n3-plugin-revert --name 01-confirm \
   --at '/?settings=plugins&plugin=greeter' --role 'tab:Plugins' \
   --select '[id="plugin-revert-2"]' \

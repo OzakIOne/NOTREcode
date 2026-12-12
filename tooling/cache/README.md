@@ -22,11 +22,11 @@ node tooling/cache/main.ts audit --since 24h                # rerun what the sto
 | `--since <24h\|7d\|instant>` | `audit` only the passes earned at or after this moment (`7d`, `30m`, or an ISO instant) |
 | `--drop`                     | `audit` also deletes each disagreeing entry from every store (never the default)        |
 
-| Variable                                                         | Meaning                                                                                                |
-| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `MAOCODE_CACHE_DIR`                                              | local store, default `~/.cache/maocode/task-cache`                                                     |
-| `MAOCODE_CACHE_URL`, `MAOCODE_CACHE_TOKEN`, `MAOCODE_CACHE_TEAM` | a remote speaking Turborepo's `/v8/artifacts/:hash` API (e.g. ducktors/turborepo-remote-cache over R2) |
-| `MAOCODE_CACHE_SIGNER`, `MAOCODE_CACHE_SIGNING_KEY`              | this writer's name and Ed25519 seed; without them nothing is signed or uploaded                        |
+| Variable                                                               | Meaning                                                                                                |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `NOTRECODE_CACHE_DIR`                                                  | local store, default `~/.cache/maocode/task-cache`                                                     |
+| `NOTRECODE_CACHE_URL`, `NOTRECODE_CACHE_TOKEN`, `NOTRECODE_CACHE_TEAM` | a remote speaking Turborepo's `/v8/artifacts/:hash` API (e.g. ducktors/turborepo-remote-cache over R2) |
+| `NOTRECODE_CACHE_SIGNER`, `NOTRECODE_CACHE_SIGNING_KEY`                | this writer's name and Ed25519 seed; without them nothing is signed or uploaded                        |
 
 ## Keys
 
@@ -36,7 +36,7 @@ node tooling/cache/main.ts audit --since 24h                # rerun what the sto
    (`node_modules/.pnpm/lock.yaml`), its environment allowlist and every file under its roots plus every top-level file.
 3. A test file is keyed by its own closure, never by the tree: the modules Vitest's record says its last run loaded, the
    files main-check traced it reading, the listing of every folder it listed and whether each path it probed exists, plus
-   the toolchain (`node`, vitest, the installed `node_modules/.pnpm/lock.yaml`), the `MAOCODE_*`/Node environment allowlist
+   the toolchain (`node`, vitest, the installed `node_modules/.pnpm/lock.yaml`), the `NOTRECODE_*`/Node environment allowlist
    and the project's own inputs (its config and global setup modules). A changed plan, doc or unrelated plugin leaves the
    key alone, so the file's pass still describes these bytes and it does not run. Before 2026-12-08 the key also carried a
    hash of the whole tree outside the module graph, so any landing missed every file: 0 hits in 270 of 286 gates.
@@ -98,9 +98,9 @@ all run cold.
 3. **A frozen install at that SHA** (`pnpm install --frozen-lockfile`): the key hashes `node_modules/.pnpm/lock.yaml`,
    so a warm cache is only reusable by a machine whose dependency tree is the reviewed one.
 4. **Its own signing key**, generated as that account (`node tooling/cache/main.ts keygen`), kept `0600` and
-   outside the tree (`MAOCODE_CACHE_SIGNER_FILE`), its public half enrolled by a commit to `trusted-keys.json` that is
+   outside the tree (`NOTRECODE_CACHE_SIGNER_FILE`), its public half enrolled by a commit to `trusted-keys.json` that is
    reviewed like code. The seed never enters argv, a task payload or a log.
-5. **A scoped token** for the existing coordinator or R2 API (`MAOCODE_CACHE_URL`, `MAOCODE_CACHE_TOKEN`): a cache write
+5. **A scoped token** for the existing coordinator or R2 API (`NOTRECODE_CACHE_URL`, `NOTRECODE_CACHE_TOKEN`): a cache write
    token of the installation's own, never the owner credential, which reaches `@ui` and `@admin`.
 6. **Trusted checkouts only.** Vitest loads the project's code in the worker's own process: this lane is not a sandbox.
    The token and the key stay in the service manager's environment and are never handed to `fleet.run`, `fleet.exec`, an

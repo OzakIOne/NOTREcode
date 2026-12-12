@@ -45,22 +45,22 @@ const usage = `node tooling/cache/main.ts <command>
   --no-read                     run everything, still storing results (the uncached baseline)
   --trust signed                count only entries a key in trusted-keys.json signed (what a gate uses)
 
-Environment: MAOCODE_CACHE_DIR (default ~/.cache/maocode/task-cache), MAOCODE_CACHE_URL + MAOCODE_CACHE_TOKEN
-(+ MAOCODE_CACHE_TEAM) for a Turborepo-API remote, MAOCODE_CACHE_SIGNER_FILE for this machine's key,
-MAOCODE_CACHE_SIGNER + MAOCODE_CACHE_SIGNING_KEY to sign from the environment instead (CI), and
-MAOCODE_CACHE_SIGNED_ONLY=1 to refuse an unsigned local entry the way --trust signed does.`
+Environment: NOTRECODE_CACHE_DIR (default ~/.cache/maocode/task-cache), NOTRECODE_CACHE_URL + NOTRECODE_CACHE_TOKEN
+(+ NOTRECODE_CACHE_TEAM) for a Turborepo-API remote, NOTRECODE_CACHE_SIGNER_FILE for this machine's key,
+NOTRECODE_CACHE_SIGNER + NOTRECODE_CACHE_SIGNING_KEY to sign from the environment instead (CI), and
+NOTRECODE_CACHE_SIGNED_ONLY=1 to refuse an unsigned local entry the way --trust signed does.`
 
 class CacheUsage extends Schema.TaggedError<CacheUsage>()('CacheUsage', { message: Schema.String, hint: Schema.String }) {}
 
 const options = Config.all({
   home: Config.String('HOME').pipe(Config.withDefault('.')),
-  dir: Config.String('MAOCODE_CACHE_DIR').pipe(Config.withDefault('')),
-  url: Config.String('MAOCODE_CACHE_URL').pipe(Config.withDefault('')),
-  token: Config.String('MAOCODE_CACHE_TOKEN').pipe(Config.withDefault('')),
-  team: Config.String('MAOCODE_CACHE_TEAM').pipe(Config.withDefault('maocode')),
-  signer: Config.String('MAOCODE_CACHE_SIGNER').pipe(Config.withDefault('')),
-  seed: Config.String('MAOCODE_CACHE_SIGNING_KEY').pipe(Config.withDefault('')),
-  signerFile: Config.String('MAOCODE_CACHE_SIGNER_FILE').pipe(Config.withDefault('')),
+  dir: Config.String('NOTRECODE_CACHE_DIR').pipe(Config.withDefault('')),
+  url: Config.String('NOTRECODE_CACHE_URL').pipe(Config.withDefault('')),
+  token: Config.String('NOTRECODE_CACHE_TOKEN').pipe(Config.withDefault('')),
+  team: Config.String('NOTRECODE_CACHE_TEAM').pipe(Config.withDefault('maocode')),
+  signer: Config.String('NOTRECODE_CACHE_SIGNER').pipe(Config.withDefault('')),
+  seed: Config.String('NOTRECODE_CACHE_SIGNING_KEY').pipe(Config.withDefault('')),
+  signerFile: Config.String('NOTRECODE_CACHE_SIGNER_FILE').pipe(Config.withDefault('')),
 })
 
 /** `--write`, and the machine name a flag names (`--name <machine>`), from the command line. */
@@ -74,7 +74,7 @@ const machineName = (args: ReadonlyArray<string>, fallback: { readonly platform:
 
 /**
  * This machine's signing key, from the key file `keygen` wrote, else from the environment (CI signs with
- * `MAOCODE_CACHE_SIGNER` + `MAOCODE_CACHE_SIGNING_KEY`, so no file is needed). Without either, nothing is signed and
+ * `NOTRECODE_CACHE_SIGNER` + `NOTRECODE_CACHE_SIGNING_KEY`, so no file is needed). Without either, nothing is signed and
  * nothing is uploaded: an unsigned local pass still serves the inner loop under `--trust any`.
  */
 const signerFor = (
@@ -103,7 +103,7 @@ const contextOf = (args: ReadonlyArray<string>) =>
     const trusted = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(TrustedKeys))(trustedText)
     const trustFlag = args.indexOf('--trust')
     // A gate sets this in its environment, so a command line that never ran through `tooling/land` cannot weaken it.
-    const signedOnly = (yield* host.env)['MAOCODE_CACHE_SIGNED_ONLY'] === '1'
+    const signedOnly = (yield* host.env)['NOTRECODE_CACHE_SIGNED_ONLY'] === '1'
     return {
       cwd: path.resolve(import.meta.dirname, '../..'),
       stores,

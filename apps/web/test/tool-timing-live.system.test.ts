@@ -11,10 +11,10 @@ import { openFolds } from './fixtures/folds.ts'
  * exactly one footer. `timeline-cards.system.test.ts` proves the finished label after a turn completed; nothing proved
  * the label a person sees *during* a call, which is the state AD4 names.
  *
- * A call is held by the scratch plugin `fixtures/g2-held-tool.ts`, loaded through `MAOCODE_WEB_PLUGINS`: its one
- * read-only tool answers only once the test writes the file named by `MAOCODE_G2_GATE`, so the browser watches the real
+ * A call is held by the scratch plugin `fixtures/g2-held-tool.ts`, loaded through `NOTRECODE_WEB_PLUGINS`: its one
+ * read-only tool answers only once the test writes the file named by `NOTRECODE_G2_GATE`, so the browser watches the real
  * label for as long as the test needs, with no sleep and no test hook in the product. The negative control runs the same
- * fixture with that plugin's `MAOCODE_G2_HIDE_TIMING=1`, which filters the timing slot item out of `ui.contributions`:
+ * fixture with that plugin's `NOTRECODE_G2_HIDE_TIMING=1`, which filters the timing slot item out of `ui.contributions`:
  * the row is drawn, running, with no timing beside it, so the running assertion has nothing to find.
  */
 
@@ -48,7 +48,7 @@ const mao = (options: { readonly home: string; readonly args: ReadonlyArray<stri
         const handle = yield* spawner.spawn(
           ChildProcess.make(globalThis.process.execPath, [cliMain, ...options.args], {
             cwd: options.home,
-            env: { HOME: options.home, MAOCODE_HOME: options.home },
+            env: { HOME: options.home, NOTRECODE_HOME: options.home },
             extendEnv: false,
             stdin: 'ignore',
           }),
@@ -104,7 +104,7 @@ describe('web: the tool timing while a call runs', () => {
 
           const script = JSON.stringify(viewports.flatMap(() => turns))
           const { paths, open, pageErrors, home } = yield* openSession(script, {
-            env: { MAOCODE_WEB_PLUGINS: fixture, MAOCODE_G2_GATE: gate },
+            env: { NOTRECODE_WEB_PLUGINS: fixture, NOTRECODE_G2_GATE: gate },
           })
           yield* grant(home, [operation])
           for (const viewport of viewports) {
@@ -169,7 +169,7 @@ describe('web: the tool timing with its slot item filtered out', () => {
           const gate = path.join(scratch, 'released')
 
           const { open, pageErrors, home } = yield* openSession(JSON.stringify(turns), {
-            env: { MAOCODE_WEB_PLUGINS: fixture, MAOCODE_G2_GATE: gate, MAOCODE_G2_HIDE_TIMING: '1' },
+            env: { NOTRECODE_WEB_PLUGINS: fixture, NOTRECODE_G2_GATE: gate, NOTRECODE_G2_HIDE_TIMING: '1' },
           })
           yield* grant(home, [operation])
           const page = yield* open({ name: 'desktop', width: 1280, height: 800 })

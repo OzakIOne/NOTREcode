@@ -17,7 +17,7 @@ const RunOutput = Schema.Struct({
 })
 
 const token = 'fleet-token-71c9'
-const secret = { MAOCODE_SECRET_FLEET: token }
+const secret = { NOTRECODE_SECRET_FLEET: token }
 
 /** The `mao worker join <url> --token <t>` line `mao fleet enroll` prints. */
 const joinCommandOf = (stdout: string) => {

@@ -54,7 +54,7 @@ const scriptedTurn = (where: Scratch, script: string, message: string) =>
     const path = yield* Path.Path
     const file = path.join(where.root, 'turns.json')
     yield* where.writeText(file, script)
-    return yield* maoOk(where.cli, where, ['chat', 'new', message, '--yes'], { MAOCODE_SCRIPTED_MODEL: file })
+    return yield* maoOk(where.cli, where, ['chat', 'new', message, '--yes'], { NOTRECODE_SCRIPTED_MODEL: file })
   })
 
 /** A fresh installation whose `mao` bundle and recorder plugin are ready. */

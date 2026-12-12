@@ -8,7 +8,7 @@ import { fill, openSession, platform, press, pressKey, seeAttached, seeText, see
  * The Agents panel (DSH's Agents › Directory) on the real dev app: a person creates an agent, gives it a brief and a
  * model, starts a thread from it and sends the first message, and that turn runs the agent (`agents.threads` lists the
  * thread, which only a turn naming the agent records). The composer's `@agent:` list offers it. On a phone the list
- * comes first and a row opens its editor. Screenshots under `apps/web/artifacts/agents/` with `MAOCODE_SCREENSHOTS=1`.
+ * comes first and a row opens its editor. Screenshots under `apps/web/artifacts/agents/` with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const desktop: Viewport = { name: 'desktop', width: 1280, height: 860 }
@@ -51,7 +51,7 @@ describe('web: the Agents panel', () => {
       () =>
         Effect.gen(function* () {
           const { paths, open, pageErrors } = yield* openSession(script)
-          if (globalThis.process?.env.MAOCODE_SCREENSHOTS === '1')
+          if (globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1')
             yield* (yield* FileSystem.FileSystem).makeDirectory(`${paths.artifacts}/agents`, { recursive: true })
           const page = yield* open(desktop)
           const call = yield* door(page)

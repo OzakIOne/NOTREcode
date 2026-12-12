@@ -9,7 +9,7 @@ import { ChildProcess, ChildProcessSpawner } from 'effect/process'
  * killed and none of its finalizers ran. A killed lander run left both reparented to init for days, ~6 GB in swap
  * (2026-12-10): a scoped spawn only kills its child when the scope closes, and a SIGKILLed vitest closes nothing.
  *
- * The run's pid reaches every child through `MAOCODE_TEST_OWNER_PID` (`tooling/test-leaks/global.ts`). Here a stand-in
+ * The run's pid reaches every child through `NOTRECODE_TEST_OWNER_PID` (`tooling/test-leaks/global.ts`). Here a stand-in
  * owner process takes that role, so this test can kill "the run" outright and watch the server it started exit.
  */
 
@@ -43,11 +43,11 @@ const startOwned = (options: {
         cwd: root,
         env: {
           HOME: options.home,
-          MAOCODE_HOME: options.home,
-          MAOCODE_OPEN: '0',
-          MAOCODE_WEB_SETUP_OPENS: 'never',
+          NOTRECODE_HOME: options.home,
+          NOTRECODE_OPEN: '0',
+          NOTRECODE_WEB_SETUP_OPENS: 'never',
           // Its own prebundle cache, inside the scratch directory: a shared one is moved away under a parallel dev server.
-          MAOCODE_WEB_VITE_CACHE_DIR: `${options.home}-vite-cache`,
+          NOTRECODE_WEB_VITE_CACHE_DIR: `${options.home}-vite-cache`,
           [testOwnerVariable]: String(options.owner),
         },
         extendEnv: true,

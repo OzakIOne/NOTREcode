@@ -51,9 +51,9 @@ const cliEnvironment = (options: { readonly dirs: Scratch; readonly env: Readonl
     ConfigProvider.fromEnv({
       env: {
         HOME: options.dirs.home,
-        MAOCODE_HOME: options.dirs.home,
-        MAOCODE_PROJECT: options.dirs.project,
-        MAOCODE_SECRET_ME: token,
+        NOTRECODE_HOME: options.dirs.home,
+        NOTRECODE_PROJECT: options.dirs.project,
+        NOTRECODE_SECRET_ME: token,
         ...options.env,
       },
     }),

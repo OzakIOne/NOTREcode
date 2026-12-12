@@ -130,7 +130,7 @@ interface BootOptions {
 
 /**
  * One process lifetime on the scratch home: the built-ins, the native agent-loop operations, a workspace root and the
- * runtime under test. `MAOCODE_HOME` is the scratch home, so the secrets the runtime resolves are that installation's.
+ * runtime under test. `NOTRECODE_HOME` is the scratch home, so the secrets the runtime resolves are that installation's.
  */
 const boot = <A, E>(options: BootOptions, use: Effect.Effect<A, E, Kernel | Runtime | NodeServices.NodeServices>) => {
   const runtime = local({
@@ -144,7 +144,7 @@ const boot = <A, E>(options: BootOptions, use: Effect.Effect<A, E, Kernel | Runt
       ...(options.plugins ?? []),
     ],
   })
-  const environment = Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MAOCODE_HOME: options.dirs.home } })))
+  const environment = Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: options.dirs.home } })))
   return use.pipe(Effect.provide(runtime.pipe(Layer.provide(environment))))
 }
 

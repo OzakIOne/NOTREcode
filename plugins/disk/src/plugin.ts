@@ -120,7 +120,7 @@ export const makeDiskPlugin = (options: DiskPluginOptions = {}) =>
       // snapshot into the database the server had already closed (owner 2026-12-11).
       const forkScope = yield* Effect.scope
 
-      const configuredHome = env('MAOCODE_HOME')
+      const configuredHome = env('NOTRECODE_HOME')
       const home = configuredHome !== undefined && configuredHome !== '' ? configuredHome : (env('HOME') ?? '/')
       const settings = {
         floorBytes: options.floorBytes ?? defaultFloorBytes,

@@ -12,7 +12,7 @@ import { pairedTools } from './paired-page.ts'
  * scroll), never wrap a sentence into a column under 20 ch, keep its header's controls inside the header, keep each
  * control at least 28 px tall (DESIGN.md's compact row) and never wrap a row of filters or actions past two rows
  * (PP9: narrow is a density problem, not only an overflow one).
- * `MAOCODE_SCREENSHOTS=1` writes `apps/web/artifacts/chrome-r13/dock/<kind>-<place>.png` for review.
+ * `NOTRECODE_SCREENSHOTS=1` writes `apps/web/artifacts/chrome-r13/dock/<kind>-<place>.png` for review.
  */
 
 const viewport: Viewport = { name: 'desktop', width: 1280, height: 800 }
@@ -167,9 +167,9 @@ describe('web: every panel fits every dock', () => {
           const { paths, open, pageErrors } = yield* openSession(JSON.stringify([{ text: ['Noted.'] }]), {
             browserArgs: webmcpBrowser,
             devArgs: ['--project', project],
-            env: { MAOCODE_WEB_ENABLE: [...off, 'federation'].join(','), ...jjIdentity },
+            env: { NOTRECODE_WEB_ENABLE: [...off, 'federation'].join(','), ...jjIdentity },
           })
-          if (globalThis.process?.env.MAOCODE_SCREENSHOTS === '1')
+          if (globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1')
             yield* (yield* FileSystem.FileSystem).makeDirectory(`${paths.artifacts}/chrome-r13/dock`, { recursive: true })
           const page = yield* open(viewport)
           const { call, request } = yield* pairedTools(page, viewport)

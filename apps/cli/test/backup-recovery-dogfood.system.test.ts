@@ -24,7 +24,7 @@ const mao = (options: { readonly entry: string; readonly args: ReadonlyArray<str
 
 /** The command a `shell.run` call carries, with the home a restored installation is reopened in. */
 const inHome = (options: { readonly home: string; readonly entry: string; readonly args: ReadonlyArray<string> }) =>
-  `MAOCODE_HOME=${options.home} ${mao(options)}`
+  `NOTRECODE_HOME=${options.home} ${mao(options)}`
 
 interface Spawned {
   readonly stdout: string
@@ -151,10 +151,10 @@ describe('an agent recovers a scratch installation from its own backup', () => {
           root,
           args: ['-p', 'Copy my thread and my setting into the second home, check the preview, then apply it', '--yes', '--output-format', 'stream-json'],
           env: {
-            MAOCODE_HOME: dirs.home,
-            MAOCODE_PROJECT: dirs.project,
-            MAOCODE_SHARED_SERVER: 'off',
-            MAOCODE_SCRIPTED_MODEL: script,
+            NOTRECODE_HOME: dirs.home,
+            NOTRECODE_PROJECT: dirs.project,
+            NOTRECODE_SHARED_SERVER: 'off',
+            NOTRECODE_SCRIPTED_MODEL: script,
           },
         })
         assert.strictEqual(ran.exitCode, 0, ran.stderr)
@@ -218,8 +218,8 @@ describe('an agent recovers a scratch installation from its own backup', () => {
               .flatMap(turn => (turn.toolCalls ?? []).map(call => `$ ${call.params.command}`))
               .join('\n')}`,
             outputs.map(output => output.stdout).join('\n'),
-            `$ MAOCODE_HOME=<tmp>/recovered mao threads list --json\n${recovered.stdout}`,
-            `$ MAOCODE_HOME=<tmp>/recovered mao config get secret-stores.writeTo --json\n${kept.stdout}`,
+            `$ NOTRECODE_HOME=<tmp>/recovered mao threads list --json\n${recovered.stdout}`,
+            `$ NOTRECODE_HOME=<tmp>/recovered mao config get secret-stores.writeTo --json\n${kept.stdout}`,
           ]
             .join('\n\n')
             .replaceAll(/(sha256\s+)[0-9a-f]{64}/gu, '$1<sha256>')

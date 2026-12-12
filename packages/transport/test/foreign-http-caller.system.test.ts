@@ -90,7 +90,7 @@ describe.skipIf(python === undefined)('a caller in another language over HTTP', 
 
         const server = yield* spawner.spawn(
           ChildProcess.make('node', [path.join(repo(path), 'apps', 'cli', 'src', 'main.ts'), 'serve', '--port', '0'], {
-            env: { MAOCODE_HOME: home, MAOCODE_PROJECT: home, MAOCODE_SECRET_FOREIGN: token },
+            env: { NOTRECODE_HOME: home, NOTRECODE_PROJECT: home, NOTRECODE_SECRET_FOREIGN: token },
             extendEnv: true,
             killSignal: 'SIGKILL',
           }),
@@ -118,7 +118,7 @@ describe.skipIf(python === undefined)('a caller in another language over HTTP', 
           ChildProcess.make(
             python ?? 'python3',
             ['-I', path.join(import.meta.dirname, 'fixtures', 'foreign', 'client.py'), '--base-url', baseUrl, '--expect', `threads.create=${stale}`],
-            { env: { MAOCODE_FOREIGN_TOKEN: token }, extendEnv: true, killSignal: 'SIGKILL' },
+            { env: { NOTRECODE_FOREIGN_TOKEN: token }, extendEnv: true, killSignal: 'SIGKILL' },
           ),
         )
         const [stdout, stderr, exitCode] = yield* Effect.all(

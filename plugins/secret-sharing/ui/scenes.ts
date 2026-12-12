@@ -12,7 +12,7 @@ const use = (where: string) => ({ source: 'config', where })
 
 const secret = (alias: string, store: string | null) => ({
   alias,
-  variable: `MAOCODE_SECRET_${alias}`,
+  variable: `NOTRECODE_SECRET_${alias}`,
   state: store === null ? 'missing' : 'set',
   store,
   scopes: ['global'],

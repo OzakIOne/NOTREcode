@@ -59,9 +59,9 @@ export const vitestGlobalRoots = ['tooling/test-leaks', 'patches']
 /** Every `package.json` decides how an import resolves, so each one is a global input of every test file. */
 export const isManifest = (file: string) => file === 'package.json' || file.endsWith('/package.json')
 
-/** `MAOCODE_*` variables switch features on in tests; the rest change Node itself. */
+/** `NOTRECODE_*` variables switch features on in tests; the rest change Node itself. */
 export const vitestEnv = (environment: Readonly<Record<string, string | undefined>>) =>
   Object.keys(environment)
-    .filter(name => name.startsWith('MAOCODE_') || nodeEnv.includes(name) || name === 'CI')
-    .filter(name => name !== 'MAOCODE_ACCEPTANCE_RUN' && !name.startsWith('MAOCODE_CACHE_'))
+    .filter(name => name.startsWith('NOTRECODE_') || nodeEnv.includes(name) || name === 'CI')
+    .filter(name => name !== 'NOTRECODE_ACCEPTANCE_RUN' && !name.startsWith('NOTRECODE_CACHE_'))
     .sort()

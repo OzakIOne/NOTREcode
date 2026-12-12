@@ -4,13 +4,13 @@ import { Commands } from '../command.ts'
 
 /**
  * `plans/03-harness.md` "Cold CLI start": `< 200 ms`. `plans/17` T14 records why nothing has proved it yet — the CI
- * acceptance job sets `MAOCODE_BOOT_BUDGET=off` (a shared 4-vCPU runner is not the machine the claim is about: one hit the
+ * acceptance job sets `NOTRECODE_BOOT_BUDGET=off` (a shared 4-vCPU runner is not the machine the claim is about: one hit the
  * file's own 60 s timeout while still sampling, another measured `threads list` best 353 ms pinned to one CPU), so the
  * number has to be measured on a reference machine, which is what this periodic check is for.
  *
  * It runs `acceptance/test/01-minimal-local-cli-boots-fast.test.ts` unchanged and reads the report the file logs before
  * it asserts — `ops best … / threads list best …`, with every sample — so the check and the acceptance suite cannot
- * disagree on what "booted" means. `MAOCODE_BOOT_BUDGET` is pinned to `on` for the child: the file enforces its budget
+ * disagree on what "booted" means. `NOTRECODE_BOOT_BUDGET` is pinned to `on` for the child: the file enforces its budget
  * unless the variable is exactly `off` (`off` is the CI job's setting, and this check exists only to hold the number).
  *
  * Why a check and not the test's assertion alone: a periodic run reports on the machine it ran on, with the load it ran
@@ -109,7 +109,7 @@ export const bootBudgetCheck: Check = {
         args: ['run', '--project', 'acceptance', acceptanceFile],
         cwd: context.repoRoot,
         // The file enforces its budget unless the variable is exactly `off`, which is the CI job's setting.
-        env: { MAOCODE_BOOT_BUDGET: 'on', NODE_NO_WARNINGS: '1' },
+        env: { NOTRECODE_BOOT_BUDGET: 'on', NODE_NO_WARNINGS: '1' },
         timeoutMs: 240_000,
       })
       // The load the numbers were taken under: a loaded machine is a rerun, not a measurement (`plans/17` T14).

@@ -45,7 +45,7 @@ describe('one-shot commands behind a starting server, from the bundle', () => {
               command: 'node',
               args: [path.join(dist, 'mao.mjs'), ...args],
               cwd: work,
-              env: { MAOCODE_HOME: home, MAOCODE_PROJECT: work, MAOCODE_SHARED_SERVER: 'off', NO_COLOR: '1' },
+              env: { NOTRECODE_HOME: home, NOTRECODE_PROJECT: work, NOTRECODE_SHARED_SERVER: 'off', NO_COLOR: '1' },
             })
           // A home a server already ran on: a thread in it, and every command run once, so each plugin those commands boot
           // has migrated. A plugin's first migration is a write that rightly waits for the server migrating beside it.

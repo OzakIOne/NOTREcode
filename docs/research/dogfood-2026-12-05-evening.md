@@ -1,7 +1,7 @@
 # Dogfood 2026-12-05 (evening): today's web surfaces on a scratch instance at 1280 and 390
 
 Surface: web. Host: this Mac, headless Chromium from the repo's Playwright, against one scratch instance
-(`node verification/src/scratch/main.ts up`: scripted model, scratch `MAOCODE_HOME`, `--port 0`, no tokens) built from
+(`node verification/src/scratch/main.ts up`: scripted model, scratch `NOTRECODE_HOME`, `--port 0`, no tokens) built from
 `main@origin` at `0060068a` (`feat(chat-bridge): Settings › Chat bridge lists, adds and sets up channels`). The live
 installation and `~/.maocode` were not touched. Viewports: desktop 1280×800 and phone 390×844 (touch emulation), light
 only. Fixture: default scripted replies; one thread (`hello there`, one turn), two empty drafts, three backlog items;

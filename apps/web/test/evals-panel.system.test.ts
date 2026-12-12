@@ -8,7 +8,7 @@ import { fill, openSession, platform, pressKey, seeAttached, seeVisible, text, t
  * a task file through `evals.new` and lists it. Nothing is run here: a run spends model tokens, and its scoring is
  * proven in `plugins/evals/test/evals.system.test.ts`.
  *
- * Screenshots under `apps/web/artifacts/` (desktop and phone) with `MAOCODE_SCREENSHOTS=1`.
+ * Screenshots under `apps/web/artifacts/` (desktop and phone) with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [
@@ -24,7 +24,7 @@ describe('Evals panel', () => {
       'lists the tasks, names the commands before any result, and New eval writes a task file it then lists',
       () =>
         Effect.gen(function* () {
-          const { paths, open, pageErrors } = yield* openSession(JSON.stringify([{ text: ['Done.'] }]), { env: { MAOCODE_WEB_ENABLE: 'evals' } })
+          const { paths, open, pageErrors } = yield* openSession(JSON.stringify([{ text: ['Done.'] }]), { env: { NOTRECODE_WEB_ENABLE: 'evals' } })
 
           for (const viewport of viewports) {
             const page = yield* open(viewport)

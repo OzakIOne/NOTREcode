@@ -335,7 +335,7 @@ const withKernel = <A, E>(
         ])
         return yield* use({ kernel, home, project: fixture.project }).pipe(withInvocation(alice))
       }).pipe(Effect.provide(services))
-    }).pipe(Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MAOCODE_HOME: home } }))))
+    }).pipe(Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: home } }))))
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
 
 const preview = (kernel: KernelShape, input: typeof sessionsSettingsPreview.input.Type) => kernel.invoke(sessionsSettingsPreview, input)

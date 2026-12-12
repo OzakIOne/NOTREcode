@@ -35,7 +35,7 @@ export interface MountIslandOptions<Props, Events, R> {
 }
 
 /**
- * The Effect UI devtools layer, for the shell root and an island, when `vite dev` runs with `MAOCODE_EFFECT_UI_DEVTOOLS=1` (`src/vite-config.ts`
+ * The Effect UI devtools layer, for the shell root and an island, when `vite dev` runs with `NOTRECODE_EFFECT_UI_DEVTOOLS=1` (`src/vite-config.ts`
  * starts the loopback server and serves its `<meta name="effect-ui-devtools">` tag; the layer reads that tag itself).
  * A production build holds none of it: `import.meta.env.DEV` is a literal `false` there, so the bundler drops the
  * branch, the import and the chunk with it (`test/bundle-budget.test.ts`).

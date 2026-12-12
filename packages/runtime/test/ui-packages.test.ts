@@ -10,7 +10,7 @@ import { environment, platform, scratch } from './harness.ts'
  * `ui.module` refuses the frame and the panel renders nothing.
  */
 const session = <A, E>(options: { readonly home: string; readonly project: string; readonly use: Effect.Effect<A, E, Kernel | Runtime> }) =>
-  options.use.pipe(Effect.provide(local({ project: options.project, pluginLoad: 'off' }).pipe(Layer.provide(environment({ MAOCODE_HOME: options.home })))))
+  options.use.pipe(Effect.provide(local({ project: options.project, pluginLoad: 'off' }).pipe(Layer.provide(environment({ NOTRECODE_HOME: options.home })))))
 
 describe('built-in UI folders', () => {
   it.live(

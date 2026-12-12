@@ -31,7 +31,7 @@ const boot = (options: { readonly driver: StorageDriver; readonly home: string; 
   }).pipe(
     Effect.provide(
       local({ project: options.project, pluginLoad: 'off', storageDrivers: [libsqlDriver] }).pipe(
-        Layer.provide(Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MAOCODE_HOME: options.home } })))),
+        Layer.provide(Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: options.home } })))),
       ),
     ),
   )

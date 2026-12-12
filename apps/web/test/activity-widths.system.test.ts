@@ -8,11 +8,11 @@ import { serveSandbox } from '../sandbox/serve.ts'
  * The Activity panel at its three widths (owner round 14, r14-img8 and r14-img9; plans/work/web-polish-phase.md PP5),
  * through the real panel and its real stylesheet in the scene viewer: a wide pane draws one menu per filter and the kind
  * as a badge; a phone and a narrow dock (a sidebar: the pane's own container query, not the viewport) draw one Filter
- * menu and the kind as a dot, each row on one line. `MAOCODE_SCREENSHOTS=1` writes the captures to
+ * menu and the kind as a dot, each row on one line. `NOTRECODE_SCREENSHOTS=1` writes the captures to
  * `apps/web/artifacts/polish/PP5/`.
  */
 
-const shots = globalThis.process?.env.MAOCODE_SCREENSHOTS === '1'
+const shots = globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1'
 
 const visible = (page: Page, selector: string) => Effect.promise(() => page.locator(`#scene-frame ${selector}`).first().isVisible())
 

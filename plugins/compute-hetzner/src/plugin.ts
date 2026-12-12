@@ -21,7 +21,7 @@ export interface HetznerPluginOptions extends HetznerComputeOptions {
 const defaultCostMicrosPerHour = 11_000
 
 const configHint =
-  'Set fleet.compute.hetzner: { "enabled": true, "token": "secret:HCLOUD_TOKEN" } (mao config edit) and export MAOCODE_SECRET_HCLOUD_TOKEN on the server, then retry.'
+  'Set fleet.compute.hetzner: { "enabled": true, "token": "secret:HCLOUD_TOKEN" } (mao config edit) and export NOTRECODE_SECRET_HCLOUD_TOKEN on the server, then retry.'
 
 const describeInfo = (options: HetznerComputeOptions, configured: boolean, hint: string | null): ProviderInfo => ({
   provider: 'hetzner',

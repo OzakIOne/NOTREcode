@@ -27,7 +27,7 @@ export type SignerFile = typeof SignerFile.Type
 const decodeSignerFile = Schema.decodeUnknownEffect(Schema.fromJsonString(SignerFile))
 const encodeSignerFile = Schema.encodeSync(Schema.fromJsonString(SignerFile))
 
-/** Where a machine's key lives unless `MAOCODE_CACHE_SIGNER_FILE` says otherwise: beside the local result store. */
+/** Where a machine's key lives unless `NOTRECODE_CACHE_SIGNER_FILE` says otherwise: beside the local result store. */
 export const signerFileOf = (input: { readonly home: string; readonly dir: string; readonly path: Path.Path }) =>
   input.path.join(input.dir === '' ? input.path.join(input.home, '.cache/maocode') : input.dir, 'signer.json')
 

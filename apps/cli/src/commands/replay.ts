@@ -38,7 +38,7 @@ const colorDepth = (flag: string | undefined): Effect.Effect<ColorDepth> => {
 /** This installation's home, so a recording without `--out` lands beside the rest of this machine's data. */
 const homeOf = Effect.gen(function* () {
   const path = yield* Path.Path
-  const explicit = Option.getOrUndefined(yield* Config.option(Config.String('MAOCODE_HOME')).pipe(Effect.orElseSucceed(() => Option.none<string>())))
+  const explicit = Option.getOrUndefined(yield* Config.option(Config.String('NOTRECODE_HOME')).pipe(Effect.orElseSucceed(() => Option.none<string>())))
   if (explicit !== undefined && explicit !== '') return path.resolve(explicit)
   const home = Option.getOrUndefined(yield* Config.option(Config.String('HOME')).pipe(Effect.orElseSucceed(() => Option.none<string>())))
   return home === undefined || home === '' ? path.resolve('.maocode') : path.join(home, '.maocode')

@@ -2,7 +2,7 @@ import { Effect, FileSystem, Path, Schema } from 'effect'
 
 /**
  * How a plugin file's own imports (`@maocode/kernel`, `effect`, …) find the copies this process runs. Node resolves a
- * bare specifier from the importing file up through `node_modules`, and a plugin file dropped in `$MAOCODE_HOME/plugins`
+ * bare specifier from the importing file up through `node_modules`, and a plugin file dropped in `$NOTRECODE_HOME/plugins`
  * has none above it: the installation's copies live inside the CLI bundle or binary, not on disk. So the process that
  * runs the plugins registers each module here, and maocode writes a `node_modules` shim next to the plugin files that
  * re-exports exactly those instances: a second copy of Effect or the kernel would break Schema and Context identity.

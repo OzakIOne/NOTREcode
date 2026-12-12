@@ -18,7 +18,7 @@ describe('compute-docker arguments', () => {
       '--label',
       'maocode.compute=m1',
       '--env',
-      'MAOCODE_ENROLLMENT_TOKEN',
+      'NOTRECODE_ENROLLMENT_TOKEN',
       '--add-host',
       'host.docker.internal:host-gateway',
       '--cpus',

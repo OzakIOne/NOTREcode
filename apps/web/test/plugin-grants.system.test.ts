@@ -48,7 +48,7 @@ describe('Settings > Plugins > Install asks for permissions', () => {
           // The plugin these panels install runs isolated and is granted no `net`: on a host that cannot take the network
           // away (the GitHub runner forbids unprivileged user namespaces) it is refused at load, so this installation runs
           // such plugins with the network anyway. The isolation suite holds the denial.
-          const { paths, open, pageErrors } = yield* openSession('[]', { env: { MAOCODE_WEB_ALLOW_UNENFORCED_NETWORK: '1' } })
+          const { paths, open, pageErrors } = yield* openSession('[]', { env: { NOTRECODE_WEB_ALLOW_UNENFORCED_NETWORK: '1' } })
           for (const viewport of viewports) {
             const page = yield* open(viewport)
             const shoot = (name: string) => paths.shoot(page, `plugin-grants-${viewport.name}-${name}.png`)

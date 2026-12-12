@@ -148,12 +148,12 @@ describe('resume picker', () => {
       const replace: ReadonlyArray<readonly [string, string]> = [['/tmp/project', '<project>']]
       yield* recordOutput({ name: 'resume-picker', command, text, replace })
       // Without the capture flag the committed sample must already read exactly this, so it cannot age silently.
-      const capture = Option.getOrUndefined(yield* Config.option(Config.String('MAOCODE_SCREENSHOTS')).pipe(Effect.orElseSucceed(() => Option.none())))
+      const capture = Option.getOrUndefined(yield* Config.option(Config.String('NOTRECODE_SCREENSHOTS')).pipe(Effect.orElseSucceed(() => Option.none())))
       if (capture === '1') return
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
       const committed = yield* fs.readFileString(path.resolve(import.meta.dirname, '..', 'artifacts', 'resume-picker.txt'))
-      assert.strictEqual(committed, `$ ${command}\n${scrub({ text, replace })}`, 'run MAOCODE_SCREENSHOTS=1 to refresh the recording')
+      assert.strictEqual(committed, `$ ${command}\n${scrub({ text, replace })}`, 'run NOTRECODE_SCREENSHOTS=1 to refresh the recording')
     }).pipe(Effect.provide(NodeServices.layer)),
   )
 })

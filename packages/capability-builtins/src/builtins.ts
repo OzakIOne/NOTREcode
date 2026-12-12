@@ -56,10 +56,10 @@ export interface CapabilityBuiltinsOptions {
   readonly platform: Layer.Layer<PlatformServices>
   /** The capabilities this profile turns on; every other entry stays declared and off, so config can still enable it. */
   readonly enabled: ReadonlySet<Capability>
-  /** Scripted model turns (`MAOCODE_SCRIPTED_MODEL`): turns on the scripted provider. */
+  /** Scripted model turns (`NOTRECODE_SCRIPTED_MODEL`): turns on the scripted provider. */
   readonly scriptedTurns: ReadonlyArray<ScriptedStep> | undefined
   /**
-   * Load the offline demo (`offline/default`, `MAOCODE_OFFLINE_MODEL=1`): test harnesses only. A live install never
+   * Load the offline demo (`offline/default`, `NOTRECODE_OFFLINE_MODEL=1`): test harnesses only. A live install never
    * offers it; with no account a turn says how to add one instead.
    */
   readonly offlineModel?: boolean
@@ -81,10 +81,10 @@ export interface CapabilityBuiltinsOptions {
 }
 
 /**
- * `MAOCODE_OFFLINE_MODEL=1`: the test-only switch that loads the offline demo model, for harnesses and scripted
+ * `NOTRECODE_OFFLINE_MODEL=1`: the test-only switch that loads the offline demo model, for harnesses and scripted
  * sessions that need a turn to answer without an account. Unset, unreadable or anything but true: off.
  */
-export const offlineModelFlag = Config.Boolean('MAOCODE_OFFLINE_MODEL').pipe(
+export const offlineModelFlag = Config.Boolean('NOTRECODE_OFFLINE_MODEL').pipe(
   Config.withDefault(false),
   Effect.orElseSucceed(() => false),
 )

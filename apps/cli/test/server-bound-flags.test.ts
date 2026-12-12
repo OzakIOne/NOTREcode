@@ -46,7 +46,7 @@ describe('server-bound contributed commands take the CLI’s server flags', () =
             home: dirs.home,
             project: dirs.project,
             args: [...command, '--remote-url', unreachable],
-            env: { MAOCODE_SECRET_ME: 'me-token' },
+            env: { NOTRECODE_SECRET_ME: 'me-token' },
           })
           assert.isFalse(result.success, `mao ${command.join(' ')} --remote-url: ${result.output}`)
           assert.strictEqual(result.failure?.code, 'server_unreachable', `mao ${command.join(' ')} --remote-url: ${result.output}`)

@@ -2,7 +2,7 @@
 
 Every panel kind `ui.contributions` and the shell register, scored against the `replicate-best` red flags, then the
 worst ones rebuilt by replicating the best reference for their job. Evidence: `apps/web/test/every-panel.system.test.ts`
-with `MAOCODE_SCREENSHOTS=1` (run on cachyos, every plugin on, one thread, 1280 and 390 px), the owner's own captures
+with `NOTRECODE_SCREENSHOTS=1` (run on cachyos, every plugin on, one thread, 1280 and 390 px), the owner's own captures
 (`r28-img19`, `r28-img20`), and `apps/web/test/panels-r28.system.test.ts` for the rebuilt views. Sources marked
 _(recall)_ were not reopened today (golden rule 19).
 

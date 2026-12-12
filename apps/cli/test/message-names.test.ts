@@ -202,7 +202,7 @@ describe('threads show author lines', () => {
     () =>
       Effect.gen(function* () {
         const dirs = yield* scratch
-        const env = { MAOCODE_SECRET_ME: 'me-token' }
+        const env = { NOTRECODE_SECRET_ME: 'me-token' }
         const thread = yield* threadWithOneMessage(dirs.home, dirs.project)
         // The server boots this home's builtins, which do not include the participants plugin yet (chunk C).
         const parity = yield* remoteParity(dirs, { expose: ['@default'], env })

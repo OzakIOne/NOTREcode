@@ -15,7 +15,7 @@ import { openSession, platform, seeVisible, webmcpBrowser, type Viewport } from 
  * installation asks nothing of a delegated child, so no row here stays running long enough to stop.
  *
  * The panel is opened with its `threadId` param through the page's own `page.layout.open` tool (the palette row opens it
- * without a thread and says what does). Screenshots under `apps/web/artifacts/` with `MAOCODE_SCREENSHOTS=1`.
+ * without a thread and says what does). Screenshots under `apps/web/artifacts/` with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [

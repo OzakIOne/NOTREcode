@@ -34,7 +34,7 @@ describe('port slots', () => {
 
   it('offsets every named port by the slot and exports the same names processes.start uses', () => {
     assert.deepStrictEqual(WorkspaceRecipes.resolvedPorts({ app: 3000, api: 4100 }, 2), { app: 3002, api: 4102 })
-    assert.deepStrictEqual(WorkspaceRecipes.portEnvironment({ app: 3002, apiServer: 4102 }), { MAOCODE_PORT_APP: '3002', MAOCODE_PORT_APISERVER: '4102' })
+    assert.deepStrictEqual(WorkspaceRecipes.portEnvironment({ app: 3002, apiServer: 4102 }), { NOTRECODE_PORT_APP: '3002', NOTRECODE_PORT_APISERVER: '4102' })
     const environment = WorkspaceRecipes.environment({
       definition: { setup: [], copy: [], ports: { app: 3000, api: 4100 }, env: { NODE_ENV: 'development' }, allowSecrets: false },
       slot: 1,
@@ -43,11 +43,11 @@ describe('port slots', () => {
     })
     assert.deepStrictEqual(environment, {
       NODE_ENV: 'development',
-      MAOCODE_WORKSPACE_SLOT: '1',
-      MAOCODE_WORKSPACE_PATH: '/project-threads/thread-t1',
-      MAOCODE_WORKSPACE_THREAD: 't1',
-      MAOCODE_PORT_APP: '3001',
-      MAOCODE_PORT_API: '4101',
+      NOTRECODE_WORKSPACE_SLOT: '1',
+      NOTRECODE_WORKSPACE_PATH: '/project-threads/thread-t1',
+      NOTRECODE_WORKSPACE_THREAD: 't1',
+      NOTRECODE_PORT_APP: '3001',
+      NOTRECODE_PORT_API: '4101',
       // The first declared port also becomes PORT, which is what most dev servers read.
       PORT: '3001',
     })
@@ -61,7 +61,7 @@ describe('port slots', () => {
       thread: 't1',
     })
     assert.isUndefined(environment.PORT)
-    assert.strictEqual(environment.MAOCODE_WORKSPACE_SLOT, '0')
+    assert.strictEqual(environment.NOTRECODE_WORKSPACE_SLOT, '0')
   })
 })
 

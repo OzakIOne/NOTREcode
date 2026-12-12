@@ -32,7 +32,7 @@ const defaultAgent = Effect.gen(function* () {
 const isLoaded = (agent: string) => Effect.flatMap(Effect.service(Kernel), kernel => Effect.isSuccess(kernel.invokeEncoded('agents.get', { id: agent })))
 
 /**
- * A replayed script (`MAOCODE_SCRIPTED_MODEL`) answers every call itself: offering a signed-in subscription instead sent
+ * A replayed script (`NOTRECODE_SCRIPTED_MODEL`) answers every call itself: offering a signed-in subscription instead sent
  * a scripted demo, a recording or a test to the real CLI, which spent a real turn and ignored the script. When a
  * non-offline provider beyond the scripted one can answer, the choice is the user's again.
  */

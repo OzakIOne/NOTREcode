@@ -8,7 +8,7 @@ import { pairedTools } from './paired-page.ts'
 /**
  * A panel keeps its view while it moves between the main area and a sidebar (the layout keeps each body alive instead of
  * mounting it again), on the real dev app at 1280 and 390 px: a prompt typed into the Prompts panel and not saved is
- * still in its field after the panel moved to the sidebar and back. `MAOCODE_SCREENSHOTS=1` writes
+ * still in its field after the panel moved to the sidebar and back. `NOTRECODE_SCREENSHOTS=1` writes
  * `apps/web/artifacts/panel-keep-alive-<viewport>.png`, the panel in the sidebar with its draft.
  */
 
@@ -39,7 +39,7 @@ describe('web: a panel keeps its view when it moves', () => {
         Effect.gen(function* () {
           const { paths, open, pageErrors } = yield* openSession('[]', {
             browserArgs: webmcpBrowser,
-            env: { MAOCODE_WEB_ENABLE: 'prompt-stash' },
+            env: { NOTRECODE_WEB_ENABLE: 'prompt-stash' },
           })
           for (const viewport of viewports) {
             const page = yield* open(viewport)

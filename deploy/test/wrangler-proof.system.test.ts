@@ -15,8 +15,8 @@ import { ensureWorker } from '../src/build-worker.ts'
  * plans/17-verification-debt.md.
  */
 
-/** The secret the proof profile needs, and never a var: `wrangler secret put MAOCODE_TOKEN --config wrangler.proof.jsonc`. */
-const secretName = 'MAOCODE_TOKEN'
+/** The secret the proof profile needs, and never a var: `wrangler secret put NOTRECODE_TOKEN --config wrangler.proof.jsonc`. */
+const secretName = 'NOTRECODE_TOKEN'
 
 /** One child process a test owns: both streams and the exit code, collected concurrently so neither pipe stalls it. */
 const run = (options: { readonly args: ReadonlyArray<string>; readonly cwd: string; readonly env: Record<string, string> }) =>
@@ -54,12 +54,12 @@ describe('Cloudflare verification profile: wrangler.proof.jsonc', () => {
           assert.strictEqual(proof.compatibility_date, local.compatibility_date, 'same workerd compatibility date as the local config')
           assert.deepStrictEqual(proof.durable_objects?.bindings, [{ name: 'THREADS', class_name: 'ThreadsObject' }], 'one Durable Object binding')
           assert.deepStrictEqual(proof.migrations, [{ tag: 'v1', new_sqlite_classes: ['ThreadsObject'] }], 'its first migration creates that class on SQLite')
-          assert.deepStrictEqual(proof.vars, { MAOCODE_PARTICIPANT: 'cloudflare-proof' }, 'its own participant, and no credential var')
+          assert.deepStrictEqual(proof.vars, { NOTRECODE_PARTICIPANT: 'cloudflare-proof' }, 'its own participant, and no credential var')
 
           const source = yield* fs.readFileString(configPath)
           assert.match(source, new RegExp(`wrangler secret put ${secretName}`, 'u'), 'the config names the secret it needs')
           assert.notMatch(source, /local-test/u, 'neither the local bearer nor the local participant is in the proof config')
-          assert.notMatch(source, /MAOCODE_PROBE/u, 'the kernel probe is not mounted on the proof profile')
+          assert.notMatch(source, /NOTRECODE_PROBE/u, 'the kernel probe is not mounted on the proof profile')
 
           const outdir = yield* fs.makeTempDirectoryScoped({ prefix: 'maocode-wrangler-proof-' })
           const deployed = yield* run({

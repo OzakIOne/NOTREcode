@@ -232,7 +232,7 @@ const runTool = (input: string, home: string) =>
         const child = yield* spawner.spawn(
           ChildProcess.make(process.execPath, [tool, input], {
             cwd: home,
-            env: { ...process.env, MAOCODE_HOME: home },
+            env: { ...process.env, NOTRECODE_HOME: home },
             extendEnv: true,
             stdin: 'ignore',
           }),

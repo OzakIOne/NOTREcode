@@ -109,7 +109,7 @@ const problemsOf = (receipts: ReadonlyArray<Receipt>, expected: Expected): Reado
   if (new Set(homes).size !== homes.length) {
     const shared = homes.find((home, index) => homes.indexOf(home) !== index) ?? homes[0]
     problems.push(
-      `both receipts name the worker home ${shared}, so one store answered both of them: a hit then came from the writer's own directory, not from the coordinator. Give each worker its own MAOCODE_CACHE_DIR (or its own HOME) and record the run again.`,
+      `both receipts name the worker home ${shared}, so one store answered both of them: a hit then came from the writer's own directory, not from the coordinator. Give each worker its own NOTRECODE_CACHE_DIR (or its own HOME) and record the run again.`,
     )
   }
 
@@ -149,7 +149,7 @@ const problemsOf = (receipts: ReadonlyArray<Receipt>, expected: Expected): Reado
   const coordinators = [...new Set(receipts.map(receipt => `${receipt.remote.endpoint} ${receipt.remote.team}`))]
   if (coordinators.length !== 1) {
     problems.push(
-      `the workers spoke to different coordinators (${coordinators.join(' vs ')}): point one MAOCODE_CACHE_URL and MAOCODE_CACHE_TEAM at a single coordinator on both workers.`,
+      `the workers spoke to different coordinators (${coordinators.join(' vs ')}): point one NOTRECODE_CACHE_URL and NOTRECODE_CACHE_TEAM at a single coordinator on both workers.`,
     )
   }
 
@@ -194,12 +194,12 @@ const problemsOf = (receipts: ReadonlyArray<Receipt>, expected: Expected): Reado
     }
     if (receipt.remote.credential === 'none') {
       problems.push(
-        `worker ${worker} read under credential none: without a read credential every lookup falls back cold, so no hit in this receipt can exist. Set MAOCODE_CACHE_URL and MAOCODE_CACHE_TOKEN (or MAOCODE_CACHE_READ_TOKEN) on the worker and record it again.`,
+        `worker ${worker} read under credential none: without a read credential every lookup falls back cold, so no hit in this receipt can exist. Set NOTRECODE_CACHE_URL and NOTRECODE_CACHE_TOKEN (or NOTRECODE_CACHE_READ_TOKEN) on the worker and record it again.`,
       )
     }
     if (receipt.remote.credential !== 'read-write' && receipt.wire.puts > 0) {
       problems.push(
-        `worker ${worker} PUT ${String(receipt.wire.puts)} entr(ies) under the ${receipt.remote.credential}-only credential: a write needs the write credential, so this receipt mixes two runs. Record the writer with MAOCODE_CACHE_TOKEN set to the write token.`,
+        `worker ${worker} PUT ${String(receipt.wire.puts)} entr(ies) under the ${receipt.remote.credential}-only credential: a write needs the write credential, so this receipt mixes two runs. Record the writer with NOTRECODE_CACHE_TOKEN set to the write token.`,
       )
     }
     for (const row of receipt.gates) {
@@ -216,7 +216,7 @@ const problemsOf = (receipts: ReadonlyArray<Receipt>, expected: Expected): Reado
       }
       if (receipt.wire.refused > 0) {
         problems.push(
-          `worker ${worker} had ${String(receipt.wire.refused)} read(s) refused and still reports a hit for ${row.task}: a wrong or absent read credential must fall back cold. Fix MAOCODE_CACHE_TOKEN on the worker and record the run again.`,
+          `worker ${worker} had ${String(receipt.wire.refused)} read(s) refused and still reports a hit for ${row.task}: a wrong or absent read credential must fall back cold. Fix NOTRECODE_CACHE_TOKEN on the worker and record the run again.`,
         )
       }
     }

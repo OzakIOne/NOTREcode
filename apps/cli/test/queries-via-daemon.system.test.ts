@@ -23,8 +23,8 @@ const mao = (options: { readonly home: string; readonly project: string; readonl
       const handle = yield* spawner.spawn(
         ChildProcess.make(globalThis.process?.execPath ?? 'node', [cli, ...options.args], {
           cwd: options.project,
-          // The project is the working directory, as for a person: a `MAOCODE_*` variable the daemon lacks would name another slot.
-          env: { MAOCODE_HOME: options.home, MAOCODE_SHARED_SERVER: options.sharedServer },
+          // The project is the working directory, as for a person: a `NOTRECODE_*` variable the daemon lacks would name another slot.
+          env: { NOTRECODE_HOME: options.home, NOTRECODE_SHARED_SERVER: options.sharedServer },
           extendEnv: true,
           stdin: 'ignore',
           killSignal: 'SIGKILL',

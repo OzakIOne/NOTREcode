@@ -25,7 +25,7 @@ describe('webmcp page reads: what the page shows, read back as bounded data', ()
         Effect.gen(function* () {
           const { open, pageErrors } = yield* openSession(JSON.stringify([{ text: ['Noted.'] }]), {
             browserArgs: webmcpBrowser,
-            env: { MAOCODE_WEB_WEBMCP_READS: '1', MAOCODE_WEB_SECOND_PARTICIPANT: 'other-person', MAOCODE_WEB_SECOND_TOKEN: crypto.randomUUID() },
+            env: { NOTRECODE_WEB_WEBMCP_READS: '1', NOTRECODE_WEB_SECOND_PARTICIPANT: 'other-person', NOTRECODE_WEB_SECOND_TOKEN: crypto.randomUUID() },
           })
           for (const viewport of variants) {
             const page = yield* open(viewport)

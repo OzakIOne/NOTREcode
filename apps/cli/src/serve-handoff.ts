@@ -24,18 +24,18 @@ import { serviceUnit } from './serve-unit.ts'
  * macOS, and on Linux it lets two homes share one port without a word.
  */
 
-/** How long a handed-off server keeps finishing its runs before it interrupts them: `MAOCODE_SERVE_DRAIN_MS`, else 15 min. */
-const drainCap = Config.option(Config.Int('MAOCODE_SERVE_DRAIN_MS')).pipe(
+/** How long a handed-off server keeps finishing its runs before it interrupts them: `NOTRECODE_SERVE_DRAIN_MS`, else 15 min. */
+const drainCap = Config.option(Config.Int('NOTRECODE_SERVE_DRAIN_MS')).pipe(
   Effect.orElseSucceed(() => Option.none<number>()),
   Effect.map(Option.match({ onNone: () => Duration.minutes(15), onSome: Duration.millis })),
 )
 
 /**
  * How long a handed-off server watches its successor before it trusts it: `server.probationMs` (default 30 s), with
- * `MAOCODE_SERVE_PROBATION_MS` overriding it. A successor that dies before it binds or within it gets the port back.
+ * `NOTRECODE_SERVE_PROBATION_MS` overriding it. A successor that dies before it binds or within it gets the port back.
  */
 const probationOf = (config: MaocodeConfig) =>
-  Config.option(Config.Int('MAOCODE_SERVE_PROBATION_MS')).pipe(
+  Config.option(Config.Int('NOTRECODE_SERVE_PROBATION_MS')).pipe(
     Effect.orElseSucceed(() => Option.none<number>()),
     Effect.map(Option.match({ onNone: () => Duration.millis(config.server.probationMs ?? 30_000), onSome: Duration.millis })),
   )

@@ -75,7 +75,7 @@ describe('Export and import on Effect UI', () => {
         .expect(byId('portable-preview-settings'))
         .toHaveText('set server.port = 8080 [installation]')
         .expect(byId('portable-preview-notes'))
-        .toHaveText('acme is not installed here: install it.Provide MAOCODE_SECRET_CLI_TOKEN: the import names secret:CLI_TOKEN.')
+        .toHaveText('acme is not installed here: install it.Provide NOTRECODE_SECRET_CLI_TOKEN: the import names secret:CLI_TOKEN.')
         .expect(byId('portable-apply'))
         .toHaveText('Apply 4 changes')
         .expect(Locator.attr('data-portable-section', 'skills'))

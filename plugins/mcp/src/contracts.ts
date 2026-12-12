@@ -378,7 +378,7 @@ export class McpStorageFailure extends Schema.TaggedError<McpStorageFailure>()('
   message: Schema.String,
   hint: Schema.String.pipe(
     Schema.withConstructorDefault(
-      Effect.succeed('Check that the SQLite database under MAOCODE_HOME is writable and not locked by another process, then retry.'),
+      Effect.succeed('Check that the SQLite database under NOTRECODE_HOME is writable and not locked by another process, then retry.'),
     ),
   ),
 }) {}

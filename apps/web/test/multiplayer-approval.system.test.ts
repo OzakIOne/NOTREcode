@@ -13,7 +13,7 @@ import { servedBundle, setupLeft } from './served-app.ts'
  * "Approved by Bea" where the buttons were, and the owner never pressed anything.
  * The second case is D22 and M6: a link's viewer reads the parked call redacted while the owner reads it bound to its
  * directory and approves it.
- * `MAOCODE_SCREENSHOTS=1` writes `apps/web/artifacts/multiplayer-approval-{phone-01-asked,phone-02-approved,desktop-02-receipt,phone-03-viewer-redacted,desktop-03-bound}.png`,
+ * `NOTRECODE_SCREENSHOTS=1` writes `apps/web/artifacts/multiplayer-approval-{phone-01-asked,phone-02-approved,desktop-02-receipt,phone-03-viewer-redacted,desktop-03-bound}.png`,
  * and M10's `apps/web/artifacts/multiplayer-inbox-{desktop-01-needs-action,phone-01-needs-action,phone-02-cleared}.png`: Sam at 1280 and
  * Lee at 390 (shared with approve) find the ask in Needs action, Carol (read only) never does, and Sam's answer clears it.
  */
@@ -23,7 +23,7 @@ const viewports: ReadonlyArray<Viewport> = [
   { name: 'phone', width: 390, height: 844, touch: true },
 ]
 
-const screenshots = globalThis.process?.env.MAOCODE_SCREENSHOTS === '1'
+const screenshots = globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1'
 
 /**
  * The page is signed in and live. Bounded, and a miss says what the page drew instead: an unbounded wait here ran into the
@@ -91,9 +91,9 @@ const startServe = (options: { readonly bundle: string; readonly home: string; r
         ...options.env,
         PATH: globalThis.process.env['PATH'] ?? '',
         HOME: options.home,
-        MAOCODE_HOME: options.home,
-        MAOCODE_PROJECT: options.outside,
-        MAOCODE_OPEN: '0',
+        NOTRECODE_HOME: options.home,
+        NOTRECODE_PROJECT: options.outside,
+        NOTRECODE_OPEN: '0',
       },
     })
     // The server's own words when it refuses to start: a config it rejects names itself here, not as a bare exit code.
@@ -224,7 +224,12 @@ const multiplayerSession = (invite: InviteAsk) =>
         bundle,
         home: serveHome,
         outside,
-        env: { MAOCODE_SECRET_OWNER: ownerToken, MAOCODE_SECRET_LEE: people.lee, MAOCODE_SECRET_CAROL: people.carol, MAOCODE_SCRIPTED_MODEL: scriptFile },
+        env: {
+          NOTRECODE_SECRET_OWNER: ownerToken,
+          NOTRECODE_SECRET_LEE: people.lee,
+          NOTRECODE_SECRET_CAROL: people.carol,
+          NOTRECODE_SCRIPTED_MODEL: scriptFile,
+        },
       }),
       ({ child }) => child.kill().pipe(Effect.ignore),
     )

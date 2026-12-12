@@ -72,11 +72,11 @@ describe('web: the first send of a new thread', () => {
               HOME: loginHome,
               CLAUDE_CONFIG_DIR: path.join(loginHome, '.claude'),
               PATH: `${shims}:${process.env.PATH ?? ''}`,
-              MAOCODE_WEB_ENABLE: 'agent-runtimes',
+              NOTRECODE_WEB_ENABLE: 'agent-runtimes',
               // The page is the owner's session: an external run kind is owner-only.
-              MAOCODE_WEB_OWNER: '1',
+              NOTRECODE_WEB_OWNER: '1',
               // No native model, as on the QA host: the native default agent has nothing to run on its own.
-              MAOCODE_SCRIPTED_MODEL: undefined,
+              NOTRECODE_SCRIPTED_MODEL: undefined,
             },
           })
           const setup = yield* open(desktop)

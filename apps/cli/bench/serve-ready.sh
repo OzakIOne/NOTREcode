@@ -4,8 +4,8 @@
 # (apps/cli/bench/binary-size.md, startup section).
 set -euo pipefail
 bin="${1:?mao binary}"
-home="${2:?scratch MAOCODE_HOME}"
-coproc SERVE { MAOCODE_HOME="$home" exec setsid "$bin" serve --port 0 --json 2>/dev/null; }
+home="${2:?scratch NOTRECODE_HOME}"
+coproc SERVE { NOTRECODE_HOME="$home" exec setsid "$bin" serve --port 0 --json 2>/dev/null; }
 pid=$SERVE_PID
 ready=1
 while IFS= read -r line <&"${SERVE[0]}"; do

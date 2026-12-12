@@ -150,7 +150,7 @@ describe('web push subscriptions and delivery against a local push service', () 
         const unconfigured = yield* setup({ secret: false })
         const error = yield* Effect.flip(unconfigured.kernel.invoke(pushPublicKey, {}))
         assert.strictEqual(error._tag, 'PushNotConfigured')
-        assert.include(error.hint, 'MAOCODE_SECRET_VAPID')
+        assert.include(error.hint, 'NOTRECODE_SECRET_VAPID')
       }),
     ),
   )

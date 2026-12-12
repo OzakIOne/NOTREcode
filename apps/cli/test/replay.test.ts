@@ -70,7 +70,7 @@ describe('mao replay: the CLI player', () => {
         assert.match(unsupported.failure?.message ?? '', /ReplayUnsupported \(field formatVersion, value "9\.0"\)/u)
         assert.match(unsupported.failure?.hint ?? '', /written by another major version/u)
 
-        // Golden rule 9: the CLI surface keeps a transcript a person can read, regenerated with MAOCODE_SCREENSHOTS=1.
+        // Golden rule 9: the CLI surface keeps a transcript a person can read, regenerated with NOTRECODE_SCREENSHOTS=1.
         yield* recordOutput({
           name: 'replay-cli',
           command: 'mao replay (bare) / replay play <a file that is not a recording> (one session)',

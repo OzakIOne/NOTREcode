@@ -12,7 +12,7 @@ import { openSession, platform, seeVisible, type Viewport } from './dev-session.
  * One dev process and one browser carry both surfaces: a second cold dev server would pay the dependency prebundle again
  * on the shared machine, and a cold `page.goto` is the slowest thing in this file.
  *
- * `MAOCODE_SCREENSHOTS=1` writes `artifacts/replay-<viewport>.png` at each viewport: paused mid-session, controls drawn.
+ * `NOTRECODE_SCREENSHOTS=1` writes `artifacts/replay-<viewport>.png` at each viewport: paused mid-session, controls drawn.
  */
 
 const viewports: ReadonlyArray<Viewport> = [

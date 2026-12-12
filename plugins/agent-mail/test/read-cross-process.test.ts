@@ -40,7 +40,7 @@ const runtimeOn = (home: string) =>
         ],
       }),
     ],
-  }).pipe(Layer.provide(Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MAOCODE_HOME: home } })))))
+  }).pipe(Layer.provide(Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: home } })))))
 
 const on = <A, E>(home: string, use: Effect.Effect<A, E, Kernel>) => use.pipe(Effect.provide(runtimeOn(home)))
 

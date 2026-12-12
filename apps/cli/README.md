@@ -22,14 +22,14 @@ It is a thin boundary. Commands parse argv with `effect/cli`, boot a runtime pro
 
 Global flags, accepted before or after any command: `--json`, `-q/--quiet`, `--no-color` (also `NO_COLOR`,
 `TERM=dumb`), `--safe` (the recovery boot, below), `--help`, `--version`. `mao --profile <name> <command>` (before the command only, so a command's own
-`--profile` keeps its meaning) runs that one command with a user profile, like `MAOCODE_PROFILE=<name>`;
+`--profile` keeps its meaning) runs that one command with a user profile, like `NOTRECODE_PROFILE=<name>`;
 `mao profiles list|show|create|use|diff|export|import|remove` manage them ([config README](../../plugins/config/README.md#named-user-profiles-profiles),
 recorded in [artifacts/profiles-session.txt](artifacts/profiles-session.txt)).
 
-**Safe mode.** `mao --safe <command>` (or `MAOCODE_SAFE=1`) is the recovery boot: no user profile, no project config,
+**Safe mode.** `mao --safe <command>` (or `NOTRECODE_SAFE=1`) is the recovery boot: no user profile, no project config,
 no plugin files — only the runtime's core built-ins and the command's own compiled capabilities. `--safe` is a global
 flag, so it also works after the command (`mao serve --safe`). It prints `safe mode: core plugins only, no profile or
-project plugins …` on stderr with how to leave it (drop `--safe` or unset `MAOCODE_SAFE`). Use it when a profile setting
+project plugins …` on stderr with how to leave it (drop `--safe` or unset `NOTRECODE_SAFE`). Use it when a profile setting
 or a plugin file stops the boot, fix the file, then boot normally. Recorded:
 [artifacts/safe-mode.txt](artifacts/safe-mode.txt).
 
@@ -53,7 +53,7 @@ compiled binary differs — points 3 and 4 below):
 | `mao tui`, `mao repl`, a bare `mao`            | `mao tui` / `mao repl` / `mao` | the same                |
 | any other one-shot command                     | `mao <command>`                | the same                |
 
-`<home>` is the basename of `MAOCODE_HOME` (`.maocode` by default): one daemon and one supervisor serve every project of
+`<home>` is the basename of `NOTRECODE_HOME` (`.maocode` by default): one daemon and one supervisor serve every project of
 one home, so the home is what tells two installations apart, and a terminal's own project is not the daemon's. A project
 runtime boots inside the daemon and shares its name; `mao ps` and `server.info` list which projects it hosts.
 
@@ -144,7 +144,7 @@ desktop monitor shows.
 
 `mao op …` still works (`op` is an alias of `ops`). `[<id>]` arguments default to `$MAO_THREAD_ID` / `$MAO_RUN_ID`.
 
-**Plugins.** `mao plugins …`, `mao packs …` and `mao setup` boot every capability with plugin files loaded once, so the list shows what a working session serves and an enable, disable or configure is applied (and checked) as one generation before the command returns; each prints the files it wrote and the generation's `+added -removed ~changed` plugins. `remove` and `packs install` ask first (`--yes` answers; a pipe or `--json` fails with that hint). `mao setup` is the first run: it adopts the CLI logins already on the machine (`ai-accounts`), picks the cheapest available model (else the `offline/default` fallback, which answers how to add an account), records the approval mode, checks project trust and the network sandbox, offers the session archive and a first thread. On a terminal it is the guided wizard (each pending step: run it, skip it, or later; it resumes where it stopped); `--yes` runs every pending step whose `unattended` is `run` with its defaults and lists the ones left for the user; `--skip`/`--unskip <plugin>/<id>` record a choice; otherwise it prints the steps with their command and operation (`--json`: `onboarding.status`, or `{ outcomes, report }` with `--yes`). It boots the `sessions` and `ai-accounts` capabilities on top of the full profile. Recorded output: `artifacts/setup-first-run.txt`, `artifacts/setup-yes.txt` (`test/setup.test.ts`, a temp `HOME` with fake CLI profiles). `mao setup --web` opens the web UI's own setup page (`<server>/?setup`, the full-page first run) on this home's running `mao serve`, with a one-use login link so a browser that never signed in lands on setup, and returns; with none running it starts `mao serve` (`--port <n>` binds that port) and announces the setup link instead of the plain login link (`test/setup-web.test.ts`). Recorded output: `artifacts/plugins-*.txt`, `artifacts/packs-*.txt`, `artifacts/setup.txt` (refreshed by `test/plugins.test.ts` with `MAOCODE_SCREENSHOTS=1`). Details: [plugins/plugin-manager](../../plugins/plugin-manager/README.md).
+**Plugins.** `mao plugins …`, `mao packs …` and `mao setup` boot every capability with plugin files loaded once, so the list shows what a working session serves and an enable, disable or configure is applied (and checked) as one generation before the command returns; each prints the files it wrote and the generation's `+added -removed ~changed` plugins. `remove` and `packs install` ask first (`--yes` answers; a pipe or `--json` fails with that hint). `mao setup` is the first run: it adopts the CLI logins already on the machine (`ai-accounts`), picks the cheapest available model (else the `offline/default` fallback, which answers how to add an account), records the approval mode, checks project trust and the network sandbox, offers the session archive and a first thread. On a terminal it is the guided wizard (each pending step: run it, skip it, or later; it resumes where it stopped); `--yes` runs every pending step whose `unattended` is `run` with its defaults and lists the ones left for the user; `--skip`/`--unskip <plugin>/<id>` record a choice; otherwise it prints the steps with their command and operation (`--json`: `onboarding.status`, or `{ outcomes, report }` with `--yes`). It boots the `sessions` and `ai-accounts` capabilities on top of the full profile. Recorded output: `artifacts/setup-first-run.txt`, `artifacts/setup-yes.txt` (`test/setup.test.ts`, a temp `HOME` with fake CLI profiles). `mao setup --web` opens the web UI's own setup page (`<server>/?setup`, the full-page first run) on this home's running `mao serve`, with a one-use login link so a browser that never signed in lands on setup, and returns; with none running it starts `mao serve` (`--port <n>` binds that port) and announces the setup link instead of the plain login link (`test/setup-web.test.ts`). Recorded output: `artifacts/plugins-*.txt`, `artifacts/packs-*.txt`, `artifacts/setup.txt` (refreshed by `test/plugins.test.ts` with `NOTRECODE_SCREENSHOTS=1`). Details: [plugins/plugin-manager](../../plugins/plugin-manager/README.md).
 
 ## Serving on a LAN or a tailnet
 
@@ -267,7 +267,7 @@ then (2026-11-24) `threads list|rename|archive|unarchive|search|export|fork`, `r
 `code diagnostics`, `watchtower scan|report|diff`, `trust status`, `workspaces path|status|snapshot` (45 commands),
 then `trust revoke`, `mcp remove` and `runs list` (third wave).
 [test/render-parity.test.ts](test/render-parity.test.ts) runs each against the text the hand-written command printed,
-recorded in [artifacts/render-parity/](artifacts/render-parity/) before it was deleted (`MAOCODE_RENDER_BASELINE=1`, or a
+recorded in [artifacts/render-parity/](artifacts/render-parity/) before it was deleted (`NOTRECODE_RENDER_BASELINE=1`, or a
 comma list of case names), failures included: the second wave is byte-identical in 56 of 56 cases (11 record a failure);
 `trust revoke` and `mcp remove` print the same in 5 of 5 cases once confirmed, and now ask first (destructive: `--yes`,
 a y/n on a terminal, refused in a pipe or with `--json`; `trust-revoke-unconfirmed`, `mcp-remove-unconfirmed`); `runs list` deliberately switched to the `runs.list` Table every channel draws (run, state, kind, thread, updated, approval;
@@ -338,7 +338,7 @@ and reported while `processes.list` keeps it.
 
 **Lazy: a cached manifest per generation.** Building the table needs `tools.list`, which needs the plugins. So the
 exposed operations (id, kind, description, flags, input schema) are cached in
-`$MAOCODE_HOME/cache/cli-commands/<project hash>.json`, keyed by a stat signature (path, mtime, size) of what decides
+`$NOTRECODE_HOME/cache/cli-commands/<project hash>.json`, keyed by a stat signature (path, mtime, size) of what decides
 exposure: `config.json`, `trust.json`, `plugins.lock.json`, the plugin directories of the home and the project, the
 project's `.maocode/config.json` and the CLI build itself. Each `mao` reads it (about 1 ms, `bench/generated-table.ts`).
 Help, completion and a path the hand-written tree does not know need it current: when the signature differs, the full
@@ -353,12 +353,12 @@ the JSON Schema of each operation's input and output with its `ready` frame (`Op
 `outputSchema`), and the host attaches it to its `Schema.Json` contract (validation stays in the child).
 
 Recorded output: `artifacts/generated-command.txt`, `artifacts/generated-help.txt`,
-`artifacts/generated-destructive.txt` (refreshed by `test/generated.test.ts` with `MAOCODE_SCREENSHOTS=1`),
+`artifacts/generated-destructive.txt` (refreshed by `test/generated.test.ts` with `NOTRECODE_SCREENSHOTS=1`),
 `artifacts/backlog-{list,get,move,sync}.txt` (`test/backlog.test.ts`).
 
 `mao tui` opens the full-screen terminal UI ([apps/tui](../tui/README.md)) on this command's booted kernel, or on a
 `mao serve` with `--url`: the token is the pairing whose address that is (what `mao servers add` stored, resolved from
-its `secret:ALIAS` here), else `$MAOCODE_TOKEN` / `--token-env`, else this installation's own `server.tokens`. `cli.defaultInterface: tui` in config.json makes
+its `secret:ALIAS` here), else `$NOTRECODE_TOKEN` / `--token-env`, else this installation's own `server.tokens`. `cli.defaultInterface: tui` in config.json makes
 bare `mao` on a terminal open it instead of the REPL (a prompt, `--agent`, `--model` or `--resume` keep the REPL).
 
 ## JSON contract and exit codes
@@ -488,7 +488,7 @@ commands). No TUI library: `Prompt.text` has no history or completion, but `read
 line editor needs. The default terminal ends its key queue on Ctrl-C/Ctrl-D/Esc, so the REPL reopens the reader after a
 quit key and only stops on real end of input. Ctrl-C clears a line; on an empty line it arms, and a second Ctrl-C
 leaves. During a turn, Ctrl-C interrupts the turn and a second one leaves the REPL. On a pipe the REPL reads lines with
-`Terminal.readLine` (line mode, used by the tests). Every entered line is appended to `$MAOCODE_HOME/history` (mode
+`Terminal.readLine` (line mode, used by the tests). Every entered line is appended to `$NOTRECODE_HOME/history` (mode
 600); the last 1000 are loaded at start. Closing the REPL loses nothing: threads and runs are durable, and
 `mao repl -r <thread>` or `mao -c -p` continues.
 
@@ -514,7 +514,7 @@ table.
 call's invocation scope, `RunScope`, `workspace.root` and the runtime config (values single-quoted). It is an `around`
 contribution, not `prepare`: the kernel re-admits a prepared input, so a rewritten command would no longer match the
 approval a person gave. Consumers: `threads show|export|fork`, `workspaces integrate` default to `$MAO_THREAD_ID`,
-`runs show|approve|reject|cancel` to `$MAO_RUN_ID`; `MAO_PROJECT` is the project when `MAOCODE_PROJECT` is unset;
+`runs show|approve|reject|cancel` to `$MAO_RUN_ID`; `MAO_PROJECT` is the project when `NOTRECODE_PROJECT` is unset;
 `mao status` prints the ones that are set. `MAO_CLI` is the binary, or `node <entry>` when run from a script.
 
 ## Profiles and laziness
@@ -549,7 +549,7 @@ never read and its plugin directories never count. When plugin files exist, the 
 `plugins.load` (default `watch`): an edited plugin becomes a new generation without a restart. `mao runs approve|cancel`
 boot every capability, so answering an agent turn from another shell resumes it on the plugins it pinned.
 
-**Safe mode** (`mao --safe`, `MAOCODE_SAFE=1`) skips all of that: the runtime loads with no profile and no project
+**Safe mode** (`mao --safe`, `NOTRECODE_SAFE=1`) skips all of that: the runtime loads with no profile and no project
 document (`ConfigLayers.load({ safe: true })`), one-shot plugin discovery answers `off` without reading a plugin file, and
 `mao serve` starts no plugin host. It still serves the command's compiled capabilities, so `mao --safe threads list`,
 `mao --safe config set …` and `mao --safe serve` work while a broken profile or plugin file is fixed.
@@ -558,7 +558,7 @@ Each command is a dynamic `import()` from `src/cli.ts`, and `profile.ts` (the on
 is itself imported at run time by `withCliRuntime`. The rolldown bundle keeps those as separate chunks, so the laziness
 survives bundling, not just source execution.
 
-The project directory is threaded through `MAOCODE_PROJECT`; each boot provides one invocation — the installation's
+The project directory is threaded through `NOTRECODE_PROJECT`; each boot provides one invocation — the installation's
 configured `participant` (default `local`, human), scoped to the project, fresh correlation id — so provenance, memory
 filing and approval-mode resolution see the same caller. Commands wait for the runtime's boot `runs.recover` before
 starting work, so recovery can never resume a run this command just created.
@@ -603,7 +603,7 @@ are wired; any other account provider with a `baseUrl` gets an OpenAI-compatible
 
 ## Scripted model (tests and demos)
 
-A turn may carry `match`, a regular expression tested against the conversation's first user message: turns with one are taken per conversation in file order, so a coordinator and its subagents each replay their own turns whatever order their calls interleave in (`test/scripted.test.ts`). `MAOCODE_SCRIPTED_MODEL=/path/to/turns.json` registers `scriptedModels` — a real provider (same decoding, usage, cost and
+A turn may carry `match`, a regular expression tested against the conversation's first user message: turns with one are taken per conversation in file order, so a coordinator and its subagents each replay their own turns whatever order their calls interleave in (`test/scripted.test.ts`). `NOTRECODE_SCRIPTED_MODEL=/path/to/turns.json` registers `scriptedModels` — a real provider (same decoding, usage, cost and
 spans as the HTTP ones) that replays a script instead of calling an API. When the script is set and no default model is
 configured, the default agent uses `scripted/default`.
 
@@ -724,13 +724,13 @@ everyday safety net; this is for when the CLI itself no longer starts.
 
 ```sh
 mao lkg promote                    # build this checkout, gate it, pin it (or --from apps/cli/dist)
-mao lkg install-shim               # mao-lkg into ~/.local/bin (and $MAOCODE_HOME/lkg/bin)
+mao lkg install-shim               # mao-lkg into ~/.local/bin (and $NOTRECODE_HOME/lkg/bin)
 mao-lkg threads list               # runs the pinned build; nothing from the checkout
 mao lkg rollback [<id>]            # point mao-lkg at an earlier pinned build
 mao lkg config --auto-fallback on  # a boot crash re-runs the same command on the LKG
 ```
 
-**Store.** Plain files under `$MAOCODE_HOME/lkg` (`MAOCODE_LKG_ROOT` overrides), so the shell launcher reads them without
+**Store.** Plain files under `$NOTRECODE_HOME/lkg` (`NOTRECODE_LKG_ROOT` overrides), so the shell launcher reads them without
 running any maocode code:
 
 ```
@@ -761,23 +761,23 @@ apps/cli/build.ts --out-dir`), then runs it as separate processes on homes of it
 
 `boots`, `ops`, `storage` and `serve` run for the Node bundle and again for the Bun bytecode binary when the build has one (the
 non-bytecode binary is dropped: the launcher never runs it and nothing checked it). The candidate runs with
-`MAOCODE_LKG_ROOT` cleared and its own home, so it can never fall back on the live LKG and pass by accident. Promoting a
+`NOTRECODE_LKG_ROOT` cleared and its own home, so it can never fall back on the live LKG and pass by accident. Promoting a
 build identical to the current one is a no-op; every promotion keeps the newest `keep` versions (the current one always
 stays). On this machine a `--from` promote takes ~1.7 s and a full build-and-gate with Bun ~4.6 s (Apple M4, load ~16).
 
 **Launcher.** `mao lkg install-shim` writes a POSIX `sh` script (`src/lkg/shim.ts`). It reads `current`, sets
-`MAOCODE_LKG_ID`, and `exec`s that version's Bun binary, else its bundle on the recorded Node (else `node` on PATH;
-`MAOCODE_LKG_RUNTIME=node` forces the bundle). It imports nothing from the working tree, the package manager or `~/.maocode`
+`NOTRECODE_LKG_ID`, and `exec`s that version's Bun binary, else its bundle on the recorded Node (else `node` on PATH;
+`NOTRECODE_LKG_RUNTIME=node` forces the bundle). It imports nothing from the working tree, the package manager or `~/.maocode`
 code, which is what makes it work when those are broken; `test/lkg.system.test.ts` deletes the builds it promoted and
 runs it with a PATH of only Node and `/bin`.
 
-**Data compatibility.** The LKG uses the same `MAOCODE_HOME` (threads, accounts and settings are there). Migrations are
+**Data compatibility.** The LKG uses the same `NOTRECODE_HOME` (threads, accounts and settings are there). Migrations are
 forward-only and per plugin (`_migrations`), so:
 
 1. `promote` refuses a build that is older than the data (`migrations` check);
 2. `rollback` refuses a target older than the data unless `--force`;
 3. when the main build has migrated past the LKG since, the LKG prints at start what it does not know and the way out
-   (promote a newer build, or `MAOCODE_HOME=$(mktemp -d) mao-lkg …`). A warning, not a refusal: most commands never
+   (promote a newer build, or `NOTRECODE_HOME=$(mktemp -d) mao-lkg …`). A warning, not a refusal: most commands never
    touch the newer tables.
 
 **Automatic fallback.** `src/main.ts` only imports `start.ts` lazily. If that import, the modules behind it, or the
@@ -871,20 +871,20 @@ opener otherwise, never from a test's own pipe).
 The replacement is a successor started from the CLI entry and environment you invoked. It writes to
 `<home>/logs/serve.log`, boots its kernel, takes `servers/serve.lock`, and binds the same port once the old server lets
 go (SIGUSR2). The old one stops accepting, so open pages reconnect and resume their streams, finishes every run it drives
-(external CLI turns included) and exits; past `MAOCODE_SERVE_DRAIN_MS` (default 15 min) it interrupts the rest, and the
+(external CLI turns included) and exits; past `NOTRECODE_SERVE_DRAIN_MS` (default 15 min) it interrupts the rest, and the
 successor resumes them from the journal. The web Update panel and a `--hot` core edit run the same handoff from inside the
 server through the `serve.restart` operation, with the server's own entry. A build swapped in place by `mao-update`
 (`dist-swap.ts`) keeps the old server's lazy chunks until it exits.
 
 A server `mao serve install` runs stays under its service across a takeover (`src/serve-unit.ts`): the unit names
-itself in `MAOCODE_SERVE_UNIT`, which the server records. Under systemd, `mao serve` asks the running server to start
+itself in `NOTRECODE_SERVE_UNIT`, which the server records. Under systemd, `mao serve` asks the running server to start
 its successor inside the unit, and once the successor passed its probation the old server hands it the unit's main pid
 (`systemd-notify MAINPID=`, allowed by the unit's `NotifyAccess=all`). A launchd agent cannot hand its process over, so
 `mao serve` restarts the agent (`launchctl kickstart -k`) instead. A unit runs the build it was installed with; `mao
 serve install --now` from another CLI moves it to that one. Reinstall a unit written before this (`mao serve install
 --now`) so it carries both settings.
 
-The old server watches its successor for `server.probationMs` (default 30 s; `MAOCODE_SERVE_PROBATION_MS` overrides it)
+The old server watches its successor for `server.probationMs` (default 30 s; `NOTRECODE_SERVE_PROBATION_MS` overrides it)
 and starts no new run meanwhile. A successor that dies before it binds, or within that window, gives the port back: the
 old server binds the same address again, names itself in the lock and in `servers/served.json`, starts work again and
 takes back the runs the successor leased once their leases lapse; `mao serve` says the new server stopped and names its
@@ -1032,7 +1032,7 @@ environment, `Stdio.layerTest` for stdin, a scripted line-mode `Terminal` for th
 13. `test/watchtower.test.ts`: `watchtower scan --offline` over a plain-directory source configured in `plugins.builtin.watchtower.config`, an unknown `--source`, `report --write` writes what it returns, `diff` names the report, `watchtower.weekly` is a registered run kind; `diff` before any report.
 14. `test/workspace.system.test.ts` (real `jj`) adds `workspaces create --base main` (a second create fails), `path`, `snapshot -m`, `status --json` deep-equal to `ops run workspaces.status`, `remove` without `--yes` (hint), with `--yes` refused on unintegrated work, `--yes --force` deletes the directory, then `path` is exit 4.
 15. Unchanged: `test/cli.test.ts`, `test/chat.test.ts`, `test/cli.system.test.ts` (bundle).
-16. `test/config.test.ts`: one recorded session over two installations (`artifacts/config-session.txt`, refreshed with `MAOCODE_SCREENSHOTS=1`): `config set` at the installation and project scopes, `get` with provenance, an out-of-range value, a project-refused key and a typo with its suggestion, `diff` (the untrusted project's value listed as not loaded), `search --modified`, `export --out` with secrets as references, `export --share`, `import` preview (nothing written, missing secret named), `--apply` without `--yes` refused unattended, `--apply --yes`, the share string re-imported as all `unchanged`, the two diffs equal, and `edit` with a scripted `$EDITOR` (a valid edit written, an invalid one refused); `--json` failures are one envelope.
+16. `test/config.test.ts`: one recorded session over two installations (`artifacts/config-session.txt`, refreshed with `NOTRECODE_SCREENSHOTS=1`): `config set` at the installation and project scopes, `get` with provenance, an out-of-range value, a project-refused key and a typo with its suggestion, `diff` (the untrusted project's value listed as not loaded), `search --modified`, `export --out` with secrets as references, `export --share`, `import` preview (nothing written, missing secret named), `--apply` without `--yes` refused unattended, `--apply --yes`, the share string re-imported as all `unchanged`, the two diffs equal, and `edit` with a scripted `$EDITOR` (a valid edit written, an invalid one refused); `--json` failures are one envelope.
 
 17. `test/lkg.test.ts`: `lkg status`/`rollback` on an empty store (exit 4 with the `mao lkg list` hint), `lkg config` writes and reads back `autoFallback`/`keep`/`gateTests` and refuses `--keep 0` (exit 2), `prune` keeps the newest and always the current version, a build is older than the data only for plugins it knows.
 18. `test/lkg.system.test.ts` (one rolldown build, real processes, every command run outside the checkout; `artifacts/lkg.txt`): a working bundle passes `boots`/`ops`/`storage`/`migrations` on a home holding a thread; a deliberately broken bundle is refused (exit 5) even with `autoFallback` on, `current` does not move and the log stays; a second build moves `current`, `rollback` goes back and forward by id prefix; `install-shim`, then the promoted build directories are deleted and `mao-lkg` runs from a PATH of only Node and `/bin`, seeing the same thread; a bundle with a broken `start` chunk re-runs `ops --json` on the LKG with `autoFallback` on and only prints the `mao-lkg ops --json` hint with it off; a migration newer than the LKG makes the launcher warn, `rollback` refuse without `--force` and the gate refuse a build that does not know it. Mutation check: dropping the data comparison in the gate fails it.
@@ -1045,7 +1045,7 @@ environment, `Stdio.layerTest` for stdin, a scripted line-mode `Terminal` for th
 25. `test/upgrade.test.ts`: install-kind detection for a checkout, its bundle, npm (also run inside a checkout), pnpm, a Bun binary and nix; version order; `--run` names one runnable command per kind, spawns nothing without `--yes` and runs it with `--yes` (exit code and output kept). `test/upgrade.system.test.ts` (one rolldown build; `artifacts/upgrade.txt`): `--check` lists a migration the data misses as pending and promotes nothing, `mao upgrade --from <dist>` promotes through the LKG gate, a migration from a newer build makes `--check` say it would refuse and `mao upgrade` refuse (exit 5) with the `mao lkg rollback` hint.
 26. `test/page-cli.system.test.ts` (real processes; `artifacts/page-cli.txt`, `artifacts/page-cli-refusal.txt`): the dev web app on ephemeral ports and a Chromium the test launched itself; a person clicks Pair WebMCP in the tab, then `mao page tools --remote-url <origin> --pairing <id>` lists the page actions and exposed operation tools that tab registered, never a decision (`page.approval.approve` is absent); `mao page call page.layout.open '{"kind":"settings"}'` adds the Settings panel in the real shell through the paired tab; `mao page call page.layout.reset` without `confirm` is refused (the page's own text, exit 1); after Revoke WebMCP, `mao page call page.state` fails and says the pairing was revoked. The pages the app serves are allowed by default (loopback), and `plugins/webmcp/test/webmcp.test.ts` covers the served-origin rule, the pairing channel and its refusals.
 
-Recorded output (golden rule 9) lives in [`artifacts/`](artifacts): `threads-digest.txt`, `threads-messages.txt`, `identity.txt`, `watchtower-scan.txt`, `lkg.txt` (`test/lkg.system.test.ts`), `page-cli.txt` (`test/page-cli.system.test.ts`), with ids, paths and times replaced by placeholders. Refresh them with `MAOCODE_SCREENSHOTS=1 pnpm exec vitest run apps/cli/test/w2-threads.test.ts apps/cli/test/identity.test.ts apps/cli/test/watchtower.test.ts`; a normal run never rewrites them. Sample:
+Recorded output (golden rule 9) lives in [`artifacts/`](artifacts): `threads-digest.txt`, `threads-messages.txt`, `identity.txt`, `watchtower-scan.txt`, `lkg.txt` (`test/lkg.system.test.ts`), `page-cli.txt` (`test/page-cli.system.test.ts`), with ids, paths and times replaced by placeholders. Refresh them with `NOTRECODE_SCREENSHOTS=1 pnpm exec vitest run apps/cli/test/w2-threads.test.ts apps/cli/test/identity.test.ts apps/cli/test/watchtower.test.ts`; a normal run never rewrites them. Sample:
 
 ```text
 $ mao threads digest <thread>
@@ -1213,7 +1213,7 @@ $ mao threads digest <thread>
     collide with `config_invalid`.
 23. **Release assets are unsigned beyond `SHA256SUMS`.** Plan `help-link` §12.5 leaves minisign to the user, so v1 ships
     hashes only: a binary is as trustworthy as the HTTPS download of `SHA256SUMS` itself (a compromised release account
-    can replace both). Open. Adding it later: a `MAOCODE_MINISIGN_KEY` (**a `secret:` reference, never printed**) signs
+    can replace both). Open. Adding it later: a `NOTRECODE_MINISIGN_KEY` (**a `secret:` reference, never printed**) signs
     `dist/SHA256SUMS` into `dist/SHA256SUMS.minisig`, the workflow uploads both, and the `get-help` one-liner gains a
     `minisign -Vm` step before `chmod +x`.
 24. **The darwin assets are cross-compiled on Linux, never run on macOS in CI.** `build-targets.system.test.ts` proves the

@@ -30,7 +30,7 @@ const RemoteRun = Schema.Struct({ runId: Schema.String, state: Schema.String, re
 const RemoteCommand = Schema.Struct({ exitCode: Schema.NullOr(Schema.Number), stdout: Schema.String, ranOn: Schema.String })
 const plantedKey = `sk-ant-api03-${'P'.repeat(24)}accept`
 
-/** Recorded CLI output (golden rule 9) next to the CLI's other samples; written only with `MAOCODE_SCREENSHOTS=1`. */
+/** Recorded CLI output (golden rule 9) next to the CLI's other samples; written only with `NOTRECODE_SCREENSHOTS=1`. */
 const recordOutput = (options: {
   readonly name: string
   readonly command: string
@@ -38,7 +38,7 @@ const recordOutput = (options: {
   readonly replace: ReadonlyArray<readonly [string, string]>
 }) =>
   Effect.gen(function* () {
-    const enabled = yield* Config.option(Config.String('MAOCODE_SCREENSHOTS')).pipe(Effect.orElseSucceed(() => Option.none<string>()))
+    const enabled = yield* Config.option(Config.String('NOTRECODE_SCREENSHOTS')).pipe(Effect.orElseSucceed(() => Option.none<string>()))
     if (Option.getOrUndefined(enabled) !== '1') return
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
@@ -51,8 +51,8 @@ const recordOutput = (options: {
 
 const tokenA = 'installation-a-token'
 const tokenB = 'installation-b-token'
-const secretA = { MAOCODE_SECRET_A: tokenA }
-const secretB = { MAOCODE_SECRET_B: tokenB }
+const secretA = { NOTRECODE_SECRET_A: tokenA }
+const secretB = { NOTRECODE_SECRET_B: tokenB }
 
 const configOf = (port: number, alias: 'A' | 'B', participant: { readonly id: string; readonly kind: 'human' }) => ({
   server: { host: '127.0.0.1', port, tokens: [{ token: `secret:${alias}`, participant }] },
@@ -92,7 +92,7 @@ describe('criterion 10: two installations share one thread, one agent and one wo
         const script = path.join(a.root, 'turns.json')
         const reply = { text: [`Reviewed the schema. Deploy with ${plantedKey}.`] }
         yield* a.writeText(script, JSON.stringify([reply, reply]))
-        const servedA = yield* spawnLongRunning('node', [cli, 'serve'], { cwd: a.project, env: { ...a.env, ...secretA, MAOCODE_SCRIPTED_MODEL: script } })
+        const servedA = yield* spawnLongRunning('node', [cli, 'serve'], { cwd: a.project, env: { ...a.env, ...secretA, NOTRECODE_SCRIPTED_MODEL: script } })
         const servedB = yield* spawnLongRunning('node', [cli, 'serve'], { cwd: b.project, env: { ...b.env, ...secretB } })
         const urlA = yield* servedA.waitFor(/^http:\/\//)
         yield* servedB.waitFor(/^http:\/\//)
@@ -180,7 +180,7 @@ describe('criterion 10: two installations share one thread, one agent and one wo
         yield* worker.waitFor(/^joined /)
         const agentShare = yield* maoOk(cli, a, ['agents', 'share', 'default', '--with', bob.did, '--scope', 'invoke'], {
           ...secretA,
-          MAOCODE_SCRIPTED_MODEL: script,
+          NOTRECODE_SCRIPTED_MODEL: script,
         })
         const workerShare = yield* maoOk(cli, a, ['workers', 'share', 'a-worker', '--with', bob.did, '--scope', 'invoke'], secretA)
         const agentResource = `mao://${identityA.slice('did:key:'.length)}/agent/default`

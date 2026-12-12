@@ -6,7 +6,7 @@ import { fill, maoCli, openSession, platform, press, seeText, type Viewport, com
 /**
  * DSH's `@` list (owner round 3, r3-img16/17): Skills first, then threads, folders and files under one head with the
  * narrowing hint, then agents and the Backlog. A folder row carries › and a pick steps into it; `@b:` narrows to backlog
- * items and inserts the item's token. `MAOCODE_SCREENSHOTS=1` writes `artifacts/web-thread-ux/mentions-*.png`.
+ * items and inserts the item's token. `NOTRECODE_SCREENSHOTS=1` writes `artifacts/web-thread-ux/mentions-*.png`.
  */
 
 const desktop: Viewport = { name: 'desktop', width: 1280, height: 800 }

@@ -12,9 +12,9 @@ import { type ServerSlot, dial, eventually, platform, readServer, spawnDaemon, w
 
 /** The knobs the daemon reads at start: a short project idle window, and whatever idle window a test needs. */
 const knobs = (idleMs: number) => ({
-  MAOCODE_SHARED_SERVER_IDLE_MS: `${idleMs}`,
-  MAOCODE_SHARED_SERVER_PROJECT_IDLE_MS: '800',
-  MAOCODE_SHARED_SERVER_GRACE_MS: '200',
+  NOTRECODE_SHARED_SERVER_IDLE_MS: `${idleMs}`,
+  NOTRECODE_SHARED_SERVER_PROJECT_IDLE_MS: '800',
+  NOTRECODE_SHARED_SERVER_GRACE_MS: '200',
 })
 
 /** The daemon's stderr, line by line: a case waits on a `booted` line, and a start failure names what the daemon said. */
@@ -228,7 +228,7 @@ describe('mao server run: one daemon, one runtime per project', () => {
           script,
           JSON.stringify([{ toolCalls: [{ name: 'shell_run', params: { command: 'printf approval-probe' } }] }, { text: ['done'] }]),
         )
-        const daemon = yield* spawnDaemon({ home: dirs.home, env: { ...knobs(60_000), MAOCODE_SCRIPTED_MODEL: script } })
+        const daemon = yield* spawnDaemon({ home: dirs.home, env: { ...knobs(60_000), NOTRECODE_SCRIPTED_MODEL: script } })
         yield* Effect.addFinalizer(() => daemon.kill({ killSignal: 'SIGKILL' }).pipe(Effect.ignore))
         const log = yield* daemonLog(daemon)
         const boots = () => Ref.get(log).pipe(Effect.map(lines => lines.filter(line => line.includes('booted')).length))
@@ -293,7 +293,7 @@ describe('mao server run: one daemon, one runtime per project', () => {
         )
         // Tools run unasked, so the turn reaches its shell rather than parking on an approval.
         yield* fs.writeFileString(path.join(dirs.home, 'config.json'), JSON.stringify({ approvals: { mode: 'full-access' } }))
-        const daemon = yield* spawnDaemon({ home: dirs.home, env: { ...knobs(60_000), MAOCODE_SCRIPTED_MODEL: script } })
+        const daemon = yield* spawnDaemon({ home: dirs.home, env: { ...knobs(60_000), NOTRECODE_SCRIPTED_MODEL: script } })
         yield* Effect.addFinalizer(() => daemon.kill({ killSignal: 'SIGKILL' }).pipe(Effect.ignore))
         const log = yield* daemonLog(daemon)
         const slot = yield* readySlot({ home: dirs.home, daemon, log })

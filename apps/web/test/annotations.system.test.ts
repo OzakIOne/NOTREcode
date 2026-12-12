@@ -9,7 +9,7 @@ import { fill, openSession, platform, press, seeText, seeVisible, type Viewport,
  * composer's attachment row shows "1 annotation". Sending the next message carries it: the sent message draws the quote,
  * and pressing that quote washes the passage in the timeline. On a phone the selection is a touch selection (the button
  * waits for it to settle, 44 px) and the underlined text itself opens the popover. Screenshots under
- * `apps/web/artifacts/annotations/` with `MAOCODE_SCREENSHOTS=1`.
+ * `apps/web/artifacts/annotations/` with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const answer = 'The retry loop runs three times before it gives up, then the job is marked failed.'
@@ -134,7 +134,7 @@ describe('web: annotations', () => {
       () =>
         Effect.gen(function* () {
           const { paths, open, pageErrors } = yield* openSession(script)
-          if (globalThis.process?.env.MAOCODE_SCREENSHOTS === '1')
+          if (globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1')
             yield* (yield* FileSystem.FileSystem).makeDirectory(`${paths.artifacts}/annotations`, { recursive: true })
           for (const viewport of viewports) {
             const page = yield* open(pinViewport(viewport))
@@ -295,7 +295,7 @@ describe('web: annotations', () => {
       () =>
         Effect.gen(function* () {
           const { paths, open, pageErrors } = yield* openSession(script)
-          if (globalThis.process?.env.MAOCODE_SCREENSHOTS === '1')
+          if (globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1')
             yield* (yield* FileSystem.FileSystem).makeDirectory(`${paths.artifacts}/annotations`, { recursive: true })
           for (const viewport of viewports) {
             const page = yield* open(pinViewport(viewport))

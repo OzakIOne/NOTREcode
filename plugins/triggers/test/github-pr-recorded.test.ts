@@ -15,7 +15,7 @@ import { type SourceEvent, triggersPlugin, triggersSource } from '../src/index.t
  * that merged before it was asked about.
  *
  * Without the recording the test skips, naming the command that writes it (`fixtures/gh-recorded/README.md`), and TR2
- * stays unproven. With `MAOCODE_VERIFY_GH_PR` (`owner/name#12`, a merged PR) it runs the identical assertions against the
+ * stays unproven. With `NOTRECODE_VERIFY_GH_PR` (`owner/name#12`, a merged PR) it runs the identical assertions against the
  * real CLI: that is the live half `verification/src/checks/gh.ts` (`triggers/github-pr`) runs on a signed-in machine.
  */
 
@@ -36,7 +36,7 @@ const linkOf = (url: string) => {
 }
 
 /** The PR the periodic check makes this file read with the real `gh`; unset, it replays the recording. */
-const live = globalThis.process.env['MAOCODE_VERIFY_GH_PR'] ?? ''
+const live = globalThis.process.env['NOTRECODE_VERIFY_GH_PR'] ?? ''
 
 /** The recording, or `null` when nobody has recorded it: the absence is a skip with the reason, never a pass. */
 const recorded = await Effect.runPromise(
@@ -54,7 +54,7 @@ const recorded = await Effect.runPromise(
 const absent =
   recorded !== null || live !== ''
     ? undefined
-    : 'no recording: run the `gh pr view` command in plugins/triggers/test/fixtures/gh-recorded/README.md, or set MAOCODE_VERIFY_GH_PR=owner/name#12 to run it live'
+    : 'no recording: run the `gh pr view` command in plugins/triggers/test/fixtures/gh-recorded/README.md, or set NOTRECODE_VERIFY_GH_PR=owner/name#12 to run it live'
 
 /** A stand-in for `gh` that prints one recorded document, byte for byte: no real `gh` runs in a test (plans/17 TR2). */
 const replayGh = (text: string) =>
@@ -95,10 +95,10 @@ const ask = (pr: { readonly repo: string; readonly number: number }) =>
 const observation = Effect.gen(function* () {
   if (live !== '') {
     const [repo, number] = live.split('#')
-    if (repo === undefined || number === undefined) return yield* Effect.die(`MAOCODE_VERIFY_GH_PR must be owner/name#12, not ${live}`)
+    if (repo === undefined || number === undefined) return yield* Effect.die(`NOTRECODE_VERIFY_GH_PR must be owner/name#12, not ${live}`)
     return { gh: 'gh', text: yield* ask({ repo, number: Number(number) }) }
   }
-  if (recorded === null) return yield* Effect.die(`no recording and no MAOCODE_VERIFY_GH_PR: ${absent ?? ''}`)
+  if (recorded === null) return yield* Effect.die(`no recording and no NOTRECODE_VERIFY_GH_PR: ${absent ?? ''}`)
   return { gh: yield* replayGh(recorded), text: recorded }
 })
 

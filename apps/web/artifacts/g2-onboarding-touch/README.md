@@ -23,7 +23,7 @@ variable inside the scratch dir, and the ai-accounts fake CLI as `codex`/`claude
 Refresh them with:
 
 ```sh
-MAOCODE_SCREENSHOTS=1 pnpm exec vitest run apps/web/test/first-view.system.test.ts
+NOTRECODE_SCREENSHOTS=1 pnpm exec vitest run apps/web/test/first-view.system.test.ts
 ```
 
 What the same run asserts, per width: the store is empty before the control is used; after it, exactly one

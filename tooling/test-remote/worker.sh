@@ -43,8 +43,8 @@ exec 9>&-
 project=$1
 shift
 # Every run starts its own fleet worker here, whichever machine sent it, so only a lock on this host counts them: hold
-# one of MAOCODE_TEST_REMOTE_SLOTS slot locks for the whole run (fd 8 survives the exec below), or wait for one.
-slots=${MAOCODE_TEST_REMOTE_SLOTS:-2}
+# one of NOTRECODE_TEST_REMOTE_SLOTS slot locks for the whole run (fd 8 survives the exec below), or wait for one.
+slots=${NOTRECODE_TEST_REMOTE_SLOTS:-2}
 held=0
 for slot in $(seq 1 "$slots"); do
   exec 8>"$cache/slot-$slot"

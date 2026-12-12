@@ -285,7 +285,7 @@ const accountsOf = (options: { readonly document: UserProfileFile; readonly part
   options.parts.includes('accounts') ? (options.document.accounts ?? []) : []
 
 /**
- * Which profile applies, strongest first: `--profile` (or `MAOCODE_PROFILE`), the installation's choice for this
+ * Which profile applies, strongest first: `--profile` (or `NOTRECODE_PROFILE`), the installation's choice for this
  * project, the installation default, then the project's suggestion (`.maocode/config.json` `profile.default`). A
  * person's own choice always beats what a repository suggests.
  */
@@ -336,7 +336,7 @@ const maxDepth = 8
  * built-ins) and applies its `extends` chain. A home profile and a project profile of the same name stack: the
  * committed settings apply first, the personal ones over them, so collaborators share the base and each keeps their
  * accounts, theme and overrides at home. A name nobody has fails when this invocation asked for it (`--profile`,
- * `MAOCODE_PROFILE`); a stale default only reports `source: 'missing'`, so one deleted file never stops every boot.
+ * `NOTRECODE_PROFILE`); a stale default only reports `source: 'missing'`, so one deleted file never stops every boot.
  */
 const resolve = <E, R>(options: {
   readonly name: string

@@ -177,7 +177,7 @@ export const makeAgentHandlers = (options: AcpAgentOptions): AcpAgentHandlers =>
       if (!inside(options.path, project, cwd))
         return yield* new AcpRpcError({
           code: -32602,
-          message: `maocode serves ${project}; start \`mao acp\` from ${project} or set MAOCODE_PROJECT (the editor asked for ${cwd})`,
+          message: `maocode serves ${project}; start \`mao acp\` from ${project} or set NOTRECODE_PROJECT (the editor asked for ${cwd})`,
         })
       const thread = yield* options.kernel.invoke(threadsCreate, { title: 'ACP session', project }).pipe(Effect.mapError(rpcErrorOf))
       return { sessionId: thread.id }

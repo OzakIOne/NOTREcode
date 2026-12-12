@@ -53,7 +53,7 @@ describe('rail folders', () => {
       'folds an icon dropped on another into a folder, renames and opens it, dissolves it when a view is dragged out; Organize hides a view; + adds one',
       () =>
         Effect.gen(function* () {
-          const { paths, open, pageErrors } = yield* openSession('[]', { env: { MAOCODE_WEB_ENABLE: 'tracing' } })
+          const { paths, open, pageErrors } = yield* openSession('[]', { env: { NOTRECODE_WEB_ENABLE: 'tracing' } })
           const page = yield* open(desktop)
           yield* seeAttached(page, '#connection[data-status="connected"]')
           yield* seeVisible(page, railItem('Usage'), 30_000)

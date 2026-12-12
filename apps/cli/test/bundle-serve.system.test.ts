@@ -66,7 +66,7 @@ describe('mao serve from the build', () => {
             path.join(home, 'config.json'),
             JSON.stringify({ server: { tokens: [{ token: 'secret:SERVE_TEST', participant: { id: 'test', kind: 'human' } }] } }),
           )
-          const env = { MAOCODE_HOME: home, MAOCODE_SECRET_SERVE_TEST: 'serve-test-only' }
+          const env = { NOTRECODE_HOME: home, NOTRECODE_SECRET_SERVE_TEST: 'serve-test-only' }
 
           const built = yield* spawner.exitCode(
             ChildProcess.make('node', [path.join(project, 'apps/cli/build.ts'), '--out-dir', dist], { cwd: project, stdout: 'ignore', stderr: 'inherit' }),

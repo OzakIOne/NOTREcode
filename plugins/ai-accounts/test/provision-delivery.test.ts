@@ -196,12 +196,12 @@ describe('accounts.provision delivery', () => {
     Effect.gen(function* () {
       const where = yield* scratch
       const receiverKeys = yield* keyPair
-      const receiver = yield* receiverInstallation({ ...where.receiver, env: { MAOCODE_SECRET_DROP_KEY: yield* privateKeyOf(receiverKeys) } })
+      const receiver = yield* receiverInstallation({ ...where.receiver, env: { NOTRECODE_SECRET_DROP_KEY: yield* privateKeyOf(receiverKeys) } })
       const machine: PairedMachine = { id: 'device-b', did: 'did:key:device-b', name: 'Linux box', confirmedAt: 1_000 }
       const carried: Array<ProvisionDelivery> = []
       const sender = yield* senderInstallation({
         ...where.sender,
-        env: { MAOCODE_SECRET_MISTRAL_API_KEY: sentinel },
+        env: { NOTRECODE_SECRET_MISTRAL_API_KEY: sentinel },
         machines: () => [machine],
         transport: transportTo({ receiver: receiver.kernel, carried }),
       })
@@ -257,13 +257,13 @@ describe('accounts.provision delivery', () => {
     Effect.gen(function* () {
       const where = yield* scratch
       const receiverKeys = yield* keyPair
-      const receiver = yield* receiverInstallation({ ...where.receiver, env: { MAOCODE_SECRET_DROP_KEY: yield* privateKeyOf(receiverKeys) } })
+      const receiver = yield* receiverInstallation({ ...where.receiver, env: { NOTRECODE_SECRET_DROP_KEY: yield* privateKeyOf(receiverKeys) } })
       const machine: PairedMachine = { id: 'device-b', did: 'did:key:device-b', name: 'Linux box', confirmedAt: 1_000 }
       const machines: Array<PairedMachine> = [machine]
       const carried: Array<ProvisionDelivery> = []
       const sender = yield* senderInstallation({
         ...where.sender,
-        env: { MAOCODE_SECRET_MISTRAL_API_KEY: sentinel },
+        env: { NOTRECODE_SECRET_MISTRAL_API_KEY: sentinel },
         machines: () => machines,
         transport: transportTo({ receiver: receiver.kernel, carried }),
       })
@@ -295,12 +295,12 @@ describe('accounts.provision delivery', () => {
       const receiverKeys = yield* keyPair
       const otherKeys = yield* keyPair
       // The machine the plan names holds `otherKeys`; the installation this transport reaches holds a different key.
-      const stranger = yield* receiverInstallation({ ...where.other, env: { MAOCODE_SECRET_DROP_KEY: yield* privateKeyOf(receiverKeys) } })
+      const stranger = yield* receiverInstallation({ ...where.other, env: { NOTRECODE_SECRET_DROP_KEY: yield* privateKeyOf(receiverKeys) } })
       const machine: PairedMachine = { id: 'device-b', did: 'did:key:device-b', name: 'Linux box', confirmedAt: 1_000 }
       const carried: Array<ProvisionDelivery> = []
       const sender = yield* senderInstallation({
         ...where.sender,
-        env: { MAOCODE_SECRET_MISTRAL_API_KEY: sentinel },
+        env: { NOTRECODE_SECRET_MISTRAL_API_KEY: sentinel },
         machines: () => [machine],
         transport: transportTo({ receiver: stranger.kernel, carried }),
       })
@@ -327,7 +327,7 @@ describe('accounts.provision delivery', () => {
       const carried: Array<ProvisionDelivery> = []
       const sender = yield* senderInstallation({
         ...where.sender,
-        env: { MAOCODE_SECRET_MISTRAL_API_KEY: sentinel },
+        env: { NOTRECODE_SECRET_MISTRAL_API_KEY: sentinel },
         machines: () => [],
         // A transport that would carry anything it is handed: an agent is refused before it is reached.
         transport: { id: 'recording', deliver: delivery => Effect.sync(() => carried.push(delivery)) },

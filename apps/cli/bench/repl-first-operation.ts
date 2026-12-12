@@ -18,9 +18,9 @@
  *
  * Two cells, and the difference between them is the whole point:
  *
- * - `local`: `MAOCODE_SHARED_SERVER=off`. The terminal boots its own runtime behind the prompt.
+ * - `local`: `NOTRECODE_SHARED_SERVER=off`. The terminal boots its own runtime behind the prompt.
  * - `ready`: a daemon is started and answering `server.info` *before* the terminal starts, which runs under
- *   `MAOCODE_SHARED_SERVER=attach`. A `ready` sample whose terminal never showed up as a session on that daemon is
+ *   `NOTRECODE_SHARED_SERVER=attach`. A `ready` sample whose terminal never showed up as a session on that daemon is
  *   refused rather than reported: it would be a `local` boot under the other name.
  *
  * Build the artifact once, in a temporary directory:
@@ -29,7 +29,7 @@
  *
  * then, on a scratch home and project (nothing here touches the owner's `~/.maocode` or its daemon):
  *
- *     MAOCODE_HOME=/tmp/rfo/home node apps/cli/bench/repl-first-operation.ts \
+ *     NOTRECODE_HOME=/tmp/rfo/home node apps/cli/bench/repl-first-operation.ts \
  *       --mao /tmp/rfo/mao.mjs --project /tmp/rfo/project --runs 5
  *
  * A run seeds one marker thread, then each sample starts its daemon when its mode needs one, times the queued
@@ -329,13 +329,13 @@ const startDaemon = (options: { readonly plan: BenchPlan; readonly project: stri
         cwd: options.project,
         // Long idle windows: the sample's own teardown ends the daemon, never a timer inside it.
         env: {
-          MAOCODE_HOME: options.home,
+          NOTRECODE_HOME: options.home,
           // Under the caller's home, as the whole bench is: a daemon the sample ends with SIGKILL cannot run its own
           // finalizers, so whatever it wrote to the temp dir has to go with the scratch home it was given.
           TMPDIR: options.temp,
-          MAOCODE_SHARED_SERVER_IDLE_MS: '600000',
-          MAOCODE_SHARED_SERVER_PROJECT_IDLE_MS: '600000',
-          MAOCODE_SHARED_SERVER_GRACE_MS: '200',
+          NOTRECODE_SHARED_SERVER_IDLE_MS: '600000',
+          NOTRECODE_SHARED_SERVER_PROJECT_IDLE_MS: '600000',
+          NOTRECODE_SHARED_SERVER_GRACE_MS: '200',
         },
         extendEnv: true,
         stdin: 'ignore',
@@ -430,12 +430,12 @@ const sampleOf = (
           const terminal = yield* terminalOf({
             plan: options.plan,
             project,
-            // The `MAOCODE_*` set is what splits a shared-server slot (`shared-server/environment.ts`): the daemon and
+            // The `NOTRECODE_*` set is what splits a shared-server slot (`shared-server/environment.ts`): the daemon and
             // the terminal must agree on it, so nothing but the home is set here — the project is the terminal's cwd.
             env: {
               HOME: options.home,
-              MAOCODE_HOME: options.home,
-              MAOCODE_SHARED_SERVER: options.mode === 'ready' ? 'attach' : 'off',
+              NOTRECODE_HOME: options.home,
+              NOTRECODE_SHARED_SERVER: options.mode === 'ready' ? 'attach' : 'off',
               PATH: inherited['PATH'] ?? '/usr/bin:/bin',
               TMPDIR: options.temp,
             },
@@ -492,7 +492,7 @@ const sampleOf = (
 
 /**
  * The marker thread the read finds: one CLI invocation before any sample, so both modes read the same row and the
- * seeding cost is in neither of them. `MAOCODE_SHARED_SERVER=off` keeps it out of the daemon a sample is about to use.
+ * seeding cost is in neither of them. `NOTRECODE_SHARED_SERVER=off` keeps it out of the daemon a sample is about to use.
  */
 const seedMarker = (options: {
   readonly plan: BenchPlan
@@ -504,7 +504,7 @@ const seedMarker = (options: {
       const child = yield* spawner.spawn(
         ChildProcess.make(options.plan.node, [options.plan.mao, 'threads', 'new', options.plan.marker], {
           cwd: options.plan.project,
-          env: { HOME: options.home, MAOCODE_HOME: options.home, MAOCODE_SHARED_SERVER: 'off' },
+          env: { HOME: options.home, NOTRECODE_HOME: options.home, NOTRECODE_SHARED_SERVER: 'off' },
           extendEnv: true,
           stdin: 'ignore',
           killSignal: 'SIGKILL',
@@ -608,12 +608,12 @@ const program = Effect.gen(function* () {
     onFailure: refusal => Effect.fail(refusal),
     onSuccess: Effect.succeed,
   })
-  const home = (yield* host.env)['MAOCODE_HOME'] ?? ''
+  const home = (yield* host.env)['NOTRECODE_HOME'] ?? ''
   if (home.length === 0)
     return yield* Effect.fail(
       new BenchRefusal({
-        message: 'MAOCODE_HOME is not set, so the samples would run on the owner’s installation',
-        hint: `Point MAOCODE_HOME at a scratch directory before running this bench: MAOCODE_HOME=/tmp/rfo-home ${usage}`,
+        message: 'NOTRECODE_HOME is not set, so the samples would run on the owner’s installation',
+        hint: `Point NOTRECODE_HOME at a scratch directory before running this bench: NOTRECODE_HOME=/tmp/rfo-home ${usage}`,
       }),
     )
   yield* Console.log(`artifact ${plan.mao} behind ${plan.node} · project ${plan.project} · ${plan.runs} samples per mode · marker ${plan.marker}`)

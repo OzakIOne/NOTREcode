@@ -223,7 +223,7 @@ export const workspaceContributions = ({
           Effect.fail(
             new WorkspaceStorageFailure({
               message: `thread ${thread} could not be read for the project it records: ${reasonOfStorage(error)}`,
-              hint: 'Check that MAOCODE_HOME is writable and that `mao doctor` reports no storage problem, then pass `--project <path>` naming the project.',
+              hint: 'Check that NOTRECODE_HOME is writable and that `mao doctor` reports no storage problem, then pass `--project <path>` naming the project.',
             }),
           ),
         ),
@@ -886,7 +886,7 @@ export const workspaceContributions = ({
                     error =>
                       new ThreadsStorageFailure({
                         message: `the workspace recorded for thread ${input.thread} could not be read: ${reasonOfStorage(error)}`,
-                        hint: 'Check that MAOCODE_HOME is writable and that `mao doctor` reports no storage problem, then send again.',
+                        hint: 'Check that NOTRECODE_HOME is writable and that `mao doctor` reports no storage problem, then send again.',
                       }),
                   ),
                 )

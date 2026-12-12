@@ -7,7 +7,7 @@
  * question about a model's tokenizer, not about this arithmetic, so nothing here spends a token or needs an account:
  * a capture is taken once (recipe in `apps/cli/bench/context-token-error.md`) and every later run re-reads the file.
  *
- *     MAOCODE_HOME=<scratch> node apps/cli/bench/context-token-error.ts capture.json [--bound 15] [--json]
+ *     NOTRECODE_HOME=<scratch> node apps/cli/bench/context-token-error.ts capture.json [--bound 15] [--json]
  *     node apps/cli/bench/context-token-error.ts --recipe
  *
  * One sample is one request: an `agent.context` reading and the first `Finish` of the call that sent exactly that
@@ -259,8 +259,8 @@ export const renderReport = (report: Report, boundPercent: number = CONTEXT_ERRO
 /** The one capture path that needs a provider: printed by `--recipe` and repeated in `context-token-error.md`. */
 const recipe = `# An opt-in capture: one request, one model, one call. Needs an authorized low-cost model.
 # The 15 % bound is asked of that model's tokenizer; it is not inferred from 4 characters per token.
-export MAOCODE_HOME=$(mktemp -d)                       # a scratch home: nothing here touches your own
-export MAOCODE_SHARED_SERVER=off
+export NOTRECODE_HOME=$(mktemp -d)                       # a scratch home: nothing here touches your own
+export NOTRECODE_SHARED_SERVER=off
 MODEL=<provider/low-cost-model>                        # a model you are allowed to spend on, cheapest that answers
 
 T=$(mao threads new --json)                            # a fresh thread: no history to estimate

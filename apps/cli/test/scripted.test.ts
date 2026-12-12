@@ -13,7 +13,7 @@ const loadScript = (turns: ReadonlyArray<object> | { readonly turns: ReadonlyArr
     const directory = yield* fs.makeTempDirectoryScoped({ prefix: 'maocode-scripted-' })
     const file = path.join(directory, 'turns.json')
     yield* fs.writeFileString(file, JSON.stringify(turns))
-    return yield* loadScriptedTurns.pipe(Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ MAOCODE_SCRIPTED_MODEL: file }))))
+    return yield* loadScriptedTurns.pipe(Effect.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ NOTRECODE_SCRIPTED_MODEL: file }))))
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
 
 const ask = (first: string): ModelRequest => ({ model: 'scripted/default', messages: [{ role: 'user', content: first }] })
@@ -24,7 +24,7 @@ const play = (steps: ReadonlyArray<ScriptedStep> | undefined, index: number, req
   return typeof step === 'function' ? step(request) : step
 }
 
-describe('MAOCODE_SCRIPTED_MODEL', () => {
+describe('NOTRECODE_SCRIPTED_MODEL', () => {
   it.effect('turns with `match` answer their own conversation whatever order the calls interleave in', () =>
     Effect.gen(function* () {
       const steps = yield* load([

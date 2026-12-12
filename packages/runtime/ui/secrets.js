@@ -782,7 +782,7 @@ const effectUi = api => {
         const kept = ($.model.entries ?? []).filter(entry => entry.alias !== alias)
         const added = {
           alias,
-          variable: `MAOCODE_SECRET_${alias}`,
+          variable: `NOTRECODE_SECRET_${alias}`,
           state: 'set',
           store: null,
           uses: [],

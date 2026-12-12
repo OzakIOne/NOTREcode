@@ -13,7 +13,7 @@ import { fill, openSession, platform, pressKey, seeAttached, type Viewport } fro
  * - the viewer shows the pair side by side and names the turn, the sender and the time;
  * - Jump to message opens the thread on that message.
  *
- * Evidence: `plugins/artifacts/artifacts/media-*.png`, refreshed with `MAOCODE_SCREENSHOTS=1`.
+ * Evidence: `plugins/artifacts/artifacts/media-*.png`, refreshed with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [
@@ -53,7 +53,7 @@ const mao = (options: { readonly home: string; readonly project: string; readonl
         const handle = yield* spawner.spawn(
           ChildProcess.make(globalThis.process.execPath, [cli, ...options.args], {
             cwd: options.project,
-            env: { HOME: options.home, MAOCODE_HOME: options.home, MAOCODE_PROJECT: options.project, MAOCODE_OPEN: '0' },
+            env: { HOME: options.home, NOTRECODE_HOME: options.home, NOTRECODE_PROJECT: options.project, NOTRECODE_OPEN: '0' },
             extendEnv: false,
             stdin: 'ignore',
           }),
@@ -86,7 +86,7 @@ const seed = (options: { readonly home: string; readonly project: string }) =>
 
 const shoot = (options: { readonly fs: FileSystem.FileSystem; readonly path: Path.Path; readonly directory: string }) => (page: Page, name: string) =>
   Effect.gen(function* () {
-    if (globalThis.process?.env.MAOCODE_SCREENSHOTS !== '1') return
+    if (globalThis.process?.env.NOTRECODE_SCREENSHOTS !== '1') return
     yield* options.fs.makeDirectory(options.directory, { recursive: true })
     const bytes = yield* Effect.promise(() => page.screenshot({ animations: 'disabled', style: '#foldkit-devtools { display: none }' }))
     yield* writeScreenshotReported({ file: options.path.join(options.directory, name), bytes })

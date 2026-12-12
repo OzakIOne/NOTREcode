@@ -13,7 +13,7 @@ import { fill, openSession, openThreads, platform, pressKey, seeAttached, seeTex
  *
  * The keys are not a navigation away from the panel: the element that received the keydown keeps the focus, so the next
  * `n` reaches the same island, and typing in the comment editor stays typing (`editable` short-circuits the section).
- * Screenshots under `apps/web/artifacts/g2-review-hunks/` with `MAOCODE_SCREENSHOTS=1`.
+ * Screenshots under `apps/web/artifacts/g2-review-hunks/` with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [
@@ -171,7 +171,7 @@ const clickSelector = (page: Page, selector: string) => Effect.promise(() => pag
 /** The captures live in their own directory: created on the one run that writes pictures, so a test run writes no files. */
 const prepareArtifacts = (paths: { readonly artifacts: string }) =>
   Effect.gen(function* () {
-    if (globalThis.process?.env.MAOCODE_SCREENSHOTS !== '1') return
+    if (globalThis.process?.env.NOTRECODE_SCREENSHOTS !== '1') return
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     yield* fs.makeDirectory(path.join(paths.artifacts, 'g2-review-hunks'), { recursive: true })

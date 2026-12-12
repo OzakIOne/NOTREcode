@@ -31,7 +31,7 @@ const isSupervisor = (module: unknown): module is { readonly runSupervisor: () =
  * `mao __supervisor`: the processes plugin's daemon, loaded by the name its manifest declares (`maocode.entries`) from the
  * generated table instead of by its package, so this entry names no plugin and a build that ships a different set answers
  * with a hint rather than an import it cannot resolve. A compiled binary has no source supervisor to spawn, so it runs
- * the daemon from inside the bundle instead: `mao __supervisor --home <MAOCODE_HOME>`.
+ * the daemon from inside the bundle instead: `mao __supervisor --home <NOTRECODE_HOME>`.
  */
 const startSupervisor = () =>
   import('./contributed-entries.gen.ts')
@@ -82,9 +82,9 @@ const args = globalThis.process?.argv.slice(2) ?? []
 claimProcessName()
 titleProcess(titleFromArgs(args), globalThis.process?.platform === 'darwin' ? { afterMs: 250 } : {})
 // The build `mao-lkg` starts takes the full path even here: its boot warns when the installation's data is newer.
-const launchedAsLkg = (globalThis.process?.env.MAOCODE_LKG_ID ?? '') !== ''
+const launchedAsLkg = (globalThis.process?.env.NOTRECODE_LKG_ID ?? '') !== ''
 /** The opt-in boot trace is armed here: its first row predates the runtime it measures (`start.ts`). */
-const bootTrace = (globalThis.process?.env.MAOCODE_BOOT_TRACE ?? '') === '1'
+const bootTrace = (globalThis.process?.env.NOTRECODE_BOOT_TRACE ?? '') === '1'
 /** `mao --version` answers from argv and loads no module, so a compile cache would cost it a directory and save nothing. */
 const bareVersion = args.length === 1 && args[0] === '--version' && !launchedAsLkg
 
@@ -99,16 +99,16 @@ const bareVersion = args.length === 1 && args[0] === '--version' && !launchedAsL
  * A shipped bundle enables it too, under the build id `apps/cli/build.ts` stamps into every chunk that names it, so an
  * update reads an empty directory instead of the previous build's entries and deletes those; the owner reopened the
  * 2026-11-27 opt-in decision on 2026-12-08 for the measured gain (`apps/cli/bench/ccache-bundle.py`). Bun compiles its own way and
- * has no such cache. `MAOCODE_COMPILE_CACHE=off` turns it off, which is what a benchmark measuring the strip wants. The
- * directory sits under the installation, so `rm -rf $MAOCODE_HOME/cache` clears it with everything else a run caches.
+ * has no such cache. `NOTRECODE_COMPILE_CACHE=off` turns it off, which is what a benchmark measuring the strip wants. The
+ * directory sits under the installation, so `rm -rf $NOTRECODE_HOME/cache` clears it with everything else a run caches.
  */
 const compileCacheRoot = (): string | undefined => {
   const env = globalThis.process?.env
   if (env === undefined) return undefined
   const versions = globalThis.process?.versions
   if (versions !== undefined && 'bun' in versions) return undefined
-  if (env.MAOCODE_COMPILE_CACHE === 'off') return undefined
-  const explicit = env.MAOCODE_HOME
+  if (env.NOTRECODE_COMPILE_CACHE === 'off') return undefined
+  const explicit = env.NOTRECODE_HOME
   if (explicit !== undefined && explicit !== '') return `${explicit}/cache/node-compile`
   const home = env.HOME
   if (home === undefined || home === '') return undefined

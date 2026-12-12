@@ -17,7 +17,7 @@ const digest = 'dcbcdddcab0bf140088fd6cf94111287e24b60638e9c0188926109b42fa20557
 const expectation = {
   id: 'bw',
   label: 'Bitwarden',
-  item: 'MAOCODE_VERIFY_BW_ITEM (maocode-verify-vault)',
+  item: 'NOTRECODE_VERIFY_BW_ITEM (maocode-verify-vault)',
   sha256: digest,
   unlock: 'Run `export BW_SESSION=$(bw unlock --raw)` in the shell that starts `mao serve`, then retry.',
 }
@@ -101,10 +101,10 @@ describe('secret-vaults live checks', () => {
 
   it('skips, naming both variables, when this machine has set only one of them', () => {
     for (const [check, prefix] of [
-      [opReal, 'MAOCODE_VERIFY_OP'],
-      [bwReal, 'MAOCODE_VERIFY_BW'],
-      [dopplerReal, 'MAOCODE_VERIFY_DOPPLER'],
-      [secretReal, 'MAOCODE_VERIFY_SECRET'],
+      [opReal, 'NOTRECODE_VERIFY_OP'],
+      [bwReal, 'NOTRECODE_VERIFY_BW'],
+      [dopplerReal, 'NOTRECODE_VERIFY_DOPPLER'],
+      [secretReal, 'NOTRECODE_VERIFY_SECRET'],
     ] as const) {
       expect(check.requires.env).toEqual([`${prefix}_ITEM`, `${prefix}_SHA256`])
       expect(check.requires.binaries?.length).toBe(1)

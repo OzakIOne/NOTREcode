@@ -10,7 +10,7 @@ them with the fleet is a server's decision, because the server is where other ma
 
 `mao serve` mounts `GET`/`HEAD`/`PUT /v8/artifacts/<key>` beside the transport, which is the same API the R2 Worker in
 `deploy/` serves. `tooling/cache`'s one HTTP store speaks it, so a machine with no R2 credentials shares results over the
-tailnet exactly as it would through the bucket. Nothing about the client changes; only `MAOCODE_CACHE_URL` and its token.
+tailnet exactly as it would through the bucket. Nothing about the client changes; only `NOTRECODE_CACHE_URL` and its token.
 
 An entry is the prototype's JSON document, stored byte for byte (a signature covers those bytes, so a store never
 re-encodes one). The path is a key, never a file: letters, digits, dot, dash and underscore, so nothing can escape the row
@@ -68,11 +68,11 @@ One command: it generates this machine's Ed25519 key into the installation's sec
 provisioning script can run it on every boot. The seed never comes back out of the store, and the rest of the answer holds only
 the public half.
 
-| What            | Where                                        | Notes                                                                                                                                                                                                                                         |
-| --------------- | -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The key         | `secret:CACHE_SIGNING`                       | The store's value is a signer file (`version`, `name`, `seed`, `publicKey`), the same document `tooling/cache` reads from `MAOCODE_CACHE_SIGNER_FILE`. `MAOCODE_CACHE_SIGNER` + `MAOCODE_CACHE_SIGNING_KEY` are its `name` and `seed` fields. |
-| The public half | this installation's `cache_signing_keys` row | Public data. A secret store answers a value only to the runtime's own resolution chain, so the row is what lets a second `mao cache enroll` reprint the line instead of rotating a key a gate already trusts.                                 |
-| The commit      | `tooling/cache/trusted-keys.json`            | Reviewed like code. Removing a line revokes that machine at once, everywhere.                                                                                                                                                                 |
+| What            | Where                                        | Notes                                                                                                                                                                                                                                               |
+| --------------- | -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The key         | `secret:CACHE_SIGNING`                       | The store's value is a signer file (`version`, `name`, `seed`, `publicKey`), the same document `tooling/cache` reads from `NOTRECODE_CACHE_SIGNER_FILE`. `NOTRECODE_CACHE_SIGNER` + `NOTRECODE_CACHE_SIGNING_KEY` are its `name` and `seed` fields. |
+| The public half | this installation's `cache_signing_keys` row | Public data. A secret store answers a value only to the runtime's own resolution chain, so the row is what lets a second `mao cache enroll` reprint the line instead of rotating a key a gate already trusts.                                       |
+| The commit      | `tooling/cache/trusted-keys.json`            | Reviewed like code. Removing a line revokes that machine at once, everywhere.                                                                                                                                                                       |
 
 The alias is `CACHE_SIGNING` rather than `cache-signing` because a `secret:` alias is letters, digits and underscores
 only (`secrets.set` refuses a dash).
@@ -90,7 +90,7 @@ line already committed.
 ## CI signs with its own key
 
 A CI job signs the passes it stores with a key held in the CI secret store, named by environment variable only:
-`MAOCODE_CACHE_SIGNER` (the name `trusted-keys.json` lists) and `MAOCODE_CACHE_SIGNING_KEY` (the base64 seed). No file, no
+`NOTRECODE_CACHE_SIGNER` (the name `trusted-keys.json` lists) and `NOTRECODE_CACHE_SIGNING_KEY` (the base64 seed). No file, no
 repository secret and no owner credential is involved.
 
 ```sh
@@ -104,7 +104,7 @@ gates so a missing secret fails as itself instead of storing results no gate can
 
 1. Generate the CI key on a machine that keeps it: `node tooling/cache/main.ts keygen --name ci-runner` — it
    prints only the public half, and keeps the seed 0600 beside the local store.
-2. Put the seed in the CI provider's secret named `MAOCODE_CACHE_SIGNING_KEY` (and the name in `MAOCODE_CACHE_SIGNER`).
+2. Put the seed in the CI provider's secret named `NOTRECODE_CACHE_SIGNING_KEY` (and the name in `NOTRECODE_CACHE_SIGNER`).
    That is the only place the seed is ever written outside the store of the machine that generated it.
 3. Commit the printed public key to `tooling/cache/trusted-keys.json`, as a normal reviewable commit.
 

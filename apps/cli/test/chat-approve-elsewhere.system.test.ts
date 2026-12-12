@@ -32,9 +32,9 @@ describe('mao chat on a pipe, a subscription CLI asking before a Write', () => {
           JSON.stringify({ approvals: { mode: 'ask' }, plugins: { builtin: { 'agent-runtimes': { enabled: true, config: { mcpGateway: false } } } } }),
         )
         const env = {
-          MAOCODE_HOME: dirs.home,
+          NOTRECODE_HOME: dirs.home,
           HOME: dirs.home,
-          MAOCODE_SHARED_SERVER: 'off',
+          NOTRECODE_SHARED_SERVER: 'off',
           PATH: `${bin}:${globalThis.process?.env.PATH ?? ''}`,
         }
         const node = globalThis.process?.execPath ?? 'node'

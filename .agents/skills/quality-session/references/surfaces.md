@@ -34,7 +34,7 @@ Build once (`pnpm install --frozen-lockfile` + `node apps/cli/build.ts --no-bina
 
 ## TUI
 
-1. tmux is the terminal: `tmux new-session -d -s qa-tui -x 100 -y 30 "MAOCODE_HOME=… node apps/cli/dist/mao.mjs tui"`,
+1. tmux is the terminal: `tmux new-session -d -s qa-tui -x 100 -y 30 "NOTRECODE_HOME=… node apps/cli/dist/mao.mjs tui"`,
    then `tmux send-keys -t qa-tui ...` and `tmux capture-pane -p -t qa-tui -S -100`.
 2. Capture the frame, not the typing: `capture-pane -p` renders the screen the user sees, including the bug (a
    transparent overlay, a border landing on another pane, a truncated status line).
@@ -44,7 +44,7 @@ Build once (`pnpm install --frozen-lockfile` + `node apps/cli/build.ts --no-bina
    `/budgets`, `/portals`, `/usage`), `tab`/`enter`/`ctrl+j`, `ctrl+q`. A key that types a character instead of acting is
    a finding.
 5. Remote TUI: `mao tui --url <the paired server's address>` — the pairing supplies its token, so no exported
-   `MAOCODE_TOKEN`. `tui` still has no `--server`, which is worth re-filing if every other command has it. For a
+   `NOTRECODE_TOKEN`. `tui` still has no `--server`, which is worth re-filing if every other command has it. For a
    reconnect story, kill the far `mao serve`,
    capture three frames (idle, after `tab`, after `?`), restart it, capture again, and report whether the footer ever
    distinguishes "idle" from "the other end is gone".
@@ -67,7 +67,7 @@ Build once (`pnpm install --frozen-lockfile` + `node apps/cli/build.ts --no-bina
    curl -sS -X POST "$URL/web/request" -H "origin: $URL" -H 'content-type: application/json' \
      -d '{"name":"qa"}'                              # → request id + match code
    mao web requests                                  # the pending row, its code, its expiry
-   MAOCODE_HOME=<server home> mao approve <code>      # the approval the page tells you to run
+   NOTRECODE_HOME=<server home> mao approve <code>      # the approval the page tells you to run
    curl -sS -X POST "$URL/web/request/status" -H "origin: $URL" -H 'content-type: application/json' \
      -d "{\"requestId\":\"<id>\"}"                    # → Approved + token on the next poll
    ```

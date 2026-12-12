@@ -67,7 +67,7 @@ const session = <A, E>(options: { readonly home: string; readonly workspace: str
   ]
   const builtins = [...builtinPlugins, ...extra].filter(entry => entry.id !== 'spaces')
   const runtime = local({ project: null, pluginLoad: 'off', builtins, plugins: [makeSpacesPlugin()] })
-  const environment = Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MAOCODE_HOME: options.home } })))
+  const environment = Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: options.home } })))
   return use.pipe(Effect.provide(runtime.pipe(Layer.provide(environment))))
 }
 

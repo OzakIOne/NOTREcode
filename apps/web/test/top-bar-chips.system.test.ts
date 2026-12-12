@@ -19,7 +19,7 @@ import { fill, openSession, platform, press, seeAttached, seeText, type Viewport
  *
  * Every value comes from the operations the chips read (`todos.get`, `processes.list`, `reviews.threadDiff`,
  * `workspaces.status`); the fixture writes through the same door the page uses (`workspaces.create`, `todos.write`,
- * `processes.start` with the thread named). Screenshots under `apps/web/artifacts/top-bar/` with `MAOCODE_SCREENSHOTS=1`.
+ * `processes.start` with the thread named). Screenshots under `apps/web/artifacts/top-bar/` with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const desktop: Viewport = { name: 'desktop', width: 1280, height: 800 }
@@ -244,10 +244,10 @@ describe("web: DSH's top bar chips", () => {
             {
               devArgs: ['--project', project],
               // The page is the owner's, as `mao serve` on loopback makes it: only the owner may open a window here.
-              env: { PATH: `${editor.bin}:${globalThis.process?.env.PATH ?? ''}`, MAOCODE_WEB_OWNER: '1' },
+              env: { PATH: `${editor.bin}:${globalThis.process?.env.PATH ?? ''}`, NOTRECODE_WEB_OWNER: '1' },
             },
           )
-          if (globalThis.process?.env.MAOCODE_SCREENSHOTS === '1') yield* fs.makeDirectory(path.join(paths.artifacts, 'top-bar'), { recursive: true })
+          if (globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1') yield* fs.makeDirectory(path.join(paths.artifacts, 'top-bar'), { recursive: true })
           let thread = ''
 
           for (const viewport of viewports) {

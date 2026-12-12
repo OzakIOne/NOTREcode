@@ -177,7 +177,7 @@ describe('a pass belongs to one OS and architecture', () => {
 
 describe('openCache', () => {
   it.effect(
-    'reads the same MAOCODE_CACHE_* variables a developer sets for tooling/cache, and reads them in signed trust',
+    'reads the same NOTRECODE_CACHE_* variables a developer sets for tooling/cache, and reads them in signed trust',
     () =>
       Effect.scoped(
         Effect.gen(function* () {
@@ -189,9 +189,9 @@ describe('openCache', () => {
               ...host,
               env: Effect.succeed({
                 HOME: '/home/dev',
-                MAOCODE_CACHE_DIR: dir,
-                MAOCODE_CACHE_URL: 'https://cache.example',
-                MAOCODE_CACHE_TOKEN: 'token',
+                NOTRECODE_CACHE_DIR: dir,
+                NOTRECODE_CACHE_URL: 'https://cache.example',
+                NOTRECODE_CACHE_TOKEN: 'token',
               }),
             }),
           )

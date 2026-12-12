@@ -21,7 +21,7 @@ const step = 'harness/first-thread'
 /** The same step as the card spells its ids: `<plugin>-<id>`, so `onboarding-skip-<…>` names one element. */
 const stepId = step.replace('/', '-')
 
-/** `<MAOCODE_HOME>/onboarding.json`: the skipped set `onboarding.status` reports each step's status from. */
+/** `<NOTRECODE_HOME>/onboarding.json`: the skipped set `onboarding.status` reports each step's status from. */
 const OnboardingState = Schema.fromJsonString(Schema.Struct({ skipped: Schema.Array(Schema.String) }))
 
 const skippedInHome = (home: string) =>
@@ -154,7 +154,7 @@ describe('the first-run card', () => {
             // One session per viewport: each round trip starts on the fresh installation home its own dev app created.
             yield* Effect.scoped(
               Effect.gen(function* () {
-                const { home, open, pageErrors, paths } = yield* openSession('[]', { env: { MAOCODE_SCRIPTED_MODEL: undefined } })
+                const { home, open, pageErrors, paths } = yield* openSession('[]', { env: { NOTRECODE_SCRIPTED_MODEL: undefined } })
                 const page = yield* open(viewport)
                 yield* allSteps(page)
                 yield* roundTrip({ page, home, viewport, shoot: paths.shoot })

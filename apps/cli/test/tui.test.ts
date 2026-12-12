@@ -20,7 +20,7 @@ describe('mao tui and cli.defaultInterface', () => {
           home: dirs.home,
           project: dirs.project,
           args: ['tui', '--hot', '--url', 'http://127.0.0.1:7340'],
-          env: { MAOCODE_TOKEN: 'test-token' },
+          env: { NOTRECODE_TOKEN: 'test-token' },
         })
         assert.isFalse(both.success, '--hot with --url is refused')
         assert.include(both.failure?.message ?? '', '--hot', 'the refusal names the flag it cannot honour')

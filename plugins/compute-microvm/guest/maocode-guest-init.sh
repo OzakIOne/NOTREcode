@@ -12,10 +12,10 @@
 # gets a new document. Then it stops the worker it inherited, moves eth0 to `network` ("<address>/<bits> <gateway>")
 # when set, and starts this machine's worker with the new token.
 #
-# MAOCODE_MMDS_URL, MAOCODE_MMDS_POLL_SECONDS and MAOCODE_GUEST_PATH override the MMDS address, the poll interval and
+# NOTRECODE_MMDS_URL, NOTRECODE_MMDS_POLL_SECONDS and NOTRECODE_GUEST_PATH override the MMDS address, the poll interval and
 # put directories first on PATH (tests run it outside a VM).
 set -eu
-PATH=${MAOCODE_GUEST_PATH:+$MAOCODE_GUEST_PATH:}/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
+PATH=${NOTRECODE_GUEST_PATH:+$NOTRECODE_GUEST_PATH:}/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
 export PATH
 
 if [ "$$" = 1 ]; then
@@ -30,8 +30,8 @@ fi
 # MMDS answers on eth0 once a route to it exists.
 ip route add 169.254.169.254 dev eth0 2>/dev/null || true
 
-mmds=${MAOCODE_MMDS_URL:-http://169.254.169.254}
-poll=${MAOCODE_MMDS_POLL_SECONDS:-1}
+mmds=${NOTRECODE_MMDS_URL:-http://169.254.169.254}
+poll=${NOTRECODE_MMDS_POLL_SECONDS:-1}
 export mmds poll
 
 # Prints one line of shell assignments (values single-quoted) each time the document carries a new token.
@@ -47,7 +47,7 @@ if command -v curl >/dev/null 2>&1; then
         if token=$(get token) && [ -n "$token" ]; then
           if [ "$token" != "$last" ]; then
             last=$token
-            printf 'MAOCODE_ENROLLMENT_TOKEN=%s machine_id=%s coordinator_url=%s slots=%s tools=%s labels=%s network=%s\n' \
+            printf 'NOTRECODE_ENROLLMENT_TOKEN=%s machine_id=%s coordinator_url=%s slots=%s tools=%s labels=%s network=%s\n' \
               "$(quote "$token")" "$(quote "$(get machineId)")" "$(quote "$(get coordinatorUrl)")" "$(quote "$(get slots)")" \
               "$(quote "$(get tools)")" "$(quote "$(get labels || true)")" "$(quote "$(get network || true)")"
           fi
@@ -67,7 +67,7 @@ else
       const base = globalThis.process.env.mmds
       const every = Number(globalThis.process.env.poll) * 1000
       const quote = value => "\x27" + String(value).replaceAll("\x27", "\x27\"\x27\"\x27") + "\x27"
-      const names = { token: "MAOCODE_ENROLLMENT_TOKEN", machineId: "machine_id", coordinatorUrl: "coordinator_url", slots: "slots", tools: "tools", labels: "labels", network: "network" }
+      const names = { token: "NOTRECODE_ENROLLMENT_TOKEN", machineId: "machine_id", coordinatorUrl: "coordinator_url", slots: "slots", tools: "tools", labels: "labels", network: "network" }
       let session = ""
       let last = ""
       // Said once per change on the console, so a guest that stops hearing MMDS leaves a trace.
@@ -99,7 +99,7 @@ mkdir -p /tmp/maocode-worker
 worker=''
 watch_document | while IFS= read -r document; do
   eval "$document"
-  export MAOCODE_ENROLLMENT_TOKEN
+  export NOTRECODE_ENROLLMENT_TOKEN
   if [ -n "$worker" ]; then
     # The inherited worker speaks as the source machine: no graceful leave (it could block on a dead connection, or
     # reach the coordinator as the source), just gone.
@@ -119,6 +119,6 @@ watch_document | while IFS= read -r document; do
   mao worker join "$coordinator_url" --id "$machine_id" --home /tmp/maocode-worker \
     --slots "$slots" --tools "$tools" ${labels:+--labels "$labels"} &
   worker=$!
-  unset MAOCODE_ENROLLMENT_TOKEN
+  unset NOTRECODE_ENROLLMENT_TOKEN
   echo "maocode-guest-init: started the worker of $machine_id" >&2
 done

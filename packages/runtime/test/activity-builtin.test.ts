@@ -8,7 +8,7 @@ import { adminOperations, clientOperations, exposureOf, guestOperations, local, 
 import { environment, platform, scratch } from './harness.ts'
 
 const session = <A, E>(options: { readonly home: string; readonly profile?: ProfileOptions; readonly use: Effect.Effect<A, E, Kernel | Runtime> }) =>
-  options.use.pipe(Effect.provide(local(options.profile).pipe(Layer.provide(environment({ MAOCODE_HOME: options.home })))))
+  options.use.pipe(Effect.provide(local(options.profile).pipe(Layer.provide(environment({ NOTRECODE_HOME: options.home })))))
 
 /** One plugin generation the fixture host reports: a rejected file, which the timeline shows as a warning. */
 const historyRow: HistoryEntry = {

@@ -88,7 +88,7 @@ describe('running, spending and pairing this installation away', () => {
         }).pipe(
           Effect.provide(
             server({ project: dirs.project, pluginLoad: 'off' }).pipe(
-              Layer.provide(environment({ MAOCODE_HOME: dirs.home, MAOCODE_SECRET_OWNER: 'owner-token-5c1e' })),
+              Layer.provide(environment({ NOTRECODE_HOME: dirs.home, NOTRECODE_SECRET_OWNER: 'owner-token-5c1e' })),
             ),
           ),
         )

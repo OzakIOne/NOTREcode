@@ -21,7 +21,7 @@
 # State (test map, known reds, flakes, gate records) is mirrored in $LANDQ_DIR/state, so any lander takes the next batch
 # from the last good map.
 #
-# State lives in $LANDQ_DIR (default $MAOCODE_FLEET_DIR/landq): `ledger.tsv` is append-only, one event per line
+# State lives in $LANDQ_DIR (default $NOTRECODE_FLEET_DIR/landq): `ledger.tsv` is append-only, one event per line
 # (`<seq>\t<time>\t<branch>\t<state>\t<detail>`), and an entry's state is its last event. States: queued, running,
 # pushed, refused, host-failed (requeued at most twice), cancelled. `status --json` adds `repro{sha,run}` and `tail` to a
 # refused entry, read raw from the gate record the consumer mirrors in gates.jsonl: the failing commit, one command that
@@ -51,8 +51,8 @@ if [ -f "$CONF" ]; then
 elif [ -n "${LANDQ_CONFIG:-}" ]; then
   echo "landq: LANDQ_CONFIG=$LANDQ_CONFIG does not exist; write it with tooling/land-queue/setup-lander.sh --queue" >&2; exit 78
 fi
-FLEET=${MAOCODE_FLEET_DIR:-${conf_fleet:-}}
-[ -n "$FLEET" ] || { echo "landq: no fleet folder: write $CONF with tooling/land-queue/setup-lander.sh --queue --config $CONF --fleet <dir> … (or set MAOCODE_FLEET_DIR)" >&2; exit 78; }
+FLEET=${NOTRECODE_FLEET_DIR:-${conf_fleet:-}}
+[ -n "$FLEET" ] || { echo "landq: no fleet folder: write $CONF with tooling/land-queue/setup-lander.sh --queue --config $CONF --fleet <dir> … (or set NOTRECODE_FLEET_DIR)" >&2; exit 78; }
 Q=${LANDQ_DIR:-$FLEET/landq}
 L=$Q/ledger.tsv
 LOCK=$Q/consumer.lock

@@ -18,9 +18,9 @@ export const cli = `${import.meta.dirname}/../src/main.ts`
 
 /** The daemon's knobs for a test that stops it itself: long idle windows, and a 200 ms detach grace so a kill acts at once. */
 export const daemonKnobs = {
-  MAOCODE_SHARED_SERVER_IDLE_MS: '120000',
-  MAOCODE_SHARED_SERVER_PROJECT_IDLE_MS: '120000',
-  MAOCODE_SHARED_SERVER_GRACE_MS: '200',
+  NOTRECODE_SHARED_SERVER_IDLE_MS: '120000',
+  NOTRECODE_SHARED_SERVER_PROJECT_IDLE_MS: '120000',
+  NOTRECODE_SHARED_SERVER_GRACE_MS: '200',
 } as const
 
 const decodeServerFile = Schema.decodeUnknownOption(Schema.fromJsonString(ServerFile))
@@ -79,7 +79,7 @@ export const dial = (url: string, token: string) => connect(url, { token, openTi
 
 /**
  * `mao server run` on one home: the daemon a terminal attaches to. `env` is the environment a test adds on top of
- * `MAOCODE_HOME` (long idle windows pass `daemonKnobs`), and `stdin` stays at the spawner's default unless a test
+ * `NOTRECODE_HOME` (long idle windows pass `daemonKnobs`), and `stdin` stays at the spawner's default unless a test
  * closes it.
  */
 export const spawnDaemon = (options: { readonly home: string; readonly env?: Readonly<Record<string, string>>; readonly stdin?: 'ignore' }) =>
@@ -88,7 +88,7 @@ export const spawnDaemon = (options: { readonly home: string; readonly env?: Rea
     const node = globalThis.process?.execPath ?? 'node'
     return yield* spawner.spawn(
       ChildProcess.make(node, [cli, 'server', 'run'], {
-        env: { MAOCODE_HOME: options.home, ...options.env },
+        env: { NOTRECODE_HOME: options.home, ...options.env },
         extendEnv: true,
         stdin: options.stdin ?? 'pipe',
         killSignal: 'SIGKILL',

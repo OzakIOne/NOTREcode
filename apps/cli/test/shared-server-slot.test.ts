@@ -32,35 +32,35 @@ const server = (overrides: Partial<ServerFile> = {}): ServerFile => ({
 })
 
 describe('shared server slot', () => {
-  it('gives the daemon only the allowlist and every MAOCODE_* variable, never the shared server’s own', () => {
+  it('gives the daemon only the allowlist and every NOTRECODE_* variable, never the shared server’s own', () => {
     assert.deepStrictEqual(
       daemonEnvironment({
         PATH: 'p',
         FOO: 'x',
-        MAOCODE_SECRET_A: 's',
-        MAOCODE_SHARED_SERVER: 'off',
-        MAOCODE_SHARED_SERVER_IDLE_MS: '1500',
+        NOTRECODE_SECRET_A: 's',
+        NOTRECODE_SHARED_SERVER: 'off',
+        NOTRECODE_SHARED_SERVER_IDLE_MS: '1500',
         LC_ALL: 'C',
         TERM_SESSION_ID: 't',
       }),
-      { PATH: 'p', MAOCODE_SECRET_A: 's', LC_ALL: 'C' },
+      { PATH: 'p', NOTRECODE_SECRET_A: 's', LC_ALL: 'C' },
     )
   })
 
-  it.effect('keys an environment by its MAOCODE_* values only: 16 hex, order and PATH ignored, another secret set or key splits the slot', () =>
+  it.effect('keys an environment by its NOTRECODE_* values only: 16 hex, order and PATH ignored, another secret set or key splits the slot', () =>
     Effect.gen(function* () {
       const key = new Uint8Array(32).fill(7)
-      const first = yield* envKey({ key, env: { PATH: '/a', MAOCODE_SECRET_A: 's', MAOCODE_SECRET_B: 't' } })
+      const first = yield* envKey({ key, env: { PATH: '/a', NOTRECODE_SECRET_A: 's', NOTRECODE_SECRET_B: 't' } })
       assert.match(first, /^[\da-f]{16}$/)
-      assert.strictEqual(yield* envKey({ key, env: { MAOCODE_SECRET_B: 't', MAOCODE_SECRET_A: 's', PATH: '/b' } }), first, 'order and PATH do not matter')
+      assert.strictEqual(yield* envKey({ key, env: { NOTRECODE_SECRET_B: 't', NOTRECODE_SECRET_A: 's', PATH: '/b' } }), first, 'order and PATH do not matter')
       assert.strictEqual(
-        yield* envKey({ key, env: { PATH: '/a', MAOCODE_SECRET_A: 's', MAOCODE_SECRET_B: 't', MAOCODE_SHARED_SERVER: 'off' } }),
+        yield* envKey({ key, env: { PATH: '/a', NOTRECODE_SECRET_A: 's', NOTRECODE_SECRET_B: 't', NOTRECODE_SHARED_SERVER: 'off' } }),
         first,
         'the server’s own variables are not secrets and never split a slot',
       )
-      assert.notStrictEqual(yield* envKey({ key, env: { MAOCODE_SECRET_A: 'other' } }), first, 'a changed secret is another slot')
+      assert.notStrictEqual(yield* envKey({ key, env: { NOTRECODE_SECRET_A: 'other' } }), first, 'a changed secret is another slot')
       assert.notStrictEqual(
-        yield* envKey({ key: new Uint8Array(32).fill(8), env: { PATH: '/a', MAOCODE_SECRET_A: 's', MAOCODE_SECRET_B: 't' } }),
+        yield* envKey({ key: new Uint8Array(32).fill(8), env: { PATH: '/a', NOTRECODE_SECRET_A: 's', NOTRECODE_SECRET_B: 't' } }),
         first,
         'another home key is another slot',
       )
@@ -89,7 +89,7 @@ describe('shared server slot', () => {
     assert.isTrue(Option.isNone(decodeServerFile({ ...valid, schema: 1 })), 'schema 1 is another layout')
   })
 
-  it('lets MAOCODE_SHARED_SERVER win over the file, ignores a bogus value, and defaults to auto', () => {
+  it('lets NOTRECODE_SHARED_SERVER win over the file, ignores a bogus value, and defaults to auto', () => {
     assert.strictEqual(sharedServerMode({ env: 'attach', file: 'auto' }), 'attach')
     assert.strictEqual(sharedServerMode({}), 'auto')
     assert.strictEqual(sharedServerMode({ env: 'bogus', file: 'off' }), 'off')

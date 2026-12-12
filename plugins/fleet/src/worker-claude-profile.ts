@@ -13,7 +13,7 @@ export class WorkerClaudeProfile {
    * that names one entry of this worker's own registry: it is never a path, a variable name or a secret reference, so
    * `fleet.exec` cannot ask a worker to resolve anything but the binding it already approved.
    */
-  static readonly selector = 'MAOCODE_FLEET_CLAUDE_PROFILE'
+  static readonly selector = 'NOTRECODE_FLEET_CLAUDE_PROFILE'
 
   /**
    * The names a bound launch inherits from the worker's own environment, and nothing else. `PATH` is how the official CLI

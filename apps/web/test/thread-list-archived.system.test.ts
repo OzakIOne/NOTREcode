@@ -9,7 +9,7 @@ import { listOption, openSession, openThreads, platform, seeText, seeVisible, ty
  * the menu that reaches it works from the keyboard, a reload comes back to the view the URL names, and the phone runs
  * the same Restore. Evidence lands as `artifacts/thread-list-archived-desktop-*.png`,
  * `artifacts/thread-list-archived-phone.png` and `artifacts/thread-list-archived-phone-restored.png` with
- * `MAOCODE_SCREENSHOTS=1`.
+ * `NOTRECODE_SCREENSHOTS=1`.
  */
 const desktop: Viewport = { name: 'desktop', width: 1280, height: 800, colorScheme: 'light' }
 const phone: Viewport = { name: 'phone', width: 390, height: 844, colorScheme: 'light', touch: true }

@@ -32,7 +32,7 @@ describe('remote', () => {
                 home,
                 project: null,
                 profile: 'server',
-                env: { MAOCODE_SECRET_BOB: token },
+                env: { NOTRECODE_SECRET_BOB: token },
                 capabilities: ['models', 'agent-loop'],
                 scripted: [{ text: ['Hello over the wire.'] }],
               }),

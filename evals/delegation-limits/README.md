@@ -38,7 +38,7 @@ until it lands, those configurations fail their setup with the setting named.
 
 ```sh
 # Real run on DeepSeek V4.1 Flash through OpenCode Go (about $0.02 per configuration of the core plan):
-MAOCODE_SECRET_OPENCODE_GO_MATHIAS="$(secret get opencode-go-mathias)" evals/delegation-limits/run.sh evals/delegation-limits/plans/core.json
+NOTRECODE_SECRET_OPENCODE_GO_MATHIAS="$(secret get opencode-go-mathias)" evals/delegation-limits/run.sh evals/delegation-limits/plans/core.json
 # The pipeline only, scripted model, no tokens:
 evals/delegation-limits/run.sh evals/delegation-limits/plans/core.json --dry
 ```

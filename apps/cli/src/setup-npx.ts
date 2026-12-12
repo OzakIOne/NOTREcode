@@ -50,7 +50,7 @@ const expectedChecksum = (sums: string, asset: string): string | SetupBootstrapF
   }
   return new SetupBootstrapFailure({
     message: `SHA256SUMS does not list ${asset}`,
-    hint: 'The release is incomplete, or MAOCODE_SETUP_RELEASE_BASE points at the wrong directory: check the releases page.',
+    hint: 'The release is incomplete, or NOTRECODE_SETUP_RELEASE_BASE points at the wrong directory: check the releases page.',
   })
 }
 
@@ -105,7 +105,7 @@ export const installSetupBinary = (options: {
         () =>
           new SetupBootstrapFailure({
             message: `cannot read the download cache at ${directory}`,
-            hint: 'Point MAOCODE_SETUP_CACHE at a readable directory and run the setup bootstrap again.',
+            hint: 'Point NOTRECODE_SETUP_CACHE at a readable directory and run the setup bootstrap again.',
           }),
       ),
     )
@@ -122,7 +122,7 @@ export const installSetupBinary = (options: {
         () =>
           new SetupBootstrapFailure({
             message: `cannot create the download cache at ${directory}`,
-            hint: 'Point MAOCODE_SETUP_CACHE at a writable directory and run the setup bootstrap again.',
+            hint: 'Point NOTRECODE_SETUP_CACHE at a writable directory and run the setup bootstrap again.',
           }),
       ),
     )
@@ -131,7 +131,7 @@ export const installSetupBinary = (options: {
         () =>
           new SetupBootstrapFailure({
             message: `cannot write ${binary}`,
-            hint: 'Point MAOCODE_SETUP_CACHE at a writable directory and run the setup bootstrap again.',
+            hint: 'Point NOTRECODE_SETUP_CACHE at a writable directory and run the setup bootstrap again.',
           }),
       ),
     )
@@ -159,10 +159,10 @@ const settings = Effect.gen(function* () {
       hint: 'Run NOTREcode from sources instead: clone the repository, then `node apps/cli/src/main.ts setup --web` (Node 24 or newer).',
     })
   const base = Option.getOrElse(
-    yield* Config.option(Config.String('MAOCODE_SETUP_RELEASE_BASE')),
+    yield* Config.option(Config.String('NOTRECODE_SETUP_RELEASE_BASE')),
     () => 'https://github.com/astahmer/maocode/releases/latest/download',
   )
-  const explicit = Option.getOrUndefined(yield* Config.option(Config.String('MAOCODE_SETUP_CACHE')))
+  const explicit = Option.getOrUndefined(yield* Config.option(Config.String('NOTRECODE_SETUP_CACHE')))
   const xdg = Option.getOrUndefined(yield* Config.option(Config.String('XDG_CACHE_HOME')))
   const home = Option.getOrElse(yield* Config.option(Config.String('HOME')), () => '.')
   const root = explicit !== undefined && explicit !== '' ? explicit : xdg !== undefined && xdg !== '' ? `${xdg}/maocode` : `${home}/.cache/maocode`

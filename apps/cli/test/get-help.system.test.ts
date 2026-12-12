@@ -281,7 +281,7 @@ describe('mao get-help over a relay: one session, end to end', () => {
           home: dirs.home,
           project: dirs.project,
           args: ['serve', '--port', '0'],
-          env: { MAOCODE_SECRET_HELP: 'relay-host-token' },
+          env: { NOTRECODE_SECRET_HELP: 'relay-host-token' },
         })
         assert.match(yield* serve.nextLine.pipe(Effect.timeout(Duration.seconds(30))), /^http:\/\//u)
         const refused = yield* Effect.flip(clientOf(credentials)).pipe(Effect.timeout(Duration.seconds(30)))
@@ -289,7 +289,7 @@ describe('mao get-help over a relay: one session, end to end', () => {
         assert.include(refused._tag === 'Unauthenticated' ? refused.reason : '', 'revoked')
         yield* serve.stop
 
-        // Golden rule 9: the recorded sample, refreshed with MAOCODE_SCREENSHOTS=1.
+        // Golden rule 9: the recorded sample, refreshed with NOTRECODE_SCREENSHOTS=1.
         const screen = (yield* help.stderr)
           .split('\n')
           .flatMap(line => (line.startsWith('pairing link ready') ? [line, linkLine] : [line]))

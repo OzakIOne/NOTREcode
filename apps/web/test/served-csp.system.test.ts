@@ -49,9 +49,9 @@ const startServe = (options: { readonly bundle: string; readonly home: string; r
         ...options.env,
         PATH: globalThis.process.env['PATH'] ?? '',
         HOME: options.home,
-        MAOCODE_HOME: options.home,
-        MAOCODE_PROJECT: options.cwd,
-        MAOCODE_OPEN: '0',
+        NOTRECODE_HOME: options.home,
+        NOTRECODE_PROJECT: options.cwd,
+        NOTRECODE_OPEN: '0',
       },
     })
     yield* child.stderr.pipe(Stream.decodeText, Stream.runDrain, Effect.forkScoped)
@@ -148,7 +148,7 @@ describe('web: the served diagram chunk under a locked-down CSP', () => {
               bundle: path.join(bundle, 'mao.mjs'),
               home: serveHome,
               cwd: outside,
-              env: { MAOCODE_SECRET_OWNER: ownerToken, MAOCODE_SCRIPTED_MODEL: scriptFile },
+              env: { NOTRECODE_SECRET_OWNER: ownerToken, NOTRECODE_SCRIPTED_MODEL: scriptFile },
             }),
             ({ child }) => child.kill().pipe(Effect.ignore),
           )

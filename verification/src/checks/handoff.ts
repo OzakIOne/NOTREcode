@@ -24,13 +24,13 @@ export const handoffExternalCli: Check = {
         command: (yield* Host).execPath,
         args: [handoffSmokeScript],
         cwd: context.repoRoot,
-        env: { MAOCODE_SMOKE_HANDOFF: '1', MAOCODE_SMOKE_WORKSPACE: workspace },
+        env: { NOTRECODE_SMOKE_HANDOFF: '1', NOTRECODE_SMOKE_WORKSPACE: workspace },
         timeoutMs: 240_000,
       })
       yield* Checks.requireThat(
         result.exitCode === 0,
         `the handoff smoke exited ${result.exitCode}`,
-        `${Checks.tail(result.stdout, result.stderr)}\n→ run: MAOCODE_SMOKE_HANDOFF=1 node ${handoffSmokeScript}`,
+        `${Checks.tail(result.stdout, result.stderr)}\n→ run: NOTRECODE_SMOKE_HANDOFF=1 node ${handoffSmokeScript}`,
       )
       yield* Checks.requireThat(result.stdout.includes('"state": "completed"'), 'the Claude Code turn did not reach completed', Checks.quote(result.stdout, 12))
       yield* Checks.requireThat(

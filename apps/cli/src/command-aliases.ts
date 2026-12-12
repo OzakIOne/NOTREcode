@@ -452,10 +452,10 @@ interface RefusedAlias {
   readonly reason: string
 }
 
-/** `MAOCODE_HOME` and `HOME` as this invocation's Config provider reads them, so a test's provider wins. */
+/** `NOTRECODE_HOME` and `HOME` as this invocation's Config provider reads them, so a test's provider wins. */
 const homeEnv = Effect.gen(function* () {
   const read = (name: string) => Config.option(Config.String(name)).pipe(Effect.orElseSucceed(() => Option.none<string>()))
-  return { MAOCODE_HOME: Option.getOrUndefined(yield* read('MAOCODE_HOME')), HOME: Option.getOrUndefined(yield* read('HOME')) }
+  return { NOTRECODE_HOME: Option.getOrUndefined(yield* read('NOTRECODE_HOME')), HOME: Option.getOrUndefined(yield* read('HOME')) }
 })
 
 /**

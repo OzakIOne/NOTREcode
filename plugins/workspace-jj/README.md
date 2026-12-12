@@ -96,7 +96,7 @@ with a jj workspace.
 - The user's own jj config still applies: `JJ_CONFIG` is a `:`-separated path list on this jj version, and the paths
   `jj config path --user` reports come first, with this plugin's file last. Only `templates.commit_trailers` is added (it
   wins over a user who sets that key); every other setting of theirs, including the author, is untouched.
-- `team.commitTrailers` decides, read through `config.resolve` for the calling thread, and `MAOCODE_NO_TRAILERS=1` in the
+- `team.commitTrailers` decides, read through `config.resolve` for the calling thread, and `NOTRECODE_NO_TRAILERS=1` in the
   shell's environment turns it off for that shell whatever the setting says. Same rule, same two switches as a snapshot.
 - The installation key comes from `installation.info` by operation id, so this plugin needs no dependency on
   `plugins/federation`; without that operation (federation not loaded) the trailer stays off.
@@ -197,7 +197,7 @@ deliberately jj-only: a git base has no scratch bookmark to stack on, so the que
 #### Repairing the two conflicts a stack can prove
 
 A stack meets exactly the conflicts the regen table predicts, and both have one right answer: a generated file is never
-merged by hand, and an append-only ledger only grows. `MAOCODE_STACK_REPAIR_ROOT` opts in — it names one absolute,
+merged by hand, and an append-only ledger only grows. `NOTRECODE_STACK_REPAIR_ROOT` opts in — it names one absolute,
 canonical checkout, it must be the repository the stack lands in, and the runtime must report that directory
 `trust.status: trusted`; unset, missing, unreadable or untrusted all leave the stack exactly as it was. Off by default,
 because a repair runs that checkout's own generator.
@@ -272,12 +272,12 @@ A project can describe how a fresh workspace becomes usable in `.maocode/workspa
 2. **ports** — the workspace gets the lowest slot no other workspace of this project holds; each base port becomes
    `base + slot`, so `app` is `3000` in the first workspace and `3001` in the second.
 3. **setup** — the commands run in order, in the workspace, through `/bin/sh`, with the host environment plus:
-   `MAOCODE_WORKSPACE_SLOT`, `MAOCODE_WORKSPACE_PATH`, `MAOCODE_WORKSPACE_THREAD`, `MAOCODE_PORT_<NAME>` per port,
+   `NOTRECODE_WORKSPACE_SLOT`, `NOTRECODE_WORKSPACE_PATH`, `NOTRECODE_WORKSPACE_THREAD`, `NOTRECODE_PORT_<NAME>` per port,
    `PORT` for the first declared port, and the recipe's `env`.
 
 `workspaces.recipe` returns the same view — `slot`, resolved `ports`, `environment`, matched `files`, the `withheld`
 secrets, `allowSecrets`, effective `copy` globs, `applied` — so a caller can pass it to `processes.start` as
-`env`/`ports` (that plugin exports the same `MAOCODE_PORT_<NAME>` names) or preview what creating a workspace for
+`env`/`ports` (that plugin exports the same `NOTRECODE_PORT_<NAME>` names) or preview what creating a workspace for
 `project` would do. A record of what was actually
 provisioned is stored with the workspace, so a later recipe edit does not rewrite history.
 
@@ -432,7 +432,7 @@ program.pipe(
   missing folder, boundary validation of the contracts, and auto-workspace: off by default, and a failed provisioning
   archives the thread, fails with the reason and a recovery hint, and records no workspace.
 - `test/recipe.test.ts` (in-process): slot allocation and reuse, resolved ports, the exported environment (`PORT`,
-  `MAOCODE_PORT_*`, workspace variables), recipe parsing with `.worktreeinclude` merging, invalid JSON and unknown keys,
+  `NOTRECODE_PORT_*`, workspace variables), recipe parsing with `.worktreeinclude` merging, invalid JSON and unknown keys,
   the `allowSecrets` opt-in read from the file, copy matching that skips tracked files and generated directories and
   withholds secrets (a `.env` template is not one), and copying with parent creation.
 - `test/recipe-trust.test.ts` (in-process, a kernel serving `trust.status`): an untrusted project keeps its copy rules
@@ -445,7 +445,7 @@ program.pipe(
   `.worktreeinclude` patterns copied, and removal freeing the slot for reuse.
 - `test/shell-trailers.system.test.ts` (real `jj` through `shell.run`, a stand-in for `installation.info` and
   `config.resolve`): a `jj commit` run in a thread workspace's shell carries the `Maocode-Thread` trailer and the user's
-  own `JJ_CONFIG` settings stay loaded beside the plugin's file; `MAOCODE_NO_TRAILERS=1` and `team.commitTrailers` off for
+  own `JJ_CONFIG` settings stay loaded beside the plugin's file; `NOTRECODE_NO_TRAILERS=1` and `team.commitTrailers` off for
   the thread each leave it untagged; a git workspace's shell environment is untouched.
 - `test/git-guard.test.ts` (in-process, pure): which command-line segments count as destructive, through environment
   assignments, git's global options, `sudo`/`env` wrappers and command chains, and which spellings are left alone
@@ -464,7 +464,7 @@ program.pipe(
   repositories through the real CLI: `mao workspaces project` lists both, `create` branches both, `diff` reports both,
   `integrate` lands both. Recorded CLI session:
   [apps/cli/artifacts/workspaces-multirepo.txt](../../apps/cli/artifacts/workspaces-multirepo.txt) (refreshed by that
-  test with `MAOCODE_SCREENSHOTS=1`).
+  test with `NOTRECODE_SCREENSHOTS=1`).
 
 ## Open
 

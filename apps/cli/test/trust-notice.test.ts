@@ -36,7 +36,7 @@ describe('normal CLI output', () => {
         yield* fs.writeFileString(path.join(home, 'plugins', 'loggy.plugin.ts'), loggy)
         const child = yield* spawner.spawn(
           ChildProcess.make('node', [path.join(import.meta.dirname, '..', 'src', 'main.ts'), 'plugins', 'list'], {
-            env: { MAOCODE_HOME: home, MAOCODE_PROJECT: project },
+            env: { NOTRECODE_HOME: home, NOTRECODE_PROJECT: project },
             extendEnv: true,
             killSignal: 'SIGKILL',
           }),

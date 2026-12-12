@@ -22,9 +22,9 @@ interface Builtin {
 }
 
 export const builtinProviders: ReadonlyArray<Builtin> = [
-  { id: 'brave', name: 'Brave Search', setup: 'apiKey secret:BRAVE, with MAOCODE_SECRET_BRAVE exported' },
-  { id: 'tavily', name: 'Tavily', setup: 'apiKey secret:TAVILY, with MAOCODE_SECRET_TAVILY exported' },
-  { id: 'exa', name: 'Exa', setup: 'apiKey secret:EXA, with MAOCODE_SECRET_EXA exported' },
+  { id: 'brave', name: 'Brave Search', setup: 'apiKey secret:BRAVE, with NOTRECODE_SECRET_BRAVE exported' },
+  { id: 'tavily', name: 'Tavily', setup: 'apiKey secret:TAVILY, with NOTRECODE_SECRET_TAVILY exported' },
+  { id: 'exa', name: 'Exa', setup: 'apiKey secret:EXA, with NOTRECODE_SECRET_EXA exported' },
   { id: 'searxng', name: 'SearXNG', setup: 'url of your instance, with its JSON format enabled' },
   { id: 'duckduckgo', name: 'DuckDuckGo (HTML)', setup: 'no key; it scrapes the HTML page' },
 ]

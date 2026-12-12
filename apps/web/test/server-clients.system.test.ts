@@ -16,7 +16,7 @@ import { setupLeft } from './served-app.ts'
  * server records a remote session, not loopback), and the page — served by the dev Vite server, pointed at that server
  * — shows it live: the status-bar chip counts it, and the Clients panel folds the CLI's one-shot calls and its live watcher
  * into one device row (who, what client, where, since when, what it runs), expandable to its sessions, that moves to
- * "Seen before" once the watcher stops. `MAOCODE_SCREENSHOTS=1` writes
+ * "Seen before" once the watcher stops. `NOTRECODE_SCREENSHOTS=1` writes
  * `plugins/server-clients/artifacts/server-clients-{desktop,phone}-0{1,2,3}-*.png`.
  */
 
@@ -25,7 +25,7 @@ const viewports: ReadonlyArray<Viewport> = [
   { name: 'phone', width: 390, height: 844, touch: true },
 ]
 
-const screenshots = globalThis.process?.env.MAOCODE_SCREENSHOTS === '1'
+const screenshots = globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1'
 
 const cliMain = `${import.meta.dirname}/../../cli/src/main.ts`
 
@@ -41,7 +41,7 @@ const runIn = (options: { readonly home: string; readonly args: ReadonlyArray<st
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
     return yield* spawner.spawn(
       ChildProcess.make(globalThis.process.execPath, options.args, {
-        env: { HOME: options.home, MAOCODE_HOME: options.home, MAOCODE_OPEN: '0', ...options.env },
+        env: { HOME: options.home, NOTRECODE_HOME: options.home, NOTRECODE_OPEN: '0', ...options.env },
         extendEnv: false,
         stdin: 'ignore',
         stdout: 'pipe',
@@ -209,7 +209,7 @@ describe('web: server clients', () => {
           const cliHome = path.join(scratch, 'cli')
           const webToken = `web-${crypto.randomUUID()}`
           const remoteToken = `remote-${crypto.randomUUID()}`
-          const secrets = { MAOCODE_SECRET_WEB: webToken, MAOCODE_SECRET_REMOTE: remoteToken }
+          const secrets = { NOTRECODE_SECRET_WEB: webToken, NOTRECODE_SECRET_REMOTE: remoteToken }
           yield* fs.makeDirectory(serveHome, { recursive: true })
           yield* fs.makeDirectory(cliHome, { recursive: true })
           yield* stopSupervisorOnClose({ home: serveHome })
@@ -245,7 +245,7 @@ describe('web: server clients', () => {
           if (address === '') return yield* Effect.die(new Error('this machine has no non-loopback address, so a remote session cannot be proven'))
           const remoteUrl = `http://${address}:${port}`
           const host = yield* shell('uname -n')
-          const remoteEnv = { MAOCODE_SECRET_REMOTE: remoteToken }
+          const remoteEnv = { NOTRECODE_SECRET_REMOTE: remoteToken }
           // Chromium 159's local-network check refuses the page's own loopback WebSocket; this suite drives a real server
           // on this machine, so the check is off for the browser (the app itself is unchanged).
           const { openAt, pageErrors } = yield* openSession(script, {
@@ -339,7 +339,7 @@ describe('web: server clients', () => {
               path.join(loginHome, 'config.json'),
               `${JSON.stringify({ server: { tokens: [{ token: 'secret:REMOTE', participant: { id: 'owner', kind: 'human' } }] } }, null, 2)}\n`,
             )
-            const signedIn = yield* watchServer({ home: loginHome, url: remoteUrl, env: { MAOCODE_SECRET_REMOTE: token } })
+            const signedIn = yield* watchServer({ home: loginHome, url: remoteUrl, env: { NOTRECODE_SECRET_REMOTE: token } })
             yield* Effect.addFinalizer(() => signedIn.kill().pipe(Effect.ignore))
             const login = page.locator('[data-device-group="live"] [data-server-device]', { has: page.locator('[data-client-revoke]') })
             yield* refreshUntil(page, login, 'the browser login session')

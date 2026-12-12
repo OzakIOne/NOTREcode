@@ -70,7 +70,7 @@ describe('the Node bundle copied out of the checkout', () => {
           const bundle = path.join(installed, 'mao.mjs')
           const coverage = path.join(scratch, 'coverage')
           yield* fs.makeDirectory(coverage)
-          const env = { MAOCODE_HOME: home, MAOCODE_PROJECT: home, NODE_V8_COVERAGE: coverage }
+          const env = { NOTRECODE_HOME: home, NOTRECODE_PROJECT: home, NODE_V8_COVERAGE: coverage }
           const node = (args: ReadonlyArray<string>) => run('node', [bundle, ...args], { cwd: installed, env })
 
           const version = yield* node(['--version'])

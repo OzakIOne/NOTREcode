@@ -7,7 +7,7 @@ import { type CliResult, recordOutput, runCliIn, scratch, type Scratch } from '.
 /**
  * `mao leftovers` on a scratch installation with one real leftover: a thread workspace whose thread was archived, so
  * the workspace owner lists it, the default grace period still leaves it alone, and a removal takes it only while a
- * fresh scan with the same threshold still lists it. Recorded under `apps/cli/artifacts/` with `MAOCODE_SCREENSHOTS=1`.
+ * fresh scan with the same threshold still lists it. Recorded under `apps/cli/artifacts/` with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const live = (name: string, test: () => Effect.Effect<void, unknown, NodeServices.NodeServices | Scope.Scope>, timeout?: number) =>

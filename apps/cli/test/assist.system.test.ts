@@ -277,7 +277,7 @@ describe('mao assist: the helper’s session for a machine with nothing installe
             const handle = yield* spawner.spawn(
               ChildProcess.make(globalThis.process.execPath, [path.join(import.meta.dirname, '..', 'src', 'main.ts'), 'assist', 'mcp', sessionId], {
                 cwd: opened.helper.project,
-                env: { HOME: opened.helper.home, MAOCODE_HOME: opened.helper.home, MAOCODE_PROJECT: opened.helper.project },
+                env: { HOME: opened.helper.home, NOTRECODE_HOME: opened.helper.home, NOTRECODE_PROJECT: opened.helper.project },
                 extendEnv: false,
                 stdin: 'pipe',
               }),
@@ -327,7 +327,7 @@ describe('mao assist: the helper’s session for a machine with nothing installe
               _tag: 'Stdio',
               command: 'node',
               args: [path.join(import.meta.dirname, '..', 'src', 'main.ts'), 'assist', 'mcp', sessionId],
-              env: { MAOCODE_HOME: opened.helper.home, MAOCODE_PROJECT: opened.helper.project },
+              env: { NOTRECODE_HOME: opened.helper.home, NOTRECODE_PROJECT: opened.helper.project },
             },
           },
         })

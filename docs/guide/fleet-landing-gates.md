@@ -74,7 +74,7 @@ an operator is working in.
 
 Two conflicts a stack meets are repaired rather than parked: an append-only ledger both sides extended
 (`plans/work/README.md`), and a `.gen.ts` whose sources merged cleanly. Both repairs run a generator, so they are gated
-twice: the installation must name one checkout with `MAOCODE_STACK_REPAIR_ROOT`, and that checkout must answer
+twice: the installation must name one checkout with `NOTRECODE_STACK_REPAIR_ROOT`, and that checkout must answer
 `trust.status` as `trusted`. The root is a canonical absolute path — the repair compares it to the checkout's real path,
 so `/var/...` on macOS must be given as `/private/var/...`. Anything else — no root, an untrusted project, an edit
 before the appended rows, a generator writing outside the conflicted paths, a genuine source conflict — leaves the stack

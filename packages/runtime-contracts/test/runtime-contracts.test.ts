@@ -37,12 +37,12 @@ describe('runtime contracts', () => {
       assert.strictEqual(Redacted.value(yield* secrets.resolve('secret:TOKEN')), 'mapped')
       assert.strictEqual(Redacted.value(yield* secrets.resolve('secret:other')), 'fallback')
       const missing = yield* Effect.flip(secrets.resolve('secret:NOPE'))
-      assert.strictEqual(missing.variable, 'MAOCODE_SECRET_NOPE')
-      assert.include(missing.message, 'export MAOCODE_SECRET_NOPE')
+      assert.strictEqual(missing.variable, 'NOTRECODE_SECRET_NOPE')
+      assert.include(missing.message, 'export NOTRECODE_SECRET_NOPE')
     }).pipe(
       Effect.provide(
         layerEnvSecrets({ mapping: { TOKEN: 'MY_TOKEN' } }).pipe(
-          Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MY_TOKEN: 'mapped', MAOCODE_SECRET_OTHER: 'fallback' } }))),
+          Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MY_TOKEN: 'mapped', NOTRECODE_SECRET_OTHER: 'fallback' } }))),
         ),
       ),
     ),

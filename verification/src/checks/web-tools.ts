@@ -40,7 +40,7 @@ const recordBraveAnswer = (input: { readonly repoRoot: string; readonly raw: str
 
 /**
  * `plugins/web-tools/README.md` Open 1: the providers are tested against a local server speaking each provider's shape,
- * not against the real API. With `MAOCODE_SECRET_BRAVE` set (what `secret:BRAVE` resolves to), this sends one real
+ * not against the real API. With `NOTRECODE_SECRET_BRAVE` set (what `secret:BRAVE` resolves to), this sends one real
  * Brave query, records the raw answer as evidence (WT1), and asserts that answer normalizes into hits through
  * `web.search` (WT1). The recorded file is replayed to `web.search`, so one query pays for both halves.
  */
@@ -49,10 +49,10 @@ export const braveSearch: Check = {
   title: 'A real Brave query through web.search returns normalized hits',
   cost: 'tokens',
   ledger: 'WT1',
-  requires: { env: ['MAOCODE_SECRET_BRAVE'], note: 'one Brave Search API query (free tier: 2000 a month)' },
+  requires: { env: ['NOTRECODE_SECRET_BRAVE'], note: 'one Brave Search API query (free tier: 2000 a month)' },
   run: context =>
     Effect.gen(function* () {
-      const key = context.env['MAOCODE_SECRET_BRAVE'] ?? ''
+      const key = context.env['NOTRECODE_SECRET_BRAVE'] ?? ''
       // One real query, sent the way the provider sends it, so the bytes saved below are the bytes it reads.
       const http = Context.get(yield* Layer.build(FetchHttpClient.layer), HttpClient.HttpClient)
       const response = yield* http

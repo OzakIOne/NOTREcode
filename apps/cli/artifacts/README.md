@@ -39,7 +39,7 @@ $ mao runs storage --json
 Ids, paths and times change every run, so they become placeholders before the file is written
 ([`test/scrub.ts`](../test/scrub.ts) applies them, after the scenario's own replacements):
 
-`<scratch>` (a scratch `MAOCODE_HOME` or project), `<repo>`, `<project>`, `<thread>`, `<run>`, `<entry>` (an
+`<scratch>` (a scratch `NOTRECODE_HOME` or project), `<repo>`, `<project>`, `<thread>`, `<run>`, `<entry>` (an
 integration queue entry), `<share>`, `<message>`, `<change>`, `<time>` (an ISO timestamp), `<ms>` (an epoch-millisecond
 count or a measured age), `<port>`, `<home>`, `<root>`, `<hash>`.
 
@@ -53,13 +53,13 @@ value to exist it is written `<not-a-real-key>`. Nothing here may leak a credent
 
 ## Scratch homes, always
 
-Every recording runs on a fresh scratch `MAOCODE_HOME` (and `MAOCODE_PROJECT`), never `~/.maocode`: `mao` boots, applies
+Every recording runs on a fresh scratch `NOTRECODE_HOME` (and `NOTRECODE_PROJECT`), never `~/.maocode`: `mao` boots, applies
 its migrations and may write runs, threads and settings. Tests get theirs from `scratch` in
 [`test/harness.ts`](../test/harness.ts); a by-hand recording uses `mktemp -d`.
 
 ## How a transcript is written and kept true
 
-There are two producers, and both only write when `MAOCODE_SCREENSHOTS=1`; a normal `pnpm test` run compares, never
+There are two producers, and both only write when `NOTRECODE_SCREENSHOTS=1`; a normal `pnpm test` run compares, never
 rewrites, so drift goes red.
 
 1. **Recorded by a test** with `recordOutput` from [`test/harness.ts`](../test/harness.ts). The test drives the real CLI
@@ -73,14 +73,14 @@ rewrites, so drift goes red.
 Refresh one family:
 
 ```sh
-MAOCODE_SCREENSHOTS=1 pnpm exec vitest run apps/cli/test/artifacts.test.ts
-MAOCODE_SCREENSHOTS=1 pnpm exec vitest run apps/cli/test/tool-context.system.test.ts
-MAOCODE_SCREENSHOTS=1 pnpm exec vitest run apps/cli/test/page-cli.system.test.ts
-MAOCODE_SCREENSHOTS=1 pnpm exec vitest run apps/cli/test/config.test.ts
+NOTRECODE_SCREENSHOTS=1 pnpm exec vitest run apps/cli/test/artifacts.test.ts
+NOTRECODE_SCREENSHOTS=1 pnpm exec vitest run apps/cli/test/tool-context.system.test.ts
+NOTRECODE_SCREENSHOTS=1 pnpm exec vitest run apps/cli/test/page-cli.system.test.ts
+NOTRECODE_SCREENSHOTS=1 pnpm exec vitest run apps/cli/test/config.test.ts
 ```
 
 `render-parity/` is separate: its files are baselines recorded from commands before they became generated commands,
-written with `MAOCODE_RENDER_BASELINE=1` and compared by `test/render-parity.test.ts`. Refresh them only when the
+written with `NOTRECODE_RENDER_BASELINE=1` and compared by `test/render-parity.test.ts`. Refresh them only when the
 plugin set or a renderer legitimately changed.
 
 ## What is legitimately hand-recorded

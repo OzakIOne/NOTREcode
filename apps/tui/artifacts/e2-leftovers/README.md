@@ -1,6 +1,6 @@
 # A partial leftovers preview
 
-Frames from `apps/tui/test/leftovers-partial.test.ts`, written with `MAOCODE_SCREENSHOTS=1`. One kind could not be read
+Frames from `apps/tui/test/leftovers-partial.test.ts`, written with `NOTRECODE_SCREENSHOTS=1`. One kind could not be read
 (`artifact: failed`) and one item was listed: the diagnostic row comes first, in its own `not checked` section, with the
 reason and the recovery `leftovers.list` reported for that kind.
 

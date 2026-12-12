@@ -3,7 +3,7 @@ import { type CliResult, type CliRunOptions, runCliIn, type Scratch, startCli } 
 import { scrub, writeRecording } from './scrub.ts'
 
 /**
- * Recording helpers shared by the parity tests: `MAOCODE_RENDER_BASELINE=1` captures the expected transcript under
+ * Recording helpers shared by the parity tests: `NOTRECODE_RENDER_BASELINE=1` captures the expected transcript under
  * `apps/cli/artifacts/render-parity/`, anything else compares against it, and mismatches are collected instead of thrown
  * so one run reports every command that drifted.
  */
@@ -80,8 +80,8 @@ const normalize = (text: string, dirs: Scratch) =>
 
 const baselineDirectory = Path.Path.pipe(Effect.map(path => path.resolve(import.meta.dirname, '..', 'artifacts', 'render-parity')))
 
-/** `MAOCODE_RENDER_BASELINE`: `1` records every case, a comma-separated list records those names only. */
-const captureMode = Config.option(Config.String('MAOCODE_RENDER_BASELINE')).pipe(
+/** `NOTRECODE_RENDER_BASELINE`: `1` records every case, a comma-separated list records those names only. */
+const captureMode = Config.option(Config.String('NOTRECODE_RENDER_BASELINE')).pipe(
   Effect.map(option => Option.getOrElse(option, () => '')),
   Effect.orElseSucceed(() => ''),
 )
@@ -92,7 +92,7 @@ const captureMode = Config.option(Config.String('MAOCODE_RENDER_BASELINE')).pipe
  */
 const widthAsRecorded = (dirs: Scratch) => 80 + dirs.root.length - '<root>'.length
 
-/** Records (`MAOCODE_RENDER_BASELINE=1`) or compares one command's transcript; mismatches are collected, not thrown. */
+/** Records (`NOTRECODE_RENDER_BASELINE=1`) or compares one command's transcript; mismatches are collected, not thrown. */
 export const parityRecorder = (dirs: Scratch, env: Readonly<Record<string, string>> = {}, options: { readonly builtins?: ReadonlyArray<string> } = {}) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
@@ -142,7 +142,7 @@ export const mao = (dirs: Scratch, args: ReadonlyArray<string>, env: Readonly<Re
 export const firstId = (text: string) => /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/u.exec(text)?.[0] ?? '<none>'
 
 /** The token a parity server accepts: `server.tokens` names `secret:ME`, this environment variable resolves it. */
-const tokenVariable = 'MAOCODE_SECRET_ME'
+const tokenVariable = 'NOTRECODE_SECRET_ME'
 const tokenValue = 'me-token'
 
 /** A config document as the runtime reads it: JSON values, so a merge keeps every key it does not name. */

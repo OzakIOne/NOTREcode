@@ -10,22 +10,22 @@ const Ready = Schema.fromJsonString(Schema.Struct({ url: Schema.String, wsUrl: S
 export const platform = NodeServices.layer
 
 /**
- * The engine every browser test launches: `MAOCODE_BROWSER=chromium|webkit|firefox`, Chromium when it is unset, so one
+ * The engine every browser test launches: `NOTRECODE_BROWSER=chromium|webkit|firefox`, Chromium when it is unset, so one
  * suite runs on the other two without a test choosing (plans/17 AT4, RL3, SR2 —
  * `verification/src/checks/browser-engines.ts`). A value none of the three names is an error, not a silent Chromium run.
  */
 const engineOf = (name: string) => (name === 'chromium' ? chromium : name === 'webkit' ? webkit : name === 'firefox' ? firefox : undefined)
 
-const requestedEngine = globalThis.process?.env.MAOCODE_BROWSER ?? 'chromium'
+const requestedEngine = globalThis.process?.env.NOTRECODE_BROWSER ?? 'chromium'
 
 const chosenEngine = engineOf(requestedEngine)
 
-if (chosenEngine === undefined) throw new Error(`MAOCODE_BROWSER=${requestedEngine} is not one of chromium, webkit, firefox`)
+if (chosenEngine === undefined) throw new Error(`NOTRECODE_BROWSER=${requestedEngine} is not one of chromium, webkit, firefox`)
 
 /** The engine's name and the Playwright type it launches: a test that must know reads the name, never the env var. */
 export const engine = { name: requestedEngine, type: chosenEngine }
 
-const screenshots = globalThis.process?.env.MAOCODE_SCREENSHOTS === '1'
+const screenshots = globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1'
 
 const layout = Effect.map(Path.Path, path => {
   const root = path.resolve(import.meta.dirname, '..')
@@ -35,7 +35,7 @@ const layout = Effect.map(Path.Path, path => {
     dev: path.join(root, 'src', 'dev.ts'),
     artifacts,
     // The artifacts are committed reference screenshots: a test run must not rewrite them. Refresh them on purpose with
-    // `MAOCODE_SCREENSHOTS=1 pnpm exec vitest run apps/web/test/web.system.test.ts`.
+    // `NOTRECODE_SCREENSHOTS=1 pnpm exec vitest run apps/web/test/web.system.test.ts`.
     shoot: (page: Page, name: string) =>
       screenshots
         ? Effect.gen(function* () {
@@ -70,8 +70,8 @@ const startDev = (options: {
   Effect.gen(function* () {
     const child = yield* ChildProcess.make(process.execPath, [options.paths.dev, '--port', '0', '--home', options.home, ...options.args], {
       cwd: options.paths.root,
-      // A test that wants no model at all (a live install with no account) passes `MAOCODE_SCRIPTED_MODEL: undefined`.
-      env: { MAOCODE_SCRIPTED_MODEL: options.scriptFile, ...options.env, MAOCODE_OPEN: '0', MAOCODE_WEB_VITE_CACHE_DIR: options.viteCacheDir },
+      // A test that wants no model at all (a live install with no account) passes `NOTRECODE_SCRIPTED_MODEL: undefined`.
+      env: { NOTRECODE_SCRIPTED_MODEL: options.scriptFile, ...options.env, NOTRECODE_OPEN: '0', NOTRECODE_WEB_VITE_CACHE_DIR: options.viteCacheDir },
       extendEnv: true,
     })
     // The child's last output lines, so a server that dies before READY names its cause in the test's own error.
@@ -109,8 +109,8 @@ const startDev = (options: {
  * (2026-12-05): a dev server that inherits them adopts real accounts (golden rule 18).
  */
 const liveVariables = [
-  'MAOCODE_HOME',
-  'MAOCODE_TOKEN',
+  'NOTRECODE_HOME',
+  'NOTRECODE_TOKEN',
   'DSH_HOME',
   'CLAUDE_CONFIG_DIR',
   'CODEX_HOME',
@@ -135,7 +135,7 @@ const liveVariables = [
   'OP_SERVICE_ACCOUNT_TOKEN',
 ]
 
-const livePrefixes = ['XDG_', 'MAOCODE_SECRET_']
+const livePrefixes = ['XDG_', 'NOTRECODE_SECRET_']
 
 /**
  * The directory holding the browsers Playwright installed (`chromium-NNNN`, `chromium_headless_shell-NNNN`), read from
@@ -195,11 +195,11 @@ export const devServer = (script: string, options: DevServerOptions = {}) =>
     yield* stopSupervisorOnClose({ home })
     yield* fs.writeFileString(scriptFile, script)
     if (screenshots) yield* fs.makeDirectory(paths.artifacts, { recursive: true })
-    // The suites written against the Settings dialog keep it; a test of the default passes `MAOCODE_WEB_SETTINGS_OPENS_IN: 'tab'`.
+    // The suites written against the Settings dialog keep it; a test of the default passes `NOTRECODE_WEB_SETTINGS_OPENS_IN: 'tab'`.
     // A fresh home's first visit would open `?setup` by itself: the suites drive the shell, and the setup test asks for it.
     const userHome = path.join(scratch, 'user-home')
     yield* fs.makeDirectory(userHome, { recursive: true })
-    const env = { ...sealedEnv(userHome), MAOCODE_WEB_SETTINGS_OPENS_IN: 'overlay', MAOCODE_WEB_SETUP_OPENS: 'never', ...options.env }
+    const env = { ...sealedEnv(userHome), NOTRECODE_WEB_SETTINGS_OPENS_IN: 'overlay', NOTRECODE_WEB_SETUP_OPENS: 'never', ...options.env }
     const ready = yield* startDev({ paths, home, scriptFile, viteCacheDir: sessionViteCacheDir({ path, scratch }), args: options.devArgs ?? [], env })
     return { ready, paths, home, scratch }
   })
@@ -441,7 +441,7 @@ export const maoCli = (home: string, args: ReadonlyArray<string>) =>
         const handle = yield* spawner.spawn(
           ChildProcess.make(globalThis.process.execPath, [cliMain, ...args], {
             cwd: home,
-            env: { HOME: home, MAOCODE_HOME: home },
+            env: { HOME: home, NOTRECODE_HOME: home },
             extendEnv: false,
             stdin: 'ignore',
           }),
@@ -499,7 +499,7 @@ const attachedWithin = (locator: Locator, timeout: number) =>
  */
 export const openSettings = (page: Page, viewport: Viewport) =>
   Effect.gen(function* () {
-    // The session asks for the dialog (`MAOCODE_WEB_SETTINGS_OPENS_IN=overlay`); a press before the page read it opens a tab.
+    // The session asks for the dialog (`NOTRECODE_WEB_SETTINGS_OPENS_IN=overlay`); a press before the page read it opens a tab.
     yield* waitStep({ page, step: 'Settings opens as a dialog', locator: page.locator('#open-settings[data-opens-in="overlay"]').first(), state: 'attached' })
     const pressed = page.locator('#open-settings[aria-busy="true"], #open-settings[aria-expanded="true"]').first()
     for (let attempt = 0; attempt < 3; attempt += 1) {

@@ -30,7 +30,7 @@ const targetOf = (host: { readonly platform: string; readonly arch: string }): O
   return found === undefined ? Option.none() : Option.some(found)
 }
 
-/** Where the releases live by default; `MAOCODE_RELEASE_API` / `MAOCODE_RELEASE_REPO` point a fork or a mirror elsewhere. */
+/** Where the releases live by default; `NOTRECODE_RELEASE_API` / `NOTRECODE_RELEASE_REPO` point a fork or a mirror elsewhere. */
 const defaultReleaseApi = 'https://api.github.com/repos/astahmer/maocode/releases?per_page=30'
 const defaultReleaseRepository = 'astahmer/maocode'
 
@@ -124,7 +124,7 @@ const fetchText = (url: string) =>
     if (response.value.status !== 200)
       return yield* cliErrors.failure(
         `${url} answered HTTP ${String(response.value.status)}`,
-        'The release is incomplete or the origin is wrong; check `MAOCODE_RELEASE_API`, then run `mao upgrade` again.',
+        'The release is incomplete or the origin is wrong; check `NOTRECODE_RELEASE_API`, then run `mao upgrade` again.',
       )
     return body
   })
@@ -163,7 +163,7 @@ const versionAt = (file: string) =>
 /**
  * Provenance, for a release taken from the repository itself: `gh attestation verify` checks that this repository's
  * `release-cli.yml` built the bytes. A `gh` that is installed and refuses them is a refusal; one that is missing is
- * reported as unchecked, because a mirror (`MAOCODE_RELEASE_API`) has no attestation to check in the first place.
+ * reported as unchecked, because a mirror (`NOTRECODE_RELEASE_API`) has no attestation to check in the first place.
  */
 const verifyProvenance = (options: { readonly file: string; readonly repository: string; readonly apiUrl: string }) =>
   Effect.gen(function* () {
@@ -220,9 +220,9 @@ const swapBinary = (options: {
   readonly store: string
   readonly platform: string
   readonly arch: string
-  /** `MAOCODE_RELEASE_API`, or the repository's own releases. */
+  /** `NOTRECODE_RELEASE_API`, or the repository's own releases. */
   readonly apiUrl?: string | undefined
-  /** `MAOCODE_RELEASE_REPO`, which names the workflow whose attestation is verified. */
+  /** `NOTRECODE_RELEASE_REPO`, which names the workflow whose attestation is verified. */
   readonly repository?: string | undefined
   /**
    * The running version (`mao --version`). A release is installed only when it is newer than this: on the newest release
@@ -251,7 +251,7 @@ const swapBinary = (options: {
       Effect.mapError(() =>
         cliErrors.failure(
           `${apiUrl} did not answer a release list`,
-          'A release API answers a JSON array (`api.github.com/repos/<owner>/<repo>/releases`); check `MAOCODE_RELEASE_API`.',
+          'A release API answers a JSON array (`api.github.com/repos/<owner>/<repo>/releases`); check `NOTRECODE_RELEASE_API`.',
         ),
       ),
     )

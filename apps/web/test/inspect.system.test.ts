@@ -104,7 +104,7 @@ describe('inspect', () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem
         const path = yield* Path.Path
-        const session = yield* openSession('[]', { env: { MAOCODE_WEB_ENABLE: 'inspect' } })
+        const session = yield* openSession('[]', { env: { NOTRECODE_WEB_ENABLE: 'inspect' } })
         yield* fs.makeDirectory(path.join(session.paths.artifacts, folder), { recursive: true })
         const shoot = (page: Page, name: string) => session.paths.shoot(page, `${folder}/${name}.png`)
 

@@ -59,7 +59,7 @@ describe('mao setup on a terminal', () => {
           spawnPty({
             args: ['setup', ...skipped],
             cwd: dirs.project,
-            env: { HOME: dirs.home, DSH_HOME: path.join(dirs.home, '.dsh'), MAOCODE_HOME: dirs.home, PATH: globalThis.process?.env?.PATH ?? '/usr/bin:/bin' },
+            env: { HOME: dirs.home, DSH_HOME: path.join(dirs.home, '.dsh'), NOTRECODE_HOME: dirs.home, PATH: globalThis.process?.env?.PATH ?? '/usr/bin:/bin' },
             pidFile: path.join(dirs.root, 'setup.pid'),
           }),
           session => session.handle.kill({ killSignal: 'SIGKILL' }).pipe(Effect.ignore, Effect.timeoutOption('10 seconds')),
@@ -104,7 +104,7 @@ describe('mao setup on a terminal', () => {
         const environment = {
           HOME: dirs.home,
           DSH_HOME: path.join(dirs.home, '.dsh'),
-          MAOCODE_HOME: dirs.home,
+          NOTRECODE_HOME: dirs.home,
           PATH: `${bin}:${globalThis.process?.env?.PATH ?? '/usr/bin:/bin'}`,
         }
         const release = (session: PtySession) => session.handle.kill({ killSignal: 'SIGKILL' }).pipe(Effect.ignore, Effect.timeoutOption('10 seconds'))

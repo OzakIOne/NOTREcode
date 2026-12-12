@@ -34,7 +34,7 @@ const buildBundle = (scratch: string) =>
     assert.strictEqual(built.exitCode, 0, built.stderr)
     // `pnpm exec` puts `node_modules/.pnpm/node_modules` on NODE_PATH, where every hoisted platform package resolves;
     // an installed `mao` runs without it, so the child must too or the test passes where the owner's terminal fails.
-    const env = { MAOCODE_HOME: home, MAOCODE_PROJECT: home, NODE_PATH: '' }
+    const env = { NOTRECODE_HOME: home, NOTRECODE_PROJECT: home, NODE_PATH: '' }
     return (args: ReadonlyArray<string>) => run('node', [path.join(dist, 'mao.mjs'), ...args], { cwd: home, env })
   })
 

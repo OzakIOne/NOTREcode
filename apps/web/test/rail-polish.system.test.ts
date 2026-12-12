@@ -48,7 +48,7 @@ describe('rail polish', () => {
       "hides an icon with its ×, copies one with a ⌘-drag, closes the + on an outside press, and lists folders on a phone's sheet",
       () =>
         Effect.gen(function* () {
-          const { paths, open, pageErrors } = yield* openSession('[]', { env: { MAOCODE_WEB_ENABLE: 'tracing' } })
+          const { paths, open, pageErrors } = yield* openSession('[]', { env: { NOTRECODE_WEB_ENABLE: 'tracing' } })
           const page = yield* open(desktop)
           yield* seeAttached(page, '#connection[data-status="connected"]')
           yield* seeVisible(page, railItem('Usage'), 30_000)

@@ -54,7 +54,7 @@ describe('a boot trace measures each plugin setup’s own time', () => {
     Effect.gen(function* () {
       const { highest, report } = yield* boot(false)
       assert.strictEqual(highest, 2, 'untraced boots stay concurrent')
-      assert.strictEqual(report, '', 'nothing to report without MAOCODE_BOOT_TRACE=1')
+      assert.strictEqual(report, '', 'nothing to report without NOTRECODE_BOOT_TRACE=1')
     }),
   )
 

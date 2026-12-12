@@ -148,9 +148,9 @@ describe('mao replay in a real terminal', () => {
           PATH: globalThis.process?.env?.PATH ?? '/usr/bin:/bin',
           TERM: 'xterm-256color',
         }
-        const recordEnvironment = { ...shell, HOME: dirs.home, MAOCODE_HOME: dirs.home, MAOCODE_SCRIPTED_MODEL: script.MAOCODE_SCRIPTED_MODEL }
+        const recordEnvironment = { ...shell, HOME: dirs.home, NOTRECODE_HOME: dirs.home, NOTRECODE_SCRIPTED_MODEL: script.NOTRECODE_SCRIPTED_MODEL }
         // A source run caches its compiled modules under the home (main.ts): a cache, not installation data.
-        const playEnvironment = { ...shell, HOME: playHome, MAOCODE_HOME: playHome, MAOCODE_COMPILE_CACHE: 'off' }
+        const playEnvironment = { ...shell, HOME: playHome, NOTRECODE_HOME: playHome, NOTRECODE_COMPILE_CACHE: 'off' }
         const terminal = (options: { readonly args: ReadonlyArray<string>; readonly env: Readonly<Record<string, string>>; readonly pidFile: string }) =>
           Effect.acquireRelease(spawnPty({ args: options.args, cwd: dirs.project, env: options.env, pidFile: options.pidFile }), session =>
             session.handle.kill({ killSignal: 'SIGKILL' }).pipe(Effect.ignore, Effect.timeoutOption('10 seconds')),
@@ -217,7 +217,7 @@ describe('mao replay in a real terminal', () => {
         assert.include(recordedRows[footer ?? 0], 'local', 'the footer the session drew names the connection it ran on')
         assert.include(playedRows[footer ?? 0], 'remote', 'and the player draws its own: it read a file, not this runtime')
 
-        if (process.env['MAOCODE_SCREENSHOTS'] === '1') {
+        if (process.env['NOTRECODE_SCREENSHOTS'] === '1') {
           const artifacts = path.join(import.meta.dirname, '..', '..', 'tui', 'artifacts')
           yield* fs.makeDirectory(artifacts, { recursive: true })
           yield* fs.writeFileString(path.join(artifacts, 'replay-pty-record.txt'), `${recordedScreen}\n`)

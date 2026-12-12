@@ -27,13 +27,13 @@ describe('browser opener', () => {
     assert.isUndefined(browserOpen.command({ url: 'http://box:7340', platform: 'darwin', browser: 'none' }), 'none opens no tab')
   })
 
-  it('opens from a terminal, and for a flag the person typed even from a script, unless MAOCODE_OPEN says no', () => {
+  it('opens from a terminal, and for a flag the person typed even from a script, unless NOTRECODE_OPEN says no', () => {
     assert.isTrue(browserOpen.wanted({ asked: false, setting: undefined, terminal: true, ci: false }), 'a terminal opens the page')
     assert.isFalse(browserOpen.wanted({ asked: false, setting: undefined, terminal: false, ci: false }), 'a script opens nothing by itself')
     assert.isFalse(browserOpen.wanted({ asked: false, setting: undefined, terminal: true, ci: true }), 'CI opens nothing by itself')
     assert.isTrue(browserOpen.wanted({ asked: true, setting: undefined, terminal: false, ci: true }), '--open is the request itself')
     assert.isTrue(browserOpen.wanted({ asked: true, setting: '1', terminal: false, ci: true }))
-    assert.isFalse(browserOpen.wanted({ asked: true, setting: '0', terminal: true, ci: false }), 'MAOCODE_OPEN=0 still wins')
+    assert.isFalse(browserOpen.wanted({ asked: true, setting: '0', terminal: true, ci: false }), 'NOTRECODE_OPEN=0 still wins')
     assert.isFalse(browserOpen.wanted({ asked: true, setting: 'false', terminal: true, ci: false }))
   })
 })

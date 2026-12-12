@@ -82,7 +82,7 @@ export const profilesList = defineOperation({
   id: 'profiles.list',
   kind: 'query',
   description:
-    'User profiles: the built-in ones (minimal, full), those in the home and those committed in the project, each with the built-ins it turns on, and which one applies here and why (--profile, MAOCODE_PROFILE, the installation default, the project suggestion).',
+    'User profiles: the built-in ones (minimal, full), those in the home and those committed in the project, each with the built-ins it turns on, and which one applies here and why (--profile, NOTRECODE_PROFILE, the installation default, the project suggestion).',
   input: Schema.Struct({ project: Schema.optionalKey(Schema.NullOr(Schema.String)) }),
   output: ProfileList,
   error: Errors,
@@ -197,7 +197,7 @@ export const profilesUse = defineOperation({
     name: Schema.NullOr(Schema.String),
     previous: Schema.NullOr(Schema.String),
     key: Schema.String,
-    /** The profile in effect afterwards (`--profile` or MAOCODE_PROFILE in this process still win). */
+    /** The profile in effect afterwards (`--profile` or NOTRECODE_PROFILE in this process still win). */
     active: Schema.NullOr(ActiveProfile),
     live: Schema.NullOr(Applied),
     hint: Schema.String,

@@ -29,8 +29,8 @@ const importDocument = JSON.stringify(
 
 const artifactDirectory = Path.Path.pipe(Effect.map(path => path.resolve(import.meta.dirname, '..', 'artifacts', 'render-parity')))
 
-/** `MAOCODE_RENDER_BASELINE`: `1` records every case, a comma-separated list records those names only. */
-const captureMode = Config.option(Config.String('MAOCODE_RENDER_BASELINE')).pipe(
+/** `NOTRECODE_RENDER_BASELINE`: `1` records every case, a comma-separated list records those names only. */
+const captureMode = Config.option(Config.String('NOTRECODE_RENDER_BASELINE')).pipe(
   Effect.map(option => Option.getOrElse(option, () => '')),
   Effect.orElseSucceed(() => ''),
 )
@@ -151,7 +151,7 @@ describe('B8b prints the same text locally and over --remote-url', () => {
 
         // Applying writes the setting: the local run does it, the remote run would find nothing to change, so the reset in
         // between unsets it (both transcripts then print the same `set` line and hint).
-        const applied = (args: ReadonlyArray<string>) => mao(dirs, args, { MAOCODE_SECRET_ME: 'me-token' })
+        const applied = (args: ReadonlyArray<string>) => mao(dirs, args, { NOTRECODE_SECRET_ME: 'me-token' })
         const localApplied = yield* applied(['config', 'import', seeded.document, '--apply', '--yes'])
         yield* applied(['config', 'unset', 'runs.pollIntervalMillis'])
         const remoteApplied = yield* applied(['config', 'import', seeded.document, '--apply', '--yes', '--remote-url', parity.url])
@@ -177,8 +177,8 @@ describe('B8b prints the same text locally and over --remote-url', () => {
         // printed (the resource, the grantee, the operations and the TTL status line) must match.
         const shareArgs = (url: string | undefined) => ['share', seeded.thread, '--with', seeded.did, ...(url === undefined ? [] : ['--remote-url', url])]
         const shown = ['share', '<thread>', '--with', '<did>']
-        const localShare = yield* mao(dirs, shareArgs(undefined), { MAOCODE_SECRET_ME: 'me-token' })
-        const remoteShare = yield* mao(dirs, shareArgs(parity.url), { MAOCODE_SECRET_ME: 'me-token' })
+        const localShare = yield* mao(dirs, shareArgs(undefined), { NOTRECODE_SECRET_ME: 'me-token' })
+        const remoteShare = yield* mao(dirs, shareArgs(parity.url), { NOTRECODE_SECRET_ME: 'me-token' })
         const [localShareText, remoteShareText] = [
           normalized([`$ mao ${shown.join(' ')}`, localShare.output, localShare.failure?.message ?? ''].join('\n'), dirs),
           normalized([`$ mao ${shown.join(' ')}`, remoteShare.output, remoteShare.failure?.message ?? ''].join('\n'), dirs),

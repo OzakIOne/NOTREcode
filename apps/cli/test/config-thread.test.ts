@@ -38,7 +38,7 @@ describe('thread-scoped settings', () => {
             // Every turn records what it was offered; the scripted provider restarts its list when a generation rebuilds it.
             scriptedTurns: [record, record, record, record],
           }),
-        ).pipe(Layer.provide(Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MAOCODE_HOME: dirs.home } })))))
+        ).pipe(Layer.provide(Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: dirs.home } })))))
         yield* Effect.gen(function* () {
           const kernel = yield* Kernel
           const own = yield* kernel.invoke(threadsCreate, { title: 'yolo' })

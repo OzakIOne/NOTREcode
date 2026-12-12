@@ -64,7 +64,7 @@ The eight built-ins are defaults, not the list. `list` marks each preset `active
 Strongest first; the first layer that defines an id wins **whole** (no field merge: half a role from each layer is a role
 nobody wrote), and `list`/`show` report the layers it shadows:
 
-1. **Home**: `<home>/agents/<id>.json` (`MAOCODE_HOME`, `~/.maocode` by default).
+1. **Home**: `<home>/agents/<id>.json` (`NOTRECODE_HOME`, `~/.maocode` by default).
 2. **Project**: `<project>/.maocode/agents/<id>.json`, only while the project is trusted (`mao trust grant`). An untrusted
    project's directory is listed under `skipped` with how to load it.
 3. **Config**: `plugins.builtin.agent-presets.config.presets` (installation, profile or trusted project config).

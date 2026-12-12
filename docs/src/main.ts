@@ -223,7 +223,7 @@ const astroBuild = (options: { readonly site: string; readonly out: string }) =>
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
       // `builder.astro` imports `src/generated/builder-data.json` from the site tree, so an out-of-tree build still
       // imports the manifests of a real build. It therefore only runs once the site tree holds them (see runDocs).
-      const outDirectory = { MAOCODE_DOCS_OUT_DIR: options.out }
+      const outDirectory = { NOTRECODE_DOCS_OUT_DIR: options.out }
       const env = { ASTRO_TELEMETRY_DISABLED: '1', ...outDirectory }
       const handle = yield* spawner.spawn(
         // Astro stages prerendered assets under the output directory only when that directory is inside its working
@@ -269,7 +269,8 @@ const writeTree = (options: { readonly root: string; readonly files: ReadonlyArr
 const parseArguments = (args: ReadonlyArray<string>) =>
   Effect.gen(function* () {
     const [mode, ...rest] = args
-    if (mode !== 'build' && mode !== 'check' && mode !== 'reference' && mode !== 'manifests') return yield* new DocsFailed({ message: `unknown mode ${mode ?? '(none)'}`, hint: usage })
+    if (mode !== 'build' && mode !== 'check' && mode !== 'reference' && mode !== 'manifests')
+      return yield* new DocsFailed({ message: `unknown mode ${mode ?? '(none)'}`, hint: usage })
     // A test points both at temporary directories: the build then reads and writes nothing of the checkout it runs in.
     const named: Array<{ flag: string; value: string | undefined }> = []
     const stray: Array<string> = []

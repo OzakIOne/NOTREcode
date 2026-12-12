@@ -237,7 +237,9 @@ const scenario = (body: (peers: Readonly<Record<string, EndpointPeer>>, jobs: Re
               sqliteConfigStore.pipe(Layer.provide(SqlitePlatform.node({ filename }))),
               // The two aliases this machine keeps; `UNSET` stays unset, which is the row that must not dial anything.
               layerEnvSecrets().pipe(
-                Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MAOCODE_SECRET_IDLE: 'token-idle', MAOCODE_SECRET_BUSY: 'token-busy' } }))),
+                Layer.provide(
+                  ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_SECRET_IDLE: 'token-idle', NOTRECODE_SECRET_BUSY: 'token-busy' } })),
+                ),
               ),
             ),
           ),

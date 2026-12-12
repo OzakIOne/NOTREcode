@@ -11,7 +11,7 @@ import { ChildProcess } from 'effect/process'
  * cases are the ones a person would try by hand — a unit that comes up, one that never does, and one that answers
  * something that is not `200`.
  *
- * Nothing here reaches a host: no `rsync`, no `systemctl`, no `MAOCODE_VPS_HOST`. The responder stands in for the
+ * Nothing here reaches a host: no `rsync`, no `systemctl`, no `NOTRECODE_VPS_HOST`. The responder stands in for the
  * service's own `/health`, the only thing the probe reads, and the `sleep` on `PATH` is the case's own no-wait clock.
  */
 

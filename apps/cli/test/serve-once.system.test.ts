@@ -31,12 +31,12 @@ describe('mao serve: a home that already serves', () => {
         // HOME is the scratch root: the default `~/.maocode` is never the developer's own installation.
         const envOf = (installation: string, extra: Readonly<Record<string, string>> = {}) => ({
           HOME: root,
-          MAOCODE_HOME: installation,
-          MAOCODE_SHARED_SERVER: 'off',
-          MAOCODE_OPEN: '0',
+          NOTRECODE_HOME: installation,
+          NOTRECODE_SHARED_SERVER: 'off',
+          NOTRECODE_OPEN: '0',
           NO_COLOR: '1',
           // A replaced server watches its successor this long before it drains and exits.
-          MAOCODE_SERVE_PROBATION_MS: '2000',
+          NOTRECODE_SERVE_PROBATION_MS: '2000',
           ...extra,
         })
 
@@ -152,7 +152,7 @@ describe('mao serve: a home that already serves', () => {
         const withOpen = yield* run({
           installation: home,
           args: ['serve', '--port', '0', '--open'],
-          env: { BROWSER: opener, MAOCODE_OPEN: '1' },
+          env: { BROWSER: opener, NOTRECODE_OPEN: '1' },
         })
         assert.strictEqual(withOpen.code, 0, `--open still exits 0: ${withOpen.stderr}`)
         assert.isTrue(yield* fs.exists(opened), 'the injected opener ran')

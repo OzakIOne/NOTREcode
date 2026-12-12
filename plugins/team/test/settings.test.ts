@@ -29,6 +29,6 @@ describe('team settings visibility', () => {
     })
     assert.strictEqual(setting?.jsonSchema['type'], 'boolean')
     // The off switch has to be discoverable from the setting itself, not only from a README.
-    assert.include(setting?.description, 'MAOCODE_NO_TRAILERS=1')
+    assert.include(setting?.description, 'NOTRECODE_NO_TRAILERS=1')
   })
 })

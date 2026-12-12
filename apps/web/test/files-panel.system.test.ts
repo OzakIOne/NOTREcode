@@ -9,7 +9,7 @@ import { writeScreenshot } from './screenshot-write.ts'
 /**
  * The Files panel's gestures in Chromium, on the `tools-core-files-populated` and `-phone` scenes: a scene draws a state,
  * so this one types in Go to file, edits over the drawn lines, finds with ⌘F and draws the change inline, checks what each
- * shows, and photographs each at both widths under `MAOCODE_SCREENSHOTS=1`. The edit is the one that can go wrong in a
+ * shows, and photographs each at both widths under `NOTRECODE_SCREENSHOTS=1`. The edit is the one that can go wrong in a
  * way only a browser shows: the text box must lie exactly over the drawn lines, or the caret lands beside the text.
  */
 

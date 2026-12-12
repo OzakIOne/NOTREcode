@@ -31,7 +31,7 @@ export class McpGatewayServers {
       name: 'maocode',
       command: options.host.execPath,
       args: entry === undefined || !/\.(?:[cm]?[jt]s)$/u.test(entry) ? serve : [entry, ...serve],
-      env: { MAOCODE_HOME: options.home },
+      env: { NOTRECODE_HOME: options.home },
     }
   }
 

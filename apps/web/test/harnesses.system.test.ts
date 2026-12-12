@@ -46,9 +46,9 @@ const machine = (root: string) =>
     return { bin }
   })
 
-const screenshots = globalThis.process?.env.MAOCODE_SCREENSHOTS === '1'
+const screenshots = globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1'
 
-/** The committed reference screenshots next to the web app's others, refreshed only with `MAOCODE_SCREENSHOTS=1`. */
+/** The committed reference screenshots next to the web app's others, refreshed only with `NOTRECODE_SCREENSHOTS=1`. */
 const shoot = (page: Page, name: string) =>
   Effect.gen(function* () {
     if (!screenshots) return

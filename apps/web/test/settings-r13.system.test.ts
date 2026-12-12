@@ -7,7 +7,7 @@ import { openMenu, openSession, platform, seeAttached, seeGone, seeVisible, type
  * Settings to DSH's (owner round 13 items 10, 11, 14): General opens on its own settings under topic headings with
  * Light / Dark / System cards, every plugin's group folds from its whole head behind a chevron, each heading's glyphs
  * take its own tone, and the section's head and the list's switch stay put while their column scrolls. Screenshots:
- * `apps/web/artifacts/settings-r13/` (`MAOCODE_SCREENSHOTS=1`), beside DSH's in the owner's round 13 images 12 and 16.
+ * `apps/web/artifacts/settings-r13/` (`NOTRECODE_SCREENSHOTS=1`), beside DSH's in the owner's round 13 images 12 and 16.
  */
 
 const desktop: Viewport = { name: 'desktop', width: 1280, height: 800 }
@@ -35,8 +35,8 @@ describe('Settings as DSH draws it', () => {
       'General shows its topics open, groups fold from their whole head, tones per heading, heads stay while columns scroll',
       () =>
         Effect.gen(function* () {
-          const { paths, open, pageErrors } = yield* openSession('[]', { env: { MAOCODE_WEB_SETTINGS_OPENS_IN: 'tab', MAOCODE_WEB_ENABLE: 'agents' } })
-          if (globalThis.process?.env.MAOCODE_SCREENSHOTS === '1')
+          const { paths, open, pageErrors } = yield* openSession('[]', { env: { NOTRECODE_WEB_SETTINGS_OPENS_IN: 'tab', NOTRECODE_WEB_ENABLE: 'agents' } })
+          if (globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1')
             yield* (yield* FileSystem.FileSystem).makeDirectory(`${paths.artifacts}/settings-r13`, { recursive: true })
           const page = yield* open(desktop)
           const shoot = (name: string) => paths.shoot(page, `settings-r13/settings-desktop-${name}.png`)

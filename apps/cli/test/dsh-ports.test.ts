@@ -5,7 +5,7 @@ import { type CliResult, recordOutput, runCliIn, scratch } from './harness.ts'
 
 /**
  * The DSH plugins ported natively (plans/22-dsh-ports.md) on the CLI channel: each built-in enabled, its generated
- * commands run, and the output recorded under apps/cli/artifacts/ with `MAOCODE_SCREENSHOTS=1`.
+ * commands run, and the output recorded under apps/cli/artifacts/ with `NOTRECODE_SCREENSHOTS=1`.
  */
 describe('mao policies, references, todos: native DSH ports', () => {
   it.live(

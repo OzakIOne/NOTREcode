@@ -17,7 +17,7 @@ once it ran. Four cells per state: desktop light, phone light, desktop dark, pho
 | `desktop-dark-0*.png`, `phone-dark-0*.png` | as above | dark   | as above                   | the same, after `mao config set web.theme '{"mode":"dark","name":"default"}'` | as above                         |
 
 Shot with `node verification/src/scratch/main.ts` (`up`, `mao`, `shot`, `down`) on a scratch home with the scripted
-model (no tokens, `MAOCODE_VERIFY_DIR=/private/var/folders/…T/maocode-verify-h8riLR`, evidence kept in
+model (no tokens, `NOTRECODE_VERIFY_DIR=/private/var/folders/…T/maocode-verify-h8riLR`, evidence kept in
 `/tmp/gx15-budgets/evidence`), one `up` … one `down` for every cell, code at commit `7046ede4`.
 
 ## The fixture

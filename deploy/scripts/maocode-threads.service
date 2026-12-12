@@ -4,7 +4,7 @@ After=network.target
 
 [Service]
 WorkingDirectory=/opt/maocode
-Environment=MAOCODE_HOME=/var/lib/maocode
+Environment=NOTRECODE_HOME=/var/lib/maocode
 EnvironmentFile=-/etc/maocode/env
 ExecStart=/usr/bin/env node deploy/src/vps.ts
 Restart=always

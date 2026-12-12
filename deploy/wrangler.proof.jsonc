@@ -4,7 +4,7 @@
 //
 // The bearer token is a secret, never a var. Set it before deploying, and run a dry run first:
 //   wrangler deploy --config wrangler.proof.jsonc --dry-run
-//   wrangler secret put MAOCODE_TOKEN --config wrangler.proof.jsonc
+//   wrangler secret put NOTRECODE_TOKEN --config wrangler.proof.jsonc
 {
   "name": "maocode-threads-proof",
   "main": "dist/worker.js",
@@ -16,6 +16,6 @@
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ThreadsObject"] }],
   "vars": {
-    "MAOCODE_PARTICIPANT": "cloudflare-proof",
+    "NOTRECODE_PARTICIPANT": "cloudflare-proof",
   },
 }

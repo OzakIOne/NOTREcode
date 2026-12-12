@@ -5,7 +5,7 @@ import { chromium, type Page } from '@playwright/test'
 import { Deferred, Effect, FileSystem, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 
-const screenshots = globalThis.process?.env['MAOCODE_SCREENSHOTS'] === '1'
+const screenshots = globalThis.process?.env['NOTRECODE_SCREENSHOTS'] === '1'
 const artifacts = `${import.meta.dirname}/../artifacts`
 const repo = `${import.meta.dirname}/../..`
 
@@ -17,7 +17,7 @@ const servingDocs = Effect.gen(function* () {
   const host = yield* Host
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
   const child = yield* spawner.spawn(
-    ChildProcess.make(host.execPath, [`${repo}/docs/src/serve.ts`, '--port', '0'], { stdin: 'ignore', env: { MAOCODE_OPEN: '0' }, extendEnv: true }),
+    ChildProcess.make(host.execPath, [`${repo}/docs/src/serve.ts`, '--port', '0'], { stdin: 'ignore', env: { NOTRECODE_OPEN: '0' }, extendEnv: true }),
   )
   yield* Effect.addFinalizer(() => Effect.ignore(child.kill({ killSignal: 'SIGTERM' })))
   const url = yield* Deferred.make<string>()
@@ -49,7 +49,7 @@ const maoOnScratch = (args: ReadonlyArray<string>) =>
         ChildProcess.make(host.execPath, [`${repo}/apps/cli/src/main.ts`, ...args], {
           cwd: home,
           stdin: 'ignore',
-          env: { MAOCODE_HOME: home, HOME: home, NO_COLOR: '1' },
+          env: { NOTRECODE_HOME: home, HOME: home, NO_COLOR: '1' },
           extendEnv: false,
         }),
       )

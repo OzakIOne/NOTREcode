@@ -33,7 +33,7 @@ const startServe = (options: { readonly home: string; readonly user: string }) =
     const handle = yield* spawner.spawn(
       ChildProcess.make(host.execPath, [path.join(root, 'apps', 'cli', 'src', 'main.ts'), 'serve', '--port', '0'], {
         cwd: options.home,
-        env: { HOME: options.user, MAOCODE_HOME: options.home, MAOCODE_SECRET_REMOTE_SHOT: token, MAOCODE_OPEN: '0', NO_COLOR: '1', CI: '1' },
+        env: { HOME: options.user, NOTRECODE_HOME: options.home, NOTRECODE_SECRET_REMOTE_SHOT: token, NOTRECODE_OPEN: '0', NO_COLOR: '1', CI: '1' },
         extendEnv: true,
         stdin: 'ignore',
         stderr: 'ignore',
@@ -145,7 +145,7 @@ describe('shot --url against a real mao serve', () => {
 
         const shot = yield* runScratch({
           cwd: project,
-          env: { MAOCODE_SECRET_REMOTE_SHOT: token },
+          env: { NOTRECODE_SECRET_REMOTE_SHOT: token },
           args: [
             'shot',
             '--url',
@@ -213,7 +213,7 @@ describe('shot --url against a real mao serve', () => {
 
         const smoke = yield* runScratch({
           cwd: project,
-          env: { MAOCODE_SECRET_REMOTE_SHOT: token },
+          env: { NOTRECODE_SECRET_REMOTE_SHOT: token },
           args: ['smoke', '--url', serve.url, '--token', 'secret:REMOTE_SHOT', '--evidence', evidence],
         })
         expect(smoke.stderr).not.toContain(token)

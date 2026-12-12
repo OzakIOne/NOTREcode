@@ -34,7 +34,7 @@ export interface HostMonitorOptions {
   readonly intervalMs?: number | undefined
   /** Points of history kept (one per reading). Default 120: four minutes at the dashboard's two seconds. */
   readonly historySize?: number | undefined
-  /** The volume the Disk tile shows. Default the installation home (`MAOCODE_HOME`, else `HOME`). */
+  /** The volume the Disk tile shows. Default the installation home (`NOTRECODE_HOME`, else `HOME`). */
   readonly diskPath?: string | undefined
   /** The processes `host.processes` lists when the caller names no scope. Default `maocode`: what maocode runs. */
   readonly processScope?: ProcessScope | undefined
@@ -106,7 +106,7 @@ export const makeHostMonitorPlugin = (options: HostMonitorOptions = {}) =>
       const host = yield* Host
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
       const fs = yield* FileSystem.FileSystem
-      const configuredHome = yield* Config.option(Config.String('MAOCODE_HOME'))
+      const configuredHome = yield* Config.option(Config.String('NOTRECODE_HOME'))
       const userHome = yield* Config.option(Config.String('HOME'))
       const home = Option.getOrElse(
         Option.orElse(configuredHome, () => userHome),

@@ -476,7 +476,7 @@ export const callGenerated = (options: GeneratedCall & { readonly target?: CallT
         verdict.hint ?? 'Fix each failing entry above: its own hint says what to change, and running it again is the check.',
       )
     }
-    // An empty sign-in list says which installation it read: the page's server may run under another `MAOCODE_HOME`.
+    // An empty sign-in list says which installation it read: the page's server may run under another `NOTRECODE_HOME`.
     if (
       target._tag === 'Local' &&
       operationId === 'web.accessRequests' &&

@@ -107,7 +107,7 @@ export const runGate = Effect.fn('lkg gate')(function* (input: GateInput) {
         args: options.args,
         cwd: project,
         // The candidate must not believe it is the launcher's build, and must not find the live store.
-        env: { MAOCODE_HOME: options.home, MAOCODE_PROJECT: project, MAOCODE_LKG_ID: '', MAOCODE_LKG_ROOT: '', NO_COLOR: '1' },
+        env: { NOTRECODE_HOME: options.home, NOTRECODE_PROJECT: project, NOTRECODE_LKG_ID: '', NOTRECODE_LKG_ROOT: '', NO_COLOR: '1' },
       }),
       (result: Captured) =>
         Ref.update(log, text => `${text}$ ${shellQuote([options.command, ...options.args])}\n${result.stdout}${result.stderr}[exit ${result.exitCode}]\n\n`),
@@ -164,7 +164,14 @@ export const runGate = Effect.fn('lkg gate')(function* (input: GateInput) {
         command: runtime.command,
         args: serveArgs,
         cwd: project,
-        env: { MAOCODE_HOME: serveHome, MAOCODE_PROJECT: project, MAOCODE_LKG_ID: '', MAOCODE_LKG_ROOT: '', NO_COLOR: '1', MAOCODE_SECRET_LKG_GATE: gateToken },
+        env: {
+          NOTRECODE_HOME: serveHome,
+          NOTRECODE_PROJECT: project,
+          NOTRECODE_LKG_ID: '',
+          NOTRECODE_LKG_ROOT: '',
+          NO_COLOR: '1',
+          NOTRECODE_SECRET_LKG_GATE: gateToken,
+        },
         ready: /^https?:\/\//u,
       })
       yield* Ref.update(

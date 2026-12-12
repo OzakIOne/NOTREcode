@@ -195,7 +195,7 @@ const styles = {
     whiteSpace: 'pre',
   }),
   commandRow: css.class({ display: 'flex', alignItems: 'center', gap: 1, alignSelf: 'stretch' }),
-  // A long MAOCODE_HOME or a phone width wraps the command instead of hiding its tail behind a scroll.
+  // A long NOTRECODE_HOME or a phone width wraps the command instead of hiding its tail behind a scroll.
   commandText: css.class({ flex: '1', minWidth: 0, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }),
   field: css.class({ display: 'flex', flexDirection: 'column', gap: 1 }),
   label: css.class({ color: 'fg-muted', fontSize: 'xs', fontWeight: 'medium' }),

@@ -60,10 +60,10 @@ describe('mao tui paints the cached first frame', () => {
             cwd: home,
             env: {
               HOME: home,
-              MAOCODE_HOME: home,
-              MAOCODE_PROJECT: home,
+              NOTRECODE_HOME: home,
+              NOTRECODE_PROJECT: home,
               // No shared server: the command takes its in-process path, whose boot the plugin holds.
-              MAOCODE_SHARED_SERVER: 'off',
+              NOTRECODE_SHARED_SERVER: 'off',
               TERM: 'xterm-256color',
               PATH: globalThis.process?.env?.PATH ?? '/usr/bin:/bin',
             },

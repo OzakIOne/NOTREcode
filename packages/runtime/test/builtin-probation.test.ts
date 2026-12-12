@@ -75,7 +75,7 @@ describe('a built-in switched on while running is on probation', () => {
             Effect.scoped,
             Effect.provide(
               local({ project: dirs.project, pluginLoad: 'off', builtins: [...builtinPlugins, wedge(mode)], probationHealthBudget: '500 millis' }).pipe(
-                Layer.provide(environment({ MAOCODE_HOME: dirs.home })),
+                Layer.provide(environment({ NOTRECODE_HOME: dirs.home })),
               ),
             ),
           )

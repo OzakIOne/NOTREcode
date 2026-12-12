@@ -14,13 +14,13 @@ describe('mao runs record / replay / diff-records / fork / prune', () => {
     () =>
       Effect.gen(function* () {
         const dirs = yield* scratch
-        const scriptFile = (yield* withScript(dirs, [{ text: ['Release notes outline ready.'] }])).MAOCODE_SCRIPTED_MODEL
+        const scriptFile = (yield* withScript(dirs, [{ text: ['Release notes outline ready.'] }])).NOTRECODE_SCRIPTED_MODEL
         // Each CLI process starts the script over; the replays get none, so a model call there would fail the replay.
-        const noModel = (yield* withScript(dirs, [], 'no-turns.json')).MAOCODE_SCRIPTED_MODEL
+        const noModel = (yield* withScript(dirs, [], 'no-turns.json')).NOTRECODE_SCRIPTED_MODEL
         const transcript: Array<string> = []
         const mao = (args: ReadonlyArray<string>, record = true, script = scriptFile) =>
           Effect.gen(function* () {
-            const result: CliResult = yield* runCliIn({ home: dirs.home, project: dirs.project, args, env: { MAOCODE_SCRIPTED_MODEL: script } })
+            const result: CliResult = yield* runCliIn({ home: dirs.home, project: dirs.project, args, env: { NOTRECODE_SCRIPTED_MODEL: script } })
             const rendered = result.failure === undefined ? result.output : `${result.output}error: ${result.failure.message}\nhint: ${result.failure.hint}\n`
             if (record) transcript.push(`$ mao ${args.map(arg => (arg.includes(' ') ? `'${arg}'` : arg)).join(' ')}\n${rendered}`)
             return result

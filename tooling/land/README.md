@@ -110,7 +110,7 @@ the stack from `main@origin`), and runs exactly the files it names. Its receipt 
 | `N file(s) — every unit file, because checks.select chose a full run (<why>)`  | the whole `unit` project: a toolchain file, a path added, deleted or renamed, an input no record names, no map |
 | `N file(s) — every unit file, because checks.select could not answer (<why>)`  | the whole `unit` project, because the selector failed                                                          |
 | `skipped: checks.select selected no unit file this batch does not already run` | nothing: no Vitest child starts at all                                                                         |
-| `N file(s) selected by vitest related`                                         | `vitest related`, kept for checkouts without `test:select` and for `MAOCODE_LAND_SELECT_UNIT=0`                |
+| `N file(s) selected by vitest related`                                         | `vitest related`, kept for checkouts without `test:select` and for `NOTRECODE_LAND_SELECT_UNIT=0`              |
 
 Every real `unit` run carries `--experimental.recordDependencies`, so the map the gate selects from is the map its own
 runs write. The plan is read before the batch starts: a batch that ran first would record only the files it touched and
@@ -119,7 +119,7 @@ gates, the record answers for the base that just moved, so the recheck runs ever
 move touched. The gate never narrows the `system` or the acceptance suites: those are the remote heavy gate's, and no
 record can carry a file that spawns a process.
 
-`MAOCODE_LAND_SELECT_UNIT=0` is the diagnostic opt-out: it keeps the `vitest related` path on a checkout that has the
+`NOTRECODE_LAND_SELECT_UNIT=0` is the diagnostic opt-out: it keeps the `vitest related` path on a checkout that has the
 selector, so a lead can compare the two.
 
 ## Files
@@ -144,5 +144,5 @@ selection and a moved base.
 - **No jj merge tool.** A per-file 3-way tool cannot boot the registry, so generated files are restored and regenerated
   instead of merged (`jj fix`/`jj resolve --tool` are per-file, same limit).
 - **No integration-queue plugin.** Lead decision 3 in `.tmp/plans/deterministic.md` keeps a lock file first.
-- **Affected tests and timeout scaling** move to `tooling/land/affected.ts` and `MAOCODE_TIMEOUT_SCALE` in chunk E; the
+- **Affected tests and timeout scaling** move to `tooling/land/affected.ts` and `NOTRECODE_TIMEOUT_SCALE` in chunk E; the
   related-set selection currently lives inside `gates.ts`.

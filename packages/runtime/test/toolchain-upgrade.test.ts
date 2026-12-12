@@ -54,7 +54,7 @@ const onHost = <A, E>(options: {
   Effect.gen(function* () {
     const dirs = yield* scratch
     if (options.upgrades) yield* dirs.writeJson(dirs.installationFile, { plugins: { builtin: { doctor: { config: { toolchainUpgrade: true } } } } })
-    const variables = new Map([['MAOCODE_HOME', dirs.home]])
+    const variables = new Map([['NOTRECODE_HOME', dirs.home]])
     if (options.path !== undefined) variables.set('PATH', options.path)
     return yield* Effect.gen(function* () {
       return yield* options.use(yield* Kernel)

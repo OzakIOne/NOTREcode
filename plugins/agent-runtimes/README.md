@@ -232,7 +232,7 @@ process; a failed report is logged and never fails the turn.
 
 ## Strict quota (opt-in)
 
-`MAOCODE_EXTERNAL_QUOTA_HOLDS=1` — an installation setting, off by default — makes every external turn strict: before it
+`NOTRECODE_EXTERNAL_QUOTA_HOLDS=1` — an installation setting, off by default — makes every external turn strict: before it
 starts a CLI it asks `agent.external.account` for an account whose own reading proves plan headroom, and it never falls
 back to the CLI's ambient login. The flag is frozen on the claimed turn (`strictQuota` in its journaled input), so a
 replay after a restart keeps the mode the turn was claimed in.
@@ -442,7 +442,7 @@ on an ended Claude run starts a follow-up turn that resumes `sess-1`, and `now` 
    and one process.
 8. `test/switch-smoke.system.test.ts` (system, real processes): the combined smoke mode, run the way a person runs it,
    against `fake-cli.mjs` behind two executable shims named `claude` and `codex`. It proves the mode refuses before it
-   boots anything without both provider opt-ins and an explicit `MAOCODE_SMOKE_WORKSPACE`, and that the round trip
+   boots anything without both provider opt-ins and an explicit `NOTRECODE_SMOKE_WORKSPACE`, and that the round trip
    reports one thread with three completed runs in order (Claude Code, Codex, Claude Code), the handoff token posted
    before the Codex turn and answered by it, and each adapter's single session marker — Claude Code's own, never
    Codex's. That a model reads the context it was handed is the live run's claim; a recorded CLI only echoes it.
@@ -451,21 +451,21 @@ Opt-in smoke tests, never run by vitest:
 
 ```sh
 # one provider, one turn
-MAOCODE_SMOKE_CLAUDE=1 node plugins/agent-runtimes/test/smoke.ts
-# optional: MAOCODE_SMOKE_WORKSPACE=/path MAOCODE_CLAUDE_BIN=/path/to/claude
+NOTRECODE_SMOKE_CLAUDE=1 node plugins/agent-runtimes/test/smoke.ts
+# optional: NOTRECODE_SMOKE_WORKSPACE=/path NOTRECODE_CLAUDE_BIN=/path/to/claude
 
 # both providers on one thread: Claude Code, then Codex, then Claude Code
-MAOCODE_SMOKE_SWITCH=1 MAOCODE_SMOKE_CLAUDE=1 MAOCODE_SMOKE_CODEX=1 \
-  MAOCODE_SMOKE_WORKSPACE=/path/to/scratch-repo node plugins/agent-runtimes/test/smoke.ts
+NOTRECODE_SMOKE_SWITCH=1 NOTRECODE_SMOKE_CLAUDE=1 NOTRECODE_SMOKE_CODEX=1 \
+  NOTRECODE_SMOKE_WORKSPACE=/path/to/scratch-repo node plugins/agent-runtimes/test/smoke.ts
 ```
 
 The single-provider mode creates a temporary installation home, posts one prompt, runs `claude-code` with `wait: true`
 and prints the run state and the thread's text.
 
-`MAOCODE_SMOKE_SWITCH=1` is the combined round trip, mutually exclusive with the two single turns above. It loads both
+`NOTRECODE_SMOKE_SWITCH=1` is the combined round trip, mutually exclusive with the two single turns above. It loads both
 runtimes into one boot, creates one thread and runs three fixed text-only turns on it: Claude Code leaves a handoff
 token, Codex must answer with that token from the thread, and Claude Code again must resume its own session. It refuses
-before starting a runtime without both opt-ins and an explicit `MAOCODE_SMOKE_WORKSPACE` (a scratch repository: the
+before starting a runtime without both opt-ins and an explicit `NOTRECODE_SMOKE_WORKSPACE` (a scratch repository: the
 round trip writes no project files but a coding CLI still runs in it), removes provider API key and endpoint overrides
 from this process's environment so the two official logins pay — never API credits — and checks `claude --help` /
 `codex exec --help` first, naming the official sign-in step when one CLI is missing. It prints one JSON line: one

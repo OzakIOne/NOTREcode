@@ -52,7 +52,7 @@ export class HealthStoreError extends Schema.TaggedError<HealthStoreError>()('He
   reason: Schema.String,
   hint: Schema.String.pipe(
     Schema.withConstructorDefault(
-      Effect.succeed('Check that the SQLite database under MAOCODE_HOME is writable and not locked by another process, then retry.'),
+      Effect.succeed('Check that the SQLite database under NOTRECODE_HOME is writable and not locked by another process, then retry.'),
     ),
   ),
 }) {}

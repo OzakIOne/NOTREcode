@@ -150,7 +150,7 @@ describe('web keyboard: the timeline, Settings tabs, the board and its sheet', (
       'walks every surface with keys alone, rings every stop, moves the Settings tablist and gives focus back',
       () =>
         Effect.gen(function* () {
-          const { paths, open, pageErrors } = yield* openSession(JSON.stringify(turns), { env: { MAOCODE_WEB_ENABLE: 'backlog' } })
+          const { paths, open, pageErrors } = yield* openSession(JSON.stringify(turns), { env: { NOTRECODE_WEB_ENABLE: 'backlog' } })
           for (const viewport of viewports) {
             const page = yield* open(viewport)
             const shoot = (name: string) => paths.shoot(page, `keyboard-${viewport.name}-${name}.png`)

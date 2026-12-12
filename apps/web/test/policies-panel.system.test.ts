@@ -13,7 +13,7 @@ import { fill, openSession, platform, pressKey, seeAttached, seeText, type Viewp
  * field — the operation is picked from the installation's list, its input asked by the palette's form (the thread from
  * a picker), and Check names the deciding rule and marks its row.
  *
- * Evidence: `plugins/policies/artifacts/`, refreshed with `MAOCODE_SCREENSHOTS=1`.
+ * Evidence: `plugins/policies/artifacts/`, refreshed with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [
@@ -34,7 +34,7 @@ const mao = (options: { readonly home: string; readonly cwd: string; readonly ar
         const handle = yield* spawner.spawn(
           ChildProcess.make(globalThis.process.execPath, [cli, ...options.args], {
             cwd: options.cwd,
-            env: { HOME: options.home, MAOCODE_HOME: options.home, MAOCODE_PROJECT: options.cwd, MAOCODE_OPEN: '0' },
+            env: { HOME: options.home, NOTRECODE_HOME: options.home, NOTRECODE_PROJECT: options.cwd, NOTRECODE_OPEN: '0' },
             extendEnv: false,
             stdin: 'ignore',
           }),
@@ -80,7 +80,7 @@ const openPanel = (page: Page, options: { readonly query: string; readonly kind:
 
 const shoot = (options: { readonly fs: FileSystem.FileSystem; readonly path: Path.Path; readonly directory: string }) => (page: Page, name: string) =>
   Effect.gen(function* () {
-    if (globalThis.process?.env.MAOCODE_SCREENSHOTS !== '1') return
+    if (globalThis.process?.env.NOTRECODE_SCREENSHOTS !== '1') return
     yield* options.fs.makeDirectory(options.directory, { recursive: true })
     const bytes = yield* Effect.promise(() => page.screenshot({ fullPage: true, animations: 'disabled', style: '#foldkit-devtools { display: none }' }))
     yield* writeScreenshotReported({ file: options.path.join(options.directory, name), bytes })

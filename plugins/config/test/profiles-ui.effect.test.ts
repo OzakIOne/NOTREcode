@@ -226,7 +226,7 @@ describe('Profiles on Effect UI', () => {
       s.resolve(LoadProfiles, ProfilesMessage.Loaded({ list: chosen, look }))
         .emitted(asked(look))
         .expect(byId('profile-active'))
-        .toHaveText('tester, chosen with --profile or MAOCODE_PROFILE.')
+        .toHaveText('tester, chosen with --profile or NOTRECODE_PROFILE.')
     }),
   )
 

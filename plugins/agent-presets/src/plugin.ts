@@ -309,7 +309,7 @@ export const agentPresetsPlugin = (options: AgentPresetsOptions = {}, dependenci
             return yield* writeFailed(
               input.preset.id,
               input.where === 'home' ? 'this runtime has no home directory' : 'this runtime has no project',
-              input.where === 'home' ? 'Run it from mao, which knows MAOCODE_HOME.' : 'Run it inside the project, or write it to the home (where: "home").',
+              input.where === 'home' ? 'Run it from mao, which knows NOTRECODE_HOME.' : 'Run it inside the project, or write it to the home (where: "home").',
             )
           if (input.where === 'project' && !input.locations.projectTrusted)
             return yield* writeFailed(

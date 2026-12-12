@@ -520,7 +520,7 @@ describe('the MCP gateway a CLI turn is handed', () => {
       name: 'maocode',
       command: '/opt/mao/bin/mao',
       args: ['mcp', 'serve', '--expose', 'mcp.*', '--exclude', 'mcp.servers.*', '--exclude', 'mcp.approvals.*'],
-      env: { MAOCODE_HOME: '/tmp/a home/.maocode' },
+      env: { NOTRECODE_HOME: '/tmp/a home/.maocode' },
     })
   })
 
@@ -549,7 +549,7 @@ describe('the MCP gateway a CLI turn is handed', () => {
       '-c',
       'mcp_servers.maocode.args=["mcp","serve","--expose","mcp.*","--exclude","mcp.servers.*","--exclude","mcp.approvals.*"]',
       '-c',
-      'mcp_servers.maocode.env={ MAOCODE_HOME = "/tmp/a home/.maocode" }',
+      'mcp_servers.maocode.env={ NOTRECODE_HOME = "/tmp/a home/.maocode" }',
     ])
     assert.deepStrictEqual(args.slice(-3), ['--model', 'gpt-5-codex', 'hi'])
   })

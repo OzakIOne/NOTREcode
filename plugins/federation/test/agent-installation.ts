@@ -114,7 +114,7 @@ export const startAgentInstallation = Effect.fn('federation test agent installat
   ]
   const builtins = options.withConfig === true ? withConfigBuiltin(listed) : listed
   const runtime = local({ project: null, pluginLoad: 'off', builtins, plugins: [federationBuiltin] })
-  const environment = Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MAOCODE_HOME: home } })))
+  const environment = Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: home } })))
   const context = yield* Layer.build(runtime.pipe(Layer.provide(environment)))
   const kernel = Context.get(context, Kernel)
   const services = yield* Deferred.await(hosted)

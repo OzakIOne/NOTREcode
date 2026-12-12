@@ -8,7 +8,7 @@ import { environment, platform, scratch } from './harness.ts'
 
 /** Runs `use` with a kernel of a fresh runtime on `home`. */
 const runtimeOn = <A, E>(home: string, options: ProfileOptions, use: Effect.Effect<A, E, Kernel>) =>
-  Effect.provide(use, local({ project: null, pluginLoad: 'off', ...options }).pipe(Layer.provide(environment({ MAOCODE_HOME: home }))))
+  Effect.provide(use, local({ project: null, pluginLoad: 'off', ...options }).pipe(Layer.provide(environment({ NOTRECODE_HOME: home }))))
 
 /** Waits until the watcher of runtime A sees the thread runtime B created. */
 const seenAcross = (home: string, options: ProfileOptions) =>

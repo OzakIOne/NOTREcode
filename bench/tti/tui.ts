@@ -119,7 +119,7 @@ for mode, cached in [(mode, cached) for mode in ('off', 'auto') for cached in (F
                 os.chdir(root)
                 path = os.environ.get('PATH', '/usr/bin:/bin')
                 os.environ.clear()
-                os.environ.update(PATH=path, HOME=root, MAOCODE_HOME=root, MAOCODE_PROJECT=root, MAOCODE_SHARED_SERVER=mode, TERM='xterm-256color')
+                os.environ.update(PATH=path, HOME=root, NOTRECODE_HOME=root, NOTRECODE_PROJECT=root, NOTRECODE_SHARED_SERVER=mode, TERM='xterm-256color')
                 os.execv(node, [node, *flags, entry, 'tui', '--color', 'none'])
             os.close(slave)
             output = b''

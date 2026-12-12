@@ -93,7 +93,7 @@ Remove it: clear the Interactions Endpoint URL (below), then `pnpm exec alchemy 
 Discord's REST API from mao-live with `secret:DISCORD_BOT_TOKEN`, so keep that token there. While the Interactions
 Endpoint URL is set, Discord sends slash commands only to the Worker, never over the Gateway: that is why the URL is
 empty until mao-live is on the relay. `CHAT_BRIDGE_RELAY_TOKEN` is already stored on mao-live (2026-12-06). On mao-live
-(`ssh cachyos`, `cd ~/.maocode`, `MAOCODE_HOME=~/.maocode`):
+(`ssh cachyos`, `cd ~/.maocode`, `NOTRECODE_HOME=~/.maocode`):
 
 1. `mao config set chat-bridge.relayUrl https://maocode-chat-bridge.astahmer.workers.dev`
 2. `mao config set chat-bridge.transport relay`, then `systemctl --user restart maocode-serve`.

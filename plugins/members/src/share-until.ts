@@ -71,7 +71,7 @@ const failed = (what: string) => (cause: unknown) =>
   new MembersFailure({
     reason: 'storage',
     message: `membership could not ${what}: ${cause instanceof Error ? cause.message : String(cause)}`,
-    hint: 'Check that the SQLite database under MAOCODE_HOME is writable and not locked by another process, then retry; nothing was changed.',
+    hint: 'Check that the SQLite database under NOTRECODE_HOME is writable and not locked by another process, then retry; nothing was changed.',
   })
 
 const keyOf = (thread: string, participant: string) => `${thread}\u0000${participant}`

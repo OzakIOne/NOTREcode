@@ -22,6 +22,6 @@ at 80×24 and keeps only what comes first.
 - `dogfood-prompt.md`, `dogfood-agent-report.md` — the session that produced the first fixture and a first cut of the
   change, and what it reported (`dogfood.md` reviews it).
 
-Regenerate the frames with `MAOCODE_SCREENSHOTS=1 pnpm exec vitest run apps/tui/test/review-empty-patch.test.ts`. `.txt`
+Regenerate the frames with `NOTRECODE_SCREENSHOTS=1 pnpm exec vitest run apps/tui/test/review-empty-patch.test.ts`. `.txt`
 is the frame as plain text, `.ansi` the same frame with its colors (truecolor). The two logs come from the same file's
 run with the screen's change reverted, and from the run after it.

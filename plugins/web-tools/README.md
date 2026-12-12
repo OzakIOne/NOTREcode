@@ -47,7 +47,7 @@ On by default: nothing touches the network until a call.
 }
 ```
 
-Keys are `secret:` references only (the schema refuses a literal key); `secret:BRAVE` reads `MAOCODE_SECRET_BRAVE`
+Keys are `secret:` references only (the schema refuses a literal key); `secret:BRAVE` reads `NOTRECODE_SECRET_BRAVE`
 unless `secrets` in `config.json` maps the alias elsewhere. They are resolved server-side, per call.
 
 ## Design decisions
@@ -113,7 +113,7 @@ the runtime builds is exercised on every run; the address pin itself is only rea
 `test/pinned-dial.test.ts` uses.
 
 Periodic checks (`verification/src/checks/web-tools.ts`): `web-tools/fetch-public` (real DNS + example.com, passed
-2026-11-24) and `web-tools/brave-search` (needs `MAOCODE_SECRET_BRAVE`; skips without it).
+2026-11-24) and `web-tools/brave-search` (needs `NOTRECODE_SECRET_BRAVE`; skips without it).
 
 ## Open
 

@@ -99,7 +99,7 @@ return with the real snapshot when the kernel lists them. Seeding the loop from 
 
 Every CLI and TUI row, five fresh homes each, from sources and from the bundle (`node apps/cli/build.ts --no-binaries`),
 then CPU and heap profiles of the slow rows (`--cpu-prof --cpu-prof-interval 100`, `--heap-prof`, `NODE_V8_COVERAGE`,
-`MAOCODE_BOOT_TRACE=1`). Host: emi, AMD Ryzen 7 3800X, WSL2/ext4, Node 24.22.3, load 7–23. Medians, ms:
+`NOTRECODE_BOOT_TRACE=1`). Host: emi, AMD Ryzen 7 3800X, WSL2/ext4, Node 24.22.3, load 7–23. Medians, ms:
 
 | Row                           | Sources | Bundle |
 | ----------------------------- | ------: | -----: |
@@ -152,7 +152,7 @@ key and the REPL prompt are held to it. Before is `main@origin` `599f19c6b`, aft
    runtime, behind it (`runThinRepl`); what the attach prints lands above the line being edited.
 
 Interleaved A/B on emi (AMD Ryzen 7 3800X, WSL2/ext4, Node 24.22.3), built bundles (`node apps/cli/build.ts
---no-binaries`), fresh home per sample, `MAOCODE_SHARED_SERVER=off`, PTY for the prompt and the TUI (the key counts only
+--no-binaries`), fresh home per sample, `NOTRECODE_SHARED_SERVER=off`, PTY for the prompt and the TUI (the key counts only
 inside a synchronized paint, since before raw mode the pty echoes it itself). Medians, ms:
 
 | Surface                  | Before | After |
@@ -211,7 +211,7 @@ for starts.
 Two homes, the shipped bundle (`node apps/cli/build.ts --out-dir /tmp/mao-u11-build --no-binaries`, source commit
 `b135b59e`), same command, `hyperfine` 20 runs each, warm OS caches; Apple M4, macOS arm64, Node 24.21.0, this machine,
 one session, load average 9–17. Reproduce with
-`hyperfine --warmup 1 --runs 20 --prepare 'rm -rf /tmp/mao-u11-cold' "sh -c 'MAOCODE_HOME=/tmp/mao-u11-cold node /tmp/mao-u11-build/mao.mjs threads list'"`,
+`hyperfine --warmup 1 --runs 20 --prepare 'rm -rf /tmp/mao-u11-cold' "sh -c 'NOTRECODE_HOME=/tmp/mao-u11-cold node /tmp/mao-u11-build/mao.mjs threads list'"`,
 and the same command against one home prepared once for the cached row:
 
 | `mao threads list`, bundle | Median |    Min–max |
@@ -235,7 +235,7 @@ TRACKER S4 asks whether a thin client is as fast as the local one. It is not: a 
 the two, and the reason is not the network.
 
 Measured on one host, one bundle (`node apps/cli/build.ts --no-binaries --no-web --out-dir …`), a scratch
-`MAOCODE_HOME` with one `secret:` token, a `mao serve --port 0` of the same build, and `hyperfine --warmup 3 --runs 20`
+`NOTRECODE_HOME` with one `secret:` token, a `mao serve --port 0` of the same build, and `hyperfine --warmup 3 --runs 20`
 alternating the two commands (Apple M1 Pro, macOS arm64, Node 24.21.0). Wall time is only indicative at the load this
 host carried; the instruction and resident-set columns are what the comparison rests on, both medians of the 20 runs:
 
@@ -245,7 +245,7 @@ host carried; the instruction and resident-set columns are what the comparison r
 | `mao threads list --remote-url …` |  417 ms (402–446) |       4595 M |  160 MiB |
 
 The remote read spends 38 % more instructions and 35 MiB more memory than the local one _and then_ sends one
-`POST /invoke/threads.list`. The boot phase table (`MAOCODE_BOOT_TRACE=1`, one run each) says where:
+`POST /invoke/threads.list`. The boot phase table (`NOTRECODE_BOOT_TRACE=1`, one run each) says where:
 
 | Table row           | `threads list` | `--remote-url …` |
 | ------------------- | -------------: | ---------------: |
@@ -274,7 +274,7 @@ wall medians and median retired instructions. Mac: Apple M4, macOS, Node 24.11.1
 machine; the table's Mac columns are one back-to-back run at load 4.1–4.3, `server status` before had a 362 ms outlier). cachyos: AMD Ryzen 5 2600, CachyOS, Node 24.21.0, load 5–12. Before is `psynwwrn` (main), after is
 `srsutvrk`.
 
-Where the time went first: `MAOCODE_BOOT_TRACE=1` put 260 ms of a 333 ms `threads list` in "command dispatch", and a
+Where the time went first: `NOTRECODE_BOOT_TRACE=1` put 260 ms of a 333 ms `threads list` in "command dispatch", and a
 `registerHooks` load trace showed `mao help threads` loading 119 chunks against `mao --help`'s 20. The off-plugin guard
 (`apps/cli/src/exposed/plugin-state.ts`) imported `@maocode/runtime` to read `builtinPlugins`: one merged chunk of 21
 plugins' built-in modules and about a hundred contracts and settings chunks behind it. `node --cpu-prof` also showed
@@ -296,7 +296,7 @@ each (110 → 101, 102 → 93 ms back to back). Booting commands keep their cost
 itself, and Node's start plus the Effect core is about 1 000 M instructions before any command runs.
 
 The daemon read (`cli.queriesViaDaemon`, on by default since 2026-12-06; `plans/03-harness.md` thin-client rows), one daemon of the
-same bundle hosting the project, `MAOCODE_SHARED_SERVER=off` (in-process) against the default:
+same bundle hosting the project, `NOTRECODE_SHARED_SERVER=off` (in-process) against the default:
 
 | Query              |  Mac in-process |  Mac via daemon | cachyos in-process | cachyos via daemon |
 | ------------------ | --------------: | --------------: | -----------------: | -----------------: |

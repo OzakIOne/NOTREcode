@@ -32,5 +32,5 @@ One paragraph: what the plugin is for, in the user's words. The catalog front pa
 
 1. `readme` (required): the README the page links to for the full documentation.
 2. `screenshots` and `recordings` (optional, comma-separated): repository paths of evidence the feature's tests
-   already produce (`MAOCODE_SCREENSHOTS=1` screenshots, `apps/cli/artifacts/*.txt` recordings). Phone screenshots
+   already produce (`NOTRECODE_SCREENSHOTS=1` screenshots, `apps/cli/artifacts/*.txt` recordings). Phone screenshots
    (a `phone` in the file name) show side by side; recordings render as terminal blocks.

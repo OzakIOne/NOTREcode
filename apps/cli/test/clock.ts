@@ -1,7 +1,7 @@
 import { Clock, Duration, Effect } from 'effect'
 
 /**
- * The wall clock a recording boots on (`MAOCODE_SCREENSHOTS=1`). A recorded transcript is compared line for line, and a
+ * The wall clock a recording boots on (`NOTRECODE_SCREENSHOTS=1`). A recorded transcript is compared line for line, and a
  * budget forecast or a run duration read the wall clock, so two runs of one session differed by how long the machine
  * took. The clock is fixed at noon of 2026-01-01 (a full day's budget window is half spent, so a forecast reads as a
  * rate, not a near-infinite extrapolation) and advanced by one step per boot: boots stay ordered — the inbox sorts by

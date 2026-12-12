@@ -6,7 +6,7 @@ import { openSession, platform, type Viewport } from './dev-session.ts'
 /**
  * Settings' nav rows are panel sources (owner round 14, PP1): a row dragged onto the rail opens its section there, as the
  * row's "Keep in sidebar" does. The dialog closes when the press becomes a drag, so the layout's drop zones show through;
- * a phone starts no drag and keeps the row menu, its own way. `MAOCODE_SCREENSHOTS=1` writes `artifacts/polish/pp1-drag/*.png`.
+ * a phone starts no drag and keeps the row menu, its own way. `NOTRECODE_SCREENSHOTS=1` writes `artifacts/polish/pp1-drag/*.png`.
  */
 const desktop: Viewport = { name: 'desktop', width: 1440, height: 900, colorScheme: 'light' }
 const phone: Viewport = { name: 'phone', width: 390, height: 844, colorScheme: 'dark', touch: true }

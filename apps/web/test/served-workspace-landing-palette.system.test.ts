@@ -26,7 +26,7 @@ import { mintOwnerLink, servedBundle, startServe } from './served-app.ts'
  * refused, landing nothing.
  *
  * Two viewports run it: the desktop drives the whole flow, and a 390 px phone opens the same rows, opens the snapshot
- * form and backs out (still no write) and reads the queued entry. `MAOCODE_SCREENSHOTS=1` writes
+ * form and backs out (still no write) and reads the queued entry. `NOTRECODE_SCREENSHOTS=1` writes
  * `apps/web/artifacts/served-workspace-palette-{desktop,phone}-0N-*.png`.
  */
 
@@ -101,7 +101,7 @@ const open = (browser: Browser, viewport: (typeof viewports)[number]) =>
     }),
   )
 
-const screenshots = globalThis.process?.env.MAOCODE_SCREENSHOTS === '1'
+const screenshots = globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1'
 
 const shoot = (page: Page, name: string) =>
   Effect.gen(function* () {
@@ -268,10 +268,10 @@ describe('web: the owner completes the existing workspace-to-queue flow from the
               bundle: path.join(bundle, 'mao.mjs'),
               home,
               cwd: outside,
-              // `MAOCODE_PROJECT` is the project the runtime acts on, which is what enables the workspace capability at
+              // `NOTRECODE_PROJECT` is the project the runtime acts on, which is what enables the workspace capability at
               // all (`capability-builtins`: `workspace` is on only when a project is). `PATH` is what the runtime spawns
               // `jj` with, and the identity is what jj needs to describe a change.
-              env: { ...jjIdentity, MAOCODE_PROJECT: project, PATH: globalThis.process?.env.PATH ?? '' },
+              env: { ...jjIdentity, NOTRECODE_PROJECT: project, PATH: globalThis.process?.env.PATH ?? '' },
             }),
             ({ child }) => child.kill().pipe(Effect.ignore),
           )

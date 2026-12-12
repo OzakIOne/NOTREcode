@@ -25,7 +25,7 @@ import {
  * tab lists a real background failure (a trace export to an endpoint nothing listens on), dismisses it and runs the
  * doctor; the Backup Settings tab writes an archive, previews its restore and cancels the confirm — at 1280 and 390 px,
  * with the phone's buttons measured at the 44 px touch target. Screenshots under `apps/web/artifacts/` (desktop 1280 and
- * phone 390) with `MAOCODE_SCREENSHOTS=1`.
+ * phone 390) with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [

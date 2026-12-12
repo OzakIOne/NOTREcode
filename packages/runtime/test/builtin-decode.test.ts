@@ -34,7 +34,7 @@ const NoConfig = Schema.Struct({})
 const Label = Schema.Struct({ label: Schema.String })
 
 const session = <A, E>(options: { readonly home: string; readonly profile?: ProfileOptions; readonly use: Effect.Effect<A, E, Kernel> }) =>
-  options.use.pipe(Effect.provide(local(options.profile).pipe(Layer.provide(environment({ MAOCODE_HOME: options.home })))))
+  options.use.pipe(Effect.provide(local(options.profile).pipe(Layer.provide(environment({ NOTRECODE_HOME: options.home })))))
 
 /**
  * A built-in's config is decoded by its own `resolve`, which `resolveBuiltins` calls for the entries it keeps: an entry

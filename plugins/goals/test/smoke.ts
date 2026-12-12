@@ -1,6 +1,6 @@
 /**
  * Opt-in smoke for plans/17 GO2: does a real model read the goal round prompt? It spends one account's tokens, so it
- * never runs under vitest: set MAOCODE_SMOKE_GOALS=1 and a real DEEPSEEK_API_KEY, then
+ * never runs under vitest: set NOTRECODE_SMOKE_GOALS=1 and a real DEEPSEEK_API_KEY, then
  * `node plugins/goals/test/smoke.ts`. It needs no workspace: a goal round reads and writes nothing.
  *
  * The goal's own round budget is the cap (two rounds) and the model is the cheapest DeepSeek one. What is asserted is
@@ -69,7 +69,7 @@ const program = Effect.gen(function* () {
     ],
   })
   // The whole environment, not just the home: the key a person exported is what the account's reference resolves.
-  const environment = Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { ...process.env, MAOCODE_HOME: home } })))
+  const environment = Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { ...process.env, NOTRECODE_HOME: home } })))
   yield* Effect.gen(function* () {
     const kernel = yield* Kernel
     // The trigger supervisor, as `mao serve` runs it: every goal round is a fire it consumes.
@@ -122,7 +122,9 @@ const program = Effect.gen(function* () {
 })
 
 Effect.gen(function* () {
-  if ((yield* Config.String('MAOCODE_SMOKE_GOALS').pipe(Config.withDefault(''))) !== '1')
-    return yield* Console.log('Skipped: set MAOCODE_SMOKE_GOALS=1 to run two real goal rounds on deepseek/deepseek-flash (it spends DEEPSEEK_API_KEY tokens).')
+  if ((yield* Config.String('NOTRECODE_SMOKE_GOALS').pipe(Config.withDefault(''))) !== '1')
+    return yield* Console.log(
+      'Skipped: set NOTRECODE_SMOKE_GOALS=1 to run two real goal rounds on deepseek/deepseek-flash (it spends DEEPSEEK_API_KEY tokens).',
+    )
   yield* program
 }).pipe(Effect.scoped, Effect.provide(NodeServices.layer), NodeRuntime.runMain)

@@ -8,7 +8,7 @@ import { openSession, openSettings, platform, seeGone, seeText, settingsTab, typ
  * Owner ask 2026-12-07 (r66): a memory clean-up never acts on its own. On the real app, Suggest clean-up stores a
  * proposal and changes no note; Review shows each change as a removed and an added line with its reason; Apply on one
  * item writes it, the rest wait; the dropped and replaced notes land in Archived, still findable, and Unarchive brings one
- * back. `MAOCODE_SCREENSHOTS=1` writes `apps/web/artifacts/r66-memory/*.png`.
+ * back. `NOTRECODE_SCREENSHOTS=1` writes `apps/web/artifacts/r66-memory/*.png`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [
@@ -54,7 +54,7 @@ describe('Settings › Memory reviews every change before it happens (r66)', () 
       () =>
         Effect.gen(function* () {
           const { paths, open, pageErrors } = yield* openSession('[]')
-          if (globalThis.process?.env.MAOCODE_SCREENSHOTS === '1')
+          if (globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1')
             yield* (yield* FileSystem.FileSystem).makeDirectory(`${paths.artifacts}/${dir}`, { recursive: true })
           for (const viewport of viewports) {
             const page = yield* open(viewport)

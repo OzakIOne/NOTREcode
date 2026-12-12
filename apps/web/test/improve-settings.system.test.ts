@@ -20,7 +20,7 @@ import { fill, openSession, openSettings, platform, seeAttached, seeText, seeVis
  * dismissed key comes back only on new evidence. Nothing here applies a proposal: `improve.apply` writes files, and that
  * path stays plans/17 debt.
  *
- * `MAOCODE_SCREENSHOTS=1` writes `apps/web/artifacts/improve-settings-{desktop,phone}-01-proposals.png` and `-02-dismissed.png`.
+ * `NOTRECODE_SCREENSHOTS=1` writes `apps/web/artifacts/improve-settings-{desktop,phone}-01-proposals.png` and `-02-dismissed.png`.
  */
 
 const desktop: Viewport = { name: 'desktop', width: 1280, height: 800 }

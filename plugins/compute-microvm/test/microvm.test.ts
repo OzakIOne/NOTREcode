@@ -200,7 +200,7 @@ describe('microvm host scripts', () => {
     assert.include(script, 'IFS= read -r token || exit 1')
     assert.include(script, `exec sudo -n '/usr/local/bin/jailer' --id 'vm-1' --exec-file '/usr/local/bin/firecracker' --uid "$(id -u)" --gid "$(id -g)"`)
     assert.include(script, `'"a\\"b"' "$network" "$token" | '/usr/bin/curl' --silent --show-error --fail --unix-socket fc.sock -X PUT`)
-    assert.notInclude(script, 'MAOCODE_ENROLLMENT_TOKEN')
+    assert.notInclude(script, 'NOTRECODE_ENROLLMENT_TOKEN')
     assert.strictEqual(MicrovmScripts.vmRoot({ home: '/h/vm-1', machineId: 'vm-1', jailed: true }), '/h/vm-1/jail/firecracker/vm-1/root')
   })
 
@@ -276,8 +276,11 @@ describe('microvm host scripts', () => {
 
   it('smolvm: the token goes through --secret-env from the shell environment; a fork stops the worker it inherited', () => {
     const start = MicrovmScripts.startSmolvm({ smolvm: '/opt/smolvm', name: 'maocode-m1', command: ['mao', 'worker', 'join', 'ws://h:1'] }).split('\n')
-    assert.deepStrictEqual(start.slice(0, 2), ['IFS= read -r MAOCODE_ENROLLMENT_TOKEN || exit 1', 'export MAOCODE_ENROLLMENT_TOKEN'])
-    assert.include(start[2] ?? '', `machine exec --name 'maocode-m1' --detach --secret-env MAOCODE_ENROLLMENT_TOKEN=MAOCODE_ENROLLMENT_TOKEN -- '/bin/sh' '-c'`)
+    assert.deepStrictEqual(start.slice(0, 2), ['IFS= read -r NOTRECODE_ENROLLMENT_TOKEN || exit 1', 'export NOTRECODE_ENROLLMENT_TOKEN'])
+    assert.include(
+      start[2] ?? '',
+      `machine exec --name 'maocode-m1' --detach --secret-env NOTRECODE_ENROLLMENT_TOKEN=NOTRECODE_ENROLLMENT_TOKEN -- '/bin/sh' '-c'`,
+    )
     const fork = MicrovmScripts.forkSmolvm({
       homeRoot: '/h',
       machineId: 'm1-f1',
@@ -286,7 +289,7 @@ describe('microvm host scripts', () => {
       name: 'maocode-m1-f1',
     })
     assert.include(fork, `"$S" machine branch --from 'maocode-m1' --name "$vm" --branchable --no-wait-ready`)
-    assert.include(fork, 'read -r pid < "${MAOCODE_GUEST_RUN:-/tmp}/maocode-worker.pid"; kill "$pid"')
+    assert.include(fork, 'read -r pid < "${NOTRECODE_GUEST_RUN:-/tmp}/maocode-worker.pid"; kill "$pid"')
     assert.notInclude(fork, '--hold')
   })
 
@@ -325,7 +328,7 @@ describe('microvm host scripts', () => {
   it('microsandbox: the token goes through msb exec stdin into a 0600 guest file the worker shell reads and removes', () => {
     const lines = MicrovmScripts.startMicrosandbox({ msb: '/opt/msb', name: 'maocode-m1', command: ['mao'] }).split('\n')
     assert.include(lines[1] ?? '', `printf '%s\\n' "$token" | '/opt/msb' exec 'maocode-m1' -- /bin/sh -c 'umask 077;`)
-    assert.include(lines[2] ?? '', 'rm -f /tmp/.maocode-enrollment; export MAOCODE_ENROLLMENT_TOKEN')
+    assert.include(lines[2] ?? '', 'rm -f /tmp/.maocode-enrollment; export NOTRECODE_ENROLLMENT_TOKEN')
     // The only use of the token is the printf builtin feeding msb's stdin.
     assert.strictEqual(lines.join('\n').split('$token').length, 2)
   })
@@ -334,13 +337,13 @@ describe('microvm host scripts', () => {
     const script = MicrovmScripts.startContainer({
       docker: '/usr/bin/docker',
       name: 'maocode-c1',
-      runArguments: ['run', '--env', 'MAOCODE_ENROLLMENT_TOKEN', '--runtime', 'runsc', 'img'],
+      runArguments: ['run', '--env', 'NOTRECODE_ENROLLMENT_TOKEN', '--runtime', 'runsc', 'img'],
     })
     assert.deepStrictEqual(script.split('\n'), [
-      'IFS= read -r MAOCODE_ENROLLMENT_TOKEN || exit 1',
-      'export MAOCODE_ENROLLMENT_TOKEN',
+      'IFS= read -r NOTRECODE_ENROLLMENT_TOKEN || exit 1',
+      'export NOTRECODE_ENROLLMENT_TOKEN',
       `'/usr/bin/docker' rm --force 'maocode-c1' >/dev/null 2>&1`,
-      `exec '/usr/bin/docker' 'run' '--env' 'MAOCODE_ENROLLMENT_TOKEN' '--runtime' 'runsc' 'img'`,
+      `exec '/usr/bin/docker' 'run' '--env' 'NOTRECODE_ENROLLMENT_TOKEN' '--runtime' 'runsc' 'img'`,
     ])
   })
 })

@@ -5,7 +5,7 @@ import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 /**
  * Opening a URL in the person's own browser: `mao serve --open` and the web UI's setup page (`mao setup --web`) both do
  * it from this one seam. A command is a script, so the rule stays "open a tab from a terminal, never from a script"
- * (`MAOCODE_OPEN=0|1` decides) — except for a flag the person typed (`asked`), which is the request itself.
+ * (`NOTRECODE_OPEN=0|1` decides) — except for a flag the person typed (`asked`), which is the request itself.
  */
 
 /** The command that opens `url`: `BROWSER` when set (`none` skips it), else the platform opener by absolute path. */
@@ -16,7 +16,7 @@ const command = (options: { readonly url: string; readonly platform: string; rea
   return { command: '/usr/bin/xdg-open', args: [options.url] }
 }
 
-/** Whether this run opens a tab: `asked` (a flag the person typed) unless `MAOCODE_OPEN` says no, else the terminal rule. */
+/** Whether this run opens a tab: `asked` (a flag the person typed) unless `NOTRECODE_OPEN` says no, else the terminal rule. */
 const wanted = (options: { readonly asked: boolean; readonly setting: string | undefined; readonly terminal: boolean; readonly ci: boolean }) => {
   const off = options.setting === '0' || options.setting === 'false'
   if (off) return false
@@ -24,9 +24,9 @@ const wanted = (options: { readonly asked: boolean; readonly setting: string | u
   return options.setting === undefined ? options.terminal && !options.ci : true
 }
 
-/** Opens `url` in the default browser; `false` when nothing was opened (not a terminal, `MAOCODE_OPEN=0`, no opener, a failure). */
+/** Opens `url` in the default browser; `false` when nothing was opened (not a terminal, `NOTRECODE_OPEN=0`, no opener, a failure). */
 const open = Effect.fn('browser open')(function* (options: { readonly url: string; readonly asked?: boolean }) {
-  const setting = Option.getOrUndefined(yield* Config.option(Config.String('MAOCODE_OPEN')))
+  const setting = Option.getOrUndefined(yield* Config.option(Config.String('NOTRECODE_OPEN')))
   const browser = Option.getOrUndefined(yield* Config.option(Config.String('BROWSER')))
   const ci = Option.isSome(yield* Config.option(Config.String('CI')))
   const terminal = yield* (yield* Stdio.Stdio).stdoutIsTerminal

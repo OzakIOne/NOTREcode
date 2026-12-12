@@ -29,7 +29,7 @@ describe('narrowed query boot from the bundle', () => {
           const work = path.join(scratch, 'project')
           yield* fs.makeDirectory(home)
           yield* fs.makeDirectory(work)
-          const env = { MAOCODE_HOME: home, MAOCODE_PROJECT: work, MAOCODE_SHARED_SERVER: 'off' }
+          const env = { NOTRECODE_HOME: home, NOTRECODE_PROJECT: work, NOTRECODE_SHARED_SERVER: 'off' }
           const mao = (args: ReadonlyArray<string>, extra: Record<string, string> = {}) =>
             Effect.tap(node([path.join(dist, 'mao.mjs'), ...args], { cwd: work, env: { ...env, ...extra } }), ran =>
               Effect.sync(() => assert.strictEqual(ran.exitCode, 0, `mao ${args.join(' ')}: ${ran.stderr}`)),
@@ -123,8 +123,8 @@ describe('narrowed query boot from the bundle', () => {
 
           // A hand-written query derives its boot set from the operations its command-table row names: the same sources,
           // booting every built-in, answer it identically, and the trace counts the plugins each boot set up.
-          const traced = { ...env, MAOCODE_BOOT_TRACE: '1' }
-          const derived = yield* mao(['config', 'get', '--json'], { MAOCODE_BOOT_TRACE: '1' })
+          const traced = { ...env, NOTRECODE_BOOT_TRACE: '1' }
+          const derived = yield* mao(['config', 'get', '--json'], { NOTRECODE_BOOT_TRACE: '1' })
           const full = yield* node([path.join(project, 'apps/cli/src/main.ts'), 'config', 'get', '--json'], { cwd: work, env: traced })
           assert.strictEqual(full.exitCode, 0, full.stderr)
           assert.strictEqual(derived.stdout, full.stdout, 'a derived boot answers like the full one')

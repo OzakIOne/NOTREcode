@@ -167,8 +167,8 @@ describe('wide overwrite samples', () => {
         const path = yield* Path.Path
         const file = path.join(import.meta.dirname, '..', 'artifacts', 'e2-wide-overwrite.txt')
         const text = `${samples()}\n`
-        if (process.env['MAOCODE_SCREENSHOTS'] === '1') yield* fs.writeFileString(file, text)
-        assert.strictEqual(yield* fs.readFileString(file), text, 'apps/tui/artifacts/e2-wide-overwrite.txt drifted; refresh it with MAOCODE_SCREENSHOTS=1')
+        if (process.env['NOTRECODE_SCREENSHOTS'] === '1') yield* fs.writeFileString(file, text)
+        assert.strictEqual(yield* fs.readFileString(file), text, 'apps/tui/artifacts/e2-wide-overwrite.txt drifted; refresh it with NOTRECODE_SCREENSHOTS=1')
       }),
     )
   })

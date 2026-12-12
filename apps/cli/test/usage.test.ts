@@ -51,7 +51,7 @@ describe('mao usage', () => {
           project: dirs.project,
           args: ['-p', 'reply with the word ok', '--yes'],
           // `-p` answers into $MAO_THREAD_ID, which is how a one-shot prompt runs on an existing thread.
-          env: { MAOCODE_SCRIPTED_MODEL: file, MAO_THREAD_ID: thread },
+          env: { NOTRECODE_SCRIPTED_MODEL: file, MAO_THREAD_ID: thread },
         })
         assert.isTrue(turn.success, turn.output)
 

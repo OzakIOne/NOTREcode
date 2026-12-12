@@ -13,14 +13,14 @@ export const dockerReal: Check = {
   title: 'compute-docker provisions a real container worker, runs a command in it and removes it',
   cost: 'machine',
   ledger: 'CP1',
-  requires: { binaries: ['docker', 'pnpm'], note: 'a running docker daemon and the image (default node:24-trixie, MAOCODE_DOCKER_IMAGE)' },
+  requires: { binaries: ['docker', 'pnpm'], note: 'a running docker daemon and the image (default node:24-trixie, NOTRECODE_DOCKER_IMAGE)' },
   run: context =>
     Effect.gen(function* () {
       const result = yield* Commands.run({
         command: 'pnpm',
         args: ['exec', 'vitest', 'run', 'plugins/compute/test/docker.system.test.ts', '--project', 'system'],
         cwd: context.repoRoot,
-        env: { MAOCODE_VERIFY_DOCKER: '1' },
+        env: { NOTRECODE_VERIFY_DOCKER: '1' },
         timeoutMs: 300_000,
       })
       yield* Checks.requireThat(result.exitCode === 0, `the docker compute run exited ${result.exitCode}`, Checks.tail(result.stdout, result.stderr))
@@ -50,7 +50,7 @@ const bundleWorker = (repoRoot: string, outFile: string) =>
   })
 
 /**
- * `plans/17-verification-debt.md` CP2: compute-ssh against a real host. The target is `MAOCODE_VERIFY_SSH_TARGET`, else
+ * `plans/17-verification-debt.md` CP2: compute-ssh against a real host. The target is `NOTRECODE_VERIFY_SSH_TARGET`, else
  * `MULTI_HOST_SSH_TARGET` (the variable dshfiles' multi-host integration test reads for the same Raspberry Pi). The
  * host needs Node 22+ (found on PATH or under fnm) and must reach this machine back on the address it sees in
  * `$SSH_CLIENT`. The check bundles the worker into a root only this attempt uses (`~/.maocode-verify/attempt-<id>`,
@@ -66,13 +66,13 @@ export const sshReal: Check = {
   ledger: 'CP2',
   requires: {
     binaries: ['ssh', 'scp', 'pnpm'],
-    note: 'MAOCODE_VERIFY_SSH_TARGET or MULTI_HOST_SSH_TARGET (user@host, key in the ssh agent), Node 22+ on the host, and the host able to dial this machine',
+    note: 'NOTRECODE_VERIFY_SSH_TARGET or MULTI_HOST_SSH_TARGET (user@host, key in the ssh agent), Node 22+ on the host, and the host able to dial this machine',
   },
   run: context =>
     Effect.gen(function* () {
-      const target = context.env['MAOCODE_VERIFY_SSH_TARGET'] ?? context.env['MULTI_HOST_SSH_TARGET'] ?? ''
-      if (target === '') return Checks.skipped('no host: set MAOCODE_VERIFY_SSH_TARGET (or MULTI_HOST_SSH_TARGET) to user@host')
-      const ssh = context.env['MAOCODE_SSH_PATH'] ?? '/usr/bin/ssh'
+      const target = context.env['NOTRECODE_VERIFY_SSH_TARGET'] ?? context.env['MULTI_HOST_SSH_TARGET'] ?? ''
+      if (target === '') return Checks.skipped('no host: set NOTRECODE_VERIFY_SSH_TARGET (or MULTI_HOST_SSH_TARGET) to user@host')
+      const ssh = context.env['NOTRECODE_SSH_PATH'] ?? '/usr/bin/ssh'
       const probe = yield* Commands.run({
         command: ssh,
         // IPv4: the coordinator listens on 0.0.0.0, so the address the host dials back must be an IPv4 one.
@@ -86,14 +86,14 @@ export const sshReal: Check = {
       })
       if (probe.exitCode !== 0)
         return Checks.skipped(`${target} is not reachable without a prompt (exit ${probe.exitCode}): ${Checks.tail('', probe.stderr, 2)}`)
-      const client = context.env['MAOCODE_VERIFY_SSH_CALLBACK_HOST'] ?? /^client=(\S+)/mu.exec(probe.stdout)?.[1]
-      const node = context.env['MAOCODE_VERIFY_SSH_NODE'] ?? /^node=(\S+)/mu.exec(probe.stdout)?.[1]
+      const client = context.env['NOTRECODE_VERIFY_SSH_CALLBACK_HOST'] ?? /^client=(\S+)/mu.exec(probe.stdout)?.[1]
+      const node = context.env['NOTRECODE_VERIFY_SSH_NODE'] ?? /^node=(\S+)/mu.exec(probe.stdout)?.[1]
       if (client === undefined) return Checks.skipped(`${target} did not report $SSH_CLIENT, so the address it can dial back is unknown`)
       const home = /^home=(\S+)/mu.exec(probe.stdout)?.[1]
       if (home === undefined) return Checks.skipped(`${target} did not report $HOME`)
-      if (node === undefined) return Checks.skipped(`${target} has no Node 22+ (PATH or fnm); install one or set MAOCODE_VERIFY_SSH_NODE`)
+      if (node === undefined) return Checks.skipped(`${target} has no Node 22+ (PATH or fnm); install one or set NOTRECODE_VERIFY_SSH_NODE`)
 
-      const scp = context.env['MAOCODE_SCP_PATH'] ?? '/usr/bin/scp'
+      const scp = context.env['NOTRECODE_SCP_PATH'] ?? '/usr/bin/scp'
       const path = yield* Path.Path
       const dir = yield* Commands.tempDirectory('maocode-ssh-real-')
       const bundle = path.join(dir, 'worker.mjs')
@@ -119,13 +119,13 @@ export const sshReal: Check = {
           args: ['exec', 'vitest', 'run', 'plugins/compute/test/ssh.system.test.ts', '--project', 'system'],
           cwd: context.repoRoot,
           env: {
-            MAOCODE_VERIFY_SSH: '1',
-            MAOCODE_VERIFY_SSH_TARGET: target,
-            MAOCODE_VERIFY_SSH_CALLBACK_HOST: client,
-            MAOCODE_VERIFY_SSH_NODE: node,
+            NOTRECODE_VERIFY_SSH: '1',
+            NOTRECODE_VERIFY_SSH_TARGET: target,
+            NOTRECODE_VERIFY_SSH_CALLBACK_HOST: client,
+            NOTRECODE_VERIFY_SSH_NODE: node,
             // Absolute, and inside this attempt's root: the worker starts in the machine directory nested below it.
-            MAOCODE_VERIFY_SSH_WORKER: `${root}/worker.mjs`,
-            MAOCODE_VERIFY_SSH_ROOT: root,
+            NOTRECODE_VERIFY_SSH_WORKER: `${root}/worker.mjs`,
+            NOTRECODE_VERIFY_SSH_ROOT: root,
             // The markers below are read from the raw output, so no escape codes between a word and its number.
             NO_COLOR: '1',
           },
@@ -134,7 +134,7 @@ export const sshReal: Check = {
         if (result.exitCode !== 0)
           return yield* new CheckFailure({
             message: `the ssh compute run on ${target} exited ${result.exitCode}`,
-            hint: `If the worker never joined, ${target} could not dial ${client}: set MAOCODE_VERIFY_SSH_CALLBACK_HOST to an address it reaches (a LAN IP), or allow the port in the firewall or tailnet policy.`,
+            hint: `If the worker never joined, ${target} could not dial ${client}: set NOTRECODE_VERIFY_SSH_CALLBACK_HOST to an address it reaches (a LAN IP), or allow the port in the firewall or tailnet policy.`,
             evidence: Checks.tail(result.stdout, result.stderr),
           })
         const output = `${result.stdout}\n${result.stderr}`
@@ -159,9 +159,9 @@ export const sshReal: Check = {
 
 /**
  * `plans/17-verification-debt.md` CP3: compute-hetzner against the real Hetzner Cloud API. It creates the cheapest
- * server (cx23 by default, about €0.01 for the run), so it runs only with `MAOCODE_VERIFY_SPEND=1`; the token is
- * `MAOCODE_SECRET_HCLOUD_TOKEN` (what `secret:HCLOUD_TOKEN` resolves to) and the server must reach this machine at
- * `MAOCODE_VERIFY_PUBLIC_HOST`. `plugins/compute-hetzner/test/hetzner-real.system.test.ts` deletes every server it
+ * server (cx23 by default, about €0.01 for the run), so it runs only with `NOTRECODE_VERIFY_SPEND=1`; the token is
+ * `NOTRECODE_SECRET_HCLOUD_TOKEN` (what `secret:HCLOUD_TOKEN` resolves to) and the server must reach this machine at
+ * `NOTRECODE_VERIFY_PUBLIC_HOST`. `plugins/compute-hetzner/test/hetzner-real.system.test.ts` deletes every server it
  * labelled in a finalizer, also when an assertion fails.
  */
 export const hetznerReal: Check = {
@@ -170,18 +170,18 @@ export const hetznerReal: Check = {
   cost: 'money',
   ledger: 'CP3',
   requires: {
-    env: ['MAOCODE_VERIFY_SPEND', 'MAOCODE_SECRET_HCLOUD_TOKEN', 'MAOCODE_VERIFY_PUBLIC_HOST'],
+    env: ['NOTRECODE_VERIFY_SPEND', 'NOTRECODE_SECRET_HCLOUD_TOKEN', 'NOTRECODE_VERIFY_PUBLIC_HOST'],
     binaries: ['pnpm'],
-    note: 'spends money: MAOCODE_VERIFY_SPEND=1 opts in; the server dials MAOCODE_VERIFY_PUBLIC_HOST (an address with ports reachable from the internet)',
+    note: 'spends money: NOTRECODE_VERIFY_SPEND=1 opts in; the server dials NOTRECODE_VERIFY_PUBLIC_HOST (an address with ports reachable from the internet)',
   },
   run: context =>
     Effect.gen(function* () {
-      if (context.env['MAOCODE_VERIFY_SPEND'] !== '1') return Checks.skipped('spends money: set MAOCODE_VERIFY_SPEND=1 to run it')
+      if (context.env['NOTRECODE_VERIFY_SPEND'] !== '1') return Checks.skipped('spends money: set NOTRECODE_VERIFY_SPEND=1 to run it')
       const result = yield* Commands.run({
         command: 'pnpm',
         args: ['exec', 'vitest', 'run', 'plugins/compute-hetzner/test/hetzner-real.system.test.ts', '--project', 'system'],
         cwd: context.repoRoot,
-        env: { MAOCODE_VERIFY_HETZNER: '1' },
+        env: { NOTRECODE_VERIFY_HETZNER: '1' },
         timeoutMs: 600_000,
       })
       yield* Checks.requireThat(result.exitCode === 0, `the hetzner run exited ${result.exitCode}`, Checks.tail(result.stdout, result.stderr))

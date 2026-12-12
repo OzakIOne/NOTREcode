@@ -13,11 +13,11 @@ import { demoPlugin, makeFrames, makeTestTerminal, replay, scratchHome, type See
 
 /**
  * Key-driven flows against a real local runtime (SQLite, runs, the agent loop) with a scripted model: every call the
- * TUI makes is a kernel operation, exactly as with a real model. `MAOCODE_SCREENSHOTS=1` also writes the frames to
+ * TUI makes is a kernel operation, exactly as with a real model. `NOTRECODE_SCREENSHOTS=1` also writes the frames to
  * `apps/tui/artifacts/`.
  */
 
-const artifacts = process.env['MAOCODE_SCREENSHOTS'] === '1'
+const artifacts = process.env['NOTRECODE_SCREENSHOTS'] === '1'
 
 const record = (name: string, seen: Seen) =>
   Effect.gen(function* () {

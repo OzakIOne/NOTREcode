@@ -41,7 +41,7 @@ describe('generations', () => {
           const fs = yield* FileSystem.FileSystem
           const path = yield* Path.Path
           const home = yield* scratchHome({})
-          // `$MAOCODE_HOME/plugins` is the installation source the plugin host always watches.
+          // `$NOTRECODE_HOME/plugins` is the installation source the plugin host always watches.
           const plugins = path.join(home, 'plugins')
           yield* fs.makeDirectory(plugins, { recursive: true })
           const connection = localConnection({ home, project: null, pluginLoad: 'watch', capabilities: [] })

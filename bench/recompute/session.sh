@@ -19,7 +19,7 @@ timed() { # timed <label> <cmd…>: wall ms of one command, appended to wall.tsv
 : >"$out/wall.tsv"
 "${S[@]}" up --json --evidence "$out/evidence" --project "$PWD" >"$out/up.json" || { cat "$out/up.json"; exit 1; }
 dir="$(python3 -c 'import json,sys;print(json.loads(open(sys.argv[1]).read().strip().splitlines()[-1])["dir"])' "$out/up.json")"
-export MAOCODE_VERIFY_DIR="$dir"
+export NOTRECODE_VERIFY_DIR="$dir"
 trap '"${S[@]}" down --dir "$dir" >/dev/null 2>&1' EXIT
 mao() { "${S[@]}" mao -- "$@"; }
 mao plugins enable tracing >>"$out/cli.log" 2>&1 || { echo "tracing not enabled"; tail -5 "$out/cli.log"; exit 1; }

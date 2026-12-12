@@ -53,8 +53,8 @@ const counter = (runs: Ref.Ref<number>) =>
     ]),
   })
 
-/** Frames are evidence (golden rule 9): written only with `MAOCODE_SCREENSHOTS=1`, into this order's own folder. */
-const recording = process.env['MAOCODE_SCREENSHOTS'] === '1'
+/** Frames are evidence (golden rule 9): written only with `NOTRECODE_SCREENSHOTS=1`, into this order's own folder. */
+const recording = process.env['NOTRECODE_SCREENSHOTS'] === '1'
 
 const record = (name: string, note: string, seen: Seen) =>
   Effect.gen(function* () {

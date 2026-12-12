@@ -105,7 +105,7 @@ const endOwned = (options: { readonly group: number; readonly owner: Queue.Queue
   })
 
 /**
- * `mao serve` from the bundle, staying up behind the test owner pipe (`MAOCODE_TEST_OWNER_PIPE`): its address, its
+ * `mao serve` from the bundle, staying up behind the test owner pipe (`NOTRECODE_TEST_OWNER_PIPE`): its address, its
  * outputs so far, and the way to end it by closing the pipe. `cat` holds the pipe's other end so a child of this server
  * (a successor) inherits a live one instead of an EOF: the spawner closes the pipe it fed the server the moment that
  * server exits, and the successor would read an EOF the owner never sent. The pipeline runs `detached`, in its own
@@ -121,10 +121,10 @@ const startOwned = (options: { readonly dirs: Dirs; readonly args: ReadonlyArray
       cwd: options.dirs.project,
       env: {
         HOME: options.dirs.home,
-        MAOCODE_HOME: options.dirs.home,
-        MAOCODE_OPEN: '0',
-        MAOCODE_SHARED_SERVER: 'off',
-        MAOCODE_TEST_OWNER_PIPE: '1',
+        NOTRECODE_HOME: options.dirs.home,
+        NOTRECODE_OPEN: '0',
+        NOTRECODE_SHARED_SERVER: 'off',
+        NOTRECODE_TEST_OWNER_PIPE: '1',
         ...options.env,
       },
       extendEnv: true,
@@ -172,9 +172,9 @@ const mao = (options: { readonly dirs: Dirs; readonly args: ReadonlyArray<string
       cwd: options.dirs.project,
       env: {
         HOME: options.dirs.home,
-        MAOCODE_HOME: options.dirs.home,
-        MAOCODE_OPEN: '0',
-        MAOCODE_SHARED_SERVER: 'off',
+        NOTRECODE_HOME: options.dirs.home,
+        NOTRECODE_OPEN: '0',
+        NOTRECODE_SHARED_SERVER: 'off',
         ...options.env,
       },
       extendEnv: true,
@@ -238,7 +238,7 @@ describe('mao serve on a home that already serves', () => {
         const opener = path.join(dirs.root, 'opener.sh')
         yield* fs.writeFileString(opener, `#!/bin/sh\nprintf '%s' "$1" > '${opened}'\n`)
         yield* fs.chmod(opener, 0o755)
-        const withOpen = yield* mao({ dirs, args: ['serve', '--port', '0', '--open'], env: { BROWSER: opener, MAOCODE_OPEN: '1' } }).pipe(
+        const withOpen = yield* mao({ dirs, args: ['serve', '--port', '0', '--open'], env: { BROWSER: opener, NOTRECODE_OPEN: '1' } }).pipe(
           Effect.timeout('120 seconds'),
         )
         assert.strictEqual(withOpen.code, 0, `--open still exits 0: ${withOpen.stderr}`)

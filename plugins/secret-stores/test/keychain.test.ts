@@ -4,15 +4,15 @@ import { Effect, FileSystem, Option, Redacted, Ref, type Scope } from 'effect'
 import { addArguments, keychainBackend } from '../src/keychain.ts'
 
 /**
- * The macOS keychain, against the real `/usr/bin/security`: opt-in (`MAOCODE_TEST_KEYCHAIN=1`) so a normal run never
+ * The macOS keychain, against the real `/usr/bin/security`: opt-in (`NOTRECODE_TEST_KEYCHAIN=1`) so a normal run never
  * writes to this person's keychain, and always under a `maocode-test-<hex>` service, deleted when the test ends.
  */
-const optedIn = globalThis.process.env['MAOCODE_TEST_KEYCHAIN'] === '1'
+const optedIn = globalThis.process.env['NOTRECODE_TEST_KEYCHAIN'] === '1'
 const absent =
   globalThis.process.platform === 'darwin'
     ? optedIn
       ? false
-      : 'the macOS keychain test writes real items: set MAOCODE_TEST_KEYCHAIN=1 to run it'
+      : 'the macOS keychain test writes real items: set NOTRECODE_TEST_KEYCHAIN=1 to run it'
     : 'the macOS keychain exists only on darwin'
 
 /** The value the round trip stores: no output, error or argv of this store may contain it. */
@@ -56,21 +56,21 @@ describe.skipIf(absent)('the macOS keychain backend', () => {
         assert.strictEqual(probe.state, 'ready', `the login keychain is unlocked on this machine: ${String(probe.next)}`)
         assert.include(probe.location, namespace)
 
-        const stored = yield* store('MAOCODE_TEST_ALIAS', value)
+        const stored = yield* store('NOTRECODE_TEST_ALIAS', value)
         assert.include(stored.location, namespace)
 
-        const read = yield* backend.get('MAOCODE_TEST_ALIAS')
+        const read = yield* backend.get('NOTRECODE_TEST_ALIAS')
         assert.isTrue(Option.isSome(read))
         assert.strictEqual(Option.isSome(read) ? Redacted.value(read.value) : '', value)
-        assert.include(yield* backend.names, 'MAOCODE_TEST_ALIAS')
+        assert.include(yield* backend.names, 'NOTRECODE_TEST_ALIAS')
 
         const remove = backend.remove
         if (remove === undefined) return yield* Effect.die('the keychain backend is writable')
-        assert.isTrue(yield* remove('MAOCODE_TEST_ALIAS'))
-        assert.isTrue(Option.isNone(yield* backend.get('MAOCODE_TEST_ALIAS')))
-        assert.notInclude(yield* backend.names, 'MAOCODE_TEST_ALIAS')
+        assert.isTrue(yield* remove('NOTRECODE_TEST_ALIAS'))
+        assert.isTrue(Option.isNone(yield* backend.get('NOTRECODE_TEST_ALIAS')))
+        assert.notInclude(yield* backend.names, 'NOTRECODE_TEST_ALIAS')
         // Deleting again is not an error: the item is already gone.
-        assert.isFalse(yield* remove('MAOCODE_TEST_ALIAS'))
+        assert.isFalse(yield* remove('NOTRECODE_TEST_ALIAS'))
       }).pipe(Effect.ensuring(cleanup))
     }),
   )
@@ -79,15 +79,15 @@ describe.skipIf(absent)('the macOS keychain backend', () => {
     Effect.gen(function* () {
       const { namespace, store, cleanup } = yield* session
       yield* Effect.gen(function* () {
-        yield* store('MAOCODE_TEST_ARGV', value)
-        const argv = addArguments(namespace, 'MAOCODE_TEST_ARGV')
+        yield* store('NOTRECODE_TEST_ARGV', value)
+        const argv = addArguments(namespace, 'NOTRECODE_TEST_ARGV')
         // `-w` last means `security` reads the value from stdin twice; `-w VALUE` would have put it in `ps`.
         assert.strictEqual(argv.at(-1), '-w')
         assert.notInclude(JSON.stringify(argv), value)
         // The service is namespaced, so a normal `maocode` item is never touched by this test.
         assert.include(argv, namespace)
         // The label names the alias only.
-        assert.include(argv, 'MAOCODE_TEST_ARGV')
+        assert.include(argv, 'NOTRECODE_TEST_ARGV')
       }).pipe(Effect.ensuring(cleanup))
     }),
   )

@@ -10,7 +10,7 @@ import { workspace } from './harness.ts'
  * systemd scope, and the output names the setting that raises it. Real bubblewrap inside a real `systemd-run --user`
  * scope, and a real 256 MB allocation the kernel has to charge: nothing here is simulated. The cap cannot be proven
  * without a reachable user manager, so that case is asserted rather than skipped; a container that has none sets
- * `MAOCODE_TEST_NO_USER_MANAGER=1`, the way CI declares `MAOCODE_TEST_NETWORK_SANDBOX=refused`.
+ * `NOTRECODE_TEST_NO_USER_MANAGER=1`, the way CI declares `NOTRECODE_TEST_NETWORK_SANDBOX=refused`.
  */
 const spawns = (count: number) => 20_000 + count * 4_000
 
@@ -49,7 +49,7 @@ const reachesUserManager =
   ))
 
 /** A container that has no user manager says so once, here, instead of failing every cap case below. */
-const declaresNoManager = globalThis.process.env.MAOCODE_TEST_NO_USER_MANAGER === '1'
+const declaresNoManager = globalThis.process.env.NOTRECODE_TEST_NO_USER_MANAGER === '1'
 
 /** Both binaries exist, so the cap has something to run; a machine without them has no mechanism to prove. */
 const capRunnable = bwrap !== undefined && systemdRun !== undefined && (reachesUserManager || declaresNoManager)
@@ -91,7 +91,7 @@ describe.skipIf(globalThis.process.platform !== 'linux')('shell.run under a cgro
         assert.isDefined(systemdRun, 'no `systemd-run` on this Linux box: install systemd (or its `systemd-run` package) so the cap has a mechanism')
         assert.isTrue(
           reachesUserManager,
-          `\`${systemdRun} --user --scope true\` failed: no user manager is reachable, so no cgroup cap can be proven here. Start one (log in, or \`systemctl --user start dbus\`), or declare this machine has none with MAOCODE_TEST_NO_USER_MANAGER=1`,
+          `\`${systemdRun} --user --scope true\` failed: no user manager is reachable, so no cgroup cap can be proven here. Start one (log in, or \`systemctl --user start dbus\`), or declare this machine has none with NOTRECODE_TEST_NO_USER_MANAGER=1`,
         )
       }),
     spawns(1),

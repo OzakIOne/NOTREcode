@@ -184,7 +184,7 @@ on Node, workerd and a browser. Off by default: nothing can be sent until a key 
 # One P-256 key pair, exported as its private JWK. Keep the JSON in a secret, never in config.json.
 node -e 'crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign"]).then(async pair =>
   console.log(JSON.stringify(await crypto.subtle.exportKey("jwk", pair.privateKey))))' > vapid.jwk
-export MAOCODE_SECRET_VAPID="$(cat vapid.jwk)" && rm vapid.jwk
+export NOTRECODE_SECRET_VAPID="$(cat vapid.jwk)" && rm vapid.jwk
 
 mao config set inbox.webPush '{"vapidKey":"secret:VAPID","subject":"mailto:you@example.com"}'
 ```
@@ -316,7 +316,7 @@ the server.
     an opened thread.
 17. Settings › Notifications with `inbox.webPush` configured, at 1280 and 390 (this workspace, 2026-11-26): one scratch
     instance whose installation config carries `webPush: { vapidKey: "secret:VAPID", subject: "mailto:…" }` with a
-    throwaway VAPID P-256 JWK exported as `MAOCODE_SECRET_VAPID` for that run only (never committed; the section loads
+    throwaway VAPID P-256 JWK exported as `NOTRECODE_SECRET_VAPID` for that run only (never committed; the section loads
     only when the config is present, and `push.publicKey` reads the same secret server-side). Playwright's Chromium
     refuses the notification permission whatever it is granted, so the honest state is the blocked line with the switch
     disabled: `apps/web/artifacts/notifications-{desktop,phone}-03-push.png`. The row is 44 px at both widths and the

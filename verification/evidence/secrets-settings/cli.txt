@@ -9,7 +9,7 @@ hint: Did you mean plugins.load? `mao config search plugins.load` shows it with 
 [exit 1]
 
 $ mao secrets
-WEB_DEV_TOKEN           missing  MAOCODE_SECRET_WEB_DEV_TOKEN
+WEB_DEV_TOKEN           missing  NOTRECODE_SECRET_WEB_DEV_TOKEN
   installation: server.tokens[0].token
 [exit 0]
 
@@ -19,7 +19,7 @@ hint: Did you mean secrets.enabled? `mao config search secrets.enabled` shows it
 [exit 1]
 
 $ mao secrets
-WEB_DEV_TOKEN           missing  MAOCODE_SECRET_WEB_DEV_TOKEN
+WEB_DEV_TOKEN           missing  NOTRECODE_SECRET_WEB_DEV_TOKEN
   installation: server.tokens[0].token
 [exit 0]
 

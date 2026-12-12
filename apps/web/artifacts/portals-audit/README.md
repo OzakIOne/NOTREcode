@@ -21,7 +21,7 @@ the row says which setting bounds it and the command that raises it.
 ## How they were taken
 
 The frames come from driving the running dev app (`apps/web/src/dev.ts` on a scratch home, the scripted model,
-`MAOCODE_WEB_ENABLE=portals,processes`) through the same page helpers the panel's browser test uses
+`NOTRECODE_WEB_ENABLE=portals,processes`) through the same page helpers the panel's browser test uses
 (`apps/web/test/dev-session.ts`), with Chromium at each viewport. The behaviour itself is pinned by
 `apps/web/test/portals-audit.effect.test.ts` (the trail, the maximum, the presets) and by
 `apps/web/test/portals.system.test.ts` (the panel on the real app, at both viewports).

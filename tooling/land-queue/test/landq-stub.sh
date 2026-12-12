@@ -5,7 +5,7 @@
 set -u
 LQ=$(cd "$(dirname "$0")/.." && pwd)/landq.sh
 export T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
-export MAOCODE_FLEET_DIR=$T LANDQ_DIR=$T/q LANDQ_NO_START=1 LANDQ_LANDER=fake LANDQ_POLL=1 PATH=$T/bin:$PATH
+export NOTRECODE_FLEET_DIR=$T LANDQ_DIR=$T/q LANDQ_NO_START=1 LANDQ_LANDER=fake LANDQ_POLL=1 PATH=$T/bin:$PATH
 # The hosts listed by variable share one lander config and command; landq.conf host lines name their own (see the end).
 export LANDQ_CONFIG=$T/none.conf LANDQ_LANDER_CONFIG=/srv/lander.conf LANDQ_LAND_CMD="bash /srv/bin/land-git.sh"
 printf 'fleet=%s\n' "$T" >"$T/none.conf"
@@ -211,7 +211,7 @@ ok "a host whose lander.conf is missing there is skipped as missing-config" 'gre
 ok "the configured host lands a full batch through its own ssh alias" '[ "$(cat "$T/batch-hosts")" = "cfg-alias k1 k2 k3 k4" ] && [ "$(st k1)$(st k4)" = pushedpushed ]'
 ok "the probe and the run both name that host's lander.conf" 'grep -qx "c=/custom/lander.conf" "$T/probe-configs-cfg-alias" && grep -qx "cfg-alias LANDER_CONFIG=/custom/lander.conf" "$T/run-configs"'
 ok "the gate record goes to the gates file its config names" 'grep -q "^cfg-alias cat >> .*/srv/cfg-alias/GATES_FILE" "$T/gates-target" && grep -q PUSHED "$T/gates-appended"'
-ok "landq refuses to start without a fleet folder, naming setup-lander.sh" '( unset MAOCODE_FLEET_DIR; LANDQ_CONFIG=$T/absent.conf bash "$LQ" status 2>&1 | grep -q setup-lander.sh )'
+ok "landq refuses to start without a fleet folder, naming setup-lander.sh" '( unset NOTRECODE_FLEET_DIR; LANDQ_CONFIG=$T/absent.conf bash "$LQ" status 2>&1 | grep -q setup-lander.sh )'
 
 # The queue host as last resort (`host local,…,when=unreachable`): config-driven, no shards, same fetch path. It is
 # picked only when every earlier lander is unreachable; an earlier one that answers but cannot land leaves the batch queued.

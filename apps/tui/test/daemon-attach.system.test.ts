@@ -37,7 +37,7 @@ const terminal = (options: {
       // status line plain text and the pty is the only terminal here.
       env: {
         HOME: options.home,
-        MAOCODE_HOME: options.home,
+        NOTRECODE_HOME: options.home,
         PATH: globalThis.process?.env?.PATH ?? '/usr/bin:/bin',
         TERM: 'xterm-256color',
         NO_COLOR: '1',
@@ -156,7 +156,7 @@ describe('mao tui through a daemon attach', () => {
           project,
           pidFile: path.join(root, 'remote.pid'),
           args: ['tui', '--url', other.slot.file.url],
-          env: { MAOCODE_TOKEN: other.token },
+          env: { NOTRECODE_TOKEN: other.token },
         })
         yield* drewAttached({
           session: remote,

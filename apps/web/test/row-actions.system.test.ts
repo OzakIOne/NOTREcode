@@ -9,7 +9,7 @@ import { openSession, openThreads, platform, seeText, type Viewport } from './de
  * (eight at most) that take a thread. Archive leads (Enter), Fork follows (Mod+Enter); each opens its own form with the thread
  * filled in, and the form's Run is what writes. Escape goes back one level. ⌘K on the row lists all of them above
  * Everything; a phone's long press opens the same actions as a sheet. Evidence lands under
- * `artifacts/poc-2026-12-05/row-action-panel/` with `MAOCODE_SCREENSHOTS=1`.
+ * `artifacts/poc-2026-12-05/row-action-panel/` with `NOTRECODE_SCREENSHOTS=1`.
  */
 const desktop: Viewport = { name: 'desktop', width: 1280, height: 800, colorScheme: 'light' }
 const phone: Viewport = { name: 'phone', width: 390, height: 844, colorScheme: 'light', touch: true }

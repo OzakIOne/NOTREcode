@@ -93,7 +93,7 @@ Both are Effect UI modules on the plugin UI API (the API presence's watching chi
    the phone layout has no panel chooser in v1: the status-bar chip's list is the phone's touch path.
 
 Every image below was captured by the system test against a real `mao serve` and a real remote `mao` call:
-`MAOCODE_SCREENSHOTS=1 pnpm exec vitest run apps/web/test/server-clients.system.test.ts`.
+`NOTRECODE_SCREENSHOTS=1 pnpm exec vitest run apps/web/test/server-clients.system.test.ts`.
 
 ![The Clients panel: this browser and the remote mao as two connected devices, the CLI's sessions expanded](artifacts/server-clients-desktop-01-live.png)
 ![The remote mao under Seen before once it stopped](artifacts/server-clients-desktop-02-history.png)

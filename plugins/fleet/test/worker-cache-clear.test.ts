@@ -91,7 +91,7 @@ const cachedHome = (prefix: string) =>
 describe('the default worker home', () => {
   // 15 s: three temp directories and three ConfigProvider reads; no process, no socket.
   it.live(
-    'sits under MAOCODE_HOME, then $HOME/.maocode, and TMPDIR only when neither is set',
+    'sits under NOTRECODE_HOME, then $HOME/.maocode, and TMPDIR only when neither is set',
     () =>
       live(
         Effect.gen(function* () {
@@ -105,14 +105,14 @@ describe('the default worker home', () => {
           const under = (env: Record<string, string>) => homeFor('emi').pipe(Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env }))))
 
           assert.strictEqual(
-            yield* under({ MAOCODE_HOME: maocodeHome, HOME: userHome, TMPDIR: temporary }),
+            yield* under({ NOTRECODE_HOME: maocodeHome, HOME: userHome, TMPDIR: temporary }),
             path.join(maocodeHome, 'workers', 'emi'),
             'a worker home belongs to the installation home it serves',
           )
           assert.strictEqual(
             yield* under({ HOME: userHome, TMPDIR: temporary }),
             path.join(userHome, '.maocode', 'workers', 'emi'),
-            'without MAOCODE_HOME, the installation home is $HOME/.maocode',
+            'without NOTRECODE_HOME, the installation home is $HOME/.maocode',
           )
           assert.strictEqual(
             yield* under({ TMPDIR: temporary }),
@@ -197,7 +197,7 @@ describe('mao worker cache clear', () => {
   )
 
   it.live(
-    'clears the home --id resolves under MAOCODE_HOME',
+    'clears the home --id resolves under NOTRECODE_HOME',
     () =>
       live(
         Effect.gen(function* () {
@@ -209,7 +209,7 @@ describe('mao worker cache clear', () => {
           yield* fs.writeFileString(path.join(home, 'blobs', 'blob-1'), 'x'.repeat(4))
           const cleared: Recorded = { stdout: [], stderr: [] }
           yield* clearCache(cleared, { id: 'emi', confirm: true }).pipe(
-            Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MAOCODE_HOME: installation } }))),
+            Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: installation } }))),
           )
           assert.deepStrictEqual(cleared.stdout, [`cleared 4 B from ${home}`])
           assert.isFalse(yield* fs.exists(path.join(home, 'blobs')))

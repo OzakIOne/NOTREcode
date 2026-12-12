@@ -196,7 +196,7 @@ const boot = <A, E>(
         ...(options.plugins ?? []),
       ],
     })
-    const environment = Layer.mergeAll(platformLayer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MAOCODE_HOME: dirs.home } })))
+    const environment = Layer.mergeAll(platformLayer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: dirs.home } })))
     return yield* use({ dirs, asked }).pipe(Effect.provide(runtime.pipe(Layer.provide(environment))))
   })
 

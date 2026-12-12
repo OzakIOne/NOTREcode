@@ -72,7 +72,7 @@ const program = Effect.gen(function* () {
     home,
     project: null,
     profile: 'server',
-    env: { MAOCODE_SECRET_BENCH: 'bench-token' },
+    env: { NOTRECODE_SECRET_BENCH: 'bench-token' },
     capabilities: ['models', 'agent-loop', 'memory'],
     scripted: script,
   })

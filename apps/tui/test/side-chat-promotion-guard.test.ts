@@ -18,7 +18,7 @@ import { frameMatching } from './screen-frames.ts'
  * The frames at 80×24 and 120×40 are the evidence, under `artifacts/g2-side-promotion/`.
  */
 
-const artifacts = process.env['MAOCODE_SCREENSHOTS'] === '1'
+const artifacts = process.env['NOTRECODE_SCREENSHOTS'] === '1'
 
 const at = 1
 const authorOf = (kind: 'human' | 'agent') => ({ id: kind === 'human' ? 'you' : 'side-agent', kind, installation: null })

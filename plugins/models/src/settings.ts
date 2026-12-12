@@ -62,7 +62,7 @@ export const ModelsSettings = Schema.Struct({
 export type ModelsSettings = typeof ModelsSettings.Type
 
 /**
- * The scripted-model script file `MAOCODE_SCRIPTED_MODEL` names: the format the CLI and the web dev server read before
+ * The scripted-model script file `NOTRECODE_SCRIPTED_MODEL` names: the format the CLI and the web dev server read before
  * any plugin loads, so it lives here with the contract, not in the module that also builds the provider from it.
  */
 export const ScriptedFailure = Schema.Literals(['rate-limited', 'overloaded', 'server', 'auth', 'quota', 'invalid-request'])
@@ -205,7 +205,7 @@ const routed = (turns: ReadonlyArray<SerializedTurn>): ReadonlyArray<ScriptedSte
   return turns.map(() => pick)
 }
 
-/** A `MAOCODE_SCRIPTED_MODEL` script as its readers (`mao` and the web dev server) play it. */
+/** A `NOTRECODE_SCRIPTED_MODEL` script as its readers (`mao` and the web dev server) play it. */
 export class ScriptedScript {
   /** The turn a script file line describes: every field it sets, none it leaves out (a turn reports no usage it omitted). */
   static readonly toTurn = toTurn

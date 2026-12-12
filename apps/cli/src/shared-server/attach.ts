@@ -38,7 +38,7 @@ export interface SharedServerOptions {
   /** The terminal's environment; defaults to this process's. */
   readonly env?: Readonly<Record<string, string | undefined>> | undefined
   /**
-   * Extra variables for the daemon this terminal starts. Production passes none: the tests' `MAOCODE_SHARED_SERVER_*`
+   * Extra variables for the daemon this terminal starts. Production passes none: the tests' `NOTRECODE_SHARED_SERVER_*`
    * knobs are deliberately kept out of the allowlist and out of `envKey` (opencode's leaked-service-state scar), so only
    * a test can set them, explicitly here.
    */
@@ -319,8 +319,8 @@ export const sharedServer = (options: SharedServerOptions): Effect.Effect<Option
         if (home === undefined)
           return yield* Effect.andThen(
             warn(
-              'neither MAOCODE_HOME nor HOME is set',
-              'Set MAOCODE_HOME to the installation directory, or set cli.sharedServer off to always run in-process.',
+              'neither NOTRECODE_HOME nor HOME is set',
+              'Set NOTRECODE_HOME to the installation directory, or set cli.sharedServer off to always run in-process.',
             ),
             Effect.succeed(Option.none<SharedServerAttached>()),
           )

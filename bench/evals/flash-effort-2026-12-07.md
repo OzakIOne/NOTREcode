@@ -155,8 +155,8 @@ tools (`fs.*`, `shell.run`, `glob`, `grep`) inside its scratch workspace and not
 ## Appendix B: the observation patch (uncommitted)
 
 Both arms ran against this checkout plus the diff below. It only observes: it writes the provider's own `Finish` usage to
-a JSONL file named by `MAOCODE_EVAL_USAGE_FILE`, and tags each run's child process with its eval cell
-(`MAOCODE_EVAL_CELL`) so rows can be joined. It changes no prompt, tool, model request or scorer. It was reverted before
+a JSONL file named by `NOTRECODE_EVAL_USAGE_FILE`, and tags each run's child process with its eval cell
+(`NOTRECODE_EVAL_CELL`) so rows can be joined. It changes no prompt, tool, model request or scorer. It was reverted before
 the report was committed.
 
 ```diff
@@ -177,11 +177,11 @@ index 6640dc9348..b781dd5369 100644
      services.spawner.spawn(
        ChildProcess.make(cli.command, [...cli.args, ...args], {
          cwd: place.cwd,
--        env: { MAOCODE_HOME: place.home, MAOCODE_SCRIPTED_MODEL: place.script, NO_COLOR: '1' },
+-        env: { NOTRECODE_HOME: place.home, NOTRECODE_SCRIPTED_MODEL: place.script, NO_COLOR: '1' },
 +        env: {
-+          MAOCODE_HOME: place.home,
-+          MAOCODE_SCRIPTED_MODEL: place.script,
-+          ...(place.cell === undefined ? {} : { MAOCODE_EVAL_CELL: place.cell }),
++          NOTRECODE_HOME: place.home,
++          NOTRECODE_SCRIPTED_MODEL: place.script,
++          ...(place.cell === undefined ? {} : { NOTRECODE_EVAL_CELL: place.cell }),
 +          NO_COLOR: '1',
 +        },
          extendEnv: true,
@@ -209,14 +209,14 @@ index d9e8f341ee..37349aa136 100644
    ...(timing.firstPartAt === undefined ? EMPTY_ATTRIBUTION : { ttftMs: Math.max(0, timing.firstPartAt - timing.started) }),
  })
 
-+/** Local eval instrumentation (uncommitted): one JSON line per finished call when MAOCODE_EVAL_USAGE_FILE is set. */
++/** Local eval instrumentation (uncommitted): one JSON line per finished call when NOTRECODE_EVAL_USAGE_FILE is set. */
 +const appendUsageRow = (part: Finish) => {
-+  const sink = process.env.MAOCODE_EVAL_USAGE_FILE
++  const sink = process.env.NOTRECODE_EVAL_USAGE_FILE
 +  if (sink === undefined || sink === '') return
 +  appendFileSync(
 +    sink,
 +    `${JSON.stringify({
-+      cell: process.env.MAOCODE_EVAL_CELL ?? null,
++      cell: process.env.NOTRECODE_EVAL_CELL ?? null,
 +      pid: process.pid,
 +      at: Date.now(),
 +      model: part.model,
@@ -275,7 +275,7 @@ reasoningTokens, costMicros, measured}`.
 ## Appendix C: reproduction
 
 ```sh
-export MAOCODE_HOME=$PWD/.tmp/home-auto               # a scratch home, never ~/.maocode
+export NOTRECODE_HOME=$PWD/.tmp/home-auto               # a scratch home, never ~/.maocode
 mao plugins enable evals
 mao trust --yes                                        # loads .maocode/evals
 mao config set evals.accounts '[{"id":"opencode-go_mathias","kind":"api","provider":"opencode-go","secret":"secret:OPENCODE_GO_MATHIAS_API_KEY"},{"id":"opencode-go_alex","kind":"api","provider":"opencode-go","secret":"secret:OPENCODEX_OPENCODE_GO_API_KEY"}]'

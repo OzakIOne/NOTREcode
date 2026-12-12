@@ -45,7 +45,7 @@ const otlpHealth = (report: ReturnType<typeof healthFrom>, endpoint: string) => 
 
 const storeHealth = (report: ReturnType<typeof healthFrom>) => (outcome: TraceStoreOutcome) => {
   const problem = 'spans could not be written to the local trace store'
-  const hint = 'Check that the SQLite database under MAOCODE_HOME is writable, or set plugins.builtin.tracing.config.store.enabled to false.'
+  const hint = 'Check that the SQLite database under NOTRECODE_HOME is writable, or set plugins.builtin.tracing.config.store.enabled to false.'
   if (outcome._tag === 'Failed') return report({ source: 'tracing.store', problem, hint, error: outcome.error })
   if (outcome._tag === 'Dropped')
     return report({

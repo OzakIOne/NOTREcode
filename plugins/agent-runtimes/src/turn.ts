@@ -776,7 +776,7 @@ export const externalTurnBody = (deps: TurnDeps) => (input: ExternalTurnInput) =
                     reportHealth({
                       source: 'usage.record',
                       problem: 'an external agent turn was not recorded, so usage reports and budgets miss it',
-                      hint: 'Check that the SQLite database under MAOCODE_HOME is writable (usage.report shows what was recorded), then retry.',
+                      hint: 'Check that the SQLite database under NOTRECODE_HOME is writable (usage.report shows what was recorded), then retry.',
                       error,
                     }),
                   ),

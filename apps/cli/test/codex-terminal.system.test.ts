@@ -23,7 +23,7 @@ const terminalWithCodex = (args: ReadonlyArray<string>, fixtureFlag: string) =>
       path.join(dirs.home, 'config.json'),
       JSON.stringify({ approvals: { mode: 'ask' }, plugins: { builtin: { 'agent-runtimes': { enabled: true, config: { mcpGateway: false } } } } }),
     )
-    const env = { HOME: dirs.home, MAOCODE_HOME: dirs.home, MAOCODE_SHARED_SERVER: 'off', PATH: `${bin}:${globalThis.process?.env.PATH ?? ''}` }
+    const env = { HOME: dirs.home, NOTRECODE_HOME: dirs.home, NOTRECODE_SHARED_SERVER: 'off', PATH: `${bin}:${globalThis.process?.env.PATH ?? ''}` }
     const terminal = yield* spawnPty({ args, cwd: dirs.project, env, pidFile: path.join(dirs.root, 'mao.pid') })
     const command = (words: ReadonlyArray<string>) =>
       spawner.spawn(ChildProcess.make(host.execPath, [cli, ...words], { cwd: dirs.project, env, extendEnv: true, stdin: 'ignore' }))

@@ -10,7 +10,7 @@ import { builtin, builtinPlugins, local, operationsExplain, type ProfileOptions,
 import { environment, platform, scratch, shoutPlugin } from './harness.ts'
 
 const session = <A, E>(options: { readonly home: string; readonly profile?: ProfileOptions; readonly use: Effect.Effect<A, E, Kernel | Runtime> }) =>
-  options.use.pipe(Effect.provide(local(options.profile).pipe(Layer.provide(environment({ MAOCODE_HOME: options.home })))))
+  options.use.pipe(Effect.provide(local(options.profile).pipe(Layer.provide(environment({ NOTRECODE_HOME: options.home })))))
 
 const NoConfig = Schema.Struct({})
 
@@ -296,7 +296,7 @@ describe('built-in plugins', () => {
           const failure = yield* Effect.flip(kernel.invoke(pushPublicKey, {}))
           assert.strictEqual(failure._tag, 'PushNotConfigured')
           if (failure._tag !== 'PushNotConfigured') throw new Error('unreachable')
-          assert.include(failure.hint, 'MAOCODE_SECRET_VAPID')
+          assert.include(failure.hint, 'NOTRECODE_SECRET_VAPID')
         }),
       })
     }).pipe(Effect.provide(platform)),

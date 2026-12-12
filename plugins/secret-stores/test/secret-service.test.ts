@@ -5,16 +5,16 @@ import { secretServiceBackend } from '../src/secret-service.ts'
 import type { SecretBackend } from '@maocode/runtime-contracts/secret-backends'
 
 /**
- * The Linux Secret Service through the real `secret-tool`: opt-in (`MAOCODE_TEST_SECRET_TOOL=1`) and only with an
+ * The Linux Secret Service through the real `secret-tool`: opt-in (`NOTRECODE_TEST_SECRET_TOOL=1`) and only with an
  * unlocked login keyring on a session bus (the CI step runs it under `dbus-run-session` with gnome-keyring). The service
  * is `maocode-test-<hex>`, so no item this person owns is read or written, and everything written is deleted.
  */
-const optedIn = globalThis.process.env['MAOCODE_TEST_SECRET_TOOL'] === '1'
+const optedIn = globalThis.process.env['NOTRECODE_TEST_SECRET_TOOL'] === '1'
 const absent =
   globalThis.process.platform === 'linux'
     ? optedIn
       ? false
-      : 'the Secret Service test writes real keyring items: set MAOCODE_TEST_SECRET_TOOL=1 with an unlocked keyring to run it'
+      : 'the Secret Service test writes real keyring items: set NOTRECODE_TEST_SECRET_TOOL=1 with an unlocked keyring to run it'
     : 'the Secret Service exists on Linux'
 
 /** The value the round trip stores: no output, error or argv of this store may contain it. */
@@ -68,19 +68,19 @@ describe.skipIf(absent)('the Linux Secret Service backend', () => {
         assert.strictEqual(probe.state, 'ready', `the keyring is unlocked on this machine: ${String(probe.next)}`)
         assert.include(probe.location, namespace)
 
-        yield* store('MAOCODE_TEST_ALIAS', value)
-        const read = yield* backend.get('MAOCODE_TEST_ALIAS')
+        yield* store('NOTRECODE_TEST_ALIAS', value)
+        const read = yield* backend.get('NOTRECODE_TEST_ALIAS')
         assert.isTrue(Option.isSome(read))
         assert.strictEqual(Option.isSome(read) ? Redacted.value(read.value) : '', value)
-        assert.include(yield* listed(backend, names => names.includes('MAOCODE_TEST_ALIAS')), 'MAOCODE_TEST_ALIAS')
+        assert.include(yield* listed(backend, names => names.includes('NOTRECODE_TEST_ALIAS')), 'NOTRECODE_TEST_ALIAS')
 
         const remove = backend.remove
         if (remove === undefined) return yield* Effect.die('the Secret Service backend is writable')
-        assert.isTrue(yield* remove('MAOCODE_TEST_ALIAS'))
-        assert.isTrue(Option.isNone(yield* backend.get('MAOCODE_TEST_ALIAS')))
-        assert.notInclude(yield* listed(backend, names => !names.includes('MAOCODE_TEST_ALIAS')), 'MAOCODE_TEST_ALIAS')
+        assert.isTrue(yield* remove('NOTRECODE_TEST_ALIAS'))
+        assert.isTrue(Option.isNone(yield* backend.get('NOTRECODE_TEST_ALIAS')))
+        assert.notInclude(yield* listed(backend, names => !names.includes('NOTRECODE_TEST_ALIAS')), 'NOTRECODE_TEST_ALIAS')
         // Clearing an absent item is not an error: it says it removed nothing.
-        assert.isFalse(yield* remove('MAOCODE_TEST_ALIAS'))
+        assert.isFalse(yield* remove('NOTRECODE_TEST_ALIAS'))
       }).pipe(Effect.ensuring(cleanup))
     }),
   )

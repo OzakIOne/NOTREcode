@@ -57,7 +57,7 @@ export interface WebAuthPluginOptions extends WebAuthSettings {
    */
   readonly ownerParticipant?: Participant | undefined
   /**
-   * What a shell on the server types to reach this installation (`mao`, or `MAOCODE_HOME=<home> mao` for a non-default
+   * What a shell on the server types to reach this installation (`mao`, or `NOTRECODE_HOME=<home> mao` for a non-default
    * home). The owner's inbox notification names it in full; the unauthenticated waiting page shows only
    * `mao approve <match code>` and whether the home differs, never the path. Omitted: `mao`.
    */

@@ -47,7 +47,7 @@ describe('spaces: a CLI session', () => {
         const home = yield* fs.makeTempDirectoryScoped({ prefix: 'maocode-spaces-cli-' })
         // The one setting the session needs: spaces on. Nothing else is enabled, and nothing is shared but this home.
         yield* fs.writeFileString(path.join(home, 'config.json'), JSON.stringify({ plugins: { builtin: { spaces: { enabled: true } } } }))
-        const env = { MAOCODE_HOME: home, MAOCODE_PROJECT: home, MAOCODE_OPEN: '0' }
+        const env = { NOTRECODE_HOME: home, NOTRECODE_PROJECT: home, NOTRECODE_OPEN: '0' }
         // A fresh process per call: the claim is that the session survives across them, in the home alone.
         const mao = (args: ReadonlyArray<string>) =>
           Effect.gen(function* () {
@@ -82,7 +82,7 @@ describe('spaces: a CLI session', () => {
           .replace(epochMillis, '<time>')
 
         const file = yield* path.fromFileUrl(transcript)
-        if (yield* Effect.sync(() => process.env['MAOCODE_SCREENSHOTS'] === '1')) {
+        if (yield* Effect.sync(() => process.env['NOTRECODE_SCREENSHOTS'] === '1')) {
           yield* fs.makeDirectory(path.dirname(file), { recursive: true })
           yield* fs.writeFileString(file, recorded)
           return
@@ -91,7 +91,7 @@ describe('spaces: a CLI session', () => {
         assert.strictEqual(
           recorded,
           expected,
-          'the CLI session matches plugins/spaces/artifacts/cli-session.txt; re-record it with MAOCODE_SCREENSHOTS=1 pnpm exec vitest run --project system plugins/spaces/test/cli-session.system.test.ts',
+          'the CLI session matches plugins/spaces/artifacts/cli-session.txt; re-record it with NOTRECODE_SCREENSHOTS=1 pnpm exec vitest run --project system plugins/spaces/test/cli-session.system.test.ts',
         )
       }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer))),
     // Ten CLI processes from source on one SQLite home, each booting the plugin set (~1 s).

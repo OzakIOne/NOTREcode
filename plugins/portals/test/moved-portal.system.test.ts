@@ -58,7 +58,7 @@ import { HttpServerRequest, HttpServerResponse } from 'effect/http'
 const program = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
-  const port = Number(process.env['MAOCODE_PORT_HTTP'])
+  const port = Number(process.env['NOTRECODE_PORT_HTTP'])
   // Only a service started for a move is fenced; the one that ran before the move answers any epoch.
   const epoch = process.env['MAO_SCRATCH_EPOCH'] ?? ''
   const counter = path.join(process.cwd(), 'data', 'counter')

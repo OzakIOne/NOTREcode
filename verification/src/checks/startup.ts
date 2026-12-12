@@ -256,7 +256,7 @@ export const startupBudgetCheck: Check = {
       if (yield* fs.exists(binary).pipe(Effect.orElseSucceed(() => false))) artifacts.push({ runtime: 'bun', command: [binary] })
 
       // One thread, so `mao threads list` reads a row: a measured command must do its work, not skip it.
-      const env = { MAOCODE_HOME: home, NODE_NO_WARNINGS: '1', NODE_COMPILE_CACHE: compileCache }
+      const env = { NOTRECODE_HOME: home, NODE_NO_WARNINGS: '1', NODE_COMPILE_CACHE: compileCache }
       const primed = yield* Commands.run({ command: node, args: [path.join(dist, 'mao.mjs'), 'threads', 'new', 'bench'], cwd: project, env })
       yield* Checks.requireThat(primed.exitCode === 0, `threads new exited ${primed.exitCode}`, Checks.tail(primed.stdout, primed.stderr))
 

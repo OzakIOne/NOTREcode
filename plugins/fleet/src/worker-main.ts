@@ -46,7 +46,7 @@ export interface JoinWorkerInput {
 
 /**
  * The directory a worker keeps its blob cache, its materialized snapshots and its pid file in:
- * `<maocode home>/workers/<workerId>`, where the maocode home is `MAOCODE_HOME`, else `$HOME/.maocode` — the same
+ * `<maocode home>/workers/<workerId>`, where the maocode home is `NOTRECODE_HOME`, else `$HOME/.maocode` — the same
  * resolution a snapshot refuses to carry (`snapshot.ts` `maocodeHomeOf`). A cache under the installation home sits
  * beside the runs that filled it, so an operator finds it where they look for what this machine costs and
  * `mao worker cache clear` empties it in place; the 2026-11-30 dogfood found 126 MB left in `$TMPDIR` long after the
@@ -55,14 +55,14 @@ export interface JoinWorkerInput {
  *
  * This home is also how a worker opts into holding Claude accounts: `workers/<id>/claude-profiles.json` (mode 0600) maps
  * an opaque account id to the CLI home approved for it and the `secrets/` alias its token lives in. There is no flag
- * and no default: a worker that keeps no such file binds nothing and refuses every `MAOCODE_FLEET_CLAUDE_PROFILE` run
+ * and no default: a worker that keeps no such file binds nothing and refuses every `NOTRECODE_FLEET_CLAUDE_PROFILE` run
  * (`worker-claude-profile.ts`), so a joined host never spends the coordinator's subscription.
  */
 export const homeFor = (workerId: string) =>
   Effect.gen(function* () {
     const path = yield* Path.Path
     const workers = (root: string) => path.join(root, 'workers', workerId)
-    const explicit = yield* Config.option(Config.String('MAOCODE_HOME'))
+    const explicit = yield* Config.option(Config.String('NOTRECODE_HOME'))
     if (Option.isSome(explicit)) return workers(path.resolve(explicit.value))
     const userHome = yield* Config.option(Config.String('HOME'))
     if (Option.isSome(userHome)) return workers(path.join(path.resolve(userHome.value), '.maocode'))
@@ -348,9 +348,9 @@ const join = Command.make(
     ),
     token: Flag.String('token').pipe(
       Flag.withDescription(
-        'Enrollment token from fleet.enroll; falls back to MAOCODE_ENROLLMENT_TOKEN, then to the credential this home kept for this coordinator and id.',
+        'Enrollment token from fleet.enroll; falls back to NOTRECODE_ENROLLMENT_TOKEN, then to the credential this home kept for this coordinator and id.',
       ),
-      Flag.withFallbackConfig(Config.String('MAOCODE_ENROLLMENT_TOKEN')),
+      Flag.withFallbackConfig(Config.String('NOTRECODE_ENROLLMENT_TOKEN')),
       Flag.optional,
     ),
   },

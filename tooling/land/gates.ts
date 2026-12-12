@@ -543,8 +543,8 @@ const affectedPlan = (input: { readonly selection: Selection; readonly alreadyRu
   return { kind: 'selected', files, why: `selected by checks.select against ${input.base}${added}` }
 }
 
-/** `MAOCODE_LAND_SELECT_UNIT=0`: the diagnostic opt-out, for comparing this gate with the `vitest related` one. */
-const selectionOptedOut = (env: Record<string, string | undefined> | undefined) => env?.['MAOCODE_LAND_SELECT_UNIT'] === '0'
+/** `NOTRECODE_LAND_SELECT_UNIT=0`: the diagnostic opt-out, for comparing this gate with the `vitest related` one. */
+const selectionOptedOut = (env: Record<string, string | undefined> | undefined) => env?.['NOTRECODE_LAND_SELECT_UNIT'] === '0'
 
 /** The one field `hasSelector` reads, decoded: every other key of a manifest is none of the land's business. */
 const SelectorManifest = Schema.Struct({ scripts: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)) })
@@ -586,7 +586,7 @@ const hasSelector = (cwd: string): Effect.Effect<boolean, GatesFailed, FileSyste
 /**
  * The affected gate's plan. Three rules, in the order a lead needs them: a base that moved under the gates invalidates
  * every record the selection was read from, so the recheck runs every `unit` file; a checkout without `test:select` (or
- * with `MAOCODE_LAND_SELECT_UNIT=0`) keeps `vitest related`; otherwise the recorded selection answers, and a refusal no
+ * with `NOTRECODE_LAND_SELECT_UNIT=0`) keeps `vitest related`; otherwise the recorded selection answers, and a refusal no
  * record can carry — a toolchain file, an added, deleted or renamed path, no record at all, a selector that cannot read
  * the checkout — runs every `unit` file and says why.
  */

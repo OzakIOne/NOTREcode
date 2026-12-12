@@ -11,7 +11,7 @@ import { fill, openSession, openThreads, platform, pressKey, seeAttached, seeTex
  * panel's own form, the row shows the time it has left, "Open in browser" mints a ticket and the gateway serves the
  * forwarded page, the `mao-portal:` link appears for a teammate, Extend and Close each ask first, and the status bar
  * counts only the portals still open. At 1280 and 390 px, with the phone's buttons measured at the 44 px touch target.
- * Screenshots under `apps/web/artifacts/` with `MAOCODE_SCREENSHOTS=1`.
+ * Screenshots under `apps/web/artifacts/` with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [
@@ -98,7 +98,7 @@ describe('web: portals', () => {
       () =>
         Effect.gen(function* () {
           const { port } = yield* fixtureServer
-          const { paths, open, pageErrors } = yield* openSession(script, { env: { MAOCODE_WEB_ENABLE: 'portals,processes' } })
+          const { paths, open, pageErrors } = yield* openSession(script, { env: { NOTRECODE_WEB_ENABLE: 'portals,processes' } })
           const data = { thread: '', server: '', token: '' }
 
           for (const viewport of viewports) {

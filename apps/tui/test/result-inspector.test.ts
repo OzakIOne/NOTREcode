@@ -78,7 +78,7 @@ const doctorReport: typeof installationDoctor.output.Type = {
   worst: 'warn',
   findings: [
     { check: 'home', status: 'ok', summary: '/h is writable', hint: null },
-    { check: 'database', status: 'warn', summary: 'the database is 1200 MB', hint: 'Set MAOCODE_HOME to another directory, or prune the runs.' },
+    { check: 'database', status: 'warn', summary: 'the database is 1200 MB', hint: 'Set NOTRECODE_HOME to another directory, or prune the runs.' },
   ],
 }
 
@@ -363,7 +363,7 @@ describe('the result inspector', () => {
         const result = yield* frameMatching(frames, seen => inResult(seen, 'installation.doctor'), 'the doctor report')
         assert.include(result.text, 'installation.doctor', 'the result names the operation it read')
         assert.include(result.text, 'the database is 1200 MB', 'the warning is on screen')
-        assert.include(result.text, 'Set MAOCODE_HOME to another directory', 'the finding carries the way out of it')
+        assert.include(result.text, 'Set NOTRECODE_HOME to another directory', 'the finding carries the way out of it')
         // The report leads with what needs attention and counts what passed, instead of listing it: which checks this
         // machine fails differs, the shape does not.
         assert.match(result.text, /! \d+ warnings?/u, 'the report leads with the warnings')

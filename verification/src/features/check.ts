@@ -292,7 +292,7 @@ const capture = Effect.fn('features capture')(function* (options: {
   if (!options.file.endsWith('.png'))
     return refused(
       `${options.file} is not a .png file`,
-      'Re-capture it as a PNG (`shot --feature`, or a system test with MAOCODE_SCREENSHOTS=1) and name the file it writes.',
+      'Re-capture it as a PNG (`shot --feature`, or a system test with NOTRECODE_SCREENSHOTS=1) and name the file it writes.',
     )
   const header = yield* Effect.scoped(
     Effect.gen(function* () {
@@ -306,7 +306,7 @@ const capture = Effect.fn('features capture')(function* (options: {
   if (size === undefined || size.width <= 0 || size.height <= 0)
     return refused(
       `${options.file} is not a PNG image`,
-      'Re-capture it as a PNG (`shot --feature`, or a system test with MAOCODE_SCREENSHOTS=1) and name the file it writes.',
+      'Re-capture it as a PNG (`shot --feature`, or a system test with NOTRECODE_SCREENSHOTS=1) and name the file it writes.',
     )
   return { ok: true, real: real.success } satisfies Capture
 })
@@ -552,7 +552,7 @@ const run = Effect.fn('features check')(function* (options: { readonly repoRoot:
             repoRootReal,
             files: [proof.desktop, ...(proof.phone === undefined ? [] : [proof.phone])],
             missing: shot => `${shot} does not exist`,
-            missingFix: 'Capture the pair (`shot --feature`, or a system test with MAOCODE_SCREENSHOTS=1) and commit it.',
+            missingFix: 'Capture the pair (`shot --feature`, or a system test with NOTRECODE_SCREENSHOTS=1) and commit it.',
             at,
           })
           continue

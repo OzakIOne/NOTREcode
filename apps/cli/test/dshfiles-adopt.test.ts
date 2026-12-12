@@ -43,7 +43,7 @@ const vitestReport = [
 /**
  * The dshfiles items adopted in plans/23 on the CLI channel: project checks (declared, run, receipts, "done"), the
  * ask-the-user tool and the turn summary, each through its generated `mao` command, recorded under apps/cli/artifacts/
- * with `MAOCODE_SCREENSHOTS=1`.
+ * with `NOTRECODE_SCREENSHOTS=1`.
  */
 describe('mao checks, questions, turns: adopted from dshfiles', () => {
   it.live(

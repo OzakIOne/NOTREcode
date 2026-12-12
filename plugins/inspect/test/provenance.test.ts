@@ -24,7 +24,7 @@ const withRuntime = <A, E>(use: Effect.Effect<A, E, Kernel>) =>
       pluginLoad: 'off',
       builtins: withConfigBuiltin(builtinPlugins.map(entry => (entry.id === 'inspect' ? { ...entry, enabledByDefault: true } : entry))),
     })
-    const environment = ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MAOCODE_HOME: home } }))
+    const environment = ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: home } }))
     return yield* use.pipe(Effect.provide(runtime.pipe(Layer.provide(Layer.mergeAll(NodeServices.layer, environment)))))
   }).pipe(Effect.provideService(CurrentInvocation, person), Effect.scoped, Effect.provide(NodeServices.layer))
 

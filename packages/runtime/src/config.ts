@@ -417,7 +417,7 @@ export const InstallationConfigFile = Schema.Struct({
       maxInFlight: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 100_000 }))),
       /**
        * How long a `mao serve` that handed its port to a successor keeps watching it: a successor that dies before it
-       * binds or within this window gives the port back to this server. Default 30 s; `MAOCODE_SERVE_PROBATION_MS` overrides it.
+       * binds or within this window gives the port back to this server. Default 30 s; `NOTRECODE_SERVE_PROBATION_MS` overrides it.
        */
       probationMs: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 3_600_000 }))),
       /**
@@ -701,13 +701,13 @@ const decodeDocument = <S extends Schema.Codec<unknown, unknown>>(options: {
   })
 
 /**
- * Where this process keeps its installation data and which project it acts on. The home is `MAOCODE_HOME`, else
+ * Where this process keeps its installation data and which project it acts on. The home is `NOTRECODE_HOME`, else
  * `$HOME/.maocode`. A directory whose `.maocode/` is the installation home is not a project (`isInstallationHome`): the
  * project layer would add nothing, so discovery stops and the command runs with no project.
  */
 export const runtimePaths = Effect.fn('runtime paths')(function* (options: { readonly project?: string | null | undefined } = {}) {
   const path = yield* Path.Path
-  const explicit = yield* Config.option(Config.String('MAOCODE_HOME'))
+  const explicit = yield* Config.option(Config.String('NOTRECODE_HOME'))
   const userHome = yield* Config.option(Config.String('HOME'))
   const home = Option.isSome(explicit)
     ? path.resolve(explicit.value)
@@ -715,8 +715,8 @@ export const runtimePaths = Effect.fn('runtime paths')(function* (options: { rea
       ? path.join(userHome.value, '.maocode')
       : yield* invalidConfig({
           file: null,
-          problem: 'neither MAOCODE_HOME nor HOME is set',
-          hint: 'Set MAOCODE_HOME to the directory maocode should keep its data in.',
+          problem: 'neither NOTRECODE_HOME nor HOME is set',
+          hint: 'Set NOTRECODE_HOME to the directory maocode should keep its data in.',
         })
   if (options.project === null) return { home, project: null }
   const project = path.resolve(options.project ?? '.')
@@ -726,7 +726,7 @@ export const runtimePaths = Effect.fn('runtime paths')(function* (options: { rea
 const shellWord = (word: string) => (/^[\w./:@%+=-]+$/u.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`)
 
 /**
- * What a shell on this machine types to run `mao` against `home`: `mao`, or `MAOCODE_HOME=<home> mao` when the home is
+ * What a shell on this machine types to run `mao` against `home`: `mao`, or `NOTRECODE_HOME=<home> mao` when the home is
  * not the default `$HOME/.maocode`, because a shell without it (a systemd unit's home is not the login shell's) asks
  * another installation. A hint copied from a log or a waiting page must reach the installation that printed it.
  */
@@ -734,14 +734,14 @@ export const maoCommandFor = Effect.fn('runtime mao command')(function* (options
   const path = yield* Path.Path
   const userHome = yield* Config.option(Config.String('HOME')).pipe(Effect.orElseSucceed(() => Option.none<string>()))
   const isDefault = Option.isSome(userHome) && path.resolve(userHome.value, '.maocode') === path.resolve(options.home)
-  return isDefault ? 'mao' : `MAOCODE_HOME=${shellWord(options.home)} mao`
+  return isDefault ? 'mao' : `NOTRECODE_HOME=${shellWord(options.home)} mao`
 })
 
 /**
  * Whether the project's `.maocode/` is the installation home itself (`mao` run in `$HOME`): its config, profiles and
  * plugins already load as the installation's, and the rest is data (the database, caches, CLI profiles), so the project
  * layer adds nothing and trust reads none of it. `runtimePaths` never returns such a directory as the project. `$HOME`
- * is never a project either, even under another `MAOCODE_HOME`: its `.maocode/` is the default installation's data.
+ * is never a project either, even under another `NOTRECODE_HOME`: its `.maocode/` is the default installation's data.
  */
 export const isInstallationHome = Effect.fn('runtime project is home')(function* (options: { readonly home: string; readonly project: string }) {
   const fs = yield* FileSystem.FileSystem
@@ -863,7 +863,7 @@ const readProfile = (options: {
   })
 
 /**
- * The user profile this load applies (`UserProfiles.select`), with its `extends` chain: `--profile` / `MAOCODE_PROFILE`
+ * The user profile this load applies (`UserProfiles.select`), with its `extends` chain: `--profile` / `NOTRECODE_PROFILE`
  * (`requested`), else the installation's choice for the project, its default, then the project's suggestion. `project`
  * is `null` when the project does not load: an untrusted repository's profiles are never read. `null` when none is selected.
  */
@@ -878,7 +878,7 @@ const loadProfile = Effect.fn('runtime profile load')(function* (options: {
   /** The project exists but is not trusted: its profiles are not read, and the hint says how to load them. */
   readonly untrustedProject?: string | null
 }) {
-  const requested = options.requested ?? Option.getOrUndefined(yield* Config.option(Config.String('MAOCODE_PROFILE')))
+  const requested = options.requested ?? Option.getOrUndefined(yield* Config.option(Config.String('NOTRECODE_PROFILE')))
   const selection = UserProfiles.select({ requested, installation: options.installation, project: options.project, projectFile: options.projectFile })
   if (selection === null) return null
   if (!Schema.is(ProfileName)(selection.name))
@@ -944,9 +944,9 @@ const loadConfigLayers = Effect.fn('runtime config load')(function* (
     /** Default true. False skips the project document entirely. */
     readonly includeProject?: boolean
     readonly store?: ConfigStoreShape
-    /** A profile name this load must use (`--profile`); default `MAOCODE_PROFILE`, then the configured choice. */
+    /** A profile name this load must use (`--profile`); default `NOTRECODE_PROFILE`, then the configured choice. */
     readonly profile?: string | undefined
-    /** The recovery boot (`mao --safe`, `MAOCODE_SAFE=1`): skip the user profile and the project document entirely. */
+    /** The recovery boot (`mao --safe`, `NOTRECODE_SAFE=1`): skip the user profile and the project document entirely. */
     readonly safe?: boolean
   } = {},
 ) {

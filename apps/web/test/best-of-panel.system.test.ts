@@ -15,7 +15,7 @@ import { fill, openSession, platform, pressKey, seeVisible, type Viewport } from
  * ⌘K opens the panel: a plugin-contributed kind is opened through the generic panel opener, and its island code is
  * fetched only then (nothing of it is in the page's entry chunk).
  *
- * Screenshots under `apps/web/artifacts/` (desktop and phone) with `MAOCODE_SCREENSHOTS=1`.
+ * Screenshots under `apps/web/artifacts/` (desktop and phone) with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [
@@ -154,7 +154,7 @@ describe('Best-of panel', () => {
             // The workspace plugin branches from a project, so the dev session is started on the scratch repository.
             devArgs: ['--token', 'web-test-owner', '--project', repo],
             // `best-of` is off by default: a batch spends N model turns and N workspaces on one task.
-            env: { MAOCODE_WEB_ENABLE: 'best-of' },
+            env: { NOTRECODE_WEB_ENABLE: 'best-of' },
           })
 
           for (const viewport of viewports) {

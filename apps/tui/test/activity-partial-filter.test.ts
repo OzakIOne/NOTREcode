@@ -75,10 +75,10 @@ const fixture = (seeds: Ref.Ref<ReadonlyArray<Seed>>) =>
     ]),
   })
 
-/** Recorded frames (`MAOCODE_SCREENSHOTS=1`): the partial result at both terminal sizes a person reads it at. */
+/** Recorded frames (`NOTRECODE_SCREENSHOTS=1`): the partial result at both terminal sizes a person reads it at. */
 const record = (name: string, seen: Seen) =>
   Effect.gen(function* () {
-    if (process.env['MAOCODE_SCREENSHOTS'] !== '1') return
+    if (process.env['NOTRECODE_SCREENSHOTS'] !== '1') return
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     const directory = path.join(import.meta.dirname, '..', 'artifacts', 'e2-activity-partial')

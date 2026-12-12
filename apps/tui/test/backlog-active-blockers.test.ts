@@ -52,7 +52,7 @@ const shows = (seen: Seen, text: string) => seen.model.overlay._tag === 'OpResul
 const live = (name: string, test: () => Effect.Effect<void, unknown, NodeServices.NodeServices | Scope.Scope>, timeout: number) =>
   it.live(name, () => test().pipe(Effect.scoped, Effect.provide(NodeServices.layer), Effect.orDie), timeout)
 
-const artifacts = process.env['MAOCODE_SCREENSHOTS'] === '1'
+const artifacts = process.env['NOTRECODE_SCREENSHOTS'] === '1'
 
 /** The frames, under the order's own directory: `apps/tui/artifacts/g2-backlog-blockers/`. */
 const record = (name: string, seen: Seen) =>

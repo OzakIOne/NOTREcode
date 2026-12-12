@@ -14,7 +14,7 @@ import { fill, openSession, platform, pressKey, seeVisible, type Viewport } from
  * ⌘K opens the panel: a plugin-contributed kind is opened through the generic panel opener, and its island code is
  * fetched only then (nothing of it is in the page's entry chunk).
  *
- * Screenshots under `apps/web/artifacts/` (desktop and phone) with `MAOCODE_SCREENSHOTS=1`.
+ * Screenshots under `apps/web/artifacts/` (desktop and phone) with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [
@@ -127,9 +127,9 @@ describe('Drops panel', () => {
             devArgs: ['--token', 'web-test-owner'],
             // `drop` is off by default and requires `members`; the guest's own server token makes the second browser them.
             env: {
-              MAOCODE_WEB_ENABLE: 'drop,members',
-              MAOCODE_WEB_SECOND_PARTICIPANT: guest,
-              MAOCODE_WEB_SECOND_TOKEN: 'web-test-guest',
+              NOTRECODE_WEB_ENABLE: 'drop,members',
+              NOTRECODE_WEB_SECOND_PARTICIPANT: guest,
+              NOTRECODE_WEB_SECOND_TOKEN: 'web-test-guest',
             },
           })
 

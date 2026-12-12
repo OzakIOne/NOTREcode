@@ -11,7 +11,7 @@ export class TraceStoreError extends Schema.TaggedError<TraceStoreError>()('Trac
   reason: Schema.String,
   hint: Schema.String.pipe(
     Schema.withConstructorDefault(
-      Effect.succeed('Check that the SQLite database under MAOCODE_HOME is writable, or set plugins.builtin.tracing.config.store.enabled to false.'),
+      Effect.succeed('Check that the SQLite database under NOTRECODE_HOME is writable, or set plugins.builtin.tracing.config.store.enabled to false.'),
     ),
   ),
 }) {}

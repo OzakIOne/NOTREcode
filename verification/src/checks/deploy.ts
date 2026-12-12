@@ -61,8 +61,8 @@ export const vpsPlan = plan({
   id: 'deploy/vps-plan',
   title: 'The VPS stack plans against the real host (plan only)',
   config: 'alchemy.vps.ts',
-  env: ['MAOCODE_VPS_HOST'],
-  note: 'needs MAOCODE_VPS_HOST (root@host with SSH access); `plan` creates nothing',
+  env: ['NOTRECODE_VPS_HOST'],
+  note: 'needs NOTRECODE_VPS_HOST (root@host with SSH access); `plan` creates nothing',
   ledger: 'D2',
 })
 
@@ -75,18 +75,18 @@ export const vpsPlan = plan({
  *
  * Two rules shape it. It is read-only by construction: the only command it builds is the smoke, without `--seed`, so it
  * never creates, updates or removes a deployment — the marker is the owner's. And it reaches a deployed origin only when
- * the owner opts in with `MAOCODE_VERIFY_CLOUDFLARE=1`; the bearer arrives as `MAOCODE_CF_PROOF_TOKEN`, leaves as the
- * smoke's `MAOCODE_TOKEN` in the child's environment, and never appears in argv, in the report or in the evidence.
+ * the owner opts in with `NOTRECODE_VERIFY_CLOUDFLARE=1`; the bearer arrives as `NOTRECODE_CF_PROOF_TOKEN`, leaves as the
+ * smoke's `NOTRECODE_TOKEN` in the child's environment, and never appears in argv, in the report or in the evidence.
  */
 
 /** The read-only smoke the check runs: `--json`, and never `--seed`. */
 const smokeScript = 'deploy/src/worker-proof.ts'
 
 /** The owner's opt-in. Presence is not the gate: the run happens only when this is exactly `1`. */
-const gate = 'MAOCODE_VERIFY_CLOUDFLARE'
+const gate = 'NOTRECODE_VERIFY_CLOUDFLARE'
 
 /** The origin, the marker id the owner's `--seed` run printed, and the deployment bearer: names only, never values. */
-const inputs = ['MAOCODE_CF_PROOF_URL', 'MAOCODE_CF_PROOF_THREAD', 'MAOCODE_CF_PROOF_TOKEN'] as const
+const inputs = ['NOTRECODE_CF_PROOF_URL', 'NOTRECODE_CF_PROOF_THREAD', 'NOTRECODE_CF_PROOF_TOKEN'] as const
 
 /** Every phase a read-only run reports, in the order it proves them: the marker is read back, the seed wrote it. */
 const proven = ['health', 'auth', 'probe', 'marker', 'isolation'] as const
@@ -149,7 +149,7 @@ export class CloudflareLive {
       return Checks.failed(
         new CheckFailure({
           message: `the smoke against the deployment stopped: ${said === '' ? `exit ${run.exitCode} with no output` : said}`,
-          hint: `read it as it printed: MAOCODE_TOKEN=<the deployment bearer> node ${smokeScript} --origin <url> --thread <id>. The check reads the deployment and never redeploys it; a missing marker is restored by the owner's \`--seed\` run`,
+          hint: `read it as it printed: NOTRECODE_TOKEN=<the deployment bearer> node ${smokeScript} --origin <url> --thread <id>. The check reads the deployment and never redeploys it; a missing marker is restored by the owner's \`--seed\` run`,
           evidence: Checks.tail(withoutFrames(run.stdout), withoutFrames(run.stderr), 8),
         }),
       )
@@ -160,7 +160,7 @@ export class CloudflareLive {
       return Checks.failed(
         new CheckFailure({
           message: 'the smoke exited 0 but printed no report this check can read',
-          hint: `run it by hand to see what it printed: MAOCODE_TOKEN=<the deployment bearer> node ${smokeScript} --origin <url> --thread <id> --json`,
+          hint: `run it by hand to see what it printed: NOTRECODE_TOKEN=<the deployment bearer> node ${smokeScript} --origin <url> --thread <id> --json`,
           evidence: Checks.quote(run.stdout, 6),
         }),
       )
@@ -198,7 +198,7 @@ export const cloudflareLive: Check = {
   requires: {
     env: [gate, ...inputs],
     binaries: ['node'],
-    note: `needs an owner-approved deployment (${gate}=1, MAOCODE_CF_PROOF_URL and MAOCODE_CF_PROOF_THREAD from the \`--seed\` run, MAOCODE_CF_PROOF_TOKEN the deployment bearer); it reads the deployment and never redeploys it`,
+    note: `needs an owner-approved deployment (${gate}=1, NOTRECODE_CF_PROOF_URL and NOTRECODE_CF_PROOF_THREAD from the \`--seed\` run, NOTRECODE_CF_PROOF_TOKEN the deployment bearer); it reads the deployment and never redeploys it`,
   },
   run: context =>
     Effect.gen(function* () {
@@ -209,13 +209,13 @@ export const cloudflareLive: Check = {
       const missing = inputs.filter(name => (context.env[name] ?? '') === '')
       if (missing.length > 0)
         return Checks.skipped(
-          `${missing.join(', ')} is not set: the owner's \`--seed\` run prints the marker id (MAOCODE_CF_PROOF_THREAD) for the origin it deployed, and MAOCODE_CF_PROOF_TOKEN is that deployment's bearer`,
+          `${missing.join(', ')} is not set: the owner's \`--seed\` run prints the marker id (NOTRECODE_CF_PROOF_THREAD) for the origin it deployed, and NOTRECODE_CF_PROOF_TOKEN is that deployment's bearer`,
         )
       const run = yield* Commands.run({
         ...CloudflareLive.command({ origin: context.env[inputs[0]] ?? '', thread: context.env[inputs[1]] ?? '' }),
         cwd: context.repoRoot,
         // The bearer reaches the smoke's environment and nothing else: argv is world-readable.
-        env: { MAOCODE_TOKEN: context.env[inputs[2]] ?? '' },
+        env: { NOTRECODE_TOKEN: context.env[inputs[2]] ?? '' },
         timeoutMs: 120_000,
       })
       return CloudflareLive.verdict(run)

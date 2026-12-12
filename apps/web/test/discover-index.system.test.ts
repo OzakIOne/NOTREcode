@@ -14,7 +14,7 @@ import { fill, openSession, platform, pressKey, seeVisible, type Viewport } from
  * `plugin-manager`'s `index.url` at a static `maocode.catalog.json` served on a local port, and Discover lists its releases next
  * to the built-ins with the signature verdict on each card (Verified, Unsigned, Signature mismatch), the Not installed
  * segment, and a release page whose screenshot the server fetched. Desktop 1280 and phone 390; screenshots with
- * `MAOCODE_SCREENSHOTS=1`.
+ * `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [

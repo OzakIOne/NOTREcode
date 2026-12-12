@@ -8,7 +8,7 @@ import { writeRecording } from './scrub.ts'
 
 /**
  * Batch B2 of the remote work: the thread, workspace, checkpoint, process and tool commands. Each baseline under
- * `artifacts/render-parity/` was recorded from the hand-written command (`MAOCODE_RENDER_BASELINE=1`) before its code
+ * `artifacts/render-parity/` was recorded from the hand-written command (`NOTRECODE_RENDER_BASELINE=1`) before its code
  * changed; a command that became a generated exposure command must print the same text, and every command must print it
  * whether it runs here or with `--remote-url` (the `remote` describe below).
  */
@@ -49,7 +49,7 @@ const initRepo = (root: string) =>
  * Two commands print a value another process assigns, which differs in every run: `processes start` the supervisor's pid
  * and `workspaces integrate` the change id `jj` derived for the rebased revision. No baseline can pin them, so these
  * cases mask those two columns and compare the rest like `parityRecorder` does. Same capture switch and artifact
- * directory, so `MAOCODE_RENDER_BASELINE=1` records them with the others.
+ * directory, so `NOTRECODE_RENDER_BASELINE=1` records them with the others.
  */
 const volatileColumns = (text: string) => text.replace(/\t\d+\t/gu, '\t<pid>\t').replace(/→ [a-z0-9]{12}\b/gu, '→ <change>')
 
@@ -73,7 +73,7 @@ const maskedCheck = (options: {
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     const capture = Option.getOrElse(
-      yield* Config.option(Config.String('MAOCODE_RENDER_BASELINE')).pipe(Effect.orElseSucceed(() => Option.none<string>())),
+      yield* Config.option(Config.String('NOTRECODE_RENDER_BASELINE')).pipe(Effect.orElseSucceed(() => Option.none<string>())),
       () => '',
     )
     const args = options.remoteUrl === undefined ? options.args : [...options.args, '--remote-url', options.remoteUrl]
@@ -119,7 +119,7 @@ describe('batch B2 commands print their recorded baseline', () => {
           script,
           JSON.stringify([{ toolCalls: [{ name: 'fs_write', params: { path: 'written.txt', content: 'from the turn\n' } }] }, { text: ['Done.'] }]),
         )
-        const env = { MAOCODE_SCRIPTED_MODEL: script, ...jjEnvironment }
+        const env = { NOTRECODE_SCRIPTED_MODEL: script, ...jjEnvironment }
         const parity = yield* parityRecorder(dirs, env)
         const check = parity.check
         // `processes start` leaves this home's supervisor behind: stop it before the temporary home goes away.
@@ -185,9 +185,9 @@ describe('batch B2 commands print the same text locally and over --remote-url', 
           script,
           JSON.stringify([{ toolCalls: [{ name: 'fs_write', params: { path: 'written.txt', content: 'from the turn\n' } }] }, { text: ['Done.'] }]),
         )
-        // `MAOCODE_SECRET_ME` is the token the parity server accepts (`server.tokens` names it); the local run of a
+        // `NOTRECODE_SECRET_ME` is the token the parity server accepts (`server.tokens` names it); the local run of a
         // command that reaches `--remote-url` needs it too, to resolve the same alias.
-        const env = { MAOCODE_SCRIPTED_MODEL: script, MAOCODE_SECRET_ME: 'me-token', ...jjEnvironment }
+        const env = { NOTRECODE_SCRIPTED_MODEL: script, NOTRECODE_SECRET_ME: 'me-token', ...jjEnvironment }
         // Every operation these commands call, and nothing else: a 403 here is a command asking for something this
         // installation would not serve a token, not a parity failure.
         const parity = yield* remoteParity(dirs, {

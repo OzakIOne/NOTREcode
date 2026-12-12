@@ -20,12 +20,12 @@ const PlanState = Schema.Struct({
 const Started = Schema.Struct({ id: Schema.String, runId: Schema.String })
 
 /**
- * The scripted model: `MAOCODE_SCRIPTED_MODEL` replays these turns through the real models path, in call order, so a
+ * The scripted model: `NOTRECODE_SCRIPTED_MODEL` replays these turns through the real models path, in call order, so a
  * plan's agent rounds and its judge turn cost nothing and answer the same way every run.
  */
 const model = (path: Path.Path, where: Installation, turns: ReadonlyArray<unknown>) => {
   const file = path.join(where.root, 'turns.json')
-  return Effect.as(where.writeText(file, JSON.stringify(turns)), { MAOCODE_SCRIPTED_MODEL: file })
+  return Effect.as(where.writeText(file, JSON.stringify(turns)), { NOTRECODE_SCRIPTED_MODEL: file })
 }
 
 /** Plan C of the plan's three examples, gated by events and a person instead of project checks so it runs headless. */

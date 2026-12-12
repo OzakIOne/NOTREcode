@@ -12,7 +12,7 @@ ls -la ~/.maocode | head -3; pgrep -af 'mao.mjs serve' | head
 1. A jj workspace at a pinned revision: `jj -R <thread> workspace add --name q-<surface> --revision main@origin <path>`,
    then `pnpm install --frozen-lockfile` and `node apps/cli/build.ts --no-binaries` (the bundle is `apps/cli/dist/mao.mjs`).
    Build once per revision under test; a rebuild between findings changes what you are testing.
-2. `export MAOCODE_HOME=$(mktemp -d -t qa-<surface>)`, a scratch project (`mktemp -d -t qa-proj`), and `HOME` pointed at
+2. `export NOTRECODE_HOME=$(mktemp -d -t qa-<surface>)`, a scratch project (`mktemp -d -t qa-proj`), and `HOME` pointed at
    the scratch tree when a finding depends on first-run state: the setup walk otherwise adopts this Mac's signed-in CLIs.
 3. A model account is not the thing under test: pass `--model offline/default` on every turn. Its answers are the
    documented offline fallback, so a first-run finding stays about the app, not about a missing key.
@@ -39,23 +39,23 @@ the fastest way to tell whether a Linux-only failure is the product or your scra
 ## The remote pair
 
 1. Server, in tmux, from its own worktree and its own scratch home:
-   `MAOCODE_HOME=~/scratch-server node apps/cli/dist/mao.mjs serve --host <tailnet-ip> --port 7397`.
+   `NOTRECODE_HOME=~/scratch-server node apps/cli/dist/mao.mjs serve --host <tailnet-ip> --port 7397`.
    It mints an owner token on first start and prints the web login link.
 2. Client: `mao servers add <name> '<#login= link>'` — the pairing stores the token in the secret store, so every later
    command takes `--server <name>` with no URL.
 3. Prove the client really uses the pair: `mao servers list`, then `mao threads list --server <name>` (must fail fast when
    the server is down, ~0.6 s, with a hint about the _paired_ server).
 4. Keep the two homes apart in your notes: a request lives in the server's scratch home, so its approval command needs
-   `MAOCODE_HOME=<server scratch>` — that mismatch is itself a finding class.
+   `NOTRECODE_HOME=<server scratch>` — that mismatch is itself a finding class.
 5. On Linux the token may live in the Secret Service instead of a keychain: `secret-tool` reads its aliases from stderr.
 
 ## Clean up
 
 ```sh
 tmux kill-session -t qa-<surface>            # only sessions you started
-kill <pid>                                   # the pid `mao serve` printed, plus `pgrep -af "$MAOCODE_HOME"` for a
+kill <pid>                                   # the pid `mao serve` printed, plus `pgrep -af "$NOTRECODE_HOME"` for a
                                              # `server run` daemon it left behind
-rm -rf "$MAOCODE_HOME" <scratch project>     # and the worktree: jj workspace forget <name>
+rm -rf "$NOTRECODE_HOME" <scratch project>     # and the worktree: jj workspace forget <name>
 security delete-generic-password -s <the scratch home's service>   # `mao doctor` names it: `maocode-<hash>`, never `maocode`
 git -C ~/dev/maocode worktree remove --force ~/qa-wt # Linux side
 ```

@@ -30,7 +30,7 @@ describe('connect over loopback', () => {
                 home: dirs.home,
                 project: null,
                 profile: 'server',
-                env: { MAOCODE_SECRET_ALICE: token },
+                env: { NOTRECODE_SECRET_ALICE: token },
                 capabilities: ['models', 'agent-loop'],
                 scripted: greeting,
               }),

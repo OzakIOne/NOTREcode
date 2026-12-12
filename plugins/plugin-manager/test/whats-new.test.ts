@@ -11,7 +11,7 @@ import { scratch, session, writeGreeter } from './harness.ts'
  * `docs/catalog/changes`, and a person reads them once. The tests drive the two operations the CLI, agents and the web
  * panel call, on a real runtime boot with a fixture notes directory: nothing here stubs the manager.
  *
- * The notes directory is the fixture (`MAOCODE_WHATS_NEW_DIR`), the plugin is the greeter fixture installed from a local
+ * The notes directory is the fixture (`NOTRECODE_WHATS_NEW_DIR`), the plugin is the greeter fixture installed from a local
  * directory, and every step that claims "after a restart" is a second `session` on the same home — a new process, not a
  * second call.
  */
@@ -90,14 +90,14 @@ describe('what’s new', () => {
         })
         yield* session({
           home: dirs.home,
-          env: { MAOCODE_WHATS_NEW_DIR: changes },
+          env: { NOTRECODE_WHATS_NEW_DIR: changes },
           use: install(source),
         })
 
         // A second process: the plugin is installed now, so the boot records 1.0.0 as the version reading starts from.
         yield* session({
           home: dirs.home,
-          env: { MAOCODE_WHATS_NEW_DIR: changes },
+          env: { NOTRECODE_WHATS_NEW_DIR: changes },
           use: Effect.gen(function* () {
             const first = yield* read()
             assert.deepStrictEqual(versions(first), [], 'the note of the version that was already installed is history, not news')
@@ -117,7 +117,7 @@ describe('what’s new', () => {
         })
 
         // A third process: the cursor is in the installation's home, so the note stays read.
-        const afterRestart = yield* session({ home: dirs.home, env: { MAOCODE_WHATS_NEW_DIR: changes }, use: read() })
+        const afterRestart = yield* session({ home: dirs.home, env: { NOTRECODE_WHATS_NEW_DIR: changes }, use: read() })
         assert.deepStrictEqual(versions(afterRestart), [])
         assert.deepStrictEqual(afterRestart.read, [{ plugin: 'greeter', through: '1.1.0' }])
       }).pipe(Effect.provide(NodeServices.layer)),
@@ -134,11 +134,11 @@ describe('what’s new', () => {
         const changes = path.join(dirs.sources, 'changes')
         yield* writeGreeter({ directory: source, version: '1.0.0' })
         yield* writeNotes(changes, { greeter: greeterNotes })
-        yield* session({ home: dirs.home, env: { MAOCODE_WHATS_NEW_DIR: changes }, use: install(source) })
+        yield* session({ home: dirs.home, env: { NOTRECODE_WHATS_NEW_DIR: changes }, use: install(source) })
 
         yield* session({
           home: dirs.home,
-          env: { MAOCODE_WHATS_NEW_DIR: changes },
+          env: { NOTRECODE_WHATS_NEW_DIR: changes },
           use: Effect.gen(function* () {
             yield* writeGreeter({ directory: source, version: '1.1.0' })
             yield* update('greeter')
@@ -165,11 +165,11 @@ describe('what’s new', () => {
         const changes = path.join(dirs.sources, 'changes')
         yield* writeGreeter({ directory: source, version: '1.0.0' })
         yield* writeNotes(changes, { greeter: greeterNotes })
-        yield* session({ home: dirs.home, env: { MAOCODE_WHATS_NEW_DIR: changes }, use: install(source) })
+        yield* session({ home: dirs.home, env: { NOTRECODE_WHATS_NEW_DIR: changes }, use: install(source) })
 
         yield* session({
           home: dirs.home,
-          env: { MAOCODE_WHATS_NEW_DIR: changes },
+          env: { NOTRECODE_WHATS_NEW_DIR: changes },
           use: Effect.gen(function* () {
             assert.deepStrictEqual(versions(yield* read()), [])
             // Asking what changed since 0.9.0 tells the story again, and leaves the cursor where it was.

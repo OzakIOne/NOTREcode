@@ -13,7 +13,7 @@ the server. Answers the cloud-VM part of `MUST` L8 ([plans/14-gap-audit.md](../.
 | `destroy`    | Deletes every server labelled with the machine id. A 404 counts as deleted, and no server left is success: safe to repeat, and it cleans up a server whose create answer was lost.                                                      |
 
 1. **The token.** The API token is `secret:HCLOUD_TOKEN` (or `token`), resolved server-side per call by the runtime's
-   Secrets (`MAOCODE_SECRET_HCLOUD_TOKEN`), sent only as the `Authorization` header. A missing or refused token is
+   Secrets (`NOTRECODE_SECRET_HCLOUD_TOKEN`), sent only as the `Authorization` header. A missing or refused token is
    `ComputeNotConfigured` with the variable to export.
 2. **The enrollment token** reaches the worker through the user data only: cloud-init writes it to a root-only
    `worker.env`, the systemd unit (`Type=exec`) reads it as its `EnvironmentFile`, and the file is deleted once the unit
@@ -79,8 +79,8 @@ takes one to two minutes on top of the boot.
    the failed provision cleaned up; a server that never reaches `running` deleted by compensation; an unresolvable or
    refused token is `ComputeNotConfigured` naming the secret.
 2. `test/hetzner-real.system.test.ts`: the real API (cx23, cloud-init downloads the bundled worker from this machine),
-   run only by `pnpm run verify:periodic --only compute/hetzner-real` with `MAOCODE_VERIFY_SPEND=1`,
-   `MAOCODE_SECRET_HCLOUD_TOKEN` and `MAOCODE_VERIFY_PUBLIC_HOST`; a finalizer deletes the server whatever happened.
+   run only by `pnpm run verify:periodic --only compute/hetzner-real` with `NOTRECODE_VERIFY_SPEND=1`,
+   `NOTRECODE_SECRET_HCLOUD_TOKEN` and `NOTRECODE_VERIFY_PUBLIC_HOST`; a finalizer deletes the server whatever happened.
 
 ## Open
 

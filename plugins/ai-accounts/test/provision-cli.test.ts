@@ -312,7 +312,7 @@ describe('mao accounts provision', () => {
       assert.include(text, 'error: an agent may not approve a provisioning')
       assert.include(text, `revoked ${scrubbed.receipt}`)
       assert.notInclude(text, sentinel)
-      const enabled = yield* Config.option(Config.String('MAOCODE_SCREENSHOTS'))
+      const enabled = yield* Config.option(Config.String('NOTRECODE_SCREENSHOTS'))
       if (enabled._tag === 'None' || enabled.value !== '1') return
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path

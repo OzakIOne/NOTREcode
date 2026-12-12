@@ -82,9 +82,9 @@ export const loadAssetsFrom = (
 const read = Effect.gen(function* () {
   if (embeddedAssets !== null) return Option.some(yield* decodeEmbedded(embeddedAssets))
   const path = yield* Path.Path
-  // `MAOCODE_WEB_DIST` serves a build made with `node apps/web/src/build.ts --out-dir <dir>`: a process that must not read
+  // `NOTRECODE_WEB_DIST` serves a build made with `node apps/web/src/build.ts --out-dir <dir>`: a process that must not read
   // the shared `apps/web/dist`, which any other build in the checkout empties and rewrites while this one reads it.
-  const override = yield* Config.option(Config.String('MAOCODE_WEB_DIST')).pipe(Effect.orDie)
+  const override = yield* Config.option(Config.String('NOTRECODE_WEB_DIST')).pipe(Effect.orDie)
   if (Option.isSome(override)) return yield* loadAssetsFrom(override.value)
   // This module's own URL is always a file URL: a platform that says otherwise is a porting defect, not a broken build.
   const directory = yield* path.fromFileUrl(new URL('../../../apps/web/dist', import.meta.url)).pipe(Effect.orDie)

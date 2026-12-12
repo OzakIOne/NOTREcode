@@ -354,7 +354,7 @@ const main = Effect.gen(function* () {
   const work = path.join(scratch, 'project')
   yield* fs.makeDirectory(home)
   yield* fs.makeDirectory(work)
-  const env = { MAOCODE_HOME: home, MAOCODE_PROJECT: work, MAOCODE_SHARED_SERVER: 'off' }
+  const env = { NOTRECODE_HOME: home, NOTRECODE_PROJECT: work, NOTRECODE_SHARED_SERVER: 'off' }
   yield* profile({ bundle, runs, scratch, work, env })
 })
 

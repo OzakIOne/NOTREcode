@@ -24,7 +24,7 @@ export const stopSupervisorOnClose = (options: { readonly home: string; readonly
             const handle = yield* spawner.spawn(
               ChildProcess.make(globalThis.process.execPath, [options.cli ?? cliMain, 'processes', 'shutdown', '--yes'], {
                 cwd: options.home,
-                env: { HOME: options.home, MAOCODE_HOME: options.home, MAOCODE_OPEN: '0' },
+                env: { HOME: options.home, NOTRECODE_HOME: options.home, NOTRECODE_OPEN: '0' },
                 extendEnv: false,
                 stdin: 'ignore',
               }),

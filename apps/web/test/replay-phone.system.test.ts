@@ -14,7 +14,7 @@ import { engine, openSession, pickOption, platform, seeVisible, type Viewport } 
  * is nothing left), and `Copy` the archive. The copy is proved twice: the clipboard holds it, and it pastes into a text
  * field — the bug report's field, which the page does not have, so the test puts one on the page.
  *
- * `MAOCODE_SCREENSHOTS=1` writes `artifacts/replay-phone-touch-*.png`: the last frame, and the archive pasted.
+ * `NOTRECODE_SCREENSHOTS=1` writes `artifacts/replay-phone-touch-*.png`: the last frame, and the archive pasted.
  */
 
 const phone: Viewport = { name: 'phone', width: 390, height: 844, touch: true }

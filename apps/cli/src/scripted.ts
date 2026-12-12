@@ -3,7 +3,7 @@ import { Config, Effect, FileSystem, Option, Schema } from 'effect'
 import { cliErrors, type CliFailure } from './errors.ts'
 
 /** The environment variable that points at a JSON script of model turns. */
-const scriptedModelVariable = 'MAOCODE_SCRIPTED_MODEL'
+const scriptedModelVariable = 'NOTRECODE_SCRIPTED_MODEL'
 
 const invalid = (file: string, message: string) =>
   cliErrors.failure(
@@ -19,7 +19,7 @@ export interface ScriptedModel {
 }
 
 /**
- * Loads the scripted model turns when `MAOCODE_SCRIPTED_MODEL` is set. The scripted provider is a real provider (same
+ * Loads the scripted model turns when `NOTRECODE_SCRIPTED_MODEL` is set. The scripted provider is a real provider (same
  * decoding, usage, cost and spans), so demos and tests exercise the production model path without an API key.
  */
 export const loadScriptedTurns: Effect.Effect<ScriptedModel | undefined, CliFailure, FileSystem.FileSystem> = Effect.gen(function* () {

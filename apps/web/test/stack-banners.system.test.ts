@@ -18,7 +18,7 @@ import { pairedTools } from './paired-page.ts'
  * 2. delegation's row: the task's title, its model, its duration; unfolded, its tool calls so far and its latest
  *    message, and Open beside, which opens the child's thread in a split.
  *
- * Screenshots under `apps/web/artifacts/stack-banners/` with `MAOCODE_SCREENSHOTS=1`.
+ * Screenshots under `apps/web/artifacts/stack-banners/` with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [
@@ -51,7 +51,7 @@ const mao = (options: { readonly home: string; readonly args: ReadonlyArray<stri
         const handle = yield* spawner.spawn(
           ChildProcess.make(globalThis.process.execPath, [cliMain, ...options.args], {
             cwd: options.home,
-            env: { HOME: options.home, MAOCODE_HOME: options.home },
+            env: { HOME: options.home, NOTRECODE_HOME: options.home },
             extendEnv: false,
             stdin: 'ignore',
           }),
@@ -164,14 +164,14 @@ describe("web: DSH's process and subagent rows above the composer", () => {
           const scratch = yield* fs.makeTempDirectoryScoped({ prefix: 'maocode-stack-banners-' })
           const gate = path.join(scratch, 'released')
           const { open, paths, pageErrors, home } = yield* openSession(script, {
-            env: { MAOCODE_WEB_PLUGINS: fixture, MAOCODE_G2_GATE: gate, MAOCODE_G2_GATE_TIMEOUT_MS: '600000' },
+            env: { NOTRECODE_WEB_PLUGINS: fixture, NOTRECODE_G2_GATE: gate, NOTRECODE_G2_GATE_TIMEOUT_MS: '600000' },
             browserArgs: webmcpBrowser,
           })
           // The default agent may call the held tool: the child runs it.
           yield* mao({ home, args: ['config', 'set', 'agent-loop.agents', JSON.stringify([{ id: 'default', tools: ['g2.hold'] }])] })
           // The child is released last, so its turn ends before the dev server goes.
           yield* Effect.addFinalizer(() => fs.writeFileString(gate, 'released').pipe(Effect.ignore))
-          if (globalThis.process?.env.MAOCODE_SCREENSHOTS === '1') yield* fs.makeDirectory(path.join(paths.artifacts, 'stack-banners'), { recursive: true })
+          if (globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1') yield* fs.makeDirectory(path.join(paths.artifacts, 'stack-banners'), { recursive: true })
           const setup = yield* open(viewports[1]!)
           const { thread, child, call } = yield* makeFixture(setup, scratch)
           yield* Effect.promise(() => setup.close())

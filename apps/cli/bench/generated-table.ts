@@ -1,7 +1,7 @@
 /**
  * What the generated command table costs one `mao` invocation, in process: reading the cached manifest (with and without
  * the staleness check) and building the effect/cli tree with and without the generated commands.
- * `MAOCODE_HOME=<home> MAOCODE_PROJECT=<dir> node apps/cli/bench/generated-table.ts [runs]` after one `mao --help` there
+ * `NOTRECODE_HOME=<home> NOTRECODE_PROJECT=<dir> node apps/cli/bench/generated-table.ts [runs]` after one `mao --help` there
  * (which writes the manifest). Prints the median and p90 of each step in milliseconds.
  */
 import * as NodeRuntime from '@effect/platform-node/NodeRuntime'

@@ -59,20 +59,20 @@ const listOf = (name: string) =>
 
 /** `safe mode: …`, the one line the dev host prints when it boots on core plugins only (`mao --safe` wording). */
 const safeModeNotice =
-  'safe mode: core plugins only, no profile or project plugins (no profile settings, no project config, no plugin files). Drop --safe or unset MAOCODE_SAFE to boot normally.'
+  'safe mode: core plugins only, no profile or project plugins (no profile settings, no project config, no plugin files). Drop --safe or unset NOTRECODE_SAFE to boot normally.'
 
 /**
  * In-process plugins to load besides the demo tools, as comma-separated module paths whose default export is the
- * plugin (`MAOCODE_WEB_PLUGINS=docs/guide/hello-panel/src/plugin.ts`): how a plugin author sees their UI in the app.
+ * plugin (`NOTRECODE_WEB_PLUGINS=docs/guide/hello-panel/src/plugin.ts`): how a plugin author sees their UI in the app.
  *
- * Safe mode (`--safe`, or `MAOCODE_SAFE` non-empty) loads none of them, and reads the list only after that check: a dev
+ * Safe mode (`--safe`, or `NOTRECODE_SAFE` non-empty) loads none of them, and reads the list only after that check: a dev
  * plugin that throws on evaluation never gets the chance.
  */
 export const devPlugins = Effect.gen(function* () {
-  const safe = Option.getOrElse(yield* Config.option(Config.String('MAOCODE_SAFE')), () => '') !== ''
+  const safe = Option.getOrElse(yield* Config.option(Config.String('NOTRECODE_SAFE')), () => '') !== ''
   if (safe) return []
   const path = yield* Path.Path
-  const files = yield* listOf('MAOCODE_WEB_PLUGINS')
+  const files = yield* listOf('NOTRECODE_WEB_PLUGINS')
   return yield* Effect.forEach(files, file =>
     path.toFileUrl(path.resolve(file)).pipe(
       Effect.orDie,
@@ -84,10 +84,10 @@ export const devPlugins = Effect.gen(function* () {
 
 /**
  * Whether `listen` opens the app in the default browser: yes when a person started the server in a terminal, never from
- * a script or test (stdout is a pipe there). `MAOCODE_OPEN=0` keeps it closed, `MAOCODE_OPEN=1` opens it anyway.
+ * a script or test (stdout is a pipe there). `NOTRECODE_OPEN=0` keeps it closed, `NOTRECODE_OPEN=1` opens it anyway.
  */
 export const opensBrowser = Effect.gen(function* () {
-  const wanted = yield* Config.option(Config.String('MAOCODE_OPEN'))
+  const wanted = yield* Config.option(Config.String('NOTRECODE_OPEN'))
   if (Option.isSome(wanted)) return wanted.value !== '0' && wanted.value !== 'false'
   const ci = yield* Config.option(Config.String('CI'))
   return (yield* (yield* Stdio.Stdio).stdoutIsTerminal) && Option.isNone(ci)
@@ -133,19 +133,19 @@ export const devConfig = (options: {
   readonly presenceHeartbeatMillis?: number | undefined
   /** `plugins.builtin.webmcp.config.reads`: a test proves the page reads (`page.visibleErrors`, `page.accessibilitySnapshot`). */
   readonly webmcpReads?: boolean | undefined
-  /** `MAOCODE_WEB_ALLOW_UNENFORCED_NETWORK=1`: isolated plugins keep the network, for tests on a host whose sandbox cannot run. */
+  /** `NOTRECODE_WEB_ALLOW_UNENFORCED_NETWORK=1`: isolated plugins keep the network, for tests on a host whose sandbox cannot run. */
   readonly allowUnenforcedNetwork?: boolean | undefined
   /** `web.settingsOpensIn`: the browser suites written against the Settings dialog keep it (`overlay`). */
   readonly settingsOpensIn?: string | undefined
   /** `web.setupOpens`: the browser suites written against a fresh home's shell keep it from opening `?setup` (`never`). */
   readonly setupOpens?: string | undefined
-  /** `MAOCODE_WEB_OWNER=1`: the page holds the owner's authority, as `mao serve` on loopback gives it (owner-only views). */
+  /** `NOTRECODE_WEB_OWNER=1`: the page holds the owner's authority, as `mao serve` on loopback gives it (owner-only views). */
   readonly owner?: boolean | undefined
 }) => {
-  // `federation` is installation config, not a built-in: `MAOCODE_WEB_ENABLE=federation` sets `federation.enabled`, with a
+  // `federation` is installation config, not a built-in: `NOTRECODE_WEB_ENABLE=federation` sets `federation.enabled`, with a
   // `publicUrl` standing in for the fixed address federation wants (the dev transport binds port 0; no peer dials it).
   const federation = options.enable.includes('federation')
-  // `fleet` is installation config too: `MAOCODE_WEB_ENABLE=fleet` hosts a coordinator on a free loopback port.
+  // `fleet` is installation config too: `NOTRECODE_WEB_ENABLE=fleet` hosts a coordinator on a free loopback port.
   const fleet = options.enable.includes('fleet')
   const builtin: Record<string, DevBuiltinSettings> = Object.fromEntries(
     options.enable.filter(id => id !== 'federation' && id !== 'fleet').map(id => [id, { enabled: true }]),
@@ -207,9 +207,9 @@ export interface DevOptions {
   readonly defaultModel?: string | undefined
   /** Load the read-only file tools so a real model can inspect the project. */
   readonly coreTools: boolean
-  /** `MAOCODE_PROFILE`: the profile this session composes with (a home or trusted-project profile name). */
+  /** `NOTRECODE_PROFILE`: the profile this session composes with (a home or trusted-project profile name). */
   readonly profile?: string | undefined
-  /** `mao --safe`: core plugins only, no profile or project config, no plugin files. `MAOCODE_SAFE` says the same. */
+  /** `mao --safe`: core plugins only, no profile or project config, no plugin files. `NOTRECODE_SAFE` says the same. */
   readonly safe?: boolean | undefined
   /** Keep the settings already in the home's `config.json` and lay the dev config over them (`layDevConfig`). */
   readonly keepConfig?: boolean | undefined
@@ -240,26 +240,26 @@ export const startDev = Effect.fn('web dev start')(function* (options: DevOption
       file: configFile,
       hint: 'Pass a dev --home (for example apps/web/.runtime/home), or remove that config.json if it is disposable.',
     })
-  // `MAOCODE_WEB_ENABLE=members,…` turns built-ins that are off by default on for this session.
-  const enable = yield* listOf('MAOCODE_WEB_ENABLE')
-  // `MAOCODE_WEB_ALLOW_UNENFORCED_NETWORK=1`: a host whose network sandbox cannot run (the GitHub runner forbids
+  // `NOTRECODE_WEB_ENABLE=members,…` turns built-ins that are off by default on for this session.
+  const enable = yield* listOf('NOTRECODE_WEB_ENABLE')
+  // `NOTRECODE_WEB_ALLOW_UNENFORCED_NETWORK=1`: a host whose network sandbox cannot run (the GitHub runner forbids
   // unprivileged user namespaces) still starts the isolated plugins these tests install.
-  const allowUnenforcedNetwork = Option.getOrUndefined(yield* Config.option(Config.String('MAOCODE_WEB_ALLOW_UNENFORCED_NETWORK'))) === '1'
-  // Co-editing proofs open a second browser as another person: `MAOCODE_WEB_SECOND_PARTICIPANT=<id>` with its token, and
-  // `MAOCODE_WEB_PRESENCE_HEARTBEAT` so both watchers are listed within a second.
-  const secondParticipant = Option.getOrUndefined(yield* Config.option(Config.String('MAOCODE_WEB_SECOND_PARTICIPANT')))
-  const secondToken = Option.getOrUndefined(yield* Config.option(Config.String('MAOCODE_WEB_SECOND_TOKEN')))
-  const presenceHeartbeatMillis = Option.getOrUndefined(yield* Config.option(Config.Int('MAOCODE_WEB_PRESENCE_HEARTBEAT')))
-  // `MAOCODE_WEB_WEBMCP_READS=1`: this session serves the page reads, so a test proves them against the real DOM.
-  const webmcpReads = Option.getOrUndefined(yield* Config.option(Config.String('MAOCODE_WEB_WEBMCP_READS'))) === '1'
-  // `MAOCODE_WEB_SETTINGS_OPENS_IN=overlay`: Settings opens as the dialog over the page instead of a tab.
-  const settingsOpensIn = Option.getOrUndefined(yield* Config.option(Config.Literals(['tab', 'overlay'], 'MAOCODE_WEB_SETTINGS_OPENS_IN')))
-  // `MAOCODE_WEB_SETUP_OPENS=never`: a fresh home's first visit stays on the shell instead of opening `?setup`.
-  const setupOpens = Option.getOrUndefined(yield* Config.option(Config.Literals(['first-visit', 'never'], 'MAOCODE_WEB_SETUP_OPENS')))
-  // `MAOCODE_WEB_OWNER=1`: the page speaks as the installation owner (a terminal, approvals), as on `mao serve` at this machine.
-  const owner = Option.getOrUndefined(yield* Config.option(Config.String('MAOCODE_WEB_OWNER'))) === '1'
+  const allowUnenforcedNetwork = Option.getOrUndefined(yield* Config.option(Config.String('NOTRECODE_WEB_ALLOW_UNENFORCED_NETWORK'))) === '1'
+  // Co-editing proofs open a second browser as another person: `NOTRECODE_WEB_SECOND_PARTICIPANT=<id>` with its token, and
+  // `NOTRECODE_WEB_PRESENCE_HEARTBEAT` so both watchers are listed within a second.
+  const secondParticipant = Option.getOrUndefined(yield* Config.option(Config.String('NOTRECODE_WEB_SECOND_PARTICIPANT')))
+  const secondToken = Option.getOrUndefined(yield* Config.option(Config.String('NOTRECODE_WEB_SECOND_TOKEN')))
+  const presenceHeartbeatMillis = Option.getOrUndefined(yield* Config.option(Config.Int('NOTRECODE_WEB_PRESENCE_HEARTBEAT')))
+  // `NOTRECODE_WEB_WEBMCP_READS=1`: this session serves the page reads, so a test proves them against the real DOM.
+  const webmcpReads = Option.getOrUndefined(yield* Config.option(Config.String('NOTRECODE_WEB_WEBMCP_READS'))) === '1'
+  // `NOTRECODE_WEB_SETTINGS_OPENS_IN=overlay`: Settings opens as the dialog over the page instead of a tab.
+  const settingsOpensIn = Option.getOrUndefined(yield* Config.option(Config.Literals(['tab', 'overlay'], 'NOTRECODE_WEB_SETTINGS_OPENS_IN')))
+  // `NOTRECODE_WEB_SETUP_OPENS=never`: a fresh home's first visit stays on the shell instead of opening `?setup`.
+  const setupOpens = Option.getOrUndefined(yield* Config.option(Config.Literals(['first-visit', 'never'], 'NOTRECODE_WEB_SETUP_OPENS')))
+  // `NOTRECODE_WEB_OWNER=1`: the page speaks as the installation owner (a terminal, approvals), as on `mao serve` at this machine.
+  const owner = Option.getOrUndefined(yield* Config.option(Config.String('NOTRECODE_WEB_OWNER'))) === '1'
   if ((secondParticipant === undefined) !== (secondToken === undefined))
-    return yield* Effect.die('MAOCODE_WEB_SECOND_PARTICIPANT and MAOCODE_WEB_SECOND_TOKEN go together')
+    return yield* Effect.die('NOTRECODE_WEB_SECOND_PARTICIPANT and NOTRECODE_WEB_SECOND_TOKEN go together')
   const seed = options.keepConfig === true && existing !== undefined ? yield* Schema.decodeUnknownEffect(ConfigFileJson)(existing) : undefined
   yield* fs.writeFileString(
     configFile,
@@ -285,19 +285,19 @@ export const startDev = Effect.fn('web dev start')(function* (options: DevOption
       2,
     )}\n`,
   )
-  // `--safe`, or `MAOCODE_SAFE` in the shell: the runtime's own safe boot, so the dev host composes the same way `mao
+  // `--safe`, or `NOTRECODE_SAFE` in the shell: the runtime's own safe boot, so the dev host composes the same way `mao
   // --safe` does (profiles.ts reads the variable out of this provider).
-  const envSafe = Option.getOrElse(yield* Config.option(Config.String('MAOCODE_SAFE')), () => '') !== ''
+  const envSafe = Option.getOrElse(yield* Config.option(Config.String('NOTRECODE_SAFE')), () => '') !== ''
   const safe = options.safe === true || envSafe
   // `loadConfig` and `layerEnvSecrets` read the Effect ConfigProvider: these values take precedence over the environment.
   const environment = new Map<string, string>([
-    ['MAOCODE_HOME', home],
-    ['MAOCODE_SECRET_WEB_DEV_TOKEN', token],
+    ['NOTRECODE_HOME', home],
+    ['NOTRECODE_SECRET_WEB_DEV_TOKEN', token],
   ])
-  if (safe) environment.set('MAOCODE_SAFE', '1')
-  if (secondToken !== undefined) environment.set('MAOCODE_SECRET_WEB_SECOND_TOKEN', secondToken)
-  if (owner) environment.set(`MAOCODE_SECRET_${OwnerTokens.alias}`, `owner-${crypto.randomUUID()}`)
-  if (options.profile !== undefined) environment.set('MAOCODE_PROFILE', options.profile)
+  if (safe) environment.set('NOTRECODE_SAFE', '1')
+  if (secondToken !== undefined) environment.set('NOTRECODE_SECRET_WEB_SECOND_TOKEN', secondToken)
+  if (owner) environment.set(`NOTRECODE_SECRET_${OwnerTokens.alias}`, `owner-${crypto.randomUUID()}`)
+  if (options.profile !== undefined) environment.set('NOTRECODE_PROFILE', options.profile)
   const devEnvironment = ConfigProvider.layerAdd(ConfigProvider.fromEnvRecord(Object.fromEntries(environment)), { asPrimary: true })
   const scripted = yield* loadScriptedTurns
   // Safe mode is the recovery boot: the builtins stay (they are this command's own capabilities), the plugin files go.
@@ -330,8 +330,8 @@ export const startDev = Effect.fn('web dev start')(function* (options: DevOption
 
   const open = yield* opensBrowser
   // Vite's own environment read, so the islands' devtools flag reaches the config without this entry touching the process
-  // global: `loadEnv` merges the `MAOCODE_*` variables of the shell with the root's `.env` files.
-  const shared = webViteConfig({ root, env: loadEnv('development', root, 'MAOCODE_') })
+  // global: `loadEnv` merges the `NOTRECODE_*` variables of the shell with the root's `.env` files.
+  const shared = webViteConfig({ root, env: loadEnv('development', root, 'NOTRECODE_') })
   const startVite = Effect.acquireRelease(
     Effect.promise(() =>
       createServer({

@@ -75,7 +75,7 @@ describe('mao mcp serve --expose', () => {
             ],
             {
               cwd: repository,
-              env: { MAOCODE_HOME: dirs.home, MAOCODE_PROJECT: dirs.project },
+              env: { NOTRECODE_HOME: dirs.home, NOTRECODE_PROJECT: dirs.project },
               extendEnv: true,
               killSignal: 'SIGKILL',
               // The three requests, then end of input: the server answers them and exits, so both pipes are read whole.

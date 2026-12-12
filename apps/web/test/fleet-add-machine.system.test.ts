@@ -48,7 +48,7 @@ describe('fleet: Add a machine', () => {
         Effect.gen(function* () {
           const bin = yield* fakeTailscaleOnPath
           const pathVariable = Option.getOrElse(yield* Config.option(Config.String('PATH')), () => '/usr/bin:/bin')
-          const { paths, open, pageErrors } = yield* openSession('[]', { env: { MAOCODE_WEB_ENABLE: 'fleet,tailscale', PATH: `${bin}:${pathVariable}` } })
+          const { paths, open, pageErrors } = yield* openSession('[]', { env: { NOTRECODE_WEB_ENABLE: 'fleet,tailscale', PATH: `${bin}:${pathVariable}` } })
           for (const viewport of viewports) {
             const page = yield* open(viewport)
             yield* openFleet(page)

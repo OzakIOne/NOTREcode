@@ -12,7 +12,7 @@ const alias = 'SERVER_VPS'
 
 /**
  * `mao tui --url` against a server `mao servers add` paired (QA remote #2): the pairing's own token is used, so no
- * `MAOCODE_TOKEN` is needed, and a refused credential or an absent server reads as the command's own words instead of a
+ * `NOTRECODE_TOKEN` is needed, and a refused credential or an absent server reads as the command's own words instead of a
  * stack trace. The pairing lives in `web-app.servers` (the one `mao servers add` writes) and its token in the secret
  * store, exactly as that command leaves them.
  */
@@ -33,7 +33,7 @@ const pairedHome = (options: { readonly url: string; readonly token: string }) =
         2,
       ),
     )
-    return { ...dirs, env: { [`MAOCODE_SECRET_${alias}`]: options.token } }
+    return { ...dirs, env: { [`NOTRECODE_SECRET_${alias}`]: options.token } }
   })
 
 describe('mao tui drives a paired server without an exported token', () => {

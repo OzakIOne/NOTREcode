@@ -11,7 +11,7 @@ import { callerAt, pairingTools } from './paired-page.ts'
 /**
  * WebMCP chunk 3's no-Playwright journey: Chrome started directly (no Playwright launch, no Playwright page), the
  * person's clicks sent as trusted DevTools `Input` events, and the agent's side through `page.tools` / `page.call` on the
- * pairing that click made. `MAOCODE_CHROME=<a desktop Chrome>` runs it against that browser instead of Playwright's
+ * pairing that click made. `NOTRECODE_CHROME=<a desktop Chrome>` runs it against that browser instead of Playwright's
  * Chromium binary.
  */
 
@@ -63,7 +63,7 @@ describe('webmcp: a paired Chrome tab driven without Playwright', () => {
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem
           const path = yield* Path.Path
-          const { ready, scratch } = yield* devServer(script, { env: { MAOCODE_WEB_WEBMCP_READS: '1' } })
+          const { ready, scratch } = yield* devServer(script, { env: { NOTRECODE_WEB_WEBMCP_READS: '1' } })
           const profile = path.join(scratch, 'chrome-profile')
           yield* fs.makeDirectory(profile, { recursive: true })
           const chrome = yield* launchChrome({ executable: yield* chromeExecutable, profile, args: webmcpBrowser })

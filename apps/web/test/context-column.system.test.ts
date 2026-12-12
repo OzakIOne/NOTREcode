@@ -12,7 +12,7 @@ import { openSession, platform, seeAttached, seeText, type Viewport } from './de
  * plan one step in. Each card is its plugin's `ContextCard`, read through `ui.contextCards`: Where (host-open), Changes
  * (workspace-jj), Plan (agent-plan). A wide page draws the column beside the conversation and keeps a folded card folded
  * after a reload; a phone draws one line above the composer that opens a sheet with every card. Screenshots under
- * `apps/web/artifacts/context-column/` with `MAOCODE_SCREENSHOTS=1`.
+ * `apps/web/artifacts/context-column/` with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [
@@ -137,8 +137,8 @@ describe("web: the thread's context column", () => {
           const fs = yield* FileSystem.FileSystem
           const path = yield* Path.Path
           const project = yield* makeProject
-          const { open, paths } = yield* openSession(JSON.stringify([]), { devArgs: ['--project', project], env: { MAOCODE_WEB_OWNER: '1' } })
-          if (globalThis.process?.env.MAOCODE_SCREENSHOTS === '1') yield* fs.makeDirectory(path.join(paths.artifacts, 'context-column'), { recursive: true })
+          const { open, paths } = yield* openSession(JSON.stringify([]), { devArgs: ['--project', project], env: { NOTRECODE_WEB_OWNER: '1' } })
+          if (globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1') yield* fs.makeDirectory(path.join(paths.artifacts, 'context-column'), { recursive: true })
           let thread = ''
           for (const viewport of viewports) {
             const page = yield* open(viewport)

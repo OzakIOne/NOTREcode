@@ -16,7 +16,7 @@ claims they carried are kept here, and the next trial records them again on a pl
 
 Trial 2's page reported `isSecureContext=false` and `typeof crypto.subtle === "undefined"`: the transport
 contract check falls back to its own SHA-256, and the Clients chip proves the plugin `ui/` folder now
-ships inside the binary (trial 1's `UiModuleUnavailable` is gone). Re-record with `MAOCODE_SCREENSHOTS=1`
+ships inside the binary (trial 1's `UiModuleUnavailable` is gone). Re-record with `NOTRECODE_SCREENSHOTS=1`
 against a host whose address is a placeholder before quoting any of this as evidence.
 
 The write-ups are `.tmp/vps-trial.md` (trial 1, 2026-11-26 21:45) and `.tmp/vps-trial-2.md` (trials 2 and

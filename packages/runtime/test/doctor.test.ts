@@ -227,7 +227,7 @@ const session = <A, E>(options: {
   readonly profile?: ProfileOptions
   readonly env?: Readonly<Record<string, string>>
   readonly use: Effect.Effect<A, E, Kernel | Runtime>
-}) => options.use.pipe(Effect.provide(local(options.profile).pipe(Layer.provide(environment({ MAOCODE_HOME: options.home, ...options.env })))))
+}) => options.use.pipe(Effect.provide(local(options.profile).pipe(Layer.provide(environment({ NOTRECODE_HOME: options.home, ...options.env })))))
 
 describe('installation.doctor', () => {
   it.live(
@@ -397,7 +397,7 @@ describe('installation.doctor', () => {
         )
         yield* session({
           home: dirs.home,
-          env: { MAOCODE_PROFILE: 'alex' },
+          env: { NOTRECODE_PROFILE: 'alex' },
           profile: { project: dirs.project, pluginLoad: 'off', plugins: [oneAccountPlugin] },
           use: Effect.gen(function* () {
             const kernel = yield* Kernel

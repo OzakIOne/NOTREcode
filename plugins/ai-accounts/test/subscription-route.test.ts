@@ -64,7 +64,7 @@ const kernelWith = (options: {
   readonly loaded?: ReadonlyArray<string>
   /** What a probe-capable kind's own status command answers, when the test needs something other than the default. */
   readonly probe?: (account: string) => AuthState
-  /** A replayed script (`MAOCODE_SCRIPTED_MODEL`), loaded beside the providers as the CLI loads it. */
+  /** A replayed script (`NOTRECODE_SCRIPTED_MODEL`), loaded beside the providers as the CLI loads it. */
   readonly scripted?: boolean
 }) =>
   makeKernel([

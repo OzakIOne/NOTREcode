@@ -50,7 +50,7 @@ describe('exposed manifest refresh', () => {
         assert.strictEqual(yield* Ref.get(calls), 2)
         yield* exposedManifest.refresh(kernel)
         assert.strictEqual(yield* Ref.get(calls), 2)
-      }).pipe(Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: { HOME: home, MAOCODE_HOME: home, MAOCODE_PROJECT: project } }))))
+      }).pipe(Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: { HOME: home, NOTRECODE_HOME: home, NOTRECODE_PROJECT: project } }))))
     }),
   )
 
@@ -91,7 +91,7 @@ describe('exposed manifest refresh', () => {
         assert.strictEqual(resolutions, 1)
       }).pipe(
         Effect.provide(runtime),
-        Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: { HOME: home, MAOCODE_HOME: home, MAOCODE_PROJECT: project } }))),
+        Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: { HOME: home, NOTRECODE_HOME: home, NOTRECODE_PROJECT: project } }))),
       )
     }),
   )
@@ -147,7 +147,7 @@ describe('exposed manifest refresh', () => {
         assert.strictEqual(yield* Ref.get(calls), 2)
         yield* built('second-build', exposedManifest.refresh(kernel))
         assert.strictEqual(yield* Ref.get(calls), 3)
-      }).pipe(Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: { HOME: home, MAOCODE_HOME: home, MAOCODE_PROJECT: project } }))))
+      }).pipe(Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: { HOME: home, NOTRECODE_HOME: home, NOTRECODE_PROJECT: project } }))))
     }),
   )
 })

@@ -36,14 +36,14 @@ pictures on the palette line.
 1. `CI_HOST=cachyos … remote-test.sh <ws> ./node_modules/.bin/vitest run apps/web/test/panel-page.effect.test.ts
    apps/web/test/document-column.effect.test.ts apps/web/test/palette.test.ts apps/web/test/url-state-surfaces.test.ts`
    → green (see the batch report).
-2. `CI_HOST=cachyos … remote-test.sh <ws> bash -c 'MAOCODE_TYPECHECK_LOCK=off node --run typecheck'` → clean.
+2. `CI_HOST=cachyos … remote-test.sh <ws> bash -c 'NOTRECODE_TYPECHECK_LOCK=off node --run typecheck'` → clean.
 
 ## Capture freshness
 
 The `pageColumn` declarations live in eight plugins' UI metadata, which the capture-freshness check fingerprints: their
-panel groups were retaken (`MAOCODE_SCREENSHOTS=1 node verification/src/proofs/main.ts generate --group panel:annotations`
+panel groups were retaken (`NOTRECODE_SCREENSHOTS=1 node verification/src/proofs/main.ts generate --group panel:annotations`
 and the same for `processes`, `side-chat`, `terminal`, `threads`) and the scene captures re-stamped
-(`MAOCODE_SCREENSHOTS=1 vitest run apps/web/test/scene-captures.system.test.ts`). The rewritten pictures differ only in
+(`NOTRECODE_SCREENSHOTS=1 vitest run apps/web/test/scene-captures.system.test.ts`). The rewritten pictures differ only in
 the pixels the harness always re-renders (0.0–0.7 ratio); no page column moved.
 
 ## Limits

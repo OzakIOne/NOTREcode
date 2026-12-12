@@ -332,10 +332,10 @@ const codexLane = (fixture: string): ExternalAgentDefinition => ({
 const diffShaOf = (noteContent: string) => Effect.flatMap(sha256(noteContent), inner => sha256(`CODEX-NOTES.md:${inner}\nDELETE-ME.md:deleted`))
 
 /** The owner's explicit consent, and only that, lets a live canary reach a provider's own CLI. */
-const liveConsent = process.env.MAOCODE_FLEET_LIVE_CANARY === '1'
+const liveConsent = process.env.NOTRECODE_FLEET_LIVE_CANARY === '1'
 
 const canary = (name: string, test: () => Effect.Effect<void, unknown, Scope.Scope | NodeServices.NodeServices>, timeout: number) =>
-  liveConsent ? live(name, test, timeout) : it.skip(`${name} (not run: MAOCODE_FLEET_LIVE_CANARY=1, the owner's consent, is absent)`, () => {}, timeout)
+  liveConsent ? live(name, test, timeout) : it.skip(`${name} (not run: NOTRECODE_FLEET_LIVE_CANARY=1, the owner's consent, is absent)`, () => {}, timeout)
 
 /** What a canary reads: the installed CLI answers on this host at all. It sends no prompt and spends no turn. */
 const installed = (binary: string) =>

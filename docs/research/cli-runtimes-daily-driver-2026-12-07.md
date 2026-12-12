@@ -14,7 +14,7 @@ references, drives each signed-in CLI on a scratch home, and ranks what is missi
 
 ## Quality session
 
-Scratch `MAOCODE_HOME` and project under the workspace's `.tmp/`, source CLI (`node apps/cli/src/main.ts`), `agent-runtimes`
+Scratch `NOTRECODE_HOME` and project under the workspace's `.tmp/`, source CLI (`node apps/cli/src/main.ts`), `agent-runtimes`
 enabled, no account plugin (each CLI on its own login). Claude Code 2.1.314, codex-cli 0.174.0, OpenCode 2.4.2 (no
 provider signed in: the free `opencode/deepseek-v4.1-flash-free` model). Eight short turns, all under 50 s.
 
@@ -42,7 +42,7 @@ same thread, live tool rows, usage and the CLI's global instructions (`OUGABOUGA
 
 | Rank | Gap                                                 | t3code / dshfiles                                                      | maocode today                                                                                                                                   | Fix size | Status                                                                                                    |
 | ---- | --------------------------------------------------- | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------- |
-| 1    | The CLI agent's maocode calls know no thread or run | t3code per-session MCP servers (`ClaudeAdapterV2.ts:2003`)             | `mcp-gateway.ts:14` env had `MAOCODE_HOME` only; `mcp/src/cli/mcp.ts:49` passed no scope                                                        | S        | ✓ landed here                                                                                             |
+| 1    | The CLI agent's maocode calls know no thread or run | t3code per-session MCP servers (`ClaudeAdapterV2.ts:2003`)             | `mcp-gateway.ts:14` env had `NOTRECODE_HOME` only; `mcp/src/cli/mcp.ts:49` passed no scope                                                      | S        | ✓ landed here                                                                                             |
 | 2    | The gateway ran the PATH `mao`, another build       | dshfiles runs its bridge with `process.execPath` (`claude-cli.ts:478`) | `mcp-gateway.ts:16` `command: 'mao'`                                                                                                            | S        | ✓ landed here                                                                                             |
 | 3    | No per-call approval: ask mode refuses, never asks  | t3code `canUseTool` (`:14099`), Codex `requestApproval` (`:6622-6778`) | `protocols.ts:324` `dontAsk`; `protocol-codex-app-server.ts:349` declines every ask                                                             | M–L      | ✓ landed here: runs live approvals, Codex app-server, Claude Code stdio                                   |
 | 4    | Codex MCP rows all "failed"                         | —                                                                      | `protocols.ts:282` read `error: null` as an error                                                                                               | XS       | ✓ landed here                                                                                             |

@@ -15,15 +15,15 @@ import { makeTestCoordinator } from '@maocode/fleet/testing'
  * root it also cleans up, and sets these variables; `pnpm test` never runs it.
  */
 const settings = Config.all({
-  enabled: Config.String('MAOCODE_VERIFY_SSH').pipe(Config.withDefault('')),
-  ssh: Config.String('MAOCODE_SSH_PATH').pipe(Config.withDefault('/usr/bin/ssh')),
-  target: Config.String('MAOCODE_VERIFY_SSH_TARGET').pipe(Config.withDefault('')),
+  enabled: Config.String('NOTRECODE_VERIFY_SSH').pipe(Config.withDefault('')),
+  ssh: Config.String('NOTRECODE_SSH_PATH').pipe(Config.withDefault('/usr/bin/ssh')),
+  target: Config.String('NOTRECODE_VERIFY_SSH_TARGET').pipe(Config.withDefault('')),
   /** The address the host reaches this machine at (what it sees in $SSH_CLIENT). */
-  callbackHost: Config.String('MAOCODE_VERIFY_SSH_CALLBACK_HOST').pipe(Config.withDefault('')),
-  node: Config.String('MAOCODE_VERIFY_SSH_NODE').pipe(Config.withDefault('')),
-  worker: Config.String('MAOCODE_VERIFY_SSH_WORKER').pipe(Config.withDefault('')),
+  callbackHost: Config.String('NOTRECODE_VERIFY_SSH_CALLBACK_HOST').pipe(Config.withDefault('')),
+  node: Config.String('NOTRECODE_VERIFY_SSH_NODE').pipe(Config.withDefault('')),
+  worker: Config.String('NOTRECODE_VERIFY_SSH_WORKER').pipe(Config.withDefault('')),
   /** The run's own root on the host: the uploaded worker lives here and the machine directories nest inside it. */
-  root: Config.String('MAOCODE_VERIFY_SSH_ROOT').pipe(Config.withDefault('')),
+  root: Config.String('NOTRECODE_VERIFY_SSH_ROOT').pipe(Config.withDefault('')),
 })
 
 /** The idle TTL and reap interval this proof uses: short enough to watch a release, long enough not to race the run. */

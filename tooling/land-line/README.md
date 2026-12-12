@@ -4,7 +4,7 @@ The lead's landing helper, versioned: it takes one finished line (a helper's sta
 puts it on today's `main@origin`, resolves the conflicts every line has, and hands it to the fleet lander.
 
 ```sh
-MAOCODE_FLEET_DIR=~/dev/maocode-threads tooling/land-line/land-line.sh <tip-commit-id> <bookmark> [--forget-workspace <name>]
+NOTRECODE_FLEET_DIR=~/dev/maocode-threads tooling/land-line/land-line.sh <tip-commit-id> <bookmark> [--forget-workspace <name>]
 ```
 
 ## What it does, in order
@@ -37,21 +37,21 @@ MAOCODE_FLEET_DIR=~/dev/maocode-threads tooling/land-line/land-line.sh <tip-comm
    [`set-budgets.sh`](set-budgets.sh); the lander runs the same script once per batch when two stacked lines both moved a
    budget against main alone ([tooling/land-shard](../land-shard/README.md#the-fleet-scripts-that-call-it)).
 7. **Retakes stale captures**: each group `node --run captures:check` names as `panel:<x>` or `scene:<plugin>` is retaken
-   one at a time (`proofs:generate -- --group panel:<x>`, or the scene captures with `MAOCODE_SCENE_PLUGINS=<plugin>`) and
+   one at a time (`proofs:generate -- --group panel:<x>`, or the scene captures with `NOTRECODE_SCENE_PLUGINS=<plugin>`) and
    committed as `test(web): retake … on today's main`; a group of another kind, or one still stale after its retake,
    refuses the line.
 8. **Pushes** the tip as `<bookmark>` and **enqueues** it (`landq.sh enqueue`, [tooling/land-queue](../land-queue/README.md)),
    then returns: it never waits on the lander. A detached follower waits for the entry's verdict, writes it to
-   `$MAOCODE_FLEET_DIR/landq/follow-<seq>-<bookmark>.log` and runs `LAND_LINE_AFTER_LAND` or `LAND_LINE_ON_REFUSAL`. On
-   a refusal it also prints the size of main's **known reds** (`$MAOCODE_FLEET_DIR/known-reds.txt`, see the
+   `$NOTRECODE_FLEET_DIR/landq/follow-<seq>-<bookmark>.log` and runs `LAND_LINE_AFTER_LAND` or `LAND_LINE_ON_REFUSAL`. On
+   a refusal it also prints the size of main's **known reds** (`$NOTRECODE_FLEET_DIR/known-reds.txt`, see the
    plan-and-delegate skill §11) so you can tell main's reds from the line's. `LAND_LINE_WAIT=1` blocks until the verdict.
 
 ## Environment
 
 | Variable               | Meaning                                                                                   |
 | ---------------------- | ----------------------------------------------------------------------------------------- |
-| `MAOCODE_FLEET_DIR`    | required: the folder holding `landq.sh`, its `landq/` state and `land-queue.log`          |
-| `LAND_LINE_QUEUE`      | the queue script; defaults to `$MAOCODE_FLEET_DIR/landq.sh`                               |
+| `NOTRECODE_FLEET_DIR`  | required: the folder holding `landq.sh`, its `landq/` state and `land-queue.log`          |
+| `LAND_LINE_QUEUE`      | the queue script; defaults to `$NOTRECODE_FLEET_DIR/landq.sh`                             |
 | `LAND_LINE_WAIT`       | `1`: wait for the verdict instead of returning after the enqueue                          |
 | `LAND_LINE_REPO`       | the jj workspace to work in; defaults to the current one (`jj workspace root`)            |
 | `LAND_LINE_AFTER_LAND` | a shell command run after a `PUSHED` verdict (e.g. restart a live server on the new main) |

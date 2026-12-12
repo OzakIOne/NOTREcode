@@ -87,7 +87,7 @@ describe('mao repl, first message, subscription CLI agent', () => {
         const fs = yield* FileSystem.FileSystem
         const path = yield* Path.Path
         const fake = yield* scratchWithFakeCli(dirs)
-        const env = { MAOCODE_HOME: dirs.home, HOME: dirs.home, ...daemonKnobs, ...fake.env }
+        const env = { NOTRECODE_HOME: dirs.home, HOME: dirs.home, ...daemonKnobs, ...fake.env }
         // The daemon first, and its project booted before the terminal dials it: a first attach that outran the client's
         // dial timeout would run the REPL in-process, which answers without ever reaching the credential this test is about.
         const daemon = yield* spawnDaemon({ home: dirs.home, env, stdin: 'ignore' })
@@ -134,7 +134,7 @@ describe('mao repl, first message, subscription CLI agent', () => {
         /** One terminal's first message, answered: the screen up to its id-prefixed prompt, or a failure with what the daemon saw. */
         const firstMessage = (label: string) =>
           Effect.gen(function* () {
-            const terminal = yield* repl({ project: dirs.project, env: { ...env, MAOCODE_SHARED_SERVER: 'auto' } })
+            const terminal = yield* repl({ project: dirs.project, env: { ...env, NOTRECODE_SHARED_SERVER: 'auto' } })
             yield* Effect.addFinalizer(() =>
               Effect.gen(function* () {
                 yield* Queue.end(terminal.lines).pipe(Effect.ignore)

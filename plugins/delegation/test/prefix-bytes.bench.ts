@@ -97,7 +97,7 @@ const program = Effect.gen(function* () {
     builtins: [...builtinPlugins.filter(entry => entry.id !== 'delegation' && entry.id !== 'triggers'), ...extra],
     plugins: [triggersPlugin({ reconcileInterval: '50 millis', restartDelay: '50 millis' }), delegationPlugin()],
   })
-  const environment = Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MAOCODE_HOME: home } })))
+  const environment = Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: home } })))
   const as = <A, E>(effect: Effect.Effect<A, E, KernelService>) => effect.pipe(Effect.provideService(CurrentInvocation, alice))
 
   const report = yield* Effect.gen(function* () {

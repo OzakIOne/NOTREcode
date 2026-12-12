@@ -111,7 +111,7 @@ const served = <A, E>(use: (installed: Served) => Effect.Effect<A, E, Kernel | F
       }),
     ]
     const runtime = local({ project: null, pluginLoad: 'off', builtins: [...builtinPlugins, agentLoop], plugins })
-    const environment = Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { HOME: home, MAOCODE_HOME: home } })))
+    const environment = Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { HOME: home, NOTRECODE_HOME: home } })))
     return yield* use({ home, record }).pipe(Effect.provide(runtime.pipe(Layer.provide(environment))))
   })
 

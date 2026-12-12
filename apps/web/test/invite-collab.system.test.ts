@@ -22,7 +22,7 @@ import { stopSupervisorOnClose } from './scratch-supervisor.ts'
  * (`plugins/invites/src/plugin.ts` `reachableOrigin`), mapped to this machine's loopback for Chromium. The port comes
  * from a server this test binds and releases, so `publicUrl` names the port `mao serve` really serves.
  *
- * `MAOCODE_SCREENSHOTS=1` writes `apps/web/artifacts/invite-{desktop,phone}-0{1-invite,2-joined,3-typing,4-revoked}.png`.
+ * `NOTRECODE_SCREENSHOTS=1` writes `apps/web/artifacts/invite-{desktop,phone}-0{1-invite,2-joined,3-typing,4-revoked}.png`.
  */
 
 const ownerViewport = { width: 1280, height: 800 }
@@ -67,9 +67,9 @@ const startServe = (options: { readonly bundle: string; readonly home: string; r
         ...options.env,
         PATH: globalThis.process.env['PATH'] ?? '',
         HOME: options.home,
-        MAOCODE_HOME: options.home,
-        MAOCODE_PROJECT: options.outside,
-        MAOCODE_OPEN: '0',
+        NOTRECODE_HOME: options.home,
+        NOTRECODE_PROJECT: options.outside,
+        NOTRECODE_OPEN: '0',
       },
     })
     yield* child.stderr.pipe(Stream.decodeText, Stream.runDrain, Effect.forkScoped)
@@ -117,7 +117,7 @@ const Refused = Schema.fromJsonString(Schema.Struct({ reason: Schema.String, hin
 
 const connected = (page: Page) => Effect.promise(() => page.locator('#connection[data-status="connected"]').waitFor({ state: 'attached', timeout: 0 }))
 
-const screenshots = globalThis.process?.env.MAOCODE_SCREENSHOTS === '1'
+const screenshots = globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1'
 
 const shoot = (page: Page, name: string) =>
   Effect.gen(function* () {
@@ -292,7 +292,7 @@ describe('web: two browsers, one invitation', () => {
           )
 
           const serve = yield* Effect.acquireRelease(
-            startServe({ bundle, home: serveHome, outside, env: { MAOCODE_SECRET_OWNER: ownerToken, MAOCODE_SCRIPTED_MODEL: scriptFile } }),
+            startServe({ bundle, home: serveHome, outside, env: { NOTRECODE_SECRET_OWNER: ownerToken, NOTRECODE_SCRIPTED_MODEL: scriptFile } }),
             ({ child }) => child.kill().pipe(Effect.ignore),
           )
           const browser = yield* Effect.acquireRelease(

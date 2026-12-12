@@ -7,7 +7,7 @@ type SharedServerMode = 'off' | 'attach' | 'auto'
 const modeFrom = (value: string | undefined): SharedServerMode | undefined => (value === 'off' || value === 'attach' || value === 'auto' ? value : undefined)
 
 /**
- * Which of the three an entry point runs: `MAOCODE_SHARED_SERVER` (a bogus value is ignored) over `cli.sharedServer`
+ * Which of the three an entry point runs: `NOTRECODE_SHARED_SERVER` (a bogus value is ignored) over `cli.sharedServer`
  * over `auto`. Pure, so a test pins the precedence without a config file.
  */
 export const sharedServerMode = (options: { readonly env?: string | undefined; readonly file?: string | undefined }): SharedServerMode =>
@@ -15,11 +15,11 @@ export const sharedServerMode = (options: { readonly env?: string | undefined; r
 
 /**
  * Whether this terminal asks for another boot than the shared daemon runs: `--safe`, a profile switch or an LKG rollback
- * (`MAOCODE_SAFE`, `MAOCODE_PROFILE`, `MAOCODE_LKG_ID`, read through the Config service so a provided one wins). Such a
+ * (`NOTRECODE_SAFE`, `NOTRECODE_PROFILE`, `NOTRECODE_LKG_ID`, read through the Config service so a provided one wins). Such a
  * terminal stays in-process (§2.1): the REPL, the TUI and the query path read this one rule.
  */
 export const asksOtherBoot: Effect.Effect<boolean> = Effect.forEach(
-  ['MAOCODE_SAFE', 'MAOCODE_PROFILE', 'MAOCODE_LKG_ID'],
+  ['NOTRECODE_SAFE', 'NOTRECODE_PROFILE', 'NOTRECODE_LKG_ID'],
   name =>
     Config.option(Config.String(name)).pipe(
       Effect.map(value => Option.exists(value, text => text.trim().length > 0)),
@@ -42,7 +42,7 @@ export const readDefaultInterface = (options: {
   }).pipe(Effect.orElseSucceed(() => 'repl' as const))
 
 /**
- * This installation's mode: `<home>/config.json` read without booting a runtime, with `MAOCODE_SHARED_SERVER` winning.
+ * This installation's mode: `<home>/config.json` read without booting a runtime, with `NOTRECODE_SHARED_SERVER` winning.
  * An absent or invalid value means `auto`; a file that cannot be read for another reason fails, so the caller can print
  * its hint and run in-process.
  */
@@ -54,5 +54,5 @@ export const readSharedServerSetting = (options: {
     const path = yield* Path.Path
     const env = options.env ?? {}
     const read = yield* readFileSettings({ home: options.home ?? installationHomeOf({ env, path }) })
-    return sharedServerMode({ env: env['MAOCODE_SHARED_SERVER'], file: read.settings.cli?.sharedServer })
+    return sharedServerMode({ env: env['NOTRECODE_SHARED_SERVER'], file: read.settings.cli?.sharedServer })
   })

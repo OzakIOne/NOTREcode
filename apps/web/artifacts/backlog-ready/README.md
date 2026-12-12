@@ -12,7 +12,7 @@ so each cell shows the list and what a row opens into.
 | `phone-dark.png`    | 390×844  | dark   | `default` | the same                                                                                 | the same                                                                                      | the same                    |
 
 Shot with `node verification/src/scratch/main.ts` on a scratch home with the scripted model (no tokens,
-`MAOCODE_VERIFY_DIR=/tmp/maocode-verify-gNgHqU`, evidence kept in `/tmp/gv1-verify/evidence`), commit `81f927b67`, one
+`NOTRECODE_VERIFY_DIR=/tmp/maocode-verify-gNgHqU`, evidence kept in `/tmp/gv1-verify/evidence`), commit `81f927b67`, one
 `up` … one `down` for all four cells. The fixture is written through the operations, not through the page:
 `backlog.create` × 4, `backlog.move` of `b:zadk` to `doing`, `backlog.update` adding `b:5xfc`'s `depends-on b:zadk`,
 and `backlog.claim` of `b:3h6a` by `{id: "agent:bob", kind: "agent"}`.

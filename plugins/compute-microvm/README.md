@@ -244,7 +244,7 @@ Until then it is a provider an installation must switch on with all of the above
 2. `test/guest-init.system.test.ts`: the real guest init outside a VM (fake `curl` serving MMDS from files, fake `mao`
    and `ip`): starts the worker with the document's token; a new document stops it, moves eth0 to the given address
    and starts the new machine's worker.
-3. `test/image.system.test.ts` (real mke2fs: `MAOCODE_MKE2FS_PATH`, /sbin or /usr/sbin, else skipped with a log
+3. `test/image.system.test.ts` (real mke2fs: `NOTRECODE_MKE2FS_PATH`, /sbin or /usr/sbin, else skipped with a log
    line): build, cached by content hash, `rebuild` gives the same sha256, a changed file gives a new hash, `debugfs`
    reads the init, the `mao` wrapper, the recipe file and the worker back. Mutation check: without the fixed time
    variables (and with `SOURCE_DATE_EPOCH` unset in the caller) the rebuilt sha256 differs and the test is red.
@@ -267,7 +267,7 @@ Until then it is a provider an installation must switch on with all of the above
    firecracker/smolvm/msb/runsc) and VPS (Linux x86_64, no KVM, docker, no runsc)
    (results written to `verification/results/`, machine-local). With the secure default both now refuse until
    gVisor is installed or `allowPlainDocker: true` is set.
-7. `plugins/compute/test/microvm-lifecycle.system.test.ts` (with `MAOCODE_VERIFY_FC_FORK=1` also a fork; it logs each
+7. `plugins/compute/test/microvm-lifecycle.system.test.ts` (with `NOTRECODE_VERIFY_FC_FORK=1` also a fork; it logs each
    machine's console tail before destroying it) via `pnpm run verify:periodic --only
    compute/microvm-lifecycle` (ledger CP6): **a real Firecracker microVM**. Passed 2026-11-25 on the Raspberry Pi 4
    (no passwordless sudo, so rootless): resource gate (5197 MB available memory, 3428 MB free disk, load 0.86 on 4
@@ -275,7 +275,7 @@ Until then it is a provider an installation must switch on with all of the above
    provision → the worker inside the VM enrolled through MMDS → `fleet.run` ran in the guest → release, 5.4 s; then
    the directory was removed and 0 processes, 0 tap devices were left
    (results written to `verification/results/`, machine-local). A bare Firecracker boot on the Pi takes 0.46 s.
-8. `test/image-real.system.test.ts` (`MAOCODE_VERIFY_FC_IMAGE=1`, run by the same check, ledger CP7):
+8. `test/image-real.system.test.ts` (`NOTRECODE_VERIFY_FC_IMAGE=1`, run by the same check, ledger CP7):
    `compute.microvm.image.build` on the real host over ssh (the host's busybox, Node and their `ldd` libraries, the
    real mke2fs), then the same call finds it by hash (`cached: true`). The check points the lifecycle's
    `rootfsImage` at that image instead of building its own. Passed 2026-11-25 on the Pi: the built image booted,
@@ -293,7 +293,7 @@ Until then it is a provider an installation must switch on with all of the above
    API key while the key did reach the CLI child's environment. Mutation check: a token passed as an argument, or a
    teardown by label, turns it red.
 
-Recorded CLI output (`MAOCODE_SCREENSHOTS=1`): [compute-microvm-session.txt](../../apps/cli/artifacts/compute-microvm-session.txt),
+Recorded CLI output (`NOTRECODE_SCREENSHOTS=1`): [compute-microvm-session.txt](../../apps/cli/artifacts/compute-microvm-session.txt),
 [compute-microvm-gvisor.txt](../../apps/cli/artifacts/compute-microvm-gvisor.txt),
 [compute-microvm-fork.txt](../../apps/cli/artifacts/compute-microvm-fork.txt),
 [compute-microvm-probe-real.txt](../../apps/cli/artifacts/compute-microvm-probe-real.txt),
@@ -312,7 +312,7 @@ exposure once the runtime loads the plugin (`mao ops exposed --refresh`), like `
    the MMDS document and the resume all succeed and the restored kernel runs, but its userland never wakes: aarch64
    timer interrupts are not re-armed after a restore (upstream
    [firecracker#6313](https://github.com/firecracker-microvm/firecracker/issues/6313)), so the copy never joins. The
-   real fork step of CP6 is opt-in (`MAOCODE_VERIFY_FC_FORK=1`) for an x86_64 KVM host (plans/17 CP8). Sudo-network
+   real fork step of CP6 is opt-in (`NOTRECODE_VERIFY_FC_FORK=1`) for an x86_64 KVM host (plans/17 CP8). Sudo-network
    and jailed sources are proven on the fake host only. The source is paused for the memory write plus the disk copy
    (a full copy, no reflink).
 5. The image builder makes Firecracker rootfs images only (no OCI image for smolvm/microsandbox/gVisor), and a host

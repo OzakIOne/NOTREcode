@@ -347,7 +347,7 @@ describe('web.search', () => {
       const server = yield* site
       const kernel = yield* kernelWith({
         resolveSecret: ref =>
-          ref === 'secret:BRAVE' ? Effect.succeed(Redacted.make('wrong')) : Effect.fail({ message: `${ref} is not set: export MAOCODE_SECRET_TAVILY` }),
+          ref === 'secret:BRAVE' ? Effect.succeed(Redacted.make('wrong')) : Effect.fail({ message: `${ref} is not set: export NOTRECODE_SECRET_TAVILY` }),
         config: {
           search: {
             providers: [
@@ -362,7 +362,7 @@ describe('web.search', () => {
       assert.strictEqual(found.provider, 'searxng')
       assert.deepStrictEqual(found.skipped, [
         { provider: 'brave', error: 'brave answered HTTP 401' },
-        { provider: 'tavily', error: 'secret:TAVILY is not set: export MAOCODE_SECRET_TAVILY' },
+        { provider: 'tavily', error: 'secret:TAVILY is not set: export NOTRECODE_SECRET_TAVILY' },
       ])
       assert.lengthOf(server.hits('/tavily'), 0, 'no request without a key')
     }),

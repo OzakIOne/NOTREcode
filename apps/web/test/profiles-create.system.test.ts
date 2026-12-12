@@ -8,7 +8,7 @@ import { centerGroup, fill, openSession, openSettings, pickOption, platform, pre
  * from and saves it — at 1280 px and at 390 px — and the profile lands in the home, listed next to the ones a switch
  * already offered. Then the other half of UP2: switching to a profile whose document names a saved layout preset
  * arranges the dock, read back from the layout's own panels rather than from pixels.
- * `MAOCODE_SCREENSHOTS=1` writes `artifacts/profiles-{desktop,phone}-NN-*.png`.
+ * `NOTRECODE_SCREENSHOTS=1` writes `artifacts/profiles-{desktop,phone}-NN-*.png`.
  */
 const desktop: Viewport = { name: 'desktop', width: 1280, height: 800, colorScheme: 'light' }
 const phone: Viewport = { name: 'phone', width: 390, height: 844, colorScheme: 'dark', touch: true }

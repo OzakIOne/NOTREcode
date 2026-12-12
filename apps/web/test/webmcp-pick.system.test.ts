@@ -68,7 +68,7 @@ describe('webmcp: page.pick returns the file of the element a person clicked', (
             assert.isDefined(picked.crop, 'a crop of the element')
             assert.match(picked.crop?.dataUrl ?? '', /^data:image\/(?:png|jpeg|webp);base64,/u)
             // The crop the agent got, kept beside the screenshots as evidence.
-            if (globalThis.process?.env.MAOCODE_SCREENSHOTS === '1' && picked.crop !== undefined)
+            if (globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1' && picked.crop !== undefined)
               yield* writeScreenshotReported({
                 file: path.join(paths.artifacts, `webmcp-pick-crop-${viewport.name}.png`),
                 bytes: Uint8Array.from(atob(picked.crop.dataUrl.slice(picked.crop.dataUrl.indexOf(',') + 1)), char => char.charCodeAt(0)),

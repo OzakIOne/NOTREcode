@@ -12,7 +12,7 @@ cells: desktop light, phone light, desktop dark, phone dark. A headless turn cal
 | `phone-dark.png`    | 390×844  | dark   | `default` | the same                                                                                                 | the same, still dark                                                          | `Allow`                 |
 
 Shot with `node verification/src/scratch/main.ts` on a scratch home with the scripted model (no tokens,
-`MAOCODE_VERIFY_DIR=/tmp/maocode-verify-uZWmX3`, evidence in `verification/results/scratch/x3`, gitignored), commit
+`NOTRECODE_VERIFY_DIR=/tmp/maocode-verify-uZWmX3`, evidence in `verification/results/scratch/x3`, gitignored), commit
 `a307a89e`, one `up` … one `down` for all four cells.
 
 What the pair shows: at 1280 the two answers share one end-aligned row; at 390 they stack, each the card's full width

@@ -124,7 +124,7 @@ describe('tool context per channel', () => {
           const scratch = yield* fs.makeTempDirectoryScoped({ prefix: 'maocode-tool-context-' })
           yield* fs.makeDirectory(`${scratch}/home`, { recursive: true })
           yield* fs.makeDirectory(`${scratch}/project`, { recursive: true })
-          const env = { MAOCODE_HOME: `${scratch}/home`, MAOCODE_PROJECT: `${scratch}/project`, MAOCODE_PROFILE: 'full', MAOCODE_OPEN: '0' }
+          const env = { NOTRECODE_HOME: `${scratch}/home`, NOTRECODE_PROJECT: `${scratch}/project`, NOTRECODE_PROFILE: 'full', NOTRECODE_OPEN: '0' }
           const transcript: Array<string> = []
 
           const agent = yield* mcpSession({ node, root, env, client: 'some-agent' })
@@ -195,7 +195,7 @@ describe('tool context per channel', () => {
             ChildProcess.make(node, ['apps/web/src/dev.ts', '--port', '0', '--server-port', '0', '--home', `${scratch}/dev-home`], {
               cwd: root,
               // A fresh dev home would open `?setup` on its first visit; this page drives the shell.
-              env: { MAOCODE_OPEN: '0', MAOCODE_WEB_SETUP_OPENS: 'never' },
+              env: { NOTRECODE_OPEN: '0', NOTRECODE_WEB_SETUP_OPENS: 'never' },
               extendEnv: true,
               killSignal: 'SIGKILL',
             }),
@@ -221,7 +221,12 @@ describe('tool context per channel', () => {
               command: node,
               args: ['apps/cli/src/main.ts', ...args],
               cwd: root,
-              env: { MAOCODE_HOME: `${scratch}/dev-home`, MAOCODE_PROJECT: `${scratch}/project`, MAOCODE_OPEN: '0', MAOCODE_SECRET_WEB_DEV_TOKEN: token },
+              env: {
+                NOTRECODE_HOME: `${scratch}/dev-home`,
+                NOTRECODE_PROJECT: `${scratch}/project`,
+                NOTRECODE_OPEN: '0',
+                NOTRECODE_SECRET_WEB_DEV_TOKEN: token,
+              },
             })
 
           const listed = yield* mao(['page', 'tools', ...paired, '--json'])

@@ -4,7 +4,7 @@ import { openSession, openSettings, platform, seeAttached, settingsTab, type Vie
 
 /**
  * Settings › Appearance repaints the page on every pick, not only the first one or two: each card writes `web.theme`,
- * and the page follows that setting through `config.changes`. `MAOCODE_SCREENSHOTS=1` writes
+ * and the page follows that setting through `config.changes`. `NOTRECODE_SCREENSHOTS=1` writes
  * `apps/web/artifacts/appearance-repaint/<step>.png`.
  */
 

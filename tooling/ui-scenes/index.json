@@ -9270,7 +9270,7 @@
                     "key": "usage.record|the usage write failed",
                     "source": "usage.record",
                     "problem": "the usage write failed",
-                    "hint": "Check that the SQLite database under MAOCODE_HOME is writable, then retry.",
+                    "hint": "Check that the SQLite database under NOTRECODE_HOME is writable, then retry.",
                     "state": "failing",
                     "count": 3,
                     "firstAt": 1796403600000,
@@ -9353,7 +9353,7 @@
                     "key": "usage.record|the usage write failed",
                     "source": "usage.record",
                     "problem": "the usage write failed",
-                    "hint": "Check that the SQLite database under MAOCODE_HOME is writable, then retry.",
+                    "hint": "Check that the SQLite database under NOTRECODE_HOME is writable, then retry.",
                     "state": "failing",
                     "count": 3,
                     "firstAt": 1796403600000,
@@ -9436,7 +9436,7 @@
                     "key": "usage.record|the usage write failed",
                     "source": "usage.record",
                     "problem": "the usage write failed",
-                    "hint": "Check that the SQLite database under MAOCODE_HOME is writable, then retry.",
+                    "hint": "Check that the SQLite database under NOTRECODE_HOME is writable, then retry.",
                     "state": "failing",
                     "count": 3,
                     "firstAt": 1796403600000,
@@ -15927,7 +15927,7 @@
                 "secrets": [
                   {
                     "alias": "DISCORD_TOKEN",
-                    "variable": "MAOCODE_SECRET_DISCORD_TOKEN",
+                    "variable": "NOTRECODE_SECRET_DISCORD_TOKEN",
                     "state": "set",
                     "store": "keychain",
                     "scopes": ["global"],
@@ -15943,7 +15943,7 @@
                   },
                   {
                     "alias": "HETZNER_TOKEN",
-                    "variable": "MAOCODE_SECRET_HETZNER_TOKEN",
+                    "variable": "NOTRECODE_SECRET_HETZNER_TOKEN",
                     "state": "set",
                     "store": "keychain",
                     "scopes": ["global"],
@@ -15959,7 +15959,7 @@
                   },
                   {
                     "alias": "OPENAI_API_KEY",
-                    "variable": "MAOCODE_SECRET_OPENAI_API_KEY",
+                    "variable": "NOTRECODE_SECRET_OPENAI_API_KEY",
                     "state": "set",
                     "store": "file",
                     "scopes": ["global"],
@@ -15975,7 +15975,7 @@
                   },
                   {
                     "alias": "GITHUB_TOKEN",
-                    "variable": "MAOCODE_SECRET_GITHUB_TOKEN",
+                    "variable": "NOTRECODE_SECRET_GITHUB_TOKEN",
                     "state": "missing",
                     "store": null,
                     "scopes": ["global"],
@@ -16017,7 +16017,7 @@
                 "secrets": [
                   {
                     "alias": "DISCORD_TOKEN",
-                    "variable": "MAOCODE_SECRET_DISCORD_TOKEN",
+                    "variable": "NOTRECODE_SECRET_DISCORD_TOKEN",
                     "state": "set",
                     "store": "keychain",
                     "scopes": ["global"],
@@ -16033,7 +16033,7 @@
                   },
                   {
                     "alias": "HETZNER_TOKEN",
-                    "variable": "MAOCODE_SECRET_HETZNER_TOKEN",
+                    "variable": "NOTRECODE_SECRET_HETZNER_TOKEN",
                     "state": "set",
                     "store": "keychain",
                     "scopes": ["global"],
@@ -16049,7 +16049,7 @@
                   },
                   {
                     "alias": "OPENAI_API_KEY",
-                    "variable": "MAOCODE_SECRET_OPENAI_API_KEY",
+                    "variable": "NOTRECODE_SECRET_OPENAI_API_KEY",
                     "state": "set",
                     "store": "file",
                     "scopes": ["global"],
@@ -16065,7 +16065,7 @@
                   },
                   {
                     "alias": "GITHUB_TOKEN",
-                    "variable": "MAOCODE_SECRET_GITHUB_TOKEN",
+                    "variable": "NOTRECODE_SECRET_GITHUB_TOKEN",
                     "state": "missing",
                     "store": null,
                     "scopes": ["global"],
@@ -16196,7 +16196,7 @@
                 "secrets": [
                   {
                     "alias": "DISCORD_TOKEN",
-                    "variable": "MAOCODE_SECRET_DISCORD_TOKEN",
+                    "variable": "NOTRECODE_SECRET_DISCORD_TOKEN",
                     "state": "set",
                     "store": "keychain",
                     "scopes": ["global"],
@@ -16212,7 +16212,7 @@
                   },
                   {
                     "alias": "HETZNER_TOKEN",
-                    "variable": "MAOCODE_SECRET_HETZNER_TOKEN",
+                    "variable": "NOTRECODE_SECRET_HETZNER_TOKEN",
                     "state": "set",
                     "store": "keychain",
                     "scopes": ["global"],
@@ -16228,7 +16228,7 @@
                   },
                   {
                     "alias": "OPENAI_API_KEY",
-                    "variable": "MAOCODE_SECRET_OPENAI_API_KEY",
+                    "variable": "NOTRECODE_SECRET_OPENAI_API_KEY",
                     "state": "set",
                     "store": "file",
                     "scopes": ["global"],
@@ -16244,7 +16244,7 @@
                   },
                   {
                     "alias": "GITHUB_TOKEN",
-                    "variable": "MAOCODE_SECRET_GITHUB_TOKEN",
+                    "variable": "NOTRECODE_SECRET_GITHUB_TOKEN",
                     "state": "missing",
                     "store": null,
                     "scopes": ["global"],

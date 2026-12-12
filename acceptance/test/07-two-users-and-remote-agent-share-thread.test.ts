@@ -20,9 +20,9 @@ describe('criterion 7: two users and a remote agent in the same thread', () => {
           },
         })
         const served = yield* serve(cli, where, {
-          MAOCODE_SECRET_ALICE: 'alice-token',
-          MAOCODE_SECRET_BOB: 'bob-token',
-          MAOCODE_SECRET_REVIEWER: 'reviewer-token',
+          NOTRECODE_SECRET_ALICE: 'alice-token',
+          NOTRECODE_SECRET_BOB: 'bob-token',
+          NOTRECODE_SECRET_REVIEWER: 'reviewer-token',
         })
         const alice = yield* client(served.wsUrl, 'alice-token')
         const bob = yield* client(served.wsUrl, 'bob-token')

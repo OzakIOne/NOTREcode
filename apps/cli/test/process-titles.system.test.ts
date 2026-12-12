@@ -39,7 +39,7 @@ describe('process names', () => {
         const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
         const daemon = yield* spawner.spawn(
           ChildProcess.make(globalThis.process?.execPath ?? 'node', [path.join(import.meta.dirname, '..', 'src', 'main.ts'), 'server', 'run'], {
-            env: { MAOCODE_HOME: dirs.home },
+            env: { NOTRECODE_HOME: dirs.home },
             extendEnv: true,
             killSignal: 'SIGKILL',
           }),

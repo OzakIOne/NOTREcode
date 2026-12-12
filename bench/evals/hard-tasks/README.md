@@ -18,7 +18,7 @@ are a bench instrument: a task set that a run calibrates and replaces, not the r
 
 ## Running them
 
-The eval runner loads installation tasks from `<MAOCODE_HOME>/evals`, so copy this directory's task files and fixtures
+The eval runner loads installation tasks from `<NOTRECODE_HOME>/evals`, so copy this directory's task files and fixtures
 there:
 
 ```sh
@@ -26,7 +26,7 @@ H=$HOME/scratch-home
 mkdir -p "$H/evals"
 cp -R bench/evals/hard-tasks/fixtures "$H/evals/"
 cp bench/evals/hard-tasks/*.eval.json "$H/evals/"
-MAOCODE_HOME=$H mao evals tasks --json | grep hard-
+NOTRECODE_HOME=$H mao evals tasks --json | grep hard-
 ```
 
 Then name the eight ids in a plan (`tasks`) and run `mao evals run --input …`. Both configurations in a comparison must

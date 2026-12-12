@@ -33,7 +33,7 @@ import { writeScreenshotReported } from './screenshot-write.ts'
  *
  * The long body is declared here rather than in `plugins/inbox/ui/scenes.ts` because every shipped scene's evidence is
  * two lines at 390 px: no scene fills the 128 px well, and the plugin's declaration file belongs to its own surface.
- * `MAOCODE_SCREENSHOTS=1` refreshes the reference pictures under `artifacts/g2-inbox-evidence/`.
+ * `NOTRECODE_SCREENSHOTS=1` refreshes the reference pictures under `artifacts/g2-inbox-evidence/`.
  */
 
 /** The record whose evidence fills the well at 390 px and fits it at 1280: a body a producer can really send. */
@@ -195,7 +195,7 @@ const previousStop = (page: Page, selector: string) =>
  * list of scenes beside it.
  */
 const shoot = (page: Page, name: string) => {
-  if (globalThis.process?.env.MAOCODE_SCREENSHOTS !== '1') return Effect.void
+  if (globalThis.process?.env.NOTRECODE_SCREENSHOTS !== '1') return Effect.void
   return Effect.gen(function* () {
     const path = yield* Path.Path
     const fs = yield* FileSystem.FileSystem

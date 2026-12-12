@@ -103,7 +103,7 @@ const environment = (home: string, project: string) =>
     NodeServices.layer,
     ConfigProvider.layer(
       ConfigProvider.fromEnv({
-        env: { HOME: home, MAOCODE_HOME: home, MAOCODE_PROJECT: project, MAOCODE_SHARED_SERVER: 'off' },
+        env: { HOME: home, NOTRECODE_HOME: home, NOTRECODE_PROJECT: project, NOTRECODE_SHARED_SERVER: 'off' },
       }),
     ),
     Stdio.layerTest({ stdin: Stream.empty, stdinIsTerminal: Effect.succeed(false), stdoutIsTerminal: Effect.succeed(false) }),

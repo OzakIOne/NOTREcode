@@ -178,7 +178,7 @@ describe('Settings › Accounts', () => {
         Effect.gen(function* () {
           const { env } = yield* scratchLogins
           // The agent runtimes are on: an imported Claude account and the Codex login are starts only once their agents load.
-          const { home, paths, openAt, pageErrors } = yield* openSession('[]', { env: { ...env, MAOCODE_WEB_ENABLE: 'agent-runtimes' } })
+          const { home, paths, openAt, pageErrors } = yield* openSession('[]', { env: { ...env, NOTRECODE_WEB_ENABLE: 'agent-runtimes' } })
           // Nine accounts, as a person with several subscriptions has: enough rows that the step body has to scroll and a
           // page-level scroll would hide the footer (owner round 84).
           yield* Effect.forEach(

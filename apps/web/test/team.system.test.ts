@@ -8,7 +8,7 @@ import { fill, openSession, platform, pressKey, seeAttached, seeText, type Viewp
  * The Team panel on the real app (`plans/04-federation-multiplayer.md`, chunk E): a scratch JJ repository with a github remote, a team
  * created on it, one thread shared at `team`, and one comment — then the panel's roster, its feed row, the invite code
  * and the comment box. At 1280 and 390 px, with the phone's buttons measured at the 44 px touch target.
- * Screenshots under `apps/web/artifacts/` (desktop 1280 and phone 390) with `MAOCODE_SCREENSHOTS=1`.
+ * Screenshots under `apps/web/artifacts/` (desktop 1280 and phone 390) with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [
@@ -130,7 +130,7 @@ describe('web: the Team panel', () => {
           // against federation's `shares.list`, so federation (`federation.enabled`, not a built-in) is on too.
           const { paths, open, pageErrors } = yield* openSession(script, {
             devArgs: ['--project', project],
-            env: { MAOCODE_WEB_ENABLE: 'team,federation' },
+            env: { NOTRECODE_WEB_ENABLE: 'team,federation' },
           })
           const data = { thread: '', team: '', owner: '', other: '' }
 

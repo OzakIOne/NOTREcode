@@ -6,13 +6,13 @@ import { Effect, FileSystem, Path } from 'effect'
 const root = new URL('../../../', import.meta.url)
 
 /**
- * `MAOCODE_BOOT_TRACE=1` is the only thing that makes a boot write its phase table, and it goes to stderr so a command's
+ * `NOTRECODE_BOOT_TRACE=1` is the only thing that makes a boot write its phase table, and it goes to stderr so a command's
  * stdout stays what it was. On a command that boots no runtime (`--help`) the table holds the boundaries and no plugin
  * row: the trace measures the boot, it does not add one.
  */
 describe('the opt-in boot phase table', () => {
   it.live(
-    'appears on stderr only with MAOCODE_BOOT_TRACE=1',
+    'appears on stderr only with NOTRECODE_BOOT_TRACE=1',
     () =>
       Effect.scoped(
         Effect.gen(function* () {
@@ -38,7 +38,7 @@ describe('the opt-in boot phase table', () => {
               command: 'node',
               args: [path.join(dist, 'mao.mjs'), ...args],
               cwd: work,
-              env: { MAOCODE_HOME: home, MAOCODE_PROJECT: work, MAOCODE_SHARED_SERVER: 'off', ...extra },
+              env: { NOTRECODE_HOME: home, NOTRECODE_PROJECT: work, NOTRECODE_SHARED_SERVER: 'off', ...extra },
             })
 
           const quiet = yield* mao(['status'])
@@ -46,9 +46,9 @@ describe('the opt-in boot phase table', () => {
           assert.notInclude(quiet.stderr, 'mao boot phases', 'without the variable, a boot writes no table')
           assert.notInclude(quiet.stdout, 'mao boot phases', 'the table never reaches stdout')
 
-          const traced = yield* mao(['status'], { MAOCODE_BOOT_TRACE: '1' })
+          const traced = yield* mao(['status'], { NOTRECODE_BOOT_TRACE: '1' })
           assert.strictEqual(traced.exitCode, 0, traced.stderr)
-          assert.include(traced.stderr, 'mao boot phases (ms) · MAOCODE_BOOT_TRACE=1')
+          assert.include(traced.stderr, 'mao boot phases (ms) · NOTRECODE_BOOT_TRACE=1')
           for (const phase of [
             'pre-runtime',
             'cli boot',
@@ -65,7 +65,7 @@ describe('the opt-in boot phase table', () => {
           // So is each built-in entry's resolve (config decode and import), named by the entry.
           assert.match(traced.stderr, / {2}plugin resolve +\d+\.\d {2}threads\b/u)
 
-          const help = yield* mao(['--help'], { MAOCODE_BOOT_TRACE: '1' })
+          const help = yield* mao(['--help'], { NOTRECODE_BOOT_TRACE: '1' })
           assert.strictEqual(help.exitCode, 0, help.stderr)
           assert.include(help.stderr, 'pre-runtime')
           assert.notInclude(help.stderr, 'plugin setup', 'help boots no runtime, so no plugin set up')

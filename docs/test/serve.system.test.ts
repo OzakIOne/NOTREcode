@@ -52,7 +52,7 @@ describe('pnpm run docs:serve', () => {
     'serves the built site from a free port: pages with and without a trailing slash, the 404 page, no escape from the root',
     () =>
       Effect.gen(function* () {
-        const { base } = yield* servingDocs({ MAOCODE_OPEN: '0' })
+        const { base } = yield* servingDocs({ NOTRECODE_OPEN: '0' })
         const index = yield* fetchPage(`${base}/`)
         assert.strictEqual(index.status, 200, `${base}/: ${index.body.slice(0, 200)}`)
         assert.strictEqual(index.contentType, 'text/html; charset=utf-8')
@@ -75,13 +75,13 @@ describe('pnpm run docs:serve', () => {
 
   // Two more server processes: one told to open a browser (BROWSER=/usr/bin/true, so no real browser starts), one from a pipe.
   it.live(
-    'opens the browser when asked (MAOCODE_OPEN=1, BROWSER picks the command) and never from a pipe by default',
+    'opens the browser when asked (NOTRECODE_OPEN=1, BROWSER picks the command) and never from a pipe by default',
     () =>
       Effect.gen(function* () {
-        const asked = yield* Effect.scoped(Effect.flatMap(servingDocs({ MAOCODE_OPEN: '1', BROWSER: '/usr/bin/true' }), served => served.browser))
+        const asked = yield* Effect.scoped(Effect.flatMap(servingDocs({ NOTRECODE_OPEN: '1', BROWSER: '/usr/bin/true' }), served => served.browser))
         assert.match(asked, /^browser: opened http:\/\/127\.0\.0\.1:\d+ /u)
         const piped = yield* Effect.scoped(Effect.flatMap(servingDocs({ BROWSER: '/usr/bin/true' }), served => served.browser))
-        assert.strictEqual(piped, 'browser: not opened (not started from a terminal; MAOCODE_OPEN=1 opens it)')
+        assert.strictEqual(piped, 'browser: not opened (not started from a terminal; NOTRECODE_OPEN=1 opens it)')
       }).pipe(Effect.provide(platform)),
     60_000,
   )

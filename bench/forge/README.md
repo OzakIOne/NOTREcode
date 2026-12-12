@@ -18,7 +18,7 @@ node bench/forge/measure.ts \
   --output bench/forge/results/forge-2026-11-28.json
 ```
 
-`measure.ts` owns a scratch `MAOCODE_HOME` and project, creates a thread, primes the generated CLI manifest, then checks every command's exit status while recording Hyperfine samples for `status --json` (cold process start), `--help`, and `threads list --json`. It also measures `serve` idle RSS and physical-footprint output after readiness plus a configurable settling interval. A dummy `secret:BENCH_TOKEN` reference and benchmark-only environment value keep serve from minting or printing an owner credential. No user home or config is read.
+`measure.ts` owns a scratch `NOTRECODE_HOME` and project, creates a thread, primes the generated CLI manifest, then checks every command's exit status while recording Hyperfine samples for `status --json` (cold process start), `--help`, and `threads list --json`. It also measures `serve` idle RSS and physical-footprint output after readiness plus a configurable settling interval. A dummy `secret:BENCH_TOKEN` reference and benchmark-only environment value keep serve from minting or printing an owner credential. No user home or config is read.
 
 The baseline and compile-cache pair use the same Node bundle; `NODE_COMPILE_CACHE` is the only difference. The profile spike asks that isolated baseline to resolve `--profile minimal`, then uses that exact built-in list to statically filter Rolldown's runtime and capability built-in arrays. The three variants are baseline without cache, baseline with a warmed Node compile cache, and the profile-specific bundle without cache. Raw Hyperfine measurements, per-sample exits, RSS, machine versions, `jj` change id, uptime, and artifact bytes are kept in the JSON file.
 
@@ -26,7 +26,7 @@ The profile output is an experiment, not a forge artifact contract. The command 
 
 ## Boot phases and the per-command boot set (F1, F5)
 
-`measure-boot.ts` measures the boot itself: it runs one built bundle per command with `MAOCODE_BOOT_TRACE=1`
+`measure-boot.ts` measures the boot itself: it runs one built bundle per command with `NOTRECODE_BOOT_TRACE=1`
 (`packages/kernel/src/boot-trace.ts`), of which the CLI prints a phase table to stderr when a command ends, and reports
 the median of every phase. `--compare <dir>` measures a second bundle in the same pass, alternating one run of each, so
 a machine that gets busier during the pass moves both medians by the same amount.

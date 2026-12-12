@@ -599,7 +599,7 @@ const prepareHelp = (requested: GetHelpOptions): Effect.Effect<CliPreparation<Pr
     // Scoped: the directory (its config, keys and database) is deleted when the session ends, by q, Ctrl-C or a failure.
     const home = yield* fs.makeTempDirectoryScoped({ prefix: 'mao-get-help-home-' })
     yield* out.status(`this session runs in a temporary installation at ${home}; it is deleted when the session ends`)
-    const environment = { MAOCODE_HOME: home }
+    const environment = { NOTRECODE_HOME: home }
     yield* joined.pipe(Effect.provide(ConfigProvider.layerAdd(ConfigProvider.fromUnknown(environment), { asPrimary: true })))
     return { plugins, environment, value: { admitted: true, session, options, auditPath, invite } }
   })

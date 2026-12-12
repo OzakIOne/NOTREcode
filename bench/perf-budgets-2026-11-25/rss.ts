@@ -91,7 +91,7 @@ const program = Effect.gen(function* () {
   const project = path.join(work, 'rss-project')
   yield* fs.makeDirectory(home, { recursive: true })
   yield* fs.makeDirectory(project, { recursive: true })
-  const env = { MAOCODE_HOME: home, MAOCODE_PROJECT: project, NODE_NO_WARNINGS: '1' }
+  const env = { NOTRECODE_HOME: home, NOTRECODE_PROJECT: project, NODE_NO_WARNINGS: '1' }
   const machine = {
     cpu: yield* spawner.string(ChildProcess.make('sysctl', ['-n', 'machdep.cpu.brand_string'])).pipe(Effect.map(text => text.trim())),
     cores: yield* spawner.string(ChildProcess.make('sysctl', ['-n', 'hw.ncpu'])).pipe(Effect.map(text => text.trim())),

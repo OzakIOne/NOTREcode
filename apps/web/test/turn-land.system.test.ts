@@ -7,7 +7,7 @@ import { fill, openSession, platform, press, seeAttached, seeText, type Viewport
 /**
  * VISION 5.18 on the real dev app: a turn that finished with revisions to land ends with dshfiles' turn-end offer, and
  * its Land asks the header Land's question and runs the same write; once landed, Own workspace reads "on main" too.
- * Screenshots under `apps/web/artifacts/turn-land/` with `MAOCODE_SCREENSHOTS=1`.
+ * Screenshots under `apps/web/artifacts/turn-land/` with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const desktop: Viewport = { name: 'desktop', width: 1280, height: 800 }
@@ -52,7 +52,7 @@ describe('web: Land from the end of the turn', () => {
           const { open, paths, pageErrors } = yield* openSession(JSON.stringify([{ text: ['Hi.'] }, { text: ['Done: the app is ready.'] }]), {
             devArgs: ['--project', project],
           })
-          if (globalThis.process?.env.MAOCODE_SCREENSHOTS === '1') yield* fs.makeDirectory(path.join(paths.artifacts, 'turn-land'), { recursive: true })
+          if (globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1') yield* fs.makeDirectory(path.join(paths.artifacts, 'turn-land'), { recursive: true })
           const page = yield* open(desktop)
           yield* fill(page, '#message-draft', 'Make the app ready')
           yield* press(page, '#message-draft', 'Enter')

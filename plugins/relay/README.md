@@ -23,7 +23,7 @@ phone (browser)                    relay (Node or Durable Object)              i
 | `@maocode/relay/contracts` | The operations below, `Device`, `Pairing`, `RelayStatus`, `RelayEvent`, `RelayFailure`                                                                                                          |
 | `@maocode/relay/client`    | Browser-safe: `pairDevice`, `pairByCode`, `openChannel`, `relayWebSocketConstructor`, `layerRelayWebSocket`, `transportUrlOf`, `DeviceCredentials`, `PairingLinks`, `relayCryptoLayer`          |
 | `@maocode/relay/hub`       | Platform-neutral relay core (`makeRelayHub`, `parseRelayPath`, limits, close codes); the Durable Object (`deploy/src/relay-object.ts`) drives it                                                |
-| `@maocode/relay/node`      | `serveRelay({ port?, host?, limits?, tap? })`; `node plugins/relay/src/node.ts` runs a standalone relay (`MAOCODE_RELAY_HOST`, `MAOCODE_RELAY_PORT`)                                            |
+| `@maocode/relay/node`      | `serveRelay({ port?, host?, limits?, tap? })`; `node plugins/relay/src/node.ts` runs a standalone relay (`NOTRECODE_RELAY_HOST`, `NOTRECODE_RELAY_PORT`)                                        |
 | `@maocode/relay/config`    | `RelayOptions` alone, so the runtime declares the built-in without loading the plugin; `RelayPeerApp` (where a composition root hands its federation app to the relay)                          |
 | `@maocode/relay/peer`      | Installation peers (VT8): `PeerUrls` (`relays://…/v1/rendezvous/<id>/<did>`), `makeRelayHttpClient` (scoped: federation's HTTP client over the relay, pooled channels), `serveHttpTunnel`       |
 
@@ -131,7 +131,7 @@ const client = yield * connect(transportUrlOf(credentials), { token: credentials
 const threads = yield * client.invoke(threadsList, {})
 ```
 
-A standalone relay: `MAOCODE_RELAY_PORT=8787 node plugins/relay/src/node.ts` (put TLS in front), or the Cloudflare Worker in
+A standalone relay: `NOTRECODE_RELAY_PORT=8787 node plugins/relay/src/node.ts` (put TLS in front), or the Cloudflare Worker in
 `deploy/` (one `RelayRoom` Durable Object per rendezvous, routed from `/v1/rendezvous/<id>`).
 
 ## Installation peers (VT8)

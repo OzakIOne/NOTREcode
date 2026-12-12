@@ -95,7 +95,7 @@ const ensureHuman = (key: string, scope: ConfigScope | 'profile', force = false)
 const JsonRecord = Schema.Record(Schema.String, Schema.Json)
 
 /**
- * The selected user profile as a file layer, by the runtime's own selection (`ConfigLayers.profile`): `MAOCODE_PROFILE`,
+ * The selected user profile as a file layer, by the runtime's own selection (`ConfigLayers.profile`): `NOTRECODE_PROFILE`,
  * the installation's choice for the project, its default, the project's suggestion. `null` when none is selected.
  */
 const readProfileLayer = (options: {
@@ -103,7 +103,7 @@ const readProfileLayer = (options: {
   readonly installation: JsonObject
   readonly project: { readonly path: string; readonly document: JsonObject; readonly active: boolean } | null
   readonly requested: string | undefined
-  /** `mao --safe` / `MAOCODE_SAFE=1`: the boot applied no profile, so reads show none either. */
+  /** `mao --safe` / `NOTRECODE_SAFE=1`: the boot applied no profile, so reads show none either. */
   readonly safe?: boolean
 }) =>
   Effect.gen(function* () {
@@ -124,7 +124,7 @@ const readProfileLayer = (options: {
           new ConfigValueInvalid({
             key: 'profile.default',
             message: error.message,
-            hint: error._tag === 'InvalidConfig' ? error.hint : 'Check MAOCODE_PROFILE; `mao profiles list` shows the profiles.',
+            hint: error._tag === 'InvalidConfig' ? error.hint : 'Check NOTRECODE_PROFILE; `mao profiles list` shows the profiles.',
           }),
       ),
     )
@@ -283,7 +283,7 @@ export const makeConfigService = (options: ConfigServiceOptions) =>
     /** The selected user profile, as boot selects it for this project. */
     const readProfile = Effect.fn('config read profile')(function* (where: Where) {
       const project = projectOf(where)
-      const safe = (options.env('MAOCODE_SAFE') ?? '') !== ''
+      const safe = (options.env('NOTRECODE_SAFE') ?? '') !== ''
       const installation = yield* readTarget({ scope: 'installation' })
       const projectDocument = project === null || safe ? null : yield* readTarget({ scope: 'project', project })
       const active = project === null || projectDocument === null ? false : yield* options.projectActive(project)
@@ -291,7 +291,7 @@ export const makeConfigService = (options: ConfigServiceOptions) =>
         store,
         installation,
         project: project === null || projectDocument === null ? null : { path: project, document: projectDocument, active },
-        requested: options.env('MAOCODE_PROFILE'),
+        requested: options.env('NOTRECODE_PROFILE'),
         safe,
       })
     })
@@ -320,7 +320,7 @@ export const makeConfigService = (options: ConfigServiceOptions) =>
 
     const readLayers = Effect.fn('config read layers')(function* (where: Where) {
       const project = projectOf(where)
-      const safe = (options.env('MAOCODE_SAFE') ?? '') !== ''
+      const safe = (options.env('NOTRECODE_SAFE') ?? '') !== ''
       const installation: FileLayer = {
         document: yield* readTarget({ scope: 'installation' }),
         location: store.location({ scope: 'installation' }),
@@ -343,7 +343,7 @@ export const makeConfigService = (options: ConfigServiceOptions) =>
         store,
         installation: installation.document,
         project: project === null || projectLayer === null ? null : { path: project, document: projectLayer.document, active: projectLayer.active },
-        requested: options.env('MAOCODE_PROFILE'),
+        requested: options.env('NOTRECODE_PROFILE'),
         safe,
       })
       const layers: Layers = { installation, profile: profile.layer, project: projectLayer, thread: threadLayer, env: options.env }
@@ -1056,7 +1056,7 @@ export const makeConfigService = (options: ConfigServiceOptions) =>
         missingSecrets,
         restartRequired: applied && restartRequired,
         hint: applied
-          ? `Wrote ${TextKit.plural({ count: total, one: 'change' })}; a running runtime applies them now.${restartRequired ? ' Restart `mao serve` or the web app for the restart-only ones (`runtime.info.pendingRestart` lists them).' : ''}${missingSecrets.length === 0 ? '' : ` Provide ${missingSecrets.map(alias => `MAOCODE_SECRET_${alias}`).join(', ')} before the settings that use them work.`}`
+          ? `Wrote ${TextKit.plural({ count: total, one: 'change' })}; a running runtime applies them now.${restartRequired ? ' Restart `mao serve` or the web app for the restart-only ones (`runtime.info.pendingRestart` lists them).' : ''}${missingSecrets.length === 0 ? '' : ` Provide ${missingSecrets.map(alias => `NOTRECODE_SECRET_${alias}`).join(', ')} before the settings that use them work.`}`
           : `Nothing was written. ${TextKit.plural({ count: total, one: 'change' })} would apply: re-run with apply and confirm (\`mao config import <file>${input.install === true ? ' --install' : ''} --apply --yes\`).`,
         live: appliedLive,
       }

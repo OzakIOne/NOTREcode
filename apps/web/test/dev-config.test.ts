@@ -3,7 +3,7 @@ import { devConfig, layDevConfig } from '../src/dev.ts'
 
 /**
  * A dev or test home is scratch (golden rule 18): it never reads the owner's DSH credentials, so a screenshot of its
- * secrets lists none of their names. `MAOCODE_WEB_ENABLE=ai-accounts` keeps that off too.
+ * secrets lists none of their names. `NOTRECODE_WEB_ENABLE=ai-accounts` keeps that off too.
  */
 const base = { serverPort: 0, reviewMode: undefined, enable: [], modelsAccounts: undefined, defaultModel: undefined }
 

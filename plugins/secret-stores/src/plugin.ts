@@ -24,7 +24,7 @@ import { orderBackends, registerSecretStores } from './register.ts'
 
 /** What the plugin factory takes. Tests pass a scratch home, a platform and backends; the builtin passes nothing. */
 export interface SecretStoresPluginOptions {
-  /** The installation home, `<home>/secrets`. Default: `MAOCODE_HOME`, else `$HOME/.maocode`. */
+  /** The installation home, `<home>/secrets`. Default: `NOTRECODE_HOME`, else `$HOME/.maocode`. */
   readonly home?: string | undefined
   /** `darwin`, `linux`, `win32`. Default: the running host's platform (backend modules probe with it). */
   readonly platform?: string | undefined
@@ -44,15 +44,15 @@ export const secretStoreSummary = (label: string, location: string) =>
 /** The installation home, resolved the way `runtimePaths` does, without importing the runtime (a plugin may not). */
 const homeOf = Effect.gen(function* () {
   const path = yield* Path.Path
-  const explicit = yield* Config.option(Config.String('MAOCODE_HOME'))
+  const explicit = yield* Config.option(Config.String('NOTRECODE_HOME'))
   if (Option.isSome(explicit)) return path.resolve(explicit.value)
   const user = yield* Config.option(Config.String('HOME'))
   if (Option.isSome(user)) return path.join(user.value, '.maocode')
   return yield* Effect.fail(
     new SecretBackendFailure({
       backend: 'file',
-      message: 'neither MAOCODE_HOME nor HOME is set, so the file store has no home',
-      hint: 'Set MAOCODE_HOME to the directory maocode keeps its data in, then restart.',
+      message: 'neither NOTRECODE_HOME nor HOME is set, so the file store has no home',
+      hint: 'Set NOTRECODE_HOME to the directory maocode keeps its data in, then restart.',
     }),
   )
 })

@@ -97,7 +97,7 @@ const program = Effect.gen(function* () {
     { name: 'per-package chunks (bundled per-package dist)', command: [node, path.join(dist, 'cli-packages/mao.mjs')] },
     { name: 'bun bytecode binary', command: [path.join(dist, 'cli/mao-bun-bytecode')] },
   ]
-  const baseEnv = { MAOCODE_HOME: home, NODE_NO_WARNINGS: '1' }
+  const baseEnv = { NOTRECODE_HOME: home, NODE_NO_WARNINGS: '1' }
   // `/usr/bin/env` sets per-variant variables without a shell; every variant pays the same extra exec.
   const envCommand = (variant: Variant, args: ReadonlyArray<string>) =>
     ['/usr/bin/env', ...Object.entries({ ...baseEnv, ...variant.env }).map(([key, value]) => `${key}=${value}`), ...variant.command, ...args]
@@ -169,7 +169,7 @@ const program = Effect.gen(function* () {
       ['sdk', 'sdk-first-call.ts', 'SDK connectLocal() first call + close'],
       ['runtime', 'runtime-boot.ts', 'bare runtime boot'],
     ] as const) {
-      const fixtureHome = { MAOCODE_HOME: path.join(work, `${name}-cpu-home`) }
+      const fixtureHome = { NOTRECODE_HOME: path.join(work, `${name}-cpu-home`) }
       yield* hyperfineRun({
         entry,
         variants: [
@@ -263,7 +263,7 @@ const program = Effect.gen(function* () {
       JSON.stringify({ server: { tokens: [{ token: 'secret:BENCH_TOKEN', participant: { id: 'bench', kind: 'human' } }] } }),
     )
     // A throwaway token for a loopback server that lives for one probe.
-    const serveEnv = { MAOCODE_HOME: serveHome, MAOCODE_SECRET_BENCH_TOKEN: 'bench-only' }
+    const serveEnv = { NOTRECODE_HOME: serveHome, NOTRECODE_SECRET_BENCH_TOKEN: 'bench-only' }
     const variants: ReadonlyArray<Variant> = [
       { name: 'sources', command: [node, cliSources], env: serveEnv },
       { name: 'bundle', command: [node, path.join(dist, 'cli-bundle-only/mao.mjs')], env: serveEnv },
@@ -320,12 +320,12 @@ const program = Effect.gen(function* () {
     Effect.gen(function* () {
       const fixtureHome = path.join(work, `${name}-home`)
       const variants: ReadonlyArray<Variant> = [
-        { name: 'sources', command: [node, path.join(here, 'entries', sourceFile)], env: { MAOCODE_HOME: fixtureHome } },
-        { name: 'bundle', command: [node, path.join(dist, name, `${name}.mjs`)], env: { MAOCODE_HOME: fixtureHome } },
+        { name: 'sources', command: [node, path.join(here, 'entries', sourceFile)], env: { NOTRECODE_HOME: fixtureHome } },
+        { name: 'bundle', command: [node, path.join(dist, name, `${name}.mjs`)], env: { NOTRECODE_HOME: fixtureHome } },
         {
           name: 'bundle + compile cache',
           command: [node, path.join(dist, name, `${name}.mjs`)],
-          env: { MAOCODE_HOME: fixtureHome, NODE_COMPILE_CACHE: cache(name) },
+          env: { NOTRECODE_HOME: fixtureHome, NODE_COMPILE_CACHE: cache(name) },
         },
       ]
       for (const variant of variants) yield* measureProbe({ entry, variant, args: [], stream: 'stdout', ready: /^\{/u, internalField: field, cwd: project })

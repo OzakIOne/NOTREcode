@@ -14,7 +14,7 @@ import { setupLeft, startOwnedServe } from './served-app.ts'
  * through the edit finishes, and the server's pid never changes. An edit whose setup fails keeps the version that serves
  * and is reported in `mao health list`; the next save that loads replaces it.
  *
- * The server runs from source (`apps/cli/src/main.ts`) with a real `vite build` of the web UI (`MAOCODE_WEB_DIST`), a
+ * The server runs from source (`apps/cli/src/main.ts`) with a real `vite build` of the web UI (`NOTRECODE_WEB_DIST`), a
  * scripted model and a scratch home. The turn calls a shell tool that waits on a gate file, so it is in flight while the
  * source is rewritten; the gate opens only after the new behaviour is served.
  *
@@ -213,12 +213,12 @@ const servedHome = (options: {
       cwd: project,
       args: options.args,
       env: {
-        MAOCODE_SHARED_SERVER: 'off',
-        MAOCODE_WEB_DIST: webDist,
-        MAOCODE_SCRIPTED_MODEL: script,
-        MAOCODE_TEST_HOT_NONCE: nonce,
+        NOTRECODE_SHARED_SERVER: 'off',
+        NOTRECODE_WEB_DIST: webDist,
+        NOTRECODE_SCRIPTED_MODEL: script,
+        NOTRECODE_TEST_HOT_NONCE: nonce,
         // A successor (a core edit's takeover) is trusted soon, so the old server leaves while the page is open.
-        MAOCODE_SERVE_PROBATION_MS: '2000',
+        NOTRECODE_SERVE_PROBATION_MS: '2000',
         ...options.environment,
       },
     })
@@ -349,7 +349,7 @@ const contributionsSay = (call: (id: string, input: Schema.Json) => Effect.Effec
 const keptPerImport = (nonce: string, payload: string) =>
   [
     '',
-    `if (globalThis.process.env['MAOCODE_TEST_HOT_NONCE'] === ${JSON.stringify(nonce)}) {`,
+    `if (globalThis.process.env['NOTRECODE_TEST_HOT_NONCE'] === ${JSON.stringify(nonce)}) {`,
     '  globalThis.hotProbeKept ??= []',
     `  globalThis.hotProbeKept.push(${payload})`,
     '}',
@@ -445,7 +445,7 @@ describe('mao serve: a plugin edit is live in the running server', () => {
           // Its setup dies in this server only: another test's server booting meanwhile has no nonce.
           const throwing = plugin.original.replace(
             'setup: Effect.succeed([',
-            `setup: globalThis.process.env['MAOCODE_TEST_HOT_NONCE'] === ${JSON.stringify(served.nonce)} ? Effect.die(new Error('hot probe failure')) : Effect.succeed([`,
+            `setup: globalThis.process.env['NOTRECODE_TEST_HOT_NONCE'] === ${JSON.stringify(served.nonce)} ? Effect.die(new Error('hot probe failure')) : Effect.succeed([`,
           )
           assert.notStrictEqual(throwing, plugin.original, 'the edit reached the setup')
           yield* plugin.write(throwing)
@@ -492,7 +492,7 @@ describe('mao serve: a plugin edit is live in the running server', () => {
           )
           const throwing = workflows.original.replace(
             'setup: Effect.succeed([',
-            `setup: globalThis.process.env['MAOCODE_TEST_HOT_NONCE'] === ${JSON.stringify(served.nonce)} ? Effect.die(new Error('hot probe failure')) : Effect.succeed([`,
+            `setup: globalThis.process.env['NOTRECODE_TEST_HOT_NONCE'] === ${JSON.stringify(served.nonce)} ? Effect.die(new Error('hot probe failure')) : Effect.succeed([`,
           )
           assert.notStrictEqual(throwing, workflows.original, 'the edit reached the workflows setup')
           const edited = 'Choose a view, saved with a broken neighbour.'
@@ -741,7 +741,7 @@ describe('mao serve: a plugin edit is live in the running server', () => {
       () =>
         Effect.gen(function* () {
           const launcher = yield* checkoutFile(launcherMetadata)
-          const served = yield* servedHome({ args: ['--hot'], environment: { MAOCODE_HOT_MEMORY_BOUND_MB: '16' } })
+          const served = yield* servedHome({ args: ['--hot'], environment: { NOTRECODE_HOT_MEMORY_BOUND_MB: '16' } })
           const metadata = {
             ...launcher,
             original: `${launcher.original}${keptPerImport(served.nonce, 'Array.from({ length: 1_000_000 }, (_, index) => index + 0.5)')}`,
@@ -773,7 +773,7 @@ describe('mao serve: a plugin edit is live in the running server', () => {
       () =>
         Effect.gen(function* () {
           const launcher = yield* checkoutFile(launcherMetadata)
-          const served = yield* servedHome({ args: ['--hot'], environment: { MAOCODE_HOT_MEMORY_BOUND_MB: '40' } })
+          const served = yield* servedHome({ args: ['--hot'], environment: { NOTRECODE_HOT_MEMORY_BOUND_MB: '40' } })
           const metadata = { ...launcher, original: `${launcher.original}${keptPerImport(served.nonce, 'globalThis.Buffer.alloc(48 * 1_048_576, 1)')}` }
           yield* eventually(
             Effect.map(served.serve.stderr, text => text.includes('hot: watching the sources')),
@@ -798,7 +798,7 @@ describe('mao serve: a plugin edit is live in the running server', () => {
         Effect.gen(function* () {
           const metadata = yield* checkoutFile(launcherMetadata)
           // A 1 MB RSS ceiling: every reload is past it.
-          const served = yield* servedHome({ args: ['--hot'], environment: { MAOCODE_HOT_RSS_CEILING_MB: '1' } })
+          const served = yield* servedHome({ args: ['--hot'], environment: { NOTRECODE_HOT_RSS_CEILING_MB: '1' } })
           yield* eventually(
             Effect.map(served.serve.stderr, text => text.includes('hot: watching the sources')),
             '120 seconds',
@@ -848,7 +848,7 @@ describe('mao serve: a plugin edit is live in the running server', () => {
           yield* watcherModule.write(
             [
               watcherModule.original,
-              `if (globalThis.process.env['MAOCODE_TEST_HOT_NONCE'] === ${JSON.stringify(served.nonce)} && globalThis.process.env['MAOCODE_HOT_SINCE'] !== undefined) {`,
+              `if (globalThis.process.env['NOTRECODE_TEST_HOT_NONCE'] === ${JSON.stringify(served.nonce)} && globalThis.process.env['NOTRECODE_HOT_SINCE'] !== undefined) {`,
               "  const probeFs = globalThis.process.getBuiltinModule('node:fs')",
               `  probeFs.writeFileSync(${JSON.stringify(reached)}, '')`,
               `  while (!probeFs.existsSync(${JSON.stringify(gate)})) await new Promise(resolve => setTimeout(resolve, 50))`,
@@ -1067,7 +1067,7 @@ describe('mao serve: a plugin edit is live in the running server', () => {
           const served = yield* servedHome({ args: ['--hot'], ownWebBuild: true })
           // Breaks only the servers that carry this test's nonce: the successor dies as it boots.
           yield* kernel.write(
-            `${kernel.original}if (globalThis.process?.env.MAOCODE_TEST_HOT_NONCE === '${served.nonce}') throw new Error('a broken core edit (test)')\n`,
+            `${kernel.original}if (globalThis.process?.env.NOTRECODE_TEST_HOT_NONCE === '${served.nonce}') throw new Error('a broken core edit (test)')\n`,
           )
           const dead = yield* successorOf(served)
           yield* eventually(

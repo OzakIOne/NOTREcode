@@ -31,4 +31,4 @@ recording is never hand-shaped: `closed-pr.json` is written by the command above
 `gh-recorded.test.ts` skips and the row `plans/17-verification-debt.md` PS1 stays unproven.
 
 The periodic check `pr-steward/check` (`verification/src/checks/gh.ts`) does not read this file: with
-`MAOCODE_VERIFY_GH_PR=owner/name#12` it runs the same assertions through the real CLI on that PR.
+`NOTRECODE_VERIFY_GH_PR=owner/name#12` it runs the same assertions through the real CLI on that PR.

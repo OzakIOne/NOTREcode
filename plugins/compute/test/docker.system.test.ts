@@ -13,14 +13,14 @@ import { makeTestCoordinator } from '@maocode/fleet/testing'
  * plugin's on-demand policy names docker, `fleet.run { placement: "remote", labels }` provisions a container worker,
  * the command runs inside the snapshot of `dir.workspace`, and the idle reaper removes exactly that container. It pulls
  * or reuses an image and spends minutes of machine time, so it runs only from
- * `pnpm run verify:periodic --only compute/docker-real` (which sets MAOCODE_VERIFY_DOCKER=1), never from `pnpm test` or
+ * `pnpm run verify:periodic --only compute/docker-real` (which sets NOTRECODE_VERIFY_DOCKER=1), never from `pnpm test` or
  * `test:system`. The run names its workspace: `fleet.run` ships no snapshot without one, so a demand run that omitted it
  * would find no `hello.txt` and print an empty payload.
  */
 const settings = Config.all({
-  enabled: Config.String('MAOCODE_VERIFY_DOCKER').pipe(Config.withDefault('')),
-  docker: Config.String('MAOCODE_DOCKER_PATH').pipe(Config.withDefault('/usr/local/bin/docker')),
-  image: Config.String('MAOCODE_DOCKER_IMAGE').pipe(Config.withDefault('node:24-trixie')),
+  enabled: Config.String('NOTRECODE_VERIFY_DOCKER').pipe(Config.withDefault('')),
+  docker: Config.String('NOTRECODE_DOCKER_PATH').pipe(Config.withDefault('/usr/local/bin/docker')),
+  image: Config.String('NOTRECODE_DOCKER_IMAGE').pipe(Config.withDefault('node:24-trixie')),
 })
 
 /** Resolves with the reason of the first successful release, so the test waits on the reaper instead of on a timer. */

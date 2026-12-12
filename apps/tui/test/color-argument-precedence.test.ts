@@ -148,8 +148,8 @@ describe('the captured --color precedence', () => {
         const home = yield* scratchHome({})
         const file = path.join(import.meta.dirname, '..', 'artifacts', 'g2-color-precedence.txt')
         const text = yield* captures(home)
-        if (process.env['MAOCODE_SCREENSHOTS'] === '1') yield* fs.writeFileString(file, text)
-        assert.strictEqual(yield* fs.readFileString(file), text, 'apps/tui/artifacts/g2-color-precedence.txt drifted; refresh it with MAOCODE_SCREENSHOTS=1')
+        if (process.env['NOTRECODE_SCREENSHOTS'] === '1') yield* fs.writeFileString(file, text)
+        assert.strictEqual(yield* fs.readFileString(file), text, 'apps/tui/artifacts/g2-color-precedence.txt drifted; refresh it with NOTRECODE_SCREENSHOTS=1')
       }),
     )
   })

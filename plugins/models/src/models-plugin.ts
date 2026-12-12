@@ -67,7 +67,7 @@ const record = (input: typeof usageRecord.input.Type) =>
         reportHealth({
           source: 'usage.record',
           problem: 'a model call was not recorded, so usage reports and budgets miss it',
-          hint: 'Check that the SQLite database under MAOCODE_HOME is writable (usage.report shows what was recorded), then retry.',
+          hint: 'Check that the SQLite database under NOTRECODE_HOME is writable (usage.report shows what was recorded), then retry.',
           error,
         }),
       ),
@@ -155,7 +155,7 @@ const modelListSpec = {
       each: '',
       lines: [modelListRow],
       empty:
-        '[[no model from provider {@input.provider}; `mao models list` shows every provider.]]{@input.provider|missing:no models; configure plugins.builtin.models.config.accounts, or set MAOCODE_SCRIPTED_MODEL for a scripted model.}',
+        '[[no model from provider {@input.provider}; `mao models list` shows every provider.]]{@input.provider|missing:no models; configure plugins.builtin.models.config.accounts, or set NOTRECODE_SCRIPTED_MODEL for a scripted model.}',
     },
   ],
 }

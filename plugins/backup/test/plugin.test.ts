@@ -26,7 +26,7 @@ const session = <A, E>(options: {
   return options.use.pipe(
     Effect.provide(
       local(profile).pipe(
-        Layer.provide(Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MAOCODE_HOME: options.home } })))),
+        Layer.provide(Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: options.home } })))),
       ),
     ),
   )

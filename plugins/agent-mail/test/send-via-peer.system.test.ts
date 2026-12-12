@@ -8,7 +8,7 @@ import { Config, Deferred, Duration, Effect, FileSystem, Option, Path, Stream } 
  * plans/17 AM4: `mao agents send --via peer` reaches a second installation, recorded from the CLI. Two `mao serve`
  * processes on two scratch homes, paired over the loopback federation path (`mao peers discover --accept`); a mail the
  * first sends to the agent the second shares lands in the second's own mailbox, and both ends are recorded to
- * `plugins/agent-mail/artifacts/send-via-peer.txt` (`MAOCODE_SCREENSHOTS=1`).
+ * `plugins/agent-mail/artifacts/send-via-peer.txt` (`NOTRECODE_SCREENSHOTS=1`).
  *
  * Nothing is mocked: every step is the real `mao` CLI as a process against a scratch home, and "the peer received it" is
  * the peer installation's `agents.read` answering the mail out of its own database.
@@ -138,7 +138,7 @@ describe('mao agents send --via peer against a second installation', () => {
             yield* fs.makeDirectory(home, { recursive: true })
             yield* fs.makeDirectory(project, { recursive: true })
             yield* fs.writeFileString(path.join(home, 'config.json'), JSON.stringify(configOf(port, participant)))
-            return { home, project, env: { MAOCODE_HOME: home, MAOCODE_PROJECT: project } } satisfies Installation
+            return { home, project, env: { NOTRECODE_HOME: home, NOTRECODE_PROJECT: project } } satisfies Installation
           })
 
         // A is the person sending; B hosts the shared agent and speaks as it, so B's own mailbox is the one read back.
@@ -205,7 +205,7 @@ describe('mao agents send --via peer against a second installation', () => {
         const leaked = unscrubbed(text)
         assert.isUndefined(leaked, `the recording still names ${leaked}`)
 
-        const screenshots = Option.getOrUndefined(yield* Config.option(Config.String('MAOCODE_SCREENSHOTS')).pipe(Effect.orElseSucceed(() => Option.none())))
+        const screenshots = Option.getOrUndefined(yield* Config.option(Config.String('NOTRECODE_SCREENSHOTS')).pipe(Effect.orElseSucceed(() => Option.none())))
         if (screenshots !== '1') return
         const file = yield* path.fromFileUrl(artifacts)
         yield* fs.makeDirectory(path.dirname(file), { recursive: true })

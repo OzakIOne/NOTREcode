@@ -226,7 +226,7 @@ const startRefusalText = (what: string, refusal: StartRefusal) => {
   if (refusal._tag === 'Unreadable')
     return {
       reason: `${what} could not be checked against this caller's grant: ${refusal.source} could not be read (${refusal.cause}); retry, and if it keeps failing run \`mao doctor\` on the installation`,
-      hint: `Retry the call. If ${refusal.source} stays unreadable, run \`mao doctor\` on the installation and check the runs database under MAOCODE_HOME.`,
+      hint: `Retry the call. If ${refusal.source} stays unreadable, run \`mao doctor\` on the installation and check the runs database under NOTRECODE_HOME.`,
     }
   if (refusal._tag === 'OwnerOnly')
     return {

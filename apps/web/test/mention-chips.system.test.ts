@@ -9,7 +9,7 @@ import { fill, maoCli, openSession, platform, press, seeText, type Viewport, com
  * own width — accent text with an icon: a thread's title, `/` and a skill's name, `@` and an agent's name in its colour, a
  * file's name — while the draft keeps the tokens the agent reads, and each kind has its own hover card and click.
  * Backspace takes a reference whole and Undo puts it back, the references come back with the draft after a reload, and
- * the sent message draws them the same way. `MAOCODE_SCREENSHOTS=1` writes `artifacts/chips-r13/*-{desktop,phone}.png`
+ * the sent message draws them the same way. `NOTRECODE_SCREENSHOTS=1` writes `artifacts/chips-r13/*-{desktop,phone}.png`
  * next to DSH's (`00-dsh-reference.webp`).
  */
 

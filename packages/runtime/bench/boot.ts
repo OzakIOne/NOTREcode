@@ -23,7 +23,7 @@ const bench = Effect.gen(function* () {
   }).pipe(
     Effect.provide(
       local({ project: null, pluginLoad }).pipe(
-        Layer.provide(Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MAOCODE_HOME: home } })))),
+        Layer.provide(Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: home } })))),
       ),
     ),
   )

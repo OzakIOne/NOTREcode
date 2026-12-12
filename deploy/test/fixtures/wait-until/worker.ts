@@ -44,7 +44,7 @@ const tapPlugin = (options: {
 
 export interface WaitUntilEnv {
   readonly THREADS: { getByName(name: string): { fetch(request: Request): Promise<Response> } }
-  readonly MAOCODE_TOKEN?: string | undefined
+  readonly NOTRECODE_TOKEN?: string | undefined
 }
 
 /** One Durable Object: the hosted kernel, plus the `GET /marker` read this proof makes on the request after the call. */
@@ -68,7 +68,7 @@ export class WaitUntilObject {
     }
     this.#app ??= makeWorkerApp({
       storage: this.#state.storage,
-      token: this.#env.MAOCODE_TOKEN ?? '',
+      token: this.#env.NOTRECODE_TOKEN ?? '',
       additionalPlugins: [
         tapPlugin({
           seam: this.#seam,

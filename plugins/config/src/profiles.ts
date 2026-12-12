@@ -213,8 +213,8 @@ export const makeProfileService = (options: ProfileServiceOptions) => {
         store,
         installation,
         project: loaded === null ? null : { path: loaded, document: projectDocument, active: true },
-        requested: options.env('MAOCODE_PROFILE'),
-        safe: (options.env('MAOCODE_SAFE') ?? '') !== '',
+        requested: options.env('NOTRECODE_PROFILE'),
+        safe: (options.env('NOTRECODE_SAFE') ?? '') !== '',
       })
       return { installation, active: read.resolved?.active ?? null }
     })
@@ -644,7 +644,7 @@ export const makeProfileService = (options: ProfileServiceOptions) => {
     const live = ConfigDocument.sameJson(installation, next) ? null : yield* writeInstallation(next)
     yield* options.config.publish({ key: input.thisProject === true ? 'profile.projects' : 'profile.default', scope: 'installation', value: name })
     const after = yield* active(projectPath)
-    const overridden = options.env('MAOCODE_PROFILE')
+    const overridden = options.env('NOTRECODE_PROFILE')
     return {
       name,
       previous: typeof previous === 'string' ? previous : null,
@@ -653,7 +653,7 @@ export const makeProfileService = (options: ProfileServiceOptions) => {
       live,
       hint:
         overridden !== undefined && overridden !== ''
-          ? `MAOCODE_PROFILE=${overridden} still wins in this process; unset it to use ${name ?? 'the defaults'}.`
+          ? `NOTRECODE_PROFILE=${overridden} still wins in this process; unset it to use ${name ?? 'the defaults'}.`
           : name === null
             ? 'Back to the defaults (minimal).'
             : `${name} applies from now on${input.thisProject === true ? ' in this project' : ''}; \`mao profiles use --clear\` returns to the defaults.`,

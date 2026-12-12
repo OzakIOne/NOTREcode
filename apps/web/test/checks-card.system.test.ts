@@ -8,7 +8,7 @@ import { openSession, platform, seeAttached, seeVisible, type Viewport } from '.
  * The check results card under a `checks.run` tool row, in the real app: the plugin's own Effect UI island
  * (`@maocode/project-checks/ui/results-card`) drawn from `timeline.card:checks.run`.
  *
- * The thread is one real agent turn in the CLI on this session's home (`MAOCODE_SCRIPTED_MODEL`): the model calls
+ * The thread is one real agent turn in the CLI on this session's home (`NOTRECODE_SCRIPTED_MODEL`): the model calls
  * `checks_run`, the plugin runs the two checks the project declares — one that passes and one that fails with a Vitest
  * report — and the receipt it stores is what the card reads back through `checks.get`. Nothing is a fixture.
  *
@@ -20,7 +20,7 @@ import { openSession, platform, seeAttached, seeVisible, type Viewport } from '.
  *   closes it with nothing run;
  * - a phone reaches every row at 44 px.
  *
- * Screenshots under `apps/web/artifacts/checks-card/` with `MAOCODE_SCREENSHOTS=1`.
+ * Screenshots under `apps/web/artifacts/checks-card/` with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [
@@ -83,7 +83,7 @@ const mao = (options: { readonly home: string; readonly cwd: string; readonly ar
         const handle = yield* spawner.spawn(
           ChildProcess.make(globalThis.process.execPath, [cliMain, ...options.args], {
             cwd: options.cwd,
-            env: { HOME: options.home, MAOCODE_HOME: options.home, MAOCODE_PROJECT: options.cwd, MAOCODE_OPEN: '0', ...options.env },
+            env: { HOME: options.home, NOTRECODE_HOME: options.home, NOTRECODE_PROJECT: options.cwd, NOTRECODE_OPEN: '0', ...options.env },
             extendEnv: false,
             stdin: 'ignore',
           }),
@@ -108,7 +108,7 @@ const runChecks = (options: { readonly home: string; readonly project: string; r
       home: options.home,
       cwd: options.project,
       args: ['chat', 'new', 'Run the project’s checks', '--yes', '--json'],
-      env: { MAOCODE_SCRIPTED_MODEL: options.script },
+      env: { NOTRECODE_SCRIPTED_MODEL: options.script },
     })
     if (result.code !== 0) return yield* Effect.die(new Error(`the agent turn exited ${String(result.code)}: ${result.stderr}`))
     const turn = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(Turned))(result.stdout)

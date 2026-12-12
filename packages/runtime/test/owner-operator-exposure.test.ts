@@ -75,7 +75,7 @@ describe('the operations the minted owner credential reaches', () => {
 })
 
 const ownerLayer = (home: string) =>
-  server({ project: null, pluginLoad: 'off' }).pipe(Layer.provide(environment({ MAOCODE_HOME: home, MAOCODE_SECRET_ALICE: aliceToken })))
+  server({ project: null, pluginLoad: 'off' }).pipe(Layer.provide(environment({ NOTRECODE_HOME: home, NOTRECODE_SECRET_ALICE: aliceToken })))
 
 const timeout = 10_000
 

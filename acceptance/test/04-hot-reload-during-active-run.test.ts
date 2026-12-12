@@ -57,7 +57,7 @@ describe('criterion 4: hot-reload a native plugin during an active run without b
             { text: ['done'] },
           ]),
         )
-        const served = yield* serve(cli, where, { MAOCODE_SECRET_ALICE: 'alice-token', MAOCODE_SCRIPTED_MODEL: script })
+        const served = yield* serve(cli, where, { NOTRECODE_SECRET_ALICE: 'alice-token', NOTRECODE_SCRIPTED_MODEL: script })
         const alice = yield* client(served.wsUrl, 'alice-token')
 
         const thread = yield* alice.invoke(threadsCreate, { title: 'hot reload' })

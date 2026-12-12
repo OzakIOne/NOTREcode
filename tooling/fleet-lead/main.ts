@@ -41,7 +41,7 @@ per member — PUSHED <workspace> <tip>, NOT_PUSHED <workspace> <step>, CONFLICT
 it would land and touches neither the queue nor the repository. --land, --head and --conflicts override the argv drain
 reads the verdicts from; they run in --repo (default: the current directory).
 
-The config comes from --config, then MAOCODE_FLEET_CONFIG, then ~/.config/maocode-fleet/fleet.json. Exit codes: 1
+The config comes from --config, then NOTRECODE_FLEET_CONFIG, then ~/.config/maocode-fleet/fleet.json. Exit codes: 1
 unexpected, 2 usage, 3 config, 4 queue. Landing is not this tool: run \`node --run land -- <workspace> <tests…>\` for each
 queue line it prints, and let your scheduler own the cadence.`
 
@@ -106,14 +106,14 @@ const configFile = (args: ReadonlyArray<string>) =>
     const path = yield* Path.Path
     const explicit = flagValue(args, '--config')
     if (explicit !== undefined) return explicit
-    const fromEnv = yield* Config.String('MAOCODE_FLEET_CONFIG').pipe(Config.withDefault(''))
+    const fromEnv = yield* Config.String('NOTRECODE_FLEET_CONFIG').pipe(Config.withDefault(''))
     if (fromEnv !== '') return fromEnv
     const home = yield* Config.String('HOME').pipe(Config.withDefault(''))
     if (home === '') {
       yield* Effect.fail(
         new FleetUsage({
           message: 'HOME is unset, so there is no default fleet config path.',
-          hint: 'Pass --config <file> or set MAOCODE_FLEET_CONFIG.',
+          hint: 'Pass --config <file> or set NOTRECODE_FLEET_CONFIG.',
           code: 3,
         }),
       )

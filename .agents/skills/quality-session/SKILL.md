@@ -52,7 +52,7 @@ host or the account state (no model, no organization, no plugins) to reach new o
 
 ## 3. Isolate first, then drive
 
-Three rules, no exceptions: scratch `MAOCODE_HOME`, own project directory, own ports. Never `~/.maocode`, never the
+Three rules, no exceptions: scratch `NOTRECODE_HOME`, own project directory, own ports. Never `~/.maocode`, never the
 live `mao serve` on 7340. Recipes per host, including the Linux box's tmpfs limit and the pairing commands:
 [references/setup.md](references/setup.md).
 
@@ -116,7 +116,7 @@ blocker:
    and the failing test to write: [plan-and-delegate](../plan-and-delegate/SKILL.md).
 4. Gates before claiming done: `pnpm run check` or the touched subset — `typecheck`, `lint`, `fmt:check`,
    `regen -- --check`, and the suites the fix touches. `apps/cli/test/render-parity.test.ts` baselines move with any
-   user-visible CLI wording (`MAOCODE_RENDER_BASELINE=1` re-records every case under `apps/cli/artifacts/render-parity/`),
+   user-visible CLI wording (`NOTRECODE_RENDER_BASELINE=1` re-records every case under `apps/cli/artifacts/render-parity/`),
    and generated help with `pnpm run regen`.
 
 ## 7. Clean up, then record

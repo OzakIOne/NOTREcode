@@ -49,7 +49,7 @@ Recorded CLI sessions: [`apps/cli/artifacts/config-session.txt`](../../apps/cli/
 }
 ```
 
-1. `settings` holds what the installation and project files set (thread values stay local). Credentials are config values only as `secret:ALIAS` references (Schema-enforced); `secrets` lists the aliases the importer must provide (`MAOCODE_SECRET_<ALIAS>`). As a backstop, a string that looks like a credential (provider key prefixes, JWTs, long opaque strings, or any non-reference under a `token`/`secret`/`password`/`apiKey` field) is replaced by `secret:REDACTED_<FIELD>` and listed in `redacted`.
+1. `settings` holds what the installation and project files set (thread values stay local). Credentials are config values only as `secret:ALIAS` references (Schema-enforced); `secrets` lists the aliases the importer must provide (`NOTRECODE_SECRET_<ALIAS>`). As a backstop, a string that looks like a credential (provider key prefixes, JWTs, long opaque strings, or any non-reference under a `token`/`secret`/`password`/`apiKey` field) is replaced by `secret:REDACTED_<FIELD>` and listed in `redacted`.
 2. By default `plugins.builtin` lists only switches that differ from their default and `plugins.installed` only `plugins.list` rows that are not built-in (installed and hot plugins), so a share string stays under `config.shareMaxBytes`; `full: true` (`mao config export --full`) lists every built-in and every row. The importer lists ids it does not have, with the source named in the document (directory, git URL or `npm:<package>`).
 3. The share string is `mao1.` + base64url(gzip(JSON)), compressed with the web platform's `CompressionStream`, so the same code runs on Node, Bun, workerd and in the browser. An unknown `version` is refused with the upgrade hint.
 
@@ -89,7 +89,7 @@ profile directory to sign in to, and `mao doctor` names any declaration still mi
 
 Strongest first:
 
-1. `mao --profile <name> <command>` or `MAOCODE_PROFILE=<name>`: this invocation only. The flag is read only before
+1. `mao --profile <name> <command>` or `NOTRECODE_PROFILE=<name>`: this invocation only. The flag is read only before
    the command, so `mao dsh import --profile` keeps meaning a DSH profile.
 2. The installation's choice for this project: `profile.projects[<absolute path>]` (`mao profiles use <name> --this-project`),
    stored in the installation file, never in the repository.
@@ -265,7 +265,7 @@ convert (`mao dsh policies ~/.dsh/profiles/web` previews any added later).
 `pnpm exec vitest run plugins/config` (unit):
 
 1. Registry: runtime keys with defaults, scopes and JSON Schemas; built-in switches and fields with their file paths; secret settings; annotation defaults and a `live` setting.
-2. Provenance: default, installation (with its file), project, an untrusted project (listed, not loaded, with the `mao trust` note), `MAOCODE_TRUST_ALL` as the env layer; merge rules: stricter approval with the overruled layer named, concatenated directories, a project's empty plugin config shadowing the installation's, a thread layer.
+2. Provenance: default, installation (with its file), project, an untrusted project (listed, not loaded, with the `mao trust` note), `NOTRECODE_TRUST_ALL` as the env layer; merge rules: stricter approval with the overruled layer named, concatenated directories, a project's empty plugin config shadowing the installation's, a thread layer.
 3. Writes: validated before writing (range, type: file unchanged), project scope refused for installation keys, unknown key with a suggestion, unset prunes empty objects; the same service over the in-memory store.
 4. Diff grouped by plugin, `diff { plugins }`, search by words and `@modified`.
 5. Export/import round trip: secrets as references (`secrets: ["CLI_TOKEN"]`), the share string decoded, the preview writes nothing and names the missing secret, `apply` without `confirm` refused, apply then re-export equal; per-plugin export, `replace` unsetting only the selected plugin's keys, an unknown plugin with its install hint, a newer `version` and a garbled share string refused; credential redaction; `config.write` dry run, unknown and project-only keys refused.
@@ -274,7 +274,7 @@ convert (`mao dsh policies ~/.dsh/profiles/web` previews any added later).
 
 `pnpm exec vitest run plugins/config/test/profiles.test.ts` (user profiles): selection order; the five layers at boot and
 in `config.get` provenance; approvals (a chosen profile loosens, a suggested one only tightens, a project tightens
-either); `MAOCODE_PROFILE` over the default, a typo failing with the names, a stale default as `missing`; an untrusted
+either); `NOTRECODE_PROFILE` over the default, a typo failing with the names, a stale default as `missing`; an untrusted
 project's profiles never read; a collaborator's profile not leaking into another's and a same-named home profile layering
 over the project one (accounts only in the home copy); a project profile with accounts refused; `extends` chains and
 cycles; create/use/diff/remove (an agent refused a profile carrying an approval mode); export → import round trip (a

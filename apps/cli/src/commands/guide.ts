@@ -51,7 +51,7 @@ that person saved. Layers: defaults → installation → profile → project →
 A project can carry each collaborator's profile as a shared base under their home copy of the same name; \`extends\`
 builds one profile on another.`,
   threads: `A thread is a durable conversation: messages from people, agents and tools, in order (seq). A thread belongs to
-a project (the directory you ran \`mao\` in, or MAOCODE_PROJECT). Threads survive every process: the REPL, \`mao -p\`
+a project (the directory you ran \`mao\` in, or NOTRECODE_PROJECT). Threads survive every process: the REPL, \`mao -p\`
 and the web UI read the same ones.
 
   mao threads list [--limit n --cursor c]   newest first, one page at a time
@@ -72,7 +72,7 @@ approval (waitingApproval) and resume when someone answers, from any process. Cl
 chat) or /agent in the REPL. \`mao agents list\` and \`mao agents show <id>\` show them with the tools each may call.`,
   models: `Models come from provider accounts you add with \`mao setup\` or \`mao accounts add\` (plugins.builtin.models.config.accounts; every apiKey is a
 secret:ALIAS reference resolved from the environment). Pick one with --model provider/model or /model in the REPL.
-\`mao models list [--provider <id>]\` shows what is available. MAOCODE_SCRIPTED_MODEL=<file.json> replays a scripted model
+\`mao models list [--provider <id>]\` shows what is available. NOTRECODE_SCRIPTED_MODEL=<file.json> replays a scripted model
 (tests and demos, no API key).`,
   workspaces: `With the workspace built-in, each thread can own a JJ workspace beside the project; its file and shell
 tools then resolve inside it. \`mao chat new "<text>" --workspace\` or \`mao -p --workspace\` creates one with the
@@ -88,7 +88,7 @@ thread; \`mao workspaces list\` shows them; \`mao workspaces integrate <thread>\
   mao ops watch <id> '<json>'         a stream, one JSON line per element
   mao ops explain <id> ['<json>']     which plugin implements it, every guard and decorator, and why`,
   mcp: `\`mao mcp serve\` speaks MCP over stdio, so an MCP client starts it as a child process: the tools it serves are
-the ones exposed by the installation that process runs in (its MAOCODE_HOME, project and config), and every write an MCP
+the ones exposed by the installation that process runs in (its NOTRECODE_HOME, project and config), and every write an MCP
 caller runs follows that installation's approval policy (plugins.builtin.mcp.config.callerWrites, approvals.mode).
 
   claude mcp add maocode -- mao mcp serve   register this installation with Claude Code
@@ -97,11 +97,11 @@ caller runs follows that installation's approval policy (plugins.builtin.mcp.con
 
 A client discovers tools with \`tools/list\`; when the surface is progressive some tools are deferred and reached through
 \`tools.search\`, \`tools.describe\` and \`tools.call\`, so one \`tools/list\` answer need not list every exposed tool.`,
-  config: `Configuration lives in $MAOCODE_HOME/config.json (installation, default ~/.maocode) and
+  config: `Configuration lives in $NOTRECODE_HOME/config.json (installation, default ~/.maocode) and
 <project>/.maocode/config.json (project; it may tighten, never widen trust). Secrets are secret:ALIAS references,
-resolved from MAOCODE_SECRET_<ALIAS> at boot and never printed.`,
+resolved from NOTRECODE_SECRET_<ALIAS> at boot and never printed.`,
   serve: `\`mao serve [--host] [--port]\` binds the transport (WebSocket + HTTP) with the runtime's server profile. With
-no server.tokens, a loopback or tailnet bind mints the owner token itself (secret:SERVER_OWNER in MAOCODE_HOME/secrets,
+no server.tokens, a loopback or tailnet bind mints the owner token itself (secret:SERVER_OWNER in NOTRECODE_HOME/secrets,
 mode 0600, never printed); a public bind refuses and names the fix. Plugin files are watched and hot-reloaded there.
 Fleet and federation commands talk to it.`,
   page: `Driving an open web UI tab (WebMCP) starts with a person: pairing is human-confirmed, on purpose.
@@ -147,13 +147,13 @@ turn; text streams as it arrives. \`mao repl -c\` continues the most recent thre
 a digit, Enter), \`mao repl -r <id>\` opens a given one. Slash commands: /new /threads /switch /model /agent /approve /reject /stop
 /compact /status /help /exit, plus every command as /<command> (/runs list, /ops describe threads.list).
 !<cmd> runs a shell command in the project; @path attaches a file. Ctrl-C interrupts a running turn; at the prompt,
-press it twice to leave (or Ctrl-D, /exit). History lives in $MAOCODE_HOME/history. Nothing is lost on exit: threads
+press it twice to leave (or Ctrl-D, /exit). History lives in $NOTRECODE_HOME/history. Nothing is lost on exit: threads
 and runs are durable, \`mao runs list\` shows a turn you left running.`,
   env: `Inside an agent turn, every shell command gets MAO_THREAD_ID, MAO_RUN_ID, MAO_PROJECT, MAO_WORKSPACE, MAO_HOME and
 MAO_CLI, so a nested \`$MAO_CLI threads show\` targets the turn's thread without flags. Commands that take a thread or
 run id default to MAO_THREAD_ID / MAO_RUN_ID, and \`mao ops run\` fills a \`thread\` a query or \`fleet.run\` leaves out (never
-another mutation's); MAO_PROJECT is the project when MAOCODE_PROJECT is unset.
-MAOCODE_HOME and MAOCODE_PROJECT override the installation home and project.`,
+another mutation's); MAO_PROJECT is the project when NOTRECODE_PROJECT is unset.
+NOTRECODE_HOME and NOTRECODE_PROJECT override the installation home and project.`,
   completions: `\`mao completions bash|zsh|fish\` prints a small script that asks \`mao __complete <words…>\` for candidates,
 so operation ids, thread ids, run ids and enum values stay live. Install: \`mao completions zsh > ~/.zfunc/_mao\`
 (zsh, with fpath), \`mao completions bash > ~/.local/share/bash-completion/completions/mao\`,

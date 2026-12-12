@@ -128,8 +128,9 @@ describe('web: a generated form refuses bad numbers in a repeated field before d
           const path = yield* Path.Path
           const sources = yield* fs.makeTempDirectoryScoped({ prefix: 'maocode-web-lab-' })
           const plugin = yield* writeScratch(sources)
-          const { paths, open, pageErrors } = yield* openSession('[]', { env: { MAOCODE_WEB_PLUGINS: plugin } })
-          if (globalThis.process.env['MAOCODE_SCREENSHOTS'] === '1') yield* fs.makeDirectory(path.join(paths.artifacts, 'g2-number-lists'), { recursive: true })
+          const { paths, open, pageErrors } = yield* openSession('[]', { env: { NOTRECODE_WEB_PLUGINS: plugin } })
+          if (globalThis.process.env['NOTRECODE_SCREENSHOTS'] === '1')
+            yield* fs.makeDirectory(path.join(paths.artifacts, 'g2-number-lists'), { recursive: true })
 
           for (const viewport of viewports) {
             const page = yield* open(viewport)

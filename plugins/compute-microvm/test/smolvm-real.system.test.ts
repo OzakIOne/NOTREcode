@@ -8,12 +8,12 @@ import { MicrovmScripts } from '../src/index.ts'
  * The smolvm engine's scripts against a real smolvm (libkrun microVMs; on this Mac through Hypervisor.framework): create
  * a branchable machine, start a stand-in worker that proves the token arrived through `--secret-env`, fork it, check
  * the copy kept the prepared state but not the worker, destroy both. Runs when the smolvm binary exists
- * (`MAOCODE_SMOLVM_PATH`, default the lab install under /tmp/boat-lab); its state lives in a temporary
+ * (`NOTRECODE_SMOLVM_PATH`, default the lab install under /tmp/boat-lab); its state lives in a temporary
  * `SMOLVM_STATE_DIR`, so nothing outside it is touched.
  */
 const settings = Config.all({
-  smolvm: Config.String('MAOCODE_SMOLVM_PATH').pipe(Config.withDefault('/tmp/boat-lab/smolvm/smolvm-1.37.4-darwin-arm64/smolvm')),
-  image: Config.String('MAOCODE_SMOLVM_IMAGE').pipe(Config.withDefault('alpine')),
+  smolvm: Config.String('NOTRECODE_SMOLVM_PATH').pipe(Config.withDefault('/tmp/boat-lab/smolvm/smolvm-1.37.4-darwin-arm64/smolvm')),
+  image: Config.String('NOTRECODE_SMOLVM_IMAGE').pipe(Config.withDefault('alpine')),
 })
 
 describe('smolvm engine on a real smolvm', () => {
@@ -25,7 +25,7 @@ describe('smolvm engine on a real smolvm', () => {
         const fs = yield* FileSystem.FileSystem
         const path = yield* Path.Path
         if (!(yield* fs.exists(env.smolvm))) {
-          yield* Effect.logInfo(`smolvm-real skipped: no smolvm at ${env.smolvm} (set MAOCODE_SMOLVM_PATH)`)
+          yield* Effect.logInfo(`smolvm-real skipped: no smolvm at ${env.smolvm} (set NOTRECODE_SMOLVM_PATH)`)
           return
         }
         const dir = yield* fs.makeTempDirectoryScoped({ prefix: 'maocode-smolvm-' })
@@ -76,7 +76,7 @@ describe('smolvm engine on a real smolvm', () => {
         const standIn = [
           '/bin/sh',
           '-c',
-          'if [ "$MAOCODE_ENROLLMENT_TOKEN" = 0123456789abcdef0123456789abcdef ]; then echo token-ok > /root/token-check; fi; exec sleep 600',
+          'if [ "$NOTRECODE_ENROLLMENT_TOKEN" = 0123456789abcdef0123456789abcdef ]; then echo token-ok > /root/token-check; fi; exec sleep 600',
         ]
         yield* sh(MicrovmScripts.startSmolvm({ smolvm: env.smolvm, name: 'maocode-real-1', command: standIn }), 'start', token)
         // The detached stand-in writes its file right away; exec returns before it ran, so wait on the file in the guest.

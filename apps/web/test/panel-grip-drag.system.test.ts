@@ -6,7 +6,7 @@ import { openSession, platform, type Viewport } from './dev-session.ts'
 /**
  * A panel header's grip (owner round 14, PP1): a 6-dot handle at the header's left starts the same drag a tab starts, so a
  * panel moves by its header with the same drop zones, and a ⌘-drag copies it. A phone draws no grip: its menu path stays.
- * `MAOCODE_SCREENSHOTS=1` writes `artifacts/polish/pp1-drag/*.png`.
+ * `NOTRECODE_SCREENSHOTS=1` writes `artifacts/polish/pp1-drag/*.png`.
  */
 
 const desktop: Viewport = { name: 'desktop', width: 1440, height: 900, colorScheme: 'light' }

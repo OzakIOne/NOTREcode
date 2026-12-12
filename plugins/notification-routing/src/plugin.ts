@@ -148,7 +148,7 @@ export const notificationRoutingPlugin = (options: NotificationRoutingOptions = 
         (error: unknown): RoutingStorageFailure =>
           new RoutingStorageFailure({
             message: `${what}: ${error instanceof Error ? error.message.slice(0, 400) : String(error)}`,
-            hint: 'Check that the SQLite database under MAOCODE_HOME is writable, then retry; the notification itself is unaffected.',
+            hint: 'Check that the SQLite database under NOTRECODE_HOME is writable, then retry; the notification itself is unaffected.',
           })
 
       /** The devices whose stored window lets the judge's advice break through; the account row reads as `''`. */

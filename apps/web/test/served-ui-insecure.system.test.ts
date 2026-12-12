@@ -47,7 +47,7 @@ const startServe = (options: {
     const child = yield* spawn({
       args: [options.bundle, 'serve', '--host', options.host, '--port', '0'],
       cwd: options.cwd,
-      env: { ...options.env, HOME: options.home, MAOCODE_HOME: options.home, MAOCODE_OPEN: '0' },
+      env: { ...options.env, HOME: options.home, NOTRECODE_HOME: options.home, NOTRECODE_OPEN: '0' },
     })
     yield* child.stderr.pipe(Stream.decodeText, Stream.runDrain, Effect.forkScoped)
     const line = yield* child.stdout.pipe(
@@ -66,7 +66,7 @@ const runMao = (options: { readonly home: string; readonly env: Readonly<Record<
     const child = yield* spawn({
       args: [cliMain, ...options.args],
       cwd: repoRoot,
-      env: { ...options.env, HOME: options.home, MAOCODE_HOME: options.home, MAOCODE_OPEN: '0' },
+      env: { ...options.env, HOME: options.home, NOTRECODE_HOME: options.home, NOTRECODE_OPEN: '0' },
     })
     yield* child.stdout.pipe(Stream.decodeText, Stream.runDrain, Effect.forkScoped)
     const stderr = yield* child.stderr.pipe(Stream.decodeText, Stream.mkString)
@@ -178,7 +178,7 @@ describe('web: the served UI from an insecure origin', () => {
               home: serveHome,
               cwd: outside,
               host: address.address,
-              env: { MAOCODE_SECRET_OWNER: ownerToken, MAOCODE_SECRET_MAC: macToken },
+              env: { NOTRECODE_SECRET_OWNER: ownerToken, NOTRECODE_SECRET_MAC: macToken },
             }),
             ({ child }) => child.kill().pipe(Effect.ignore),
           )
@@ -209,7 +209,7 @@ describe('web: the served UI from an insecure origin', () => {
           assert.isFalse(page.url().includes('#login'), 'the code is out of the URL once the page signs in')
 
           const title = 'from an insecure origin'
-          yield* runMao({ home: remoteHome, env: { MAOCODE_SECRET_MAC: macToken }, args: ['threads', 'new', title, '--remote-url', serve.url] })
+          yield* runMao({ home: remoteHome, env: { NOTRECODE_SECRET_MAC: macToken }, args: ['threads', 'new', title, '--remote-url', serve.url] })
           // `threads new` sends nothing, so the list files the thread under the folded "Empty drafts" group (83fa94940):
           // it appears live there, and opening the group draws its row.
           const row = `#threads li[data-thread]:has-text("${title}")`

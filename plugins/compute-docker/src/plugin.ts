@@ -135,7 +135,7 @@ export const dockerComputePlugin = (options: DockerComputeOptions = {}) =>
                 image: input.spec.image ?? options.image ?? '',
               }),
               `run ${containerName(input.machineId)}`,
-              { MAOCODE_ENROLLMENT_TOKEN: input.token },
+              { NOTRECODE_ENROLLMENT_TOKEN: input.token },
             )
             yield* Shell.requireSuccess(
               outcome,

@@ -38,5 +38,5 @@ recording is never hand-shaped: the two files are written by the commands above 
 `github-recorded.test.ts` skips and the row `plans/17-verification-debt.md` BL1 stays unproven.
 
 The periodic check `backlog/github-sync` (`verification/src/checks/gh.ts`) does not read these files: with
-`MAOCODE_VERIFY_GH_REPO=owner/name` it runs the same test live against the real CLI, and only ever writes (a comment, a
+`NOTRECODE_VERIFY_GH_REPO=owner/name` it runs the same test live against the real CLI, and only ever writes (a comment, a
 close, a reopen) to that scratch repository.

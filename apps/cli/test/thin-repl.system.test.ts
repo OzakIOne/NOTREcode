@@ -125,13 +125,13 @@ describe('mao repl as a thin client', () => {
             { match: 'after the crash', text: ['back online'] },
           ]),
         )
-        const common = { HOME: dirs.home, MAOCODE_HOME: dirs.home, MAOCODE_SCRIPTED_MODEL: script, PATH: globalThis.process?.env?.PATH ?? '/usr/bin:/bin' }
+        const common = { HOME: dirs.home, NOTRECODE_HOME: dirs.home, NOTRECODE_SCRIPTED_MODEL: script, PATH: globalThis.process?.env?.PATH ?? '/usr/bin:/bin' }
 
         // The daemon first, with the knobs only a test can set: the REPLs then attach to it under `auto`.
         const daemon = yield* spawn({
           args: ['server', 'run'],
           cwd: dirs.home,
-          env: { MAOCODE_HOME: dirs.home, MAOCODE_SCRIPTED_MODEL: script, ...daemonKnobs },
+          env: { NOTRECODE_HOME: dirs.home, NOTRECODE_SCRIPTED_MODEL: script, ...daemonKnobs },
           stdin: 'ignore',
         })
         yield* Effect.addFinalizer(() => daemon.handle.kill({ killSignal: 'SIGKILL' }).pipe(Effect.ignore, Effect.timeoutOption('10 seconds')))

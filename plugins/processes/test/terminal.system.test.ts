@@ -59,10 +59,10 @@ describe('a process on a terminal', () => {
               name: 'login',
               command: 'PS1="$ " exec /bin/sh',
               cwd: path.dirname(home),
-              env: { MAOCODE_TERMINAL_MARK: 'kept' },
+              env: { NOTRECODE_TERMINAL_MARK: 'kept' },
               terminal: { cols: 100, rows: 30 },
             })
-            yield* kernel.invoke(processesInput, { name: 'login', data: 'echo "home=[$HOME] path=[${PATH:+set}] mark=[$MAOCODE_TERMINAL_MARK]"\r' })
+            yield* kernel.invoke(processesInput, { name: 'login', data: 'echo "home=[$HOME] path=[${PATH:+set}] mark=[$NOTRECODE_TERMINAL_MARK]"\r' })
             assert.isTrue(
               yield* waitForLog(kernel, 'login', `home=[${userHome}] path=[set] mark=[kept]`),
               'the shell inherited HOME and PATH under the caller’s env',

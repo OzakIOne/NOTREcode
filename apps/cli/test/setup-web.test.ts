@@ -24,7 +24,7 @@ describe('mao setup --web', () => {
     assert.deepStrictEqual(setupLink.lines({ url, opened: false, serving: false }), [`setup: ${url}`, 'next: open that link in a browser to finish setup'])
     assert.deepStrictEqual(setupLink.lines({ url, opened: true, serving: true }), [
       `setup: ${url}`,
-      'next: finish setup in the browser tab that opened (MAOCODE_OPEN=0 skips opening it); Ctrl+C stops the server',
+      'next: finish setup in the browser tab that opened (NOTRECODE_OPEN=0 skips opening it); Ctrl+C stops the server',
     ])
   })
 
@@ -38,7 +38,7 @@ describe('mao setup --web', () => {
         yield* Effect.forkScoped(server.serve(Effect.succeed(HttpServerResponse.text('ok'))))
         const origin = HttpServer.formatAddress(server.address)
         yield* served.record({ home: dirs.home, url: origin })
-        const result = yield* runCliIn({ home: dirs.home, project: dirs.project, args: ['setup', '--web'], env: { MAOCODE_OPEN: '0' } })
+        const result = yield* runCliIn({ home: dirs.home, project: dirs.project, args: ['setup', '--web'], env: { NOTRECODE_OPEN: '0' } })
         assert.isTrue(result.success, result.output)
         assert.match(result.stdout.trim(), new RegExp(`^setup: ${origin.replaceAll('.', String.raw`\.`)}/\\?setup#login=\\S+$`, 'u'))
         assert.include(result.stderr, 'next: open that link in a browser to finish setup')

@@ -253,7 +253,7 @@ const exposures = exposeTools({
         lines: [
           {
             each: 'secrets',
-            // What is empty and the one command that fills it: how a `secret:ALIAS` resolves ($MAOCODE_SECRET_ALIAS, or
+            // What is empty and the one command that fills it: how a `secret:ALIAS` resolves ($NOTRECODE_SECRET_ALIAS, or
             // the variable `secrets.ALIAS` names) is the `mao help secrets` page's to explain, not this line's. `mao
             // secrets` prints the same pair as a subject and a `next:` line, the vocabulary every command reads with.
             empty: 'no secret references; add one with `mao config set <key> secret:ALIAS`',

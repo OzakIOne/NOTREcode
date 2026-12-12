@@ -7,7 +7,7 @@ import { fill, maoCli, openSession, platform, pressKey, seeAttached, seeText, ty
  * The Host panel on the real app (owner round 28 item 6): opened from the palette, it reads this machine through
  * `host.metrics` and `host.processes`, draws the five tiles over their history, what maocode runs (the dev server and a
  * supervised process started through the CLI), and the process table with End on what maocode owns. Screenshots under
- * `apps/web/artifacts/` (desktop 1280, phone 390) with `MAOCODE_SCREENSHOTS=1`.
+ * `apps/web/artifacts/` (desktop 1280, phone 390) with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [

@@ -7,7 +7,7 @@ import { openSession, openSettings, platform, seeText, settingsTab, type Viewpor
 /**
  * Owner ask 2026-12-07 (r66): "do we have a history of changes? easy revert would be nice." On the real app, Settings ›
  * History lists the settings changes newest first with before and after, and Revert puts one back as a new change that
- * the history keeps. `MAOCODE_SCREENSHOTS=1` writes `apps/web/artifacts/r66-memory/history-*.png`.
+ * the history keeps. `NOTRECODE_SCREENSHOTS=1` writes `apps/web/artifacts/r66-memory/history-*.png`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [
@@ -47,7 +47,7 @@ describe('Settings › History lists settings changes and reverts one (r66)', ()
       () =>
         Effect.gen(function* () {
           const { paths, open, pageErrors } = yield* openSession('[]')
-          if (globalThis.process?.env.MAOCODE_SCREENSHOTS === '1')
+          if (globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1')
             yield* (yield* FileSystem.FileSystem).makeDirectory(`${paths.artifacts}/${dir}`, { recursive: true })
           for (const viewport of viewports) {
             const page = yield* open(viewport)

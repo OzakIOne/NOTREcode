@@ -127,7 +127,7 @@ the ones nobody uses).
    variable; the account stores only `secret:ALIAS`:
 
 ```sh
-export MAOCODE_SECRET_OPENCODE_GO_MATHIAS_API_KEY=…      # resolves secret:OPENCODE_GO_MATHIAS_API_KEY
+export NOTRECODE_SECRET_OPENCODE_GO_MATHIAS_API_KEY=…      # resolves secret:OPENCODE_GO_MATHIAS_API_KEY
 mao accounts add --kind api --id opencode-go_mathias --provider opencode-go --secret secret:OPENCODE_GO_MATHIAS_API_KEY
 mao accounts status --account opencode-go_mathias         # "secret:… resolves" once the variable is in the server's env
 ```
@@ -387,8 +387,8 @@ event shape) and `plugins/models/test/models.test.ts` (`models.account`).
 Opt-in smoke against the real CLIs (no prompt is sent, no tokens spent), recorded in [evidence/smoke.txt](evidence/smoke.txt):
 
 ```sh
-MAOCODE_SMOKE_ACCOUNTS=1 node plugins/ai-accounts/smoke.ts
-# optional: MAOCODE_SMOKE_CLAUDE_PROFILE=~/.claude MAOCODE_SMOKE_CODEX_PROFILE=~/.codex
+NOTRECODE_SMOKE_ACCOUNTS=1 node plugins/ai-accounts/smoke.ts
+# optional: NOTRECODE_SMOKE_CLAUDE_PROFILE=~/.claude NOTRECODE_SMOKE_CODEX_PROFILE=~/.codex
 ```
 
 ## Open

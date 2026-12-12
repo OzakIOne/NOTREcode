@@ -6,7 +6,7 @@ import { openSession, openSettings, platform, seeAttached, seeText, settingsTab,
 /**
  * Settings › Leftovers on the real app: one expired artifact, listed under its owner with Remove, asked about in the
  * confirmation step and left alone by Cancel; screenshots under `apps/web/artifacts/` (desktop and phone) with
- * `MAOCODE_SCREENSHOTS=1`. The section is an Effect UI island (`plugins/leftovers/src/ui/leftovers.ts`): the row's own
+ * `NOTRECODE_SCREENSHOTS=1`. The section is an Effect UI island (`plugins/leftovers/src/ui/leftovers.ts`): the row's own
  * Remove is the only way in, and the confirm names that one item.
  */
 
@@ -30,7 +30,7 @@ const seedExpiredArtifact = (options: { readonly home: string; readonly project:
             [cli, 'ops', 'run', 'artifacts.put', JSON.stringify({ text: 'expired export bytes\n', name: 'old-export.log', ttlSeconds: 1 })],
             {
               cwd: options.project,
-              env: { HOME: options.home, MAOCODE_HOME: options.home, MAOCODE_PROJECT: options.project },
+              env: { HOME: options.home, NOTRECODE_HOME: options.home, NOTRECODE_PROJECT: options.project },
               extendEnv: false,
               stdin: 'ignore',
             },

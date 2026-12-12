@@ -20,7 +20,7 @@ describe('mao wake / mao triggers', () => {
       Effect.gen(function* () {
         const dir = yield* scratch
         yield* dir.writeFile(`${dir.root}/script.json`, modelScript)
-        const env = { MAOCODE_SCRIPTED_MODEL: `${dir.root}/script.json`, MAOCODE_SECRET_GH_HOOK: 'unused-in-this-test' }
+        const env = { NOTRECODE_SCRIPTED_MODEL: `${dir.root}/script.json`, NOTRECODE_SECRET_GH_HOOK: 'unused-in-this-test' }
         const transcript: Array<string> = []
         const mao = (...args: ReadonlyArray<string>) =>
           Effect.tap(runCliIn({ home: dir.home, project: dir.project, args, env }), result =>
@@ -108,7 +108,7 @@ describe('mao wake / mao triggers', () => {
       Effect.gen(function* () {
         const dir = yield* scratch
         yield* dir.writeFile(`${dir.root}/script.json`, modelScript)
-        const env = { MAOCODE_SCRIPTED_MODEL: `${dir.root}/script.json` }
+        const env = { NOTRECODE_SCRIPTED_MODEL: `${dir.root}/script.json` }
         const mao = (...args: ReadonlyArray<string>) => runCliIn({ home: dir.home, project: dir.project, args, env })
         const thread = /[0-9a-f-]{36}/.exec((yield* mao('threads', 'new', 'repl wake')).stdout)?.[0] ?? ''
         const timer = yield* mao('wake', thread, 'on', 'timer', '1ms', '--message', 'Wake from the REPL.')

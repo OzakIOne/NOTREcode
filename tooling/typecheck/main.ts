@@ -36,10 +36,10 @@ const usage = [
   '-- <flags>   pass everything after -- to tsrs, over the whole repository, uncached',
   '',
   'Environment:',
-  '  MAOCODE_TYPECHECK_BASE      the revision the changed files are read against (default: origin/main, then main)',
-  '  MAOCODE_TYPECHECK_CHECKERS  tsrs checker threads, 1 to 32 (default: 4)',
-  '  MAOCODE_TYPECHECK_LOCK      off: skip the one-typecheck-per-machine wait (CI, a machine with memory to spare)',
-  '  MAOCODE_TYPECHECK_LOCK_DIR  where that lock lives (default: $XDG_CACHE_HOME/maocode, then ~/.cache/maocode)',
+  '  NOTRECODE_TYPECHECK_BASE      the revision the changed files are read against (default: origin/main, then main)',
+  '  NOTRECODE_TYPECHECK_CHECKERS  tsrs checker threads, 1 to 32 (default: 4)',
+  '  NOTRECODE_TYPECHECK_LOCK      off: skip the one-typecheck-per-machine wait (CI, a machine with memory to spare)',
+  '  NOTRECODE_TYPECHECK_LOCK_DIR  where that lock lives (default: $XDG_CACHE_HOME/maocode, then ~/.cache/maocode)',
 ].join('\n')
 
 class UsageError extends Schema.TaggedError<UsageError>()('UsageError', { message: Schema.String, hint: Schema.String }) {
@@ -224,7 +224,7 @@ const typecheck = Effect.fn('typecheck run')(function* (options: Parameters<type
     isAlive: host.isAlive,
     pollEvery: '1 second',
     onWait: holder =>
-      Console.log(`typecheck: waiting for the typecheck already running on this machine, ${holder} (MAOCODE_TYPECHECK_LOCK=off skips the wait)`),
+      Console.log(`typecheck: waiting for the typecheck already running on this machine, ${holder} (NOTRECODE_TYPECHECK_LOCK=off skips the wait)`),
     run: tsrs(options),
   })
 })
@@ -274,10 +274,10 @@ const program = Effect.gen(function* () {
   const root = yield* repoRoot
   const options = yield* parse((yield* (yield* Stdio.Stdio).args).filter(arg => arg !== ''))
   const env = yield* host.env
-  const override = checkersOverride(env['MAOCODE_TYPECHECK_CHECKERS'])
-  if (Option.isNone(override) && env['MAOCODE_TYPECHECK_CHECKERS'] !== undefined && env['MAOCODE_TYPECHECK_CHECKERS'] !== '')
+  const override = checkersOverride(env['NOTRECODE_TYPECHECK_CHECKERS'])
+  if (Option.isNone(override) && env['NOTRECODE_TYPECHECK_CHECKERS'] !== undefined && env['NOTRECODE_TYPECHECK_CHECKERS'] !== '')
     return yield* new UsageError({
-      message: `MAOCODE_TYPECHECK_CHECKERS=${env['MAOCODE_TYPECHECK_CHECKERS']} is not a checker count`,
+      message: `NOTRECODE_TYPECHECK_CHECKERS=${env['NOTRECODE_TYPECHECK_CHECKERS']} is not a checker count`,
       hint: 'Set it to a whole number of checker threads between 1 and 32, or unset it for the default of four.',
     })
   const checkers = Option.getOrElse(override, () => defaultCheckerCount)
@@ -288,7 +288,7 @@ const program = Effect.gen(function* () {
     ? undefined
     : options.include === undefined
       ? yield* Effect.gen(function* () {
-          const base = yield* baseOf({ root, configured: env['MAOCODE_TYPECHECK_BASE'] })
+          const base = yield* baseOf({ root, configured: env['NOTRECODE_TYPECHECK_BASE'] })
           if (Option.isNone(base))
             return { mode: 'all' as const, reason: 'no revision to compare against (git merge-base origin/main, main)', packages: [], include: [] }
           const changed = yield* changedFilesOf({ root, base: base.value })

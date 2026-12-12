@@ -304,7 +304,7 @@ export class TestLeaks {
       `${leaked.length} process(es) survived this test run, still naming a test temporary home this run deleted:`,
       ...leaked.map(named => `  ${named.pid}  ${named.command}`),
       '',
-      'A leaked child keeps its memory, ports and file handles alive (one night of test runs left 39 supervisor daemons, ~3 GB, one per deleted MAOCODE_HOME). The fix makes that supervisor exit when its home is gone; any other process kind still needs a finalizer that stops it.',
+      'A leaked child keeps its memory, ports and file handles alive (one night of test runs left 39 supervisor daemons, ~3 GB, one per deleted NOTRECODE_HOME). The fix makes that supervisor exit when its home is gone; any other process kind still needs a finalizer that stops it.',
       'Recovery: read each pid with `ps -p <pid> -o command=`, then stop only the pids you started with `kill <pid>` — never a pattern or a wildcard.',
       'This check only reports. It kills nothing, and it fails closed when it cannot read the process list.',
     ].join('\n')
@@ -322,7 +322,7 @@ export class TestLeaks {
       `${homes.length} test temporary home(s) survived this test run (this run created them, and only they are named):`,
       ...homes.map(home => `  ${home.path}`),
       '',
-      'A harness that fails between creating its installation home and removing it leaves a full `MAOCODE_HOME` behind: databases, logs, and whatever the test wrote. The next run is slower and disk fills quietly.',
+      'A harness that fails between creating its installation home and removing it leaves a full `NOTRECODE_HOME` behind: databases, logs, and whatever the test wrote. The next run is slower and disk fills quietly.',
       'Recovery: read each path, keep anything you recognize, then remove only the paths listed above with `rm -rf <path>` — never a prefix or a wildcard.',
       'This check only reports. It removes nothing, and it fails closed when it cannot list the temporary roots.',
     ].join('\n')

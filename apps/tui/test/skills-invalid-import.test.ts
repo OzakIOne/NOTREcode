@@ -36,9 +36,9 @@ const recorded = (inner: Connection, calls: Ref.Ref<ReadonlyArray<Call>>): Conne
     ),
 })
 
-const snapshots = process.env['MAOCODE_SCREENSHOTS'] === '1'
+const snapshots = process.env['NOTRECODE_SCREENSHOTS'] === '1'
 
-/** Frames are evidence (golden rule 9): written only with `MAOCODE_SCREENSHOTS=1`, so a run never rewrites them. */
+/** Frames are evidence (golden rule 9): written only with `NOTRECODE_SCREENSHOTS=1`, so a run never rewrites them. */
 const record = (name: string, seen: Seen) =>
   Effect.gen(function* () {
     if (!snapshots) return

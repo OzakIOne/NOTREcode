@@ -20,15 +20,15 @@ import { makeTestCoordinator } from '@maocode/fleet/testing'
 /**
  * The real Hetzner Cloud API: create the cheapest server, let cloud-init install Node and fetch the bundled worker from
  * this machine, enroll, run one command, release. It spends money, so only `pnpm run verify:periodic --only
- * compute/hetzner-real` with `MAOCODE_VERIFY_SPEND=1` sets MAOCODE_VERIFY_HETZNER=1; a finalizer deletes every server
+ * compute/hetzner-real` with `NOTRECODE_VERIFY_SPEND=1` sets NOTRECODE_VERIFY_HETZNER=1; a finalizer deletes every server
  * labelled with the machine id whatever happened.
  */
 const settings = Config.all({
-  enabled: Config.String('MAOCODE_VERIFY_HETZNER').pipe(Config.withDefault('')),
-  token: Config.Redacted('MAOCODE_SECRET_HCLOUD_TOKEN').pipe(Config.withDefault(Redacted.make(''))),
-  publicHost: Config.String('MAOCODE_VERIFY_PUBLIC_HOST').pipe(Config.withDefault('')),
-  serverType: Config.String('MAOCODE_VERIFY_HETZNER_TYPE').pipe(Config.withDefault('cx23')),
-  location: Config.String('MAOCODE_VERIFY_HETZNER_LOCATION').pipe(Config.withDefault('fsn1')),
+  enabled: Config.String('NOTRECODE_VERIFY_HETZNER').pipe(Config.withDefault('')),
+  token: Config.Redacted('NOTRECODE_SECRET_HCLOUD_TOKEN').pipe(Config.withDefault(Redacted.make(''))),
+  publicHost: Config.String('NOTRECODE_VERIFY_PUBLIC_HOST').pipe(Config.withDefault('')),
+  serverType: Config.String('NOTRECODE_VERIFY_HETZNER_TYPE').pipe(Config.withDefault('cx23')),
+  location: Config.String('NOTRECODE_VERIFY_HETZNER_LOCATION').pipe(Config.withDefault('fsn1')),
 })
 
 const platformLayer = Layer.mergeAll(NodeServices.layer, NodeCrypto.layerDigest, NodeCrypto.layerSecureRandom, NodeSocket.layerWebSocketConstructor)

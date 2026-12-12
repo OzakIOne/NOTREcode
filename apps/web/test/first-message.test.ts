@@ -28,7 +28,7 @@ describe('the web profile on a fresh install', () => {
               pluginLoad: 'off',
               builtins: webBuiltins({ scriptedTurns: undefined, project: null, coreTools: false }),
             })
-            const environment = Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MAOCODE_HOME: home } })))
+            const environment = Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: home } })))
             yield* Effect.gen(function* () {
               const kernel = yield* Kernel
               const thread = yield* kernel.invoke(threadsCreate, { title: 'first' })

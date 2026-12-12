@@ -390,7 +390,7 @@ const applyFailed = (error: InvalidConfig | { readonly _tag: string; readonly me
     ? new PluginApplyFailed({ message: error.message, hint: error.hint })
     : new PluginApplyFailed({
         message: `the configuration could not be read: ${error.message}`,
-        hint: 'Check MAOCODE_HOME and the configuration store, then apply again.',
+        hint: 'Check NOTRECODE_HOME and the configuration store, then apply again.',
       })
 
 /** The file store over this home, with thread documents under the configured data directory. */
@@ -413,8 +413,8 @@ export const runtimeLayer = (profile: Profile, options: ProfileOptions = {}) =>
       const store: ConfigStoreShape =
         options.configStore === undefined ? yield* defaultConfigStore(paths) : Context.get(yield* Layer.build(options.configStore), ConfigStore)
       const installation = yield* loadInstallation({ home: paths.home, store })
-      /** `mao --safe` / `MAOCODE_SAFE=1`: no profile and no project config, and no plugin files; the recovery boot. */
-      const safe = Option.getOrElse(yield* Config.option(Config.String('MAOCODE_SAFE')), () => '') !== ''
+      /** `mao --safe` / `NOTRECODE_SAFE=1`: no profile and no project config, and no plugin files; the recovery boot. */
+      const safe = Option.getOrElse(yield* Config.option(Config.String('NOTRECODE_SAFE')), () => '') !== ''
       // Trust is decided before the project document is read: an untrusted repository cannot even make boot fail through it.
       const trust = yield* makeProjectTrust({
         home: paths.home,

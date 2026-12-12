@@ -2,7 +2,7 @@
  * What the memory ledger measures: one scenario per line, ported from the `/tmp/mem-compare` matrix so the numbers stay
  * comparable with the ones in `plans/mem-compare.md` §1.
  *
- * Every scenario gets a fresh `MAOCODE_HOME` (a shared home logs SQLite lock warnings and keeps state the next run reads)
+ * Every scenario gets a fresh `NOTRECODE_HOME` (a shared home logs SQLite lock warnings and keeps state the next run reads)
  * and the same mock LLM, so a run measures the build, not the machine's provider latency. A scenario returns its samples;
  * `run.ts` keeps the median across them and every run.
  */
@@ -95,10 +95,10 @@ const envOf = (context: ScenarioContext, home: string) =>
   Effect.gen(function* () {
     const path = yield* Path.Path
     return {
-      MAOCODE_HOME: home,
-      MAOCODE_PROJECT: path.join(context.work, 'project'),
-      MAOCODE_SECRET_MOCK: 'mock',
-      MAOCODE_SECRET_BENCH: context.token,
+      NOTRECODE_HOME: home,
+      NOTRECODE_PROJECT: path.join(context.work, 'project'),
+      NOTRECODE_SECRET_MOCK: 'mock',
+      NOTRECODE_SECRET_BENCH: context.token,
       NO_COLOR: '1',
       NODE_NO_WARNINGS: '1',
     } satisfies Record<string, string>

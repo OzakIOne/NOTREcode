@@ -6,7 +6,7 @@ import { fill, openSession, platform, press, seeAttached, seeText, seeVisible, t
  * The context ring beside Send opens its sheet on `@effect/ui-kit`'s Popover, the page's one popover system (the model
  * picker, the account cards, the menus): in the top layer above the ring, inside the window on a phone, closed by a press
  * outside or Escape, with the focus back on the ring after Escape — DSH's composer meter and Linear's popovers.
- * Screenshots under `apps/web/artifacts/context-popover/` with `MAOCODE_SCREENSHOTS=1`.
+ * Screenshots under `apps/web/artifacts/context-popover/` with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [
@@ -21,7 +21,7 @@ describe('web: the context ring’s popover', () => {
       () =>
         Effect.gen(function* () {
           const { open, paths, pageErrors } = yield* openSession(JSON.stringify(viewports.map(() => ({ text: ['Done.'] }))))
-          if (globalThis.process?.env.MAOCODE_SCREENSHOTS === '1') {
+          if (globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1') {
             const fs = yield* FileSystem.FileSystem
             const path = yield* Path.Path
             yield* fs.makeDirectory(path.join(paths.artifacts, 'context-popover'), { recursive: true })

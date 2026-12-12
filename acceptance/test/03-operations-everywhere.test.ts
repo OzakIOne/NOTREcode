@@ -84,7 +84,7 @@ describe('criterion 3: plugins replace and decorate operations without touching 
         assert.strictEqual(createPlan.impl.winner, 'threads/sqlite', 'the decorator wraps the first-party implementation')
 
         // Transport: a client of `mao serve` sees the same behavior, and can ask for the same explanation.
-        const served = yield* serve(cli, where, { MAOCODE_SECRET_ALICE: 'alice-token' })
+        const served = yield* serve(cli, where, { NOTRECODE_SECRET_ALICE: 'alice-token' })
         const alice = yield* client(served.wsUrl, 'alice-token')
         const gamma = yield* alice.invoke(threadsCreate, { title: 'gamma' })
         assert.strictEqual(gamma.title, '[triage] gamma')

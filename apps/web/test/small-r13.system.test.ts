@@ -8,7 +8,7 @@ import { pairedTools } from './paired-page.ts'
  * Owner round 13, the lead's four small answers (R13-K): `web.fontSize` sizes the conversation only, with a live preview
  * in Settings › General (DSH's Font size row, a number with its px unit); a thread pane under 22rem folds the composer's
  * folder chip into ⋯ and draws the model chip's short name; the WebMCP bar's copy control is an icon whose tip says
- * Copied. Screenshots: `apps/web/artifacts/small-r13/` (`MAOCODE_SCREENSHOTS=1`).
+ * Copied. Screenshots: `apps/web/artifacts/small-r13/` (`NOTRECODE_SCREENSHOTS=1`).
  */
 
 const desktop: Viewport = { name: 'desktop', width: 1280, height: 800 }
@@ -27,7 +27,7 @@ const fontSizeOf = (page: Page, selector: string) =>
 const shown = (page: Page, selector: string) => Effect.promise(() => page.locator(selector).first().isVisible())
 
 const prepare = (paths: { readonly artifacts: string }) =>
-  globalThis.process?.env.MAOCODE_SCREENSHOTS === '1'
+  globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1'
     ? Effect.flatMap(FileSystem.FileSystem, fs => fs.makeDirectory(`${paths.artifacts}/small-r13`, { recursive: true }))
     : Effect.void
 

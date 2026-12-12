@@ -53,7 +53,7 @@ const enrol = (kernel: KernelShape, peer: { readonly peerId: string; readonly ur
     principal: coordinatorPrincipal,
     machineId: peer.machineId,
     url: peer.url,
-    tokenRef: 'secret:MAOCODE_PEER_TOKEN',
+    tokenRef: 'secret:NOTRECODE_PEER_TOKEN',
     confirm: true as const,
   })
 
@@ -119,7 +119,7 @@ describe('a fleet update over the transport', () => {
               ],
             )
           }).pipe(
-            withEnv({ ...work.env, MAOCODE_PEER_TOKEN: peerToken }),
+            withEnv({ ...work.env, NOTRECODE_PEER_TOKEN: peerToken }),
             // A running installation resolves `secret:ALIAS` through its own store; the test's is the environment's.
             Effect.provide(envSecrets),
           )
@@ -145,7 +145,7 @@ describe('a fleet update over the transport', () => {
               principal: coordinatorPrincipal,
               machineId: targetMachineId,
               url: running.wsUrl,
-              tokenRef: 'secret:MAOCODE_STALE_TOKEN',
+              tokenRef: 'secret:NOTRECODE_STALE_TOKEN',
               confirm: true as const,
             })
             const plan = yield* coordinator.kernel.invoke(harnessFleetPlan, {})
@@ -153,9 +153,9 @@ describe('a fleet update over the transport', () => {
               plan.machines.map(machine => [machine.state, machine.reachable]),
               [['unsupported', true]],
             )
-            assert.include(plan.machines[0]?.hint ?? '', 'secret:MAOCODE_STALE_TOKEN')
+            assert.include(plan.machines[0]?.hint ?? '', 'secret:NOTRECODE_STALE_TOKEN')
             assert.deepEqual(yield* work.installerLog(), [])
-          }).pipe(withEnv({ ...work.env, MAOCODE_STALE_TOKEN: 'not-the-token-that-machine-accepts' }), Effect.provide(envSecrets))
+          }).pipe(withEnv({ ...work.env, NOTRECODE_STALE_TOKEN: 'not-the-token-that-machine-accepts' }), Effect.provide(envSecrets))
         }),
       ).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeSocket.layerWebSocketConstructor))),
     30_000,

@@ -220,7 +220,7 @@ const bench = Effect.scoped(
           '--home',
           workerHome,
         ],
-        { env: { MAOCODE_HOME: workerHome, NODE_NO_WARNINGS: '1' }, extendEnv: true, stdin: 'ignore' },
+        { env: { NOTRECODE_HOME: workerHome, NODE_NO_WARNINGS: '1' }, extendEnv: true, stdin: 'ignore' },
       )
       yield* Effect.addFinalizer(() => Effect.ignore(child.kill({ killSignal: 'SIGTERM' })))
       yield* Effect.forkScoped(child.stdout.pipe(Stream.decodeText(), Stream.splitLines, Stream.runForEach(keep)))

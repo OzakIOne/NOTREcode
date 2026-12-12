@@ -159,10 +159,10 @@ describe('upload catalog: a completed Upload resolves in the real artifact catal
               migrations: [{ tag: 'v1', new_sqlite_classes: ['UploadCatalogObject'] }],
               r2_buckets: [{ binding: 'UPLOADS', bucket_name: 'maocode-upload-catalog-local' }],
               vars: {
-                MAOCODE_TOKEN: token,
-                MAOCODE_PARTICIPANT: participant,
-                MAOCODE_UPLOAD_MAX_BYTES: String(uploadMaxBytes),
-                MAOCODE_RECORD_MAX_BYTES: String(recordMaxBytes),
+                NOTRECODE_TOKEN: token,
+                NOTRECODE_PARTICIPANT: participant,
+                NOTRECODE_UPLOAD_MAX_BYTES: String(uploadMaxBytes),
+                NOTRECODE_RECORD_MAX_BYTES: String(recordMaxBytes),
               },
             }),
           )

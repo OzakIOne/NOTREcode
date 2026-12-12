@@ -153,7 +153,7 @@ const readDefaults = (options: { readonly repoRoot: string }) =>
       command: (yield* Host).execPath,
       args: [path.join(options.repoRoot, 'apps', 'cli', 'src', 'main.ts'), 'config', 'schema', '--json'],
       cwd: home,
-      env: { MAOCODE_HOME: home, HOME: home, NO_COLOR: '1' },
+      env: { NOTRECODE_HOME: home, HOME: home, NO_COLOR: '1' },
       timeoutMs: 180_000,
     })
     if (result.exitCode !== 0)

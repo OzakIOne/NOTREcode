@@ -8,8 +8,8 @@ import { type LongRunning, run, spawnLongRunning, succeeded } from './support/pr
  * server, both durable cursors — from one machine to another, and back, without a push, a patch or a new thread.
  *
  * Opt-in, on the pattern `plugins/compute/test/ssh.system.test.ts` set: `pnpm test:acceptance` never reaches a second
- * machine, so this file returns before it touches one. `MAOCODE_HANDOFF_TARGET` (user@host, key in the ssh agent) makes
- * it drive the whole journey; `MAOCODE_HANDOFF_EVIDENCE` names where it writes both directions' evidence.
+ * machine, so this file returns before it touches one. `NOTRECODE_HANDOFF_TARGET` (user@host, key in the ssh agent) makes
+ * it drive the whole journey; `NOTRECODE_HANDOFF_EVIDENCE` names where it writes both directions' evidence.
  *
  * The two hosts must run different platforms. A pair of Linux workers is refused on purpose: it proves nothing about the
  * case-sensitivity and path semantics a real Mac ↔ Linux move has to survive, which is what this gate exists for.
@@ -271,7 +271,7 @@ describe('criterion HH14: a planned move carries work from one machine to anothe
   )
 
   /**
-   * The journey. Opt-in: without `MAOCODE_HANDOFF_TARGET` it returns before starting anything, and the check that runs it
+   * The journey. Opt-in: without `NOTRECODE_HANDOFF_TARGET` it returns before starting anything, and the check that runs it
    * with a target requires the evidence file to name both directions as moved.
    */
   it.live(
@@ -279,13 +279,13 @@ describe('criterion HH14: a planned move carries work from one machine to anothe
     () =>
       Effect.gen(function* () {
         const settings = yield* Config.all({
-          target: Config.String('MAOCODE_HANDOFF_TARGET').pipe(Config.withDefault('')),
-          callbackHost: Config.String('MAOCODE_HANDOFF_CALLBACK_HOST').pipe(Config.withDefault('')),
-          node: Config.String('MAOCODE_HANDOFF_NODE').pipe(Config.withDefault('node')),
-          evidence: Config.String('MAOCODE_HANDOFF_EVIDENCE').pipe(Config.withDefault('')),
+          target: Config.String('NOTRECODE_HANDOFF_TARGET').pipe(Config.withDefault('')),
+          callbackHost: Config.String('NOTRECODE_HANDOFF_CALLBACK_HOST').pipe(Config.withDefault('')),
+          node: Config.String('NOTRECODE_HANDOFF_NODE').pipe(Config.withDefault('node')),
+          evidence: Config.String('NOTRECODE_HANDOFF_EVIDENCE').pipe(Config.withDefault('')),
         })
         if (settings.target === '') {
-          yield* Effect.log('machine-handoff: no second machine (set MAOCODE_HANDOFF_TARGET=user@host); see verification/artifacts/machine-handoff/README.md')
+          yield* Effect.log('machine-handoff: no second machine (set NOTRECODE_HANDOFF_TARGET=user@host); see verification/artifacts/machine-handoff/README.md')
           return
         }
 
@@ -293,7 +293,7 @@ describe('criterion HH14: a planned move carries work from one machine to anothe
         const fs = yield* FileSystem.FileSystem
         const cli = yield* buildCli
         const home = yield* installation()
-        const secret = { MAOCODE_SECRET_FLEET: 'handoff-token-7c2' }
+        const secret = { NOTRECODE_SECRET_FLEET: 'handoff-token-7c2' }
         const remoteRoot = '.maocode-handoff'
 
         // The other machine, before anything starts on it.
@@ -376,7 +376,7 @@ describe('criterion HH14: a planned move carries work from one machine to anothe
         // Busy, set from a second device (its own home, the same owner token): the target is ineligible until it is cleared.
         const deviceHome = path.join(home.root, 'device')
         yield* fs.makeDirectory(path.join(deviceHome, 'plugins'), { recursive: true })
-        const device = { ...home, home: deviceHome, env: { MAOCODE_HOME: deviceHome, MAOCODE_PROJECT: workspace } }
+        const device = { ...home, home: deviceHome, env: { NOTRECODE_HOME: deviceHome, NOTRECODE_PROJECT: workspace } }
         yield* maoOk(cli, device, ['fleet', 'busy', targetId, '--busy', 'true', '--url', served.url], secret)
         const busyPreview = yield* maoOk(cli, home, ['fleet', 'drain', sourceId, '--json'], secret)
         assert.notInclude(busyPreview.stdout, `"to": "${targetId}"`, `a busy target is not offered as the target: ${busyPreview.stdout}`)

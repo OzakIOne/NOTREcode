@@ -90,7 +90,7 @@ interface BootOptions {
   readonly dirs: Scratch
   /** The Vibe runtime under test: the offline fixture, or a binary that is not installed (a launch would fail loudly). */
   readonly runtime: Plugin<RuntimeServices>
-  /** Frozen on the turn's claim: whether this installation's turns are strict (`MAOCODE_EXTERNAL_QUOTA_HOLDS`). */
+  /** Frozen on the turn's claim: whether this installation's turns are strict (`NOTRECODE_EXTERNAL_QUOTA_HOLDS`). */
   readonly strict: boolean
   readonly plugins: ReadonlyArray<Plugin<RuntimeServices>>
 }
@@ -105,7 +105,7 @@ const boot = <A, E>(options: BootOptions, use: Effect.Effect<A, E, Kernel | Runt
   })
   // `false` is not strict: it says so explicitly, so a case never inherits the mode of another.
   const provider = ConfigProvider.fromEnv({
-    env: { MAOCODE_HOME: options.dirs.home, MAOCODE_EXTERNAL_QUOTA_HOLDS: options.strict ? 'true' : 'false' },
+    env: { NOTRECODE_HOME: options.dirs.home, NOTRECODE_EXTERNAL_QUOTA_HOLDS: options.strict ? 'true' : 'false' },
   })
   const environment = Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(provider))
   // The provider is also handed to the test itself: a runtime reads its own settings (strict quota, its `auth`) when a

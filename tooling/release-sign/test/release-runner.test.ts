@@ -3,7 +3,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { Effect, FileSystem, Path } from 'effect'
 
 /**
- * The release job signs with `secrets.MAOCODE_RELEASE_SIGNING_KEY` on a self-hosted runner whose only label is
+ * The release job signs with `secrets.NOTRECODE_RELEASE_SIGNING_KEY` on a self-hosted runner whose only label is
  * `maocode-release` (`vars.RELEASE_RUNNER`). Any other workflow that names the label or the variable could put its own
  * steps on that machine, so only `release-cli.yml` may, and its job refuses forks and other repositories.
  */

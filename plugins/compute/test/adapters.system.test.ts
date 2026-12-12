@@ -112,7 +112,7 @@ describe('compute adapters on real processes', () => {
   )
 
   it.live(
-    'compute-docker: a fake docker CLI gets `--env MAOCODE_ENROLLMENT_TOKEN` with the value only in its environment',
+    'compute-docker: a fake docker CLI gets `--env NOTRECODE_ENROLLMENT_TOKEN` with the value only in its environment',
     () =>
       live(
         Effect.gen(function* () {
@@ -129,7 +129,7 @@ describe('compute adapters on real processes', () => {
             [
               `printf '%s\\n' "$*" >> '${argvLog}'`,
               `if [ "$1" = rm ]; then if [ -f '${pidFile}' ]; then read -r pid < '${pidFile}'; kill "$pid" 2>/dev/null; fi; exit 0; fi`,
-              `if [ -n "$MAOCODE_ENROLLMENT_TOKEN" ]; then printf 'token-env=set\\n' >> '${argvLog}'; fi`,
+              `if [ -n "$NOTRECODE_ENROLLMENT_TOKEN" ]; then printf 'token-env=set\\n' >> '${argvLog}'; fi`,
               'while [ "$#" -gt 0 ] && [ "$1" != fake-image ]; do shift; done',
               'shift',
               // Job control gives the worker its own process group, as a container is not a child of the docker CLI.
@@ -155,7 +155,7 @@ describe('compute adapters on real processes', () => {
           })
           yield* lifecycle(kernel, 'docker', dir.workspace)
           const argv = yield* fs.readFileString(argvLog)
-          assert.include(argv, '--env MAOCODE_ENROLLMENT_TOKEN')
+          assert.include(argv, '--env NOTRECODE_ENROLLMENT_TOKEN')
           assert.include(argv, 'token-env=set')
           assert.include(argv, 'rm --force maocode-compute-docker-1')
           assert.notInclude(argv, (yield* Ref.get(tokens))[0] ?? 'missing')

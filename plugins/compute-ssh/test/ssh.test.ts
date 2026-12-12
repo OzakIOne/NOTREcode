@@ -7,9 +7,9 @@ describe('compute-ssh scripts', () => {
   it('reads the token from stdin into the environment and quotes every word of the worker command', () => {
     const script = SshScripts.start({ home: "/srv/it's here", command: ['mao', 'worker', 'join', 'ws://h:1'], flags: ['--labels', 'a;rm -rf /'] })
     assert.include(script, `cd '/srv/it'"'"'s here' || exit 1`)
-    assert.include(script, 'IFS= read -r MAOCODE_ENROLLMENT_TOKEN || exit 1')
+    assert.include(script, 'IFS= read -r NOTRECODE_ENROLLMENT_TOKEN || exit 1')
     assert.include(script, `exec 'mao' 'worker' 'join' 'ws://h:1' '--labels' 'a;rm -rf /'`)
-    assert.notInclude(script, 'MAOCODE_ENROLLMENT_TOKEN=')
+    assert.notInclude(script, 'NOTRECODE_ENROLLMENT_TOKEN=')
   })
 
   /**
@@ -23,14 +23,14 @@ describe('compute-ssh scripts', () => {
     // ssh gets one word per flag and the script as its last: the whole argv is fixed here, so a value can only ride it
     // as a new word, and no word carries the variable's value (`ps` shows exactly these words).
     assert.deepStrictEqual(argv, ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '-p', '2222', 'me@box', script])
-    assert.notInclude(argv.join(' '), 'MAOCODE_ENROLLMENT_TOKEN=')
+    assert.notInclude(argv.join(' '), 'NOTRECODE_ENROLLMENT_TOKEN=')
     // The remote side: the read and the export are the only lines that name it, and the executed command is untouched.
-    const naming = script.split('\n').filter(line => line.includes('MAOCODE_ENROLLMENT_TOKEN'))
-    assert.deepStrictEqual(naming, ['IFS= read -r MAOCODE_ENROLLMENT_TOKEN || exit 1', 'export MAOCODE_ENROLLMENT_TOKEN'])
+    const naming = script.split('\n').filter(line => line.includes('NOTRECODE_ENROLLMENT_TOKEN'))
+    assert.deepStrictEqual(naming, ['IFS= read -r NOTRECODE_ENROLLMENT_TOKEN || exit 1', 'export NOTRECODE_ENROLLMENT_TOKEN'])
     const executed = script.split('\n').filter(line => line.includes('exec '))
     assert.deepStrictEqual(executed, [`( trap '' HUP; exec 'mao' 'worker' 'join' 'ws://h:1' '--id' 'm1' '--home' '.' ) </dev/null >worker.log 2>&1 &`])
     // And stopping the machine has no token to name at all.
-    assert.notInclude(SshScripts.stop('/srv/m1'), 'MAOCODE_ENROLLMENT_TOKEN')
+    assert.notInclude(SshScripts.stop('/srv/m1'), 'NOTRECODE_ENROLLMENT_TOKEN')
   })
 
   it('stops the worker by its pid file and removes only the machine directory', () => {

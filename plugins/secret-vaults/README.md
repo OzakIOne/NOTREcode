@@ -12,7 +12,7 @@ mao plugins enable secret-vaults
 mao config set secret-vaults.op '{"items":{"ANTHROPIC_API_KEY":"op://maocode/anthropic/api-key"}}'
 ```
 
-The resolution chain is still environment first: `MAOCODE_SECRET_ANTHROPIC_API_KEY` wins over the vault, a locked
+The resolution chain is still environment first: `NOTRECODE_SECRET_ANTHROPIC_API_KEY` wins over the vault, a locked
 vault never blocks a key another store has, and a vault that cannot be read says which command fixes it.
 
 ## What each vault reads
@@ -49,7 +49,7 @@ gpg-agent available). That is what the `next` command on each row says.
 
 1. `secret-vaults.op`, `secret-vaults.bw`, `secret-vaults.pass`, `secret-vaults.doppler`, `secret-vaults.secret-cli`:
    each is a block with the optional `names` per-alias map, the `items` map (`op` only) and a per-vault `order`.
-2. The environment (`MAOCODE_SECRET_<ALIAS>` or the `secrets` mapping in `models.accounts`) always wins; a vault is read
+2. The environment (`NOTRECODE_SECRET_<ALIAS>` or the `secrets` mapping in `models.accounts`) always wins; a vault is read
    only after it.
 3. The plugin requires `secret-stores`, which owns the `secrets.backends` / `secrets.backend.*` seams. Enabled alone, it
    loads and registers nothing broken.
@@ -82,7 +82,7 @@ the whole chain, and checks that a name the store does not hold reports not foun
 assertion carrying the value. Opt-in, because it generates a real key:
 
 ```sh
-MAOCODE_PASS_LIVE=1 pnpm exec vitest run plugins/secret-vaults/test/pass-live.system.test.ts
+NOTRECODE_PASS_LIVE=1 pnpm exec vitest run plugins/secret-vaults/test/pass-live.system.test.ts
 ```
 
 It needs `pass`, `gpg` and `gpg-connect-agent` on `PATH`; without them, without the opt-in, or on Windows it skips and

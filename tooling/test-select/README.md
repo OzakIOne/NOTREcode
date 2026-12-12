@@ -75,7 +75,7 @@ The owner's rules of 2026-12-07, in `plugins/project-checks/src/lockfile-impact.
 ## Read traces, package consumers and the fallback
 
 The record lists imports; main-check's recording run also traces what each unit file reads, lists and probes
-(`MAOCODE_TRACE_READS=1` loads `tooling/vitest/trace-reads.ts`; `tooling/land-shard/shard-unit.sh --record` merges the
+(`NOTRECODE_TRACE_READS=1` loads `tooling/vitest/trace-reads.ts`; `tooling/land-shard/shard-unit.sh --record` merges the
 per-file traces into `node_modules/.vitest/reads.json`, which the lander restores beside the record). With a trace beside
 the record, `added`, `deleted` and `unrecorded-input` no longer refuse:
 
@@ -172,7 +172,7 @@ transform, setup; the lander passes 1 s). No file over `--max-file` (90 s) runs.
 whole unit project main-check runs after the push covers. A whole-project answer is not cut.
 
 `--base` names the revision the change is read against; it defaults to `@-` in a jj workspace and `HEAD` in a git
-checkout, and `MAOCODE_TEST_SELECT_BASE` overrides that default. Exit codes: `0` answered, `1` the answer could not be
+checkout, and `NOTRECODE_TEST_SELECT_BASE` overrides that default. Exit codes: `0` answered, `1` the answer could not be
 read, `2` bad usage.
 
 `node --run test:select` only works from the repository root (it resolves its root from its own path). To ask from

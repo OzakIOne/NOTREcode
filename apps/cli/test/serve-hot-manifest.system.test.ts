@@ -102,7 +102,7 @@ describe('mao serve rewrites the generated-command manifest on a hot reload', ()
           }),
         )
         yield* fs.writeFileString(plugin, pluginFile({ cheer: false }))
-        const environment = { MAOCODE_HOME: home, MAOCODE_PROJECT: home, MAOCODE_SECRET_T: 'token' }
+        const environment = { NOTRECODE_HOME: home, NOTRECODE_PROJECT: home, NOTRECODE_SECRET_T: 'token' }
 
         const server = yield* spawnLongRunning('node', [entry, 'serve', '--port', '0'], { cwd: packageDirectory, env: environment })
         yield* Effect.addFinalizer(() => server.kill('SIGKILL').pipe(Effect.ignore))

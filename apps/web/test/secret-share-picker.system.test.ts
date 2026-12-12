@@ -11,7 +11,7 @@ import { setupLeft } from './served-app.ts'
 /**
  * The Secrets page's share form on a real `mao serve` that coordinates a fleet: the machine field lists the fleet's
  * hosts (here one named before it joined, so offline) beside Other…, and picking a worker asks for the key it never
- * advertised. With `MAOCODE_SCREENSHOTS=1` it refreshes `plugins/secret-sharing/artifacts/secrets-picker-{desktop,phone}.png`.
+ * advertised. With `NOTRECODE_SCREENSHOTS=1` it refreshes `plugins/secret-sharing/artifacts/secrets-picker-{desktop,phone}.png`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [
@@ -19,7 +19,7 @@ const viewports: ReadonlyArray<Viewport> = [
   { name: 'phone', width: 390, height: 844, touch: true },
 ]
 
-const screenshots = globalThis.process?.env.MAOCODE_SCREENSHOTS === '1'
+const screenshots = globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1'
 const cliMain = `${import.meta.dirname}/../../cli/src/main.ts`
 const script = JSON.stringify([{ text: ['Nothing to run here.'] }])
 
@@ -28,7 +28,7 @@ const runIn = (options: { readonly home: string; readonly args: ReadonlyArray<st
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
     return yield* spawner.spawn(
       ChildProcess.make(globalThis.process.execPath, options.args, {
-        env: { HOME: options.home, MAOCODE_HOME: options.home, MAOCODE_OPEN: '0', ...options.env },
+        env: { HOME: options.home, NOTRECODE_HOME: options.home, NOTRECODE_OPEN: '0', ...options.env },
         extendEnv: false,
         stdin: 'ignore',
         stdout: 'pipe',
@@ -85,7 +85,7 @@ describe('web: secret sharing machine picker', () => {
           const serveHome = path.join(scratch, 'serve')
           const cliHome = path.join(scratch, 'cli')
           const webToken = `web-${crypto.randomUUID()}`
-          const secrets = { MAOCODE_SECRET_WEB: webToken }
+          const secrets = { NOTRECODE_SECRET_WEB: webToken }
           yield* fs.makeDirectory(serveHome, { recursive: true })
           yield* fs.makeDirectory(cliHome, { recursive: true })
           yield* stopSupervisorOnClose({ home: serveHome })

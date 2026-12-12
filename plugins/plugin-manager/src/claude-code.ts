@@ -500,7 +500,7 @@ const mapValues = (options: { readonly values: Schema.Json | undefined; readonly
       options.unmapped.push({
         part: `${options.part} ${key}`,
         reason: 'a value with an embedded ${VAR}: maocode resolves whole secret:ALIAS values only',
-        hint: `Put the whole value in a secret (MAOCODE_SECRET_${key.toUpperCase().replace(/[^A-Z0-9_]/g, '_')}) and set ${key} to secret:${key.toUpperCase().replace(/[^A-Z0-9_]/g, '_')}.`,
+        hint: `Put the whole value in a secret (NOTRECODE_SECRET_${key.toUpperCase().replace(/[^A-Z0-9_]/g, '_')}) and set ${key} to secret:${key.toUpperCase().replace(/[^A-Z0-9_]/g, '_')}.`,
       })
       continue
     }

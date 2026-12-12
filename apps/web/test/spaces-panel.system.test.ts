@@ -12,7 +12,7 @@ import { fill, openSession, platform, pressKey, seeVisible, text, type Viewport 
  * The fixtures are written through the app's own door (`spaces.create`, `spaces.page.create`, `spaces.page.write`), never
  * through clicks: what the panel reads is what the operations answered.
  *
- * Screenshots under `apps/web/artifacts/` (desktop and phone) with `MAOCODE_SCREENSHOTS=1`.
+ * Screenshots under `apps/web/artifacts/` (desktop and phone) with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [
@@ -140,7 +140,7 @@ describe('Spaces panel', () => {
         Effect.gen(function* () {
           const { paths, open, pageErrors } = yield* openSession('[]', {
             // `spaces` is off by default and a page body lives in `drafts`: both are on for this session.
-            env: { MAOCODE_WEB_ENABLE: 'spaces,drafts' },
+            env: { NOTRECODE_WEB_ENABLE: 'spaces,drafts' },
           })
 
           const slug = yield* Effect.gen(function* () {

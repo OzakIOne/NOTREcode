@@ -42,5 +42,5 @@ plugin: watchtower
 
 Reading is once per plugin and per participant: an installation records where it starts on its first boot (the versions
 its lockfile installed), so a fresh install is never told about changes it never had, and it sees a note once — after that
-the cursor in `<home>/whats-new.json` holds it. `MAOCODE_WHATS_NEW_DIR` names another directory (a test's fixture, a
+the cursor in `<home>/whats-new.json` holds it. `NOTRECODE_WHATS_NEW_DIR` names another directory (a test's fixture, a
 packaged installation that ships the notes elsewhere); a plugin without a file simply has no notes.

@@ -11,10 +11,10 @@ import { servedBundle } from './served-app.ts'
  * real `mao serve`; the owner (Sam) at 1280 px and a commenter invitation (Lee) at 390 px on one thread. Lee comments on
  * Sam's message with `@Sam`; Sam's message shows the open comment without hover, his inbox lists the mention, he resolves
  * the discussion, and Lee's sheet reads "Resolved by Sam". Lee never gets a composer: a commenter does not send to the agent.
- * `MAOCODE_SCREENSHOTS=1` writes `apps/web/artifacts/comments/{phone-01-commented,desktop-01-mention,desktop-02-resolved,phone-02-resolved}.png`.
+ * `NOTRECODE_SCREENSHOTS=1` writes `apps/web/artifacts/comments/{phone-01-commented,desktop-01-mention,desktop-02-resolved,phone-02-resolved}.png`.
  */
 
-const screenshots = globalThis.process?.env.MAOCODE_SCREENSHOTS === '1'
+const screenshots = globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1'
 
 const desktop: Viewport = { name: 'desktop', width: 1280, height: 800 }
 const phone: Viewport = { name: 'phone', width: 390, height: 844, touch: true }
@@ -55,9 +55,9 @@ const startServe = (options: { readonly bundle: string; readonly home: string; r
           ...options.env,
           PATH: globalThis.process.env['PATH'] ?? '',
           HOME: options.home,
-          MAOCODE_HOME: options.home,
-          MAOCODE_PROJECT: options.outside,
-          MAOCODE_OPEN: '0',
+          NOTRECODE_HOME: options.home,
+          NOTRECODE_PROJECT: options.outside,
+          NOTRECODE_OPEN: '0',
         },
         extendEnv: false,
         stdin: 'ignore',
@@ -149,7 +149,7 @@ describe('web: people’s comments on a message', () => {
             )}\n`,
           )
           const serve = yield* Effect.acquireRelease(
-            startServe({ bundle: path.join(yield* servedBundle, 'mao.mjs'), home: serveHome, outside, env: { MAOCODE_SECRET_OWNER: ownerToken } }),
+            startServe({ bundle: path.join(yield* servedBundle, 'mao.mjs'), home: serveHome, outside, env: { NOTRECODE_SECRET_OWNER: ownerToken } }),
             ({ child }) => child.kill().pipe(Effect.ignore),
           )
           const owner = (operation: string, body: typeof Schema.Json.Type) => callOk({ url: serve.url, token: ownerToken, operation, body })

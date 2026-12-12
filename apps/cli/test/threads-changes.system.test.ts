@@ -30,7 +30,7 @@ describe("mao threads changes: a thread's whole change set from the operation", 
       Effect.gen(function* () {
         const dirs = yield* scratch
         // The recording is written only when the run asks for it, like every other golden transcript.
-        const env = (globalThis.process?.env['MAOCODE_SCREENSHOTS'] ?? '') === '1' ? { MAOCODE_SCREENSHOTS: '1' } : {}
+        const env = (globalThis.process?.env['NOTRECODE_SCREENSHOTS'] ?? '') === '1' ? { NOTRECODE_SCREENSHOTS: '1' } : {}
         const mao = (args: ReadonlyArray<string>) => runCliIn({ home: dirs.home, project: dirs.project, args, env })
         const json = (args: ReadonlyArray<string>) =>
           Effect.map(runCliIn({ home: dirs.home, project: dirs.project, args: [...args, '--json'] }), result => result.stdout)

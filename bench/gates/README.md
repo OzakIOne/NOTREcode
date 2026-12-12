@@ -66,5 +66,5 @@ one hash and one extra process (1.96 s against 1.43 s), regen and map pay only a
 
 Each gate that measured as repeated work now hashes its declared inputs and skips when nothing it reads changed
 (`tooling/gate-cache`). The cache lives under `node_modules/.cache/maocode-gates` (never committed;
-`MAOCODE_GATE_CACHE_DIR` points it elsewhere), and `--no-cache` forces a run. A changed input always reruns the gate,
+`NOTRECODE_GATE_CACHE_DIR` points it elsewhere), and `--no-cache` forces a run. A changed input always reruns the gate,
 which `tooling/gate-cache/test/cache.test.ts` and `tooling/regen/test/regen.test.ts` pin.

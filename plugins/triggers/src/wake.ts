@@ -86,7 +86,7 @@ export const expandWake = (input: WakeInput, threadId: string): Expanded => {
         if (input.secret === undefined)
           return invalid(
             'wake on webhook needs a secret reference',
-            'Pass secret: "secret:GITHUB_WEBHOOK" and export MAOCODE_SECRET_GITHUB_WEBHOOK where the server runs.',
+            'Pass secret: "secret:GITHUB_WEBHOOK" and export NOTRECODE_SECRET_GITHUB_WEBHOOK where the server runs.',
           )
         return source('webhook', Template.present({ preset, secret: input.secret, events: input.event === undefined ? undefined : input.event.split(',') }))
       }

@@ -12,7 +12,7 @@ describe('a test run’s own temporary root', () => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
-      const root = yield* Config.option(Config.String('MAOCODE_TEST_RUN_TMPDIR'))
+      const root = yield* Config.option(Config.String('NOTRECODE_TEST_RUN_TMPDIR'))
       assert.isTrue(Option.isSome(root), 'the leak globalSetup names this run’s temporary root')
       const probe = yield* fs.makeTempDirectoryScoped({ prefix: 'maocode-run-root-probe-' })
       assert.strictEqual(path.dirname(probe), Option.getOrThrow(root))

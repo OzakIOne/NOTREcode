@@ -7,8 +7,8 @@ into the pty _before_ the prompt exists, so the sample is prompt → answered qu
 
 Two cells, measured on the same home and project, so the rows read the same seeded thread:
 
-- **local** — `MAOCODE_SHARED_SERVER=off`: the terminal boots its own runtime behind the prompt.
-- **ready** — a daemon is started and answering `server.info`, then the terminal runs under `MAOCODE_SHARED_SERVER=attach`.
+- **local** — `NOTRECODE_SHARED_SERVER=off`: the terminal boots its own runtime behind the prompt.
+- **ready** — a daemon is started and answering `server.info`, then the terminal runs under `NOTRECODE_SHARED_SERVER=attach`.
   A `ready` sample whose terminal never appears as a session on that daemon is refused, not reported: it would be a
   `local` boot wearing the other mode's name.
 
@@ -17,8 +17,8 @@ Two cells, measured on the same home and project, so the rows read the same seed
 ```sh
 node apps/cli/build.ts --no-web --out-dir /tmp/rfo-dist
 mkdir -p /tmp/rfo/home /tmp/rfo/project
-(cd /tmp/rfo/project && MAOCODE_HOME=/tmp/rfo/home node /tmp/rfo-dist/mao.mjs health list --json)   # current manifest
-MAOCODE_HOME=/tmp/rfo/home node apps/cli/bench/repl-first-operation.ts \
+(cd /tmp/rfo/project && NOTRECODE_HOME=/tmp/rfo/home node /tmp/rfo-dist/mao.mjs health list --json)   # current manifest
+NOTRECODE_HOME=/tmp/rfo/home node apps/cli/bench/repl-first-operation.ts \
   --mao /tmp/rfo-dist/mao.mjs --project /tmp/rfo/project --runs 5
 ```
 

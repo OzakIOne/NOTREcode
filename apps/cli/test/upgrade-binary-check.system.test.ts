@@ -66,7 +66,7 @@ const fixtureVersion = '99.0.0'
 const fixtureDigest = 'a'.repeat(64)
 
 interface ReleaseFixture {
-  /** What `MAOCODE_RELEASE_API` names: the release list, in the shape `api.github.com` answers. */
+  /** What `NOTRECODE_RELEASE_API` names: the release list, in the shape `api.github.com` answers. */
   readonly apiUrl: string
   /** Every path the fixture was asked for, in order: the proof that a check fetched no asset. */
   readonly requests: Ref.Ref<ReadonlyArray<string>>
@@ -174,9 +174,9 @@ describe('mao upgrade --check from a packaged bun binary', () => {
           const fixture = yield* releaseFixture
           const env = {
             HOME: home,
-            MAOCODE_HOME: home,
-            MAOCODE_SHARED_SERVER: 'off',
-            MAOCODE_RELEASE_API: fixture.apiUrl,
+            NOTRECODE_HOME: home,
+            NOTRECODE_SHARED_SERVER: 'off',
+            NOTRECODE_RELEASE_API: fixture.apiUrl,
             NO_COLOR: '1',
           }
           // A release fixture holds no copy of the release key (`Y15`), so the checksum beside it is unsigned: the
@@ -231,7 +231,7 @@ describe('mao upgrade --check from a packaged bun binary', () => {
 
           // 5. The recording a person reads (`artifacts/upgrade-binary-check.txt`), from these two runs and no others: the
           //   proof command in its header, the output verbatim, and the volatile parts as placeholders. Refreshed with
-          //   `MAOCODE_SCREENSHOTS=1`; a normal run compares, so a change in what `mao` prints turns this red.
+          //   `NOTRECODE_SCREENSHOTS=1`; a normal run compares, so a change in what `mao` prints turns this red.
           const scrub = (text: string) =>
             text
               .split(install)
@@ -255,8 +255,8 @@ describe('mao upgrade --check from a packaged bun binary', () => {
             '',
           ].join('\n')
           const recording = path.join(project, 'apps/cli/artifacts/upgrade-binary-check.txt')
-          if (globalThis.process.env['MAOCODE_SCREENSHOTS'] === '1') yield* fs.writeFileString(recording, transcript)
-          assert.strictEqual(yield* fs.readFileString(recording), transcript, `refresh ${recording} with MAOCODE_SCREENSHOTS=1`)
+          if (globalThis.process.env['NOTRECODE_SCREENSHOTS'] === '1') yield* fs.writeFileString(recording, transcript)
+          assert.strictEqual(yield* fs.readFileString(recording), transcript, `refresh ${recording} with NOTRECODE_SCREENSHOTS=1`)
         }),
       ).pipe(Effect.provide(NodeServices.layer)),
     // One rolldown build, one Bun compile of the bytecode binary, then three boots of it.

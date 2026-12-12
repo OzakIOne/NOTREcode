@@ -14,7 +14,7 @@ import { fill, openSession, platform, press, pressKey, seeVisible, text, type Vi
  * `code-intel.servers` on the session's own home. Its root is a scratch project, so nothing here touches the checkout. The
  * page opens on the thread (`?thread=<thread>`), so the palette's Open Problems binds the panel to it.
  *
- * Screenshots under `apps/web/artifacts/` (desktop and phone) with `MAOCODE_SCREENSHOTS=1`.
+ * Screenshots under `apps/web/artifacts/` (desktop and phone) with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [
@@ -57,7 +57,7 @@ const mao = (options: { readonly home: string; readonly args: ReadonlyArray<stri
         const handle = yield* spawner.spawn(
           ChildProcess.make(globalThis.process.execPath, [cliMain, ...options.args], {
             cwd: options.home,
-            env: { HOME: options.home, MAOCODE_HOME: options.home },
+            env: { HOME: options.home, NOTRECODE_HOME: options.home },
             extendEnv: false,
             stdin: 'ignore',
           }),
@@ -152,7 +152,7 @@ describe('Problems panel', () => {
           const { paths, open, pageErrors, home } = yield* openSession(script, {
             devArgs: ['--project', project],
             // `code-intel` is off by default; with a project it decorates the file tools the agent writes through.
-            env: { MAOCODE_WEB_ENABLE: 'code-intel' },
+            env: { NOTRECODE_WEB_ENABLE: 'code-intel' },
           })
 
           // The session's agent may write files (the dev agent offers the demo tools only), and the language server is

@@ -128,7 +128,7 @@ the lead; rounds 3–6 all stayed under 8, with round 6 up a quarter point on ro
    File, `—` for missing) and the ask's Close and Decline in its header; board lanes are at least 240 px and scroll
    sideways, each lane's `+N` footer sits under its scrolling cards instead of over one, and a card's id and badge share
    one truncating row. Captures retaken at 1280 and 390 from the repository's own open-work ledger
-   (`apps/web/test/work-panel.system.test.ts`, `MAOCODE_SCREENSHOTS=1`).
+   (`apps/web/test/work-panel.system.test.ts`, `NOTRECODE_SCREENSHOTS=1`).
 5. Round 5 → 6 (the lead's Opus seat, council round 5: "ship but do these for an 8"): every row carries a fixed,
    right-aligned meta column instead of a right column drawn only on some rows — the plan it comes from as a short name
    (`BoardRow.note`'s source: `Open work ledger`), its threads and commits as small icons with counts (nothing drawn at

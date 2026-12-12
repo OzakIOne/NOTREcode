@@ -20,7 +20,7 @@ import { fill, openSession, platform, pressKey, seeAttached, seeText, type Viewp
  * owes, the board draws a column per stage on a desktop, the changelog lists the landed lines, and the thread's card
  * shows its plan's items with their stage.
  *
- * Evidence: `plugins/workstream/artifacts/`, refreshed with `MAOCODE_SCREENSHOTS=1`.
+ * Evidence: `plugins/workstream/artifacts/`, refreshed with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [
@@ -39,7 +39,7 @@ const mao = (options: { readonly home: string; readonly cwd: string; readonly ar
         const handle = yield* spawner.spawn(
           ChildProcess.make(globalThis.process.execPath, [cli, ...options.args], {
             cwd: options.cwd,
-            env: { HOME: options.home, MAOCODE_HOME: options.home, MAOCODE_PROJECT: options.cwd, MAOCODE_OPEN: '0' },
+            env: { HOME: options.home, NOTRECODE_HOME: options.home, NOTRECODE_PROJECT: options.cwd, NOTRECODE_OPEN: '0' },
             extendEnv: false,
             stdin: 'ignore',
           }),
@@ -136,7 +136,7 @@ const openWork = (page: Page) =>
 
 const shoot = (options: { readonly fs: FileSystem.FileSystem; readonly path: Path.Path; readonly directory: string }) => (page: Page, name: string) =>
   Effect.gen(function* () {
-    if (globalThis.process?.env.MAOCODE_SCREENSHOTS !== '1') return
+    if (globalThis.process?.env.NOTRECODE_SCREENSHOTS !== '1') return
     yield* options.fs.makeDirectory(options.directory, { recursive: true })
     // The pointer rests off the content, so no row shows a hover it was never given.
     yield* Effect.promise(() => page.mouse.move(0, 0))

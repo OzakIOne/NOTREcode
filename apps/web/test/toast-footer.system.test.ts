@@ -58,7 +58,7 @@ describe('the archive toast keeps clear of the sidebar footer', () => {
           // The scripted model answers each page's own turn, one turn per page opened in the loop.
           const pages = JSON.stringify(viewports.flatMap(() => turns))
           const { open, pageErrors } = yield* openSession(pages, {
-            env: { MAOCODE_WEB_PLUGINS: plugin, MAOCODE_WEB_ENABLE: 'members' },
+            env: { NOTRECODE_WEB_PLUGINS: plugin, NOTRECODE_WEB_ENABLE: 'members' },
           })
           for (const viewport of viewports) {
             const page = yield* open(viewport)

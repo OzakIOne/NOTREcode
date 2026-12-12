@@ -64,7 +64,7 @@ capabilities, ~50 plugins) with the classification the MCP plugin serves, and `n
 `plugins/*/src`. Each plugin loads beside the other plugins of its built-in entry (`companions`: models with its
 providers, tools-core with the context-env decorator) and the entries its manifest lists in `requires.plugins`.
 [artifacts/builtins.md](artifacts/builtins.md) is the report by plugin; `test/builtins-baseline.json` holds the failing
-checks, so a new failure fails the test and a fix asks for the baseline to shrink (`MAOCODE_CONFORMANCE_UPDATE=1`
+checks, so a new failure fails the test and a fix asks for the baseline to shrink (`NOTRECODE_CONFORMANCE_UPDATE=1`
 rewrites both; run `pnpm run fmt` after).
 
 The baseline is empty: every built-in passes every runnable check. The first run (2026-11-24) failed 20 plugins; they

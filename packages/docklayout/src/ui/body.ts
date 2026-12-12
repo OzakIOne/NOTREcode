@@ -175,7 +175,7 @@ export interface Registry<R = never> {
    */
   readonly reload: (key: string) => void
   /**
-   * Under `mao serve --hot` only (`import.meta.env.MAOCODE_HOT`): the drawn instances' Models, so the next body a `reload`
+   * Under `mao serve --hot` only (`import.meta.env.NOTRECODE_HOT`): the drawn instances' Models, so the next body a `reload`
    * loads starts from them. Every other build has none and drops the code that would read it.
    */
   readonly carry: ModelCarry | undefined
@@ -217,7 +217,7 @@ export const createRegistry = <R = never>(): Registry<R> => {
   const hidden = new Set<string>()
   const pending = new Map<string, { readonly loader: () => Promise<Body<R>>; readonly loading: Promise<Body<R> | undefined> }>()
   const listeners = new Set<() => void>()
-  const carry = import.meta.env.MAOCODE_HOT ? makeModelCarry({ onRestarted: () => changed() }) : undefined
+  const carry = import.meta.env.NOTRECODE_HOT ? makeModelCarry({ onRestarted: () => changed() }) : undefined
   const names = new Map<string, string>()
   /** One renamed copy per kind registration and name, so a caller comparing kinds by identity sees one per rename. */
   const renamed = new WeakMap<PanelKind<R>, PanelKind<R>>()
@@ -319,7 +319,7 @@ export const createRegistry = <R = never>(): Registry<R> => {
     reload: key => {
       if (!bodies.has(key)) return
       stale.add(key)
-      if (import.meta.env.MAOCODE_HOT) carry?.forget(key)
+      if (import.meta.env.NOTRECODE_HOT) carry?.forget(key)
       changed()
     },
     carry,

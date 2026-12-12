@@ -13,7 +13,7 @@ import { openSession, platform, seeAttached, seeText, type Viewport, waitStep } 
  * 2. folding and showing the column keeps the header's diff stat and Share mounted: the slot's `context` param moved into
  *    the islands' params, so every toggle mounted them again and the diff stat drew nothing until its read answered.
  *
- * Screenshots under `apps/web/artifacts/context-chrome/` with `MAOCODE_SCREENSHOTS=1`.
+ * Screenshots under `apps/web/artifacts/context-chrome/` with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const desktop: Viewport = { name: 'desktop', width: 1280, height: 800 }
@@ -205,8 +205,8 @@ describe("web: the context column's chrome", () => {
           const fs = yield* FileSystem.FileSystem
           const path = yield* Path.Path
           const project = yield* makeProject
-          const { open, paths, pageErrors } = yield* openSession(JSON.stringify([]), { devArgs: ['--project', project], env: { MAOCODE_WEB_OWNER: '1' } })
-          if (globalThis.process?.env.MAOCODE_SCREENSHOTS === '1') yield* fs.makeDirectory(path.join(paths.artifacts, 'context-chrome'), { recursive: true })
+          const { open, paths, pageErrors } = yield* openSession(JSON.stringify([]), { devArgs: ['--project', project], env: { NOTRECODE_WEB_OWNER: '1' } })
+          if (globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1') yield* fs.makeDirectory(path.join(paths.artifacts, 'context-chrome'), { recursive: true })
 
           const page = yield* open(desktop)
           const thread = yield* fixture(page, project)

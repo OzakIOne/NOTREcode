@@ -49,7 +49,7 @@ const fixture = (seen: Ref.Ref<Seen | undefined>) =>
  * The token a `--remote` run needs before it can fail on the seam: `server.tokens` names `secret:ME`, and this variable
  * is what that reference resolves to. Nothing reaches the address, because the command refuses before its first call.
  */
-const tokenVariable = 'MAOCODE_SECRET_ME'
+const tokenVariable = 'NOTRECODE_SECRET_ME'
 
 /** What `start.ts` provides a command, over a fresh home and project. */
 const environment = (dirs: { readonly home: string; readonly project: string }) =>
@@ -59,9 +59,9 @@ const environment = (dirs: { readonly home: string; readonly project: string }) 
       ConfigProvider.fromEnv({
         env: {
           HOME: dirs.home,
-          MAOCODE_HOME: dirs.home,
-          MAOCODE_PROJECT: dirs.project,
-          MAOCODE_SHARED_SERVER: 'off',
+          NOTRECODE_HOME: dirs.home,
+          NOTRECODE_PROJECT: dirs.project,
+          NOTRECODE_SHARED_SERVER: 'off',
           [tokenVariable]: 'w8-token',
         },
       }),

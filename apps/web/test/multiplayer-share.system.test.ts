@@ -14,10 +14,10 @@ import { servedBundle } from './served-app.ts'
  * thread. Lee comments from the bar and Sam's message counts it. Sam opens Share in the thread header, reads Lee as a
  * commenter, removes her, and Lee's page gives way to the sign-in screen: her session is over.
  * After a reload Share still copies the link for anyone the server keeps, and Reset link ends Mia's session (D43).
- * `MAOCODE_SCREENSHOTS=1` writes `apps/web/artifacts/multiplayer-share/{desktop-00-invited,phone-01-comment-bar,desktop-00-comment-bar,desktop-01-share,phone-01-share,desktop-02-removed,phone-02-removed,desktop-03-kept-link,phone-03-kept-link,phone-03-reset}.png`.
+ * `NOTRECODE_SCREENSHOTS=1` writes `apps/web/artifacts/multiplayer-share/{desktop-00-invited,phone-01-comment-bar,desktop-00-comment-bar,desktop-01-share,phone-01-share,desktop-02-removed,phone-02-removed,desktop-03-kept-link,phone-03-kept-link,phone-03-reset}.png`.
  */
 
-const screenshots = globalThis.process?.env.MAOCODE_SCREENSHOTS === '1'
+const screenshots = globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1'
 
 const desktop: Viewport = { name: 'desktop', width: 1280, height: 800 }
 const phone: Viewport = { name: 'phone', width: 390, height: 844, touch: true }
@@ -58,9 +58,9 @@ const startServe = (options: { readonly bundle: string; readonly home: string; r
           ...options.env,
           PATH: globalThis.process.env['PATH'] ?? '',
           HOME: options.home,
-          MAOCODE_HOME: options.home,
-          MAOCODE_PROJECT: options.outside,
-          MAOCODE_OPEN: '0',
+          NOTRECODE_HOME: options.home,
+          NOTRECODE_PROJECT: options.outside,
+          NOTRECODE_OPEN: '0',
         },
         extendEnv: false,
         stdin: 'ignore',
@@ -148,7 +148,7 @@ describe('web: the commenter role and Share', () => {
             )}\n`,
           )
           const serve = yield* Effect.acquireRelease(
-            startServe({ bundle: path.join(yield* servedBundle, 'mao.mjs'), home: serveHome, outside, env: { MAOCODE_SECRET_OWNER: ownerToken } }),
+            startServe({ bundle: path.join(yield* servedBundle, 'mao.mjs'), home: serveHome, outside, env: { NOTRECODE_SECRET_OWNER: ownerToken } }),
             ({ child }) => child.kill().pipe(Effect.ignore),
           )
           const owner = (operation: string, body: typeof Schema.Json.Type) => callOk({ url: serve.url, token: ownerToken, operation, body })

@@ -56,7 +56,7 @@ const session = <A, E>(options: {
   readonly use: Effect.Effect<A, E, Kernel | Runtime>
 }) =>
   options.use.pipe(
-    Effect.provide(local(options.profile).pipe(Layer.provide(environment({ MAOCODE_HOME: options.home })))),
+    Effect.provide(local(options.profile).pipe(Layer.provide(environment({ NOTRECODE_HOME: options.home })))),
     Effect.provideService(Clock.Clock, options.clock),
   )
 

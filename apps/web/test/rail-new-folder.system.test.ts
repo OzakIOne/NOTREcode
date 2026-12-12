@@ -5,7 +5,7 @@ import { openSession, platform, seeVisible, type Viewport } from './dev-session.
 /**
  * Dogfood 2026-12-05 d-phone #12: the rail's + made a silent, unnamed "Folder" and stayed open. A desktop's New folder
  * now opens the new folder with its name field focused; a phone, which draws no rail to drop views into a folder, offers
- * none. Screenshots under `apps/web/artifacts/rail-new-folder/` with `MAOCODE_SCREENSHOTS=1`.
+ * none. Screenshots under `apps/web/artifacts/rail-new-folder/` with `NOTRECODE_SCREENSHOTS=1`.
  */
 const desktop: Viewport = { name: 'desktop', width: 1280, height: 800 }
 const phone: Viewport = { name: 'phone', width: 390, height: 844, touch: true }

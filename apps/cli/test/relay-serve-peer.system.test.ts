@@ -203,7 +203,7 @@ const session = (options: {
         const installation: Installation = {
           home,
           project,
-          env: { MAOCODE_HOME: home, MAOCODE_PROJECT: project },
+          env: { NOTRECODE_HOME: home, NOTRECODE_PROJECT: project },
           relayUrl: options.relayUrl,
           participant,
           settings: { port, publicUrl: `http://127.0.0.1:${yield* freePort}` },

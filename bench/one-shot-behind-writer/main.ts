@@ -32,7 +32,7 @@ const program = Effect.gen(function* () {
         const child = yield* spawner.spawn(
           ChildProcess.make('node', [bundle, ...args], {
             cwd: work,
-            env: { MAOCODE_HOME: home, MAOCODE_PROJECT: work, MAOCODE_SHARED_SERVER: 'off', NO_COLOR: '1' },
+            env: { NOTRECODE_HOME: home, NOTRECODE_PROJECT: work, NOTRECODE_SHARED_SERVER: 'off', NO_COLOR: '1' },
             extendEnv: true,
             killSignal: 'SIGKILL',
           }),

@@ -29,7 +29,7 @@ limit.**
    (`plugins/agent-loop/src/plugin.ts`); the runtime passes the model as `--model` and effort as
    `-c model_reasoning_effort` (`plugins/agent-runtimes/src/plugin.ts`, read from `agent-loop.reasoningEffort`).
 
-Scratch instance used here: `MAOCODE_HOME=.tmp/terra-home` (plus scratch XDG dirs), no `~/.maocode`, no server.
+Scratch instance used here: `NOTRECODE_HOME=.tmp/terra-home` (plus scratch XDG dirs), no `~/.maocode`, no server.
 maocode itself writes nothing into the profile; only the Codex CLI writes its own session/state files there (the
 shadow home's `sessions` symlink lands them in `~/.codex/sessions`). Account:
 `mao accounts import-from dsh --apply --only codex-emialex` → `codex-emialex`, profile `~/.codex-dshx/primary`,
@@ -43,34 +43,35 @@ a Codex rollout file: the DSH route is not the Codex CLI. It is DSH's `dsh-llm-p
 `reasoning: { effort }`; no `max_output_tokens` field). That is why there is no `~/.codex/sessions/…` rollout for these
 two runs and why `codex exec` debugging would find nothing.
 
-| DSH session | Label | Created → ended (Europe/Paris) | Steps / tool calls | First request | Peak request (prompt + output) | Model · effort | Window DSH recorded | Refusal |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `be22828f-8f70-4124-8da0-a8bf30974975` | "Codex: agent swarm with shared cache" | 12:22:57 → 12:24:03 | 7 / 9 | 25,140 tokens, 0 cached | 37,555 | gpt-6.1-terra · medium | 500,000 (`request/context`) | step 6: "available context budget is exhausted"; step 7: "Context budget exhausted before Phase 1" |
-| `07433e28-3e78-4917-aea0-06a8ff056398` | "Codex: process registry slice 2" | 12:22:57 → 12:24:41 | 15 / 12 | 25,083, 0 cached | 46,476 | gpt-6.1-terra · medium | 500,000 | step 9: "Blocked: unable to finish … in this turn"; after a dshfiles child-turn guard nudge, one patch, step 15: "cannot complete … within this response" |
+| DSH session                            | Label                                  | Created → ended (Europe/Paris) | Steps / tool calls | First request           | Peak request (prompt + output) | Model · effort         | Window DSH recorded         | Refusal                                                                                                                                                   |
+| -------------------------------------- | -------------------------------------- | ------------------------------ | ------------------ | ----------------------- | ------------------------------ | ---------------------- | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `be22828f-8f70-4124-8da0-a8bf30974975` | "Codex: agent swarm with shared cache" | 12:22:57 → 12:24:03            | 7 / 9              | 25,140 tokens, 0 cached | 37,555                         | gpt-6.1-terra · medium | 500,000 (`request/context`) | step 6: "available context budget is exhausted"; step 7: "Context budget exhausted before Phase 1"                                                        |
+| `07433e28-3e78-4917-aea0-06a8ff056398` | "Codex: process registry slice 2"      | 12:22:57 → 12:24:41            | 15 / 12            | 25,083, 0 cached        | 46,476                         | gpt-6.1-terra · medium | 500,000                     | step 9: "Blocked: unable to finish … in this turn"; after a dshfiles child-turn guard nudge, one patch, step 15: "cannot complete … within this response" |
 
 What the first request was made of (session 1, characters of text):
 
-| Part | Chars | ~Tokens |
-| --- | --- | --- |
-| DSH system prompt ("You are an AI agent powered by DeepSeek Harness…") | 8,883 | 2.2k |
-| Workspace instructions (global `AGENTS.md` + repo `AGENTS.md`, inlined) | 42,360 | 10.5k |
-| Skills catalog (62 skills, names + one-line descriptions) | 20,837 | 5.2k |
-| Session reminder (cwd, DSH file policy, delegation depth, time zone) | 1,740 | 0.4k |
-| Task brief | 2,805 | 0.7k |
-| 40 tool schemas (`request/header.tools`) | 41,289 of JSON | ~10k |
-| Time line | 260 | — |
+| Part                                                                    | Chars          | ~Tokens |
+| ----------------------------------------------------------------------- | -------------- | ------- |
+| DSH system prompt ("You are an AI agent powered by DeepSeek Harness…")  | 8,883          | 2.2k    |
+| Workspace instructions (global `AGENTS.md` + repo `AGENTS.md`, inlined) | 42,360         | 10.5k   |
+| Skills catalog (62 skills, names + one-line descriptions)               | 20,837         | 5.2k    |
+| Session reminder (cwd, DSH file policy, delegation depth, time zone)    | 1,740          | 0.4k    |
+| Task brief                                                              | 2,805          | 0.7k    |
+| 40 tool schemas (`request/header.tools`)                                | 41,289 of JSON | ~10k    |
+| Time line                                                               | 260            | —       |
 
 The run then loaded three skill bodies at once (`adopt-from-reference` 6,081 chars, `plan-and-delegate` 17,901,
 `performance-optimization` 5,390) and read the rules brief. Peak request in session 1 is 37,555 tokens (113 new input
-+ 37,376 cached + 66 output); session 2 peaks at 46,476 (90 + 46,208 + 178). So the biggest context either run ever
-held was **7.5% (37.5k) and 9.3% (46.5k) of the 500k window**, and the 46.5k request still succeeded.
+
+- 37,376 cached + 66 output); session 2 peaks at 46,476 (90 + 46,208 + 178). So the biggest context either run ever
+  held was **7.5% (37.5k) and 9.3% (46.5k) of the 500k window**, and the 46.5k request still succeeded.
 
 No DSH-level limit fired: the session has no error event, no compaction event, no provider failure. The phrase is
 inside the model's own streamed text (`assistant/message.stream` → `text-chunks`); the driver never wrote it.
 
 ## 3. The same model and account through maocode (Codex CLI)
 
-Setup: `MAOCODE_HOME=.tmp/terra-home`, account `codex-emialex` imported as above, `agent-runtimes` enabled, thread
+Setup: `NOTRECODE_HOME=.tmp/terra-home`, account `codex-emialex` imported as above, `agent-runtimes` enabled, thread
 effort `agent-loop.reasoningEffort=medium`, `mao chat --agent codex --model gpt-6.1-terra`.
 
 Task 1 — the 6-file read (`packages/kernel/src/kernel.ts`, `plugins/threads/src/store.ts`,
@@ -79,10 +80,10 @@ Task 1 — the 6-file read (`packages/kernel/src/kernel.ts`, `plugins/threads/sr
 `08795b50-0c87-4f1b-a3c7-abe0ac9c7d8c`, runs `67e57758-8e44-4bed-88ac-5a112e5b3908` and
 `861d9c82-c8c1-4e54-992e-c3b7531fdd09`.
 
-| Turn | Model responses | Prompt per response (input tokens) | Cached on the last | Thread total input | Window the CLI reported | Result |
-| --- | --- | --- | --- | --- | --- | --- |
-| 1 (6 files) | 3 | 31,867 → 48,567 → 57,236 | 48,512 | 137,670 | 475,000 | 3 bullets per file, `completed`, no limit claimed |
-| 2 (follow-up) | 2 | 67,427 → 69,075 | 67,328 | 274,172 (216,960 cached) | 475,000 | answered from the same context, `completed` |
+| Turn          | Model responses | Prompt per response (input tokens) | Cached on the last | Thread total input       | Window the CLI reported | Result                                            |
+| ------------- | --------------- | ---------------------------------- | ------------------ | ------------------------ | ----------------------- | ------------------------------------------------- |
+| 1 (6 files)   | 3               | 31,867 → 48,567 → 57,236           | 48,512             | 137,670                  | 475,000                 | 3 bullets per file, `completed`, no limit claimed |
+| 2 (follow-up) | 2               | 67,427 → 69,075                    | 67,328             | 274,172 (216,960 cached) | 475,000                 | answered from the same context, `completed`       |
 
 Task 2 — a deliberately DSH-shaped multi-phase brief (Phase 1 inventory → `plan.md` → Phase 2 implement → Phase 3
 measure; "message the lead ≤10 lines, then continue"). Thread `6659871b-a987-41e6-af12-752419751ab2`, run
@@ -113,12 +114,12 @@ these runs.
 4. **A DSH limit/error — ruled out.** No error, compaction or budget event in either session; the text is model
    output. The pi-ai request body has no output cap and no context arithmetic of its own.
 5. **Therefore: Terra's own turn-budget behaviour.** The failure is gpt-6.1-terra yielding on long, multi-phase
-   delegation briefs and *narrating* a context limit that does not exist. The same model, account, and effort under a
+   delegation briefs and _narrating_ a context limit that does not exist. The same model, account, and effort under a
    different harness (Codex CLI through maocode) did the 6-file read at 2× the context and 607k billed input without
    any such claim. A scan of all 272 stored DSH `gpt-6.1-terra` sessions found no other self-declared exhaustion than
-today's two; the six earlier ones sampled reached 30k–100k tokens (one ran 78 tool calls over 7 turns) without a budget
-claim. The most consistent driver-side contributor is the *shape* of the DSH prompt — a 62-skill catalog plus three big
-skill bodies plus a 3-phase brief — not its size.
+   today's two; the six earlier ones sampled reached 30k–100k tokens (one ran 78 tool calls over 7 turns) without a budget
+   claim. The most consistent driver-side contributor is the _shape_ of the DSH prompt — a 62-skill catalog plus three big
+   skill bodies plus a 3-phase brief — not its size.
 
 ## 5. Cheapest fix
 
@@ -133,7 +134,7 @@ brief; that mitigation is untested here.
 ## 6. Reproduce
 
 ```sh
-export MAOCODE_HOME=$PWD/.tmp/terra-home XDG_DATA_HOME=$PWD/.tmp/terra-data \
+export NOTRECODE_HOME=$PWD/.tmp/terra-home XDG_DATA_HOME=$PWD/.tmp/terra-data \
   XDG_STATE_HOME=$PWD/.tmp/terra-data/state XDG_CACHE_HOME=$PWD/.tmp/terra-data/cache
 node apps/cli/src/main.ts accounts import-from dsh --apply --only codex-emialex   # metadata only, no copy
 node apps/cli/src/main.ts plugins enable agent-runtimes

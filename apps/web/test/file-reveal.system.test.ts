@@ -9,7 +9,7 @@ import { mintOwnerLink, servedBundle, startServe } from './served-app.ts'
  * A file reference's card offers Show in Finder (owner 2026-12-04: "for now just show in finder"), on the owner's own
  * `mao serve` page at a loopback address: a click on the reference pins its card and puts the keyboard on the button.
  * The button is not pressed here, since it opens a real file manager window; `fs.reveal`'s refusals are proven in
- * `plugins/tools-core/test/reveal.test.ts`. `MAOCODE_SCREENSHOTS=1` writes `apps/web/artifacts/load-r13/<viewport>-05-file-card.png`.
+ * `plugins/tools-core/test/reveal.test.ts`. `NOTRECODE_SCREENSHOTS=1` writes `apps/web/artifacts/load-r13/<viewport>-05-file-card.png`.
  */
 
 const viewports = [
@@ -25,7 +25,7 @@ const spawnMao = (options: { readonly bundle: string; readonly home: string; rea
         const child = yield* spawner.spawn(
           ChildProcess.make(globalThis.process.execPath, [options.bundle, ...options.args], {
             cwd: options.cwd,
-            env: { HOME: options.home, MAOCODE_HOME: options.home, MAOCODE_OPEN: '0' },
+            env: { HOME: options.home, NOTRECODE_HOME: options.home, NOTRECODE_OPEN: '0' },
             extendEnv: false,
             stdin: 'ignore',
             stdout: 'pipe',
@@ -42,7 +42,7 @@ const spawnMao = (options: { readonly bundle: string; readonly home: string; rea
     )
   })
 
-const screenshots = globalThis.process?.env.MAOCODE_SCREENSHOTS === '1'
+const screenshots = globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1'
 
 const shoot = (page: Page, name: string) =>
   Effect.gen(function* () {

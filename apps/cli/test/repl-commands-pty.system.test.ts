@@ -29,11 +29,11 @@ describe('project-scoped commands in the thin REPL', () => {
         yield* fs.writeFileString(script, JSON.stringify([]))
         const environment = {
           HOME: dirs.home,
-          MAOCODE_HOME: dirs.home,
-          MAOCODE_SCRIPTED_MODEL: script,
+          NOTRECODE_HOME: dirs.home,
+          NOTRECODE_SCRIPTED_MODEL: script,
           PATH: globalThis.process?.env?.PATH ?? '/usr/bin:/bin',
         }
-        const daemon = yield* spawnDaemon({ home: dirs.home, env: { MAOCODE_SCRIPTED_MODEL: script, ...daemonKnobs }, stdin: 'ignore' })
+        const daemon = yield* spawnDaemon({ home: dirs.home, env: { NOTRECODE_SCRIPTED_MODEL: script, ...daemonKnobs }, stdin: 'ignore' })
         yield* Effect.addFinalizer(() => daemon.kill({ killSignal: 'SIGKILL' }).pipe(Effect.ignore, Effect.timeoutOption('10 seconds')))
         const slot = yield* eventually(readServer(dirs.home), 'the shared server wrote no server.json', '60 seconds')
         const token = (yield* fs.readFileString(path.join(slot.directory, 'token'))).trim()

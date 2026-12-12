@@ -19,8 +19,8 @@ tell apart from a busy machine:
 ## Method
 
 Machine: AMD Ryzen 5 2600 (12 threads), CachyOS, Node v24.21.0, on a host other agents share: one-minute load recorded
-next to every row (7–14 during the comparable rounds, 19 in the first, discarded as a rerun). Fresh `MAOCODE_HOME` and
-project per sample, `MAOCODE_SHARED_SERVER=off`, a real pty (`python3`'s `pty.openpty`), warm OS caches.
+next to every row (7–14 during the comparable rounds, 19 in the first, discarded as a rerun). Fresh `NOTRECODE_HOME` and
+project per sample, `NOTRECODE_SHARED_SERVER=off`, a real pty (`python3`'s `pty.openpty`), warm OS caches.
 
 Two builds, `node apps/cli/build.ts --no-binaries --out-dir <dist>`: **before** at `origin/main` `3be31dd6`, **after** at
 this branch's tip. Rows alternate before/after inside one round, five samples each
@@ -38,7 +38,7 @@ transitively.
 | `after`  |      37 |                        1 141 | no — `setting-<hash>.mjs` instead                    |
 
 That is 77 modules and 505 KiB (−31 %) the REPL no longer parses to draw `mao › `. What replaced the runtime chunk in
-that graph is the settings module: the installation home now comes from `installationHome` fed `MAOCODE_HOME`/`HOME`,
+that graph is the settings module: the installation home now comes from `installationHome` fed `NOTRECODE_HOME`/`HOME`,
 which is a rule about two environment variables and needs no runtime to answer.
 
 ## The prompt, two paired rounds (medians of five, ms)

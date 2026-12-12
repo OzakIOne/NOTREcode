@@ -11,7 +11,7 @@ import { servedBundle, setupLeft } from './served-app.ts'
  * page and a viewer invitation's page on one thread. The viewer's tab heartbeats where it reads; the owner's watching
  * chip names the viewer and the message it is on, offers Hide where I am, and a press on the viewer's row follows it:
  * the frame in her colour says so, and a second press on her avatar (or the owner's own key) stops it. Drawn at 1280 and 390 px.
- * `MAOCODE_SCREENSHOTS=1` writes `apps/web/artifacts/multiplayer-{desktop,phone}-0{1-where,2-following,3-stopped}.png`.
+ * `NOTRECODE_SCREENSHOTS=1` writes `apps/web/artifacts/multiplayer-{desktop,phone}-0{1-where,2-following,3-stopped}.png`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [
@@ -19,7 +19,7 @@ const viewports: ReadonlyArray<Viewport> = [
   { name: 'phone', width: 390, height: 844, touch: true },
 ]
 
-const screenshots = globalThis.process?.env.MAOCODE_SCREENSHOTS === '1'
+const screenshots = globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1'
 
 /**
  * The page is signed in and live. Bounded, and a miss says what the page drew instead: an unbounded wait here ran into the
@@ -87,9 +87,9 @@ const startServe = (options: { readonly bundle: string; readonly home: string; r
         ...options.env,
         PATH: globalThis.process.env['PATH'] ?? '',
         HOME: options.home,
-        MAOCODE_HOME: options.home,
-        MAOCODE_PROJECT: options.outside,
-        MAOCODE_OPEN: '0',
+        NOTRECODE_HOME: options.home,
+        NOTRECODE_PROJECT: options.outside,
+        NOTRECODE_OPEN: '0',
       },
     })
     // The server's own words when it refuses to start: a config it rejects names itself here, not as a bare exit code.
@@ -159,7 +159,7 @@ const openThread = (page: Page, viewport: Viewport, title: string, threadId: str
 /**
  * The suite's fixture: one real `mao serve` on a scratch home (an owner token, and a teammate's when asked), a scripted
  * turn, a one-second presence heartbeat, and a browser whose pages it closes. `shoot` writes `apps/web/artifacts/<name>`
- * under `MAOCODE_SCREENSHOTS=1`.
+ * under `NOTRECODE_SCREENSHOTS=1`.
  */
 const bootServe = (options: { readonly prefix: string; readonly turns: ReadonlyArray<unknown>; readonly mate?: boolean }) =>
   Effect.gen(function* () {
@@ -208,7 +208,7 @@ const bootServe = (options: { readonly prefix: string; readonly turns: ReadonlyA
         bundle,
         home: serveHome,
         outside,
-        env: { MAOCODE_SECRET_OWNER: ownerToken, MAOCODE_SECRET_MATE: mateToken, MAOCODE_SCRIPTED_MODEL: scriptFile },
+        env: { NOTRECODE_SECRET_OWNER: ownerToken, NOTRECODE_SECRET_MATE: mateToken, NOTRECODE_SCRIPTED_MODEL: scriptFile },
       }),
       ({ child }) => child.kill().pipe(Effect.ignore),
     )

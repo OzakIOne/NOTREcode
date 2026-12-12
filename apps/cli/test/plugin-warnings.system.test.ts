@@ -47,7 +47,7 @@ describe('a plugin file that throws on import', () => {
               command: globalThis.process.execPath,
               args: [path.join(project, 'apps/cli/src/main.ts'), ...args],
               cwd: work,
-              env: { MAOCODE_HOME: home, MAOCODE_PROJECT: work, MAOCODE_SHARED_SERVER: 'off' },
+              env: { NOTRECODE_HOME: home, NOTRECODE_PROJECT: work, NOTRECODE_SHARED_SERVER: 'off' },
             })
 
           // A read that boots no plugin host: no command may answer with a log line in front of its JSON.

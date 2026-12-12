@@ -12,7 +12,7 @@ import { runCliIn, type Scratch, scratch, startCli } from './harness.ts'
  */
 
 const tokenValue = 'recorded-address-token'
-const env = { MAOCODE_SECRET_ME: tokenValue }
+const env = { NOTRECODE_SECRET_ME: tokenValue }
 
 /**
  * One installation's `config.json`: a token to send, and a port nothing listens on. `1` is never a live dev server, so a

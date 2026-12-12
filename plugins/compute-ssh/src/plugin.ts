@@ -47,8 +47,8 @@ const start = (input: {
     ...(input.install === undefined
       ? []
       : [`if [ ! -f ${installStamp} ]; then`, `${input.install} </dev/null || exit 1`, `printf '%s\\n' installed > ${installStamp}`, 'fi']),
-    'IFS= read -r MAOCODE_ENROLLMENT_TOKEN || exit 1',
-    'export MAOCODE_ENROLLMENT_TOKEN',
+    'IFS= read -r NOTRECODE_ENROLLMENT_TOKEN || exit 1',
+    'export NOTRECODE_ENROLLMENT_TOKEN',
     `( trap '' HUP; exec ${[...input.command, ...input.flags].map(Shell.quote).join(' ')} ) </dev/null >worker.log 2>&1 &`,
     'echo $! > worker.pid',
   ].join('\n')

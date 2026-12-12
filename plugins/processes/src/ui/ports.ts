@@ -12,7 +12,7 @@ import { TextKit } from '@maocode/runtime-contracts/text'
 
 /**
  * DSH's ports in the thread's top bar (owner round 5, r5-img6): "2 ports", the ports the thread's running processes were
- * given (`processes.start`'s named ports, exported as `MAOCODE_PORT_<NAME>`), opening one row per port with its Open link.
+ * given (`processes.start`'s named ports, exported as `NOTRECODE_PORT_<NAME>`), opening one row per port with its Open link.
  * A slot item of `thread.header.lead`, after the plan's progress. A thread with no running process on a port draws
  * nothing.
  *

@@ -49,10 +49,10 @@ describe('pnpm run docs:serve, when the opener cannot start', () => {
     'says the opener could not start, names the command and the URL, and leaves the server serving',
     () =>
       Effect.gen(function* () {
-        const served = yield* Effect.scoped(servingDocs({ MAOCODE_OPEN: '1', BROWSER: '/nonexistent' }))
+        const served = yield* Effect.scoped(servingDocs({ NOTRECODE_OPEN: '1', BROWSER: '/nonexistent' }))
         assert.strictEqual(
           served.line,
-          `browser: could not open it with /nonexistent: open ${served.base} yourself, or set BROWSER=<command> (MAOCODE_OPEN=0 stops trying)`,
+          `browser: could not open it with /nonexistent: open ${served.base} yourself, or set BROWSER=<command> (NOTRECODE_OPEN=0 stops trying)`,
         )
       }).pipe(Effect.provide(NodeServices.layer)),
     240_000,

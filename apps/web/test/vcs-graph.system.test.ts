@@ -12,7 +12,7 @@ import { centerGroup, fill, openSession, platform, pressKey, seeAttached, seeVis
  * file's patch; on desktop, Set branch… creates a branch from the row menu and a dragged branch moves only after the
  * inline confirm.
  *
- * Screenshots under `apps/web/artifacts/vcs-graph/` (desktop and phone) with `MAOCODE_SCREENSHOTS=1`.
+ * Screenshots under `apps/web/artifacts/vcs-graph/` (desktop and phone) with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [
@@ -106,7 +106,7 @@ describe('VCS graph on git', () => {
           const path = yield* Path.Path
           const project = yield* makeProject
           const { paths, openAt, pageErrors } = yield* openSession('[]', { devArgs: ['--project', project] })
-          if (globalThis.process?.env.MAOCODE_SCREENSHOTS === '1') yield* fs.makeDirectory(path.join(paths.artifacts, 'vcs-graph'), { recursive: true })
+          if (globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1') yield* fs.makeDirectory(path.join(paths.artifacts, 'vcs-graph'), { recursive: true })
 
           for (const viewport of viewports) {
             const page = yield* openAt(viewport, '/')

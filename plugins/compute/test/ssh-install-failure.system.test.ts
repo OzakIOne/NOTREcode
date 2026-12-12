@@ -148,15 +148,15 @@ describe('compute-ssh prepares the machine inside the journaled start', () => {
     const stampGuard = at(/^if \[ ! -f install\.ok \]; then$/)
     const install = at(/^curl /)
     const stamp = at(/^printf '%s\\n' installed > install\.ok$/)
-    const read = at(/^IFS= read -r MAOCODE_ENROLLMENT_TOKEN/)
+    const read = at(/^IFS= read -r NOTRECODE_ENROLLMENT_TOKEN/)
     const exec = at(/^\( trap '' HUP; exec /)
     assert.deepStrictEqual([mkdir, cd, stampGuard, install, stamp, read, exec], [0, 1, 3, 4, 5, 7, 9])
     assert.deepStrictEqual(lines[6], 'fi')
     // The install is not a route for the token: it reads no stdin, and only the read and the export name the variable.
     assert.include(lines[4] ?? '', '</dev/null || exit 1')
     assert.deepStrictEqual(
-      lines.filter(line => line.includes('MAOCODE_ENROLLMENT_TOKEN')),
-      ['IFS= read -r MAOCODE_ENROLLMENT_TOKEN || exit 1', 'export MAOCODE_ENROLLMENT_TOKEN'],
+      lines.filter(line => line.includes('NOTRECODE_ENROLLMENT_TOKEN')),
+      ['IFS= read -r NOTRECODE_ENROLLMENT_TOKEN || exit 1', 'export NOTRECODE_ENROLLMENT_TOKEN'],
     )
   })
 })

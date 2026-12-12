@@ -110,7 +110,7 @@ interface Vapid {
 
 const secretHint = (ref: string): string => {
   const alias = ref.startsWith('secret:') ? ref.slice('secret:'.length) : ref
-  return `Export MAOCODE_SECRET_${alias.toUpperCase()} in the server's environment, or map ${ref} with \`mao config edit\` under secrets, then retry.`
+  return `Export NOTRECODE_SECRET_${alias.toUpperCase()} in the server's environment, or map ${ref} with \`mao config edit\` under secrets, then retry.`
 }
 
 const jwkHint =

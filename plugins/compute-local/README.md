@@ -4,7 +4,7 @@ Compute provider `local` for [@maocode/compute](../compute/README.md): each mach
 (default `$TMPDIR/maocode-compute/<id>`) and a fleet worker on this machine.
 
 1. `localComputePlugin(options)` — a `worker-main.ts` OS process per machine (`nodePath`, default this Node), detached
-   in its own process group, the one-time token in `MAOCODE_ENROLLMENT_TOKEN`, stderr to `<machine>/worker.log`.
+   in its own process group, the one-time token in `NOTRECODE_ENROLLMENT_TOKEN`, stderr to `<machine>/worker.log`.
    Destroy kills the group and removes the directory. Options: `nodePath`, `workerMain`, `homeRoot`,
    `costMicrosPerHour` (0), `tools` (`node`). A relative `nodePath` makes the provider not configured, with a hint.
 2. `inProcessComputePlugin(options)` — the same provider with the worker as a fiber in this process: no Node boot per

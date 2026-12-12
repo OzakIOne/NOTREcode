@@ -5,7 +5,7 @@ import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 
 const main = new URL('../src/main.ts', import.meta.url)
 
-/** The recorded session the five commands print: rewritten by `plugins/compute/test/render.test.ts` with `MAOCODE_SCREENSHOTS=1`. */
+/** The recorded session the five commands print: rewritten by `plugins/compute/test/render.test.ts` with `NOTRECODE_SCREENSHOTS=1`. */
 const artifact = new URL('../artifacts/compute-session.txt', import.meta.url)
 
 /** One `$ command` block of the session: the command line, then the lines its process printed. */
@@ -36,7 +36,7 @@ describe('mao compute over mao serve', () => {
             server: { tokens: [{ token: 'secret:T', participant: { id: 'cp4', kind: 'human' } }] },
           }),
         )
-        const env = { MAOCODE_HOME: home, MAOCODE_PROJECT: home, MAOCODE_SECRET_T: 'token' }
+        const env = { NOTRECODE_HOME: home, NOTRECODE_PROJECT: home, NOTRECODE_SECRET_T: 'token' }
         const child = (args: ReadonlyArray<string>) => spawner.spawn(ChildProcess.make(process.execPath, [entry, ...args], { cwd: home, env, extendEnv: true }))
         /** One `mao` run: its stdout, then its stderr lines marked `!`, the way the render spec prints a status line. */
         const mao = (args: ReadonlyArray<string>) =>

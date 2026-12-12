@@ -6,7 +6,7 @@
  *
  * Builds the page (production mode, unminified unless `--minify`, so a CPU profile names its functions), seeds a scratch
  * home in `/tmp` over the SDK with one long thread and one short one, starts `mao serve` from source on that home with
- * `MAOCODE_WEB_DIST` naming the build, signs the owner in with a `web.login` link and drives Chromium with Playwright (the
+ * `NOTRECODE_WEB_DIST` naming the build, signs the owner in with a `web.login` link and drives Chromium with Playwright (the
  * browser the web tests use).
  *
  * Per interaction it reports, from the Chrome DevTools Protocol, the main thread's task, script, style and layout time
@@ -148,7 +148,7 @@ const program = Effect.gen(function* () {
     }
   })
 
-  const env = { MAOCODE_HOME: home, HOME: home, MAOCODE_OPEN: '0', MAOCODE_WEB_DIST: dist, NODE_NO_WARNINGS: '1' }
+  const env = { NOTRECODE_HOME: home, HOME: home, NOTRECODE_OPEN: '0', NOTRECODE_WEB_DIST: dist, NODE_NO_WARNINGS: '1' }
   const cli = path.join(repo, 'apps/cli/src/main.ts')
   for (const [key, value] of [
     ['web.setupOpens', 'never'],

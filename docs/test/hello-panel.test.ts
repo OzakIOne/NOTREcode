@@ -37,7 +37,7 @@ describe('the guide’s scratchpad plugin: UI with no web app change', () => {
         }).pipe(
           Effect.provide(
             local({ project: null, pluginLoad: 'off', plugins: [scratchpad] }).pipe(
-              Layer.provideMerge(Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MAOCODE_HOME: home } })))),
+              Layer.provideMerge(Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: home } })))),
             ),
           ),
         )

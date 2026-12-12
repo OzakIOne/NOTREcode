@@ -7,7 +7,7 @@ import { openSession, platform, seeVisible, type Viewport } from './dev-session.
  * Dogfood 2026-12-05 d-phone #4: the phone's `+` sheet of views focused its search field, so the software keyboard rose
  * over the rows before the person chose to search. A phone opens the sheet the way the kit's Popover treats a touch
  * open (`openMethod`): the sheet takes the focus, not its field. A desktop keeps the search under the caret (Raycast).
- * Screenshots under `apps/web/artifacts/rail-add-focus/` with `MAOCODE_SCREENSHOTS=1`.
+ * Screenshots under `apps/web/artifacts/rail-add-focus/` with `NOTRECODE_SCREENSHOTS=1`.
  */
 const desktop: Viewport = { name: 'desktop', width: 1280, height: 800 }
 const phone: Viewport = { name: 'phone', width: 390, height: 844, touch: true }

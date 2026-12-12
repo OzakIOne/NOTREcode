@@ -7,7 +7,7 @@ import { platform } from './shared-server.ts'
 /**
  * A bare `mao` follows `cli.defaultInterface` (EX3, `plans/17-verification-debt.md`) and nothing else: on a terminal the
  * installation set to `tui` draws the full-screen UI, an installation that says nothing draws the REPL, and a bare `mao`
- * whose stdin is a pipe prints the help instead of taking a screen it was never given. `MAOCODE_SHARED_SERVER: off` keeps
+ * whose stdin is a pipe prints the help instead of taking a screen it was never given. `NOTRECODE_SHARED_SERVER: off` keeps
  * each branch to the interface it opens: the daemon attach has its own tests, and an interface chosen wrongly would still
  * look right over a shared server.
  */
@@ -41,8 +41,8 @@ const terminal = (options: { readonly dirs: Scratch; readonly name: string }) =>
       cwd: options.dirs.project,
       env: {
         HOME: options.dirs.home,
-        MAOCODE_HOME: options.dirs.home,
-        MAOCODE_SHARED_SERVER: 'off',
+        NOTRECODE_HOME: options.dirs.home,
+        NOTRECODE_SHARED_SERVER: 'off',
         PATH: globalThis.process?.env?.PATH ?? '/usr/bin:/bin',
         TERM: 'xterm-256color',
         NO_COLOR: '1',

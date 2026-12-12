@@ -63,7 +63,7 @@ describe('live server settings', () => {
         }).pipe(
           Effect.provide(
             server({ project: null, pluginLoad: 'off' }).pipe(
-              Layer.provide(environment({ MAOCODE_HOME: dirs.home, MAOCODE_SECRET_ALICE: alice, MAOCODE_SECRET_BOB: bob })),
+              Layer.provide(environment({ NOTRECODE_HOME: dirs.home, NOTRECODE_SECRET_ALICE: alice, NOTRECODE_SECRET_BOB: bob })),
             ),
           ),
         )
@@ -86,7 +86,7 @@ describe('live server settings', () => {
           assert.strictEqual(yield* status({ url: address.url, operation: 'runtime.info', token: alice }), 200, 'alice still connects')
         }).pipe(
           Effect.provide(
-            server({ project: null, pluginLoad: 'off' }).pipe(Layer.provide(environment({ MAOCODE_HOME: dirs.home, MAOCODE_SECRET_ALICE: alice }))),
+            server({ project: null, pluginLoad: 'off' }).pipe(Layer.provide(environment({ NOTRECODE_HOME: dirs.home, NOTRECODE_SECRET_ALICE: alice }))),
           ),
         )
       }).pipe(Effect.scoped),

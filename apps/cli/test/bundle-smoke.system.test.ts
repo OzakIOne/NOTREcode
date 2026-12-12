@@ -52,7 +52,7 @@ describe('the Node bundle with its web UI, as mao-update installs it', () => {
           assert.strictEqual(built.exitCode, 0, built.stderr)
 
           // An installed `mao` runs without pnpm's NODE_PATH, so the child must too.
-          const env = { MAOCODE_HOME: home, MAOCODE_PROJECT: home, NODE_PATH: '' }
+          const env = { NOTRECODE_HOME: home, NOTRECODE_PROJECT: home, NODE_PATH: '' }
           const mao = (args: ReadonlyArray<string>) => run('node', [path.join(dist, 'mao.mjs'), ...args], { cwd: home, env })
 
           const help = yield* mao(['--help'])

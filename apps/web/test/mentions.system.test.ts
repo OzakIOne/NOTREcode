@@ -6,7 +6,7 @@ import { fill, openSession, platform, press, seeAttached, seeText, seeVisible, t
 /**
  * VISION 4.14 on the real page: typing `@` in a thread's composer opens one ranked list over the field (the project's
  * files, then the other threads, then the agents), `@agent:` narrows it to that kind, Enter inserts the typed token
- * instead of sending, and the token travels with the message. Desktop and phone; `MAOCODE_SCREENSHOTS=1` writes
+ * instead of sending, and the token travels with the message. Desktop and phone; `NOTRECODE_SCREENSHOTS=1` writes
  * `artifacts/mentions-{desktop,phone}-0{1,2}-*.png`.
  */
 const viewports: ReadonlyArray<Viewport> = [

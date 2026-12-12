@@ -8,7 +8,7 @@ import { fill, maoCli, openSession, platform, press, seeText, seeVisible, type V
  * 30 s · attempt 1 of 2"); Retry now tries at once; the second refusal parks the run as resumable ("paused after 2
  * attempts"); Retry now again and the answer arrives in the same turn.
  *
- * Screenshots under `apps/web/artifacts/r52-timeline/` with `MAOCODE_SCREENSHOTS=1`.
+ * Screenshots under `apps/web/artifacts/r52-timeline/` with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [

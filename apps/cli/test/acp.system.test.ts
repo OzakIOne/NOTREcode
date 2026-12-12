@@ -85,7 +85,7 @@ describe('mao acp', () => {
             const child = yield* spawner.spawn(
               ChildProcess.make('node', [cli, 'acp'], {
                 cwd: repository,
-                env: { MAOCODE_HOME: dirs.home, MAOCODE_PROJECT: dirs.project, MAOCODE_SCRIPTED_MODEL: script, MAOCODE_OPEN: '0' },
+                env: { NOTRECODE_HOME: dirs.home, NOTRECODE_PROJECT: dirs.project, NOTRECODE_SCRIPTED_MODEL: script, NOTRECODE_OPEN: '0' },
                 extendEnv: true,
                 killSignal: 'SIGTERM',
                 forceKillAfter: '5 seconds',
@@ -241,7 +241,7 @@ describe('mao acp', () => {
               args: ['runs', 'list', '--json'],
               script: cli,
               cwd: repository,
-              env: { MAOCODE_HOME: dirs.home, MAOCODE_PROJECT: dirs.project },
+              env: { NOTRECODE_HOME: dirs.home, NOTRECODE_PROJECT: dirs.project },
             })
             assert.strictEqual(listed.exitCode, 0, listed.stderr)
             const runs = Schema.decodeUnknownSync(Schema.fromJsonString(RunsList))(listed.stdout.trim())
@@ -250,7 +250,7 @@ describe('mao acp', () => {
             assert.strictEqual(cancelledRun[0]?.state, 'cancelled')
 
             // Golden rule 9: the collected wire transcript, recorded only when asked, like the CLI artifacts.
-            const screenshots = yield* Config.option(Config.String('MAOCODE_SCREENSHOTS')).pipe(Effect.orElseSucceed(() => Option.none()))
+            const screenshots = yield* Config.option(Config.String('NOTRECODE_SCREENSHOTS')).pipe(Effect.orElseSucceed(() => Option.none()))
             if (Option.getOrUndefined(screenshots) === '1') {
               const directory = path.resolve(import.meta.dirname, '..', 'artifacts')
               yield* fs.makeDirectory(directory, { recursive: true })

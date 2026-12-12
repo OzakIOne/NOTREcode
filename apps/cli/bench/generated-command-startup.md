@@ -24,7 +24,7 @@ different files (`d842fa4b…` against `6e13dec5…`), so B is really the patche
 
 A warm home, one `mao health list --json` on it with artifact A, then:
 
-    MAOCODE_HOME=/tmp/gcs/home MAOCODE_PROJECT=/tmp/gcs/project MAOCODE_SHARED_SERVER=off \
+    NOTRECODE_HOME=/tmp/gcs/home NOTRECODE_PROJECT=/tmp/gcs/project NOTRECODE_SHARED_SERVER=off \
       node apps/cli/bench/generated-command-startup.ts \
         --node-a /tmp/gcs/normal/mao.mjs --node-b /tmp/gcs/none/mao.mjs \
         --bun-a /tmp/gcs/normal/mao-bun-bytecode --bun-b /tmp/gcs/none/mao-bun-bytecode \
@@ -39,7 +39,7 @@ not a measurement. Nothing here asserts elapsed time; the matrix and refusal beh
 ## Provenance
 
 Apple M1 Pro (arm64), macOS 26.5.1, Node v24.21.0, Bun 1.4.2, commit `1ce0d2b2`, `--no-web` builds of both artifacts, a
-warm scratch home (`MAOCODE_HOME`) and an empty project, `MAOCODE_SHARED_SERVER=off`. The machine runs other agents:
+warm scratch home (`NOTRECODE_HOME`) and an empty project, `NOTRECODE_SHARED_SERVER=off`. The machine runs other agents:
 `/usr/bin/uptime` read load 4.93 → 8.29 during the untraced pass and 7.42 → 7.78 during the traced one, so compare rows
 inside a table, and read the two passes as the variance.
 
@@ -62,7 +62,7 @@ inside a table, and read the two passes as the variance.
 
 ## 2026-11-30, traced pass (`--boot-trace`, 5 pairs per side per cell, 10 samples per column)
 
-Every sample carried the boot table on stderr (`MAOCODE_BOOT_TRACE=1` reaches both sides), and the table's own cost is
+Every sample carried the boot table on stderr (`NOTRECODE_BOOT_TRACE=1` reaches both sides), and the table's own cost is
 inside these numbers for A and B alike.
 
 | Runtime | Workload          | Side | p50 ms | p90 ms | stdout bytes | boot trace |

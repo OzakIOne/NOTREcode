@@ -9,7 +9,7 @@ import { fill, maoCli, openSession, platform, press, seeAttached, seeText, type 
  * the work is one group whose header sticks to the top of the thread while the steps scroll under it, a Collapse row
  * follows the last step, and pressing it folds the turn back with the answer still in view.
  *
- * Screenshots under `apps/web/artifacts/timeline-fold/` with `MAOCODE_SCREENSHOTS=1`.
+ * Screenshots under `apps/web/artifacts/timeline-fold/` with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [

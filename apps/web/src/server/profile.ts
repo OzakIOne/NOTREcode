@@ -30,7 +30,7 @@ export interface WebProfileOptions {
   readonly project: string | null
   /** Load the file tools (`fs.read`, `fs.glob`, `fs.grep`) for a real model to inspect the project. */
   readonly coreTools: boolean
-  /** Load the test-only offline demo model (`MAOCODE_OFFLINE_MODEL=1`). */
+  /** Load the test-only offline demo model (`NOTRECODE_OFFLINE_MODEL=1`). */
   readonly offlineModel?: boolean
 }
 

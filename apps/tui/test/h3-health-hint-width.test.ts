@@ -71,9 +71,9 @@ const fixture = definePlugin({
   ]),
 })
 
-const artifacts = globalThis.process?.env['MAOCODE_SCREENSHOTS'] === '1'
+const artifacts = globalThis.process?.env['NOTRECODE_SCREENSHOTS'] === '1'
 
-/** The order's evidence: the `/health` frame at 80x24, written on `MAOCODE_SCREENSHOTS=1` and compared otherwise. */
+/** The order's evidence: the `/health` frame at 80x24, written on `NOTRECODE_SCREENSHOTS=1` and compared otherwise. */
 const record = (seen: Seen) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
@@ -81,7 +81,7 @@ const record = (seen: Seen) =>
     const file = path.join(import.meta.dirname, '..', 'artifacts', 'h3-health-hint.txt')
     const text = `$ mao tui, scratch home, scripted model; /health at 80x24, one failure whose problem is 178 characters\n${seen.text}\n`
     if (artifacts) return yield* fs.writeFileString(file, text)
-    assert.strictEqual(yield* fs.readFileString(file), text, 'apps/tui/artifacts/h3-health-hint.txt drifted; refresh it with MAOCODE_SCREENSHOTS=1')
+    assert.strictEqual(yield* fs.readFileString(file), text, 'apps/tui/artifacts/h3-health-hint.txt drifted; refresh it with NOTRECODE_SCREENSHOTS=1')
   })
 
 /** A real clock: the TUI loop and its frame waits run on it, so `it.live` is what the frame needs. */

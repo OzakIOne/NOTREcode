@@ -13,11 +13,11 @@ import { runCliIn, scratch, withScript } from './harness.ts'
  * carrying the span names the turn produced. A span that never left the process is invisible here, which is the claim.
  *
  * The collector comes from the host: `nix run nixpkgs#jaeger` leaves `jaeger-all-in-one` on PATH, or
- * `MAOCODE_VERIFY_JAEGER_BIN` names it — the v1 all-in-one binary (what nixpkgs' `jaeger` is), whose ports are flags; a
+ * `NOTRECODE_VERIFY_JAEGER_BIN` names it — the v1 all-in-one binary (what nixpkgs' `jaeger` is), whose ports are flags; a
  * v2 `jaeger` takes a config file instead and is not started here. With neither binary this file skips; the periodic
  * check (`verification/src/checks/otlp-collector.ts`) reports that reason instead of pretending it ran.
  */
-const jaegerBinary = globalThis.process?.env['MAOCODE_VERIFY_JAEGER_BIN'] ?? ''
+const jaegerBinary = globalThis.process?.env['NOTRECODE_VERIFY_JAEGER_BIN'] ?? ''
 
 /** One scripted turn that runs a command and answers: a model call, a tool call, then the reply. */
 const script = JSON.stringify([

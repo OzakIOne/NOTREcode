@@ -1,7 +1,7 @@
 /**
  * Opt-in smoke for plans/17 HF1: a `summarize` handoff to the real Claude Code CLI. It spends the user's subscription,
- * so it never runs under vitest: set MAOCODE_SMOKE_HANDOFF=1 with a signed-in `claude` on PATH, then
- * `node plugins/handoff/test/smoke.ts`. MAOCODE_SMOKE_WORKSPACE picks the directory Claude Code runs in (default: a
+ * so it never runs under vitest: set NOTRECODE_SMOKE_HANDOFF=1 with a signed-in `claude` on PATH, then
+ * `node plugins/handoff/test/smoke.ts`. NOTRECODE_SMOKE_WORKSPACE picks the directory Claude Code runs in (default: a
  * fresh temp directory).
  *
  * The source thread carries a random token and nothing else, so the answer can only name it by having read the brief
@@ -52,7 +52,7 @@ const answerOf = (kernel: KernelShape, thread: string) =>
 const program = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem
   const root = yield* fs.makeTempDirectoryScoped({ prefix: 'maocode-smoke-handoff-' })
-  const workspace = yield* Config.String('MAOCODE_SMOKE_WORKSPACE').pipe(Config.withDefault(root))
+  const workspace = yield* Config.String('NOTRECODE_SMOKE_WORKSPACE').pipe(Config.withDefault(root))
   yield* fs.makeDirectory(workspace, { recursive: true })
   const plugins: ReadonlyArray<Plugin<RuntimeServices>> = [fixtureWorkspace(workspace), withServices(claudeCodeRuntime(), NodeServices.layer)]
   const runtime = local({
@@ -73,7 +73,7 @@ const program = Effect.gen(function* () {
     plugins,
   })
   // The whole environment, not just the home: `claude` resolves through the PATH a person's shell carries.
-  const environment = Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { ...process.env, MAOCODE_HOME: root } })))
+  const environment = Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { ...process.env, NOTRECODE_HOME: root } })))
   yield* Effect.gen(function* () {
     const kernel = yield* Kernel
     const source = yield* kernel.invoke(threadsCreate, { title: 'carry the benchmark token' })
@@ -103,7 +103,7 @@ const program = Effect.gen(function* () {
 })
 
 Effect.gen(function* () {
-  if ((yield* Config.String('MAOCODE_SMOKE_HANDOFF').pipe(Config.withDefault(''))) !== '1')
-    return yield* Console.log('Skipped: set MAOCODE_SMOKE_HANDOFF=1 to hand a thread to the real Claude Code CLI (it spends one turn of your subscription).')
+  if ((yield* Config.String('NOTRECODE_SMOKE_HANDOFF').pipe(Config.withDefault(''))) !== '1')
+    return yield* Console.log('Skipped: set NOTRECODE_SMOKE_HANDOFF=1 to hand a thread to the real Claude Code CLI (it spends one turn of your subscription).')
   yield* program
 }).pipe(Effect.scoped, Effect.provide(NodeServices.layer), NodeRuntime.runMain)

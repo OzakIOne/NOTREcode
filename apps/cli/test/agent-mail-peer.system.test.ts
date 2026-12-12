@@ -168,7 +168,7 @@ describe('mao agents send --via peer between two served installations', () => {
             yield* fs.makeDirectory(home, { recursive: true })
             yield* fs.makeDirectory(project, { recursive: true })
             yield* fs.writeFileString(path.join(home, 'config.json'), JSON.stringify(configOf(port, participant)))
-            return { home, project, env: { MAOCODE_HOME: home, MAOCODE_PROJECT: project } } satisfies Installation
+            return { home, project, env: { NOTRECODE_HOME: home, NOTRECODE_PROJECT: project } } satisfies Installation
           })
 
         // A is the person sending; B hosts the shared agent and answers as it (`participant:agent:default` is the key
@@ -177,7 +177,7 @@ describe('mao agents send --via peer between two served installations', () => {
         const b = yield* installationOf('b', yield* freePort, { id: 'agent:default', kind: 'agent' })
         const script = path.join(root, 'turns.json')
         yield* fs.writeFileString(script, JSON.stringify([{ text: ['noted on B'] }]))
-        const envB = { ...b.env, MAOCODE_SCRIPTED_MODEL: script }
+        const envB = { ...b.env, NOTRECODE_SCRIPTED_MODEL: script }
 
         const urlA = yield* serve(a)
         const urlB = yield* serve(b)

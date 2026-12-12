@@ -1,4 +1,4 @@
-# MAOCODE_SMOKE_ACCOUNTS=1 MAOCODE_SMOKE_CLAUDE_PROFILE=~/.claude node plugins/ai-accounts/smoke.ts
+# NOTRECODE_SMOKE_ACCOUNTS=1 NOTRECODE_SMOKE_CLAUDE_PROFILE=~/.claude node plugins/ai-accounts/smoke.ts
 # 2026-11-24T09:35Z, macOS arm64; claude 2.1.314, codex 0.159.2, opencode opencode v2.0.20, copilot 1.0.98
 [
   {

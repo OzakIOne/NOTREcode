@@ -57,7 +57,7 @@ const mao = (options: { readonly home: string; readonly args: ReadonlyArray<stri
         const handle = yield* spawner.spawn(
           ChildProcess.make(globalThis.process.execPath, [cliMain, ...options.args], {
             cwd: options.home,
-            env: { HOME: options.home, MAOCODE_HOME: options.home },
+            env: { HOME: options.home, NOTRECODE_HOME: options.home },
             extendEnv: false,
             stdin: 'ignore',
           }),

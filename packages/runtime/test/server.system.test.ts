@@ -85,7 +85,7 @@ beforeAll(
               yield* client.invoke(runtimeInfo, {})
             }).pipe(
               Effect.provide(
-                server({ project: null, pluginLoad: 'off' }).pipe(Layer.provide(environment({ MAOCODE_HOME: dirs.home, MAOCODE_SECRET_ALICE: token }))),
+                server({ project: null, pluginLoad: 'off' }).pipe(Layer.provide(environment({ NOTRECODE_HOME: dirs.home, NOTRECODE_SECRET_ALICE: token }))),
               ),
             ),
           )
@@ -131,7 +131,7 @@ describe('server profile over loopback', () => {
             )
           }).pipe(
             Effect.provide(
-              server({ project: null, pluginLoad: 'off' }).pipe(Layer.provide(environment({ MAOCODE_HOME: dirs.home, MAOCODE_SECRET_ALICE: token }))),
+              server({ project: null, pluginLoad: 'off' }).pipe(Layer.provide(environment({ NOTRECODE_HOME: dirs.home, NOTRECODE_SECRET_ALICE: token }))),
             ),
           )
         }).pipe(Effect.scoped),
@@ -153,7 +153,7 @@ describe('server profile over loopback', () => {
           }).pipe(
             Effect.provide(
               server({ project: null, pluginLoad: 'off', plugins: [viewPlugin] }).pipe(
-                Layer.provide(environment({ MAOCODE_HOME: dirs.home, MAOCODE_SECRET_ALICE: token })),
+                Layer.provide(environment({ NOTRECODE_HOME: dirs.home, NOTRECODE_SECRET_ALICE: token })),
               ),
             ),
           )
@@ -299,7 +299,7 @@ describe('server profile over loopback', () => {
             )
           }).pipe(
             Effect.provide(
-              server({ project: null, pluginLoad: 'off' }).pipe(Layer.provide(environment({ MAOCODE_HOME: dirs.home, MAOCODE_SECRET_ALICE: token }))),
+              server({ project: null, pluginLoad: 'off' }).pipe(Layer.provide(environment({ NOTRECODE_HOME: dirs.home, NOTRECODE_SECRET_ALICE: token }))),
             ),
           )
         }).pipe(Effect.scoped),
@@ -314,7 +314,7 @@ describe('server profile over loopback', () => {
           const boot = (variables: Record<string, string>) =>
             Effect.flip(
               Effect.scoped(
-                Layer.build(server({ project: null, pluginLoad: 'off' }).pipe(Layer.provide(environment({ MAOCODE_HOME: dirs.home, ...variables })))),
+                Layer.build(server({ project: null, pluginLoad: 'off' }).pipe(Layer.provide(environment({ NOTRECODE_HOME: dirs.home, ...variables })))),
               ),
             )
 
@@ -325,10 +325,10 @@ describe('server profile over loopback', () => {
           yield* dirs.writeJson(dirs.installationFile, aliceConfig)
           const missing = yield* boot({})
           assert.instanceOf(missing, SecretNotFound)
-          assert.strictEqual(missing.variable, 'MAOCODE_SECRET_ALICE')
+          assert.strictEqual(missing.variable, 'NOTRECODE_SECRET_ALICE')
           assert.include(missing.message, 'secret:ALICE is not stored in any backend')
           assert.include(missing.hint, 'mao secrets set ALICE')
-          assert.include(missing.hint, 'export MAOCODE_SECRET_ALICE')
+          assert.include(missing.hint, 'export NOTRECODE_SECRET_ALICE')
         }).pipe(Effect.scoped),
       timeout,
     )
@@ -368,7 +368,7 @@ describe('server profile over loopback', () => {
             assert.strictEqual(yield* postFederation(running.url, '/federation/call', '{}'), 400, 'the federation app handled the path, not the transport')
           }).pipe(
             Effect.provide(
-              server({ project: null, pluginLoad: 'off' }).pipe(Layer.provide(environment({ MAOCODE_HOME: dirs.home, MAOCODE_SECRET_FLEET: fleetToken }))),
+              server({ project: null, pluginLoad: 'off' }).pipe(Layer.provide(environment({ NOTRECODE_HOME: dirs.home, NOTRECODE_SECRET_FLEET: fleetToken }))),
             ),
           )
         }).pipe(Effect.scoped),

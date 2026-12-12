@@ -140,7 +140,7 @@ export const portalsOpen = defineOperation({
     port: Schema.optionalKey(Port),
     /** A `processes.list` name whose exported port carries the portal (`port` wins when both are given). */
     process: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200))),
-    /** The process's named port (`MAOCODE_PORT_<NAME>`); the first one when omitted. */
+    /** The process's named port (`NOTRECODE_PORT_<NAME>`); the first one when omitted. */
     portName: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(64))),
     title: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(200))),
     /** Lifetime in seconds; defaults to `portals.defaultTtlSeconds` (8 hours) and may not exceed `portals.maxTtlSeconds`. */

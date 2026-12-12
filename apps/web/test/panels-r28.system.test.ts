@@ -8,7 +8,7 @@ import { pairedTools } from './paired-page.ts'
  * The panels the round-28 audit redesigned (docs/research/panel-audit-2026-12-05.md), on the real dev app at 1280 and
  * 390 px: Operations as an API reference (a namespace unfolded, one plan open inline, the frame filling its pane),
  * Running elsewhere grouped by place with a server that does not answer, and Problems bound to a thread or saying there
- * is none in view. `MAOCODE_SCREENSHOTS=1` writes `apps/web/artifacts/panels-r28/<view>-<viewport>.png`, the pictures
+ * is none in view. `NOTRECODE_SCREENSHOTS=1` writes `apps/web/artifacts/panels-r28/<view>-<viewport>.png`, the pictures
  * the audit compares with its references.
  */
 
@@ -27,9 +27,9 @@ describe('web: the round-28 panels', () => {
           const { paths, open, pageErrors } = yield* openSession(JSON.stringify([{ text: ['Noted.'] }]), {
             browserArgs: webmcpBrowser,
             devArgs: ['--project', project],
-            env: { MAOCODE_WEB_ENABLE: 'code-intel,compositions', ...jjIdentity },
+            env: { NOTRECODE_WEB_ENABLE: 'code-intel,compositions', ...jjIdentity },
           })
-          if (globalThis.process?.env.MAOCODE_SCREENSHOTS === '1')
+          if (globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1')
             yield* (yield* FileSystem.FileSystem).makeDirectory(`${paths.artifacts}/panels-r28`, { recursive: true })
           // Seeded once, on a tab of its own: a setting write starts a new kernel generation, which ends the tab's pairing.
           const threadId = yield* Effect.gen(function* () {

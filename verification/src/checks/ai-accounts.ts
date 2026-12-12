@@ -68,10 +68,10 @@ export class AiAccountChecks {
 
   /** plans/17 A2/A3: an adopted `<kind>` profile reports a real quota from *that* CLI. */
   static quotaVerdict(kind: 'claude' | 'codex', stdout: string): Verdict {
-    const variable = `MAOCODE_SMOKE_${kind.toUpperCase()}_PROFILE`
+    const variable = `NOTRECODE_SMOKE_${kind.toUpperCase()}_PROFILE`
     const rows = AiAccountChecks.report(stdout)
     if (rows._tag === 'None')
-      return notTheReport(stdout, `run it by hand: ${variable}=<a signed-in ${kind} config home> MAOCODE_SMOKE_ACCOUNTS=1 node plugins/ai-accounts/smoke.ts`)
+      return notTheReport(stdout, `run it by hand: ${variable}=<a signed-in ${kind} config home> NOTRECODE_SMOKE_ACCOUNTS=1 node plugins/ai-accounts/smoke.ts`)
     const account = `adopted-${kind}`
     const row = rowOf(rows.value, account)
     if (row === undefined)
@@ -86,7 +86,7 @@ export class AiAccountChecks {
       return {
         status: 'failed',
         detail: `the smoke read ${account}'s status (${row.status}) but never its quota`,
-        hint: `rerun it: ${variable}=… MAOCODE_SMOKE_ACCOUNTS=1 node plugins/ai-accounts/smoke.ts`,
+        hint: `rerun it: ${variable}=… NOTRECODE_SMOKE_ACCOUNTS=1 node plugins/ai-accounts/smoke.ts`,
       }
     if (typeof reading === 'string')
       return {
@@ -108,7 +108,7 @@ export class AiAccountChecks {
   /** plans/17 A1: a profile maocode created itself answers "signed out", however many CLIs this machine has. */
   static isolationVerdict(stdout: string): Verdict {
     const rows = AiAccountChecks.report(stdout)
-    if (rows._tag === 'None') return notTheReport(stdout, 'run it by hand: MAOCODE_SMOKE_ACCOUNTS=1 node plugins/ai-accounts/smoke.ts')
+    if (rows._tag === 'None') return notTheReport(stdout, 'run it by hand: NOTRECODE_SMOKE_ACCOUNTS=1 node plugins/ai-accounts/smoke.ts')
     const seen = cliKinds.flatMap(kind => {
       const row = rowOf(rows.value, `fresh-${kind}`)
       return row === undefined ? [] : [{ kind, row }]
@@ -150,13 +150,13 @@ export class AiAccountChecks {
   static defaultAdoptedVerdict(stdout: string): Verdict {
     const rows = AiAccountChecks.report(stdout)
     if (rows._tag === 'None')
-      return notTheReport(stdout, 'run it by hand: MAOCODE_SMOKE_ADOPT_DEFAULT=1 MAOCODE_SMOKE_ACCOUNTS=1 node plugins/ai-accounts/smoke.ts')
+      return notTheReport(stdout, 'run it by hand: NOTRECODE_SMOKE_ADOPT_DEFAULT=1 NOTRECODE_SMOKE_ACCOUNTS=1 node plugins/ai-accounts/smoke.ts')
     const row = rowOf(rows.value, 'claude-default')
     if (row === undefined)
       return {
         status: 'failed',
         detail: 'the smoke reported no claude-default row, so it adopted no default Claude Code profile',
-        hint: 'run it with MAOCODE_SMOKE_ADOPT_DEFAULT=1 as well as MAOCODE_SMOKE_ACCOUNTS=1.',
+        hint: 'run it with NOTRECODE_SMOKE_ADOPT_DEFAULT=1 as well as NOTRECODE_SMOKE_ACCOUNTS=1.',
         evidence: Checks.quote(rows.value.map(each => each.account).join(', ')),
       }
     if (row.status === 'absent')
@@ -197,13 +197,13 @@ const runSmoke = (context: CheckContext, env: Readonly<Record<string, string>>) 
       command: (yield* Host).execPath,
       args: ['plugins/ai-accounts/smoke.ts'],
       cwd: context.repoRoot,
-      env: { MAOCODE_SMOKE_ACCOUNTS: '1', ...env },
+      env: { NOTRECODE_SMOKE_ACCOUNTS: '1', ...env },
       timeoutMs: 180_000,
     })
     yield* Checks.requireThat(
       result.exitCode === 0,
       `the accounts smoke exited ${result.exitCode}`,
-      `${Checks.tail(result.stdout, result.stderr)}\n→ run: MAOCODE_SMOKE_ACCOUNTS=1 node plugins/ai-accounts/smoke.ts`,
+      `${Checks.tail(result.stdout, result.stderr)}\n→ run: NOTRECODE_SMOKE_ACCOUNTS=1 node plugins/ai-accounts/smoke.ts`,
     )
     return result.stdout
   })
@@ -237,7 +237,7 @@ export const claudeQuota = quota({
   id: 'ai-accounts/claude-quota',
   title: 'Claude Code reports real session and weekly quota windows',
   binary: 'claude',
-  profileEnv: 'MAOCODE_SMOKE_CLAUDE_PROFILE',
+  profileEnv: 'NOTRECODE_SMOKE_CLAUDE_PROFILE',
   kind: 'claude',
   ledger: 'A2',
 })
@@ -246,7 +246,7 @@ export const codexQuota = quota({
   id: 'ai-accounts/codex-quota',
   title: 'Codex reports a real quota through the app-server probe',
   binary: 'codex',
-  profileEnv: 'MAOCODE_SMOKE_CODEX_PROFILE',
+  profileEnv: 'NOTRECODE_SMOKE_CODEX_PROFILE',
   kind: 'codex',
   ledger: 'A3',
 })
@@ -298,6 +298,6 @@ export const claudeDefaultAdopted: Check = {
   },
   run: context =>
     Effect.gen(function* () {
-      return yield* settle(AiAccountChecks.defaultAdoptedVerdict(yield* runSmoke(context, { MAOCODE_SMOKE_ADOPT_DEFAULT: '1' })))
+      return yield* settle(AiAccountChecks.defaultAdoptedVerdict(yield* runSmoke(context, { NOTRECODE_SMOKE_ADOPT_DEFAULT: '1' })))
     }),
 }

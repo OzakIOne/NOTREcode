@@ -5,17 +5,17 @@ the typecheck) on other machines. This directory is
 that harness; [verification/README.md](../../verification/README.md#run-heavy-tests-on-a-remote-worker) is what a user
 runs.
 
-| File           | What it owns                                                                                                                                                                                       |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `main.ts`      | the run: inventory the workspace, enroll each configured worker, plan one shard per worker, stream every shard, merge one report, exit with the first failure                                      |
-| `bootstrap.ts` | the script ssh runs on a worker: it unpacks the fleet worker bundle and stops that worker when the sender's stdin closes                                                                           |
-| `route.ts`     | what a run asks for (`unit --changed` through `checks.select`, `--typecheck`), and where it runs when no worker answers: a unit batch and the typecheck here, `system`/`acceptance` never          |
-| `worker.ts`    | the worker list from `MAOCODE_TEST_REMOTE_WORKERS`, `MAOCODE_TEST_REMOTE_WORKER` + `MAOCODE_TEST_REMOTE_SSH`, or the untracked `.maocode/test-workers.json`; no machine is named in the repository |
-| `shards.ts`    | the split (`--shard=i/n`), the line prefixer and the merged report shape                                                                                                                           |
-| `runner.ts`    | one shard on one worker through `fleet.exec`, keeping the tail of each channel                                                                                                                     |
-| `snapshot.ts`  | a workspace's tracked files as one `ustar` archive, the payload a paired server receives instead of an SSH bootstrap                                                                               |
-| `worker.sh`    | what runs on the worker: its `node_modules` cache keyed by lockfile, toolchain and manifests, then one vitest shard (or the typecheck) in one of the host's slots, under its sleep inhibitor       |
-| `test/`        | the unit tests for those pieces                                                                                                                                                                    |
+| File           | What it owns                                                                                                                                                                                             |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `main.ts`      | the run: inventory the workspace, enroll each configured worker, plan one shard per worker, stream every shard, merge one report, exit with the first failure                                            |
+| `bootstrap.ts` | the script ssh runs on a worker: it unpacks the fleet worker bundle and stops that worker when the sender's stdin closes                                                                                 |
+| `route.ts`     | what a run asks for (`unit --changed` through `checks.select`, `--typecheck`), and where it runs when no worker answers: a unit batch and the typecheck here, `system`/`acceptance` never                |
+| `worker.ts`    | the worker list from `NOTRECODE_TEST_REMOTE_WORKERS`, `NOTRECODE_TEST_REMOTE_WORKER` + `NOTRECODE_TEST_REMOTE_SSH`, or the untracked `.maocode/test-workers.json`; no machine is named in the repository |
+| `shards.ts`    | the split (`--shard=i/n`), the line prefixer and the merged report shape                                                                                                                                 |
+| `runner.ts`    | one shard on one worker through `fleet.exec`, keeping the tail of each channel                                                                                                                           |
+| `snapshot.ts`  | a workspace's tracked files as one `ustar` archive, the payload a paired server receives instead of an SSH bootstrap                                                                                     |
+| `worker.sh`    | what runs on the worker: its `node_modules` cache keyed by lockfile, toolchain and manifests, then one vitest shard (or the typecheck) in one of the host's slots, under its sleep inhibitor             |
+| `test/`        | the unit tests for those pieces                                                                                                                                                                          |
 
 ## Keeping the worker awake
 

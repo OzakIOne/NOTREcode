@@ -99,7 +99,7 @@ const startPair = (options: { readonly root: string; readonly baseUrl: string })
     // The holder's own environment: the one variable its account's `secret:` reference reads, bound here so the key
     // exists on the holder only (the coordinator installs no account plugin and holds no secret store).
     const secrets = yield* Layer.build(
-      layerEnvSecrets().pipe(Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ MAOCODE_SECRET_HOLDER_MISTRAL_KEY: sentinel })))),
+      layerEnvSecrets().pipe(Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ NOTRECODE_SECRET_HOLDER_MISTRAL_KEY: sentinel })))),
     )
     const holder = yield* startInstallation({
       databasePath: at('holder.sqlite'),

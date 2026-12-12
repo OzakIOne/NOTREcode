@@ -26,7 +26,7 @@ import { Store } from './store.ts'
  */
 
 /** The directory the authored notes live in unless the environment names another one (a test's fixture, a packaged install). */
-const notesDirectoryVariable = 'MAOCODE_WHATS_NEW_DIR'
+const notesDirectoryVariable = 'NOTRECODE_WHATS_NEW_DIR'
 
 /** The participant an installation's own read cursor belongs to; a server keys one row per caller. */
 const localParticipant = 'local'
@@ -126,7 +126,7 @@ const applies = (installed: string | null, note: ChangeNote) => installed === nu
 
 /**
  * The notes directory: `docs/catalog/changes` beside the plugin source this checkout runs, or the directory
- * `MAOCODE_WHATS_NEW_DIR` names (a test's fixture, a packaged installation that ships the notes elsewhere). Neither
+ * `NOTRECODE_WHATS_NEW_DIR` names (a test's fixture, a packaged installation that ships the notes elsewhere). Neither
  * present is not an error: a plugin that authored no notes simply has none.
  */
 const notesDirectory = Effect.gen(function* () {

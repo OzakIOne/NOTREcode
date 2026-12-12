@@ -7,7 +7,7 @@ import { fill, openSession, platform, press, pressKey, seeAttached, seeText, see
  * The Agent toolkit panel on the real dev app, at 1280 and 390 px (DSH's page, owner round 7): the palette opens it on
  * the thread that just ran, the Tools table lists what that thread's agent is offered with its source and a read-only or
  * may-write pill, the filter narrows the rows and a tab switches the source. Screenshots under
- * `apps/web/artifacts/agent-toolkit/` with `MAOCODE_SCREENSHOTS=1`.
+ * `apps/web/artifacts/agent-toolkit/` with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [

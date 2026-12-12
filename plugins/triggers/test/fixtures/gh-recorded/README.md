@@ -30,5 +30,5 @@ recording is never hand-shaped: `merged-pr.json` is written by the command above
 `github-pr-recorded.test.ts` skips and the row `plans/17-verification-debt.md` TR2 stays unproven.
 
 The same file is read by the periodic check `triggers/github-pr` (`verification/src/checks/gh.ts`) only when
-`MAOCODE_VERIFY_GH_PR` names a merged PR (`owner/name#12`): then the test runs the identical assertions against the real
+`NOTRECODE_VERIFY_GH_PR` names a merged PR (`owner/name#12`): then the test runs the identical assertions against the real
 CLI and this fixture is not read at all.

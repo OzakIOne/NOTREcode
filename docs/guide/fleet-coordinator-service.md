@@ -76,8 +76,8 @@ After=network-online.target
 Type=simple
 WorkingDirectory=/srv/maocode/project
 Environment=NO_COLOR=1
-Environment=MAOCODE_HOME=/srv/maocode/home
-Environment=MAOCODE_PROJECT=/srv/maocode/project
+Environment=NOTRECODE_HOME=/srv/maocode/home
+Environment=NOTRECODE_PROJECT=/srv/maocode/project
 ExecStart=/opt/maocode/1.4.0/bin/mao serve --host 127.0.0.1 --port 7340 --profile fleet
 Restart=on-failure
 RestartSec=5
@@ -104,8 +104,8 @@ After=maocode-serve-cachyos.service
 Type=simple
 WorkingDirectory=/srv/maocode/project
 Environment=NO_COLOR=1
-Environment=MAOCODE_HOME=/srv/maocode-worker/home
-Environment=MAOCODE_PROJECT=/srv/maocode/project
+Environment=NOTRECODE_HOME=/srv/maocode-worker/home
+Environment=NOTRECODE_PROJECT=/srv/maocode/project
 ExecStart=/opt/maocode/1.4.0/bin/mao worker join ws://100.64.0.2:7341 --id cachyos --slots 1
 Restart=on-failure
 RestartSec=10
@@ -127,7 +127,7 @@ WantedBy=default.target
   there and leave the running service alone: the second home would collide on the socket, not start a second fleet.
 - **The worker's first join needs an enrollment token** a person mints on the coordinator:
   `mao fleet enroll --worker-id cachyos` prints the url and a token valid for one minute. Put it in an environment file
-  the unit reads (`EnvironmentFile=%h/.config/maocode/worker.env`, mode 0600, `MAOCODE_ENROLLMENT_TOKEN=…`), never on the
+  the unit reads (`EnvironmentFile=%h/.config/maocode/worker.env`, mode 0600, `NOTRECODE_ENROLLMENT_TOKEN=…`), never on the
   command line (`ps` shows it) and never by copying a CLI token file around. After the first join the credential in the
   worker home is the only thing it needs, so the enrollment token can be removed from the file — a persisted join is the
   point of the persistent home.
@@ -164,9 +164,9 @@ launchctl print gui/$(id -u)/com.maocode.serve.m1persona
   <dict>
     <key>NO_COLOR</key>
     <string>1</string>
-    <key>MAOCODE_HOME</key>
+    <key>NOTRECODE_HOME</key>
     <string>/Users/fleet/maocode</string>
-    <key>MAOCODE_PROJECT</key>
+    <key>NOTRECODE_PROJECT</key>
     <string>/Users/fleet/projects/maocode</string>
   </dict>
   <key>WorkingDirectory</key>

@@ -7,7 +7,7 @@ import { openSession, openSettings, platform, seeText, seeVisible, settingsTab, 
  * Settings › Models and Settings › MCP servers on the real app: the model catalog a fresh home reads (no account
  * connected, so no model to offer), then the server list of the same home (no server configured, so the empty state and
  * its Add server). One island each (`models-component.ts`, the mcp plugin's `ui/servers.ts`), and
- * screenshots under `apps/web/artifacts/` (desktop and phone) with `MAOCODE_SCREENSHOTS=1`.
+ * screenshots under `apps/web/artifacts/` (desktop and phone) with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [
@@ -27,7 +27,7 @@ describe('web: Settings › Models and MCP servers', () => {
       () =>
         Effect.gen(function* () {
           // No scripted model: a live install with no account, where Models is the guided empty state (owner round 18).
-          const { paths, open, pageErrors } = yield* openSession(script, { env: { MAOCODE_SCRIPTED_MODEL: undefined } })
+          const { paths, open, pageErrors } = yield* openSession(script, { env: { NOTRECODE_SCRIPTED_MODEL: undefined } })
 
           for (const viewport of viewports) {
             const page = yield* open(viewport)

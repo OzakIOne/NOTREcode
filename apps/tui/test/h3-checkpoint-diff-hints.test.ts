@@ -25,7 +25,7 @@ import { frameMatching } from './screen-frames.ts'
  * a rewind (`mao checkpoints diff --thread <thread> --checkpoint <id> --max-bytes <n>`, which the help calls read-only).
  */
 
-const artifacts = process.env['MAOCODE_SCREENSHOTS'] === '1'
+const artifacts = process.env['NOTRECODE_SCREENSHOTS'] === '1'
 
 interface Evidence {
   readonly name: string

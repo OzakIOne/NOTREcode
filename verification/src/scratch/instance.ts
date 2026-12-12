@@ -6,7 +6,7 @@ import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 
 /**
  * One scratch maocode instance for verification: the real web dev entry (`apps/web/src/dev.ts`, kernel + transport +
- * Vite) on `--port 0` with its own `MAOCODE_HOME`, the scripted model and a sealed environment, so it can never read the
+ * Vite) on `--port 0` with its own `NOTRECODE_HOME`, the scripted model and a sealed environment, so it can never read the
  * user's home, accounts or keys and never spends a token. It runs detached in its own process group; `down` signals that
  * group, removes the scratch directory and proves nothing that names it is left. `up` records an owner (the process that
  * asked for it) and a lease every scratch command renews: `gc`, and every `up`, reap an instance whose owner is gone or
@@ -53,7 +53,7 @@ const scriptedTurns = Array.from({ length: 8 }, (_, index) => ({
   usage: { inputTokens: 12, outputTokens: 14 },
 }))
 
-/** The shape `--turns` takes: a bare JSON array, as `MAOCODE_SCRIPTED_MODEL` reads it. */
+/** The shape `--turns` takes: a bare JSON array, as `NOTRECODE_SCRIPTED_MODEL` reads it. */
 const ScriptFile = Schema.fromJsonString(Schema.Array(Schema.Unknown))
 
 /**
@@ -83,7 +83,7 @@ const prepareScript = Effect.fn('scratch script')(function* (options: { readonly
     Effect.mapError(error =>
       fail(
         `--turns ${options.turns} is not a JSON array of turns: ${error.message}`,
-        'Write a JSON array of {"text": [...]} and/or {"toolCalls": [...]} objects (see `MAOCODE_SCRIPTED_MODEL`), or drop --turns for the default replies.',
+        'Write a JSON array of {"text": [...]} and/or {"toolCalls": [...]} objects (see `NOTRECODE_SCRIPTED_MODEL`), or drop --turns for the default replies.',
       ),
     ),
   )
@@ -127,12 +127,12 @@ const sealedEnvironment = (state: Pick<ScratchState, 'home' | 'user' | 'scriptFi
     return {
       ...Object.fromEntries(inherited),
       HOME: state.user,
-      MAOCODE_HOME: state.home,
-      MAOCODE_SCRIPTED_MODEL: state.scriptFile,
-      MAOCODE_OPEN: '0',
+      NOTRECODE_HOME: state.home,
+      NOTRECODE_SCRIPTED_MODEL: state.scriptFile,
+      NOTRECODE_OPEN: '0',
       // A fresh home's first visit would open `?setup` by itself; a verification drives the app, and `--pass-env
-      // MAOCODE_WEB_SETUP_OPENS` with `first-visit` brings the setup page back.
-      MAOCODE_WEB_SETUP_OPENS: 'never',
+      // NOTRECODE_WEB_SETUP_OPENS` with `first-visit` brings the setup page back.
+      NOTRECODE_WEB_SETUP_OPENS: 'never',
       NO_COLOR: '1',
       CI: '1',
     }
@@ -145,16 +145,16 @@ const sealedNames: ReadonlySet<string> = new Set([
   'LANG',
   'TERM',
   'HOME',
-  'MAOCODE_HOME',
-  'MAOCODE_SCRIPTED_MODEL',
-  'MAOCODE_OPEN',
+  'NOTRECODE_HOME',
+  'NOTRECODE_SCRIPTED_MODEL',
+  'NOTRECODE_OPEN',
   'NO_COLOR',
   'CI',
 ])
 
 /**
  * `up --pass-env NAME[,NAME…]`: the caller's variables the server also gets, read from this shell. `secret:ALIAS` is
- * `MAOCODE_SECRET_ALIAS`, the variable the server resolves that reference from. Values are never printed: a refusal
+ * `NOTRECODE_SECRET_ALIAS`, the variable the server resolves that reference from. Values are never printed: a refusal
  * names the variable only.
  */
 /**
@@ -182,7 +182,7 @@ const passedEnvironment = Effect.fn('scratch pass env')(function* (options: {
     .filter(name => name !== '')
   // oxlint-disable-next-line effect-antislop/no-sequential-effect-yield-in-loop -- the first refusal names its variable
   for (const name of names) {
-    const variable = name.startsWith('secret:') ? `MAOCODE_SECRET_${name.slice('secret:'.length).toUpperCase()}` : name
+    const variable = name.startsWith('secret:') ? `NOTRECODE_SECRET_${name.slice('secret:'.length).toUpperCase()}` : name
     if (sealedNames.has(variable))
       return yield* fail(
         `--pass-env ${variable}: the scratch seal sets it itself`,
@@ -260,10 +260,10 @@ const scratchOwnershipId = (dir: string) => `owned:scratch/${dir}`
 /** The marker inside a scratch home carrying that id: the ledger deletes a folder only while it holds one. */
 const scratchMarkerFile = (dir: string) => `${dir}/owner`
 
-/** The installation ledger a scratch home is recorded in: `MAOCODE_HOME`, else `$HOME/.maocode`, else none. */
+/** The installation ledger a scratch home is recorded in: `NOTRECODE_HOME`, else `$HOME/.maocode`, else none. */
 const ledgerHome = Effect.gen(function* () {
   const env = yield* (yield* Host).env
-  const explicit = env['MAOCODE_HOME']
+  const explicit = env['NOTRECODE_HOME']
   if (explicit !== undefined && explicit !== '') return Option.some(explicit)
   const home = env['HOME']
   return home === undefined || home === '' ? Option.none<string>() : Option.some(`${home}/.maocode`)
@@ -273,7 +273,7 @@ const ledgerHome = Effect.gen(function* () {
  * Records the scratch home in the installation's ownership ledger, under the pid of this verifier: an instance nobody
  * took down (a crashed run, a killed shell) then shows up in `mao leftovers` as an owned scratch directory carrying its
  * marker, instead of sitting in the temporary folder unnoticed. Removal deletes the folder only while that marker still
- * names the record. Only a caller with no installation at all (`MAOCODE_HOME` and `HOME` both unset) has nowhere to
+ * names the record. Only a caller with no installation at all (`NOTRECODE_HOME` and `HOME` both unset) has nowhere to
  * record; a home that exists but cannot be written is a failure the start rolls back, never a logged line.
  */
 const recordOwnership = Effect.fn('scratch record ownership')(function* (state: { readonly dir: string; readonly devPid: number; readonly home?: string }) {
@@ -420,14 +420,14 @@ const up = Effect.fn('scratch up')(function* (options: {
             '/bin/sh',
             [
               '-c',
-              'exec "$@" >"$MAOCODE_VERIFY_LOG" 2>&1',
+              'exec "$@" >"$NOTRECODE_VERIFY_LOG" 2>&1',
               'sh',
               host.execPath,
               ...devArguments({ dev: layout.dev, home: partial.home, keepConfig: (options.config ?? []).length > 0, project }),
             ],
             {
               cwd: layout.webDirectory,
-              env: { ...env, MAOCODE_VERIFY_LOG: partial.log },
+              env: { ...env, NOTRECODE_VERIFY_LOG: partial.log },
               extendEnv: false,
               stdin: 'ignore',
               stdout: 'ignore',
@@ -776,12 +776,12 @@ const doctor = Effect.fn('scratch doctor')(function* (dir: string) {
   )
   lines.push({ ok: page, what: `${state.url} serves the app with its transport meta tags`, fix: `Read ${state.log}; the Vite server is not answering.` })
   const config = yield* fs.exists(`${state.home}/config.json`).pipe(Effect.orElseSucceed(() => false))
-  lines.push({ ok: config, what: `MAOCODE_HOME ${state.home} holds the dev config`, fix: 'The dev entry did not write its config; restart the instance.' })
+  lines.push({ ok: config, what: `NOTRECODE_HOME ${state.home} holds the dev config`, fix: 'The dev entry did not write its config; restart the instance.' })
   const scripted = (yield* fs.readFileString(state.log).pipe(Effect.orElseSucceed(() => ''))).includes('scripted: true')
   lines.push({
     ok: scripted,
     what: 'the kernel booted on the scripted model (no provider, no tokens)',
-    fix: `MAOCODE_SCRIPTED_MODEL was not read; check ${state.scriptFile}.`,
+    fix: `NOTRECODE_SCRIPTED_MODEL was not read; check ${state.scriptFile}.`,
   })
   return { state, lines }
 })

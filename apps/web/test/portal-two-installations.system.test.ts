@@ -27,12 +27,12 @@ import { writeScreenshotReported } from './screenshot-write.ts'
  * Closing the portal on the owner ends the open socket in the viewer's browser with the portal's own close message, and
  * the next navigation gets the refusal page instead of the dev server. A third paired installation the thread was never
  * shared with is refused before its first byte: the owner's thread-reader check, proven against a real relay channel.
- * `MAOCODE_SCREENSHOTS=1` writes `plugins/portals/artifacts/two-installations-*.png`.
+ * `NOTRECODE_SCREENSHOTS=1` writes `plugins/portals/artifacts/two-installations-*.png`.
  */
 
 const alice = human('alice', { correlationId: 'portal-two-installations' })
 
-const screenshots = globalThis.process?.env.MAOCODE_SCREENSHOTS === '1'
+const screenshots = globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1'
 
 const viewports = [
   { name: 'desktop', width: 1280, height: 800, touch: false },

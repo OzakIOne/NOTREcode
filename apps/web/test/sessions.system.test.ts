@@ -16,7 +16,7 @@ import { openSession, openSettings, platform, seeAttached, seeText, settingsTab,
  * (`LoginSession`), connects with that token, and the island then marks the row whose id matches. Nothing is seeded: both
  * rows are the two browsers this test opened.
  *
- * `MAOCODE_SCREENSHOTS=1` writes `apps/web/artifacts/sessions-{desktop,phone}-01-list.png`.
+ * `NOTRECODE_SCREENSHOTS=1` writes `apps/web/artifacts/sessions-{desktop,phone}-01-list.png`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [
@@ -46,7 +46,7 @@ const spawn = (options: { readonly args: ReadonlyArray<string>; readonly cwd: st
 
 /**
  * The page this checkout serves, built into this test's own directory: the dev process answers `/` with the build
- * `MAOCODE_WEB_DIST` names. The shared `apps/web/dist` is emptied and rewritten by every other build in the checkout, and
+ * `NOTRECODE_WEB_DIST` names. The shared `apps/web/dist` is emptied and rewritten by every other build in the checkout, and
  * the server reads its build once, so a read that met it half-written kept a blank page for the whole test.
  */
 const buildPage = (options: { readonly outside: string; readonly outDir: string }) =>
@@ -54,7 +54,7 @@ const buildPage = (options: { readonly outside: string; readonly outDir: string 
     const child = yield* spawn({
       args: [webBuild, '--out-dir', options.outDir],
       cwd: repoRoot,
-      env: { HOME: options.outside, MAOCODE_HOME: options.outside, MAOCODE_OPEN: '0', PATH: globalThis.process.env['PATH'] ?? '' },
+      env: { HOME: options.outside, NOTRECODE_HOME: options.outside, NOTRECODE_OPEN: '0', PATH: globalThis.process.env['PATH'] ?? '' },
     })
     yield* child.stdout.pipe(Stream.decodeText, Stream.runDrain, Effect.forkScoped)
     const stderr = yield* child.stderr.pipe(Stream.decodeText, Stream.mkString)
@@ -107,7 +107,7 @@ describe('web: Settings › Signed-in browsers', () => {
           yield* fs.makeDirectory(outside, { recursive: true })
           const outDir = path.join(scratch, 'web')
           yield* buildPage({ outside, outDir })
-          const { paths, open, pageErrors } = yield* openSession('[]', { env: { MAOCODE_WEB_DIST: outDir } })
+          const { paths, open, pageErrors } = yield* openSession('[]', { env: { NOTRECODE_WEB_DIST: outDir } })
 
           // Both browsers sign in before either list is read: a capture taken after one redeem would show one session.
           const signedIn: Array<{ readonly viewport: Viewport; readonly page: Page }> = []

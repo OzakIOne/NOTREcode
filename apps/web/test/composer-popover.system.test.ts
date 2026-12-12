@@ -7,7 +7,7 @@ import { openSession, platform, seeAttached, type Viewport } from './dev-session
  * The composer's agent and model picker hangs from the composer card its chip sits on (owner round 12, r12-img14): it
  * opens upward, right-aligned, stays inside the window, is not clipped by the thread pane and never covers the composer, however little room the pane leaves
  * above the card. A phone keeps its bottom sheet. Screenshots under `apps/web/artifacts/ai-accounts-add/` with
- * `MAOCODE_SCREENSHOTS=1`.
+ * `NOTRECODE_SCREENSHOTS=1`.
  */
 
 /** A laptop window with little room above the composer: the picker's 520 px do not fit there. */

@@ -89,13 +89,13 @@ const providerSearch = (options: ProviderCheckOptions): Check => ({
     Effect.gen(function* () {
       const config = options.config(context)
       if (config === undefined) return Checks.skipped(options.missing)
-      const key = options.provider === 'duckduckgo' || options.provider === 'searxng' ? undefined : `MAOCODE_SECRET_${options.provider.toUpperCase()}`
+      const key = options.provider === 'duckduckgo' || options.provider === 'searxng' ? undefined : `NOTRECODE_SECRET_${options.provider.toUpperCase()}`
       const kernel = yield* makeKernel([
         webToolsPlugin({
           expose: false,
           dns: NodeDns.layer,
           config: { search: { providers: [config] } },
-          resolveSecret: ref => Effect.succeed(Redacted.make(context.env[`MAOCODE_SECRET_${ref}`] ?? '')),
+          resolveSecret: ref => Effect.succeed(Redacted.make(context.env[`NOTRECODE_SECRET_${ref}`] ?? '')),
         }),
       ]).pipe(Effect.mapError(failure('the web-tools plugin did not load')))
       const outcome = yield* Effect.result(kernel.invoke(webSearch, { query: defaultQuery, limit: 5 }))
@@ -137,7 +137,7 @@ const duckduckgoSearch = providerSearch({
   missing: 'no DuckDuckGo config',
 })
 
-/** An instance of your own: `MAOCODE_VERIFY_SEARXNG_URL` names it, and its JSON format must be enabled. */
+/** An instance of your own: `NOTRECODE_VERIFY_SEARXNG_URL` names it, and its JSON format must be enabled. */
 const searxngSearch = providerSearch({
   id: 'web-tools/searxng-search',
   title: 'A real SearXNG query through web.search returns normalized hits',
@@ -145,12 +145,12 @@ const searxngSearch = providerSearch({
   cost: 'none',
   provider: 'searxng',
   scrapes: true,
-  requires: { env: ['MAOCODE_VERIFY_SEARXNG_URL'], note: 'a SearXNG instance with its JSON format enabled' },
+  requires: { env: ['NOTRECODE_VERIFY_SEARXNG_URL'], note: 'a SearXNG instance with its JSON format enabled' },
   config: context => {
-    const url = context.env['MAOCODE_VERIFY_SEARXNG_URL']
+    const url = context.env['NOTRECODE_VERIFY_SEARXNG_URL']
     return url === undefined || url === '' ? undefined : { id: 'searxng', url }
   },
-  missing: 'no instance: set MAOCODE_VERIFY_SEARXNG_URL to a SearXNG URL with its JSON format enabled',
+  missing: 'no instance: set NOTRECODE_VERIFY_SEARXNG_URL to a SearXNG URL with its JSON format enabled',
 })
 
 /** Tavily's API: one `/search` call, billed to the key's plan. */
@@ -161,9 +161,9 @@ const tavilySearch = providerSearch({
   cost: 'tokens',
   provider: 'tavily',
   scrapes: false,
-  requires: { env: ['MAOCODE_SECRET_TAVILY'], note: 'one Tavily search credit' },
+  requires: { env: ['NOTRECODE_SECRET_TAVILY'], note: 'one Tavily search credit' },
   config: () => ({ id: 'tavily', apiKey: 'secret:TAVILY' }),
-  missing: 'no key: export MAOCODE_SECRET_TAVILY',
+  missing: 'no key: export NOTRECODE_SECRET_TAVILY',
 })
 
 /** Exa's API: one `/search` call with highlights, billed to the key's plan. */
@@ -174,9 +174,9 @@ const exaSearch = providerSearch({
   cost: 'tokens',
   provider: 'exa',
   scrapes: false,
-  requires: { env: ['MAOCODE_SECRET_EXA'], note: 'one Exa search' },
+  requires: { env: ['NOTRECODE_SECRET_EXA'], note: 'one Exa search' },
   config: () => ({ id: 'exa', apiKey: 'secret:EXA' }),
-  missing: 'no key: export MAOCODE_SECRET_EXA',
+  missing: 'no key: export NOTRECODE_SECRET_EXA',
 })
 
 /** Every provider check, the order the report lists them: the keyless one first. */

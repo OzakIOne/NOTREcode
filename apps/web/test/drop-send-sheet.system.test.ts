@@ -9,7 +9,7 @@ import { writeScreenshot } from './screenshot-write.ts'
 /**
  * The Drops panel's send sheet in Chromium, on the `drop-populated` scene (its `drop.targets` fixture): a file dropped on
  * the panel is read, then offered to each place it can go. A scene draws a state, not a gesture, so this one drops the
- * file the way Finder hands one to the page and photographs the sheet at both widths under `MAOCODE_SCREENSHOTS=1`.
+ * file the way Finder hands one to the page and photographs the sheet at both widths under `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const dropFile = (page: Page) =>

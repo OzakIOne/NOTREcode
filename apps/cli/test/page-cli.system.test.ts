@@ -25,7 +25,7 @@ const startDev = (options: { readonly cwd: string; readonly node: string; readon
       ChildProcess.make(options.node, ['apps/web/src/dev.ts', '--port', '0', '--server-port', '0', '--home', options.home], {
         cwd: options.cwd,
         // A fresh dev home would open `?setup` on its first visit; this page drives the shell.
-        env: { MAOCODE_OPEN: '0', MAOCODE_WEB_SETUP_OPENS: 'never' },
+        env: { NOTRECODE_OPEN: '0', NOTRECODE_WEB_SETUP_OPENS: 'never' },
         extendEnv: true,
         killSignal: 'SIGKILL',
       }),
@@ -73,7 +73,7 @@ describe('mao page', () => {
               command: node,
               args: ['apps/cli/src/main.ts', ...argv],
               cwd,
-              env: { MAOCODE_HOME: home, MAOCODE_OPEN: '0', MAOCODE_SECRET_WEB_DEV_TOKEN: token },
+              env: { NOTRECODE_HOME: home, NOTRECODE_OPEN: '0', NOTRECODE_SECRET_WEB_DEV_TOKEN: token },
             })
           const listed = yield* mao(['page', 'tools', ...args])
           assert.isTrue(listed.success, listed.output)

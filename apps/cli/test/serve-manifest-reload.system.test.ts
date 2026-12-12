@@ -51,7 +51,7 @@ describe('a hot reload under mao serve rewrites the generated command manifest',
           JSON.stringify({ server: { tokens: [{ token: 'secret:T', participant: { id: 'alice', kind: 'human' } }] } }),
         )
         yield* fs.writeFileString(plugin, yield* fs.readFileString(path.join(fixtures, 'one-command.plugin.txt')))
-        const env = { MAOCODE_HOME: home, MAOCODE_PROJECT: home, MAOCODE_SHARED_SERVER: 'off', MAOCODE_SECRET_T: 'token' }
+        const env = { NOTRECODE_HOME: home, NOTRECODE_PROJECT: home, NOTRECODE_SHARED_SERVER: 'off', NOTRECODE_SECRET_T: 'token' }
 
         const server = yield* spawner.spawn(
           ChildProcess.make(process.execPath, [entry, 'serve', '--port', '0'], { cwd: home, env, extendEnv: true, killSignal: 'SIGKILL' }),
@@ -144,8 +144,8 @@ describe('a hot reload under mao serve rewrites the generated command manifest',
         assert.include(paths(after), kept)
 
         // And the command a person runs lists it too — from the manifest, not from a runtime this invocation boots: the
-        // boot table `MAOCODE_BOOT_TRACE=1` prints has its own pre-runtime row and no plugin setup row.
-        const help = yield* mao(['--help', '--all'], { MAOCODE_BOOT_TRACE: '1' })
+        // boot table `NOTRECODE_BOOT_TRACE=1` prints has its own pre-runtime row and no plugin setup row.
+        const help = yield* mao(['--help', '--all'], { NOTRECODE_BOOT_TRACE: '1' })
         assert.strictEqual(help.exitCode, 0, help.stderr)
         assert.include(help.stdout, added)
         assert.include(help.stdout, kept)

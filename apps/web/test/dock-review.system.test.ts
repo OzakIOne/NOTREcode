@@ -9,7 +9,7 @@ import { fill, openSession, platform, pressKey, seeAttached, seeVisible, type Vi
  * layout and its menu switches (the left layout keeps what it showed), reverts, saves as new, renames, deletes and
  * resets; the bottom panel hides whole and maximizes, its status item counts its views; closing a terminal whose shell
  * runs something asks first, and a shell at its prompt closes silently.
- * `MAOCODE_SCREENSHOTS=1` writes `apps/web/artifacts/dock-review/*.png`.
+ * `NOTRECODE_SCREENSHOTS=1` writes `apps/web/artifacts/dock-review/*.png`.
  */
 const desktop: Viewport = { name: 'desktop', width: 1280, height: 800 }
 const phone: Viewport = { name: 'phone', width: 390, height: 844, touch: true }
@@ -52,9 +52,9 @@ describe('web: the dock after the lead’s review of round 33', () => {
         Effect.gen(function* () {
           const { open, paths, pageErrors } = yield* openSession(JSON.stringify([{ text: ['ok'] }]), {
             devArgs: ['--token', 'web-test-owner'],
-            env: { MAOCODE_WEB_OWNER: '1' },
+            env: { NOTRECODE_WEB_OWNER: '1' },
           })
-          if (globalThis.process?.env.MAOCODE_SCREENSHOTS === '1')
+          if (globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1')
             yield* (yield* FileSystem.FileSystem).makeDirectory(`${paths.artifacts}/dock-review`, { recursive: true })
 
           const page = yield* open(desktop)

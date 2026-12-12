@@ -13,7 +13,7 @@ ACP is a channel, like MCP: this plugin adds no business operation. Everything i
 { "agent_servers": { "maocode": { "type": "custom", "command": "mao", "args": ["acp"] } } }
 ```
 
-Run it from the project you want served (or set `MAOCODE_PROJECT`): `session/new` only accepts a `cwd` equal to that
+Run it from the project you want served (or set `NOTRECODE_PROJECT`): `session/new` only accepts a `cwd` equal to that
 project or inside it. Diagnostics go to stderr; stdout carries only JSON-RPC lines. Caller provenance, approval policy
 and credentials are the installation's own, the same as `mao -p`; stdio is spawned by your editor under your account.
 

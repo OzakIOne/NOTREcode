@@ -81,7 +81,7 @@ describe('the matched scene matrix', () => {
 
   it.layer(NodeServices.layer, { excludeTestServices: true })(it => {
     it.effect(
-      'draws the one scene in all four cells — its own viewport, its own scheme, its own pixels — and writes the pictures only under MAOCODE_SCREENSHOTS=1',
+      'draws the one scene in all four cells — its own viewport, its own scheme, its own pixels — and writes the pictures only under NOTRECODE_SCREENSHOTS=1',
       () =>
         Effect.gen(function* () {
           const pages = yield* serveSandbox()

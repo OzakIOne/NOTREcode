@@ -265,7 +265,7 @@ const runOne = (task: EvalTask, mode: EvalMode, attempt: number, options: EvalOp
           entry('eval-meter', [meterPlugin(meter)]),
         ],
       })
-      const environment = Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MAOCODE_HOME: home } })))
+      const environment = Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: home } })))
       const started = yield* Clock.currentTimeMillis
       const state = yield* Effect.gen(function* () {
         const kernel = yield* Kernel

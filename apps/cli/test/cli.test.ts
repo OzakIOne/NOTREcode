@@ -56,7 +56,7 @@ describe.concurrent('ops', () => {
   )
 
   live(
-    'does not read a model script: a broken MAOCODE_SCRIPTED_MODEL cannot affect it',
+    'does not read a model script: a broken NOTRECODE_SCRIPTED_MODEL cannot affect it',
     () =>
       Effect.gen(function* () {
         const dirs = yield* scratch
@@ -64,7 +64,7 @@ describe.concurrent('ops', () => {
           home: dirs.home,
           project: dirs.project,
           args: ['ops', '--json'],
-          env: { MAOCODE_SCRIPTED_MODEL: dirs.file('missing-turns.json') },
+          env: { NOTRECODE_SCRIPTED_MODEL: dirs.file('missing-turns.json') },
         })
         assert.isTrue(result.success, 'ops boots a bare kernel and never loads the scripted provider')
         assert.include(result.output, '"id": "agent.run"')
@@ -164,7 +164,7 @@ describe.concurrent('threads', () => {
         assert.isTrue(shown.success)
         assert.include(shown.output, 'fix login')
         assert.include(shown.output, 'no messages yet.')
-        // A thread created by the command records the project root `MAOCODE_PROJECT` resolved, not null.
+        // A thread created by the command records the project root `NOTRECODE_PROJECT` resolved, not null.
         assert.include(shown.output, `project ${dirs.project}`)
       }),
     30_000,

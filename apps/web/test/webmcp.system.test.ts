@@ -35,7 +35,7 @@ describe('webmcp: agents drive the real web UI through its tools', () => {
         Effect.gen(function* () {
           const { paths, open, pageErrors } = yield* openSession(JSON.stringify([{ text: ['Noted.'] }]), {
             browserArgs: webmcpBrowser,
-            env: { MAOCODE_WEB_SECOND_PARTICIPANT: 'other-person', MAOCODE_WEB_SECOND_TOKEN: crypto.randomUUID() },
+            env: { NOTRECODE_WEB_SECOND_PARTICIPANT: 'other-person', NOTRECODE_WEB_SECOND_TOKEN: crypto.randomUUID() },
           })
           for (const viewport of variants) {
             const page = yield* open(viewport)

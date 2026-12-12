@@ -1216,7 +1216,7 @@ export const makeLayoutView = <R>(registry: Registry<R>) => {
       Component.provide([Layer.succeed(IslandParams, IslandParams.of(text)), Layer.succeed(IslandInstance, IslandInstance.of({ id: instance, live }))]),
     )
     const tracked =
-      import.meta.env.MAOCODE_HOT && registry.carry !== undefined ? registry.carry.track({ key, instance, component: body.component, made }) : made
+      import.meta.env.NOTRECODE_HOT && registry.carry !== undefined ? registry.carry.track({ key, instance, component: body.component, made }) : made
     known.set(cacheKey, tracked)
     return tracked
   }
@@ -1331,7 +1331,7 @@ export const makeLayoutView = <R>(registry: Registry<R>) => {
               .attr('data-wb-reload-failed', options.key)
               .children(`The updated view could not load (${failure}); the previous version stays. Reload the page to try again.`)
           : // The swap a `--hot` build makes kept the body but not its Model (`model-carry.ts`): say it started over.
-            import.meta.env.MAOCODE_HOT && registry.carry?.restarted(options.key, options.instance) === true
+            import.meta.env.NOTRECODE_HOT && registry.carry?.restarted(options.key, options.instance) === true
             ? h.p
                 .class(styles.placeholder)
                 .attr('role', 'status')

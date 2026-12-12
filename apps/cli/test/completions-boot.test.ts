@@ -7,7 +7,7 @@ import { runCliIn, scratch } from './harness.ts'
 /**
  * Every Tab in a shell runs `mao __complete`, so what that call boots is what a person waits for between keystrokes.
  * The kernel already writes one `plugin setup` row per plugin a boot sets up, and one row per boot phase
- * (`MAOCODE_BOOT_TRACE=1`); the counter reads that real instrumentation rather than trusting a call site, and it is
+ * (`NOTRECODE_BOOT_TRACE=1`); the counter reads that real instrumentation rather than trusting a call site, and it is
  * armed here because a test drives `runCli` directly, bypassing `start.ts` (the one place that arms it from the
  * environment). The two tests are sequential on purpose: the rows are process-wide, so a delta means this call.
  */

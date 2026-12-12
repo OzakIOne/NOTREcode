@@ -4,7 +4,7 @@ import { Config, Effect, Option } from 'effect'
 /**
  * A `mao serve` a service manager runs (`mao serve install`) stays under it across a takeover (owner via the lead,
  * 2026-12-11): a successor that left the unit would leave it inactive, so a crash or a reboot would bring back the old
- * build, or nothing. The unit names itself in `MAOCODE_SERVE_UNIT`, which every server it runs records.
+ * build, or nothing. The unit names itself in `NOTRECODE_SERVE_UNIT`, which every server it runs records.
  *
  * systemd: the successor starts inside the unit (the running server starts it, so it shares the unit's cgroup), and once
  * the successor passed its probation the old server, still the unit's main process, hands it the main pid
@@ -13,7 +13,7 @@ import { Config, Effect, Option } from 'effect'
  */
 
 /** The variable the unit sets: its label (`maocode-serve.service`, `com.maocode.serve`). */
-const variable = 'MAOCODE_SERVE_UNIT'
+const variable = 'NOTRECODE_SERVE_UNIT'
 
 const optionalVariable = (name: string) => Config.option(Config.String(name)).pipe(Effect.orElseSucceed(() => Option.none<string>()))
 

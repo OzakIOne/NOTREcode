@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
  * The disk walk measured on real roots, in its own process: no kernel, no SQLite, no server and no `~/.maocode`, so a
- * number here describes the walk and nothing else. Roots come from `MAOCODE_BENCH_ROOTS` (colon-separated absolute
+ * number here describes the walk and nothing else. Roots come from `NOTRECODE_BENCH_ROOTS` (colon-separated absolute
  * paths): a missing variable is an error, never a guessed home directory.
  *
- *   MAOCODE_BENCH_ROOTS="$(ls -d /path/to/thread-workspaces/* | tr '\n' ':')" node bench/disk-walk/measure.ts
+ *   NOTRECODE_BENCH_ROOTS="$(ls -d /path/to/thread-workspaces/* | tr '\n' ':')" node bench/disk-walk/measure.ts
  *
  * Answers one JSON line: how many roots, files and folders the walk read, how long it took, and its errors.
  */
@@ -14,8 +14,7 @@ import { walkRoots, type DiskRoot } from '../../plugins/disk/src/walk.ts'
 import { DiskRoot as DiskRootSchema } from '../../plugins/disk/src/contracts.ts'
 
 const rootsOf = (value: string | undefined): ReadonlyArray<DiskRoot> => {
-  if (value === undefined || value.trim() === '')
-    throw new Error('MAOCODE_BENCH_ROOTS names the folders to walk (colon-separated absolute paths)')
+  if (value === undefined || value.trim() === '') throw new Error('NOTRECODE_BENCH_ROOTS names the folders to walk (colon-separated absolute paths)')
   return value
     .split(':')
     .filter(path => path.trim() !== '')
@@ -24,7 +23,11 @@ const rootsOf = (value: string | undefined): ReadonlyArray<DiskRoot> => {
       const root = {
         id: `bench:${String(index)}`,
         path,
-        label: path.split('/').filter(part => part !== '').at(-1) ?? path,
+        label:
+          path
+            .split('/')
+            .filter(part => part !== '')
+            .at(-1) ?? path,
         kind: 'thread' as const,
         source: 'config' as const,
       }
@@ -34,9 +37,9 @@ const rootsOf = (value: string | undefined): ReadonlyArray<DiskRoot> => {
 
 const program = Effect.gen(function* () {
   const path = yield* Path.Path
-  const roots = rootsOf(globalThis.process?.env?.['MAOCODE_BENCH_ROOTS'])
+  const roots = rootsOf(globalThis.process?.env?.['NOTRECODE_BENCH_ROOTS'])
   const started = Date.now()
-  const maxFiles = Number(globalThis.process?.env?.['MAOCODE_BENCH_MAX_FILES'] ?? '2000000')
+  const maxFiles = Number(globalThis.process?.env?.['NOTRECODE_BENCH_MAX_FILES'] ?? '2000000')
   const walk = yield* walkRoots({ roots, maxFiles })
   const total = walk.roots.reduce((sum, usage) => sum + usage.sizeBytes, 0)
   const json = JSON.stringify({

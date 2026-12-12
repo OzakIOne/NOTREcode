@@ -67,7 +67,7 @@ describe('the shared server and the ownership ledger', () => {
           const home = yield* fs.makeTempDirectoryScoped({ prefix: 'maocode-daemon-leftovers-' })
           // A short project-idle window is the daemon's tick (half of it): the drain then takes about a second instead of
           // the five a default tick does, while the idle window stays long enough that the daemon never exits on its own.
-          const env = { MAOCODE_HOME: home, MAOCODE_SHARED_SERVER_IDLE_MS: '60000', MAOCODE_SHARED_SERVER_PROJECT_IDLE_MS: '2000' }
+          const env = { NOTRECODE_HOME: home, NOTRECODE_SHARED_SERVER_IDLE_MS: '60000', NOTRECODE_SHARED_SERVER_PROJECT_IDLE_MS: '2000' }
           const mao = (args: ReadonlyArray<string>) =>
             spawner.spawn(
               ChildProcess.make(globalThis.process.execPath, [entry, ...args], {

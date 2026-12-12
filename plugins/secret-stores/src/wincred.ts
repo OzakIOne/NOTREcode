@@ -3,7 +3,7 @@ import { Effect } from 'effect'
 
 /** What Windows has instead, per the plan: the Credential Manager API from an opt-in plugin, or the file store. */
 const next =
-  'Use the plain file backend (`mao config set secret-stores.writeTo file`), or set the key in the server’s environment: `setx MAOCODE_SECRET_<ALIAS> <value>`. The Credential Manager backend is a later opt-in plugin.'
+  'Use the plain file backend (`mao config set secret-stores.writeTo file`), or set the key in the server’s environment: `setx NOTRECODE_SECRET_<ALIAS> <value>`. The Credential Manager backend is a later opt-in plugin.'
 
 /**
  * Windows' row only: it names the Credential Manager, reports `unsupported`, and refuses every read. `cmdkey` can write

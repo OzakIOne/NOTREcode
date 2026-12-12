@@ -9,7 +9,7 @@ import { openSession, openSettings, platform, seeAttached, settingsTab, type Vie
  * the pane beside the list, and `Change theme…` previewing a theme on the whole page as the arrows move, at 1280 and
  * 390 px, until Escape puts the page back (owner round 41).
  *
- * `MAOCODE_SCREENSHOTS=1` writes `apps/web/artifacts/theme-picker/<step>.png`.
+ * `NOTRECODE_SCREENSHOTS=1` writes `apps/web/artifacts/theme-picker/<step>.png`.
  */
 
 const modKey = globalThis.process?.platform === 'darwin' ? 'Meta' : 'Control'

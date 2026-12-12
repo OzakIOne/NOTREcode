@@ -87,7 +87,7 @@ describe('a turn whose run never reaches the journal', () => {
       const failure = Option.getOrUndefined(Cause.findErrorOption(exit.cause))
       if (!(failure instanceof CliFailure)) return assert.fail(`the turn failed with ${String(failure)} instead of a CliFailure`)
       assert.include(failure.message, 'never started')
-      assert.include(failure.hint, 'MAOCODE_SHARED_SERVER=off')
+      assert.include(failure.hint, 'NOTRECODE_SHARED_SERVER=off')
     }),
   )
 

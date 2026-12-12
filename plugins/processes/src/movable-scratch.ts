@@ -84,7 +84,7 @@ const stored = <A, E>(effect: Effect.Effect<A, E>): Effect.Effect<A, ProcessesFa
     error =>
       new ProcessStorageFailure({
         message: `the checkpoint could not be read or written: ${error instanceof Error ? error.message : 'the filesystem refused it'}`,
-        hint: 'Check that MAOCODE_HOME/processes is writable, has room for the declared data, and is not on a read-only mount, then retry the move.',
+        hint: 'Check that NOTRECODE_HOME/processes is writable, has room for the declared data, and is not on a read-only mount, then retry the move.',
       }),
   )
 

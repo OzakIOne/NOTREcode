@@ -37,7 +37,7 @@ const reachFailure = (url: string) => (error: { readonly message: string }) =>
   })
 
 /** The environment variable a `secret:ALIAS` reads, matching the runtime's own rule. */
-const tokenVariable = (alias: string) => `MAOCODE_SECRET_${alias.toUpperCase()}`
+const tokenVariable = (alias: string) => `NOTRECODE_SECRET_${alias.toUpperCase()}`
 
 const normalizeRemoteUrl = (raw: string) =>
   Effect.gen(function* () {
@@ -68,13 +68,13 @@ const resolveToken = (options: { readonly flag: string | undefined; readonly env
     if (!options.flag.startsWith('secret:'))
       return yield* new UsageError({
         message: '--token takes a secret reference, not the token itself',
-        hint: 'Pass --token secret:ALIAS and export MAOCODE_SECRET_ALIAS=<token from the remote server’s server.tokens>; the value never goes on the command line.',
+        hint: 'Pass --token secret:ALIAS and export NOTRECODE_SECRET_ALIAS=<token from the remote server’s server.tokens>; the value never goes on the command line.',
       })
     const alias = options.flag.slice('secret:'.length)
     if (alias === '')
       return yield* new UsageError({
         message: '--token secret: names no alias',
-        hint: 'Pass --token secret:ALIAS, then export MAOCODE_SECRET_ALIAS=<token> on this machine.',
+        hint: 'Pass --token secret:ALIAS, then export NOTRECODE_SECRET_ALIAS=<token> on this machine.',
       })
     const variable = tokenVariable(alias)
     const value = options.env[variable]
@@ -208,7 +208,7 @@ export class Remote {
         if ((probe.wsUrl === undefined || probe.token === undefined) && Option.isNone(effective))
           return yield* new UsageError({
             message: `the page at ${url} does not carry its own maocode-ws/maocode-token, and no --token was given`,
-            hint: 'Pass --token secret:ALIAS so the capture can inject that connection; export MAOCODE_SECRET_ALIAS=<a token from the remote server’s server.tokens>.',
+            hint: 'Pass --token secret:ALIAS so the capture can inject that connection; export NOTRECODE_SECRET_ALIAS=<a token from the remote server’s server.tokens>.',
           })
         return {
           url,
@@ -221,7 +221,7 @@ export class Remote {
       if (Option.isNone(token))
         return yield* new UsageError({
           message: `the remote installation at ${url} needs a token`,
-          hint: 'Pass --token secret:ALIAS and export MAOCODE_SECRET_ALIAS=<a token from that server’s server.tokens>; the value is never printed.',
+          hint: 'Pass --token secret:ALIAS and export NOTRECODE_SECRET_ALIAS=<a token from that server’s server.tokens>; the value is never printed.',
         })
       const origin = new URL(url).origin
       yield* options.verify ?? verifyToken({ url: origin, token: token.value }).pipe(Effect.asVoid)

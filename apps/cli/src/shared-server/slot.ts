@@ -44,7 +44,7 @@ const startLockBodyGraceMs = 1_000
 
 export const decodeServerFile = (value: unknown): Option.Option<ServerFile> => Schema.decodeUnknownOption(ServerFile)(value)
 
-/** The slot directory and its files. `home` is the installation home (`MAOCODE_HOME`, else `$HOME/.maocode`). */
+/** The slot directory and its files. `home` is the installation home (`NOTRECODE_HOME`, else `$HOME/.maocode`). */
 export const slotPaths = Effect.fn('slot paths')(function* (options: { readonly home: string; readonly build: string; readonly envKey: string }) {
   const path = yield* Path.Path
   const directory = path.join(options.home, 'servers', `${options.build}-${options.envKey}`)

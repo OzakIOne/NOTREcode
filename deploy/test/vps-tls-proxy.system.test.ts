@@ -14,7 +14,7 @@ import { vpsLayer } from '../src/vps.ts'
  * host, public DNS, a production certificate, a firewall — is listed in `fixtures/vps-tls-proxy/README.md`.
  */
 
-/** The one token the scratch installation mints (`secret:VPS`, resolved from `MAOCODE_SECRET_VPS`). */
+/** The one token the scratch installation mints (`secret:VPS`, resolved from `NOTRECODE_SECRET_VPS`). */
 const token = 'vps-token-4f2a'
 /** A bearer nobody minted: the 401 the transport must answer before it touches a thread. */
 const invalidToken = 'synthetic-invalid-bearer'
@@ -26,7 +26,7 @@ const fixture = `${import.meta.dirname}/fixtures/vps-tls-proxy/Caddyfile`
 /** Caddy's readiness signal: the proxy serves once its internal issuer has handed out the site certificate. */
 const issuedLine = 'certificate obtained successfully'
 /** The one line of the fixture the mutated case changes: upgrade forwarding is what a WebSocket needs and HTTP does not. */
-const upgrade = 'reverse_proxy {$MAOCODE_UPSTREAM}'
+const upgrade = 'reverse_proxy {$NOTRECODE_UPSTREAM}'
 
 interface Proxy {
   /** `https://localhost:<port>`: the origin a browser or another machine's client would use, not the runtime's address. */
@@ -196,7 +196,7 @@ const withVps = <A, E, R>(options: {
     return yield* options.use({ url: server.url, wsUrl: server.wsUrl })
   }).pipe(
     Effect.provide(
-      vpsLayer().pipe(Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MAOCODE_HOME: options.home, MAOCODE_SECRET_VPS: token } })))),
+      vpsLayer().pipe(Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: options.home, NOTRECODE_SECRET_VPS: token } })))),
     ),
   )
 
@@ -226,7 +226,7 @@ const withProxy = <A, E, R>(options: {
         stdin: 'ignore',
         extendEnv: true,
         // The upstream is the only input the Caddyfile takes; both XDG roots keep the CA and the certificate in the scratch.
-        env: { MAOCODE_UPSTREAM: options.upstream, XDG_DATA_HOME: data, XDG_CONFIG_HOME: `${options.home}/config` },
+        env: { NOTRECODE_UPSTREAM: options.upstream, XDG_DATA_HOME: data, XDG_CONFIG_HOME: `${options.home}/config` },
       }),
       child => Effect.ignore(child.kill({ killSignal: 'SIGTERM', forceKillAfter: '2 seconds' })),
     )

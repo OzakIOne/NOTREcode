@@ -23,7 +23,7 @@ const clean = (text: string) =>
 const snapshot = (name: string, seen: Seen) =>
   Effect.promise(() => expect(clean(seen.text)).toMatchFileSnapshot(`./__screens__/flow-holds-${name}-${seen.model.width}x${seen.model.height}.txt`))
 
-const artifacts = process.env['MAOCODE_SCREENSHOTS'] === '1'
+const artifacts = process.env['NOTRECODE_SCREENSHOTS'] === '1'
 
 /** The frame as evidence, under the order's own directory: `apps/tui/artifacts/g2-holds-empty/`. */
 const record = (name: string, seen: Seen) =>

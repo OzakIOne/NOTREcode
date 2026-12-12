@@ -9,7 +9,7 @@ declare global {
      * `true` in the web build `mao serve --hot` watches (`apps/web/src/build.ts`), a literal `false` in every other build:
      * the model carry below exists only where views are swapped while they are open, and a normal build drops it.
      */
-    readonly MAOCODE_HOT: boolean
+    readonly NOTRECODE_HOT: boolean
   }
 
   interface ImportMeta {

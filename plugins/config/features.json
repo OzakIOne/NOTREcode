@@ -175,7 +175,7 @@
     {
       "id": "profiles",
       "title": "Named profiles, chosen per process, exported and shared",
-      "summary": "A profile is a named overlay of settings: profiles.list and profiles.get read them, profiles.use picks the active one, profiles.create, profiles.remove, profiles.diff, profiles.export and profiles.import manage them, and the selection order is `--profile` / `MAOCODE_PROFILE`, then the installation for this project, its default, then the project suggestion.",
+      "summary": "A profile is a named overlay of settings: profiles.list and profiles.get read them, profiles.use picks the active one, profiles.create, profiles.remove, profiles.diff, profiles.export and profiles.import manage them, and the selection order is `--profile` / `NOTRECODE_PROFILE`, then the installation for this project, its default, then the project suggestion.",
       "surfaces": ["cli", "agent"],
       "operations": [
         "profiles.create",
@@ -191,7 +191,7 @@
         {
           "kind": "unit",
           "file": "plugins/config/test/profiles.test.ts",
-          "test": "selection: --profile / MAOCODE_PROFILE, then the installation for this project, its default, then the project suggestion"
+          "test": "selection: --profile / NOTRECODE_PROFILE, then the installation for this project, its default, then the project suggestion"
         },
         {
           "kind": "unit",

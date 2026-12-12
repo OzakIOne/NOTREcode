@@ -71,7 +71,9 @@ describe('share links on the server profile', () => {
           }).pipe(
             withInvocation(alice),
             Effect.provide(
-              server({ project: null, pluginLoad: 'off' }).pipe(Layer.provide(environment({ MAOCODE_HOME: dirs.home, MAOCODE_SECRET_ALICE: 'alice-token' }))),
+              server({ project: null, pluginLoad: 'off' }).pipe(
+                Layer.provide(environment({ NOTRECODE_HOME: dirs.home, NOTRECODE_SECRET_ALICE: 'alice-token' })),
+              ),
             ),
           )
         }).pipe(Effect.scoped),
@@ -97,7 +99,9 @@ describe('share links on the server profile', () => {
             assert.strictEqual((yield* fetchPage(`${running.url}/share/`)).status, 404)
           }).pipe(
             Effect.provide(
-              server({ project: null, pluginLoad: 'off' }).pipe(Layer.provide(environment({ MAOCODE_HOME: dirs.home, MAOCODE_SECRET_ALICE: 'alice-token' }))),
+              server({ project: null, pluginLoad: 'off' }).pipe(
+                Layer.provide(environment({ NOTRECODE_HOME: dirs.home, NOTRECODE_SECRET_ALICE: 'alice-token' })),
+              ),
             ),
           )
         }).pipe(Effect.scoped),

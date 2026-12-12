@@ -5,7 +5,7 @@ import { type CliResult, recordOutput, runCliIn, scratch } from './harness.ts'
 
 /**
  * Share links on the CLI channel: the generated `share-links` commands of `plugins/share-links`, recorded under
- * `apps/cli/artifacts/` with `MAOCODE_SCREENSHOTS=1`. A real token never reaches a recording: the `/share/<token>` lines
+ * `apps/cli/artifacts/` with `NOTRECODE_SCREENSHOTS=1`. A real token never reaches a recording: the `/share/<token>` lines
  * are replaced with `/share/<token>` before they are written.
  */
 describe('mao share-links: read-only public links', () => {

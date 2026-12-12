@@ -156,8 +156,8 @@ program.pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, Wo
   allocation inside a 64 MB scope is killed and reads `killed: memory cap 64 MB` with the setting that raises it, the
   same allocation under 512 MB finishes with systemd's own output silenced, and a child environment with no
   `XDG_RUNTIME_DIR` is refused with the `memoryMb` fallback named and the command never run. A box with no reachable
-  user manager fails the first case instead of skipping the cap: `MAOCODE_TEST_NO_USER_MANAGER=1` declares one that has
-  none, the way CI declares `MAOCODE_TEST_NETWORK_SANDBOX=refused`.
+  user manager fails the first case instead of skipping the cap: `NOTRECODE_TEST_NO_USER_MANAGER=1` declares one that has
+  none, the way CI declares `NOTRECODE_TEST_NETWORK_SANDBOX=refused`.
 - `test/file-changed.test.ts`: a file written from outside the tools is reported at the next step with its relative path
   and no contents, a file the thread edited is not, a second change is reported again, a removed file is a change, the
   list stops at ten plus a count, receipts are per thread, and the default (off) reports nothing.

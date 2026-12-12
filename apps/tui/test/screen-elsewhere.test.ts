@@ -330,13 +330,13 @@ const transcript = [
   '',
 ].join('\n')
 
-/** The transcript, written on `MAOCODE_SCREENSHOTS=1` and compared otherwise, so the evidence cannot drift. */
+/** The transcript, written on `NOTRECODE_SCREENSHOTS=1` and compared otherwise, so the evidence cannot drift. */
 const record = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
   const file = path.join(import.meta.dirname, '..', 'artifacts', 'elsewhere-scope.txt')
-  if (globalThis.process?.env['MAOCODE_SCREENSHOTS'] === '1') return yield* fs.writeFileString(file, transcript)
-  assert.strictEqual(yield* fs.readFileString(file), transcript, 'apps/tui/artifacts/elsewhere-scope.txt drifted; refresh it with MAOCODE_SCREENSHOTS=1')
+  if (globalThis.process?.env['NOTRECODE_SCREENSHOTS'] === '1') return yield* fs.writeFileString(file, transcript)
+  assert.strictEqual(yield* fs.readFileString(file), transcript, 'apps/tui/artifacts/elsewhere-scope.txt drifted; refresh it with NOTRECODE_SCREENSHOTS=1')
 })
 
 describe('the elsewhere transcript', () => {

@@ -5,7 +5,7 @@ import { builtinPlugins, local, type ProfileOptions, type Runtime, runtimeInfo }
 import { environment, platform, scratch } from './harness.ts'
 
 const session = <A, E>(options: { readonly home: string; readonly profile?: ProfileOptions; readonly use: Effect.Effect<A, E, Kernel | Runtime> }) =>
-  options.use.pipe(Effect.provide(local(options.profile).pipe(Layer.provide(environment({ MAOCODE_HOME: options.home })))))
+  options.use.pipe(Effect.provide(local(options.profile).pipe(Layer.provide(environment({ NOTRECODE_HOME: options.home })))))
 
 /**
  * The spaces built-in is opt-in (spaces plan §2.8, lead decision 2026-11-26): an installation pays no operation, no

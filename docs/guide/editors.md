@@ -65,12 +65,12 @@ Pick NOTREcode in the new-thread menu; Zed spawns `mao acp` and talks JSON-RPC 2
 `env` in an entry is a map of values, so NOTREcode's entry leaves it empty: the editor's own environment is what the agent
 gets, and cwd is the workspace. These variables change what it serves:
 
-| variable                 | effect                                                                                              |
-| ------------------------ | --------------------------------------------------------------------------------------------------- |
-| `MAOCODE_HOME`           | the installation it reads and writes (default `~/.maocode`): plugins, config, threads, accounts     |
-| `MAOCODE_PROJECT`        | the project `session/new` accepts, when the editor's cwd is not the one you want served             |
-| `MAOCODE_PROFILE`        | the user profile for that process (a shell alias per editor or per project is a small profile file) |
-| `MAOCODE_SCRIPTED_MODEL` | a JSON script of turns instead of a model: a demo or a test that spends no tokens                   |
+| variable                   | effect                                                                                              |
+| -------------------------- | --------------------------------------------------------------------------------------------------- |
+| `NOTRECODE_HOME`           | the installation it reads and writes (default `~/.maocode`): plugins, config, threads, accounts     |
+| `NOTRECODE_PROJECT`        | the project `session/new` accepts, when the editor's cwd is not the one you want served             |
+| `NOTRECODE_PROFILE`        | the user profile for that process (a shell alias per editor or per project is a small profile file) |
+| `NOTRECODE_SCRIPTED_MODEL` | a JSON script of turns instead of a model: a demo or a test that spends no tokens                   |
 
 ## What a session is
 

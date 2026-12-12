@@ -5,7 +5,7 @@ import { recordOutput, runCliIn, scratch, withScript } from './harness.ts'
 import { scrub } from './scrub.ts'
 
 /**
- * One recorded transcript (golden rule 9): `MAOCODE_SCREENSHOTS=1` writes `artifacts/<name>.txt`, and a normal run
+ * One recorded transcript (golden rule 9): `NOTRECODE_SCREENSHOTS=1` writes `artifacts/<name>.txt`, and a normal run
  * compares the committed file with what the command printed this time, so a recording that aged goes red instead of
  * staying wrong. The three `backlog start`/`claim`/`reconcile` transcripts (BL3) were written and never compared until
  * this did.
@@ -18,7 +18,7 @@ const recording = (options: {
 }) =>
   Effect.gen(function* () {
     yield* recordOutput(options)
-    const capture = Option.getOrUndefined(yield* Config.option(Config.String('MAOCODE_SCREENSHOTS')).pipe(Effect.orElseSucceed(() => Option.none())))
+    const capture = Option.getOrUndefined(yield* Config.option(Config.String('NOTRECODE_SCREENSHOTS')).pipe(Effect.orElseSucceed(() => Option.none())))
     if (capture === '1') return
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
@@ -27,7 +27,7 @@ const recording = (options: {
     assert.strictEqual(
       committed,
       `$ ${options.command}\n${scrub({ text: options.text, replace: options.replace, home })}`,
-      `run MAOCODE_SCREENSHOTS=1 to refresh artifacts/${options.name}.txt`,
+      `run NOTRECODE_SCREENSHOTS=1 to refresh artifacts/${options.name}.txt`,
     )
   })
 

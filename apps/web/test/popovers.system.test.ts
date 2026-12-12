@@ -7,7 +7,7 @@ import { openSession, platform, seeAttached, seeVisible, type Viewport } from '.
  * Owner round 17 (items 3, 5, 7): every popover on the composer keeps one contract, Radix's and DSH's. It hangs from its
  * trigger, its search (if any) has the focus, a press on the trigger closes it again, a press outside or Escape closes
  * it and gives the focus back to the trigger, opening it moves nothing on the page, and a menu shrinks and scrolls when
- * the window leaves little room. Screenshots under `apps/web/artifacts/popovers-r17/` with `MAOCODE_SCREENSHOTS=1`.
+ * the window leaves little room. Screenshots under `apps/web/artifacts/popovers-r17/` with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const desktop: Viewport = { name: 'desktop', width: 1280, height: 800 }

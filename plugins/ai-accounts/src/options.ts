@@ -13,9 +13,9 @@ const CliOverride = Schema.Struct({
 const Millis = Schema.Int.check(Schema.isGreaterThan(0))
 
 export const AiAccountsOptions = Schema.Struct({
-  /** Where new private profiles go (`<root>/<kind>/<id>`). Default: `$MAOCODE_HOME/ai-accounts/profiles`, else `~/.maocode/…`. */
+  /** Where new private profiles go (`<root>/<kind>/<id>`). Default: `$NOTRECODE_HOME/ai-accounts/profiles`, else `~/.maocode/…`. */
   profilesRoot: Schema.optionalKey(Schema.String).annotate({
-    description: 'Where new private profiles go (`<root>/<kind>/<id>`). Default: `$MAOCODE_HOME/ai-accounts/profiles`, else `~/.maocode/…`.',
+    description: 'Where new private profiles go (`<root>/<kind>/<id>`). Default: `$NOTRECODE_HOME/ai-accounts/profiles`, else `~/.maocode/…`.',
   }),
   /** The default `accounts.select` strategy: priority (default), most-remaining, round-robin, sticky, or a contributed one. */
   strategy: Schema.optionalKey(Schema.String).annotate({
@@ -167,12 +167,12 @@ export const AiAccountsOptions = Schema.Struct({
   }),
   /**
    * The id this installation answers as in maintenance grants and fleet plans. Default: created once under
-   * `$MAOCODE_HOME/harness-maintenance/machine-id` and kept, so a grant issued here names this machine and a copied grant
+   * `$NOTRECODE_HOME/harness-maintenance/machine-id` and kept, so a grant issued here names this machine and a copied grant
    * never matches.
    */
   machineId: Schema.optionalKey(Schema.String).annotate({
     description:
-      'The id this installation answers as in maintenance grants and fleet plans. Default: created once under `$MAOCODE_HOME/harness-maintenance/machine-id` and kept, so a grant issued here names this machine and a copied grant never matches.',
+      'The id this installation answers as in maintenance grants and fleet plans. Default: created once under `$NOTRECODE_HOME/harness-maintenance/machine-id` and kept, so a grant issued here names this machine and a copied grant never matches.',
   }),
   /**
    * Where a downloaded release binary may have been built: `releases.verify` accepts one only when its SHA-256 matches

@@ -5,7 +5,7 @@ import { fill, openSession, openSettings, platform, seeAttached, settingsTab, ty
 /**
  * Owner round 36 (images 10–12) on the real app: General's About sits close under the search with no tall gap; a search
  * folds a plugin that is off under its name with Enable; the section column has a filter of its own.
- * `MAOCODE_SCREENSHOTS=1` writes `apps/web/artifacts/settings-r36-*.png`.
+ * `NOTRECODE_SCREENSHOTS=1` writes `apps/web/artifacts/settings-r36-*.png`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [

@@ -7,7 +7,7 @@ import { cliErrors } from './errors.ts'
  * The key `mao upgrade` trusts. A release ships `SHA256SUMS` beside its binaries, and a checksum published next to the
  * bytes proves only that the two agree: an upload token, a compromised bucket or a rerouted mirror can publish both. So
  * `.github/workflows/release-cli.yml` also writes `SHA256SUMS.sig`, an Ed25519 signature over the exact bytes of
- * `SHA256SUMS`, made with `secrets.MAOCODE_RELEASE_SIGNING_KEY` (see `tooling/release-sign/`). This module holds the
+ * `SHA256SUMS`, made with `secrets.NOTRECODE_RELEASE_SIGNING_KEY` (see `tooling/release-sign/`). This module holds the
  * public half and the one check: a release whose checksum is not signed by this key is refused, and `--allow-unsigned` is
  * the explicit opt-in that installs it anyway — never the default.
  *
@@ -17,7 +17,7 @@ import { cliErrors } from './errors.ts'
 
 /**
  * The base64 Ed25519 public key the release workflow signs `SHA256SUMS` with: the public half of the seed in
- * `secrets.MAOCODE_RELEASE_SIGNING_KEY` (generated 2026-12-05 by `node tooling/release-sign/main.ts keygen`).
+ * `secrets.NOTRECODE_RELEASE_SIGNING_KEY` (generated 2026-12-05 by `node tooling/release-sign/main.ts keygen`).
  */
 const releasePublicKey = 'SRFWnL1uIWG3yIMY5JUuhJOd/Cjy1E7oNCMMRotQgl4='
 
@@ -61,7 +61,7 @@ const signatureAt = (url: string) =>
     if (status !== 200)
       return yield* cliErrors.failure(
         `${url} answered HTTP ${String(status)}`,
-        'The release is incomplete or the origin is wrong; check `MAOCODE_RELEASE_API`, then run `mao upgrade` again.',
+        'The release is incomplete or the origin is wrong; check `NOTRECODE_RELEASE_API`, then run `mao upgrade` again.',
       )
     return Option.some(yield* response.value.text.pipe(Effect.mapError(error => unreachable(url, error))))
   })

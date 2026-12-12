@@ -20,7 +20,7 @@
 # Port 0: the kernel picks a free port and Caddy logs it as `actual_address`, so two runs never collide and no fixed
 # port can be busy. Readiness is the `certificate obtained successfully` line, never a sleep.
 https://localhost:0 {
-	# `MAOCODE_UPSTREAM` is the `127.0.0.1:<port>` the runtime bound for this run. Upgrade forwarding is Caddy's
+	# `NOTRECODE_UPSTREAM` is the `127.0.0.1:<port>` the runtime bound for this run. Upgrade forwarding is Caddy's
 	# default, which is the behaviour under test: `header_up -Upgrade` in the same block is the mutation that removes it.
-	reverse_proxy {$MAOCODE_UPSTREAM}
+	reverse_proxy {$NOTRECODE_UPSTREAM}
 }

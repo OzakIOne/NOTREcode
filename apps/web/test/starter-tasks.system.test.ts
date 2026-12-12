@@ -64,7 +64,7 @@ describe('an empty thread', () => {
               PATH: process.env.PATH ?? '',
               // The starters are off by default (no suggestion row above a new composer): this session turns the plugin
               // on, which is how an owner gets the rows back.
-              MAOCODE_WEB_ENABLE: 'starters',
+              NOTRECODE_WEB_ENABLE: 'starters',
             },
           })
 

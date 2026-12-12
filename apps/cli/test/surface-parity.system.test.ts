@@ -139,7 +139,7 @@ describe('the installed surface reaches every channel', () => {
             yield* fs.makeDirectory(path.dirname(path.join(source, name)), { recursive: true })
             yield* fs.writeFileString(path.join(source, name), text)
           }
-          const env = { MAOCODE_HOME: home, MAOCODE_PROJECT: project, MAOCODE_OPEN: '0' }
+          const env = { NOTRECODE_HOME: home, NOTRECODE_PROJECT: project, NOTRECODE_OPEN: '0' }
           const mao = (...args: ReadonlyArray<string>) => runCliIn({ home, project, args, env })
 
           // Installing is the step every channel follows; `plugins info` names the operations it now serves.

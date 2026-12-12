@@ -10,13 +10,13 @@ shell still drawing. The timer is the `Harnesses` tab's click → the first CLI 
 process (reload → Settings → Harnesses). 3 runs each, medians; `mao traces list --operation harness.updatePlan` reads the
 request's own spans back.
 
-| cell (wall, ms)                          | before (main@origin) | after, as committed | after, this revision |
-| ---------------------------------------- | -------------------- | ------------------- | -------------------- |
-| cold: first open, fresh server            | 859                  | 853                 | 855                  |
-| warm: every open after                    | 1 336                | 326                 | **117**              |
-| cold, traced `harness.updatePlan`         | 762                  | 453                 | 443                  |
-| warm, traced `harness.updatePlan`         | 846                  | 268                 | **96**               |
-| runs (cold / warm), mm                   | 859/1336, 1336/832, 853/1361 | 860/343, 847/326, 853/324 | 857/206, 848/117, 855/111 |
+| cell (wall, ms)                   | before (main@origin)         | after, as committed       | after, this revision      |
+| --------------------------------- | ---------------------------- | ------------------------- | ------------------------- |
+| cold: first open, fresh server    | 859                          | 853                       | 855                       |
+| warm: every open after            | 1 336                        | 326                       | **117**                   |
+| cold, traced `harness.updatePlan` | 762                          | 453                       | 443                       |
+| warm, traced `harness.updatePlan` | 846                          | 268                       | **96**                    |
+| runs (cold / warm), mm            | 859/1336, 1336/832, 853/1361 | 860/343, 847/326, 853/324 | 857/206, 848/117, 855/111 |
 
 What the numbers say:
 
@@ -36,13 +36,13 @@ that cell unchanged (1 850 / 1 846 ms). The section's cost is the two rows above
 Same build, one fresh process and home per run, median of 3 (a fresh process is the only cold read: the cache lives in
 the process):
 
-| command                          | before | after, as committed | after, this revision |
-| -------------------------------- | ------ | ------------------- | -------------------- |
-| `mao --version`                  | 27 ms  | 24 ms               | 25 ms                |
-| `mao ops list` (boot, all builtins) | 358 ms | 340 ms       | 341 ms               |
-| `mao harness versions`           | 1 357 ms | 1 201 ms           | 1 170 ms             |
-| `mao harness plan`               | 1 324 ms | 1 193 ms           | 1 125 ms             |
-| traced `harness.versions`        | 644 ms | 472 ms              | 447 ms               |
+| command                             | before   | after, as committed | after, this revision |
+| ----------------------------------- | -------- | ------------------- | -------------------- |
+| `mao --version`                     | 27 ms    | 24 ms               | 25 ms                |
+| `mao ops list` (boot, all builtins) | 358 ms   | 340 ms              | 341 ms               |
+| `mao harness versions`              | 1 357 ms | 1 201 ms            | 1 170 ms             |
+| `mao harness plan`                  | 1 324 ms | 1 193 ms            | 1 125 ms             |
+| traced `harness.versions`           | 644 ms   | 472 ms              | 447 ms               |
 
 Boot is identical (`ops list` boots every builtin and prints the registry), and the version read is faster, not slower.
 The 2 708 ms came from the machine, not the code: the change's own run at the time recorded `mao harness versions` median
@@ -66,10 +66,10 @@ unused `realPath` for every candidate) and then `locate` (`stat` plus `realPath`
 node apps/cli/build.ts --no-binaries --out-dir <out>/bundle
 ```
 
-Then, per build: a fresh `MAOCODE_HOME`, `mao plugins enable tracing`, `config set web.settingsOpensIn overlay`,
+Then, per build: a fresh `NOTRECODE_HOME`, `mao plugins enable tracing`, `config set web.settingsOpensIn overlay`,
 `config set web.setupOpens never`, `mao serve --port 0`; mint the owner link by `POST <url>/invoke/web.login` with
 `Bearer <home>/secrets/SERVER_OWNER`; Playwright: `#connection[data-status="connected"]` →
 `[data-plugins="loaded"]` → `#open-settings` → `dialog role=tab name="Harnesses"` → time to
 `#harnesses [data-provider="claude"]`; then reload the page and repeat for the warm cell. Read the spans with
 `mao traces list --operation harness.updatePlan --json --since <epoch-ms>` and `mao traces get <trace> --json`.
-The CLI rows are `node apps/cli/src/main.ts <command> --json` with `HOME`/`MAOCODE_HOME` on a fresh directory.
+The CLI rows are `node apps/cli/src/main.ts <command> --json` with `HOME`/`NOTRECODE_HOME` on a fresh directory.

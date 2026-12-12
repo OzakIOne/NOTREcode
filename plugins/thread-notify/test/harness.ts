@@ -64,7 +64,7 @@ export const session = <A, E>(input: SessionInput, use: Effect.Effect<A, E, Kern
     builtins: [...builtinPlugins.filter(entry => entry.id !== 'thread-notify'), ...extra],
     plugins: [threadNotifyPlugin(input.notify), ...(input.plugins ?? [])],
   })
-  const environment = Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MAOCODE_HOME: input.home } })))
+  const environment = Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: input.home } })))
   return use.pipe(Effect.provideService(CurrentInvocation, alice), Effect.scoped, Effect.provide(runtime.pipe(Layer.provide(environment))))
 }
 

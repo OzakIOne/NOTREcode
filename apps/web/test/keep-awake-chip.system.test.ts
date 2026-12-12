@@ -9,7 +9,7 @@ import { count, openSession, openThreads, platform, seeAttached, seeText, seeVis
  * live through `config.set`, then a fresh page), and the status bar draws `Keeping awake · 1` at 1280 and 390 px — 390
  * with the drawer open and the pill measured at the 44 px touch target. Clicking it names the work holding the machine
  * awake and nothing about how it runs, and with the plugin back on `auto` the same page draws no pill at all.
- * Screenshots under `apps/web/artifacts/` with `MAOCODE_SCREENSHOTS=1`.
+ * Screenshots under `apps/web/artifacts/` with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [

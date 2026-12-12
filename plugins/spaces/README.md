@@ -99,7 +99,7 @@ history, search a word, create a thread, pin the page into it `inline`, list tha
 as JSON. Slugs, paths, versions and revisions are the durable part; every space, page and draft id, the thread id and
 every timestamp are replaced with `<space>`, `<page>`, `<draft>`, `<thread>` and `<time>`.
 `test/cli-session.system.test.ts` replays the session and fails on any difference; record it again with
-`MAOCODE_SCREENSHOTS=1 pnpm exec vitest run --project system plugins/spaces/test/cli-session.system.test.ts`.
+`NOTRECODE_SCREENSHOTS=1 pnpm exec vitest run --project system plugins/spaces/test/cli-session.system.test.ts`.
 
 ## Search
 

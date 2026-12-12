@@ -16,12 +16,12 @@ const Listed = Schema.Array(Schema.Struct({ id: Schema.String, kind: Schema.Stri
  * The number is a claim about a quiet developer machine (85 ms `ops` / 104 ms `threads list` on an M4). A hosted CI runner
  * is a slower, shared 4-vCPU VM: run 45801832094 hit this test's 60 s timeout while still sampling, and a 4-vCPU Linux
  * box measured `threads list` best 353 ms pinned to one CPU. The acceptance job therefore sets
- * `MAOCODE_BOOT_BUDGET=off`: the run keeps the functional half (registry without storage, embedded SQLite, threads) and
+ * `NOTRECODE_BOOT_BUDGET=off`: the run keeps the functional half (registry without storage, embedded SQLite, threads) and
  * logs its samples, without asserting a hardware number no shared runner has proven. plans/17 T14 records the missing
  * shared-runner proof.
  */
 const budgetMillis = 200
-const budgetEnforced = globalThis.process.env.MAOCODE_BOOT_BUDGET !== 'off'
+const budgetEnforced = globalThis.process.env.NOTRECODE_BOOT_BUDGET !== 'off'
 const maxRuns = budgetEnforced ? 25 : 3
 
 const sorted = (values: ReadonlyArray<number>) => [...values].sort((left, right) => left - right)
@@ -48,7 +48,7 @@ describe('criterion 1: a minimal local CLI boots in under 200 ms with embedded s
         // The core profile: embedded SQLite in the installation home, created on first use; nothing else to start.
         const empty = yield* maoOk(cli, where, ['threads', 'list'])
         assert.include(empty.stdout, 'no threads yet')
-        assert.isTrue(yield* fs.exists(database), 'threads live in the embedded SQLite file under MAOCODE_HOME')
+        assert.isTrue(yield* fs.exists(database), 'threads live in the embedded SQLite file under NOTRECODE_HOME')
         const created = yield* maoOk(cli, where, ['threads', 'new', 'first thread'])
         const threadId = created.stdout.split('\n')[0] ?? ''
         const listed = yield* maoOk(cli, where, ['threads', 'list'])

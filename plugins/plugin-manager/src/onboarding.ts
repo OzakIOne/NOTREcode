@@ -61,7 +61,7 @@ const harnessTail: ReadonlyArray<OnboardingStep> = [
   {
     id: 'model-account',
     title: 'Add an API-key model account',
-    hint: 'Add an account for a model provider; its API key stays an environment variable (MAOCODE_SECRET_<ALIAS>), referenced as secret:<ALIAS>.',
+    hint: 'Add an account for a model provider; its API key stays an environment variable (NOTRECODE_SECRET_<ALIAS>), referenced as secret:<ALIAS>.',
     // Its own check is the paid key it adds; a signed-in subscription settles it too, because then nothing answers
     // through an API key and none is needed (QA 2026-12-09, finding 3).
     check: { operation: 'plugins.info', input: { id: 'models' }, path: 'config.accounts' },
@@ -72,7 +72,7 @@ const harnessTail: ReadonlyArray<OnboardingStep> = [
       label: 'Add account',
       prompts: [
         { key: 'provider', label: 'Provider', default: 'anthropic', choices: ['anthropic', 'openai', 'deepseek', 'openrouter'] },
-        { key: 'secret', label: 'Secret alias (the key is read from MAOCODE_SECRET_<alias>)', default: 'ANTHROPIC_KEY' },
+        { key: 'secret', label: 'Secret alias (the key is read from NOTRECODE_SECRET_<alias>)', default: 'ANTHROPIC_KEY' },
       ],
     },
     // Its command is built from the two answers above (`commandOf`): `mao plugins configure models '<json>'` is not a
@@ -122,7 +122,7 @@ const harnessTail: ReadonlyArray<OnboardingStep> = [
     // The step that makes `mao serve` work from instinct: the same minting the CLI does on loopback, with the web UI.
     id: 'serve-web',
     title: 'Serve this installation and the web UI',
-    hint: 'Mint the owner server token (stored in MAOCODE_HOME/secrets, mode 0600, never printed) and serve on 127.0.0.1; `mao serve` then prints a one-use web login link.',
+    hint: 'Mint the owner server token (stored in NOTRECODE_HOME/secrets, mode 0600, never printed) and serve on 127.0.0.1; `mao serve` then prints a one-use web login link.',
     check: chosen('server.tokens'),
     action: { operation: 'server.ownerToken', input: {}, label: 'Mint the owner token' },
     command: 'mao serve',

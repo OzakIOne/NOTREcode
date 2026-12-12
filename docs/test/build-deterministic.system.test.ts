@@ -54,8 +54,8 @@ describe('docs build', () => {
         const first = yield* fs.makeTempDirectoryScoped({ prefix: 'maocode-docs-a-' })
         const second = yield* fs.makeTempDirectoryScoped({ prefix: 'maocode-docs-b-' })
         const astro = path.join(site, '..', 'node_modules', 'astro', 'bin', 'astro.mjs')
-        yield* node({ args: [astro, 'build'], cwd: site, env: { MAOCODE_DOCS_OUT_DIR: first } })
-        yield* node({ args: [astro, 'build'], cwd: site, env: { MAOCODE_DOCS_OUT_DIR: second } })
+        yield* node({ args: [astro, 'build'], cwd: site, env: { NOTRECODE_DOCS_OUT_DIR: first } })
+        yield* node({ args: [astro, 'build'], cwd: site, env: { NOTRECODE_DOCS_OUT_DIR: second } })
         const left = yield* tree(first)
         const right = yield* tree(second)
         assert.deepStrictEqual(

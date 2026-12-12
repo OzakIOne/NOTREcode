@@ -6,7 +6,7 @@ scratch `mao serve` cost, and how much does one scripted turn add? It exists bec
 install's service, a live terminal daemon and an agent's own CLI; and summing recorded RSS across a tree counts every
 shared page once per process.
 
-The harness spawns its own server on a scratch `MAOCODE_HOME` and `--port 0`, records the pid **and the kernel's start
+The harness spawns its own server on a scratch `NOTRECODE_HOME` and `--port 0`, records the pid **and the kernel's start
 time** of what it spawned, and reads only `/proc` — `stat`, `status` and `smaps_rollup` — under the pids that identity and
 its parent links select. It never reads `environ` or `cmdline`, never opens the directory of a process another user owns,
 and never signals anything but the pid it started.

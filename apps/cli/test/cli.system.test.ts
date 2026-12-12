@@ -83,7 +83,7 @@ describe('mao bundle', () => {
             { callers: [profile ?? ''], marker: 'Check the account plugin, or configure models.accounts.', what: '@maocode/models from the profile' },
             { callers: [profile ?? ''], marker: 'The planning turn is still running: wait for its plan', what: '@maocode/agent-loop from the profile' },
             { callers: [profile ?? ''], marker: 'process-environment', what: '@maocode/tools-core from the profile' },
-            { callers: [profile ?? ''], marker: 'MAOCODE_PORT_', what: '@maocode/workspace-jj from the profile' },
+            { callers: [profile ?? ''], marker: 'NOTRECODE_PORT_', what: '@maocode/workspace-jj from the profile' },
             // `@effect/platform-node/NodeHttpServer` imports the fetch client as a namespace for its test layer, so a static
             // import of that module anywhere in the boot drags it in; `transport/node-server.ts` imports it on demand.
             { callers: [profile ?? ''], marker: 'effect/http/FetchHttpClient/Fetch', what: 'the fetch client from @effect/platform-node NodeHttpServer' },
@@ -113,7 +113,7 @@ describe('mao bundle', () => {
           const alone = path.join(home, 'entry-alone')
           yield* fs.makeDirectory(alone)
           yield* fs.copyFile(path.join(dist, 'mao.mjs'), path.join(alone, 'mao.mjs'))
-          const version = yield* node([path.join(alone, 'mao.mjs'), '--version'], { cwd: alone, env: { MAOCODE_HOME: home } })
+          const version = yield* node([path.join(alone, 'mao.mjs'), '--version'], { cwd: alone, env: { NOTRECODE_HOME: home } })
           assert.strictEqual(version.stderr, '')
           assert.strictEqual(version.exitCode, ChildProcessSpawner.ExitCode(0))
           assert.match(
@@ -124,7 +124,7 @@ describe('mao bundle', () => {
 
           const ran = yield* node([path.join(dist, 'mao.mjs'), 'ops', '--json'], {
             cwd: project,
-            env: { MAOCODE_HOME: home, MAOCODE_PROJECT: project },
+            env: { NOTRECODE_HOME: home, NOTRECODE_PROJECT: project },
           })
           assert.strictEqual(ran.exitCode, 0, ran.stderr)
           assert.include(ran.stdout, '"id": "threads.create"')
@@ -136,7 +136,7 @@ describe('mao bundle', () => {
           const pluginHome = path.join(home, 'with-broken-plugin')
           yield* fs.makeDirectory(path.join(pluginHome, 'plugins'), { recursive: true })
           yield* fs.writeFileString(path.join(pluginHome, 'plugins', 'broken.plugin.ts'), 'export default {\n')
-          const brokenEnv = { MAOCODE_HOME: pluginHome, MAOCODE_PROJECT: project }
+          const brokenEnv = { NOTRECODE_HOME: pluginHome, NOTRECODE_PROJECT: project }
           const Listed = Schema.Array(Schema.Struct({ id: Schema.String }))
 
           const ops = yield* node([path.join(dist, 'mao.mjs'), 'ops', '--json'], { cwd: project, env: brokenEnv })
@@ -158,7 +158,7 @@ describe('mao bundle', () => {
           // Dogfooding F17: the bundle's `mao ps` waited 15 s for a supervisor it could not start, then pointed at a log
           // nobody wrote. The bundle now re-enters its own entry as `__supervisor` (bundle-processes.system.test.ts runs a
           // process through a copied bundle); a read still answers the empty table, and the supervisor it starts stops here.
-          const psEnv = { MAOCODE_HOME: home, MAOCODE_PROJECT: project }
+          const psEnv = { NOTRECODE_HOME: home, NOTRECODE_PROJECT: project }
           const ps = yield* node([path.join(dist, 'mao.mjs'), 'ps'], { cwd: project, env: psEnv })
           assert.strictEqual(ps.exitCode, 0, ps.stderr)
           assert.include(ps.stdout, 'no processes yet')
@@ -174,7 +174,7 @@ describe('mao bundle', () => {
           yield* fs.makeDirectory(backlogHome)
           yield* fs.writeFileString(path.join(backlogHome, 'config.json'), JSON.stringify({ plugins: { builtin: { backlog: { enabled: true } } } }))
           yield* fs.writeFileString(path.join(backlogHome, 'turns.json'), JSON.stringify([{ text: ['Done.'] }]))
-          const backlogEnv = { MAOCODE_HOME: backlogHome, MAOCODE_PROJECT: backlogHome, MAOCODE_SCRIPTED_MODEL: path.join(backlogHome, 'turns.json') }
+          const backlogEnv = { NOTRECODE_HOME: backlogHome, NOTRECODE_PROJECT: backlogHome, NOTRECODE_SCRIPTED_MODEL: path.join(backlogHome, 'turns.json') }
           const created = yield* node([path.join(dist, 'mao.mjs'), 'backlog', 'create', '--title', 'Dogfood a start', '--json'], {
             cwd: backlogHome,
             env: backlogEnv,

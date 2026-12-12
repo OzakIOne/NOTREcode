@@ -137,7 +137,7 @@ const program = Effect.gen(function* () {
   const started = yield* spawner.spawn(
     ChildProcess.make(process.execPath ?? 'node', [path.join(repo, 'apps/web/src/dev.ts'), '--port', '0', '--server-port', '0', '--home', home], {
       cwd: path.join(repo, 'apps/web'),
-      env: { MAOCODE_OPEN: '0', NODE_NO_WARNINGS: '1', ...(yield* testOwnerEnv) },
+      env: { NOTRECODE_OPEN: '0', NODE_NO_WARNINGS: '1', ...(yield* testOwnerEnv) },
       extendEnv: true,
     }),
   )

@@ -12,7 +12,7 @@ const usage = `pnpm run sdk:gen [--out <file>] [--augment] [--only <id|prefix.*>
 
 Without --url/--home/--project, boots a fresh installation (first-party plugins only) and rewrites the SDK's own
 registry. A plugin author points it at an installation with their plugin (--home/--project, or --url with the token
-in the variable --token-env names, default MAOCODE_TOKEN) and writes an --augment file into their project.`
+in the variable --token-env names, default NOTRECODE_TOKEN) and writes an --augment file into their project.`
 
 const failed = (what: string) => (error: unknown) =>
   new UsageError({ message: `${what}: ${error instanceof Error ? error.message : String(error)}`, hint: errorHint({ error, channel: 'cli' }) })
@@ -38,7 +38,7 @@ const parse = (args: ReadonlyArray<string>) =>
       check: false,
       only: [],
       url: undefined,
-      tokenEnv: 'MAOCODE_TOKEN',
+      tokenEnv: 'NOTRECODE_TOKEN',
       home: undefined,
       project: undefined,
     }

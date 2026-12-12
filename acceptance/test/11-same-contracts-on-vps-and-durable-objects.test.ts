@@ -72,7 +72,7 @@ describe('criterion 11: the same contracts on a VPS and on Cloudflare Durable Ob
         })
         const vps = yield* spawnLongRunning('node', [path.join(deploy, 'src/vps.ts')], {
           cwd: deploy,
-          env: { MAOCODE_HOME: vpsHome.home, MAOCODE_SECRET_VPS: 'vps-token' },
+          env: { NOTRECODE_HOME: vpsHome.home, NOTRECODE_SECRET_VPS: 'vps-token' },
         })
         const vpsUrl = /listening on (http:\/\/[^\s)]+)/.exec(yield* vps.waitFor(/maocode VPS listening on http/))?.[1] ?? ''
 

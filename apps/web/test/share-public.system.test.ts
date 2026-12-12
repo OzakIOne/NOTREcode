@@ -13,10 +13,10 @@ import { servedBundle } from './served-app.ts'
  * internet) and the invitation is made on the public URL. Bea's browser then arrives the way a Funnel delivers her: at the
  * public host, carrying `Tailscale-Funnel-Request`. She is never handed the owner's page, her invitation opens the one
  * thread, another thread's address shows her nothing, and Stop ends the public URL.
- * `MAOCODE_SCREENSHOTS=1` writes `apps/web/artifacts/r47-share/{desktop,phone}-{01-offer,02-reachable}.png`.
+ * `NOTRECODE_SCREENSHOTS=1` writes `apps/web/artifacts/r47-share/{desktop,phone}-{01-offer,02-reachable}.png`.
  */
 
-const screenshots = globalThis.process?.env.MAOCODE_SCREENSHOTS === '1'
+const screenshots = globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1'
 
 const desktop: Viewport = { name: 'desktop', width: 1280, height: 800 }
 const phone: Viewport = { name: 'phone', width: 390, height: 844, touch: true }
@@ -70,9 +70,9 @@ const startServe = (options: { readonly bundle: string; readonly home: string; r
           ...options.env,
           PATH: globalThis.process.env['PATH'] ?? '',
           HOME: options.home,
-          MAOCODE_HOME: options.home,
-          MAOCODE_PROJECT: options.outside,
-          MAOCODE_OPEN: '0',
+          NOTRECODE_HOME: options.home,
+          NOTRECODE_PROJECT: options.outside,
+          NOTRECODE_OPEN: '0',
         },
         extendEnv: false,
         stdin: 'ignore',
@@ -152,7 +152,7 @@ describe('web: Share reaches a friend outside this computer', () => {
             )}\n`,
           )
           const serve = yield* Effect.acquireRelease(
-            startServe({ bundle: path.join(yield* servedBundle, 'mao.mjs'), home: serveHome, outside, env: { MAOCODE_SECRET_OWNER: ownerToken } }),
+            startServe({ bundle: path.join(yield* servedBundle, 'mao.mjs'), home: serveHome, outside, env: { NOTRECODE_SECRET_OWNER: ownerToken } }),
             ({ child }) => child.kill().pipe(Effect.ignore),
           )
           const owner = (operation: string, body: typeof Schema.Json.Type) =>

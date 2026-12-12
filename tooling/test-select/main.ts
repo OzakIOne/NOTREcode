@@ -24,7 +24,7 @@ const usage = [
   'running the whole unit project.',
   '',
   '--base <rev>  the revision the change is read against (default: `@-` in a jj workspace, `HEAD` in a git checkout;',
-  '              the environment variable MAOCODE_TEST_SELECT_BASE wins over that default)',
+  '              the environment variable NOTRECODE_TEST_SELECT_BASE wins over that default)',
   '--json        print the selection as JSON instead of one line per test file',
   '--run         run what it selected with `vitest run`, which records the map again (or the whole unit project when it',
   '              selected a full run); no file selected starts no Vitest at all, and `0` exits mean that',
@@ -190,7 +190,7 @@ const program = Effect.gen(function* () {
     return yield* Console.log(flags.json ? JSON.stringify(rows) : formatAdvise(rows))
   }
   // `@-` in a jj workspace, `HEAD` in a git checkout: `select` picks that default itself when `--base` names nothing.
-  const base = flags.base ?? ((yield* Config.String('MAOCODE_TEST_SELECT_BASE').pipe(Config.withDefault(''))) || undefined)
+  const base = flags.base ?? ((yield* Config.String('NOTRECODE_TEST_SELECT_BASE').pipe(Config.withDefault(''))) || undefined)
   const answer = yield* select({ base, directory: root })
   const selection = flags.budget === undefined || answer.selection._tag === 'Full' ? answer.selection : yield* budget({ answer, flags, budget: flags.budget })
   yield* Console.log(flags.json ? JSON.stringify(selection) : summary(selection))

@@ -17,7 +17,7 @@ import { fill, openSession, platform, pressKey, seeAttached, seeVisible, type Vi
  * The thread the panel shows rides in the address bar as the plugin's own parameter
  * (`p.pull-request.threadId`), so a link to a thread's pull request works and a reload restores it.
  *
- * Screenshots under `apps/web/artifacts/` (desktop and phone) with `MAOCODE_SCREENSHOTS=1`.
+ * Screenshots under `apps/web/artifacts/` (desktop and phone) with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [

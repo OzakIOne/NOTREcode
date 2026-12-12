@@ -57,7 +57,7 @@ const mao = (options: {
         const child = yield* spawner.spawn(
           ChildProcess.make('node', [path.join(root, 'apps/cli/src/main.ts'), ...options.args], {
             cwd: options.cwd,
-            env: { MAOCODE_HOME: options.home },
+            env: { NOTRECODE_HOME: options.home },
             extendEnv: true,
             stdin: 'ignore',
           }),
@@ -91,7 +91,7 @@ const serve = (options: { readonly home: string; readonly cwd: string }) =>
       const child = yield* spawner.spawn(
         ChildProcess.make('node', [path.join(root, 'apps/cli/src/main.ts'), 'serve', '--port', '0'], {
           cwd: options.cwd,
-          env: { MAOCODE_HOME: options.home },
+          env: { NOTRECODE_HOME: options.home },
           extendEnv: true,
           stdin: 'ignore',
         }),

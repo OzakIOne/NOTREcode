@@ -53,7 +53,7 @@ describe('restart policy', () => {
 
 describe('port environment', () => {
   it('exports one upper-case variable per named port, and leaves other environment alone', () => {
-    assert.deepStrictEqual(portEnvironment({ app: 3000, apiServer: 4100 }), { MAOCODE_PORT_APP: '3000', MAOCODE_PORT_APISERVER: '4100' })
+    assert.deepStrictEqual(portEnvironment({ app: 3000, apiServer: 4100 }), { NOTRECODE_PORT_APP: '3000', NOTRECODE_PORT_APISERVER: '4100' })
     assert.deepStrictEqual(portEnvironment({}), {})
   })
 })

@@ -159,7 +159,7 @@ const startTurn = (text: string) =>
 
 /** The installation environment a boot sees: the one flag this order adds lives here, at installation scope. */
 const installation = (home: string, strict: boolean) =>
-  ConfigProvider.fromEnv({ env: strict ? { MAOCODE_HOME: home, MAOCODE_EXTERNAL_QUOTA_HOLDS: '1' } : { MAOCODE_HOME: home } })
+  ConfigProvider.fromEnv({ env: strict ? { NOTRECODE_HOME: home, NOTRECODE_EXTERNAL_QUOTA_HOLDS: '1' } : { NOTRECODE_HOME: home } })
 
 interface Fixture {
   readonly dirs: Scratch

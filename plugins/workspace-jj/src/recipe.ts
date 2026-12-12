@@ -19,7 +19,7 @@ const WorkspaceRecipe = Schema.Struct({
     description: 'Globs of untracked project files to copy into the workspace, relative to the project root.',
   }),
   ports: Schema.optionalKey(Schema.Record(Schema.String.check(Schema.isPattern(/^[A-Za-z][A-Za-z0-9_]*$/u)), Port)).annotate({
-    description: 'Base ports; the workspace slot is added to each and exported as `MAOCODE_PORT_<NAME>`.',
+    description: 'Base ports; the workspace slot is added to each and exported as `NOTRECODE_PORT_<NAME>`.',
   }),
   env: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)).annotate({ description: 'Extra environment for setup commands and for processes.' }),
   allowSecrets: Schema.optionalKey(Schema.Boolean).annotate({
@@ -196,9 +196,9 @@ const nextSlot = (used: ReadonlyArray<number>): number => {
 const resolvedPorts = (ports: Readonly<Record<string, number>>, slot: number): Readonly<Record<string, number>> =>
   Object.fromEntries(Object.entries(ports).map(([name, port]) => [name, port + slot]))
 
-/** `app` and `api_server` become `MAOCODE_PORT_APP` / `MAOCODE_PORT_API_SERVER`, the same names `processes.start` exports. */
+/** `app` and `api_server` become `NOTRECODE_PORT_APP` / `NOTRECODE_PORT_API_SERVER`, the same names `processes.start` exports. */
 const portEnvironment = (ports: Readonly<Record<string, number>>): Readonly<Record<string, string>> =>
-  Object.fromEntries(Object.entries(ports).map(([name, port]) => [`MAOCODE_PORT_${name.toUpperCase().replace(/[^A-Z0-9]+/gu, '_')}`, String(port)]))
+  Object.fromEntries(Object.entries(ports).map(([name, port]) => [`NOTRECODE_PORT_${name.toUpperCase().replace(/[^A-Z0-9]+/gu, '_')}`, String(port)]))
 
 /**
  * The environment the recipe exports to setup commands and to processes started in the workspace. `PORT` names the
@@ -212,9 +212,9 @@ const recipeEnvironment = (options: {
 }) => {
   const ports = resolvedPorts(options.definition.ports, options.slot)
   const environment = Object.assign({}, Object.fromEntries(Object.entries(options.definition.env)), portEnvironment(ports), {
-    MAOCODE_WORKSPACE_SLOT: String(options.slot),
-    MAOCODE_WORKSPACE_PATH: options.workspacePath,
-    MAOCODE_WORKSPACE_THREAD: options.thread,
+    NOTRECODE_WORKSPACE_SLOT: String(options.slot),
+    NOTRECODE_WORKSPACE_PATH: options.workspacePath,
+    NOTRECODE_WORKSPACE_THREAD: options.thread,
   })
   const [first] = Object.values(ports)
   if (first !== undefined) environment.PORT = String(first)

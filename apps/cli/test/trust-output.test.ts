@@ -60,16 +60,16 @@ describe('trust output', () => {
     30_000,
   )
 
-  live('a revoke under MAOCODE_TRUST_ALL=1 stays trusted and says which setting keeps it', () =>
+  live('a revoke under NOTRECODE_TRUST_ALL=1 stays trusted and says which setting keeps it', () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
       const dirs = yield* scratch
       yield* fs.makeDirectory(path.join(dirs.project, '.maocode'), { recursive: true })
       yield* fs.writeFileString(path.join(dirs.project, '.maocode', 'config.json'), '{}')
-      const revoked = yield* runCliIn({ home: dirs.home, project: dirs.project, args: ['trust', 'revoke', '--yes'], env: { MAOCODE_TRUST_ALL: '1' } })
+      const revoked = yield* runCliIn({ home: dirs.home, project: dirs.project, args: ['trust', 'revoke', '--yes'], env: { NOTRECODE_TRUST_ALL: '1' } })
       assert.isTrue(revoked.success, revoked.output)
-      assert.match(revoked.stdout.split('\n')[0] ?? '', /^✓ trusted {2}\S.*\/project · MAOCODE_TRUST_ALL=1$/u, revoked.stdout)
+      assert.match(revoked.stdout.split('\n')[0] ?? '', /^✓ trusted {2}\S.*\/project · NOTRECODE_TRUST_ALL=1$/u, revoked.stdout)
       // A revoke that changed nothing says why, so the reader knows where the trust comes from.
       assert.include(revoked.stderr, 'still trusted through environment')
     }),

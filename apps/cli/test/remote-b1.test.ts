@@ -112,7 +112,7 @@ describe('B1 config and usage commands print the same with --remote-url', () => 
 
         // A failed remote call names the operation (`config.get failed:`) and takes its code from the encoded error; the
         // local call renders the operation's own typed error. The message is the same (see the report).
-        const missing = (args: ReadonlyArray<string>) => runCliIn({ home: dirs.home, project: dirs.project, args, env: { MAOCODE_SECRET_ME: 'me-token' } })
+        const missing = (args: ReadonlyArray<string>) => runCliIn({ home: dirs.home, project: dirs.project, args, env: { NOTRECODE_SECRET_ME: 'me-token' } })
         const localMissing = yield* missing(['config', 'get', 'nope.nope'])
         const remoteMissing = yield* missing(['config', 'get', 'nope.nope', '--remote-url', parity.url])
         assert.isFalse(localMissing.success, localMissing.output)

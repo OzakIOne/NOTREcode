@@ -21,7 +21,7 @@ const session = <A, E>(options: {
   readonly variables: Record<string, string>
   readonly profile: ProfileOptions
   readonly use: Effect.Effect<A, E, Kernel>
-}) => options.use.pipe(Effect.provide(local(options.profile).pipe(Layer.provide(environment({ MAOCODE_HOME: options.home, ...options.variables })))))
+}) => options.use.pipe(Effect.provide(local(options.profile).pipe(Layer.provide(environment({ NOTRECODE_HOME: options.home, ...options.variables })))))
 
 /** Covers only what these tests need; the inbox tests prove the full RFC 8291/8292 exchange against the same seam. */
 const cryptoLayer = Layer.mergeAll(KeyAgreement.layerWebCrypto, Signature.layerWebCrypto).pipe(Layer.provideMerge(SecureRandom.layerWebCrypto))
@@ -157,7 +157,7 @@ describe('committed inbox notices are delivered through the routing policy', () 
           yield* dirs.writeJson(dirs.installationFile, install({ stubOrigin: stub.origin }))
           yield* session({
             home: dirs.home,
-            variables: { MAOCODE_SECRET_VAPID: JSON.stringify(jwk) },
+            variables: { NOTRECODE_SECRET_VAPID: JSON.stringify(jwk) },
             profile: { project: dirs.project, pluginLoad: 'off', onlyBuiltins: ['threads', 'runs', 'inbox', 'notification-routing', 'members', 'health'] },
             use: Effect.gen(function* () {
               const kernel = yield* KernelService
@@ -211,7 +211,7 @@ describe('committed inbox notices are delivered through the routing policy', () 
           yield* dirs.writeJson(dirs.installationFile, install({ stubOrigin: stub.origin, routingChannels: ['in-app'] }))
           yield* session({
             home: dirs.home,
-            variables: { MAOCODE_SECRET_VAPID: JSON.stringify(jwk) },
+            variables: { NOTRECODE_SECRET_VAPID: JSON.stringify(jwk) },
             profile: { project: dirs.project, pluginLoad: 'off', onlyBuiltins: ['threads', 'runs', 'inbox', 'notification-routing', 'members'] },
             use: Effect.gen(function* () {
               const kernel = yield* KernelService
@@ -245,7 +245,7 @@ describe('committed inbox notices are delivered through the routing policy', () 
           yield* dirs.writeJson(dirs.installationFile, install({ stubOrigin: stub.origin, desktop: true }))
           yield* session({
             home: dirs.home,
-            variables: { MAOCODE_SECRET_VAPID: JSON.stringify(jwk) },
+            variables: { NOTRECODE_SECRET_VAPID: JSON.stringify(jwk) },
             profile: {
               project: dirs.project,
               pluginLoad: 'off',
@@ -281,7 +281,7 @@ describe('committed inbox notices are delivered through the routing policy', () 
           yield* dirs.writeJson(dirs.installationFile, install({ stubOrigin: stub.origin }))
           yield* session({
             home: dirs.home,
-            variables: { MAOCODE_SECRET_VAPID: JSON.stringify(jwk) },
+            variables: { NOTRECODE_SECRET_VAPID: JSON.stringify(jwk) },
             profile: { project: dirs.project, pluginLoad: 'off', onlyBuiltins: ['threads', 'runs', 'inbox', 'members'] },
             use: Effect.gen(function* () {
               const kernel = yield* KernelService
@@ -316,7 +316,7 @@ describe('committed inbox notices are delivered through the routing policy', () 
           const refusing = refusingRouter({ _tag: 'Failed', message: 'the preference store is unreadable' })
           yield* session({
             home: dirs.home,
-            variables: { MAOCODE_SECRET_VAPID: JSON.stringify(jwk) },
+            variables: { NOTRECODE_SECRET_VAPID: JSON.stringify(jwk) },
             profile: {
               project: dirs.project,
               pluginLoad: 'off',

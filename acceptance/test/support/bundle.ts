@@ -7,7 +7,7 @@ import { repoRoot, run, succeeded } from './processes.ts'
  *
  * `apps/cli/build.ts` also embeds the web UI, which serializes on `apps/web/dist` through a build lock: twelve files each
  * building their own copy queued on that lock and paid the whole build again (measured 28 s per build on a loaded laptop
- * against 8 s quiet, 12 builds back to back). One directory per run, keyed by `MAOCODE_ACCEPTANCE_RUN`, built by the
+ * against 8 s quiet, 12 builds back to back). One directory per run, keyed by `NOTRECODE_ACCEPTANCE_RUN`, built by the
  * project's `globalSetup` (`acceptance/support/bundle-teardown.ts`) before any test file starts, so no test pays the build
  * inside its own timeout, and claimed with `mkdir` so a run started by hand without that setup builds its own.
  */
@@ -38,7 +38,7 @@ export const buildRunBundle: Effect.Effect<
   const path = yield* Path.Path
   const root = yield* repoRoot
   // One stamp for the whole run: vitest.config.ts puts it on the process env (globalSetup) and on every worker's env.
-  const stamp = process.env['MAOCODE_ACCEPTANCE_RUN'] ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`
+  const stamp = process.env['NOTRECODE_ACCEPTANCE_RUN'] ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`
   const directory = path.join(root, 'acceptance', '.runtime', `cli-${stamp}`)
   const cli = path.join(directory, 'mao.mjs')
   if (yield* claimed(directory)) {

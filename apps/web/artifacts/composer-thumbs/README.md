@@ -15,7 +15,7 @@ The same composer with the image opened at full size: `retry-full-desktop.png`, 
 
 Captured from the running dev app (scripted model, `--port 0`) by the browser test
 `apps/web/test/annotations.system.test.ts` → "shows a 64px image preview with hover remove below the annotation chip"
-(`MAOCODE_SCREENSHOTS=1 ./node_modules/.bin/vitest run apps/web/test/annotations.system.test.ts -t "shows a 64px image preview"`).
+(`NOTRECODE_SCREENSHOTS=1 ./node_modules/.bin/vitest run apps/web/test/annotations.system.test.ts -t "shows a 64px image preview"`).
 The test also proves the chip sits above the rail, the 64 × 64 × 6 px geometry, the hover reveal, the full image, and that
 removing the thumbnail deletes its `@Image 1` token.
 

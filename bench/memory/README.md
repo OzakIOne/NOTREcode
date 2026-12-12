@@ -34,7 +34,7 @@ after its first major GC, which is why a scenario measures a window of 1 Hz samp
 | `serve.after`                                 | 3 turns, waited out, one sample 15 s after the last stream ended                                                                                                                                                      |
 | `<harness>.idle` / `.midturn` (`--harnesses`) | pi, Codex, Claude Code, opencode, DSH in a PTY (a tmux pane), each in a fresh isolated config dir; a missing binary is skipped. `dsh` measures `dsh web` idle and `dsh headless` mid-turn: a web turn needs a browser |
 
-Each scenario uses a fresh `MAOCODE_HOME` (a shared home logs SQLite lock warnings and carries state between runs) whose
+Each scenario uses a fresh `NOTRECODE_HOME` (a shared home logs SQLite lock warnings and carries state between runs) whose
 `config.json` adds a `mock` model account over the mock LLM, plus `server.expose`/`server.tokens` for the serve scenarios.
 `variant` names the runtime the entry measured: `node` (the flags line 1 of `mao.mjs` runs, so the shipped shebang),
 `bun-binary` when the build has `mao-bun-bytecode`, or `<harness>@<version>`.
@@ -90,16 +90,16 @@ subscribe/unsubscribe cycles, then the heap after a forced GC at round 10 and ro
 
 ## Thin terminals vs in-process (plans/03 §9, 2026-11-26)
 
-One terminal costs more with a shared server, several cost less: the daemon's own footprint is paid once per `MAOCODE_HOME`
+One terminal costs more with a shared server, several cost less: the daemon's own footprint is paid once per `NOTRECODE_HOME`
 and build, and each extra terminal adds a thin client instead of a second kernel, plugin host and SQLite connection.
 Measured on the Apple M4 24 GB (Node 24.11.1, `phys_footprint` from `footprint -p`, 20 s after the last terminal started,
 one project, bundled build: `node apps/cli/build.ts --out-dir /tmp/thin-build`, `node /tmp/thin-build/mao.mjs repl`):
 
-| Terminals | In-process (`MAOCODE_SHARED_SERVER=off`) | Thin (`auto`: terminal + daemon) | Difference |
-| --------- | ---------------------------------------- | -------------------------------- | ---------- |
-| 1         | 107 MB                                   | 38 + 97 = 135 MB                 | +28 MB     |
-| 2         | 208 MB                                   | 76 + 96 = 172 MB                 | −36 MB     |
-| 3         | 304 MB                                   | 116 + 100 = 216 MB               | −88 MB     |
+| Terminals | In-process (`NOTRECODE_SHARED_SERVER=off`) | Thin (`auto`: terminal + daemon) | Difference |
+| --------- | ------------------------------------------ | -------------------------------- | ---------- |
+| 1         | 107 MB                                     | 38 + 97 = 135 MB                 | +28 MB     |
+| 2         | 208 MB                                     | 76 + 96 = 172 MB                 | −36 MB     |
+| 3         | 304 MB                                     | 116 + 100 = 216 MB               | −88 MB     |
 
 A thin terminal idles at 38–39 MB (the plan estimated 30–35 MB); the daemon at 96–100 MB while it hosts that project
 (`mao serve` idle alone measured 77–79 MB, so ~20 MB of it is the project runtime and its plugins). From sources

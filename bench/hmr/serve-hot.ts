@@ -58,7 +58,7 @@ const serve = (options: { readonly hot: boolean }) =>
     const child = yield* spawner.spawn(
       ChildProcess.make(globalThis.process.execPath, [cliEntry, 'serve', '--port', '0', ...(options.hot ? ['--hot'] : [])], {
         cwd: project,
-        env: { HOME: home, MAOCODE_HOME: home, MAOCODE_OPEN: '0', MAOCODE_SHARED_SERVER: 'off', MAOCODE_WEB_DIST: path.join(root, 'web') },
+        env: { HOME: home, NOTRECODE_HOME: home, NOTRECODE_OPEN: '0', NOTRECODE_SHARED_SERVER: 'off', NOTRECODE_WEB_DIST: path.join(root, 'web') },
         extendEnv: true,
         stdin: 'ignore',
         stdout: 'pipe',

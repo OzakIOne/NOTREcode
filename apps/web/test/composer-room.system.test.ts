@@ -6,7 +6,7 @@ import { openSession, platform, seeVisible, type Viewport } from './dev-session.
  * Owner round 17 (item 13, r17-img14): on a short window, a long draft and the rows stacked above the composer (what
  * the turn does, reminders, the queue, the goal) left no room to read the conversation. The draft and the stack each
  * cap their height and scroll inside, so the conversation keeps a readable share of the pane. Screenshots under
- * `apps/web/artifacts/popovers-r17/` with `MAOCODE_SCREENSHOTS=1`.
+ * `apps/web/artifacts/popovers-r17/` with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const short: Viewport = { name: 'desktop', width: 1040, height: 568 }

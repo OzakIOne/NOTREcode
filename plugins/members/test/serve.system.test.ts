@@ -50,7 +50,7 @@ describe('members over mao serve', () => {
           NodeServices.layer,
           ConfigProvider.layer(
             ConfigProvider.fromEnv({
-              env: { MAOCODE_HOME: home, MAOCODE_SECRET_ALICE: tokens.ALICE, MAOCODE_SECRET_BOB: tokens.BOB, MAOCODE_SECRET_CAROL: tokens.CAROL },
+              env: { NOTRECODE_HOME: home, NOTRECODE_SECRET_ALICE: tokens.ALICE, NOTRECODE_SECRET_BOB: tokens.BOB, NOTRECODE_SECRET_CAROL: tokens.CAROL },
             }),
           ),
         )

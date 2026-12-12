@@ -36,7 +36,7 @@ describe('mao profiles', () => {
         yield* fs.writeFileString(path.join(dirs.project, '.maocode', 'profiles', 'alex.json'), alexText)
 
         const transcript: Array<string> = []
-        const env = { MAOCODE_TRUST_ALL: '1' }
+        const env = { NOTRECODE_TRUST_ALL: '1' }
         const mao = (args: ReadonlyArray<string>) =>
           Effect.gen(function* () {
             const result: CliResult = yield* runCliIn({ home: dirs.home, project: dirs.project, args, env })
@@ -145,7 +145,7 @@ describe('mao profiles', () => {
 
         yield* recordOutput({
           name: 'profiles-session',
-          command: 'pnpm exec vitest run apps/cli/test/profiles.test.ts  # MAOCODE_SCREENSHOTS=1 refreshes this file',
+          command: 'pnpm exec vitest run apps/cli/test/profiles.test.ts  # NOTRECODE_SCREENSHOTS=1 refreshes this file',
           text: transcript.join('\n'),
           replace: [
             [share, 'maoprofile1.<share>'],
@@ -167,7 +167,7 @@ describe('mao profiles', () => {
     () =>
       Effect.gen(function* () {
         const dirs = yield* scratch
-        const env = { MAOCODE_TRUST_ALL: '1' }
+        const env = { NOTRECODE_TRUST_ALL: '1' }
         const mao = (args: ReadonlyArray<string>) => runCliIn({ home: dirs.home, project: dirs.project, args, env })
         const within = (text: string) => {
           for (const line of text.trimEnd().split('\n')) assert.isAtMost(presentation.cellWidth(line), 80, `a row fits 80 cells: ${line}`)
@@ -235,7 +235,7 @@ describe('mao profiles', () => {
           }),
         )
         const transcript: Array<string> = []
-        const env = { MAOCODE_TRUST_ALL: '1' }
+        const env = { NOTRECODE_TRUST_ALL: '1' }
         const mao = (args: ReadonlyArray<string>, extra: Readonly<Record<string, string>> = {}) =>
           Effect.gen(function* () {
             const result = yield* runCliIn({ home: dirs.home, project: dirs.project, args, env: { ...env, ...extra } })
@@ -264,10 +264,10 @@ describe('mao profiles', () => {
         assert.isTrue(safe.success, safe.output)
         assert.include(safe.stdout, 'source  default')
         assert.include(safe.stderr, 'safe mode: core plugins only')
-        assert.include(safe.stderr, 'Drop --safe or unset MAOCODE_SAFE')
+        assert.include(safe.stderr, 'Drop --safe or unset NOTRECODE_SAFE')
 
         // The environment variable is the same boot.
-        const fromEnv = yield* mao(['config', 'get', 'backlog.enabled'], { MAOCODE_SAFE: '1' })
+        const fromEnv = yield* mao(['config', 'get', 'backlog.enabled'], { NOTRECODE_SAFE: '1' })
         assert.isTrue(fromEnv.success, fromEnv.output)
         assert.include(fromEnv.stdout, 'source  default')
         assert.include(fromEnv.stderr, 'safe mode: core plugins only')
@@ -280,7 +280,7 @@ describe('mao profiles', () => {
 
         yield* recordOutput({
           name: 'safe-mode',
-          command: 'pnpm exec vitest run apps/cli/test/profiles.test.ts  # MAOCODE_SCREENSHOTS=1 refreshes this file',
+          command: 'pnpm exec vitest run apps/cli/test/profiles.test.ts  # NOTRECODE_SCREENSHOTS=1 refreshes this file',
           text: transcript.join('\n'),
           replace: [
             [dirs.home, '<home>'],

@@ -9,13 +9,13 @@ import { platformLayer } from './harness.ts'
  * The user's own hosts, probed read-only by the microvm provider over ssh: `uname`, `test` and `command -v` (plus
  * `docker info` only when runsc exists and `sudo -n true` only when firecracker and KVM do). Nothing is installed or
  * started. The periodic check `compute/microvm-real` (verification/src/checks/microvm.ts) sets these variables;
- * `pnpm test` never runs it. `MAOCODE_VERIFY_MICROVM_HOSTS` is `name=user@host,…`.
+ * `pnpm test` never runs it. `NOTRECODE_VERIFY_MICROVM_HOSTS` is `name=user@host,…`.
  */
 const settings = Config.all({
-  enabled: Config.String('MAOCODE_VERIFY_MICROVM').pipe(Config.withDefault('')),
-  ssh: Config.String('MAOCODE_SSH_PATH').pipe(Config.withDefault('/usr/bin/ssh')),
-  hosts: Config.String('MAOCODE_VERIFY_MICROVM_HOSTS').pipe(Config.withDefault('')),
-  record: Config.String('MAOCODE_SCREENSHOTS').pipe(Config.withDefault('')),
+  enabled: Config.String('NOTRECODE_VERIFY_MICROVM').pipe(Config.withDefault('')),
+  ssh: Config.String('NOTRECODE_SSH_PATH').pipe(Config.withDefault('/usr/bin/ssh')),
+  hosts: Config.String('NOTRECODE_VERIFY_MICROVM_HOSTS').pipe(Config.withDefault('')),
+  record: Config.String('NOTRECODE_SCREENSHOTS').pipe(Config.withDefault('')),
 })
 
 const parseHosts = (value: string): ReadonlyArray<MicrovmHost> =>
@@ -33,7 +33,7 @@ describe('microvm provider on real hosts', () => {
         const env = yield* settings
         if (env.enabled !== '1') return
         const hosts = parseHosts(env.hosts)
-        assert.isAbove(hosts.length, 0, 'MAOCODE_VERIFY_MICROVM_HOSTS names at least one name=user@host')
+        assert.isAbove(hosts.length, 0, 'NOTRECODE_VERIFY_MICROVM_HOSTS names at least one name=user@host')
         const kernel = yield* makeKernel([microvmComputePlugin({ sshPath: env.ssh, connectTimeoutSeconds: 5, hosts })])
         const probed = yield* kernel.invoke(microvmProbe, {})
         for (const entry of probed)

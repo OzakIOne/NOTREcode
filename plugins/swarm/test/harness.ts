@@ -63,7 +63,7 @@ export const session = <A, E>(options: SessionOptions, use: Effect.Effect<A, E, 
     ],
     plugins: [swarmPlugin(options.swarm ?? {})],
   })
-  const environment = Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MAOCODE_HOME: options.home } })))
+  const environment = Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: options.home } })))
   return use.pipe(Effect.provide(runtime.pipe(Layer.provide(environment))))
 }
 

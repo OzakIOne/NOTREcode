@@ -1,13 +1,13 @@
 /**
- * Opt-in smoke test against the real CLIs: never run by vitest. `MAOCODE_SMOKE_ACCOUNTS=1 node plugins/ai-accounts/smoke.ts`
+ * Opt-in smoke test against the real CLIs: never run by vitest. `NOTRECODE_SMOKE_ACCOUNTS=1 node plugins/ai-accounts/smoke.ts`
  *
  * 1. Adds one fresh account per CLI kind found on PATH (claude, codex, opencode, copilot), each in a new private profile,
  *    and asks each CLI for its auth status: a fresh profile must answer "signed out", which proves the profile
  *    variable reaches the real CLI and isolates it from the user's own login.
- * 2. With MAOCODE_SMOKE_CLAUDE_PROFILE and/or MAOCODE_SMOKE_CODEX_PROFILE set to a signed-in CLI config home, adopts it
+ * 2. With NOTRECODE_SMOKE_CLAUDE_PROFILE and/or NOTRECODE_SMOKE_CODEX_PROFILE set to a signed-in CLI config home, adopts it
  *    and reads its status and quota (Claude `get_usage`, Codex app-server `account/rateLimits/read`). No prompt is
  *    sent, so no tokens are spent.
- * 3. With MAOCODE_SMOKE_ADOPT_DEFAULT=1, adopts this machine's own `~/.claude` and reads its status: the CLI runs without
+ * 3. With NOTRECODE_SMOKE_ADOPT_DEFAULT=1, adopts this machine's own `~/.claude` and reads its status: the CLI runs without
  *    `CLAUDE_CONFIG_DIR`, which is what keeps a macOS keychain login keyed by that variable working (plans/17 ON1). The
  *    account is adopted into the scratch database only, and a status read never writes to the profile.
  *
@@ -54,7 +54,7 @@ const main = Effect.gen(function* () {
     else report.push({ account: account.id, status: `failed: ${status.failure._tag}`, hint: 'hint' in status.failure ? status.failure.hint : '' })
   }
   // ON1: this machine's own Claude Code login, on the real HOME with the scratch database and profiles root.
-  if ((yield* Config.String('MAOCODE_SMOKE_ADOPT_DEFAULT').pipe(Config.withDefault(''))) === '1') {
+  if ((yield* Config.String('NOTRECODE_SMOKE_ADOPT_DEFAULT').pipe(Config.withDefault(''))) === '1') {
     const adopted = yield* kernel.invoke(accountsAdopt, { kinds: ['claude'] })
     const account = adopted.adopted.find(each => each.id === 'claude-default')
     if (account === undefined)
@@ -68,8 +68,8 @@ const main = Effect.gen(function* () {
     }
   }
   const adopted = [
-    ['claude', yield* Config.option(Config.String('MAOCODE_SMOKE_CLAUDE_PROFILE'))],
-    ['codex', yield* Config.option(Config.String('MAOCODE_SMOKE_CODEX_PROFILE'))],
+    ['claude', yield* Config.option(Config.String('NOTRECODE_SMOKE_CLAUDE_PROFILE'))],
+    ['codex', yield* Config.option(Config.String('NOTRECODE_SMOKE_CODEX_PROFILE'))],
   ] as const
   for (const [kind, profile] of adopted) {
     if (Option.isNone(profile)) continue
@@ -98,7 +98,7 @@ const main = Effect.gen(function* () {
 })
 
 Effect.gen(function* () {
-  if ((yield* Config.String('MAOCODE_SMOKE_ACCOUNTS').pipe(Config.withDefault(''))) !== '1')
-    return yield* Console.log('Skipped: set MAOCODE_SMOKE_ACCOUNTS=1 to ask the real CLIs for status and quota (no prompt is sent).')
+  if ((yield* Config.String('NOTRECODE_SMOKE_ACCOUNTS').pipe(Config.withDefault(''))) !== '1')
+    return yield* Console.log('Skipped: set NOTRECODE_SMOKE_ACCOUNTS=1 to ask the real CLIs for status and quota (no prompt is sent).')
   yield* main
 }).pipe(Effect.scoped, Effect.provide(NodeServices.layer), NodeRuntime.runMain)

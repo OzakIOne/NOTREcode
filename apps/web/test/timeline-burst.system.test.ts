@@ -8,7 +8,7 @@ import { fill, maoCli, openSession, platform, press, seeAttached, seeText, type 
  * runs two quick commands, then one held open by a gate file: while it runs, the burst's one group names it in its head
  * and no running call has a row of its own; once the gate opens, the turn answers.
  *
- * Screenshots under `apps/web/artifacts/timeline-burst/` with `MAOCODE_SCREENSHOTS=1`.
+ * Screenshots under `apps/web/artifacts/timeline-burst/` with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [

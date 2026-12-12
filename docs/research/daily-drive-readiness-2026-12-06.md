@@ -11,10 +11,10 @@ screenshot reaches Claude Code or Codex (B2, open).
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Build          | the bundle `node apps/cli/build.ts --no-binaries` makes (what `mao-update` builds), main `544f2ef5`, Node 24.11.1 from `.node-version`                                         |
 | Host           | this Mac (Apple M4), headless Chrome 159 at 1280×800 and an emulated 390×844 phone (CDP device metrics + touch)                                                                |
-| Home           | a scratch `MAOCODE_HOME`, `HOME` left real so the signed-in CLIs are adopted; the owner's plugin settings mirrored from `~/.maocode/config.json` (read only)                   |
+| Home           | a scratch `NOTRECODE_HOME`, `HOME` left real so the signed-in CLIs are adopted; the owner's plugin settings mirrored from `~/.maocode/config.json` (read only)                 |
 | Project        | a scratch `jj git clone` of the maocode repository; server on an ephemeral port, restarted on the same port                                                                    |
 | Quota at start | `mao accounts quota`: claude-default 0 % of its session, codex-default 10 % (Codex Alex2 shares that window), opencode-default unknown (CLI older than 2.2.0), OpenCode Go key |
-| Real turns     | 4 Claude Code, 5 Codex, ~12 OpenCode Go (DeepSeek V4.1 Flash); the 414-message thread used the scripted model (`MAOCODE_SCRIPTED_MODEL`, `scripted/default`)                   |
+| Real turns     | 4 Claude Code, 5 Codex, ~12 OpenCode Go (DeepSeek V4.1 Flash); the 414-message thread used the scripted model (`NOTRECODE_SCRIPTED_MODEL`, `scripted/default`)                 |
 
 Evidence lives in [apps/web/artifacts/r45-daily/](../../apps/web/artifacts/r45-daily/); shots are 1280×800 unless named
 `60-`…`64-` (390×844).

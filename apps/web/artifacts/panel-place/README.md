@@ -11,7 +11,7 @@ put, as VS Code remembers a view's container; the places chevron's last row, Res
 
 Tree: `main@origin` 319f1a73 plus this change's working copy (2026-12-09, `ask00037`). Both menus are one run of
 `node verification/src/scratch/main.ts shot` per viewport on the scripted model (no tokens),
-`MAOCODE_VERIFY_DIR` at the run's evidence dir; the captures kept here are `place-reset-desktop-desktop.png`,
+`NOTRECODE_VERIFY_DIR` at the run's evidence dir; the captures kept here are `place-reset-desktop-desktop.png`,
 `place-reset-phone-phone.png` and `place-pick-right-desktop.png` from that dir. The phone opens the menu above the
 chevron: under it, the sheet's edge cut the last rows (Main area visible, Bottom panel and Reset to default place not).
 

@@ -8,7 +8,7 @@ import { mao, parityRecorder, remoteParity } from './parity.ts'
  * The admin batch of the remote-cmds plan (B7): the hand-written commands that must ask, merge flags over current state
  * or read a document on this machine before calling an operation — `budgets set|resume`, `plugins install|add|update|
  * enable|disable` and `packs preview|install|update`. Their baselines were recorded from the hand-written commands with
- * `MAOCODE_RENDER_BASELINE=1`; the `--remote-url` path must print the same text as the local one.
+ * `NOTRECODE_RENDER_BASELINE=1`; the `--remote-url` path must print the same text as the local one.
  */
 
 /** A plugin source the CLI installs: `greet.say`, no config, and one onboarding step that stays pending. */
@@ -189,7 +189,7 @@ describe('the admin batch prints what the hand-written commands printed', () => 
 })
 
 /** The token `remoteParity` writes into `server.tokens`: its secret variable has to be set for a `--remote-url` call. */
-const tokenEnv = { MAOCODE_SECRET_ME: 'me-token' }
+const tokenEnv = { NOTRECODE_SECRET_ME: 'me-token' }
 
 describe('the same admin commands over --remote-url print what the local ones print', () => {
   it.live(

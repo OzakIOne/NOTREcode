@@ -32,7 +32,7 @@ const PROJECT_SLUG = 'circleci/aaaa/bbbb'
 const DEFINITION_ID = 'definition-1'
 const PIPELINE_ID = '5034460f-c7c4-4c43-9457-de07e2029e7b'
 const TOKEN = 'test-token'
-const SECRET_ENV = 'MAOCODE_SECRET_CIRCLECI_TOKEN'
+const SECRET_ENV = 'NOTRECODE_SECRET_CIRCLECI_TOKEN'
 
 /** The name the owner gives the one timer, so a restart finds it instead of creating a second. */
 const timerName = 'ci throttle tick'

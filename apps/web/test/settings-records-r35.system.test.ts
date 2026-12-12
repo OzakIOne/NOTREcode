@@ -7,7 +7,7 @@ import { fill, openSession, openSettings, platform, seeAttached, seeText, settin
  * Owner round 35 (images 16, 17, 19): Settings drew a map as `entry1` plus a switch or a red refusal, and a list of
  * objects (`server.tokens`) as cards inside cards. On the real app: a map is key → value rows with a Key, Value and Add
  * row that saves once both are typed, and each server token is one folded row named by its secret.
- * `MAOCODE_SCREENSHOTS=1` writes `apps/web/artifacts/polish/r35-records/*.png`.
+ * `NOTRECODE_SCREENSHOTS=1` writes `apps/web/artifacts/polish/r35-records/*.png`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [
@@ -33,7 +33,7 @@ describe('Settings record and object-list editors (r35)', () => {
       () =>
         Effect.gen(function* () {
           const { paths, open, pageErrors } = yield* openSession('[]')
-          if (globalThis.process?.env.MAOCODE_SCREENSHOTS === '1')
+          if (globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1')
             yield* (yield* FileSystem.FileSystem).makeDirectory(`${paths.artifacts}/${dir}`, { recursive: true })
           for (const viewport of viewports) {
             const page = yield* open(viewport)

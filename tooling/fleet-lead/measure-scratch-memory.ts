@@ -334,19 +334,19 @@ const run = Effect.gen(function* () {
     // `exec` makes node the group leader, so one signal reaches the server and everything it started.
     ChildProcess.make(
       '/bin/sh',
-      ['-c', 'exec "$@" >"$MAOCODE_MEMORY_LOG" 2>&1', 'sh', host.execPath, path.join(root, 'apps', 'cli', 'src', 'main.ts'), 'serve', '--port', '0'],
+      ['-c', 'exec "$@" >"$NOTRECODE_MEMORY_LOG" 2>&1', 'sh', host.execPath, path.join(root, 'apps', 'cli', 'src', 'main.ts'), 'serve', '--port', '0'],
       {
         cwd: project,
         env: {
           ...inherited,
           ...(yield* testOwnerEnv),
           HOME: user,
-          MAOCODE_HOME: home,
-          MAOCODE_PROJECT: project,
-          MAOCODE_SCRIPTED_MODEL: script,
-          MAOCODE_SECRET_SCRATCH_MEMORY: token,
-          MAOCODE_OPEN: '0',
-          MAOCODE_MEMORY_LOG: log,
+          NOTRECODE_HOME: home,
+          NOTRECODE_PROJECT: project,
+          NOTRECODE_SCRIPTED_MODEL: script,
+          NOTRECODE_SECRET_SCRATCH_MEMORY: token,
+          NOTRECODE_OPEN: '0',
+          NOTRECODE_MEMORY_LOG: log,
           NO_COLOR: '1',
         },
         extendEnv: false,

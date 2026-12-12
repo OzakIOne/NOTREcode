@@ -34,7 +34,7 @@ describe('agent mail read state across mao processes', () => {
         yield* fs.writeFileString(path.join(home, 'config.json'), JSON.stringify({ events: { backend: 'sqlite' } }))
         const script = path.join(home, 'turns.json')
         yield* fs.writeFileString(script, JSON.stringify([{ text: ['noted: the mail is in my prompt'] }]))
-        const env = { MAOCODE_HOME: home, MAOCODE_PROJECT: home, MAOCODE_SCRIPTED_MODEL: script }
+        const env = { NOTRECODE_HOME: home, NOTRECODE_PROJECT: home, NOTRECODE_SCRIPTED_MODEL: script }
         // A fresh process per call: that is the claim — nothing is shared but the home.
         const mao = (args: ReadonlyArray<string>) =>
           Effect.gen(function* () {

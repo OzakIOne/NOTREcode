@@ -21,10 +21,10 @@ const settled = (seen: Seen) => seen.model.connection === 'ready'
 const inScreen = (seen: Seen) => seen.model.overlay._tag === 'Screen' && seen.model.overlay.id === 'profiles' && seen.model.overlay.rows.length > 0
 const inResult = (seen: Seen) => seen.model.overlay._tag === 'OpResult' && seen.model.overlay.operation === 'profiles.diff'
 
-/** Evidence next to the feature (golden rule 9), only with `MAOCODE_SCREENSHOTS=1`. */
+/** Evidence next to the feature (golden rule 9), only with `NOTRECODE_SCREENSHOTS=1`. */
 const record = (name: string, seen: Seen) =>
   Effect.gen(function* () {
-    if (process.env['MAOCODE_SCREENSHOTS'] !== '1') return
+    if (process.env['NOTRECODE_SCREENSHOTS'] !== '1') return
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     const directory = path.join(import.meta.dirname, '..', 'artifacts', 'e2-profiles')

@@ -79,10 +79,10 @@ describe('composer sharing through the thread view', () => {
             browserArgs: webmcpBrowser,
             devArgs: ['--token', 'web-test-alpha'],
             env: {
-              MAOCODE_WEB_ENABLE: 'drafts',
-              MAOCODE_WEB_SECOND_PARTICIPANT: 'bea',
-              MAOCODE_WEB_SECOND_TOKEN: 'web-test-bea',
-              MAOCODE_WEB_PRESENCE_HEARTBEAT: '1000',
+              NOTRECODE_WEB_ENABLE: 'drafts',
+              NOTRECODE_WEB_SECOND_PARTICIPANT: 'bea',
+              NOTRECODE_WEB_SECOND_TOKEN: 'web-test-bea',
+              NOTRECODE_WEB_PRESENCE_HEARTBEAT: '1000',
             },
           })
           const openThread = (tools: Effect.Success<ReturnType<typeof pairedTools>>, threadId: string) =>

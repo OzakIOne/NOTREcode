@@ -11,7 +11,7 @@ import { fill, openSession, platform, pressKey, seeVisible, type Viewport, waitS
  * panel ends its shell (VS Code's Kill Terminal, iTerm's closed tab; a reload is tmux's detach), so opening another
  * leaves exactly one shell running instead of a pile of forgotten ones (owner r33 item 14).
  *
- * Screenshots under `apps/web/artifacts/` (desktop and phone) with `MAOCODE_SCREENSHOTS=1`.
+ * Screenshots under `apps/web/artifacts/` (desktop and phone) with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [
@@ -73,7 +73,7 @@ describe('Terminal panel', () => {
           const { paths, open, pageErrors } = yield* openSession(JSON.stringify([{ text: ['ok'] }]), {
             devArgs: ['--token', 'web-test-owner'],
             // The terminal is the owner's: the page holds the owner's credential, as `mao serve` at this machine gives it.
-            env: { MAOCODE_WEB_OWNER: '1' },
+            env: { NOTRECODE_WEB_OWNER: '1' },
           })
 
           for (const viewport of viewports) {

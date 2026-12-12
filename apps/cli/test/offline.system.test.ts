@@ -66,7 +66,7 @@ const workspace = Effect.gen(function* () {
   yield* fs.makeDirectory(project, { recursive: true })
   const script = path.join(dir, 'turn.json')
   yield* fs.writeFileString(script, JSON.stringify([{ text: ['Local work answers with no network.'] }]))
-  const env = { MAOCODE_HOME: home, MAOCODE_PROJECT: project, MAOCODE_SCRIPTED_MODEL: script }
+  const env = { NOTRECODE_HOME: home, NOTRECODE_PROJECT: project, NOTRECODE_SCRIPTED_MODEL: script }
   return { home, project, env }
 })
 

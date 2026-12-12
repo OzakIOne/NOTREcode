@@ -16,7 +16,7 @@ const fixture = Effect.gen(function* () {
 
 const token: SecretsShape = { resolve: () => Effect.succeed(Redacted.make('fixture-token-never-printed')) }
 const missingToken: SecretsShape = {
-  resolve: ref => Effect.fail(new SecretNotFound({ ref, variable: 'MAOCODE_SECRET_GITHUB', message: 'not set', hint: 'mao secrets set GITHUB' })),
+  resolve: ref => Effect.fail(new SecretNotFound({ ref, variable: 'NOTRECODE_SECRET_GITHUB', message: 'not set', hint: 'mao secrets set GITHUB' })),
 }
 
 const withSecrets = (secrets: SecretsShape) => Layer.merge(services, Layer.succeed(Secrets, secrets))

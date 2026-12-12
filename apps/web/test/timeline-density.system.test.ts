@@ -11,7 +11,7 @@ import { tappableHeight } from './fixtures/targets.ts'
  * real shell commands and one more turn thinks once and runs one: the first reads "Ran 4 commands" with its thoughts
  * inside, the second a Thought row and a one-line tool row with its duration.
  *
- * Screenshots under `apps/web/artifacts/r52-timeline/` with `MAOCODE_SCREENSHOTS=1`.
+ * Screenshots under `apps/web/artifacts/r52-timeline/` with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [
@@ -124,7 +124,7 @@ describe('web: the process list is as dense as DSH’s transcript', () => {
               pitches: [...new Set(steps)].sort((left, right) => left - right),
             }
             // Kept beside the screenshots, refreshed with them: a plain run rewrites no committed file.
-            if (globalThis.process?.env.MAOCODE_SCREENSHOTS === '1')
+            if (globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1')
               yield* fs.writeFileString(path.join(project, 'artifacts', 'r52-timeline', 'density-measured.json'), `${JSON.stringify(measured, null, 2)}\n`)
 
             // The first turn: its four thoughts collapsed into the run of its four calls, one group under the fold.

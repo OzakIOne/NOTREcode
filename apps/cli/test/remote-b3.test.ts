@@ -7,7 +7,7 @@ import { mao, parityRecorder, remoteParity } from './parity.ts'
 /**
  * Batch B3 of the remote-command plan (VISION §10.5): the budgets, review, envelope, skill and trigger commands. Two
  * recordings per case: the transcript the hand-written commands printed before the migration (`remote-b3.test.ts` with
- * `MAOCODE_RENDER_BASELINE=1`, kept under `artifacts/render-parity/`), and the same command run locally and with
+ * `NOTRECODE_RENDER_BASELINE=1`, kept under `artifacts/render-parity/`), and the same command run locally and with
  * `--remote-url` against one `mao serve`, which must print the same thing.
  */
 
@@ -58,7 +58,7 @@ const seed = (dirs: Scratch): Effect.Effect<Seeded, unknown, FileSystem.FileSyst
     )
 
     // The gate first: a budget defined before it would hold the turn instead of the review plugin.
-    const parked = yield* mao(dirs, ['-p', 'add a greeting file', '--output-format', 'json'], { MAOCODE_SCRIPTED_MODEL: gated })
+    const parked = yield* mao(dirs, ['-p', 'add a greeting file', '--output-format', 'json'], { NOTRECODE_SCRIPTED_MODEL: gated })
     assert.include(parked.stdout, 'error_waiting_review', parked.output)
     const created = yield* mao(dirs, ['threads', 'new', 'budgets and envelopes'])
     assert.isTrue(created.success, created.output)
@@ -69,7 +69,7 @@ const seed = (dirs: Scratch): Effect.Effect<Seeded, unknown, FileSystem.FileSyst
       mao(dirs, ['budgets', 'set', id, '--scope', 'installation', '--metric', 'calls', '--window', 'total', '--limit', limit])
     assert.isTrue((yield* set('counted', '5')).success)
     assert.isTrue((yield* set('temp', '7')).success)
-    const countedRun = yield* mao(dirs, ['chat', 'new', 'count the files'], { MAOCODE_SCRIPTED_MODEL: counted })
+    const countedRun = yield* mao(dirs, ['chat', 'new', 'count the files'], { NOTRECODE_SCRIPTED_MODEL: counted })
     assert.isTrue(countedRun.success, countedRun.output)
 
     // `--json` reads the same array the block list renders: the seed takes the last review's thread without parsing an
@@ -131,7 +131,7 @@ describe('the budgets, review, envelope, skill and trigger commands print their 
 })
 
 /** The token `remoteParity` writes into `server.tokens`: its secret variable has to be set for a `--remote-url` call. */
-const tokenEnv = { MAOCODE_SECRET_ME: 'me-token' }
+const tokenEnv = { NOTRECODE_SECRET_ME: 'me-token' }
 
 /**
  * `remoteParity.check` runs a command locally and then with `--remote-url`, so a command that consumes the thing it names

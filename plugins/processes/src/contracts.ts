@@ -10,7 +10,7 @@ export const processStatuses = ['running', 'exited', 'failed', 'stopped', 'orpha
 const restartPolicies = ['never', 'on-failure', 'always'] as const
 
 export const ProcessName = Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(200))
-/** Named ports are exported to the process as `MAOCODE_PORT_<NAME>`; `workspaces.recipe` allocates them per workspace. */
+/** Named ports are exported to the process as `NOTRECODE_PORT_<NAME>`; `workspaces.recipe` allocates them per workspace. */
 export const Ports = Schema.Record(
   Schema.String.check(Schema.isPattern(/^[A-Za-z][A-Za-z0-9_]*$/u)),
   Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 65_535 })),
@@ -179,7 +179,7 @@ export const processesStart = defineOperation({
       description: "Extra environment. The supervisor's environment is inherited underneath.",
     }),
     ports: Schema.optionalKey(Ports).annotate({
-      description: 'Named ports exported as `MAOCODE_PORT_<NAME>`; pass the `workspaces.recipe` ports of the workspace.',
+      description: 'Named ports exported as `NOTRECODE_PORT_<NAME>`; pass the `workspaces.recipe` ports of the workspace.',
     }),
     thread: Schema.optionalKey(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(256))).annotate({
       description: "The thread the process belongs to: it lists under that thread and its ports show in the thread's top bar. Defaults to the calling thread.",

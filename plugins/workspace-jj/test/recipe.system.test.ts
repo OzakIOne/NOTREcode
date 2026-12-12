@@ -82,8 +82,8 @@ describe.concurrent('workspace recipes', () => {
       Effect.gen(function* () {
         const { root, fs, path } = yield* recipeRepo({
           setup: [
-            'printf "%s" "$MAOCODE_PORT_APP" > setup-port.txt',
-            'printf "%s" "$MAOCODE_WORKSPACE_SLOT" > setup-slot.txt',
+            'printf "%s" "$NOTRECODE_PORT_APP" > setup-port.txt',
+            'printf "%s" "$NOTRECODE_WORKSPACE_SLOT" > setup-slot.txt',
             'printf "%s" "$PORT" > setup-port-env.txt',
           ],
           copy: ['.env'],
@@ -107,11 +107,11 @@ describe.concurrent('workspace recipes', () => {
         assert.deepStrictEqual(recipe.files, ['.env'])
         assert.deepStrictEqual(recipe.withheld, [])
         assert.deepStrictEqual(recipe.copy, ['.env'])
-        assert.strictEqual(recipe.environment.MAOCODE_PORT_APP, '3000')
-        assert.strictEqual(recipe.environment.MAOCODE_PORT_API, '4100')
+        assert.strictEqual(recipe.environment.NOTRECODE_PORT_APP, '3000')
+        assert.strictEqual(recipe.environment.NOTRECODE_PORT_API, '4100')
         assert.strictEqual(recipe.environment.PORT, '3000')
-        assert.strictEqual(recipe.environment.MAOCODE_WORKSPACE_SLOT, '0')
-        assert.strictEqual(recipe.environment.MAOCODE_WORKSPACE_PATH, first.path)
+        assert.strictEqual(recipe.environment.NOTRECODE_WORKSPACE_SLOT, '0')
+        assert.strictEqual(recipe.environment.NOTRECODE_WORKSPACE_PATH, first.path)
 
         const second = yield* kernel.invoke(workspacesCreate, { thread: 't2', project: root })
         assert.strictEqual(yield* fs.readFileString(path.join(second.path, 'setup-port.txt')), '3001')

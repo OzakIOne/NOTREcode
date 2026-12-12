@@ -56,7 +56,7 @@ const setup = (fixture: Fixture = {}) =>
     /** The runtime's own boot merge for this home and project (what `local` loads). */
     const boot = (env: Readonly<Record<string, string>> = {}, options: { readonly safe?: boolean } = {}) =>
       ConfigLayers.load({ project, includeProject: fixture.trusted ?? true, store, ...(options.safe === true ? { safe: true } : {}) }).pipe(
-        Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromEnv({ env: { MAOCODE_HOME: home, ...fixture.env, ...env } })),
+        Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: home, ...fixture.env, ...env } })),
       )
     return { config, profiles, boot, home, project, store }
   })
@@ -71,7 +71,7 @@ const sourceOf = (settings: ReadonlyArray<{ readonly key: string; readonly sourc
   settings.find(each => each.key === key) ?? assert.fail(`no ${key}`)
 
 describe('user profiles: layering', () => {
-  it('selection: --profile / MAOCODE_PROFILE, then the installation for this project, its default, then the project suggestion', () => {
+  it('selection: --profile / NOTRECODE_PROFILE, then the installation for this project, its default, then the project suggestion', () => {
     const installation = { profile: { default: 'mine', projects: { '/repo': 'repo-only' } } }
     const projectFile = { profile: { default: 'suggested' } }
     assert.deepStrictEqual(UserProfiles.select({ requested: 'flag', installation, project: '/repo', projectFile }), { name: 'flag', selectedBy: 'invocation' })
@@ -231,7 +231,7 @@ describe('user profiles: decisions', () => {
     Effect.gen(function* () {
       const accounts = [{ provider: 'claude', name: 'claude-work' }]
       const committed = yield* setup({ projectProfiles: [profile('alex', { accounts })] })
-      const refused = yield* Effect.flip(committed.boot({ MAOCODE_PROFILE: 'alex' }))
+      const refused = yield* Effect.flip(committed.boot({ NOTRECODE_PROFILE: 'alex' }))
       assert.include(refused.message, 'carries accounts')
       assert.include(hintOf(refused), '<home>/profiles/alex.json')
       assert.include(hintOf(refused), 'layers over this one')
@@ -240,7 +240,7 @@ describe('user profiles: decisions', () => {
         projectProfiles: [profile('alex', { config: { plugins: { builtin: { backlog: { enabled: true } } } } })],
         homeProfiles: [profile('alex', { accounts })],
       })
-      const booted = (yield* split.boot({ MAOCODE_PROFILE: 'alex' })).config
+      const booted = (yield* split.boot({ NOTRECODE_PROFILE: 'alex' })).config
       assert.strictEqual(booted.profile?.source, 'home')
       assert.isTrue(booted.plugins.builtin['backlog']?.enabled)
       const detail = yield* split.profiles.get({ name: 'alex' })
@@ -261,14 +261,14 @@ describe('user profiles: decisions', () => {
     Effect.gen(function* () {
       const withSecret = { plugins: { builtin: { models: { config: { accounts: [{ id: 'work', key: 'secret:WORK_KEY' }] } } } } }
       const committed = yield* setup({ projectProfiles: [profile('alex', { config: withSecret })] })
-      const refused = yield* Effect.flip(committed.boot({ MAOCODE_PROFILE: 'alex' }))
+      const refused = yield* Effect.flip(committed.boot({ NOTRECODE_PROFILE: 'alex' }))
       assert.include(refused.message, 'carries a secret reference at config.plugins.builtin.models.config.accounts.0.key')
       assert.include(hintOf(refused), '<home>/profiles/alex.json')
       assert.include(hintOf(refused), 'layers over this one')
 
       // The same setting in a person's own profile is where a secret reference belongs: it boots and keeps the reference.
       const home = yield* setup({ homeProfiles: [profile('alex', { config: withSecret })] })
-      const booted = (yield* home.boot({ MAOCODE_PROFILE: 'alex' })).config
+      const booted = (yield* home.boot({ NOTRECODE_PROFILE: 'alex' })).config
       assert.strictEqual(booted.profile?.source, 'home')
       assert.deepStrictEqual(booted.plugins.builtin['models']?.config, { accounts: [{ id: 'work', key: 'secret:WORK_KEY' }] })
     }),
@@ -299,7 +299,7 @@ describe('user profiles: decisions', () => {
       assert.deepInclude(booted.profile, { name: 'mine', selectedBy: 'installation' })
       assert.isTrue(booted.plugins.builtin['budgets']?.enabled)
       assert.isUndefined(booted.plugins.builtin['backlog'])
-      const flag = (yield* fixture.boot({ MAOCODE_PROFILE: 'flag' })).config
+      const flag = (yield* fixture.boot({ NOTRECODE_PROFILE: 'flag' })).config
       assert.deepInclude(flag.profile, { name: 'flag', selectedBy: 'invocation' })
       assert.isTrue(flag.plugins.builtin['tracing']?.enabled)
       assert.isUndefined(flag.plugins.builtin['backlog'])
@@ -326,19 +326,19 @@ describe('user profiles: decisions', () => {
 })
 
 describe('user profiles: selection per invocation', () => {
-  live('MAOCODE_PROFILE wins over the installation default; a name nobody has fails with the list, a stale default does not', () =>
+  live('NOTRECODE_PROFILE wins over the installation default; a name nobody has fails with the list, a stale default does not', () =>
     Effect.gen(function* () {
       const fixture = yield* setup({
         installation: { profile: { default: 'bob' } },
         projectProfiles: [profile('bob', { config: { plugins: { builtin: { backlog: { enabled: true } } } } })],
       })
       assert.strictEqual((yield* fixture.boot()).config.profile?.name, 'bob')
-      const minimal = (yield* fixture.boot({ MAOCODE_PROFILE: 'minimal' })).config
+      const minimal = (yield* fixture.boot({ NOTRECODE_PROFILE: 'minimal' })).config
       assert.deepInclude(minimal.profile, { name: 'minimal', selectedBy: 'invocation', source: 'builtin' })
       assert.isUndefined(minimal.plugins.builtin['backlog'])
-      const full = (yield* fixture.boot({ MAOCODE_PROFILE: 'full' })).config
+      const full = (yield* fixture.boot({ NOTRECODE_PROFILE: 'full' })).config
       assert.isTrue(full.plugins.builtin['tracing']?.enabled)
-      const typo = yield* Effect.flip(fixture.boot({ MAOCODE_PROFILE: 'bobb' }))
+      const typo = yield* Effect.flip(fixture.boot({ NOTRECODE_PROFILE: 'bobb' }))
       assert.include(typo.message, 'no profile is named bobb')
       assert.include(hintOf(typo), 'bob, full, minimal')
       const stale = yield* setup({ installation: { profile: { default: 'gone' } } })
@@ -350,7 +350,7 @@ describe('user profiles: selection per invocation', () => {
   live('an untrusted project never lends its profiles, and says how to load them', () =>
     Effect.gen(function* () {
       const fixture = yield* setup({ trusted: false, projectProfiles: [profile('bob')] })
-      const refused = yield* Effect.flip(fixture.boot({ MAOCODE_PROFILE: 'bob' }))
+      const refused = yield* Effect.flip(fixture.boot({ NOTRECODE_PROFILE: 'bob' }))
       assert.include(hintOf(refused), 'is not trusted')
       assert.include(hintOf(refused), '`mao trust`')
     }),
@@ -366,18 +366,18 @@ describe('user profiles: collaborators', () => {
           profile('bob', { config: { plugins: { builtin: { 'prompt-stash': { enabled: true } } } } }),
         ],
       })
-      const bob = (yield* fixture.boot({ MAOCODE_PROFILE: 'bob' })).config
+      const bob = (yield* fixture.boot({ NOTRECODE_PROFILE: 'bob' })).config
       assert.isTrue(bob.plugins.builtin['prompt-stash']?.enabled)
       assert.isUndefined(bob.plugins.builtin['backlog'])
       assert.isUndefined(bob.plugins.builtin['tracing'])
       assert.strictEqual(bob.approvals.mode, 'ask')
-      const alex = (yield* fixture.boot({ MAOCODE_PROFILE: 'alex' })).config
+      const alex = (yield* fixture.boot({ NOTRECODE_PROFILE: 'alex' })).config
       assert.isUndefined(alex.plugins.builtin['prompt-stash'])
 
       // Bob keeps a personal `bob` in his home: it lays over the project's copy, never hides it, so the committed
       // settings still apply where his home profile is silent.
       yield* fixture.profiles.create({ name: 'bob', place: 'home', enable: ['budgets'] })
-      const personal = (yield* fixture.boot({ MAOCODE_PROFILE: 'bob' })).config
+      const personal = (yield* fixture.boot({ NOTRECODE_PROFILE: 'bob' })).config
       assert.strictEqual(personal.profile?.source, 'home')
       assert.isTrue(personal.plugins.builtin['budgets']?.enabled)
       assert.isTrue(personal.plugins.builtin['prompt-stash']?.enabled)
@@ -398,7 +398,7 @@ describe('user profiles: collaborators', () => {
 
       // Removing the personal copy leaves the committed base, without the home-only switch.
       yield* fixture.profiles.remove({ name: 'bob', place: 'home' })
-      const baseOnly = (yield* fixture.boot({ MAOCODE_PROFILE: 'bob' })).config
+      const baseOnly = (yield* fixture.boot({ NOTRECODE_PROFILE: 'bob' })).config
       assert.strictEqual(baseOnly.profile?.source, 'project')
       assert.isTrue(baseOnly.plugins.builtin['prompt-stash']?.enabled)
       assert.isUndefined(baseOnly.plugins.builtin['budgets'])
@@ -578,7 +578,7 @@ describe('user profiles: embedded snapshots from another installation', () => {
       })
       assert.strictEqual(created.document.imports?.['team/team-default']?.name, 'team-default')
 
-      const booted = (yield* receiver.boot({ MAOCODE_PROFILE: 'mine' })).config
+      const booted = (yield* receiver.boot({ NOTRECODE_PROFILE: 'mine' })).config
       assert.isTrue(booted.plugins.builtin['backlog']?.enabled, "the snapshot's inherited switch applies")
       assert.isTrue(booted.plugins.builtin['tracing']?.enabled)
       assert.isTrue(booted.plugins.builtin['budgets']?.enabled, 'the local override, written after the entry, wins')
@@ -590,12 +590,12 @@ describe('user profiles: embedded snapshots from another installation', () => {
       assert.deepStrictEqual([imported.source, imported.file, imported.parts, imported.via], ['home', created.file, ['plugins'], 'team/team-default[plugins]'])
       // The snapshot lives inside the receiver's own file: it is never a profile of its own, on disk or by name.
       assert.notInclude(yield* receiver.store.listProfiles({ project: null }), 'team-default')
-      const unnamed = yield* Effect.flip(receiver.boot({ MAOCODE_PROFILE: 'team-default' }))
+      const unnamed = yield* Effect.flip(receiver.boot({ NOTRECODE_PROFILE: 'team-default' }))
       assert.include(unnamed.message, 'no profile is named team-default')
 
       // A document that names a qualified key nobody embedded says how to get one, instead of looking it up locally.
       yield* fs.writeFileString(created.file, JSON.stringify(profile('mine', { use: ['team/team-default[plugins]'] }), null, 2))
-      const lost = yield* Effect.flip(receiver.boot({ MAOCODE_PROFILE: 'mine' }))
+      const lost = yield* Effect.flip(receiver.boot({ NOTRECODE_PROFILE: 'mine' }))
       assert.include(lost.message, 'team/team-default')
       assert.include(lost.message, 'does not exist')
       assert.include(hintOf(lost), 'mao profiles export --resolved')
@@ -626,7 +626,7 @@ describe('user profiles: embedded snapshots from another installation', () => {
         imports: [`one=${shareOne.share}`, `two=${shareTwo.share}`],
         use: ['one/base', 'two/base'],
       })
-      const booted = (yield* receiver.boot({ MAOCODE_PROFILE: 'both' })).config
+      const booted = (yield* receiver.boot({ NOTRECODE_PROFILE: 'both' })).config
       assert.isTrue(booted.plugins.builtin['backlog']?.enabled)
       assert.isTrue(booted.plugins.builtin['tracing']?.enabled)
       const detail = yield* receiver.profiles.get({ name: 'both' })
@@ -646,7 +646,7 @@ describe('user profiles: embedded snapshots from another installation', () => {
       assert.isFalse(preview.applied)
       assert.notInclude(yield* other.store.listProfiles({ project: null }), 'copy')
       yield* other.profiles.import({ share: shipped.share, name: 'copy', place: 'home', apply: true, confirm: true })
-      const copied = (yield* other.boot({ MAOCODE_PROFILE: 'copy' })).config
+      const copied = (yield* other.boot({ NOTRECODE_PROFILE: 'copy' })).config
       assert.isTrue(copied.plugins.builtin['backlog']?.enabled)
       assert.isTrue(copied.plugins.builtin['tracing']?.enabled)
       assert.notInclude(yield* other.store.listProfiles({ project: null }), 'base')
@@ -677,7 +677,7 @@ describe('user profiles: embedded snapshots from another installation', () => {
       assert.strictEqual(agent._tag, 'ConfigScopeRefused')
       assert.notInclude(yield* receiver.store.listProfiles({ project: null }), 'auto')
       yield* receiver.profiles.create({ name: 'auto', place: 'home', imports: [`strict=${shareStrict.share}`], use: ['strict/locked'] })
-      assert.strictEqual((yield* receiver.boot({ MAOCODE_PROFILE: 'auto' })).config.approvals.mode, 'full-access')
+      assert.strictEqual((yield* receiver.boot({ NOTRECODE_PROFILE: 'auto' })).config.approvals.mode, 'full-access')
     }),
   )
 })
@@ -696,7 +696,7 @@ describe('user profiles in a runtime', () => {
           path.join(home, 'profiles', 'alex.json'),
           JSON.stringify(profile('alex', { config: { plugins: { builtin: { backlog: { enabled: true } } }, approvals: { mode: 'full-access' } } })),
         )
-        const environment = ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MAOCODE_HOME: home, MAOCODE_PROFILE: 'alex' } }))
+        const environment = ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: home, NOTRECODE_PROFILE: 'alex' } }))
         yield* Effect.gen(function* () {
           const kernel = yield* Kernel
           const backlog = yield* kernel.invoke(configResolve, { key: 'backlog.enabled' })
@@ -722,7 +722,7 @@ describe('user profiles in a runtime', () => {
         const profileFile = path.join(home, 'profiles', 'alex.json')
         yield* fs.makeDirectory(path.join(home, 'profiles'), { recursive: true })
         yield* fs.writeFileString(profileFile, JSON.stringify(profile('alex')))
-        const environment = ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MAOCODE_HOME: home, MAOCODE_PROFILE: 'alex' } }))
+        const environment = ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: home, NOTRECODE_PROFILE: 'alex' } }))
         yield* Effect.gen(function* () {
           const live = yield* LiveConfig
           const kernel = yield* Kernel
@@ -755,7 +755,7 @@ describe('user profiles in a runtime', () => {
           path.join(home, 'profiles', 'alex.json'),
           JSON.stringify(profile('alex', { config: { plugins: { builtin: { backlog: { enabled: true }, 'not-shipped-here': { enabled: true } } } } })),
         )
-        const environment = ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MAOCODE_HOME: home, MAOCODE_PROFILE: 'alex' } }))
+        const environment = ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: home, NOTRECODE_PROFILE: 'alex' } }))
         yield* Effect.gen(function* () {
           const kernel = yield* Kernel
           const info = yield* kernel.invoke(runtimeInfo, {})

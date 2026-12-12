@@ -72,7 +72,7 @@ describe('bun dist/mao.mjs serve', () => {
               },
             }),
           )
-          const env = { MAOCODE_HOME: home, MAOCODE_PROJECT: home, MAOCODE_SECRET_T: 'token' }
+          const env = { NOTRECODE_HOME: home, NOTRECODE_PROJECT: home, NOTRECODE_SECRET_T: 'token' }
 
           const built = yield* run('node', [path.join(project, 'apps/cli/build.ts'), '--no-binaries', '--out-dir', dist], { cwd: project })
           assert.strictEqual(built.exitCode, 0, built.stderr)
@@ -200,7 +200,7 @@ describe('bun dist/mao.mjs serve', () => {
             `$ node apps/cli/build.ts --no-binaries --out-dir ${dist} | tail -3`,
             built.stdout.trimEnd().split('\n').slice(-3).join('\n'),
             '',
-            `$ MAOCODE_HOME=${home} MAOCODE_SECRET_T=token bun ${bundle} serve --port 0`,
+            `$ NOTRECODE_HOME=${home} NOTRECODE_SECRET_T=token bun ${bundle} serve --port 0`,
             `${http}\n${ws}`,
             '',
             '$ # From Node, with the token server.tokens names: POST /invoke/threads.list',
@@ -209,10 +209,10 @@ describe('bun dist/mao.mjs serve', () => {
             '$ # From Node, with a token the config never named',
             `HTTP ${refused.status} ${refused.body}`,
             '',
-            `$ MAOCODE_HOME=${home} bun ${bundle} threads new 'bun parity' | head -1`,
+            `$ NOTRECODE_HOME=${home} bun ${bundle} threads new 'bun parity' | head -1`,
             thread,
             '',
-            `$ MAOCODE_HOME=${home} bun ${bundle} threads send ${thread} 'from the second bun' | head -1`,
+            `$ NOTRECODE_HOME=${home} bun ${bundle} threads send ${thread} 'from the second bun' | head -1`,
             sent.stdout.trimEnd().split('\n')[0] ?? '',
             '',
             '$ # From Node, one threads.watch stream open across every write above',
@@ -222,18 +222,18 @@ describe('bun dist/mao.mjs serve', () => {
             '',
             `# Bun ${bunVersion.value} boots dist/mao.mjs and serves the transport Node does: the bearer token accepted, an unknown`,
             '# one refused with 401, and a threads.watch woken by a write a second Bun process made. `<port>`, `<thread>`,',
-            '# `<message>` and `<ms>` change every run; refresh with MAOCODE_SCREENSHOTS=1 when Bun or the transport moves.',
+            '# `<message>` and `<ms>` change every run; refresh with NOTRECODE_SCREENSHOTS=1 when Bun or the transport moves.',
           ]
             .join('\n')
             .replaceAll(/(?<=")\d{13}(?=")|(?<=\bupdatedAt )\d{13}/gu, '<ms>')
           const text = `${placeholders.reduce((each, place) => place(each), transcript)}\n`
           const file = path.resolve(import.meta.dirname, '..', 'artifacts', 'bun-serve.txt')
-          const recording = Option.getOrUndefined(yield* Config.option(Config.String('MAOCODE_SCREENSHOTS')).pipe(Effect.orElseSucceed(() => Option.none())))
+          const recording = Option.getOrUndefined(yield* Config.option(Config.String('NOTRECODE_SCREENSHOTS')).pipe(Effect.orElseSucceed(() => Option.none())))
           if (recording === '1') return yield* writeRecording({ file, text })
           assert.strictEqual(
             yield* fs.readFileString(file),
             text,
-            'artifacts/bun-serve.txt drifted; refresh it with MAOCODE_SCREENSHOTS=1 pnpm exec vitest run apps/cli/test/bun-serve.system.test.ts',
+            'artifacts/bun-serve.txt drifted; refresh it with NOTRECODE_SCREENSHOTS=1 pnpm exec vitest run apps/cli/test/bun-serve.system.test.ts',
           )
         }),
       ).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeSocket.layerWebSocketConstructor, FetchHttpClient.layer)), Effect.orDie),

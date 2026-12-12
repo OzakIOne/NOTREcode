@@ -27,7 +27,7 @@
         {
           "kind": "system",
           "file": "plugins/compute/test/adapters.system.test.ts",
-          "test": "compute-docker: a fake docker CLI gets `--env MAOCODE_ENROLLMENT_TOKEN` with the value only in its environment"
+          "test": "compute-docker: a fake docker CLI gets `--env NOTRECODE_ENROLLMENT_TOKEN` with the value only in its environment"
         }
       ]
     }

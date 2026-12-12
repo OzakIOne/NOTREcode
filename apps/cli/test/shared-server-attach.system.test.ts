@@ -22,12 +22,12 @@ import { dial, eventually, killDaemons, platform as basePlatform } from './share
 const platform = Layer.mergeAll(basePlatform, FetchHttpClient.layer)
 
 /** Long enough that a test's own daemon never exits under it. */
-const longIdle = { MAOCODE_SHARED_SERVER_IDLE_MS: '60000', MAOCODE_SHARED_SERVER_PROJECT_IDLE_MS: '60000' } as const
+const longIdle = { NOTRECODE_SHARED_SERVER_IDLE_MS: '60000', NOTRECODE_SHARED_SERVER_PROJECT_IDLE_MS: '60000' } as const
 
 /** The terminal's environment for a direct `sharedServer()` call: the home, a PATH, and whatever a test adds. */
 const terminalEnv = (home: string, extra: Readonly<Record<string, string>> = {}) => ({
   HOME: home,
-  MAOCODE_HOME: home,
+  NOTRECODE_HOME: home,
   PATH: globalThis.process?.env?.PATH ?? '/usr/bin:/bin',
   ...extra,
 })
@@ -119,7 +119,7 @@ describe('the shared server a terminal attaches to', () => {
 
           // A terminal holding another secret set gets its own daemon instead of borrowing this one's environment.
           const third = Option.getOrThrow(
-            yield* sharedServer({ project: pa, mode: 'auto', env: terminalEnv(dirs.home, { MAOCODE_SECRET_X: 'another-secret' }), daemonEnv: longIdle }),
+            yield* sharedServer({ project: pa, mode: 'auto', env: terminalEnv(dirs.home, { NOTRECODE_SECRET_X: 'another-secret' }), daemonEnv: longIdle }),
           )
           yield* track(third.server.pid)
           assert.notStrictEqual(third.server.pid, one.server.pid, 'another secret set never shares a daemon')
@@ -291,9 +291,9 @@ describe('the shared server a terminal attaches to', () => {
           // Three terminals, three runs: a scripted turn cannot be replayed, so the script holds three of them.
           const turn = [{ toolCalls: [{ name: 'shell_run', params: { command: 'sleep 2' } }] }, { text: ['done'] }]
           yield* fs.writeFileString(script, JSON.stringify([...turn, ...turn, ...turn]))
-          const env = terminalEnv(dirs.home, { MAOCODE_SCRIPTED_MODEL: script })
+          const env = terminalEnv(dirs.home, { NOTRECODE_SCRIPTED_MODEL: script })
           const attached = Option.getOrThrow(
-            yield* sharedServer({ project: pa, mode: 'auto', env, daemonEnv: { ...longIdle, MAOCODE_SHARED_SERVER_GRACE_MS: '200' } }),
+            yield* sharedServer({ project: pa, mode: 'auto', env, daemonEnv: { ...longIdle, NOTRECODE_SHARED_SERVER_GRACE_MS: '200' } }),
           )
           yield* Effect.addFinalizer(() => killDaemons([attached.server.pid]))
           const paReal = yield* fs.realPath(pa)

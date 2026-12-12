@@ -99,8 +99,8 @@ describe('mao setup on a terminal: the interactive wizard', () => {
         const env = {
           HOME: dirs.home,
           DSH_HOME: path.join(dirs.home, '.dsh'),
-          MAOCODE_HOME: dirs.home,
-          MAOCODE_PROJECT: dirs.project,
+          NOTRECODE_HOME: dirs.home,
+          NOTRECODE_PROJECT: dirs.project,
           PATH: bin,
           XDG_CONFIG_HOME: path.join(dirs.home, '.config'),
           XDG_DATA_HOME: path.join(dirs.home, '.local', 'share'),

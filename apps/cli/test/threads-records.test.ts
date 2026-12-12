@@ -8,7 +8,7 @@ import { type CliResult, recordOutput, runCliIn, scratch, type Scratch } from '.
 /**
  * The threads recordings no other test rewrites: search (a title hit, a message hit and an archived one only when
  * asked), export then import onto the same installation, and archive → purgeable → purge. Each case drives the real
- * CLI on a scratch home and asserts what it shows; `MAOCODE_SCREENSHOTS=1` writes the transcript under `artifacts/`.
+ * CLI on a scratch home and asserts what it shows; `NOTRECODE_SCREENSHOTS=1` writes the transcript under `artifacts/`.
  */
 
 const live = (name: string, test: () => Effect.Effect<void, unknown, NodeServices.NodeServices | Scope.Scope>, timeout?: number) =>

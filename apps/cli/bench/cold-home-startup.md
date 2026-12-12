@@ -1,7 +1,7 @@
 # cold-home-startup: a cold installation home and a cold compile cache, apart
 
 `plans/03-harness.md` budgets a **cold CLI start at < 200 ms** and `plans/17` T14 records that no shared runner has proven it.
-Two different things make a boot "cold": an `MAOCODE_HOME` that does not exist yet (a fresh SQLite file, config, a plugin
+Two different things make a boot "cold": an `NOTRECODE_HOME` that does not exist yet (a fresh SQLite file, config, a plugin
 manifest) and a V8 compile cache that holds nothing for this build. `apps/cli/bench/perf-2026-11-27.py` varied them as two
 separate modes, one at a time; this driver runs the four cells of one matrix on one artifact in one pass, so the four
 numbers come from the same machine at the same load. The fifth cell is the control: `--version`, which `main.ts` answers
@@ -87,7 +87,7 @@ best), and the control is an order of magnitude below all of them, as an entry t
 
 - **The hosted-runner number (T14) is still open.** This pass names one Linux host under heavy load; no shared CI runner
   was sampled, because none was authorized here, and a shared, slower VM is exactly the case T14 says is unproven.
-- **Whether ~600 ms is this host or this build.** A single `MAOCODE_BOOT_TRACE=1` sample attributes 580–660 ms of an
+- **Whether ~600 ms is this host or this build.** A single `NOTRECODE_BOOT_TRACE=1` sample attributes 580–660 ms of an
   880–940 ms total to `command dispatch`, and a `--cpu-prof` sample of the same run spreads its CPU over V8
   `compileSourceTextModule` for the chunk graph (~170 ms) and GC (~50 ms) rather than one hot function. That is a
   starting point, not an answer: the phases a cold _installation_ pays for (`plugin resolution` 67–137 ms, `DB

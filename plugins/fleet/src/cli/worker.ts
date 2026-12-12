@@ -55,7 +55,7 @@ const JoinFlags = Schema.Struct({
   token: Schema.optionalKey(
     Schema.String.annotate({
       description:
-        'Enrollment token from `mao fleet enroll`; falls back to MAOCODE_ENROLLMENT_TOKEN, then to the credential this home kept for this coordinator and id.',
+        'Enrollment token from `mao fleet enroll`; falls back to NOTRECODE_ENROLLMENT_TOKEN, then to the credential this home kept for this coordinator and id.',
     }),
   ),
   id: Schema.optionalKey(Schema.String.annotate({ description: "Worker id, unique per coordinator (default: this machine's hostname)." })),
@@ -119,7 +119,7 @@ const join = (options: JoinOptions) =>
   })
 
 /**
- * `--token` is the flag, `MAOCODE_ENROLLMENT_TOKEN` is how a shell hands the same token over without putting it in
+ * `--token` is the flag, `NOTRECODE_ENROLLMENT_TOKEN` is how a shell hands the same token over without putting it in
  * `ps`. Neither is a parse error, because the flag is only missing once the environment has been read. Omitted
  * altogether is not an error either: a machine that already joined keeps its own credential in its worker home, and the
  * daemon presents it — which is what lets a rebooted worker come back with no token typed anywhere.
@@ -127,7 +127,7 @@ const join = (options: JoinOptions) =>
 const tokenOf = (flag: string | undefined) =>
   Effect.gen(function* () {
     if (flag !== undefined) return flag
-    const fromEnvironment = yield* Config.option(Config.String('MAOCODE_ENROLLMENT_TOKEN'))
+    const fromEnvironment = yield* Config.option(Config.String('NOTRECODE_ENROLLMENT_TOKEN'))
     return Option.getOrUndefined(fromEnvironment)
   })
 

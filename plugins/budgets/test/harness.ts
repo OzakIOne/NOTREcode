@@ -86,6 +86,6 @@ export const session = <A, E>(options: SessionOptions, use: Effect.Effect<A, E, 
         ...(capture === undefined ? [] : [captureReceiver(capture)]),
       ],
     })
-    const environment = Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MAOCODE_HOME: home } })))
+    const environment = Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: home } })))
     return yield* use.pipe(Effect.provide(runtime.pipe(Layer.provide(environment))))
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer))

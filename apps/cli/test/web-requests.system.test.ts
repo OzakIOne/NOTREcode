@@ -52,9 +52,9 @@ describe('mao web requests across processes', () => {
         // HOME is the scratch root: the default `~/.maocode` is `elsewhere`'s sibling, never the developer's own installation.
         const envOf = (installation: string) => ({
           HOME: root,
-          MAOCODE_HOME: installation,
-          MAOCODE_PROJECT: installation,
-          MAOCODE_SHARED_SERVER: 'off',
+          NOTRECODE_HOME: installation,
+          NOTRECODE_PROJECT: installation,
+          NOTRECODE_SHARED_SERVER: 'off',
           NO_COLOR: '1',
         })
 
@@ -97,7 +97,7 @@ describe('mao web requests across processes', () => {
         assert.strictEqual(wrongHome.exitCode, 0, wrongHome.stderr)
         assert.include(wrongHome.stderr, elsewhere)
         assert.include(wrongHome.stderr, 'no `mao serve` is running')
-        assert.include(wrongHome.stderr, 'MAOCODE_HOME=')
+        assert.include(wrongHome.stderr, 'NOTRECODE_HOME=')
 
         // An installation that paired a server knows it by name: its own shell runs no `mao serve`, so the empty list
         // names the flag that reads the paired one instead of leaving the reader to guess (QA remote #5).
@@ -125,7 +125,7 @@ describe('mao web requests across processes', () => {
         )
         const line = announced._tag === 'Some' ? announced.value : ''
         assert.include(line, 'sign-in request from Laptop')
-        assert.include(line, `MAOCODE_HOME=${home} mao approve ${request.matchCode}`)
+        assert.include(line, `NOTRECODE_HOME=${home} mao approve ${request.matchCode}`)
         assert.strictEqual(request.approveCommand, `mao approve ${request.matchCode}`, 'the page shows the bare command')
         assert.isTrue(request.otherHome, 'and says the home differs')
         assert.notInclude(asked.body, home, 'the unauthenticated page never learns the home path')

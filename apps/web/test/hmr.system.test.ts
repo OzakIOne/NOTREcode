@@ -4,7 +4,7 @@ import { Effect, FileSystem } from 'effect'
 import { fill, openSession, platform, press, seeText, seeVisible, composerValue } from './dev-session.ts'
 
 /**
- * Hot reload with state kept (plans/17 W1, `apps/web/README.md` Open 1): with `MAOCODE_EFFECT_UI_DEVTOOLS=1` the dev
+ * Hot reload with state kept (plans/17 W1, `apps/web/README.md` Open 1): with `NOTRECODE_EFFECT_UI_DEVTOOLS=1` the dev
  * server's Effect UI devtools plugin adds HMR handlers for component exports, so editing a component redraws the mounted
  * instance in place, edit after edit. The page keeps the thread it selected, the draft in the composer, a value on the
  * window and the island's own model; nothing navigates. The default dev server has no such plugin, which is why this
@@ -48,7 +48,7 @@ describe('hot reload keeps the page’s state', () => {
           // `VITEST` unset: `@effect/ui-devtools`' Vite plugin refuses to apply when the marker is in the environment
           // (it must not run inside a Vitest process), and this dev entry is a real `pnpm run dev` process, not a test.
           const { open, pageErrors } = yield* openSession(JSON.stringify([{ text: ['Done.'] }]), {
-            env: { MAOCODE_EFFECT_UI_DEVTOOLS: '1', VITEST: undefined },
+            env: { NOTRECODE_EFFECT_UI_DEVTOOLS: '1', VITEST: undefined },
           })
           const page = yield* open({ name: 'desktop', width: 1280, height: 800 })
 

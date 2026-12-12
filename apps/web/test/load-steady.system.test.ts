@@ -15,7 +15,7 @@ import { mintOwnerLink, servedBundle, startServe } from './served-app.ts'
  * 0.01, on a frame painted without the stylesheet (a transparent body), or on a frame whose background is not the one
  * the page settles on (the stored theme painted late). Reloads cover warm and cold cache, desktop and phone, the
  * system/light theme and a stored dark theme over a light OS, with a restored thread, a Settings tab and a plugin panel.
- * `MAOCODE_SCREENSHOTS=1` writes `apps/web/artifacts/load-r13/<viewport>-<step>.png`.
+ * `NOTRECODE_SCREENSHOTS=1` writes `apps/web/artifacts/load-r13/<viewport>-<step>.png`.
  */
 
 const viewports = [
@@ -120,7 +120,7 @@ const spawnMao = (options: { readonly bundle: string; readonly home: string; rea
         const child = yield* spawner.spawn(
           ChildProcess.make(globalThis.process.execPath, [options.bundle, ...options.args], {
             cwd: repoRoot,
-            env: { HOME: options.home, MAOCODE_HOME: options.home, MAOCODE_OPEN: '0' },
+            env: { HOME: options.home, NOTRECODE_HOME: options.home, NOTRECODE_OPEN: '0' },
             extendEnv: false,
             stdin: 'ignore',
             stdout: 'pipe',
@@ -137,7 +137,7 @@ const spawnMao = (options: { readonly bundle: string; readonly home: string; rea
     )
   })
 
-const screenshots = globalThis.process?.env.MAOCODE_SCREENSHOTS === '1'
+const screenshots = globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1'
 
 const shoot = (page: Page, name: string) =>
   Effect.gen(function* () {

@@ -14,7 +14,7 @@ import { recordOutput, runCliIn, type Scratch, scratch, startCli } from './harne
  * home where the plugin is off refuses with the one command that turns it on, never a dead end.
  */
 
-const tokenVariable = 'MAOCODE_SECRET_K18'
+const tokenVariable = 'NOTRECODE_SECRET_K18'
 const tokenValue = 'k18-remote-verify-token'
 /** The participant each home's `server.tokens` names; the value is the same, so the client's first token is the one the server accepts. */
 const token = (participant: string) => ({ token: 'secret:K18', participant: { id: participant, kind: 'human' } })

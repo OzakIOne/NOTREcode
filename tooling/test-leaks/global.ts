@@ -6,7 +6,7 @@ import { TestLeaks, TestLeakScanFailed } from './leaks.ts'
 /**
  * The vitest global teardown every unit and system run ends with: a process still alive after the run whose command line
  * names a test temporary home the run created is a leak, and so is a temporary home the run created and never removed. One
- * night of test runs left 39 orphaned supervisor daemons (~3 GB) that way, one per deleted `MAOCODE_HOME`, so a run that
+ * night of test runs left 39 orphaned supervisor daemons (~3 GB) that way, one per deleted `NOTRECODE_HOME`, so a run that
  * leaves either behind must not look green.
  *
  * It reports and never kills or deletes (executor rule 10): the message names each pid and path, and the exact recovery. A
@@ -19,7 +19,7 @@ import { TestLeaks, TestLeakScanFailed } from './leaks.ts'
  * whose own files sit in another checkout is that run's leak for the same reason: several agents run their web tests in
  * their own worktrees on this machine, and each names a `maocode-web-…` home of the shape ours makes.
  *
- * Every run also makes its temporary directories in a root of its own: setup points TMPDIR (and `MAOCODE_TEST_RUN_TMPDIR`)
+ * Every run also makes its temporary directories in a root of its own: setup points TMPDIR (and `NOTRECODE_TEST_RUN_TMPDIR`)
  * at a fresh `mtr-…` directory before any worker or child starts, so a home left in it is this run's, however young, and
  * no shard or checkout sharing the machine's temporary root is ever blamed for it (2026-12-07: shards on the lander failed
  * on homes nobody could place). The root is removed at the end when it is empty, and kept for inspection when it is not.
@@ -33,7 +33,7 @@ const graceMs = 60_000
 
 const runFailure = (what: string) => (error: TestLeakScanFailed) => new Error(`${what}: ${error.message} ${error.hint}`.trim())
 
-const runRootVariable = 'MAOCODE_TEST_RUN_TMPDIR'
+const runRootVariable = 'NOTRECODE_TEST_RUN_TMPDIR'
 
 /**
  * The projects of one run share one root: each project's setup runs in this main process, so the first one makes it and

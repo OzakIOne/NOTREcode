@@ -5,7 +5,7 @@ does not have or does worse, ranked by value for cost, and does a decided plan r
 
 ## Method
 
-1. **Watchtower run on a scratch home** (`MAOCODE_HOME=<tmp>/wt-home`, this workspace's CLI):
+1. **Watchtower run on a scratch home** (`NOTRECODE_HOME=<tmp>/wt-home`, this workspace's CLI):
    `mao plugins enable watchtower`, then
    `mao watchtower scan --source t3code --source opencode --source dsh --source pi --source claude-code --source codex`,
    then `mao watchtower report --input '{"writeTo":"<tmp>/COMPARISON.md"}'`. Result: one scan, six sources, 50 commits

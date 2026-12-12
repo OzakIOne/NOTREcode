@@ -88,7 +88,7 @@ flags, or from an explicit variable. A missing file or key is an error that name
 | Variable              | Meaning                                                                  |
 | --------------------- | ------------------------------------------------------------------------ |
 | `LANDQ_CONFIG`        | the queue config, default `landq.conf` beside `landq.sh`                 |
-| `MAOCODE_FLEET_DIR`   | overrides `fleet` (`land-queue.log`, `land-remote.txt`)                  |
+| `NOTRECODE_FLEET_DIR` | overrides `fleet` (`land-queue.log`, `land-remote.txt`)                  |
 | `LANDQ_DIR`           | the queue's state; default `<fleet>/landq`                               |
 | `LANDQ_BATCH`         | lines per batch, default 4; 1 lands one line at a time                   |
 | `LANDQ_LANDERS`       | overrides the host lines (tests); its hosts use the two variables below  |
@@ -156,7 +156,7 @@ When a batch is pushed, the queue host runs `delete-landed.sh origin <line>…` 
 from): each landed line's branch and its `autofix-<line>`, `agent-imp-<line>` and `relay-autofix-<line>` companions are
 deleted on origin, like GitHub's "delete branch on merge" (owner, 2026-12-07). A refused line keeps its branches.
 Branches origin no longer has are skipped, `main` never goes, and a failure is logged in
-`$MAOCODE_FLEET_DIR/delete-landed.log` without touching the verdict. `test/delete-landed-stub.sh` drives it against a
+`$NOTRECODE_FLEET_DIR/delete-landed.log` without touching the verdict. `test/delete-landed-stub.sh` drives it against a
 scratch bare origin; deploy the script beside `landq.sh`.
 
 ## Gate records

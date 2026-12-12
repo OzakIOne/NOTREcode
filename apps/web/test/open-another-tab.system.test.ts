@@ -8,7 +8,7 @@ import { fill, maoCli, openSession, platform, pressKey, type Viewport } from './
  * same view among the main area's tabs, with its own state (writing plugins rule 7), as VS Code's split of one editor,
  * a browser's Duplicate tab and Linear's Open in new tab do. AI accounts in the left sidebar opens again in the main
  * area; searching in the copy leaves the sidebar's list as it was. Screenshots under
- * `apps/web/artifacts/open-another-tab/` with `MAOCODE_SCREENSHOTS=1`.
+ * `apps/web/artifacts/open-another-tab/` with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [

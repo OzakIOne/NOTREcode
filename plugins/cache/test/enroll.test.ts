@@ -93,7 +93,7 @@ const boot = (options?: { readonly store?: boolean; readonly held?: Readonly<Rec
 const exposedTools = (kernel: KernelShape) =>
   kernel.invoke(toolsExposed, {}).pipe(Effect.map(exposed => exposed.filter((entry): entry is ToolExposure => entry._tag === 'Tool')))
 
-/** The stored value is a signer file: the document `tooling/cache` reads from `MAOCODE_CACHE_SIGNER_FILE` too. */
+/** The stored value is a signer file: the document `tooling/cache` reads from `NOTRECODE_CACHE_SIGNER_FILE` too. */
 const signerFile = (value: string | undefined) =>
   Schema.decodeUnknownSync(
     Schema.fromJsonString(

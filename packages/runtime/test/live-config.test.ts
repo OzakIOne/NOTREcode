@@ -83,7 +83,7 @@ describe('live configuration', () => {
         assert.isNull(again.generation, 'unchanged documents build no generation')
       }).pipe(
         Effect.provide(
-          local({ project: dirs.project, pluginLoad: 'off', plugins: [recorder(seen)] }).pipe(Layer.provide(environment({ MAOCODE_HOME: dirs.home }))),
+          local({ project: dirs.project, pluginLoad: 'off', plugins: [recorder(seen)] }).pipe(Layer.provide(environment({ NOTRECODE_HOME: dirs.home }))),
         ),
       )
     }).pipe(Effect.provide(platform)),
@@ -102,7 +102,9 @@ describe('live configuration', () => {
           assert.include(applied.changed, 'plugins.builtin.inbox')
           assert.isFalse(yield* hasOperation('inbox.list'))
         }).pipe(
-          Effect.provide(local({ project: dirs.project, pluginLoad: 'off', watchConfig: true }).pipe(Layer.provide(environment({ MAOCODE_HOME: dirs.home })))),
+          Effect.provide(
+            local({ project: dirs.project, pluginLoad: 'off', watchConfig: true }).pipe(Layer.provide(environment({ NOTRECODE_HOME: dirs.home }))),
+          ),
         )
       }).pipe(Effect.provide(platform)),
     // Boots the whole local runtime and waits on a real file-system event: over 2 s when the full suite saturates the CPU.
@@ -127,7 +129,7 @@ describe('live configuration', () => {
         assert.strictEqual(yield* kernel.invoke(fixtureEcho, { text: 'still pinned' }, { pin }), 'still pinned', 'the new generation serves the pin')
       }).pipe(
         Effect.provide(
-          local({ project: dirs.project, pluginLoad: 'once', plugins: [echoFixture] }).pipe(Layer.provide(environment({ MAOCODE_HOME: dirs.home }))),
+          local({ project: dirs.project, pluginLoad: 'once', plugins: [echoFixture] }).pipe(Layer.provide(environment({ NOTRECODE_HOME: dirs.home }))),
         ),
       )
     }).pipe(Effect.provide(platform)),
@@ -146,7 +148,7 @@ describe('live configuration', () => {
         assert.include(failed.message, 'plugins.builtin.budgets.config is invalid')
         assert.strictEqual((yield* kernel.generation).id, before)
         assert.isTrue(yield* hasOperation('inbox.list'))
-      }).pipe(Effect.provide(local({ project: dirs.project, pluginLoad: 'off' }).pipe(Layer.provide(environment({ MAOCODE_HOME: dirs.home })))))
+      }).pipe(Effect.provide(local({ project: dirs.project, pluginLoad: 'off' }).pipe(Layer.provide(environment({ NOTRECODE_HOME: dirs.home })))))
     }).pipe(Effect.provide(platform)),
   )
 
@@ -170,7 +172,7 @@ describe('live configuration', () => {
         assert.deepInclude(yield* kernel.invoke(configResolve, { key: 'runs.enabled' }), { value: true, source: 'default' })
         const unknown = yield* Effect.flip(kernel.invoke(configResolve, { key: 'nope.thing' }))
         assert.strictEqual(unknown._tag, 'ConfigResolveFailed')
-      }).pipe(Effect.provide(local({ project: dirs.project, pluginLoad: 'off' }).pipe(Layer.provide(environment({ MAOCODE_HOME: dirs.home })))))
+      }).pipe(Effect.provide(local({ project: dirs.project, pluginLoad: 'off' }).pipe(Layer.provide(environment({ NOTRECODE_HOME: dirs.home })))))
     }).pipe(Effect.provide(platform)),
   )
 
@@ -199,7 +201,7 @@ describe('live configuration', () => {
         assert.isTrue(yield* hasOperation('inbox.list'), 'the write through the store applied live')
       }).pipe(
         Effect.provide(
-          local({ project: dirs.project, pluginLoad: 'off', watchConfig: true, configStore }).pipe(Layer.provide(environment({ MAOCODE_HOME: dirs.home }))),
+          local({ project: dirs.project, pluginLoad: 'off', watchConfig: true, configStore }).pipe(Layer.provide(environment({ NOTRECODE_HOME: dirs.home }))),
         ),
       )
     }).pipe(Effect.provide(platform)),
@@ -219,7 +221,7 @@ describe('live configuration', () => {
         yield* live.apply()
         assert.strictEqual((yield* runtime.info).trust?.status, 'trusted')
         assert.isFalse(yield* hasOperation('inbox.list'), 'the project config applies without a restart')
-      }).pipe(Effect.provide(local({ project: dirs.project, pluginLoad: 'off' }).pipe(Layer.provide(environment({ MAOCODE_HOME: dirs.home })))))
+      }).pipe(Effect.provide(local({ project: dirs.project, pluginLoad: 'off' }).pipe(Layer.provide(environment({ NOTRECODE_HOME: dirs.home })))))
     }).pipe(Effect.provide(platform)),
   )
 
@@ -239,7 +241,7 @@ describe('live configuration', () => {
           ['planCacheCapacity'],
         )
         assert.strictEqual((yield* kernel.planCache).capacity, 7, 'the new generation keeps the running capacity')
-      }).pipe(Effect.provide(local({ project: dirs.project, pluginLoad: 'off' }).pipe(Layer.provide(environment({ MAOCODE_HOME: dirs.home })))))
+      }).pipe(Effect.provide(local({ project: dirs.project, pluginLoad: 'off' }).pipe(Layer.provide(environment({ NOTRECODE_HOME: dirs.home })))))
     }).pipe(Effect.provide(platform)),
   )
 

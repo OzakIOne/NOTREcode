@@ -54,7 +54,7 @@ describe('criterion 5: kill and restart the harness without losing committed pro
         )
         const first = yield* spawnLongRunning('node', [cli, 'chat', 'new', 'append one and two to side.log'], {
           cwd: where.project,
-          env: { ...where.env, MAOCODE_SCRIPTED_MODEL: script },
+          env: { ...where.env, NOTRECODE_SCRIPTED_MODEL: script },
         })
         assert.strictEqual((yield* fs.readFileString(ready)).trim(), 'ready')
         yield* fs.remove(ready)
@@ -73,7 +73,7 @@ describe('criterion 5: kill and restart the harness without losing committed pro
 
         // A fresh process on the same home: boot recovery resumes the stranded turn before this command's own turn.
         yield* where.writeText(script, JSON.stringify([{ text: ['finished after the crash'] }, { text: ['and the next turn'] }]))
-        const second = yield* maoOk(cli, where, ['chat', threadId, 'anything left?'], { MAOCODE_SCRIPTED_MODEL: script })
+        const second = yield* maoOk(cli, where, ['chat', threadId, 'anything left?'], { NOTRECODE_SCRIPTED_MODEL: script })
         assert.include(second.stdout, 'and the next turn')
 
         const detail = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(RunDetail))(

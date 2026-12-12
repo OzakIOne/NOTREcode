@@ -131,7 +131,7 @@ const registering = (url: string) =>
     })
     assert.strictEqual(status.state, 'connected', status.error ?? '')
     return kernel
-  }).pipe(Effect.provide(services({ MAOCODE_SECRET_REMOTE_MCP: `Bearer ${token}` })))
+  }).pipe(Effect.provide(services({ NOTRECODE_SECRET_REMOTE_MCP: `Bearer ${token}` })))
 
 /** A tool whose read-only declaration changes between generations: a reconnect must not hand it the previous query. */
 const driftPlugin = (kind: 'query' | 'mutation') => {
@@ -182,7 +182,7 @@ const Names = Schema.Array(Schema.String)
 // A real socket, a hop and two kernels with SQLite; well under a second here, the margin is for loaded CI machines.
 const socketTimeout = 10_000
 
-const withSecrets = services({ MAOCODE_SECRET_REMOTE_MCP: `Bearer ${token}` })
+const withSecrets = services({ NOTRECODE_SECRET_REMOTE_MCP: `Bearer ${token}` })
 
 /** The scratch home's secrets and the fetch client the hop forwards with: what every case here runs on. */
 const providing = <A, E, R>(effect: Effect.Effect<A, E, R>) => effect.pipe(Effect.provide(withSecrets), Effect.provide(FetchHttpClient.layer))

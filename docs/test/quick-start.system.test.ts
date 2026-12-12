@@ -121,8 +121,8 @@ const cut = (output: string): ReadonlyArray<string> => {
 
 const header = [
   '# Executed doc commands: every `<!-- doc-run -->` block of the two Start pages, in page order.',
-  '# One scratch installation (MAOCODE_HOME + project), HOME pinned to it, nothing configured and no account on the',
-  '# machine: no token, no network, no model. Regenerate with MAOCODE_SCREENSHOTS=1.',
+  '# One scratch installation (NOTRECODE_HOME + project), HOME pinned to it, nothing configured and no account on the',
+  '# machine: no token, no network, no model. Regenerate with NOTRECODE_SCREENSHOTS=1.',
   '# A block the page documents as ending non-zero prints its code, `error:` and `hint:`; every other block exits 0.',
   `# Placeholders: <home>, <project>, <id> (a thread, run or message id), <time>, <ms>; \`…\` cuts an output past ${String(maxLines)} lines.`,
 ]
@@ -157,7 +157,7 @@ describe('the Start pages run', () => {
                 home: dirs.home,
                 project: dirs.project,
                 args: argsOf(command),
-                env: { MAOCODE_OPEN: '0' },
+                env: { NOTRECODE_OPEN: '0' },
               })
               assert.strictEqual(
                 result.exitCode,
@@ -180,7 +180,7 @@ describe('the Start pages run', () => {
 
         const written = `${recorded.join('\n')}\n`
         const file = path.join(repo, transcript)
-        const screenshots = Option.getOrUndefined(yield* Config.option(Config.String('MAOCODE_SCREENSHOTS')).pipe(Effect.orElseSucceed(() => Option.none())))
+        const screenshots = Option.getOrUndefined(yield* Config.option(Config.String('NOTRECODE_SCREENSHOTS')).pipe(Effect.orElseSucceed(() => Option.none())))
         if (screenshots === '1') {
           yield* fs.writeFileString(file, written)
           return
@@ -189,7 +189,7 @@ describe('the Start pages run', () => {
         assert.strictEqual(
           written,
           committed,
-          'the Start pages print something else than the committed transcript: regenerate with MAOCODE_SCREENSHOTS=1 pnpm exec vitest run docs/test/quick-start.system.test.ts',
+          'the Start pages print something else than the committed transcript: regenerate with NOTRECODE_SCREENSHOTS=1 pnpm exec vitest run docs/test/quick-start.system.test.ts',
         )
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
     180_000,

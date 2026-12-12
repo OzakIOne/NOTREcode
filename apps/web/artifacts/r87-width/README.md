@@ -27,7 +27,7 @@ At 390: no handle (`[data-part="document-column-handle-host"]` is `display: none
 
 ## Checks
 
-1. `CI_HOST=cachyos … remote-test.sh <ws> bash -c 'MAOCODE_TYPECHECK_LOCK=off node --run typecheck'` → clean.
+1. `CI_HOST=cachyos … remote-test.sh <ws> bash -c 'NOTRECODE_TYPECHECK_LOCK=off node --run typecheck'` → clean.
 2. `CI_HOST=cachyos … remote-test.sh <ws> ./node_modules/.bin/vitest run apps/web/test/document-column.effect.test.ts apps/web/test/url-state-surfaces.test.ts apps/web/test/settings-sections.effect.test.ts apps/web/test/settings-sections-registered.test.ts apps/web/test/shell-update.test.ts apps/web/test/url-state-views.test.ts apps/web/test/ui-copy-guard.test.ts packages/web-plugin/test/panel.effect.test.ts` → 8 files, 60 tests pass.
 3. `node --run fmt`, `node tooling/lint-ratchet/main.ts`, `node --run lint:unused`, `node --run regen -- --check` → clean locally.
 4. Entry/initial gzip (`node apps/web/src/bundle-size.ts` on cachyos): entry 74 732 B gz (budget 74 800), initial

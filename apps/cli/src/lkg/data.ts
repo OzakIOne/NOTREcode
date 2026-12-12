@@ -75,7 +75,7 @@ const dataWarning = (options: { readonly manifest: LkgManifest; readonly data: R
     .join(', ')
   return [
     `warning: last known good ${options.manifest.id} is older than this installation's data (${TextKit.plural({ count: newer.length, one: 'newer migration' })}: ${listed}${newer.length > 5 ? ', …' : ''}).`,
-    'hint: migrations are forward-only, so plugins with newer tables may fail here. Promote a build that knows them (`mao lkg promote` from a working checkout), or run this one on a separate home: MAOCODE_HOME=$(mktemp -d) mao-lkg …',
+    'hint: migrations are forward-only, so plugins with newer tables may fail here. Promote a build that knows them (`mao lkg promote` from a working checkout), or run this one on a separate home: NOTRECODE_HOME=$(mktemp -d) mao-lkg …',
   ]
 }
 

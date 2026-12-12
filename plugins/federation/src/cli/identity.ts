@@ -29,7 +29,7 @@ const roleOf = (status: string): StatusRole => (status === 'trusted' ? 'ok' : st
 const sourceOf = (source: string): string => {
   if (source === 'store') return 'a stored grant'
   if (source === 'default') return 'config trust.default'
-  if (source === 'environment') return 'MAOCODE_TRUST_ALL=1'
+  if (source === 'environment') return 'NOTRECODE_TRUST_ALL=1'
   if (source === 'nothing-to-load') return 'nothing to load'
   if (source === 'none') return 'no grant recorded'
   return source

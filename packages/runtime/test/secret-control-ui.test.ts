@@ -44,7 +44,7 @@ const server = (initial: ReadonlyArray<Row>) => {
         return {
           secrets: rows.map(row => ({
             alias: row.alias,
-            variable: `MAOCODE_SECRET_${row.alias}`,
+            variable: `NOTRECODE_SECRET_${row.alias}`,
             state: row.set ? 'set' : 'missing',
             store: row.set ? 'env' : null,
             uses: row.uses ?? [],
@@ -113,7 +113,7 @@ const control = (invoke: ReturnType<typeof server>['invoke'], current: Schema.Js
 const one = (root: TestHost.TestRoot<unknown, unknown, unknown>, locator: Locator.Locator) => Locator.query(root.container, locator)
 
 const session = <A, E>(options: { readonly home: string; readonly profile?: ProfileOptions; readonly use: Effect.Effect<A, E, Kernel | Runtime> }) =>
-  options.use.pipe(Effect.provide(local(options.profile).pipe(Layer.provide(environment({ MAOCODE_HOME: options.home })))))
+  options.use.pipe(Effect.provide(local(options.profile).pipe(Layer.provide(environment({ NOTRECODE_HOME: options.home })))))
 
 describe('the secrets plugin’s control for secret:ALIAS fields', () => {
   it.live(

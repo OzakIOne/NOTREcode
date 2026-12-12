@@ -22,7 +22,7 @@ server does not:
 ```sh
 node verification/src/scratch/main.ts up --evidence /tmp/x2-evidence
 # home/plugins/greeter.plugin.ts, three contents: 1.0.0, 1.2.0, back to 1.0.0's content
-MAOCODE_HOME=<scratch>/home MAOCODE_SECRET_WEB_DEV_TOKEN=<token> \
+NOTRECODE_HOME=<scratch>/home NOTRECODE_SECRET_WEB_DEV_TOKEN=<token> \
   node apps/cli/src/main.ts serve --port 0 --host 127.0.0.1 --json
 node verification/src/scratch/main.ts shot --url <serve url> --token secret:X2 \
   --evidence apps/web/artifacts/plugin-revert --name 01-versions \

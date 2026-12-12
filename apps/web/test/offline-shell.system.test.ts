@@ -19,7 +19,7 @@ import { openSession, platform, type Viewport } from './dev-session.ts'
  * The connection dot is the web design port's (W6); this test reads its status and never writes it. The dot names it in
  * its title only: the words are the status strip's, drawn while the page is not connected.
  *
- * Screenshots under `apps/web/artifacts/offline-shell/` with `MAOCODE_SCREENSHOTS=1`.
+ * Screenshots under `apps/web/artifacts/offline-shell/` with `NOTRECODE_SCREENSHOTS=1`.
  */
 const viewports: ReadonlyArray<Viewport> = [
   { name: 'desktop-light', width: 1280, height: 800, colorScheme: 'light' },
@@ -80,7 +80,7 @@ describe('offline shell', () => {
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem
           const path = yield* Path.Path
-          const capturing = globalThis.process?.env['MAOCODE_SCREENSHOTS'] === '1'
+          const capturing = globalThis.process?.env['NOTRECODE_SCREENSHOTS'] === '1'
           const { paths, open, pageErrors } = yield* openSession(JSON.stringify([]))
           if (capturing) yield* fs.makeDirectory(path.join(paths.artifacts, 'offline-shell'), { recursive: true })
           for (const viewport of viewports) {

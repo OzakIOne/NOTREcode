@@ -50,7 +50,7 @@ const writeSlot = (home: string, fixture: SlotFixture) =>
 const homeLayer = (options: { readonly home: string; readonly project: string }) =>
   Layer.mergeAll(
     NodeServices.layer,
-    ConfigProvider.layer(ConfigProvider.fromEnv({ env: { HOME: options.home, MAOCODE_HOME: options.home, MAOCODE_PROJECT: options.project } })),
+    ConfigProvider.layer(ConfigProvider.fromEnv({ env: { HOME: options.home, NOTRECODE_HOME: options.home, NOTRECODE_PROJECT: options.project } })),
   )
 
 const run = (options: { readonly home: string; readonly project: string; readonly lines?: number; readonly level?: string }) =>
@@ -199,7 +199,7 @@ describe('mao logs: the shared server log', () => {
             Effect.provide(
               Layer.mergeAll(
                 Layer.succeed(Output, output),
-                ConfigProvider.layer(ConfigProvider.fromEnv({ env: { HOME: dirs.home, MAOCODE_HOME: dirs.home, MAOCODE_PROJECT: dirs.project } })),
+                ConfigProvider.layer(ConfigProvider.fromEnv({ env: { HOME: dirs.home, NOTRECODE_HOME: dirs.home, NOTRECODE_PROJECT: dirs.project } })),
               ),
             ),
           ),

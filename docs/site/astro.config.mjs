@@ -7,7 +7,7 @@ export default defineConfig({
   site: process.env.SITE_URL ?? 'http://127.0.0.1:4173',
   base: '/',
   // The determinism test builds the same content twice into two directories and compares them.
-  outDir: process.env.MAOCODE_DOCS_OUT_DIR ?? './dist',
+  outDir: process.env.NOTRECODE_DOCS_OUT_DIR ?? './dist',
   trailingSlash: 'ignore',
   integrations: [
     starlight({

@@ -9,7 +9,7 @@ It is the versioned form of the lead thread's fleet scripts (`land-one.sh`, `lan
 owner's config file. Nothing in this directory names a machine or a personal path, and no secret is read.
 
 `sweep-remote.sh` is the host-side cleanup pass (orphaned worktrees and scratch `mao serve`), deployed as
-`~/fleet/bin/sweep-remote.sh`. A `mao serve` is reaped only when its `MAOCODE_HOME` sits under a scratch root
+`~/fleet/bin/sweep-remote.sh`. A `mao serve` is reaped only when its `NOTRECODE_HOME` sits under a scratch root
 (`SWEEP_SCRATCH`) and never on a `SWEEP_KEEP` port; `SWEEP_DRY=1 SWEEP_MIN=0` prints the decision for the live process
 table. 2026-12-07: without that allowlist the pass killed the live mao-live server on :7351 an hour after its restart.
 
@@ -35,7 +35,7 @@ Exit codes name the failure class: 2 usage, 3 config, 4 queue, 1 anything unexpe
 
 ## Config
 
-Resolution order: `--config <file>`, then `MAOCODE_FLEET_CONFIG`, then `~/.config/maocode-fleet/fleet.json`. It never
+Resolution order: `--config <file>`, then `NOTRECODE_FLEET_CONFIG`, then `~/.config/maocode-fleet/fleet.json`. It never
 lives in this repository: [fleet.example.json](fleet.example.json) is a placeholder you copy and fill in.
 
 | Field                                 | Meaning                                                                                         |

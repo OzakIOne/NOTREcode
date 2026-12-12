@@ -112,7 +112,7 @@ describe('web: fields keep focus while typing', () => {
           const { open, pageErrors } = yield* openSession(JSON.stringify([{ text: ['Noted.'] }]), {
             browserArgs: webmcpBrowser,
             devArgs: ['--project', project],
-            env: { MAOCODE_WEB_ENABLE: [...off, 'federation'].join(','), MAOCODE_WEB_SETTINGS_OPENS_IN: 'tab', ...jjIdentity },
+            env: { NOTRECODE_WEB_ENABLE: [...off, 'federation'].join(','), NOTRECODE_WEB_SETTINGS_OPENS_IN: 'tab', ...jjIdentity },
           })
           const page = yield* open(desktop)
           const failures: Array<string> = []

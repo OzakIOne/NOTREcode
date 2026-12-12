@@ -9,7 +9,7 @@ import { fill, openSession, platform, pressKey, seeVisible, type Viewport } from
  * one switch writing through `plugins.disable`/`plugins.enable`, and the catalog it does not carry said out loud rather
  * than filled with invented prose. The refusal a switch answers with is a real one: switching off a built-in that other
  * loaded plugins require, where the operation names the dependents. Desktop 1280 and phone 390; screenshots with
- * `MAOCODE_SCREENSHOTS=1`.
+ * `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [

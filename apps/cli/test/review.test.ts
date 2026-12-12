@@ -25,7 +25,7 @@ describe('mao review / mao envelopes', () => {
           `${dir.home}/config.json`,
           JSON.stringify({ approvals: { mode: 'auto-edit' }, plugins: { builtin: { reviews: { config: { mode: 'human' } } } } }),
         )
-        const env = { MAOCODE_SCRIPTED_MODEL: `${dir.root}/script.json` }
+        const env = { NOTRECODE_SCRIPTED_MODEL: `${dir.root}/script.json` }
         const transcript: Array<string> = []
         const mao = (...args: ReadonlyArray<string>) =>
           Effect.tap(runCliIn({ home: dir.home, project: dir.project, args, env }), result =>
@@ -127,7 +127,7 @@ describe('mao review / mao envelopes', () => {
           `${dir.home}/config.json`,
           JSON.stringify({ approvals: { mode: 'auto-edit' }, plugins: { builtin: { reviews: { config: { mode: 'human' } } } } }),
         )
-        const env = { MAOCODE_SCRIPTED_MODEL: `${dir.root}/script.json` }
+        const env = { NOTRECODE_SCRIPTED_MODEL: `${dir.root}/script.json` }
         const mao = (...args: ReadonlyArray<string>) => runCliIn({ home: dir.home, project: dir.project, args, env })
         // The gate holds the turn, so one review waits for a person.
         const turn = yield* mao('-p', 'add a greeting file', '--output-format', 'json')
@@ -193,7 +193,7 @@ describe('mao review / mao envelopes', () => {
           `${dir.home}/config.json`,
           JSON.stringify({ approvals: { mode: 'auto-edit' }, plugins: { builtin: { reviews: { config: { mode: 'human' } } } } }),
         )
-        const env = { MAOCODE_SCRIPTED_MODEL: `${dir.root}/script.json` }
+        const env = { NOTRECODE_SCRIPTED_MODEL: `${dir.root}/script.json` }
         const mao = (...args: ReadonlyArray<string>) => runCliIn({ home: dir.home, project: dir.project, args, env })
         // The gate holds the turn, so one review waits for a person.
         const turn = yield* mao('-p', 'add a greeting file', '--output-format', 'json')

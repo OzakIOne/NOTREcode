@@ -57,7 +57,7 @@ const configure = (dirs: Scratch, relay: { readonly wsUrl: string }, port: numbe
   })
 
 const secretName = 'LAN_SERVE'
-const env = { MAOCODE_SECRET_LAN_SERVE: 'lan-system-token' }
+const env = { NOTRECODE_SECRET_LAN_SERVE: 'lan-system-token' }
 const remoteUrl = (port: number) => `http://127.0.0.1:${port}`
 
 /** One encoded call on the installation's own `mao serve`: the process that holds the relay connection and the LAN listener. */

@@ -6,7 +6,7 @@ import { exposureOf, local, type ProfileOptions, type Runtime, runtimeInfo } fro
 import { environment, platform, scratch } from './harness.ts'
 
 const session = <A, E>(options: { readonly home: string; readonly profile?: ProfileOptions; readonly use: Effect.Effect<A, E, Kernel | Runtime> }) =>
-  options.use.pipe(Effect.provide(local(options.profile).pipe(Layer.provide(environment({ MAOCODE_HOME: options.home })))))
+  options.use.pipe(Effect.provide(local(options.profile).pipe(Layer.provide(environment({ NOTRECODE_HOME: options.home })))))
 
 const advisorEntries = (exposed: ReadonlyArray<Exposure>) =>
   exposed.flatMap(entry => (entry._tag === 'Tool' && entry.operation === 'advisor.ask' ? [entry] : []))

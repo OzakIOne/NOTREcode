@@ -87,7 +87,7 @@ export class SecretVaultChecks {
 
 /** One vault program, as `plugins/secret-vaults/src/vaults.ts` defines it: the read command and the fix when it refuses. */
 interface VaultSpec {
-  /** The end of the check id, and the middle of its two variables: `MAOCODE_VERIFY_<ENV>_ITEM`. */
+  /** The end of the check id, and the middle of its two variables: `NOTRECODE_VERIFY_<ENV>_ITEM`. */
   readonly slug: string
   readonly id: string
   readonly label: string
@@ -106,7 +106,7 @@ const secret: VaultSpec = {
   binary: 'secret',
   title: '`secret get` reads one disposable item from the `secret` CLI',
   read: item => ['get', item],
-  env: 'MAOCODE_VERIFY_SECRET',
+  env: 'NOTRECODE_VERIFY_SECRET',
   unlock: 'Run `secret unlock` in the shell that starts `mao serve`, then retry.',
 }
 
@@ -117,7 +117,7 @@ const op: VaultSpec = {
   binary: 'op',
   title: '`op read` reads one disposable 1Password item',
   read: item => ['read', item],
-  env: 'MAOCODE_VERIFY_OP',
+  env: 'NOTRECODE_VERIFY_OP',
   unlock: 'Run `eval $(op signin)` in the shell that starts `mao serve`, then retry.',
 }
 
@@ -128,7 +128,7 @@ const bw: VaultSpec = {
   binary: 'bw',
   title: '`bw get password` reads one disposable Bitwarden item',
   read: item => ['get', 'password', item],
-  env: 'MAOCODE_VERIFY_BW',
+  env: 'NOTRECODE_VERIFY_BW',
   unlock: 'Run `export BW_SESSION=$(bw unlock --raw)` in the shell that starts `mao serve`, then retry.',
 }
 
@@ -139,7 +139,7 @@ const doppler: VaultSpec = {
   binary: 'doppler',
   title: '`doppler secrets get --plain` reads one disposable Doppler secret',
   read: item => ['secrets', 'get', item, '--plain'],
-  env: 'MAOCODE_VERIFY_DOPPLER',
+  env: 'NOTRECODE_VERIFY_DOPPLER',
   unlock: 'Run `doppler login` in the shell that starts `mao serve`, then retry.',
 }
 

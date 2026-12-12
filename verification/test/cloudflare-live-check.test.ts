@@ -58,10 +58,15 @@ describe('the deployed Cloudflare Durable Object check', () => {
 
   it('closes D1, names its three inputs and the owner gate, and never carries a value', () => {
     expect(cloudflareLive.ledger).toBe('D1')
-    expect(cloudflareLive.requires.env).toEqual(['MAOCODE_VERIFY_CLOUDFLARE', 'MAOCODE_CF_PROOF_URL', 'MAOCODE_CF_PROOF_THREAD', 'MAOCODE_CF_PROOF_TOKEN'])
+    expect(cloudflareLive.requires.env).toEqual([
+      'NOTRECODE_VERIFY_CLOUDFLARE',
+      'NOTRECODE_CF_PROOF_URL',
+      'NOTRECODE_CF_PROOF_THREAD',
+      'NOTRECODE_CF_PROOF_TOKEN',
+    ])
     // A check that needs a process, not a token on this machine: the bearer comes from the owner's environment.
     expect(cloudflareLive.requires.binaries).toEqual(['node'])
-    expect(cloudflareLive.requires.note).toContain('MAOCODE_VERIFY_CLOUDFLARE')
+    expect(cloudflareLive.requires.note).toContain('NOTRECODE_VERIFY_CLOUDFLARE')
     expect(cloudflareLive.requires.note).toContain('never redeploys')
   })
 
@@ -112,11 +117,15 @@ describe('the deployed Cloudflare Durable Object check', () => {
         // The origin is a closed loopback port: a check that reached the network would fail here, not skip.
         const result = yield* Effect.scoped(
           cloudflareLive.run(
-            contextWith({ MAOCODE_CF_PROOF_URL: 'http://127.0.0.1:1', MAOCODE_CF_PROOF_THREAD: 'thread-marker', MAOCODE_CF_PROOF_TOKEN: 'not-a-real-bearer' }),
+            contextWith({
+              NOTRECODE_CF_PROOF_URL: 'http://127.0.0.1:1',
+              NOTRECODE_CF_PROOF_THREAD: 'thread-marker',
+              NOTRECODE_CF_PROOF_TOKEN: 'not-a-real-bearer',
+            }),
           ),
         )
         expect(result.status).toBe('skipped')
-        expect(result.detail).toContain('MAOCODE_VERIFY_CLOUDFLARE=1')
+        expect(result.detail).toContain('NOTRECODE_VERIFY_CLOUDFLARE=1')
       }).pipe(Effect.provide(NodeServices.layer)),
     10_000,
   )
@@ -127,11 +136,11 @@ describe('the deployed Cloudflare Durable Object check', () => {
       Effect.gen(function* () {
         const result = yield* Effect.scoped(
           cloudflareLive.run(
-            contextWith({ MAOCODE_VERIFY_CLOUDFLARE: '1', MAOCODE_CF_PROOF_URL: 'http://127.0.0.1:1', MAOCODE_CF_PROOF_TOKEN: 'not-a-real-bearer' }),
+            contextWith({ NOTRECODE_VERIFY_CLOUDFLARE: '1', NOTRECODE_CF_PROOF_URL: 'http://127.0.0.1:1', NOTRECODE_CF_PROOF_TOKEN: 'not-a-real-bearer' }),
           ),
         )
         expect(result.status).toBe('skipped')
-        expect(result.detail).toContain('MAOCODE_CF_PROOF_THREAD')
+        expect(result.detail).toContain('NOTRECODE_CF_PROOF_THREAD')
         expect(result.detail).toContain('--seed')
       }).pipe(Effect.provide(NodeServices.layer)),
     10_000,

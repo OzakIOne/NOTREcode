@@ -12,24 +12,24 @@
     "warmup": 3,
     "cwd": "/tmp/forge/bench/project",
     "env": {
-      "MAOCODE_PROJECT": "/tmp/forge/bench/project",
+      "NOTRECODE_PROJECT": "/tmp/forge/bench/project",
       "NODE_NO_WARNINGS": "1",
-      "MAOCODE_SCRIPTED_MODEL": "/tmp/forge/bench/script.json",
-      "MAOCODE_SECRET_BENCH_TOKEN": "bench-only"
+      "NOTRECODE_SCRIPTED_MODEL": "/tmp/forge/bench/script.json",
+      "NOTRECODE_SECRET_BENCH_TOKEN": "bench-only"
     },
     "variants": [
       {
         "name": "bun-bytecode",
         "command": ["/tmp/forge/out/baseline/mao-bun-bytecode"],
         "env": {
-          "MAOCODE_HOME": "/tmp/forge/bench/home-f"
+          "NOTRECODE_HOME": "/tmp/forge/bench/home-f"
         }
       },
       {
         "name": "bun-single-graph",
         "command": ["/tmp/forge/out/single/mao-bun-single"],
         "env": {
-          "MAOCODE_HOME": "/tmp/forge/bench/home-g"
+          "NOTRECODE_HOME": "/tmp/forge/bench/home-g"
         }
       }
     ],

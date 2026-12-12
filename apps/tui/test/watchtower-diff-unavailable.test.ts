@@ -24,7 +24,7 @@ import { frameMatching } from './screen-frames.ts'
 const hours = 3_600_000
 const day = 24 * hours
 
-const artifacts = process.env['MAOCODE_SCREENSHOTS'] === '1'
+const artifacts = process.env['NOTRECODE_SCREENSHOTS'] === '1'
 
 /** The frame as evidence, with the dates minted per run taken out: what it keeps is the shape. */
 const record = (name: string, seen: Seen) =>

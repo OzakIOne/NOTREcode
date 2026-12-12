@@ -8,7 +8,7 @@ import { writeScreenshotReported } from './screenshot-write.ts'
 /**
  * The page and diagram cards the artifacts plugin draws under an `artifacts.put` tool row, in the real app.
  *
- * The thread is one real agent turn in the CLI on this session's home (`MAOCODE_SCRIPTED_MODEL`: the model searches the
+ * The thread is one real agent turn in the CLI on this session's home (`NOTRECODE_SCRIPTED_MODEL`: the model searches the
  * deferred catalog, finds `artifacts.put`, and stores both kinds), so the rows and their results are the ones the loop
  * writes, not a fixture.
  *
@@ -23,7 +23,7 @@ import { writeScreenshotReported } from './screenshot-write.ts'
  * build's URL, and nothing else is contacted. plans/17 AD3's "a diagram renders an `svg`" half stays open until the card
  * renders a diagram without the CDN.
  *
- * `MAOCODE_SCREENSHOTS=1` writes `plugins/artifacts/artifacts/cards-<viewport>.png`.
+ * `NOTRECODE_SCREENSHOTS=1` writes `plugins/artifacts/artifacts/cards-<viewport>.png`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [
@@ -61,10 +61,10 @@ const storeBothCards = (options: { readonly home: string; readonly project: stri
             cwd: options.project,
             env: {
               HOME: options.home,
-              MAOCODE_HOME: options.home,
-              MAOCODE_PROJECT: options.project,
-              MAOCODE_SCRIPTED_MODEL: options.script,
-              MAOCODE_OPEN: '0',
+              NOTRECODE_HOME: options.home,
+              NOTRECODE_PROJECT: options.project,
+              NOTRECODE_SCRIPTED_MODEL: options.script,
+              NOTRECODE_OPEN: '0',
             },
             extendEnv: false,
             stdin: 'ignore',
@@ -106,7 +106,7 @@ describe('web: HTML and Mermaid artifact cards', () => {
           const cards = path.resolve(import.meta.dirname, '..', '..', '..', 'plugins', 'artifacts', 'artifacts')
           const shoot = (page: Page, name: string) =>
             Effect.gen(function* () {
-              if (globalThis.process?.env.MAOCODE_SCREENSHOTS !== '1') return
+              if (globalThis.process?.env.NOTRECODE_SCREENSHOTS !== '1') return
               yield* fs.makeDirectory(cards, { recursive: true })
               const bytes = yield* Effect.promise(() => page.screenshot({ fullPage: true, animations: 'disabled' }))
               yield* writeScreenshotReported({ file: path.join(cards, name), bytes })

@@ -6,7 +6,7 @@ import { composerValue, openSession, platform, pressKey, seeAttached, seeText, t
 /**
  * PP12: ↑ in the empty message box recalls the thread's own earlier messages (DSH's rich-composer prompt recall, a
  * shell's history, Claude Code's ↑). Screenshots under `apps/web/artifacts/polish/pp12-recall/` with
- * `MAOCODE_SCREENSHOTS=1`.
+ * `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [

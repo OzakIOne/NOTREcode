@@ -15,7 +15,7 @@ FORGET=""
 while [ $# -gt 0 ]; do case $1 in --forget-workspace) FORGET=${2:?}; shift 2 ;; *) usage ;; esac; done
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=${LAND_LINE_REPO:-$(jj workspace root 2>/dev/null)}
-FLEET=${MAOCODE_FLEET_DIR:?set MAOCODE_FLEET_DIR to the folder holding land-remote.sh and land-queue.log}
+FLEET=${NOTRECODE_FLEET_DIR:?set NOTRECODE_FLEET_DIR to the folder holding land-remote.sh and land-queue.log}
 cd "$REPO" || exit 1
 jj git fetch >/dev/null 2>&1
 
@@ -107,9 +107,9 @@ retake_stale() {
   [ -n "$groups" ] || return 1
   for g in $groups; do
     case $g in
-      panel:*) MAOCODE_SCREENSHOTS=1 timeout 900 node --run proofs:generate -- --group "$g" >/dev/null 2>&1 ;;
+      panel:*) NOTRECODE_SCREENSHOTS=1 timeout 900 node --run proofs:generate -- --group "$g" >/dev/null 2>&1 ;;
       scene:*)
-        MAOCODE_SCREENSHOTS=1 MAOCODE_SCENE_PLUGINS="${g#scene:}" timeout 900 \
+        NOTRECODE_SCREENSHOTS=1 NOTRECODE_SCENE_PLUGINS="${g#scene:}" timeout 900 \
           pnpm exec vitest run --project system apps/web/test/scene-captures.system.test.ts -t 'opens every scene' >/dev/null 2>&1 ;;
     esac || return 1
   done

@@ -116,8 +116,8 @@ Opt-in by construction: an authorized low-cost model, a scratch home, one short 
 this; it is the whole procedure.
 
 ```sh
-export MAOCODE_HOME=$(mktemp -d)                       # a scratch home: nothing here touches your own
-export MAOCODE_SHARED_SERVER=off
+export NOTRECODE_HOME=$(mktemp -d)                       # a scratch home: nothing here touches your own
+export NOTRECODE_SHARED_SERVER=off
 MODEL=<provider/low-cost-model>                        # a model you are allowed to spend on, cheapest that answers
 
 T=$(mao threads new --json)                            # a fresh thread: no history to estimate

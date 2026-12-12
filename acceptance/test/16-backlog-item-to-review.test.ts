@@ -95,7 +95,7 @@ describe('criterion 16: a backlog item runs to review on its own', () => {
         const script = path.join(where.root, 'turns.json')
         // One turn: the attempt looks, says it is done. The review gate, not the model, is what ends the item.
         yield* where.writeText(script, JSON.stringify([{ text: ['notes.txt already says hello; nothing to change.'] }]))
-        const env = { ...jjEnvironment, MAOCODE_SCRIPTED_MODEL: script, MAOCODE_SECRET_ME: token }
+        const env = { ...jjEnvironment, NOTRECODE_SCRIPTED_MODEL: script, NOTRECODE_SECRET_ME: token }
         yield* where.writeConfig({
           // One human identity: the person who creates, decides and reads is the same one throughout. A trigger is created
           // over this connection, as the web UI and `mao triggers create --remote` do.

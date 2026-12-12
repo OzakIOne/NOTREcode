@@ -51,7 +51,7 @@ const absent =
 /** The value the round trip stores: no output, error, span or argv of this store may contain it. */
 const value = 'sk-secret-service-live-never-printed'
 
-const alias = 'MAOCODE_TEST_SECRET_SERVICE'
+const alias = 'NOTRECODE_TEST_SECRET_SERVICE'
 
 /**
  * A bus, a daemon and one `secret-tool` per operation, plus a daemon whose collection appears a moment after it starts:
@@ -189,7 +189,7 @@ const startDaemon = (options: { readonly bus: Bus; readonly unlock: boolean }) =
 const plugins = (options: { readonly home: string; readonly backend: SecretBackend }) =>
   Effect.gen(function* () {
     const kernel = yield* makeKernel([secretStoresPlugin({ home: options.home, platform: 'linux', backends: [options.backend], writeTo: 'secret-service' })])
-    // An empty ConfigProvider, so a MAOCODE_SECRET_* in this process's environment cannot stand in for the stored value.
+    // An empty ConfigProvider, so a NOTRECODE_SECRET_* in this process's environment cannot stand in for the stored value.
     const provider = Layer.provide(
       layerEnvSecrets({ lookup: backendSecretsLookup({ kernel: Effect.succeed(Option.some(kernel)) }) }),
       ConfigProvider.layer(ConfigProvider.fromUnknown({})),
@@ -266,9 +266,9 @@ describe.skipIf(absent)('the Linux Secret Service, live', () => {
         assert.strictEqual(String(resolved), '<redacted>', 'a resolved value prints as redacted everywhere')
 
         for (const encoded of [
-          yield* kernel.invokeEncoded('secrets.set', { value, alias: 'MAOCODE_TEST_SECOND', replace: true }),
+          yield* kernel.invokeEncoded('secrets.set', { value, alias: 'NOTRECODE_TEST_SECOND', replace: true }),
           yield* kernel.invokeEncoded('secrets.backends', {}),
-          yield* kernel.invokeEncoded('secrets.remove', { alias: 'MAOCODE_TEST_SECOND', confirm: true }),
+          yield* kernel.invokeEncoded('secrets.remove', { alias: 'NOTRECODE_TEST_SECOND', confirm: true }),
         ])
           assert.notInclude(JSON.stringify(encoded), value)
 

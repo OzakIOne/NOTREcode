@@ -583,7 +583,7 @@ export const publishBundle = Effect.fn('cache bundle publish')(function* (input:
  * inherited, and `NODE_OPTIONS` cannot inject a loader.
  */
 const controlledEnvironment = (environment: Readonly<Record<string, string | undefined>>) => {
-  const denied = (name: string) => name.startsWith('VITE_') || name.startsWith('MAOCODE_CACHE_') || name === 'NODE_OPTIONS' || name === 'NODE_ENV'
+  const denied = (name: string) => name.startsWith('VITE_') || name.startsWith('NOTRECODE_CACHE_') || name === 'NODE_OPTIONS' || name === 'NODE_ENV'
   const kept: Record<string, string> = {}
   for (const [name, value] of Object.entries(environment)) {
     if (value !== undefined && !denied(name)) kept[name] = value

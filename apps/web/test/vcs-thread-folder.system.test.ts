@@ -11,7 +11,7 @@ import { fill, maoCli, openSession, platform, press, pressKey, seeAttached, seeT
  * repository, names the tool and the checkout, offers the folders as repositories (a linked worktree reads as one),
  * and its head row is one quiet target picker. The tab says VCS graph, never Jujutsu.
  *
- * Screenshots under `apps/web/artifacts/vcs-r13/` (desktop and phone) with `MAOCODE_SCREENSHOTS=1`.
+ * Screenshots under `apps/web/artifacts/vcs-r13/` (desktop and phone) with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const desktop: Viewport = { name: 'desktop', width: 1280, height: 900 }
@@ -95,7 +95,7 @@ describe('VCS graph of a thread folder', () => {
           const session = yield* openSession(JSON.stringify([{ text: ['Hi.'] }]))
           const fs = yield* FileSystem.FileSystem
           const path = yield* Path.Path
-          if (globalThis.process?.env.MAOCODE_SCREENSHOTS === '1') yield* fs.makeDirectory(path.join(session.paths.artifacts, 'vcs-r13'), { recursive: true })
+          if (globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1') yield* fs.makeDirectory(path.join(session.paths.artifacts, 'vcs-r13'), { recursive: true })
           yield* maoCli(session.home, ['projects', 'add', worktree])
           yield* maoCli(session.home, ['projects', 'add', project])
           const page = yield* session.openAt(desktop, '/')

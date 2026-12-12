@@ -49,7 +49,7 @@ describe('mao help', () => {
           spawnPty({
             args: ['help'],
             cwd: dirs.project,
-            env: { HOME: dirs.home, MAOCODE_HOME: dirs.home, PATH: globalThis.process?.env?.PATH ?? '/usr/bin:/bin' },
+            env: { HOME: dirs.home, NOTRECODE_HOME: dirs.home, PATH: globalThis.process?.env?.PATH ?? '/usr/bin:/bin' },
             pidFile: path.join(dirs.root, 'help.pid'),
           }),
           session => session.handle.kill({ killSignal: 'SIGKILL' }).pipe(Effect.ignore, Effect.timeoutOption('10 seconds')),

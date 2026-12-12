@@ -9,8 +9,8 @@ import { tappableHeight } from './fixtures/targets.ts'
 /**
  * The redesign proof: every main view at desktop and phone, light and dark. One test per viewport, each with its own
  * dev server and Chromium, so a 2-core runner spends one walk against one budget instead of four against one. With
- * `MAOCODE_SCREENSHOTS=1` it writes `artifacts/redesign/<phase>/<viewport>-<scheme>-NN-<view>.png`, where the phase
- * is `MAOCODE_REDESIGN_PHASE` (default `after`). Without it, it still walks every view and checks the rules: no
+ * `NOTRECODE_SCREENSHOTS=1` it writes `artifacts/redesign/<phase>/<viewport>-<scheme>-NN-<view>.png`, where the phase
+ * is `NOTRECODE_REDESIGN_PHASE` (default `after`). Without it, it still walks every view and checks the rules: no
  * horizontal pan and every visible control at least 44 px on a phone, and text contrast of at least 4.5:1 in both
  * schemes.
  */
@@ -28,7 +28,7 @@ const variants: ReadonlyArray<Viewport> = [
 ]
 
 const script = JSON.stringify(turns)
-const phase = globalThis.process?.env.MAOCODE_REDESIGN_PHASE ?? 'after'
+const phase = globalThis.process?.env.NOTRECODE_REDESIGN_PHASE ?? 'after'
 const isPhone = (viewport: Viewport) => viewport.width < 768
 const modKey = globalThis.process?.platform === 'darwin' ? 'Meta' : 'Control'
 
@@ -168,7 +168,7 @@ describe('web redesign: every view, desktop and phone, light and dark', () => {
         `walks every view, ${viewport.name}`,
         () =>
           Effect.gen(function* () {
-            const { paths, open, pageErrors } = yield* openSession(script, { env: { MAOCODE_WEB_ENABLE: 'backlog,tracing,budgets' } })
+            const { paths, open, pageErrors } = yield* openSession(script, { env: { NOTRECODE_WEB_ENABLE: 'backlog,tracing,budgets' } })
             const findings: Array<string> = []
 
             const page = yield* open(viewport)

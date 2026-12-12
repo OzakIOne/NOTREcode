@@ -14,7 +14,7 @@ the forge (change `suttqqzm`). Each was installed with `pnpm install --frozen-lo
     node apps/cli/build.ts --no-binaries --no-web --out-dir ~/fleet/tmp-ci/b11-forge/<side>
     node apps/cli/bench/forge-graph.ts --base ~/fleet/tmp-ci/b11-forge/base --head ~/fleet/tmp-ci/b11-forge/head
     hyperfine -N --warmup 3 --runs 15 'node <side>/mao.mjs --version' 'node <side>/mao.mjs --help' \
-      'env MAOCODE_HOME=<scratch home> node <side>/mao.mjs threads list --json'
+      'env NOTRECODE_HOME=<scratch home> node <side>/mao.mjs threads list --json'
     time -f %M node <side>/mao.mjs <args>      # GNU time from nixpkgs#time, 5 runs each
 
 The scratch homes were new directories under `~/fleet/tmp-ci`, never `~/.maocode`. `forge.json` itself (480 KiB) is not

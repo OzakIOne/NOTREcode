@@ -337,7 +337,7 @@ describe('planning commands from exposure', () => {
       const project = path.join(home, 'project')
       // Output: a generated argv may boot the runtime to refresh the manifest; these two never do.
       const env = Layer.merge(
-        ConfigProvider.layer(ConfigProvider.fromEnv({ env: { HOME: home, MAOCODE_HOME: home, MAOCODE_PROJECT: project } })),
+        ConfigProvider.layer(ConfigProvider.fromEnv({ env: { HOME: home, NOTRECODE_HOME: home, NOTRECODE_PROJECT: project } })),
         (yield* bufferedOutput).layer,
       )
       // The file `exposedManifest` locates for this project (FNV-1a of the project path).

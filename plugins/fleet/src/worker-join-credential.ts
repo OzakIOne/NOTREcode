@@ -46,7 +46,7 @@ const decodeRecord = Schema.decodeUnknownOption(JoinCredentialRecordJson)
 /** The credential this daemon presents: the one a person handed it, or the one this home already holds. */
 export interface WorkerJoinToken {
   readonly token: string
-  /** `explicit` for `--token`/`MAOCODE_ENROLLMENT_TOKEN`, `record` for the credential an earlier boot kept. */
+  /** `explicit` for `--token`/`NOTRECODE_ENROLLMENT_TOKEN`, `record` for the credential an earlier boot kept. */
   readonly source: 'explicit' | 'record'
 }
 

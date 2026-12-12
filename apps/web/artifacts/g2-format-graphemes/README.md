@@ -16,7 +16,7 @@ One fixture on one scratch instance, four cells: desktop light, phone light, des
 | `graphemes-dark-phone.png`    | 390×844  | dark   | `default` | the same                                                                      | the same                                                      | `Shell run`             |
 
 Shot with `node verification/src/scratch/main.ts` on a scratch home with the scripted model (no tokens,
-`MAOCODE_VERIFY_DIR=/tmp/maocode-verify-SySS84`, evidence kept in `/tmp/gv1-evidence`), source at commit `5d86b0f1`, one
+`NOTRECODE_VERIFY_DIR=/tmp/maocode-verify-SySS84`, evidence kept in `/tmp/gv1-evidence`), source at commit `5d86b0f1`, one
 `up` … one `down` for all four cells.
 
 The two strings the page rendered, read as `textContent` in the same instance (`rendered-text-*.txt`):

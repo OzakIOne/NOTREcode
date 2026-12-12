@@ -75,12 +75,12 @@ const fixture = (calls: Ref.Ref<ReadonlyArray<Call>>, items: Ref.Ref<ReadonlyArr
 }
 
 /**
- * Frames are evidence next to the feature (golden rule 9): written only with `MAOCODE_SCREENSHOTS=1`, at 80×24 and
+ * Frames are evidence next to the feature (golden rule 9): written only with `NOTRECODE_SCREENSHOTS=1`, at 80×24 and
  * 120×40, so a plain run never rewrites them.
  */
 const record = (name: string, seen: Seen) =>
   Effect.gen(function* () {
-    if (process.env['MAOCODE_SCREENSHOTS'] !== '1') return
+    if (process.env['NOTRECODE_SCREENSHOTS'] !== '1') return
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     const directory = path.join(import.meta.dirname, '..', 'artifacts', 'e2-leftovers')

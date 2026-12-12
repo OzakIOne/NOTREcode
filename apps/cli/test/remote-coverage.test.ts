@@ -253,7 +253,7 @@ describe('remote coverage', () => {
           path.join(dirs.home, 'config.json'),
           JSON.stringify({ server: { tokens: [{ token: 'secret:ME', participant: { id: 'me', kind: 'human' } }] } }),
         )
-        const server = yield* startCli({ home: dirs.home, project: dirs.project, args: ['serve', '--port', '0'], env: { MAOCODE_SECRET_ME: 'me-token' } })
+        const server = yield* startCli({ home: dirs.home, project: dirs.project, args: ['serve', '--port', '0'], env: { NOTRECODE_SECRET_ME: 'me-token' } })
         const url = yield* server.nextLine
         const post = (operation: string) =>
           Effect.gen(function* () {
@@ -321,7 +321,7 @@ describe('remote coverage', () => {
           path.join(dirs.home, 'config.json'),
           JSON.stringify({ server: { tokens: [{ token: 'secret:ME', participant: { id: 'me', kind: 'human' } }] } }),
         )
-        const server = yield* startCli({ home: dirs.home, project: dirs.project, args: ['serve', '--port', '0'], env: { MAOCODE_SECRET_ME: 'me-token' } })
+        const server = yield* startCli({ home: dirs.home, project: dirs.project, args: ['serve', '--port', '0'], env: { NOTRECODE_SECRET_ME: 'me-token' } })
         const url = yield* server.nextLine
         const post = (operation: string, body: Schema.Json) =>
           Effect.gen(function* () {
@@ -364,7 +364,7 @@ describe('remote coverage', () => {
           path.join(dirs.home, 'config.json'),
           JSON.stringify({ server: { tokens: [{ token: 'secret:ME', participant: { id: 'me', kind: 'human' } }] } }),
         )
-        const server = yield* startCli({ home: dirs.home, project: dirs.project, args: ['serve', '--port', '0'], env: { MAOCODE_SECRET_ME: 'me-token' } })
+        const server = yield* startCli({ home: dirs.home, project: dirs.project, args: ['serve', '--port', '0'], env: { NOTRECODE_SECRET_ME: 'me-token' } })
         const url = yield* server.nextLine
         const post = (operation: string, body: Schema.Json) =>
           Effect.gen(function* () {

@@ -16,8 +16,8 @@ import { SqlClient } from 'effect/sql'
  *
  * The seed lives in the secret store under `secret:CACHE_SIGNING` (a `secret:` alias is letters, digits and underscores,
  * so the reference cannot be spelled `cache-signing`), stored as the signer-file JSON `tooling/cache` already reads, so a
- * server or a CI job can be pointed at the same document through `MAOCODE_CACHE_SIGNER_FILE`,
- * `MAOCODE_CACHE_SIGNER` + `MAOCODE_CACHE_SIGNING_KEY`. Only the public half is ever answered.
+ * server or a CI job can be pointed at the same document through `NOTRECODE_CACHE_SIGNER_FILE`,
+ * `NOTRECODE_CACHE_SIGNER` + `NOTRECODE_CACHE_SIGNING_KEY`. Only the public half is ever answered.
  *
  * The public half is also recorded in this installation's own table: a secret store answers a value only to the runtime's
  * resolution chain (`secrets.lookup` refuses to encode one), so reprinting the line on a second call needs a record the

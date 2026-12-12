@@ -12,7 +12,7 @@ import { fill, openSession, platform, press, seeAttached, seeVisible, type Viewp
  * links or names previews in a card on hover (read with `fs.readImage` inside the workspace), and a click opens the
  * gallery with its strip, which walks every image the thread names. The scripted model writes the answer: no tokens.
  *
- * Screenshots under `apps/web/artifacts/chat-refs/` with `MAOCODE_SCREENSHOTS=1`.
+ * Screenshots under `apps/web/artifacts/chat-refs/` with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const desktop: Viewport = { name: 'desktop', width: 1280, height: 860 }
@@ -89,7 +89,7 @@ describe('web: revisions and images an answer names', () => {
           const { project, changeId } = yield* makeProject
           const turn = { text: [answerOf(changeId)] }
           const { paths, open, pageErrors } = yield* openSession(JSON.stringify([turn, turn]), { devArgs: ['--project', project] })
-          if (globalThis.process?.env.MAOCODE_SCREENSHOTS === '1') {
+          if (globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1') {
             const fs = yield* FileSystem.FileSystem
             const path = yield* Path.Path
             yield* fs.makeDirectory(path.join(paths.artifacts, 'chat-refs'), { recursive: true })

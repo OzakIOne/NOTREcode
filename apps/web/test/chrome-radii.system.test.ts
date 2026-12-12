@@ -7,7 +7,7 @@ import { fill, openSession, openSettings, openThreads, platform, press, pressKey
  * Owner round 11: "border radius too big in many places vs dshfiles: looks AI-generated", then 2026-12-11: "that border
  * radius really looks cheap". The scale is flat (3 rows and chips, 4 controls, 6 popovers, menus and dialogs at most,
  * sections and lists square), so the six shared
- * surfaces below follow from the tokens. The test reads the radii the page computed and, with `MAOCODE_SCREENSHOTS=1`,
+ * surfaces below follow from the tokens. The test reads the radii the page computed and, with `NOTRECODE_SCREENSHOTS=1`,
  * keeps each surface under `artifacts/chrome/` (the `radii-before-*` files are the same surfaces before the change).
  */
 const desktop: Viewport = { name: 'desktop', width: 1280, height: 800, colorScheme: 'light' }

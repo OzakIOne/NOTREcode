@@ -17,15 +17,15 @@ back, `<clock> · <duration>` once it has, and exactly one turn footer under the
 | `phone-dark-02-settled.png`    | 390×844  | dark   | the same                                           | —                                                       | the same                                                   |
 
 Shot by `apps/web/test/tool-timing-live.system.test.ts`, which holds the call itself: the scripted model calls the
-scratch tool in `apps/web/test/fixtures/g2-held-tool.ts` (loaded through `MAOCODE_WEB_PLUGINS`), and that tool answers
-only once the test writes the file named by `MAOCODE_G2_GATE`. No sleep decides when the running state is captured —
+scratch tool in `apps/web/test/fixtures/g2-held-tool.ts` (loaded through `NOTRECODE_WEB_PLUGINS`), and that tool answers
+only once the test writes the file named by `NOTRECODE_G2_GATE`. No sleep decides when the running state is captured —
 the label does. Refresh them with:
 
 ```sh
-MAOCODE_SCREENSHOTS=1 pnpm exec vitest run --project system apps/web/test/tool-timing-live.system.test.ts
+NOTRECODE_SCREENSHOTS=1 pnpm exec vitest run --project system apps/web/test/tool-timing-live.system.test.ts
 ```
 
-The same file's second case runs that fixture with `MAOCODE_G2_HIDE_TIMING=1`, which filters the timing slot item out
+The same file's second case runs that fixture with `NOTRECODE_G2_HIDE_TIMING=1`, which filters the timing slot item out
 of `ui.contributions`: the row is drawn, running, with no timing beside it and the footer still there, so the running
 assertion is not vacuous.
 

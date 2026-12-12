@@ -11,12 +11,12 @@ import type { SecretVaultsOptions } from '../src/settings.ts'
 
 /**
  * The real `pass` backend, live: the SEC4 row of the verification ledger, whose other rows still run against fake CLIs.
- * This is the only file here that spawns the actual programs, so it is opt-in (`MAOCODE_PASS_LIVE=1`) and skips with the
+ * This is the only file here that spawns the actual programs, so it is opt-in (`NOTRECODE_PASS_LIVE=1`) and skips with the
  * reason otherwise. Everything it touches is this run's: a scratch `GNUPGHOME` holding one throwaway key with no
  * passphrase, a scratch `PASSWORD_STORE_DIR` holding one throwaway entry, and the gpg-agent those spawn, killed on the
  * way out. The person's own password store, keyring and gpg settings are never read or changed.
  */
-const optedIn = globalThis.process.env['MAOCODE_PASS_LIVE'] === '1'
+const optedIn = globalThis.process.env['NOTRECODE_PASS_LIVE'] === '1'
 
 /** The programs this proof spawns for real; a missing one names itself in the skip reason instead of failing. */
 const missing = await Effect.runPromise(
@@ -39,14 +39,14 @@ const absent =
       ? `this proof spawns the real vault: ${missing.join(', ')} is not on PATH (install pass and gnupg, then rerun)`
       : optedIn
         ? false
-        : 'this test generates a throwaway GPG key and a real pass store: set MAOCODE_PASS_LIVE=1 to run it'
+        : 'this test generates a throwaway GPG key and a real pass store: set NOTRECODE_PASS_LIVE=1 to run it'
 
 /** The value this run seeds: generated per run, so neither an entry nor a decrypted blob can match an earlier run's. */
 const value = `sk-pass-live-${globalThis.crypto.randomUUID().replaceAll('-', '').slice(0, 16)}`
 
 /** The alias the plugin maps to the seeded entry, and one it maps to an entry the store does not hold. */
-const alias = 'MAOCODE_PASS_ALIAS'
-const absentAlias = 'MAOCODE_PASS_ABSENT'
+const alias = 'NOTRECODE_PASS_ALIAS'
+const absentAlias = 'NOTRECODE_PASS_ABSENT'
 
 /** The entry under `maocode/` this run seeds: `names[alias]` is appended to that folder by the backend. */
 const entry = 'anthropic'

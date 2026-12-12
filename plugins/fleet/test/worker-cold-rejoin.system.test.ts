@@ -94,7 +94,7 @@ const spawnWorker = (input: { readonly url: string; readonly id: string; readonl
     const collected = yield* Ref.make('')
     const handle = yield* ChildProcess.make(globalThis.process.execPath, [workerMain, '--url', input.url, '--id', input.id, '--home', input.home], {
       // `undefined` removes the variable from the inherited environment: a worker with no token must really have none.
-      env: { MAOCODE_ENROLLMENT_TOKEN: input.token },
+      env: { NOTRECODE_ENROLLMENT_TOKEN: input.token },
       extendEnv: true,
       stdin: 'ignore',
       stdout: 'pipe',

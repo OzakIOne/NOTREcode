@@ -16,9 +16,9 @@ that decides the next change is a 30 % gap: above it, shard by recorded per-file
 ```sh
 node bench/test-remote/probe.ts worker-a=you@worker-a worker-b=you@worker-b   # is every worker ready?
 # baseline: one worker, the reference a second machine has to beat
-MAOCODE_TEST_REMOTE_WORKERS='worker-a=you@worker-a' pnpm run test:remote -- system
+NOTRECODE_TEST_REMOTE_WORKERS='worker-a=you@worker-a' pnpm run test:remote -- system
 # three rounds on two workers
-MAOCODE_TEST_REMOTE_WORKERS='worker-a=you@worker-a,worker-b=you@worker-b' pnpm run test:remote -- system
+NOTRECODE_TEST_REMOTE_WORKERS='worker-a=you@worker-a,worker-b=you@worker-b' pnpm run test:remote -- system
 ```
 
 Write one row per round below: wall seconds, each shard's seconds, balance, slowest shard and its host.
@@ -43,14 +43,14 @@ time and no slowest file to record — only the reason.
 
 One command per row. "unreachable" is a `connect` timeout on the port, not an auth refusal:
 
-| target                             | address                                          | `:22`       | verdict                                                                                               |
-| ---------------------------------- | ------------------------------------------------ | ----------- | ----------------------------------------------------------------------------------------------------- |
-| `emi-fixe`                         | `100.64.0.24` (`emi@emi-fixe`)                 | unreachable | the 2026-11-29 PowerShell default-shell fix never landed: `ssh emi@emi-fixe` no longer answers at all |
-| `actual`                           | `100.64.0.25`                                  | unreachable | tailscale `ping` answers in 2 ms; `:22` over the tailnet is dropped                                   |
+| target                             | address                                     | `:22`       | verdict                                                                                               |
+| ---------------------------------- | ------------------------------------------- | ----------- | ----------------------------------------------------------------------------------------------------- |
+| `emi-fixe`                         | `100.64.0.24` (`emi@emi-fixe`)              | unreachable | the 2026-11-29 PowerShell default-shell fix never landed: `ssh emi@emi-fixe` no longer answers at all |
+| `actual`                           | `100.64.0.25`                               | unreachable | tailscale `ping` answers in 2 ms; `:22` over the tailnet is dropped                                   |
 | `ops-pi`, `raspberrypi`, `dokploy` | `100.64.0.26`, `100.64.0.27`, `100.64.0.28` | unreachable | same: tailscale transport up, `:22` dropped                                                           |
-| `m1-perso`                         | `100.64.0.22`                                 | unreachable | tailscale `ping` 62 ms, `:22` dropped; and it is a Mac, so it is no second Linux worker either        |
-| `actual`, `m1-perso`               | `192.168.1.37`, `192.168.1.24` (LAN)             | open        | `Permission denied (publickey)`: the LAN path works, the coordinator holds no key to walk it          |
-| coordinator itself                 | `cachyos-x8664-alex`, `192.168.1.78`             | —           | load average 12.24 / 10.75 / 11.52 after 3 d 20 h up: not an idle coordinator                         |
+| `m1-perso`                         | `100.64.0.22`                               | unreachable | tailscale `ping` 62 ms, `:22` dropped; and it is a Mac, so it is no second Linux worker either        |
+| `actual`, `m1-perso`               | `192.168.1.37`, `192.168.1.24` (LAN)        | open        | `Permission denied (publickey)`: the LAN path works, the coordinator holds no key to walk it          |
+| coordinator itself                 | `cachyos-x8664-alex`, `192.168.1.78`        | —           | load average 12.24 / 10.75 / 11.52 after 3 d 20 h up: not an idle coordinator                         |
 
 The key is the blocker, and it is outside the workspace: `~/.ssh` here holds `authorized_keys`, `config`, `known_hosts*`
 and the GitHub deploy key `maocode_deploy`. `id_ed25519` — the one the `Host *` block names, hence ssh's `no such

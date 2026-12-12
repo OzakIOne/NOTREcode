@@ -7,7 +7,7 @@ import { type CliResult, recordOutput, runCliIn, scratch, type Scratch, startCli
 /**
  * `mao integrations` on a scratch installation with a real project repository: two thread workspaces land one after
  * the other (the second rebases onto the first), and a paused queue holds its entries so a queued one can be cancelled
- * and a settled one refuses a second cancel. Recorded under `apps/cli/artifacts/` with `MAOCODE_SCREENSHOTS=1`.
+ * and a settled one refuses a second cancel. Recorded under `apps/cli/artifacts/` with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 /**

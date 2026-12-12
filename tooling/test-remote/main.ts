@@ -126,7 +126,7 @@ const runShard = Effect.fn('remote tests shard')(function* (input: {
         workspace: input.root,
         binary: 'bash',
         args: ['tooling/test-remote/worker.sh', ...input.job.slice(0, 1), ...shardArgs(input.assignment.shard), ...input.job.slice(1)],
-        env: { MAOCODE_ENROLLMENT_TOKEN: null, MAOCODE_TEST_REMOTE_SLOTS: String(connection.worker.slots) },
+        env: { NOTRECODE_ENROLLMENT_TOKEN: null, NOTRECODE_TEST_REMOTE_SLOTS: String(connection.worker.slots) },
         timeoutMs: 30 * 60_000,
       },
       stdout: out.write,
@@ -198,11 +198,11 @@ const program = Effect.gen(function* () {
   const request = parsedRequest.changed ? yield* selectChanged({ request: asked, root }) : asked
   if (request.project === 'none' && !request.typecheck) return 0
   const configured = yield* Config.all({
-    workers: Config.String('MAOCODE_TEST_REMOTE_WORKERS').pipe(Config.withDefault('')),
-    worker: Config.String('MAOCODE_TEST_REMOTE_WORKER').pipe(Config.withDefault('')),
-    ssh: Config.String('MAOCODE_TEST_REMOTE_SSH').pipe(Config.withDefault('')),
+    workers: Config.String('NOTRECODE_TEST_REMOTE_WORKERS').pipe(Config.withDefault('')),
+    worker: Config.String('NOTRECODE_TEST_REMOTE_WORKER').pipe(Config.withDefault('')),
+    ssh: Config.String('NOTRECODE_TEST_REMOTE_SSH').pipe(Config.withDefault('')),
     // A test run needs its snapshot and one node_modules tree, not the room fleet's general 8 GB floor keeps for any job.
-    minFreeDiskMb: Config.Number('MAOCODE_TEST_REMOTE_MIN_FREE_DISK_MB').pipe(Config.withDefault(4096)),
+    minFreeDiskMb: Config.Number('NOTRECODE_TEST_REMOTE_MIN_FREE_DISK_MB').pipe(Config.withDefault(4096)),
   })
   // The one file that carries the same list: untracked, so which machines a run reaches never lands in the repository.
   const workersFile = path.join(root, '.maocode/test-workers.json')

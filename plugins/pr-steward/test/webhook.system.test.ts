@@ -187,7 +187,7 @@ describe('a signed review delivery reaches the steward', () => {
                   Layer.mergeAll(
                     NodeServices.layer,
                     ConfigProvider.layer(
-                      ConfigProvider.fromEnv({ env: { MAOCODE_HOME: home, MAOCODE_SECRET_ALICE: 'alice-token', MAOCODE_SECRET_PR_HOOK: hookSecret } }),
+                      ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: home, NOTRECODE_SECRET_ALICE: 'alice-token', NOTRECODE_SECRET_PR_HOOK: hookSecret } }),
                     ),
                   ),
                 ),

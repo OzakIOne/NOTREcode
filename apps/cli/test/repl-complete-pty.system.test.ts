@@ -93,7 +93,7 @@ describe('line editing in a terminal', () => {
           spawnPty({
             args: ['-r', audit.id],
             cwd: project,
-            env: { HOME: dirs.home, MAOCODE_HOME: dirs.home, PATH: globalThis.process?.env?.PATH ?? '/usr/bin:/bin' },
+            env: { HOME: dirs.home, NOTRECODE_HOME: dirs.home, PATH: globalThis.process?.env?.PATH ?? '/usr/bin:/bin' },
             pidFile: path.join(dirs.root, 'complete.pid'),
           }),
           typed => typed.handle.kill({ killSignal: 'SIGKILL' }).pipe(Effect.ignore, Effect.timeoutOption('10 seconds')),

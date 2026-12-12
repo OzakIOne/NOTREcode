@@ -28,9 +28,9 @@ const installation = Effect.gen(function* () {
   const path = yield* Path.Path
   const host = yield* Host
   const env = { ...(yield* host.env) }
-  const configuredHome = yield* Config.option(Config.String('MAOCODE_HOME'))
+  const configuredHome = yield* Config.option(Config.String('NOTRECODE_HOME'))
   const configuredUserHome = yield* Config.option(Config.String('HOME'))
-  if (Option.isSome(configuredHome)) env.MAOCODE_HOME = configuredHome.value
+  if (Option.isSome(configuredHome)) env.NOTRECODE_HOME = configuredHome.value
   if (Option.isSome(configuredUserHome)) env.HOME = configuredUserHome.value
   return { home: installationHomeOf({ env, path }), env }
 })
@@ -54,7 +54,7 @@ export const queryRoute: Effect.Effect<QueryRoute, never, FileSystem.FileSystem 
   if (settings?.queriesViaDaemon === false) return inProcess('setting-off')
   if (yield* asksOtherBoot) return inProcess('other-boot')
   const mode = sharedServerMode({
-    env: Option.getOrUndefined(yield* Config.option(Config.String('MAOCODE_SHARED_SERVER'))),
+    env: Option.getOrUndefined(yield* Config.option(Config.String('NOTRECODE_SHARED_SERVER'))),
     file: settings?.sharedServer,
   })
   if (mode === 'off') return inProcess('shared-server-off')

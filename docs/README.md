@@ -6,7 +6,7 @@ it ([plans/19-docs-site.md](../plans/19-docs-site.md)); `docs/src` is the data l
 ## How to view the docs
 
 1. `pnpm run docs:serve` serves `docs/site/dist/` on `http://127.0.0.1:4173/`, prints that URL and opens it in a
-   browser tab when started from a terminal (`MAOCODE_OPEN=0` never opens one, `MAOCODE_OPEN=1` always does,
+   browser tab when started from a terminal (`NOTRECODE_OPEN=0` never opens one, `NOTRECODE_OPEN=1` always does,
    `BROWSER=<command>` picks the opener, `BROWSER=none` skips it; never under CI or from a pipe). `--port 0` picks a
    free port, `--host` binds elsewhere; Ctrl+C stops it. It builds the site first when `docs/site/dist/` is missing.
 2. `node --run regen` rewrites every generated file from its source (`docs/reference/*.md`, the SDK's
@@ -104,7 +104,7 @@ empty environment) and read files.
    the registry), and exits 0 on a hand-edited copy too: a gitignored page is regenerated, never diffed.
 4. `build-deterministic.system.test.ts`: two `astro build`s of the same content write identical files (980+).
 5. `serve.system.test.ts`: `docs:serve --port 0` serves `/`, page routes with and without a trailing slash, the 404 page
-   with status 404, refuses `..`; it opens a browser when `MAOCODE_OPEN=1` (through `BROWSER`) and not from a pipe.
+   with status 404, refuses `..`; it opens a browser when `NOTRECODE_OPEN=1` (through `BROWSER`) and not from a pipe.
 6. `site.system.test.ts` (Chromium, desktop 1280 and phone 390): the catalog index lists the built-ins, a catalog page
    shows its use cases, screenshots and terminal recordings, the builder diff follows toggles and a setting, survives a
    reload, and the strings it prints preview the same three changes in a real `mao config import` and
@@ -121,10 +121,10 @@ empty environment) and read files.
    documents (`<!-- doc-run -->` is 0, `<!-- doc-run: exit 1 -->` a run the page promises ends non-zero, with its
    `error:` and `hint:` recorded), and prints what
    [quick-start.transcript.txt](start/quick-start.transcript.txt) holds; regenerate that file with
-   `MAOCODE_SCREENSHOTS=1`. Every shell block must carry `<!-- doc-run -->`, `<!-- doc-run: exit N -->` or
+   `NOTRECODE_SCREENSHOTS=1`. Every shell block must carry `<!-- doc-run -->`, `<!-- doc-run: exit N -->` or
    `<!-- doc-skip: <reason> -->`, so a new block cannot go untested.
 
-Screenshots (`MAOCODE_SCREENSHOTS=1`): [artifacts/](artifacts/) `{desktop,phone}-catalog-*`, `-builder-*`, `-setup-*`.
+Screenshots (`NOTRECODE_SCREENSHOTS=1`): [artifacts/](artifacts/) `{desktop,phone}-catalog-*`, `-builder-*`, `-setup-*`.
 
 ## Open
 

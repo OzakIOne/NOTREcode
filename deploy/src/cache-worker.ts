@@ -55,10 +55,10 @@ const yieldBody = (object: StoredObject): ReadableStream<Uint8Array> | undefined
 export interface CacheWorkerBindings {
   /** The bucket the release mirror already uses, bound as `CACHE`. */
   readonly CACHE: R2Bucket
-  /** Bearer token for GET and HEAD. A Worker secret bound from `secret:MAOCODE_CACHE_READ_TOKEN`. */
-  readonly MAOCODE_CACHE_READ_TOKEN?: string | undefined
-  /** Bearer token for PUT. A Worker secret bound from `secret:MAOCODE_CACHE_WRITE_TOKEN`. */
-  readonly MAOCODE_CACHE_WRITE_TOKEN?: string | undefined
+  /** Bearer token for GET and HEAD. A Worker secret bound from `secret:NOTRECODE_CACHE_READ_TOKEN`. */
+  readonly NOTRECODE_CACHE_READ_TOKEN?: string | undefined
+  /** Bearer token for PUT. A Worker secret bound from `secret:NOTRECODE_CACHE_WRITE_TOKEN`. */
+  readonly NOTRECODE_CACHE_WRITE_TOKEN?: string | undefined
 }
 
 export interface CacheWorkerOptions {
@@ -117,7 +117,7 @@ export const makeCacheHandler = (options: CacheWorkerOptions) => {
         return body === undefined ? json(404, { error: 'the cached entry has no body; run the task again' }) : new Response(body, { status: 200, headers })
       }
       case 'PUT': {
-        if (write === '') return json(500, { error: 'this deployment binds no write token (MAOCODE_CACHE_WRITE_TOKEN), so nothing can be cached' })
+        if (write === '') return json(500, { error: 'this deployment binds no write token (NOTRECODE_CACHE_WRITE_TOKEN), so nothing can be cached' })
         if (!sameToken(bearerOf(request), write)) return json(401, { error: 'a bearer write token is required (Authorization: Bearer <write token>)' })
         const body = request.body
         if (body === null) return json(400, { error: 'PUT needs a body: the JSON entry for this key' })
@@ -141,5 +141,5 @@ export default {
   // SAFETY: a `Request` in workerd satisfies every field `CacheRequest` reads; the narrower interface exists so a test can
   // build one without a socket, and the handler only reads method, url, headers and the body stream.
   fetch: (request: Request, env: CacheWorkerBindings): Promise<Response> =>
-    makeCacheHandler({ bucket: env.CACHE, readToken: env.MAOCODE_CACHE_READ_TOKEN, writeToken: env.MAOCODE_CACHE_WRITE_TOKEN })(request as CacheRequest),
+    makeCacheHandler({ bucket: env.CACHE, readToken: env.NOTRECODE_CACHE_READ_TOKEN, writeToken: env.NOTRECODE_CACHE_WRITE_TOKEN })(request as CacheRequest),
 }

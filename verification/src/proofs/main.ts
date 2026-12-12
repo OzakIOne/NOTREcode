@@ -30,7 +30,7 @@ const usage = `node verification/src/proofs/main.ts [generate] [flags]
     --list                print the plan, start nothing
     --check               recompute the index from the files on disk and fail when generated.json differs
 
-Captures are written only with MAOCODE_SCREENSHOTS=1. What may run beyond read-only queries with no required input is
+Captures are written only with NOTRECODE_SCREENSHOTS=1. What may run beyond read-only queries with no required input is
 declared in verification/src/proofs/inputs.json.`
 
 class UsageError extends Schema.TaggedError<UsageError>()('UsageError', { message: Schema.String, hint: Schema.String }) {
@@ -367,7 +367,7 @@ const program = Effect.gen(function* () {
     if (expected === existing.text) return yield* Console.log(`✓ ${generatedPath.join('/')} matches the catalogs and the files on disk`)
     return yield* new ProofsFailed({
       message: `${generatedPath.join('/')} is stale: a feature, an operation or a generated file changed since the last run`,
-      hint: 'Run `node --run proofs:generate` (captures need MAOCODE_SCREENSHOTS=1), then commit the index with its files.',
+      hint: 'Run `node --run proofs:generate` (captures need NOTRECODE_SCREENSHOTS=1), then commit the index with its files.',
     })
   }
 
@@ -386,10 +386,10 @@ const program = Effect.gen(function* () {
   }
 
   const web = parsed.parts.has('web')
-  if (web && (yield* Config.String('MAOCODE_SCREENSHOTS').pipe(Config.withDefault(''))) !== '1')
+  if (web && (yield* Config.String('NOTRECODE_SCREENSHOTS').pipe(Config.withDefault(''))) !== '1')
     return yield* new UsageError({
-      message: 'captures are written only with MAOCODE_SCREENSHOTS=1',
-      hint: 'Run `MAOCODE_SCREENSHOTS=1 node --run proofs:generate`, or pass `--only cli --only tui`.',
+      message: 'captures are written only with NOTRECODE_SCREENSHOTS=1',
+      hint: 'Run `NOTRECODE_SCREENSHOTS=1 node --run proofs:generate`, or pass `--only cli --only tui`.',
     })
   const needsInstance = web || parsed.parts.has('cli')
   const failures: Array<string> = []

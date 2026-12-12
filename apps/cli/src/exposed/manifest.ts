@@ -109,7 +109,7 @@ const signature = (where: { readonly home: string; readonly project: string }) =
       listing,
       { concurrency: 'unbounded' },
     )
-    const profile = Option.getOrElse(yield* Config.option(Config.String('MAOCODE_PROFILE')).pipe(Effect.orElseSucceed(() => Option.none())), () => '')
+    const profile = Option.getOrElse(yield* Config.option(Config.String('NOTRECODE_PROFILE')).pipe(Effect.orElseSucceed(() => Option.none())), () => '')
     return [...files, ...directories.flat(), `build:${yield* buildKey}`, `profile:${profile}`].join('\n')
   })
 

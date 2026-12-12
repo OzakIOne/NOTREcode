@@ -19,7 +19,7 @@ import { fill, openSession, platform, pressKey, seeVisible, text, type Viewport 
  * with the demo tools alone, so the test grants the tool the way an installation does (`config.set`), then lets the
  * scripted turn call it. Nothing is clicked into a state a person would not reach.
  *
- * Screenshots under `apps/web/artifacts/` (desktop and phone) with `MAOCODE_SCREENSHOTS=1`.
+ * Screenshots under `apps/web/artifacts/` (desktop and phone) with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [
@@ -261,9 +261,9 @@ describe('Spaces: two people and an agent edit one page at once', () => {
             // `spaces` is off by default and a page body lives in `drafts`: both are on for this session. The second
             // participant is the co-editing proof's other person, served through `?as=bea`.
             env: {
-              MAOCODE_WEB_ENABLE: 'spaces,drafts',
-              MAOCODE_WEB_SECOND_PARTICIPANT: 'bea',
-              MAOCODE_WEB_SECOND_TOKEN: 'web-test-bea',
+              NOTRECODE_WEB_ENABLE: 'spaces,drafts',
+              NOTRECODE_WEB_SECOND_PARTICIPANT: 'bea',
+              NOTRECODE_WEB_SECOND_TOKEN: 'web-test-bea',
             },
           })
 

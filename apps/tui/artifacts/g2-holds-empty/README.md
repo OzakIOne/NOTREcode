@@ -1,6 +1,6 @@
 # The Holds screen with no plugin reporting a hold
 
-Frames from `apps/tui/test/holds-empty-archive-proof.test.ts`, written with `MAOCODE_SCREENSHOTS=1`. The scratch home turns
+Frames from `apps/tui/test/holds-empty-archive-proof.test.ts`, written with `NOTRECODE_SCREENSHOTS=1`. The scratch home turns
 auto-archive off (`plugins.builtin.threads.config.autoArchive: false`), so nothing would ever archive this thread: an empty
 `threads.archiveHolds` answer is the one fact the seam checked — no plugin reports an archive hold — and the screen and the
 Enter read say that, instead of promising an archive on its own schedule. The detail names what the sweep weighs without

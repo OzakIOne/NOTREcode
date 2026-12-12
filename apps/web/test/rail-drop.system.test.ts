@@ -6,7 +6,7 @@ import { openSession, platform, type Viewport } from './dev-session.ts'
 /**
  * The rails are drop zones (owner round 21, item 3): a tab, a panel's header or a launcher tile dropped anywhere on the
  * left rail pins that panel there, and the right side offers the same rail, drawn as wide as the left one while
- * something is dragged, so any panel kind can live on either side. A phone draws no rail. `MAOCODE_SCREENSHOTS=1` writes
+ * something is dragged, so any panel kind can live on either side. A phone draws no rail. `NOTRECODE_SCREENSHOTS=1` writes
  * `apps/web/artifacts/chrome-r21/rail-drop-*.png`.
  */
 

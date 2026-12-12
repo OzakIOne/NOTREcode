@@ -9,7 +9,7 @@ const session = <A, E>(options: {
   readonly home: string
   readonly profile?: ProfileOptions
   readonly use: Effect.Effect<A, E, Kernel | Runtime | SqlClient.SqlClient>
-}) => options.use.pipe(Effect.provide(local(options.profile).pipe(Layer.provide(environment({ MAOCODE_HOME: options.home })))))
+}) => options.use.pipe(Effect.provide(local(options.profile).pipe(Layer.provide(environment({ NOTRECODE_HOME: options.home })))))
 
 /**
  * The invites built-in (invite-collab C4, lead decision 2026-11-26): on by default because an installation that never

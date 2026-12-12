@@ -262,9 +262,9 @@ jobs:
       - name: Audit the shared result cache against a fresh run (nightly)
         if: github.event_name == 'schedule' && (needs.changes.outputs.full-ci == 'true' || needs.changes.outputs.docs-only != 'true')
         env:
-          MAOCODE_CACHE_URL: ${{ vars.MAOCODE_CACHE_URL }}
-          MAOCODE_CACHE_TOKEN: ${{ secrets.MAOCODE_CACHE_READ_TOKEN }}
-          MAOCODE_CACHE_SIGNED_ONLY: '1'
+          NOTRECODE_CACHE_URL: ${{ vars.NOTRECODE_CACHE_URL }}
+          NOTRECODE_CACHE_TOKEN: ${{ secrets.NOTRECODE_CACHE_READ_TOKEN }}
+          NOTRECODE_CACHE_SIGNED_ONLY: '1'
         run: node --run cache -- audit --since 24h
 
   unit:
@@ -359,7 +359,7 @@ jobs:
           if unshare --user --map-root-user --net true 2>/dev/null; then
             echo "the network sandbox runs here"
           else
-            echo "MAOCODE_TEST_NETWORK_SANDBOX=refused" >> "$GITHUB_ENV"
+            echo "NOTRECODE_TEST_NETWORK_SANDBOX=refused" >> "$GITHUB_ENV"
           fi
 
       # The baseline this shard may read is three cache entries, one per shard, published only by a green canonical-`main`
@@ -881,7 +881,7 @@ jobs:
           if unshare --user --map-root-user --net true 2>/dev/null; then
             echo "the network sandbox runs here"
           else
-            echo "MAOCODE_TEST_NETWORK_SANDBOX=refused" >> "$GITHUB_ENV"
+            echo "NOTRECODE_TEST_NETWORK_SANDBOX=refused" >> "$GITHUB_ENV"
           fi
 
       # `headless.system.test.ts` checks the zsh completion script with `zsh -n`; Ubuntu runner images ship bash only.
@@ -1021,7 +1021,7 @@ jobs:
       # keeps its functional checks and logs the samples instead (acceptance/README.md, plans/17 T14).
       - name: Run the acceptance suite
         env:
-          MAOCODE_BOOT_BUDGET: off
+          NOTRECODE_BOOT_BUDGET: off
         run: |
           set -o pipefail
           mkdir -p test-reports

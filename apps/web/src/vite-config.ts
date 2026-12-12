@@ -303,17 +303,17 @@ const pageDependencies = [
 ]
 
 /** Set to `1` in the dev server's environment to turn the islands' Effect UI devtools on; anything else leaves them off. */
-const devtoolsEnv = 'MAOCODE_EFFECT_UI_DEVTOOLS'
+const devtoolsEnv = 'NOTRECODE_EFFECT_UI_DEVTOOLS'
 
 /** The port of the devtools MCP server, `DevToolsServer.defaultPort` (4774) unless set. */
-const devtoolsPortEnv = 'MAOCODE_EFFECT_UI_DEVTOOLS_PORT'
+const devtoolsPortEnv = 'NOTRECODE_EFFECT_UI_DEVTOOLS_PORT'
 
 /**
  * Effect UI's devtools (`@effect/ui-devtools`) for the islands, for a local dev server only: the inspector overlay the
  * island layer mounts (`web/effect-ui/island.ts`), its message log and time travel, and a loopback MCP server an agent
  * reads the island state, the logs and the entries from. Three rules hold it to a dev tool:
  *
- * 1. Off unless `MAOCODE_EFFECT_UI_DEVTOOLS=1`; the plugin also refuses every `command` but `serve`, so a build never
+ * 1. Off unless `NOTRECODE_EFFECT_UI_DEVTOOLS=1`; the plugin also refuses every `command` but `serve`, so a build never
  *    runs it (`bundle-budget.test.ts` proves no devtools code reaches a production bundle).
  * 2. `dispatch: false`: no MCP client sends a message into an island, and the package's own WebMCP bridge stays off
  *    (`webMcp: false` in the island layer). `plugins/webmcp` is the only way an agent drives a tab.
@@ -338,17 +338,17 @@ const effectUiDevtools = (env: Readonly<Record<string, string | undefined>>): De
  * at once, and the second commits its result by moving the first one's directory away while that server is still
  * serving from it; each browser test session keeps its own in its temp directory (`test/dev-session.ts`).
  */
-const cacheDirEnv = 'MAOCODE_WEB_VITE_CACHE_DIR'
+const cacheDirEnv = 'NOTRECODE_WEB_VITE_CACHE_DIR'
 
 /** Set to `0` to keep the dev server from stamping elements with their source (`vite-ui-source.ts`); on otherwise. */
-const uiSourcesEnv = 'MAOCODE_UI_SOURCES'
+const uiSourcesEnv = 'NOTRECODE_UI_SOURCES'
 
 /**
  * `env` is the dev server's environment: only `vite dev` can turn the islands' devtools on (`effectUiDevtools`), and
  * `buildWeb` passes none, so the production build never carries them.
  */
 /** What `@maocode/docklayout` reads to keep a swapped view's state, `true` only in the `--hot` watch build. */
-export const hotBuildDefine = 'import.meta.env.MAOCODE_HOT'
+export const hotBuildDefine = 'import.meta.env.NOTRECODE_HOT'
 
 export const webViteConfig = (options: { readonly root: string; readonly env?: Readonly<Record<string, string | undefined>> }): InlineConfig => {
   const env = options.env ?? {}

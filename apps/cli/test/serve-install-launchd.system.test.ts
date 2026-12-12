@@ -9,7 +9,7 @@ import { recordOutput, scratch } from './harness.ts'
 /**
  * plans/17 SEC3: `mao serve install` writes a launchd agent on macOS, and nothing ever made launchd start one. The unit
  * shape was asserted as text (`serve-install.test.ts`); here the agent is generated for an argv whose paths hold spaces
- * and `&`, handed to Apple's own parser (`plutil`), and — behind `MAOCODE_SERVE_INSTALL_LIVE=1` — bootstrapped under a
+ * and `&`, handed to Apple's own parser (`plutil`), and — behind `NOTRECODE_SERVE_INSTALL_LIVE=1` — bootstrapped under a
  * label unique to this run in the caller's own `gui/$UID` domain, on a scratch home and an ephemeral port, then booted
  * out and checked gone.
  *
@@ -20,7 +20,7 @@ import { recordOutput, scratch } from './harness.ts'
  */
 
 const darwin = globalThis.process.platform === 'darwin'
-const optedIn = globalThis.process.env.MAOCODE_SERVE_INSTALL_LIVE === '1'
+const optedIn = globalThis.process.env.NOTRECODE_SERVE_INSTALL_LIVE === '1'
 
 /** One finished command: what it wrote and how it exited; a command the platform cannot spawn is exit 1 with its message. */
 const run = (command: string, args: ReadonlyArray<string>, cwd: string) =>
@@ -153,7 +153,7 @@ describe.skipIf(!darwin)('mao serve install: the launchd agent', () => {
           const proof = yield* escapeProof({ file, text, command, cwd: dirs.root })
           assert.strictEqual(proof.plist.Label, label, 'only the label moved: the rest is the generator’s own output')
           assert.strictEqual(proof.plist.WorkingDirectory, path.join(space, 'project & notes'))
-          assert.strictEqual(proof.plist.EnvironmentVariables['MAOCODE_HOME'], path.join(space, 'home & data'))
+          assert.strictEqual(proof.plist.EnvironmentVariables['NOTRECODE_HOME'], path.join(space, 'home & data'))
           assert.include(proof.plist.StandardOutPath, 'home & data/logs/serve.log')
           for (const argument of proof.plist.ProgramArguments)
             assert.notInclude(argument, '&amp;', 'a decoded argument carries the `&` a person wrote, never the escape')
@@ -240,7 +240,7 @@ describe.skipIf(!darwin)('mao serve install: the launchd agent', () => {
 
           yield* recordOutput({
             name: 'serve-install-launchd',
-            command: 'MAOCODE_SERVE_INSTALL_LIVE=1 pnpm exec vitest run apps/cli/test/serve-install-launchd.system.test.ts',
+            command: 'NOTRECODE_SERVE_INSTALL_LIVE=1 pnpm exec vitest run apps/cli/test/serve-install-launchd.system.test.ts',
             text: [
               `launchd agent for ${command.executable}`,
               `argv: ${String(proof.plist.ProgramArguments.length)} arguments, spaces and & included`,
@@ -257,7 +257,7 @@ describe.skipIf(!darwin)('mao serve install: the launchd agent', () => {
               '# The label is unique to this run and lives in the caller’s own gui/$UID domain: no line here names the',
               '# production label, the default port, or the owner’s LaunchAgents directory. The scratch home is removed with',
               '# the run, so a stale plutil or launchctl state is not what a later refresh records.',
-              '# Only the opt-in lane writes this file: refresh it with MAOCODE_SERVE_INSTALL_LIVE=1 MAOCODE_SCREENSHOTS=1.',
+              '# Only the opt-in lane writes this file: refresh it with NOTRECODE_SERVE_INSTALL_LIVE=1 NOTRECODE_SCREENSHOTS=1.',
               '',
             ].join('\n'),
             replace: [

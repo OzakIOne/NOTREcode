@@ -13,7 +13,7 @@ import { fill, openSession, platform, pressKey, seeVisible, type Viewport } from
  * The fixtures are written through the app's own door (`pools.create`, `pools.join`, `pools.offer`, `pools.lease`), never
  * through clicks: what the panel reads is what the operations answered.
  *
- * Screenshots under `apps/web/artifacts/` (desktop and phone) with `MAOCODE_SCREENSHOTS=1`.
+ * Screenshots under `apps/web/artifacts/` (desktop and phone) with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [
@@ -136,9 +136,9 @@ describe('Pools panel', () => {
             // `pools` is off by default: nothing is shared until someone asks for it. The second token makes the
             // offering member a participant of its own.
             env: {
-              MAOCODE_WEB_ENABLE: 'pools',
-              MAOCODE_WEB_SECOND_PARTICIPANT: guest,
-              MAOCODE_WEB_SECOND_TOKEN: 'web-test-guest',
+              NOTRECODE_WEB_ENABLE: 'pools',
+              NOTRECODE_WEB_SECOND_PARTICIPANT: guest,
+              NOTRECODE_WEB_SECOND_TOKEN: 'web-test-guest',
             },
           })
 

@@ -17,7 +17,7 @@ import { fill, openSession, platform, pressKey, seeAttached, seeVisible, type Vi
  * PNG, the video's `src` answers a `Range` request with a 206 slice, and Remove asks first, edits the line out and leaves
  * the bytes to the page.
  *
- * Screenshots under `apps/web/artifacts/spaces-media/` with `MAOCODE_SCREENSHOTS=1`.
+ * Screenshots under `apps/web/artifacts/spaces-media/` with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [
@@ -131,7 +131,7 @@ describe('Spaces panel: media', () => {
           const path = yield* Path.Path
           const dir = yield* fs.makeTempDirectoryScoped({ prefix: 'maocode-spaces-media-' })
           const { paths, open, openAt, pageErrors } = yield* openSession('[]')
-          // The captures this order owns, next to the feature: written only under `MAOCODE_SCREENSHOTS=1`.
+          // The captures this order owns, next to the feature: written only under `NOTRECODE_SCREENSHOTS=1`.
           yield* fs.makeDirectory(`${paths.artifacts}/spaces-media`, { recursive: true })
 
           // One page: turn spaces on (with the drafts and artifacts stores it requires), make a space, a page and a video.

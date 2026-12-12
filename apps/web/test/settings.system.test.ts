@@ -6,7 +6,7 @@ import { fill, maoCli, openMenu, openSession, platform, seeAttached, seeGone, se
 /**
  * Settings as DSH's settings page (owner rounds 7 and 12): it opens as a tab by default, its search finds a setting by
  * the words of its description, Modified lists a changed setting and Reset puts it back, and a plugin's section leaves
- * the list with its plugin. Screenshots: `apps/web/artifacts/settings/` (`MAOCODE_SCREENSHOTS=1`).
+ * the list with its plugin. Screenshots: `apps/web/artifacts/settings/` (`NOTRECODE_SCREENSHOTS=1`).
  */
 
 const desktop: Viewport = { name: 'desktop', width: 1280, height: 800 }
@@ -30,7 +30,7 @@ describe('Settings as a tab', () => {
       'opens from the rail as a tab; search, Modified and Reset work; a disabled plugin’s section leaves',
       () =>
         Effect.gen(function* () {
-          const { paths, open, pageErrors, home } = yield* openSession('[]', { env: { MAOCODE_WEB_SETTINGS_OPENS_IN: 'tab' } })
+          const { paths, open, pageErrors, home } = yield* openSession('[]', { env: { NOTRECODE_WEB_SETTINGS_OPENS_IN: 'tab' } })
           const page = yield* open(desktop)
           const shoot = (name: string) => paths.shoot(page, `settings/settings-desktop-${name}.png`)
           yield* openSettings(page, desktop)

@@ -7,7 +7,7 @@ import { fill, maoCli, openSession, platform, press, seeAttached, seeText, seeVi
  * dshfiles' list): the lead turn delegates a child and both hold on a gate file, the turn also carries a Claude Code style
  * `Agent` call, and the list draws both under the thread's row with their models; once the gates open the rows go.
  *
- * Screenshots under `apps/web/artifacts/row-subagents/` with `MAOCODE_SCREENSHOTS=1`.
+ * Screenshots under `apps/web/artifacts/row-subagents/` with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const decodeRuns = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Array(Schema.Struct({ runId: Schema.String }))))

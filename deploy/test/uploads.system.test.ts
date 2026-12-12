@@ -153,7 +153,7 @@ export class UploadsObject {
   fetch(request) {
     this.app ??= makeWorkerApp({
       storage: this.storage,
-      token: this.env.MAOCODE_TOKEN ?? '',
+      token: this.env.NOTRECODE_TOKEN ?? '',
       participantId: 'local-test',
       uploads: {
         bucket: this.env.UPLOADS,
@@ -206,7 +206,7 @@ describe('uploads: presigned R2 PUT on the hosted Worker', () => {
               durable_objects: { bindings: [{ name: 'THREADS', class_name: 'UploadsObject' }] },
               migrations: [{ tag: 'v1', new_sqlite_classes: ['UploadsObject'] }],
               r2_buckets: [{ binding: 'UPLOADS', bucket_name: 'maocode-uploads-local' }],
-              vars: { MAOCODE_TOKEN: token },
+              vars: { NOTRECODE_TOKEN: token },
             }),
           )
           const persist = path.join(directory, 'state')

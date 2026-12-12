@@ -11,7 +11,7 @@ import { buildWeb, runMao, setupLeft, startOwnedServe } from './served-app.ts'
  * kept — and a build whose shell changed, or whose changed view cannot load, swaps nothing and offers the reload ("Reload to continue": the build came from a restarted server).
  *
  * The page's build is a real `vite build` of this tree (`src/build.ts --out-dir`), served from source with
- * `MAOCODE_WEB_DIST`. The next build is that one with only the thread list's chunk changed — new content under a new
+ * `NOTRECODE_WEB_DIST`. The next build is that one with only the thread list's chunk changed — new content under a new
  * content-hashed name, its table entry and the manifest rewritten — which is what a build of a tree whose only edit is the
  * thread list looks like to a page (`src/view-manifest.ts`), without a second five-minute build.
  */
@@ -175,7 +175,7 @@ const servedThenRestarted = (options: { readonly root: string; readonly own: str
     for (const directory of [home, project]) yield* fs.makeDirectory(directory, { recursive: true })
     yield* fs.copy(options.own, served)
     yield* fs.writeFileString(path.join(home, 'config.json'), `${JSON.stringify(setupLeft({}), null, 2)}\n`)
-    const env = { MAOCODE_SHARED_SERVER: 'off', MAOCODE_SERVE_PROBATION_MS: '2000', MAOCODE_WEB_DIST: served }
+    const env = { NOTRECODE_SHARED_SERVER: 'off', NOTRECODE_SERVE_PROBATION_MS: '2000', NOTRECODE_WEB_DIST: served }
     const serve = yield* startOwnedServe({ bundle: cliEntry, home, cwd: project, env })
     yield* Effect.addFinalizer(() => serve.closeOwnerPipe)
     const browser = yield* Effect.acquireRelease(

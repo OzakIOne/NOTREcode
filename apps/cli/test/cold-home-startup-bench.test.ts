@@ -34,12 +34,12 @@ import {
  */
 
 /**
- * A stand-in `mao` that answers from `MAOCODE_HOME` alone and touches no file: `--version` prints from the entry (as the
+ * A stand-in `mao` that answers from `NOTRECODE_HOME` alone and touches no file: `--version` prints from the entry (as the
  * real one does before it loads `start.ts`), `threads new` names a thread, and `threads list --json` answers the seeded
  * thread only on the reused home — which is what makes a cell on the wrong home a wrong *answer*, not just a wrong path.
  */
 const answerFixture = [
-  "const home = process.env.MAOCODE_HOME ?? ''",
+  "const home = process.env.NOTRECODE_HOME ?? ''",
   'const argv = process.argv.slice(2)',
   "if (argv[0] === '--version') console.log('mao 0.0.2')",
   "else if (argv[0] === 'threads' && argv[1] === 'new') console.log('thread-seeded')",
@@ -269,9 +269,9 @@ describe('the cold-home startup bench', () => {
     assert.isDefined(coldCell)
     if (primedCell === undefined || coldCell === undefined) return
     assert.deepStrictEqual(environmentOf(planWith(cells), primedCell), {
-      MAOCODE_HOME: '/scratch/homes/fresh-threads-list-json-primed',
-      MAOCODE_PROJECT: '/scratch/project',
-      MAOCODE_SHARED_SERVER: 'off',
+      NOTRECODE_HOME: '/scratch/homes/fresh-threads-list-json-primed',
+      NOTRECODE_PROJECT: '/scratch/project',
+      NOTRECODE_SHARED_SERVER: 'off',
       NODE_COMPILE_CACHE: '/scratch/compile-cache',
     })
     assert.notProperty(environmentOf(planWith(cells), coldCell), 'NODE_COMPILE_CACHE', 'a cell with its cache off inherits none')

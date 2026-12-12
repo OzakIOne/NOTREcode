@@ -29,7 +29,7 @@ const listedThrough = (options: EvalOptions) =>
         builtin({ id: 'models', description: 'models', enabledByDefault: true, config: NoConfig, plugins: () => [modelsPlugin(), providerFor(options)] }),
       ],
     })
-    const environment = Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MAOCODE_HOME: home } })))
+    const environment = Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: home } })))
     return yield* Effect.gen(function* () {
       const kernel = yield* Kernel
       return yield* kernel.invoke(modelsList, { provider: 'deepseek' })

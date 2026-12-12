@@ -12,7 +12,7 @@ Ported from `poc/interop/src/python/maocode_client.py` (the prototype, kept as e
 
     python3 -I client.py --base-url http://127.0.0.1:PORT [--expect threads.create=0123456789abcdef]
 
-The bearer token comes from `MAOCODE_FOREIGN_TOKEN`. One JSON report on stdout; a case that refuses is data, not an
+The bearer token comes from `NOTRECODE_FOREIGN_TOKEN`. One JSON report on stdout; a case that refuses is data, not an
 error, so the exit code stays 0. An unexpected failure prints its traceback on stderr and exits non-zero.
 """
 
@@ -171,7 +171,7 @@ class Client:
 
 
 def main(args):
-    token = os.environ.get("MAOCODE_FOREIGN_TOKEN")
+    token = os.environ.get("NOTRECODE_FOREIGN_TOKEN")
     expected = {}
     for pair in args.expect:
         operation_id, _, value = pair.partition("=")

@@ -7,7 +7,7 @@ import { environment, platform, scratch } from './harness.ts'
 import { human } from '@maocode/kernel-test/invocation'
 
 const session = <A, E>(options: { readonly home: string; readonly profile?: ProfileOptions; readonly use: Effect.Effect<A, E, Kernel | Runtime> }) =>
-  options.use.pipe(Effect.provide(local(options.profile).pipe(Layer.provide(environment({ MAOCODE_HOME: options.home })))))
+  options.use.pipe(Effect.provide(local(options.profile).pipe(Layer.provide(environment({ NOTRECODE_HOME: options.home })))))
 
 const alice = human('local', { correlationId: 'corr-drafts-lazy' })
 

@@ -39,7 +39,7 @@ const withVps = <A, E, R>(options: { readonly home: string; readonly use: (sessi
     return yield* options.use({ url, runtime })
   }).pipe(
     Effect.provide(
-      vpsLayer().pipe(Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MAOCODE_HOME: options.home, MAOCODE_SECRET_VPS: token } })))),
+      vpsLayer().pipe(Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: options.home, NOTRECODE_SECRET_VPS: token } })))),
     ),
   )
 

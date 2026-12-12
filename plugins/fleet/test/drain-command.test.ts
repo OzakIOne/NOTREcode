@@ -135,7 +135,7 @@ const recordingOf = (options: { readonly command: string; readonly recorded: Rec
 const transcript = (recordings: ReadonlyArray<Parameters<typeof recordingOf>[0]>) => recordings.map(recordingOf).join('\n\n')
 
 /**
- * Keeps the recording true the way `apps/cli/test/harness.ts` keeps its own: `MAOCODE_SCREENSHOTS=1` rewrites it, a
+ * Keeps the recording true the way `apps/cli/test/harness.ts` keeps its own: `NOTRECODE_SCREENSHOTS=1` rewrites it, a
  * normal run compares it, so a change to what the command prints goes red instead of leaving stale evidence behind.
  */
 const keepRecording = (text: string) =>
@@ -143,13 +143,13 @@ const keepRecording = (text: string) =>
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     const file = yield* path.fromFileUrl(artifactOf)
-    const screenshots = Option.getOrUndefined(yield* Config.option(Config.String('MAOCODE_SCREENSHOTS')).pipe(Effect.orElseSucceed(() => Option.none())))
+    const screenshots = Option.getOrUndefined(yield* Config.option(Config.String('NOTRECODE_SCREENSHOTS')).pipe(Effect.orElseSucceed(() => Option.none())))
     if (screenshots === '1') return yield* fs.writeFileString(file, `${text}\n`)
     const committed = yield* fs.readFileString(file)
     assert.strictEqual(
       committed.trimEnd(),
       text.trimEnd(),
-      'apps/cli/artifacts/fleet-drain.txt drifted; refresh it with MAOCODE_SCREENSHOTS=1 pnpm exec vitest run plugins/fleet/test/drain-command.test.ts',
+      'apps/cli/artifacts/fleet-drain.txt drifted; refresh it with NOTRECODE_SCREENSHOTS=1 pnpm exec vitest run plugins/fleet/test/drain-command.test.ts',
     )
   })
 

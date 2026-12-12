@@ -47,10 +47,10 @@ const scene = (rows: ReadonlyArray<ElsewhereRow>, probed = false) =>
     return s
   })
 
-/** Recorded output (golden rule 9): the panel's rendered text per answer, only with `MAOCODE_SCREENSHOTS=1`. */
+/** Recorded output (golden rule 9): the panel's rendered text per answer, only with `NOTRECODE_SCREENSHOTS=1`. */
 const record = (text: string) =>
   Effect.gen(function* () {
-    const enabled = Option.getOrUndefined(yield* Config.option(Config.String('MAOCODE_SCREENSHOTS')).pipe(Effect.orElseSucceed(() => Option.none())))
+    const enabled = Option.getOrUndefined(yield* Config.option(Config.String('NOTRECODE_SCREENSHOTS')).pipe(Effect.orElseSucceed(() => Option.none())))
     if (enabled !== '1') return
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path

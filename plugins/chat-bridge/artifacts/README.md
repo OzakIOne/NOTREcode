@@ -1,9 +1,9 @@
 # Chat bridge live proof, 2026-12-05
 
-A scratch home (`MAOCODE_HOME` and `HOME` in a temp dir, deleted afterwards), the scripted model (no model tokens), and
+A scratch home (`NOTRECODE_HOME` and `HOME` in a temp dir, deleted afterwards), the scripted model (no model tokens), and
 `mao serve --port 0` from this workspace, against the owner's server (guild `123456789012345678`) and channel #maobot
 (`1578827168488628244`). The bot token was read from the owner's keychain into that one server process's environment
-(`MAOCODE_SECRET_DISCORD_BOT_TOKEN`) and never written to a file or printed. The `scratch up` harness seals the
+(`NOTRECODE_SECRET_DISCORD_BOT_TOKEN`) and never written to a file or printed. The `scratch up` harness seals the
 environment, so it could not carry the token; the server was started by hand with the same sealed variables.
 
 | File                                 | What it shows                                                                                                                                                                                                                                           |

@@ -85,8 +85,8 @@ describe('mao upgrade --run from a real install layout', () => {
               // The fake installers first, so a spawn would hit them; the rest of PATH still resolves `node`'s tools.
               env: {
                 HOME: home,
-                MAOCODE_HOME: home,
-                MAOCODE_SHARED_SERVER: 'off',
+                NOTRECODE_HOME: home,
+                NOTRECODE_SHARED_SERVER: 'off',
                 PATH: `${bin}:${globalThis.process.env.PATH ?? ''}`,
               },
             })

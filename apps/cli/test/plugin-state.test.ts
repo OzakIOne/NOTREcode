@@ -18,7 +18,7 @@ const inScratch = <A, E>(config: Schema.Json | undefined, test: Effect.Effect<A,
     const home = yield* fs.makeTempDirectoryScoped({ prefix: 'mao-plugin-state-home-' })
     const project = yield* fs.makeTempDirectoryScoped({ prefix: 'mao-plugin-state-project-' })
     if (config !== undefined) yield* fs.writeFileString(path.join(home, 'config.json'), JSON.stringify(config))
-    return yield* test.pipe(Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MAOCODE_HOME: home, MAOCODE_PROJECT: project } }))))
+    return yield* test.pipe(Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: home, NOTRECODE_PROJECT: project } }))))
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
 
 describe('the pre-boot plugin state', () => {

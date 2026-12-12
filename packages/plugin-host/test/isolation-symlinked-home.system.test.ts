@@ -61,7 +61,7 @@ export default definePlugin({
         // stating that host — the child is refused before its shims are reached, and that refusal is the assertion.
         const wrapper = yield* denyNetworkWrapper(globalThis.process.platform)
         const sandboxRuns = Option.isSome(wrapper) && (yield* prefixRuns(wrapper.value))
-        if (globalThis.process.env['MAOCODE_TEST_NETWORK_SANDBOX'] === 'refused' || !sandboxRuns) {
+        if (globalThis.process.env['NOTRECODE_TEST_NETWORK_SANDBOX'] === 'refused' || !sandboxRuns) {
           assert.strictEqual(outcome._tag, 'Kept', `a host that cannot take the network away refuses the child: ${JSON.stringify(outcome)}`)
           if (outcome._tag !== 'Kept') return
           assert.include(outcome.reason, 'it is not granted network access and this host cannot take it away')

@@ -39,7 +39,7 @@ describe('accounts a profile declares', () => {
         const dirs = yield* scratch
         // A value distinctive enough that any leak of it into a listing is unmistakable.
         const value = 'fixture-token-never-print-me'
-        const env = { MAOCODE_SECRET_OPENCODE_GO_KEY: value }
+        const env = { NOTRECODE_SECRET_OPENCODE_GO_KEY: value }
         const added = yield* runCliIn({
           home: dirs.home,
           project: dirs.project,

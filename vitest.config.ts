@@ -31,9 +31,9 @@ const shared = {
   isolate: false,
   // The address bar is page-global state a view writes (`url-state.ts`): a test that leaves its search behind would make
   // the next test boot on it, so every test starts on the bare page (`tooling/vitest/reset-url.ts`).
-  // `MAOCODE_TRACE_READS=1` (main-check's recording run) also traces what each file reads, lists and probes
+  // `NOTRECODE_TRACE_READS=1` (main-check's recording run) also traces what each file reads, lists and probes
   // (`tooling/vitest/trace-reads.ts`), the inputs no import records; every other run loads nothing extra.
-  setupFiles: ['./tooling/vitest/reset-url.ts', ...(process.env['MAOCODE_TRACE_READS'] === '1' ? ['./tooling/vitest/trace-reads.ts'] : [])],
+  setupFiles: ['./tooling/vitest/reset-url.ts', ...(process.env['NOTRECODE_TRACE_READS'] === '1' ? ['./tooling/vitest/trace-reads.ts'] : [])],
   pool: 'threads' as const,
   // Six workers keeps the process-spawning files from thrashing each other on a loaded machine; the default sequencer
   // still runs the longer files first, from the durations the previous run cached.
@@ -43,23 +43,23 @@ const shared = {
 /**
  * This run's one stamp for the `mao` bundle the acceptance project builds: `test.env` reaches the workers, while the
  * project's `globalSetup` (the file that builds and later removes that bundle) runs in this, the main, process. Both read
- * `MAOCODE_ACCEPTANCE_RUN`, so it is set here as well as forwarded.
+ * `NOTRECODE_ACCEPTANCE_RUN`, so it is set here as well as forwarded.
  */
 const acceptanceRun = `${Date.now()}-${Math.random().toString(36).slice(2)}`
-process.env['MAOCODE_ACCEPTANCE_RUN'] = acceptanceRun
+process.env['NOTRECODE_ACCEPTANCE_RUN'] = acceptanceRun
 
 /**
  * Every run of this config also writes host pressure beside each failure (tooling/vitest/load-reporter.ts): one JSON line
  * on stderr per red case with the 1 m load average over the CPUs this process may use, so a case that fails only under
  * load leaves evidence instead of a green-looking rerun. Nothing is sampled while tests pass.
  *
- * Two ways out, both deliberate. `MAOCODE_TEST_LOAD_REPORT=0` appends no reporter. An explicit `--reporter` on the
+ * Two ways out, both deliberate. `NOTRECODE_TEST_LOAD_REPORT=0` appends no reporter. An explicit `--reporter` on the
  * command line replaces this list, so `pnpm exec vitest run --reporter=dot` records nothing; to keep the evidence, add it
  * by path as well (`--reporter=default --reporter=./tooling/vitest/load-reporter.ts`). A project with its own reporter
  * list gets no evidence unless it appends this one too, and an environment without `/proc` (macOS, CI containers without
  * it) records `unavailable` rather than an invented zero.
  */
-const failureLoadReport = process.env['MAOCODE_TEST_LOAD_REPORT'] === '0' ? [] : [new FailureLoadReporter()]
+const failureLoadReport = process.env['NOTRECODE_TEST_LOAD_REPORT'] === '0' ? [] : [new FailureLoadReporter()]
 
 export default defineConfig({
   // Vitest's results cache and the per-test-file record `tooling/test-select` answers from live here. Inside
@@ -145,7 +145,7 @@ export default defineConfig({
           include: ['acceptance/test/**/*.test.ts'],
           // One `mao` bundle for the whole run, keyed by this variable: twelve files used to build their own copy, each
           // queued on the web UI's build lock.
-          env: { MAOCODE_ACCEPTANCE_RUN: acceptanceRun },
+          env: { NOTRECODE_ACCEPTANCE_RUN: acceptanceRun },
           globalSetup: ['./acceptance/support/bundle-teardown.ts'],
         },
       },

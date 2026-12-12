@@ -12,7 +12,7 @@ import { openSession, platform, seeAttached, seeGone, seeText, type Viewport } f
  *
  * The `codex` on `PATH` is the agent-runtimes fixture, which echoes the argv it received and writes no file: the sentinels
  * staying absent proves the turn wrote nothing, and the argv the timeline draws is what a real Codex would refuse the
- * write under. `MAOCODE_SCREENSHOTS=1` writes `apps/web/artifacts/external-guarded-{desktop,phone}.png`.
+ * write under. `NOTRECODE_SCREENSHOTS=1` writes `apps/web/artifacts/external-guarded-{desktop,phone}.png`.
  */
 
 const desktop: Viewport = { name: 'desktop', width: 1280, height: 800 }
@@ -99,9 +99,9 @@ describe('web: a guarded write on a subscription runtime', () => {
               CODEX_HOME: path.join(loginHome, '.codex'),
               PATH: `${shims}:${process.env.PATH ?? ''}`,
               // The external runtime is off by default: a distribution turns it on once a CLI is signed in.
-              MAOCODE_WEB_ENABLE: 'agent-runtimes',
+              NOTRECODE_WEB_ENABLE: 'agent-runtimes',
               // A subscription CLI turn is owner-only (`runs/granted-kind`): the owner's own page starts it.
-              MAOCODE_WEB_OWNER: '1',
+              NOTRECODE_WEB_OWNER: '1',
             },
           })
           const page = yield* open(desktop)

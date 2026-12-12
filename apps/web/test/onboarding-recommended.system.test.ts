@@ -5,7 +5,7 @@ import { openSession, platform, seeAttached, type Viewport } from './dev-session
 /**
  * The first run's Recommended plugins step (marketplace-plan D11), on a fresh installation in a real browser at 1280
  * and 390: a row per recommended plugin that is off, with its name and pitch, ticked by default; unticking one and
- * pressing Turn on enables the rest and answers the step. Screenshots with `MAOCODE_SCREENSHOTS=1`.
+ * pressing Turn on enables the rest and answers the step. Screenshots with `NOTRECODE_SCREENSHOTS=1`.
  */
 const viewports: ReadonlyArray<Viewport> = [
   { name: 'desktop', width: 1280, height: 800 },
@@ -21,7 +21,7 @@ describe('web: the recommended plugins step', () => {
       () =>
         Effect.gen(function* () {
           // No model: the card shows while a required step is missing, which is a first run's state.
-          const { paths, open, pageErrors } = yield* openSession('[]', { env: { MAOCODE_SCRIPTED_MODEL: undefined } })
+          const { paths, open, pageErrors } = yield* openSession('[]', { env: { NOTRECODE_SCRIPTED_MODEL: undefined } })
           for (const viewport of viewports) {
             const page = yield* open(viewport)
             const shoot = (name: string) => paths.shoot(page, `onboarding-recommended-${viewport.name}-${name}.png`)

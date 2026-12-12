@@ -57,7 +57,7 @@ describe('mao lkg (built bundle, real processes)', () => {
           // Every command runs from a directory outside the checkout: nothing may resolve from the working tree.
           const elsewhere = path.join(tmp, 'elsewhere')
           yield* fs.makeDirectory(elsewhere, { recursive: true })
-          const env = { MAOCODE_HOME: home, MAOCODE_PROJECT: elsewhere, MAOCODE_LKG_ROOT: '', MAOCODE_LKG_ID: '', MAO_PROJECT: '', NO_COLOR: '1' }
+          const env = { NOTRECODE_HOME: home, NOTRECODE_PROJECT: elsewhere, NOTRECODE_LKG_ROOT: '', NOTRECODE_LKG_ID: '', MAO_PROJECT: '', NO_COLOR: '1' }
           const transcript = yield* Ref.make('')
           // Long JSON results are cut after a few lines: the artifact shows the session, the assertions check the content.
           const clipped = (stdout: string) => {
@@ -160,7 +160,7 @@ describe('mao lkg (built bundle, real processes)', () => {
           assert.match(version.stdout.trim(), new RegExp(`^mao ${cliVersion} \\(source [0-9a-f]{12}\\)$`, 'u'), 'the LKG build names its own source commit')
           const threads = yield* shim('threads', 'list', '--json')
           assert.strictEqual(threads.exitCode, 0, threads.stderr)
-          assert.include(threads.stdout, 'kept across builds', 'the LKG uses the same MAOCODE_HOME')
+          assert.include(threads.stdout, 'kept across builds', 'the LKG uses the same NOTRECODE_HOME')
 
           // 5. A crash before dispatch re-runs the LKG with the same arguments when autoFallback is on…
           const fellBack = yield* runBundle(brokenStart, ['ops', '--json'], 'mao (start chunk broken)')

@@ -271,7 +271,7 @@ export type MaintenanceStore = ReturnType<typeof makeMaintenanceStore>
  */
 export const localMachineId = (deps: { readonly fs: FileSystem.FileSystem; readonly path: Path.Path }) =>
   Effect.gen(function* () {
-    const home = yield* Config.option(Config.String('MAOCODE_HOME'))
+    const home = yield* Config.option(Config.String('NOTRECODE_HOME'))
     const userHome = yield* Config.option(Config.String('HOME'))
     const root = Option.isSome(home) ? home.value : deps.path.join(Option.getOrElse(() => '.')(userHome), '.maocode')
     const file = deps.path.join(root, 'harness-maintenance', 'machine-id')

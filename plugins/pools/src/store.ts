@@ -161,7 +161,7 @@ const periodStart = (every: Extract<CapacityGrant, { readonly _tag: 'Recurring' 
 const failed = (what: string) => (cause: unknown) =>
   new PoolsFailure({
     message: `pools could not ${what}: ${cause instanceof Error ? cause.message : String(cause)}`,
-    hint: 'Check that the SQLite database under MAOCODE_HOME is writable and not locked by another process, then retry.',
+    hint: 'Check that the SQLite database under NOTRECODE_HOME is writable and not locked by another process, then retry.',
   })
 
 const decodeAll =

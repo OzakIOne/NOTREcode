@@ -74,9 +74,9 @@ describe('web: an attributed done on the board', () => {
           const { paths, open, pageErrors } = yield* openSession(script, {
             devArgs: ['--token', pageToken],
             env: {
-              MAOCODE_WEB_ENABLE: 'backlog,task-collab',
-              MAOCODE_WEB_SECOND_PARTICIPANT: 'dana',
-              MAOCODE_WEB_SECOND_TOKEN: personToken,
+              NOTRECODE_WEB_ENABLE: 'backlog,task-collab',
+              NOTRECODE_WEB_SECOND_PARTICIPANT: 'dana',
+              NOTRECODE_WEB_SECOND_TOKEN: personToken,
             },
           })
           const title = 'Verify the login form'

@@ -56,17 +56,17 @@ const consoleTail = (input: { readonly ssh: string; readonly target: string; rea
  * variables and removes everything afterwards; `pnpm test` never runs it.
  */
 const settings = Config.all({
-  enabled: Config.String('MAOCODE_VERIFY_FC').pipe(Config.withDefault('')),
-  ssh: Config.String('MAOCODE_SSH_PATH').pipe(Config.withDefault('/usr/bin/ssh')),
-  target: Config.String('MAOCODE_VERIFY_FC_TARGET').pipe(Config.withDefault('')),
-  callbackHost: Config.String('MAOCODE_VERIFY_FC_CALLBACK_HOST').pipe(Config.withDefault('')),
+  enabled: Config.String('NOTRECODE_VERIFY_FC').pipe(Config.withDefault('')),
+  ssh: Config.String('NOTRECODE_SSH_PATH').pipe(Config.withDefault('/usr/bin/ssh')),
+  target: Config.String('NOTRECODE_VERIFY_FC_TARGET').pipe(Config.withDefault('')),
+  callbackHost: Config.String('NOTRECODE_VERIFY_FC_CALLBACK_HOST').pipe(Config.withDefault('')),
   /** The prepared directory on the host (absolute): firecracker, vmlinux, rootfs.ext4, relay.mjs. */
-  dir: Config.String('MAOCODE_VERIFY_FC_DIR').pipe(Config.withDefault('')),
+  dir: Config.String('NOTRECODE_VERIFY_FC_DIR').pipe(Config.withDefault('')),
   /** Node on the host, for the relay. */
-  node: Config.String('MAOCODE_VERIFY_FC_NODE').pipe(Config.withDefault('')),
+  node: Config.String('NOTRECODE_VERIFY_FC_NODE').pipe(Config.withDefault('')),
   /** `1`: also fork the VM from a snapshot. Off by default: on aarch64 (the Pi) a restored guest's timer never fires
    * again (firecracker-microvm/firecracker#6313), so the copy cannot join there. */
-  fork: Config.String('MAOCODE_VERIFY_FC_FORK').pipe(Config.withDefault('')),
+  fork: Config.String('NOTRECODE_VERIFY_FC_FORK').pipe(Config.withDefault('')),
 })
 
 describe('microvm provider: a real Firecracker microVM', () => {

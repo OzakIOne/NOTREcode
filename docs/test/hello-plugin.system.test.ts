@@ -59,7 +59,7 @@ describe('the guide’s hello plugin, installed', () => {
         }).pipe(
           Effect.provide(
             local({ project: null, pluginLoad: 'once', builtins: [...builtinPlugins, pluginManagerBuiltin] }).pipe(
-              Layer.provideMerge(Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MAOCODE_HOME: home } })))),
+              Layer.provideMerge(Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: home } })))),
             ),
           ),
         )

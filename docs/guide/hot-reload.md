@@ -59,7 +59,7 @@ flight finishes on the generation it pinned. An edit that does not import, or wh
 serves and shows in `mao health list` (`hot:<package>`, with the file to fix); the next save that loads answers it.
 
 The web UI follows under the same flag (`apps/cli/src/hot-web.ts`): a child runs the production web build in watch mode
-into the directory the server serves (`MAOCODE_WEB_DIST`, else `apps/web/dist`), keeping old chunks; each completed
+into the directory the server serves (`NOTRECODE_WEB_DIST`, else `apps/web/dist`), keeping old chunks; each completed
 build refreshes the kernel generation, the web-app re-reads its assets, and an open page that sees a generation after its
 first checks the served build and swaps the views that changed in place (`build-swap.ts`), or offers Reload to update
 when the shell changed. A file under `src/` that a package's server code never imports (a view) reloads no server code:

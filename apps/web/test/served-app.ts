@@ -68,7 +68,7 @@ const buildInto = (run: string) =>
     const child = yield* spawn({
       args: [cliBuild, '--no-binaries', '--out-dir', path.join(run, 'bundle')],
       cwd: home,
-      env: { HOME: home, MAOCODE_HOME: home, MAOCODE_OPEN: '0' },
+      env: { HOME: home, NOTRECODE_HOME: home, NOTRECODE_OPEN: '0' },
     })
     yield* child.stdout.pipe(Stream.decodeText, Stream.runDrain, Effect.forkScoped)
     const stderr = yield* child.stderr.pipe(Stream.decodeText, Stream.mkString)
@@ -125,7 +125,7 @@ export const servedBundle = Effect.gen(function* () {
   return bundle
 })
 
-/** `vite build` of this tree into `outDir`, as `MAOCODE_WEB_DIST` serves one. */
+/** `vite build` of this tree into `outDir`, as `NOTRECODE_WEB_DIST` serves one. */
 export const buildWeb = (outDir: string) =>
   Effect.gen(function* () {
     const child = yield* ChildProcess.make(globalThis.process.execPath, [webBuild, '--out-dir', outDir], { extendEnv: true, stdout: 'ignore', stderr: 'pipe' })
@@ -145,7 +145,7 @@ export const setupLeft = <C extends object>(config: C & { readonly plugins?: { r
 /**
  * `mao serve` prints its address on stdout once bound; stderr is drained so the server never blocks on a pipe.
  *
- * `ownerPipe` asks for the test-only owner pipe (`MAOCODE_TEST_OWNER_PIPE=1`, `apps/cli/src/commands/serve.ts`): this
+ * `ownerPipe` asks for the test-only owner pipe (`NOTRECODE_TEST_OWNER_PIPE=1`, `apps/cli/src/commands/serve.ts`): this
  * fixture then hands the server a private stdin pipe whose writer it keeps, and `closeOwnerPipe` closes it the way the
  * dying test worker's file descriptor would. Without it the server gets the ordinary closed stdin, unchanged.
  */
@@ -162,8 +162,8 @@ export const startServe = (options: {
       options.ownerPipe === true
         ? yield* Effect.map(Queue.unbounded<Uint8Array, Cause.Done>(), queue => ({ queue, close: Queue.end(queue).pipe(Effect.asVoid) }))
         : undefined
-    const base = { ...options.env, HOME: options.home, MAOCODE_HOME: options.home, MAOCODE_OPEN: '0' }
-    const env = owner === undefined ? base : { ...base, MAOCODE_TEST_OWNER_PIPE: '1' }
+    const base = { ...options.env, HOME: options.home, NOTRECODE_HOME: options.home, NOTRECODE_OPEN: '0' }
+    const env = owner === undefined ? base : { ...base, NOTRECODE_TEST_OWNER_PIPE: '1' }
     yield* stopSupervisorOnClose({ home: options.home, cli: options.bundle })
     // The suites written against the Settings dialog keep it (a tab is the default), as the dev sessions do; and they drive
     // the shell, which a fresh home's first visit would leave for `?setup`.
@@ -192,7 +192,7 @@ export const startServe = (options: {
 /**
  * The launcher a bundle proof spawns so it can die on its own: a subprocess that holds the server's stdin pipe and
  * prints `READY <url> <pid>`. Its environment is passed down to the server unchanged, so the caller sets
- * `MAOCODE_TEST_OWNER_PIPE=1` and the fixture's own home there. Killing it closes the write end of that pipe, exactly as
+ * `NOTRECODE_TEST_OWNER_PIPE=1` and the fixture's own home there. Killing it closes the write end of that pipe, exactly as
  * a dying test worker would, while the server keeps its own pid (nothing here matches processes or guesses ports).
  */
 const launcherProgram = `
@@ -248,7 +248,7 @@ export const startServeThroughLauncher = (options: {
     const child = yield* spawn({
       args: ['--input-type=module', '-e', launcherProgram, options.bundle, options.cwd],
       cwd: repoRoot,
-      env: { ...options.env, HOME: options.home, MAOCODE_HOME: options.home, MAOCODE_OPEN: '0', MAOCODE_TEST_OWNER_PIPE: '1' },
+      env: { ...options.env, HOME: options.home, NOTRECODE_HOME: options.home, NOTRECODE_OPEN: '0', NOTRECODE_TEST_OWNER_PIPE: '1' },
     })
     yield* child.stderr.pipe(Stream.decodeText, Stream.runDrain, Effect.forkScoped)
     const ready = yield* announced(child, 'READY ')
@@ -309,7 +309,7 @@ export const runMao = (options: {
   Effect.gen(function* () {
     const child = yield* ChildProcess.make(globalThis.process.execPath, [options.bundle, ...options.args], {
       cwd: options.cwd,
-      env: { ...options.env, HOME: options.home, MAOCODE_HOME: options.home, MAOCODE_OPEN: '0', MAOCODE_SHARED_SERVER: 'off' },
+      env: { ...options.env, HOME: options.home, NOTRECODE_HOME: options.home, NOTRECODE_OPEN: '0', NOTRECODE_SHARED_SERVER: 'off' },
       extendEnv: true,
       stdin: 'ignore',
     })
@@ -372,7 +372,7 @@ export const startOwnedServe = (options: {
     const child = yield* ChildProcess.make(`cat | ${command}`, {
       shell: '/bin/sh',
       cwd: options.cwd,
-      env: { ...options.env, HOME: options.home, MAOCODE_HOME: options.home, MAOCODE_OPEN: '0', MAOCODE_TEST_OWNER_PIPE: '1' },
+      env: { ...options.env, HOME: options.home, NOTRECODE_HOME: options.home, NOTRECODE_OPEN: '0', NOTRECODE_TEST_OWNER_PIPE: '1' },
       extendEnv: true,
       stdin: { stream: Stream.fromQueue(owner), endOnDone: true },
     })

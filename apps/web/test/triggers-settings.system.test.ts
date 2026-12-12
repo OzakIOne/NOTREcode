@@ -15,7 +15,7 @@ import { openSession, openSettings, platform, seeAttached, seeText, seeVisible, 
  * fired — never because a timer was waited on: both sources are far enough away (`every 30m`, `after 1h`) that nothing
  * else fires during the test, and the action is a read (`threads.list`), so one fire costs nothing.
  *
- * `MAOCODE_SCREENSHOTS=1` writes `apps/web/artifacts/triggers-settings-{desktop,phone}-01-list.png` and `-02-history.png`.
+ * `NOTRECODE_SCREENSHOTS=1` writes `apps/web/artifacts/triggers-settings-{desktop,phone}-01-list.png` and `-02-history.png`.
  */
 
 const desktop: Viewport = { name: 'desktop', width: 1280, height: 800 }

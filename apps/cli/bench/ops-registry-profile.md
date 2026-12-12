@@ -24,7 +24,7 @@ Runner: `apps/cli/bench/ops-registry-profile.ts`. Parser proof: `apps/cli/test/o
   of the same table, 1 row), `operations list --json` (the live registry behind a trusted project, 524 rows).
 - **Samples.** Five _traced_ runs per workload carry `--cpu-prof` (default 1 ms interval) and own every attributed
   microsecond; five _untraced_ runs go beside them so the profiler's own cost stays visible instead of being averaged into
-  the answer. Each run is a fresh process on a scratch `MAOCODE_HOME`/`MAOCODE_PROJECT` with `MAOCODE_SHARED_SERVER=off`.
+  the answer. Each run is a fresh process on a scratch `NOTRECODE_HOME`/`NOTRECODE_PROJECT` with `NOTRECODE_SHARED_SERVER=off`.
   There is no warm-up pass: the median of five absorbs the first run's cold page cache, and the table prints no min/max.
 - **Acceptance.** A run is measured only after its child exited 0 _and_ its stdout decoded against a Schema for that
   command's `--json` shape; a crash, a timeout or a shape change fails the bench instead of printing a row.

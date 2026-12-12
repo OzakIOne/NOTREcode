@@ -51,7 +51,7 @@ Desktop 1280 and phone 390, scratch home, scripted model.
 1. `pnpm exec vitest run plugins/price-tag/test/quote.test.ts` → 6/6: the math on a fixed $3 / $15 / $0.30 price and fixed
    quota readings (cost 100,800–150,330 µ$, share 0.4–0.8 %), fan-out ×3, the window and budget warnings, `?` for
    unknowns, and the operation in a kernel where the seven operations answer, or are all absent.
-2. `MAOCODE_SCREENSHOTS=1 pnpm exec vitest run apps/web/test/price-tag.system.test.ts` → 1/1: `$?` without a price,
+2. `NOTRECODE_SCREENSHOTS=1 pnpm exec vitest run apps/web/test/price-tag.system.test.ts` → 1/1: `$?` without a price,
    priced after `models.prices`, the chip moves with the draft, Send stays on screen at 390 px, warning after a thread
    budget, first Enter held with "Send again to start it.", second Enter sends.
 

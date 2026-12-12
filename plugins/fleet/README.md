@@ -77,7 +77,7 @@ program.pipe(
 ```
 
 Run it with the CLI: `mao op run fleet.enroll '{}'` prints the URL and token, then `mao worker join <url> --token <token>`
-(or `node plugins/fleet/src/worker-main.ts --url ws://… --id worker-1`, with `MAOCODE_ENROLLMENT_TOKEN` instead of
+(or `node plugins/fleet/src/worker-main.ts --url ws://… --id worker-1`, with `NOTRECODE_ENROLLMENT_TOKEN` instead of
 `--token`). `workerMain` is the parser behind that command: a CLI that embeds fleet calls `joinWorker(input)` and provides
 its own platform layers.
 
@@ -97,7 +97,7 @@ It is a runtime built-in (`hostedFleetPlugin`), appears in `runtime.info.plugins
    join line with `--id worker-b` on it.
 2. On the other machine: `mao worker join <url> --token <token> --id worker-b --slots 2`; it opens no port and needs no
    kernel or database. Its cache, its materialized snapshots and its pid file live in one directory,
-   `<maocode home>/workers/<id>` (`MAOCODE_HOME`, else `$HOME/.maocode`; `$TMPDIR/maocode-worker-<id>` only when neither is
+   `<maocode home>/workers/<id>` (`NOTRECODE_HOME`, else `$HOME/.maocode`; `$TMPDIR/maocode-worker-<id>` only when neither is
    set), which `--home` overrides. Status lines (`joined`, `lease …`, `command …`) go to stderr.
 3. `mao fleet workers` lists who is connected; `mao tests run <files…> [--remote] [--workspace <dir>]` plans and runs them
    (`--remote` forces workers instead of letting the planner choose), printing the placement and results as JSON.
@@ -127,7 +127,7 @@ closes it (`test/hosted-shared-coordinator.test.ts`).
    a blob cache and receive only the blobs they lack (the delta-sync test measured 5 blobs on the first run, 2 on the second).
    A snapshot never carries the installation: SQLite databases (`.sqlite`, `.sqlite3`, `.db` and their `-wal`/`-shm`/`-journal`
    companions), `.env*`, private keys and credential files (`.pem`, `.key`, `.netrc`, `.ssh/`, …) and VCS internals are
-   skipped, and a root that is, contains or sits inside `MAOCODE_HOME` is **refused** with a hint instead of being filtered.
+   skipped, and a root that is, contains or sits inside `NOTRECODE_HOME` is **refused** with a hint instead of being filtered.
    A snapshot over a transfer cap is refused the same way, before the coordinator asks a worker for anything: the transfer
    caps `maxSnapshotMb` (the whole snapshot) and `maxFileMb` (one file) are unset by default, so a workspace that shipped
    before still ships, and a refusal names its largest files and the cap to raise (`test/limits.test.ts`).
@@ -177,12 +177,12 @@ a real daemon; `test/worker-reconnect.test.ts` covers the ordinary loss with a l
 
 A worker that has served work keeps the blobs it downloaded and the snapshots it materialized, in
 `<maocode home>/workers/<id>`: under the installation home, where an operator sees what this machine costs, and never in
-`$TMPDIR` unless the machine has neither `MAOCODE_HOME` nor `HOME`. That cache is bounded while the worker runs
+`$TMPDIR` unless the machine has neither `NOTRECODE_HOME` nor `HOME`. That cache is bounded while the worker runs
 (`cacheMaxBytes`, `cacheMaxRuns`), but bounding is not emptying, and nothing used to remove a home whose worker was gone
 (the 2026-11-30 dogfood found 126 MB in `/tmp/maocode-worker-emi` after a drain). `mao worker cache clear` is that step:
 
 ```sh
-mao worker cache clear --id emi --confirm    # the home `<MAOCODE_HOME>/workers/emi`
+mao worker cache clear --id emi --confirm    # the home `<NOTRECODE_HOME>/workers/emi`
 mao worker cache clear --home /data/emi --confirm
 ```
 
@@ -236,7 +236,7 @@ exist any more. It is `localOnly` for the same reason: no other installation can
 - `test/rejoin-persisted.test.ts` — a coordinator closed and replaced on its port with the same rejoin file (what `mao serve`
   restarting looks like to a worker): the daemon rejoins it and prints `lost the coordinator` then `rejoined`, the file
   never holds a token in clear, the spent one leaves it, and only its owner can read it (mode 0600).
-- `test/worker-cache-clear.test.ts` — the worker home default (`MAOCODE_HOME`, then `$HOME/.maocode`, then `$TMPDIR`), the
+- `test/worker-cache-clear.test.ts` — the worker home default (`NOTRECODE_HOME`, then `$HOME/.maocode`, then `$TMPDIR`), the
   pid a joined daemon records in the home it serves and removes when it ends, `mao worker cache clear` refusing that live
   home, its `--confirm` refusal touching nothing, and a confirmed run removing `blobs/` and `runs/` and reporting the bytes.
 - `test/snapshot.test.ts` — snapshots skip `node_modules`, VCS internals, SQLite databases, `.env*` and key/credential
@@ -277,7 +277,7 @@ them once.
 | Enrollment tokens, request ids           | `SecureRandom`                                               | `NodeCrypto.layerSecureRandom`                                                                                  |
 
 Gaps, as in the spike: Effect exposes no CPU count (the worker reports `navigator.hardwareConcurrency`) and no OS temporary
-directory (`homeFor`: `<maocode home>/workers/<id>` from `MAOCODE_HOME`, else `$HOME/.maocode`; `$TMPDIR` falling back to
+directory (`homeFor`: `<maocode home>/workers/<id>` from `NOTRECODE_HOME`, else `$HOME/.maocode`; `$TMPDIR` falling back to
 `/tmp` only when neither is set). The worker reports `process.platform` for its advertised platform.
 
 ## Measured
@@ -323,12 +323,12 @@ two runs:
    on a new worker `replacement-1`).
 
    **The opt-in recovery lane.** A durable run whose synced workers all disappear mid-run can wait for a machine instead
-   of running the leftover shards here: `MAOCODE_FLEET_RECOVER_READONLY_TESTS=1` says the commands are read-only or
+   of running the leftover shards here: `NOTRECODE_FLEET_RECOVER_READONLY_TESTS=1` says the commands are read-only or
    scratch-only, which is what makes retrying an uncommitted shard safe. The run keeps its queue, subscribes to
    `WorkerJoined`, re-samples the same tools/slots/disk eligibility, syncs the pinned snapshot to the worker that joined,
    and resumes the pending shards through the same `shard:<n>` activity at their stable index with the next attempt. At
    most two replacement workers are tried, and each wait gives up after 60 s without an eligible one
-   (`MAOCODE_FLEET_RECOVER_WAIT_MS` overrides that budget; the tests shorten it). A join event only wakes the wait — it is
+   (`NOTRECODE_FLEET_RECOVER_WAIT_MS` overrides that budget; the tests shorten it). A join event only wakes the wait — it is
    never a claim, so liveness and eligibility are read again before anything syncs. When the lane gives up it fails with a
    `PlacementFailed` naming the pending shards and the next step (`mao worker join`, then `mao runs retry`) instead of
    falling back to this machine; a committed shard is still replayed from the journal, never rerun. Every successful sync,

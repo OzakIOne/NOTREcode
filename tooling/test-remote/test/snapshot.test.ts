@@ -34,7 +34,7 @@ const scratchRepo = Effect.gen(function* () {
   yield* fs.writeFileString(path.join(project, 'src', 'main.ts'), 'export const answer = 42\n')
   yield* fs.writeFileString(path.join(project, 'node_modules', 'left-pad', 'index.js'), 'module.exports = 1\n')
   // The secret a snapshot must never carry: the repository ignores it, so no inventory of the workspace names it either.
-  yield* fs.writeFileString(path.join(project, '.env'), 'MAOCODE_API_KEY=sk-live-never-ship-this\n')
+  yield* fs.writeFileString(path.join(project, '.env'), 'NOTRECODE_API_KEY=sk-live-never-ship-this\n')
   yield* run(project, 'git', ['init', '-q'])
   yield* run(project, 'git', ['add', '-A'])
   const listed = yield* run(project, 'git', ['ls-files', '-z'])

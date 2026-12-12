@@ -11,15 +11,15 @@ import { eventually } from '../../cli/test/shared-server.ts'
  * runs the TUI in, where tmux owns the pty, the size and the mouse and hands all three to the application.
  *
  * Nothing is a fixture: the TUI is this checkout's `mao`, its kernel boots from sources behind the pane, and the model is
- * `MAOCODE_SCRIPTED_MODEL` (the production model path, no tokens). Frames are asserted, never time: each step waits for
+ * `NOTRECODE_SCRIPTED_MODEL` (the production model path, no tokens). Frames are asserted, never time: each step waits for
  * the text the frame drew, so a loaded machine costs a longer wait, not a flake.
  */
 
 /** The CLI a pane runs: sources, so a test needs no build (the pty test spawns the same file). */
 const cli = `${import.meta.dirname}/../../cli/src/main.ts`
 
-/** Frames are evidence (golden rule 9): written only with `MAOCODE_SCREENSHOTS=1`, so a run never rewrites them. */
-const recording = process.env['MAOCODE_SCREENSHOTS'] === '1'
+/** Frames are evidence (golden rule 9): written only with `NOTRECODE_SCREENSHOTS=1`, so a run never rewrites them. */
+const recording = process.env['NOTRECODE_SCREENSHOTS'] === '1'
 
 /** One line per row, so a wheel shows which rows are in view at a glance and a lost row by name. */
 const replyLines = 120
@@ -51,8 +51,8 @@ const paneScript = (options: {
 }) => {
   const environment = [
     `HOME=${quote(options.home)}`,
-    `MAOCODE_HOME=${quote(options.home)}`,
-    `MAOCODE_SCRIPTED_MODEL=${quote(options.scripted)}`,
+    `NOTRECODE_HOME=${quote(options.home)}`,
+    `NOTRECODE_SCRIPTED_MODEL=${quote(options.scripted)}`,
     `PATH=${quote(process.env['PATH'] ?? '/usr/bin:/bin')}`,
     'TERM=xterm-256color',
     // The pane's text is the evidence; colours would only be escape sequences around it.
@@ -151,7 +151,7 @@ const topRow = (text: string) => {
   return match === null ? undefined : Number(match[1])
 }
 
-/** Evidence next to the feature (golden rule 9), only with `MAOCODE_SCREENSHOTS=1`. */
+/** Evidence next to the feature (golden rule 9), only with `NOTRECODE_SCREENSHOTS=1`. */
 const record = (options: { readonly name: string; readonly note: string; readonly text: string }) =>
   Effect.gen(function* () {
     if (!recording) return
@@ -215,7 +215,7 @@ const installation = (root: string, name: string) =>
         const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
         const stop = yield* spawner.spawn(
           ChildProcess.make(process.execPath, [cli, 'server', 'stop', '--now', '--yes'], {
-            env: { HOME: home, MAOCODE_HOME: home },
+            env: { HOME: home, NOTRECODE_HOME: home },
             extendEnv: true,
             stdin: 'ignore',
             stdout: 'ignore',

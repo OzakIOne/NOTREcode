@@ -7,7 +7,7 @@ import { pageCaller } from './paired-page.ts'
  * The stack above the composer scrolls inside a fifth of the window (owner round 17), but a row waiting on a person —
  * a subagent parked on an approval — may take up to two fifths, so its question stays readable without scrolling the
  * stack (lead decision 2026-12-04). The child here is a real delegated run whose first call (`demo_write`) asks for
- * approval. Screenshots under `apps/web/artifacts/composer-dock/` with `MAOCODE_SCREENSHOTS=1`.
+ * approval. Screenshots under `apps/web/artifacts/composer-dock/` with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [
@@ -27,7 +27,7 @@ describe('web: the stack above the composer makes room for a row waiting on a pe
       () =>
         Effect.gen(function* () {
           const { open, paths, pageErrors } = yield* openSession(script)
-          if (globalThis.process?.env.MAOCODE_SCREENSHOTS === '1') {
+          if (globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1') {
             const fs = yield* FileSystem.FileSystem
             const path = yield* Path.Path
             yield* fs.makeDirectory(path.join(paths.artifacts, 'composer-dock'), { recursive: true })

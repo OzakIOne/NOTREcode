@@ -12,13 +12,13 @@ export interface WorkerEnv {
   /** Durable Object namespace: one relay room per rendezvous id (`/v1/rendezvous/<id>`); stores nothing. */
   readonly RELAY?: ThreadsNamespace | undefined
   /** Bearer token every HTTP caller must present. Bind it as a secret (`secret_text`) at deploy time. */
-  readonly MAOCODE_TOKEN: string
+  readonly NOTRECODE_TOKEN: string
   /** Participant id stamped into writes. Default `cloudflare-worker`. */
-  readonly MAOCODE_PARTICIPANT?: string | undefined
+  readonly NOTRECODE_PARTICIPANT?: string | undefined
   /** Installation an unlabelled request belongs to. Default `default`. */
-  readonly MAOCODE_INSTALLATION?: string | undefined
+  readonly NOTRECODE_INSTALLATION?: string | undefined
   /** `1` mounts the kernel probe at `GET /probe` for rollout checks. Anything else (the default) leaves it out. */
-  readonly MAOCODE_PROBE?: string | undefined
+  readonly NOTRECODE_PROBE?: string | undefined
 }
 
 type WorkerApp = ReturnType<typeof makeWorkerApp>
@@ -49,9 +49,9 @@ export class ThreadsObject {
   constructor(state: DurableObjectState, env: WorkerEnv, alarm: ThreadsObjectAlarmOptions = {}) {
     this.#options = {
       storage: state.storage,
-      token: env.MAOCODE_TOKEN ?? '',
-      participantId: env.MAOCODE_PARTICIPANT ?? 'cloudflare-worker',
-      probe: env.MAOCODE_PROBE === '1',
+      token: env.NOTRECODE_TOKEN ?? '',
+      participantId: env.NOTRECODE_PARTICIPANT ?? 'cloudflare-worker',
+      probe: env.NOTRECODE_PROBE === '1',
     }
     this.alarms = new AlarmScheduler(state.storage)
     this.#deliver = alarm.deliver
@@ -97,7 +97,7 @@ export class ThreadsObject {
   }
 }
 
-const installationOf = (request: Request, env: WorkerEnv): string => request.headers.get('x-maocode-installation') ?? env.MAOCODE_INSTALLATION ?? 'default'
+const installationOf = (request: Request, env: WorkerEnv): string => request.headers.get('x-maocode-installation') ?? env.NOTRECODE_INSTALLATION ?? 'default'
 
 export { RelayRoom } from './relay-object.ts'
 

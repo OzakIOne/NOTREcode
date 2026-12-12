@@ -13,7 +13,7 @@ const builtins = builtinPlugins.filter(entry => ['threads', 'runs', 'members'].i
 /** A runtime on `home`, as `mao serve` and a CLI command each boot one: its own SQLite connection, kernel and bus subscriber. */
 const runtimeOn = (home: string) =>
   Effect.gen(function* () {
-    const environment = Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MAOCODE_HOME: home } })))
+    const environment = Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: home } })))
     const context = yield* Layer.build(local({ project: null, pluginLoad: 'off', builtins }).pipe(Layer.provide(environment)))
     return Context.get(context, Kernel)
   })

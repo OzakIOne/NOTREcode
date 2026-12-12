@@ -17,7 +17,7 @@ beside it. Both are what a person reads on the row, so both must find it.
 | `phone-dark-02-no-account.png`         | 390×844  | dark   | `default` | `openai/gpt-5-mini no account` | the same                                                                      |
 
 Shot on a scratch home with the scripted model (no tokens, no provider key, `HOME` inside the scratch dir —
-`MAOCODE_VERIFY_DIR=/private/var/folders/jb/x2w11tmx6ms927w6mrks79tw0000gn/T/maocode-verify-FIypgR`, evidence in
+`NOTRECODE_VERIFY_DIR=/private/var/folders/jb/x2w11tmx6ms927w6mrks79tw0000gn/T/maocode-verify-FIypgR`, evidence in
 `/tmp/gg6-evidence`), commit `de34d04c7`, one `up` … one `down` for all four cells. Fixture through the operations, not
 the page: the stock catalog of a fresh home (`agents list` → `default` on `scripted/default`; `models list` → the
 `scripted/default` and `offline/default` ready rows and the provider rows marked `no account`).

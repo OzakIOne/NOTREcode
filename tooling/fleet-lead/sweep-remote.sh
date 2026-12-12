@@ -4,7 +4,7 @@
 #
 # A persistent installation is never reaped (2026-12-07: this pass killed mao-live on :7351 at 13:29, one hour after a
 # restart, because titleProcess retitles the live server to `mao serve :7351` and it matched). A `mao serve` is reaped
-# only when its MAOCODE_HOME sits under a scratch root: /tmp, $TMPDIR, a `.tmp/` folder or a `tmp-ci/` root
+# only when its NOTRECODE_HOME sits under a scratch root: /tmp, $TMPDIR, a `.tmp/` folder or a `tmp-ci/` root
 # (SWEEP_SCRATCH), so the decision is an allowlist; an absent or unknown home is kept. SWEEP_KEEP (default 7351) is the
 # second guard: a persistent port is never reaped. SWEEP_DRY=1 prints the decision for the live process table and kills
 # nothing; SWEEP_MIN=0 drops the age rule, for a proof run.
@@ -40,11 +40,11 @@ elif [ -n "${kill_list// /}" ]; then
   echo "$(date +%T) swept $(echo $kill_list | wc -w) orphan processes" >> "$HOME/fleet/logs/vibe-cleanup.log"
 fi
 
-# The MAOCODE_HOME a process runs with: /proc on Linux, `ps eww` on macOS (empty when neither can say).
+# The NOTRECODE_HOME a process runs with: /proc on Linux, `ps eww` on macOS (empty when neither can say).
 env_home() {
   local home=""
-  [ -r "/proc/$1/environ" ] && home=$(tr '\0' '\n' <"/proc/$1/environ" 2>/dev/null | sed -n 's/^MAOCODE_HOME=//p' | head -1)
-  [ -z "$home" ] && home=$(ps eww -o command= -p "$1" 2>/dev/null | tr ' ' '\n' | sed -n 's/^MAOCODE_HOME=//p' | head -1)
+  [ -r "/proc/$1/environ" ] && home=$(tr '\0' '\n' <"/proc/$1/environ" 2>/dev/null | sed -n 's/^NOTRECODE_HOME=//p' | head -1)
+  [ -z "$home" ] && home=$(ps eww -o command= -p "$1" 2>/dev/null | tr ' ' '\n' | sed -n 's/^NOTRECODE_HOME=//p' | head -1)
   printf '%s' "$home"
 }
 scratch_home() { # 0 when $1 sits under a scratch root, the only homes whose servers may be reaped

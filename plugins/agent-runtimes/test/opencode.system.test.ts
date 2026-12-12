@@ -115,7 +115,7 @@ describe.concurrent('opencode run --format json', () => {
               maocode: {
                 type: 'local',
                 command: ['/opt/mao', ...gateway.args],
-                environment: { MAOCODE_HOME: dirs.home, MAO_THREAD_ID: seen.threadId, MAO_RUN_ID: seen.runId },
+                environment: { NOTRECODE_HOME: dirs.home, MAO_THREAD_ID: seen.threadId, MAO_RUN_ID: seen.runId },
                 timeout: { startup: 60_000 },
               },
             },

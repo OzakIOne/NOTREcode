@@ -44,7 +44,7 @@ describe('web: traces on a phone', () => {
           // Off by default: tracing's section exists, and a turn records spans, only once the plugin is on.
           yield* maoCli(home, ['plugins', 'enable', 'tracing'])
           const fs = yield* FileSystem.FileSystem
-          // The captures this order owns, next to the feature: written only under `MAOCODE_SCREENSHOTS=1`.
+          // The captures this order owns, next to the feature: written only under `NOTRECODE_SCREENSHOTS=1`.
           yield* fs.makeDirectory(`${paths.artifacts}/traces`, { recursive: true })
           const page = yield* open(phoneViewport)
           const shoot = (name: string) => paths.shoot(page, `traces/${name}`)

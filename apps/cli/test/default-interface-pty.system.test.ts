@@ -26,7 +26,7 @@ describe('bare mao follows cli.defaultInterface', () => {
         const project = dirs.project
         const environment = {
           HOME: dirs.home,
-          MAOCODE_HOME: dirs.home,
+          NOTRECODE_HOME: dirs.home,
           PATH: globalThis.process?.env?.PATH ?? '/usr/bin:/bin',
         }
         const set = yield* runCliIn({ home: dirs.home, project, args: ['config', 'set', 'cli.defaultInterface', 'tui'] })

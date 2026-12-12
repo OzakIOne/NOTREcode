@@ -1,7 +1,7 @@
 # @maocode/secret-stores
 
 A pasted key needs somewhere to live. This plugin is that place, behind one contract: a `secret:ALIAS` reference resolves
-from the environment first (`MAOCODE_SECRET_<ALIAS>`, or the variable the `secrets` mapping names), then from the stores
+from the environment first (`NOTRECODE_SECRET_<ALIAS>`, or the variable the `secrets` mapping names), then from the stores
 this plugin registers, in the declared order. Nothing changes for an installation that only exports variables.
 
 ## What it provides
@@ -41,7 +41,7 @@ command. Vault backends (`plugins/secret-vaults`) register themselves when their
 Values are `Redacted` end to end and never leave the server: not in `secrets.list`, not in a span, not in an error.
 Spans carry the alias and the backend only. A value with a line break is refused, so it never reaches a command line.
 
-The real keychains are opt-in tests (`MAOCODE_TEST_KEYCHAIN=1`, `MAOCODE_TEST_SECRET_TOOL=1`): a normal run never writes
+The real keychains are opt-in tests (`NOTRECODE_TEST_KEYCHAIN=1`, `NOTRECODE_TEST_SECRET_TOOL=1`): a normal run never writes
 to this person's keychain.
 
 ## Configuration

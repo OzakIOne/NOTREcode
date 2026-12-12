@@ -18,7 +18,7 @@ const deadline = 15_000
  * opaque account id the worker's own `claude-profiles.json` names. It is a wire name, so it is spelled here rather than
  * imported: a coordinator sets it, a worker reads it, and nothing else may.
  */
-const selectorVariable = 'MAOCODE_FLEET_CLAUDE_PROFILE'
+const selectorVariable = 'NOTRECODE_FLEET_CLAUDE_PROFILE'
 const profileAlias = 'CLAUDE_WORK'
 const fixtureToken = 'fixture-token-value'
 
@@ -37,7 +37,7 @@ const fixtureCli = [
   'echo "given:${MAO_GIVEN:-unset}"',
   'echo "loader:${LD_PRELOAD:-unset}"',
   'echo "path:${PATH:-unset}"',
-  'echo "marker:${MAOCODE_FLEET_CLAUDE_PROFILE:-unset}"',
+  'echo "marker:${NOTRECODE_FLEET_CLAUDE_PROFILE:-unset}"',
   'echo "args:$*"',
 ].join('\n')
 

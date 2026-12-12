@@ -120,7 +120,7 @@ describe.skipIf(unavailable !== undefined)(
           yield* fs.writeFileString(first, JSON.stringify([{ text: ['offline answer'] }]))
           yield* fs.writeFileString(second, JSON.stringify([{ text: ['still offline'] }]))
           // One home for every process: nothing else is shared between them.
-          const env = { MAOCODE_HOME: home, MAOCODE_PROJECT: home, MAOCODE_OPEN: '0' }
+          const env = { NOTRECODE_HOME: home, NOTRECODE_PROJECT: home, NOTRECODE_OPEN: '0' }
           const mao = (args: ReadonlyArray<string>, extra: Readonly<Record<string, string>> = {}) =>
             run({
               command: namespace[0],
@@ -154,7 +154,7 @@ describe.skipIf(unavailable !== undefined)(
 
           // (b) A local turn: the scripted model, the agent loop, the tool list and the run bookkeeping, none of which
           // should ask the network for anything.
-          const turn = yield* mao(['chat', 'new', 'offline hello'], { MAOCODE_SCRIPTED_MODEL: first })
+          const turn = yield* mao(['chat', 'new', 'offline hello'], { NOTRECODE_SCRIPTED_MODEL: first })
           assert.include(turn, 'offline answer', 'the turn ran and printed its answer with no network')
 
           // (c) The stored thread, read by another process.
@@ -179,7 +179,7 @@ describe.skipIf(unavailable !== undefined)(
           )
 
           // (f) A second turn on the same thread, from a third process: the history is read back and appended to.
-          const again = yield* mao(['chat', id, 'again'], { MAOCODE_SCRIPTED_MODEL: second })
+          const again = yield* mao(['chat', id, 'again'], { NOTRECODE_SCRIPTED_MODEL: second })
           assert.include(again, 'still offline', 'the second turn ran offline too')
           const after = parse(Shown, yield* mao(['threads', 'show', id, '--json']))
           assert.lengthOf(after.messages, 4, 'two turns: prompt, answer, prompt, answer')

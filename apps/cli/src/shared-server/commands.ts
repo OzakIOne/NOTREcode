@@ -39,9 +39,9 @@ const installation = Effect.gen(function* () {
   const host = yield* Host
   const path = yield* Path.Path
   const env = yield* host.env
-  // The home a command acts on is this invocation's (`MAOCODE_HOME` from the environment or a config file). The daemon a
+  // The home a command acts on is this invocation's (`NOTRECODE_HOME` from the environment or a config file). The daemon a
   // `restart` starts receives it explicitly: a starter's environment is not the authority on which home it serves.
-  const fromEnvironment = yield* Config.option(Config.String('MAOCODE_HOME')).pipe(Effect.orElseSucceed(() => Option.none<string>()))
+  const fromEnvironment = yield* Config.option(Config.String('NOTRECODE_HOME')).pipe(Effect.orElseSucceed(() => Option.none<string>()))
   const home = installationHomeOf({ env, path, home: Option.getOrUndefined(fromEnvironment) })
   return { host, path, env, home }
 })
@@ -165,7 +165,7 @@ const status = (): Effect.Effect<void, never, CliRequirements> =>
         presentation.emptyState({
           subject: presentation.statusLabel('idle', { word: 'no shared server' }),
           scope: 'in this shell',
-          next: { command: 'set MAOCODE_HOME', why: 'neither MAOCODE_HOME nor HOME is set, so there is no installation home to look in' },
+          next: { command: 'set NOTRECODE_HOME', why: 'neither NOTRECODE_HOME nor HOME is set, so there is no installation home to look in' },
         }),
       )
     const slots = yield* sharedServerSlots.allSlots(home)
@@ -268,7 +268,7 @@ const stop = (options: StopOptions): Effect.Effect<void, CliFailure, CliRequirem
     const out = yield* Output
     const host = yield* Host
     const { home } = yield* installation
-    if (home === undefined) return yield* out.line('no shared server: neither MAOCODE_HOME nor HOME is set.')
+    if (home === undefined) return yield* out.line('no shared server: neither NOTRECODE_HOME nor HOME is set.')
     const entries = yield* targetsOf(home)
     if (entries.length === 0) return yield* out.line(`no shared server runs for ${home}`)
     if (options.now) {
@@ -371,7 +371,7 @@ const restart = (): Effect.Effect<void, CliFailure, CliRequirements> =>
   Effect.gen(function* () {
     const { home, env } = yield* installation
     if (home === undefined) return yield* noStart()
-    const withHome = { ...env, MAOCODE_HOME: home }
+    const withHome = { ...env, NOTRECODE_HOME: home }
     const environmentKey = yield* homeKey(home).pipe(
       Effect.flatMap(key => envKey({ key, env: withHome })),
       Effect.mapError(cliErrors.renderError),
@@ -401,7 +401,7 @@ const actOnProject = (options: { readonly operation: 'server.reload' | 'server.u
   Effect.gen(function* () {
     const out = yield* Output
     const { home } = yield* installation
-    if (home === undefined) return yield* cliErrors.failure('no installation home', 'Set MAOCODE_HOME to the installation directory.', 'not_found')
+    if (home === undefined) return yield* cliErrors.failure('no installation home', 'Set NOTRECODE_HOME to the installation directory.', 'not_found')
     const daemons = yield* hostedDaemons(home)
     const hosting = daemons.filter(daemon => daemon.info.projects.some(project => project.project === options.project))
     if (hosting.length === 0)

@@ -151,9 +151,9 @@ Layouts are per device (the shell mints a device id per browser profile); preset
 6. `test/bundle-budget.test.ts` (unit, Vite build): the budgets above.
 7. The real-browser proof of dragging, resizing, reload and the phone switcher is the web shell's (below); the package's own Foldkit demo page and its Playwright test left with Foldkit (2026-11-29).
 
-Browser, in the web shell (`apps/web/test/`): `phone-tabs.system.test.ts` (close from the switcher, 44 px targets, back to the panel shown before, every tab closes), `panel-single.system.test.ts` (a restored layout with two Usage panels closes one instead of crashing the page) and `zen.system.test.ts` (Ctrl+Alt+Z and the palette row on a desktop and a phone, the layout back on leaving). `MAOCODE_SCREENSHOTS=1` writes their screenshots under `apps/web/artifacts`.
+Browser, in the web shell (`apps/web/test/`): `phone-tabs.system.test.ts` (close from the switcher, 44 px targets, back to the panel shown before, every tab closes), `panel-single.system.test.ts` (a restored layout with two Usage panels closes one instead of crashing the page) and `zen.system.test.ts` (Ctrl+Alt+Z and the palette row on a desktop and a phone, the layout back on leaving). `NOTRECODE_SCREENSHOTS=1` writes their screenshots under `apps/web/artifacts`.
 
-CLI: `apps/cli/test/docklayout.test.ts` drives the generated `mao docklayout presets save|list|get|remove`, `mao docklayout get` and `mao ui contributions` against a scratch home (an invalid tree refused, `remove` refused without `--yes`); `MAOCODE_SCREENSHOTS=1` records [apps/cli/artifacts/docklayout-presets.txt](../../apps/cli/artifacts/docklayout-presets.txt).
+CLI: `apps/cli/test/docklayout.test.ts` drives the generated `mao docklayout presets save|list|get|remove`, `mao docklayout get` and `mao ui contributions` against a scratch home (an invalid tree refused, `remove` refused without `--yes`); `NOTRECODE_SCREENSHOTS=1` records [apps/cli/artifacts/docklayout-presets.txt](../../apps/cli/artifacts/docklayout-presets.txt).
 
 ## Progress (2026-11-25, h-design)
 

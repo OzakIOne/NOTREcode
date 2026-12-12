@@ -360,7 +360,7 @@ installations with separate temp sqlite files and loopback ports (no mocks).
 - `acceptance/test/10-two-installations-share-thread.test.ts` — two `mao serve` processes share a thread, an agent and a
   worker through the real CLI (`mao agents share`, `mao workers share`, `mao peers discover --accept`,
   `mao agents remote run`, `workers.remote.run`), planted key redacted, revocation holds; records the CLI samples with
-  `MAOCODE_SCREENSHOTS=1`.
+  `NOTRECODE_SCREENSHOTS=1`.
 - `test/identities.test.ts` — did:key sign/verify/restore, tamper rejection, resource id round-trip and malformed ids,
   exact allowlist and grant schema, installation and participant keys stable across restarts of the same database.
 - `test/remote-list.test.ts` — the pure page merge (three local + two remote rows over the keyset cursor, a cursor whose id

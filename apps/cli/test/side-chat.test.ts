@@ -20,7 +20,7 @@ describe('side chat CLI', () => {
           path.join(dirs.home, 'config.json'),
           JSON.stringify({ plugins: { builtin: { 'agent-loop': { config: { defaultModel: 'scripted/default' } } } } }),
         )
-        const mao = (...args: ReadonlyArray<string>) => runCliIn({ home: dirs.home, project: dirs.project, args, env: { MAOCODE_SCRIPTED_MODEL: script } })
+        const mao = (...args: ReadonlyArray<string>) => runCliIn({ home: dirs.home, project: dirs.project, args, env: { NOTRECODE_SCRIPTED_MODEL: script } })
         const created = yield* mao('threads', 'new', 'Side chat', '--json')
         assert.isTrue(created.success, created.output)
         const thread = Schema.decodeUnknownSync(Created)(created.stdout).id

@@ -6,7 +6,7 @@ import { listOption, openSession, openThreads, platform, seeAttached, seeText, s
 /**
  * The sidebar's thread list as an Effect UI island (`plans/30-effect-ui.md`, phase 3): its rows, its search, the
  * current-thread mark, and the phone drawer's titles, which the shell now reads itself. Evidence lands as
- * `artifacts/thread-list-island-<scheme>-<viewport>.png` with `MAOCODE_SCREENSHOTS=1`.
+ * `artifacts/thread-list-island-<scheme>-<viewport>.png` with `NOTRECODE_SCREENSHOTS=1`.
  */
 const title = 'Island thread'
 

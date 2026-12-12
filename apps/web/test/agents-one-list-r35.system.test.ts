@@ -7,7 +7,7 @@ import { fill, openSession, platform, pressKey, seeVisible, type Viewport } from
  * Owner round 35 (images 13–15): the composer's `@` offered agents the Agents panel did not show (the CLI agents), with
  * one robot for every agent, and the tools menu drew one robot for every preset. On the real app: `@agent:` lists exactly
  * the agents the Agents panel lists, each with its own icon, and each preset in the tools menu wears its own icon.
- * `MAOCODE_SCREENSHOTS=1` writes `apps/web/artifacts/agents/r35-*.png`.
+ * `NOTRECODE_SCREENSHOTS=1` writes `apps/web/artifacts/agents/r35-*.png`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [

@@ -85,7 +85,7 @@ describe('Cloudflare profile: a detached observe tap outlives its response', () 
               no_bundle: true,
               durable_objects: { bindings: [{ name: 'THREADS', class_name: 'WaitUntilObject' }] },
               migrations: [{ tag: 'v1', new_sqlite_classes: ['WaitUntilObject'] }],
-              vars: { MAOCODE_TOKEN: token },
+              vars: { NOTRECODE_TOKEN: token },
             }),
           )
 

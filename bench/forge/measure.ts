@@ -45,11 +45,11 @@ interface Variant {
 }
 
 interface ProcessEnvironment {
-  readonly MAOCODE_HOME: string
-  readonly MAOCODE_PROJECT: string
-  readonly MAOCODE_PROFILE: string
+  readonly NOTRECODE_HOME: string
+  readonly NOTRECODE_PROJECT: string
+  readonly NOTRECODE_PROFILE: string
   readonly NODE_NO_WARNINGS: string
-  readonly MAOCODE_SECRET_BENCH_TOKEN?: string
+  readonly NOTRECODE_SECRET_BENCH_TOKEN?: string
   NODE_COMPILE_CACHE?: string
 }
 
@@ -149,12 +149,12 @@ const program = Effect.gen(function* () {
     jjChangeId: yield* safeString(['jj', 'log', '-r', '@', '--no-graph', '-T', 'change_id.short()']),
   }
   const baseEnv = {
-    MAOCODE_HOME: home,
-    MAOCODE_PROJECT: project,
-    MAOCODE_PROFILE: profile,
+    NOTRECODE_HOME: home,
+    NOTRECODE_PROJECT: project,
+    NOTRECODE_PROFILE: profile,
     NODE_NO_WARNINGS: '1',
   }
-  const serveEnv = { ...baseEnv, MAOCODE_HOME: serveHome, MAOCODE_SECRET_BENCH_TOKEN: 'forge-benchmark-only' }
+  const serveEnv = { ...baseEnv, NOTRECODE_HOME: serveHome, NOTRECODE_SECRET_BENCH_TOKEN: 'forge-benchmark-only' }
   const variants: ReadonlyArray<Variant> = [
     { name: 'baseline-no-cache', bundle: path.join(baseline, 'mao.mjs') },
     { name: 'baseline-compile-cache', bundle: path.join(baseline, 'mao.mjs'), compileCache },

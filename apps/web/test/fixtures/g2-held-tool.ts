@@ -5,20 +5,20 @@ import { exposeTools } from '@maocode/mcp/contracts'
 import { Config, Deferred, Effect, FileSystem, Option, Path, Schema, Stream } from 'effect'
 
 /**
- * A scratch tool that answers only once a file exists, loaded by the dev app through `MAOCODE_WEB_PLUGINS`: it is how a
+ * A scratch tool that answers only once a file exists, loaded by the dev app through `NOTRECODE_WEB_PLUGINS`: it is how a
  * browser test watches a call that is still running, and then watches it finish, without a sleep and without a test hook
  * in the product. Two switches, both read from the dev process's environment:
  *
- * - `MAOCODE_G2_GATE` (`/tmp/…/released`): the file the call waits for. The test writes it to release the call, and
- *   `MAOCODE_G2_GATE_TIMEOUT_MS` (a minute by default) is how long the call waits before it fails loudly.
- * - `MAOCODE_G2_HIDE_TIMING=1`: the negative control. This plugin filters the timing slot item
+ * - `NOTRECODE_G2_GATE` (`/tmp/…/released`): the file the call waits for. The test writes it to release the call, and
+ *   `NOTRECODE_G2_GATE_TIMEOUT_MS` (a minute by default) is how long the call waits before it fails loudly.
+ * - `NOTRECODE_G2_HIDE_TIMING=1`: the negative control. This plugin filters the timing slot item
  *   (`turn-summary.tool-meta`) out of `ui.contributions`, so the same fixture draws the row with no timing beside it and
  *   the running assertion has nothing to find. It uses the product's own contribution seam, so no product code changes.
  */
 
-const gateVariable = 'MAOCODE_G2_GATE'
-const timeoutVariable = 'MAOCODE_G2_GATE_TIMEOUT_MS'
-const hideTimingVariable = 'MAOCODE_G2_HIDE_TIMING'
+const gateVariable = 'NOTRECODE_G2_GATE'
+const timeoutVariable = 'NOTRECODE_G2_GATE_TIMEOUT_MS'
+const hideTimingVariable = 'NOTRECODE_G2_HIDE_TIMING'
 
 /** A gate nobody writes must not hold a turn for good: a minute, then the call fails instead of answering. */
 const gateTimeoutMillis = 60_000
@@ -54,7 +54,7 @@ const waitForGate = (fileSystem: FileSystem.FileSystem, path: Path.Path, file: s
 export const held = defineOperation({
   id: 'g2.hold',
   kind: 'query',
-  description: 'Holds its answer until the file named by MAOCODE_G2_GATE exists, then says whether it opened. A scratch tool, loaded only by a web test.',
+  description: 'Holds its answer until the file named by NOTRECODE_G2_GATE exists, then says whether it opened. A scratch tool, loaded only by a web test.',
   input: Schema.Struct({}),
   output: Schema.Struct({ released: Schema.Boolean }),
 })

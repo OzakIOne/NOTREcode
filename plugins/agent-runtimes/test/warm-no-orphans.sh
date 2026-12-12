@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
 # The periodic check `agent-runtimes/no-orphans` (plans/17 C9, plans/work/runtime-hardening.md R9): one real Claude Code
 # turn on a warm session of a scratch `mao serve`, then the idle keeper must end it, and nothing naming the scratch home
-# may run 30 s after the server stopped. It spends the subscription, so it skips unless MAOCODE_SMOKE_CLAUDE=1.
+# may run 30 s after the server stopped. It spends the subscription, so it skips unless NOTRECODE_SMOKE_CLAUDE=1.
 # Run from the repository root; prints one JSON line and exits 0 only when every step held.
 set -uo pipefail
-if [ "${MAOCODE_SMOKE_CLAUDE:-}" != 1 ]; then
-  echo 'Skipped: set MAOCODE_SMOKE_CLAUDE=1 to run one real warm Claude Code turn (it spends your subscription).'
+if [ "${NOTRECODE_SMOKE_CLAUDE:-}" != 1 ]; then
+  echo 'Skipped: set NOTRECODE_SMOKE_CLAUDE=1 to run one real warm Claude Code turn (it spends your subscription).'
   exit 0
 fi
 root=$(pwd)
-idle_ms=${MAOCODE_SMOKE_IDLE_MS:-5000}
+idle_ms=${NOTRECODE_SMOKE_IDLE_MS:-5000}
 work=$(mktemp -d "${TMPDIR:-/tmp}/maocode-no-orphans-XXXXXX")
 home=$work/home
 mkdir -p "$home" "$work/project"
 git -C "$work/project" init -q
-mao() { (cd "$work/project" && MAOCODE_HOME=$home node "$root/apps/cli/src/main.ts" "$@"); }
+mao() { (cd "$work/project" && NOTRECODE_HOME=$home node "$root/apps/cli/src/main.ts" "$@"); }
 of_home() { pgrep -f "$home" | tr '\n' ' '; }
 keepers() { pgrep -f "mao keeper .* for $home" | tr '\n' ' '; }
 # A pretty-printed document (`threads new --json`) or the first line of a JSON-lines stream (`serve --json`).
@@ -32,7 +32,7 @@ trap finish EXIT
 mao plugins enable agent-runtimes --yes >/dev/null 2>&1
 mao config set --scope installation agent-runtimes.claudeSessions true >/dev/null 2>&1
 mao config set --scope installation agent-runtimes.claudeIdleMs "$idle_ms" >/dev/null 2>&1
-(cd "$work/project" && MAOCODE_HOME=$home exec node "$root/apps/cli/src/main.ts" serve --port 0 --json >"$work/serve.out" 2>"$work/serve.err") &
+(cd "$work/project" && NOTRECODE_HOME=$home exec node "$root/apps/cli/src/main.ts" serve --port 0 --json >"$work/serve.out" 2>"$work/serve.err") &
 serve=$!
 for _ in $(seq 1 240); do grep -q '"url"' "$work/serve.out" 2>/dev/null && break; kill -0 "$serve" 2>/dev/null || break; sleep 0.5; done
 url=$(field url <"$work/serve.out")

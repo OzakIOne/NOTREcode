@@ -108,7 +108,7 @@ const IdRow = Schema.Struct({ item: Schema.String })
 const failure = (cause: { readonly message: string }) =>
   new BacklogFailure({
     message: `the backlog could not be read or written: ${cause.message}`,
-    hint: 'check that the SQLite database under MAOCODE_HOME is writable and not locked by another process, then retry; nothing was changed',
+    hint: 'check that the SQLite database under NOTRECODE_HOME is writable and not locked by another process, then retry; nothing was changed',
   })
 
 export type Store = ReturnType<typeof makeStore>

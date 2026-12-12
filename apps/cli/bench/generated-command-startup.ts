@@ -15,7 +15,7 @@
  * Both builds carry `mao.mjs` (the Node bundle) and `mao-bun-bytecode` (the Bun binary). Then, on a home whose manifest
  * is current (one `mao health list --json` there, with either artifact):
  *
- *     MAOCODE_HOME=<home> node apps/cli/bench/generated-command-startup.ts \
+ *     NOTRECODE_HOME=<home> node apps/cli/bench/generated-command-startup.ts \
  *       --node-a /tmp/gcs/normal/mao.mjs --node-b /tmp/gcs/none/mao.mjs \
  *       --bun-a /tmp/gcs/normal/mao-bun-bytecode --bun-b /tmp/gcs/none/mao-bun-bytecode --runs 15
  *
@@ -76,7 +76,7 @@ export interface BenchPlan {
   readonly artifacts: Readonly<Record<Runtime, Artifacts>>
   /** Invocations per side per cell: each pair is one A and one B, in the cell's order. */
   readonly pairs: number
-  /** Set `MAOCODE_BOOT_TRACE=1` for every invocation, so each sample records whether the phase table was written. */
+  /** Set `NOTRECODE_BOOT_TRACE=1` for every invocation, so each sample records whether the phase table was written. */
   readonly bootTrace: boolean
 }
 
@@ -235,7 +235,7 @@ export const measure = (options: {
   readonly cwd?: string | undefined
 }): Effect.Effect<Measurement, Refusal, ChildProcessSpawner.ChildProcessSpawner> =>
   Effect.gen(function* () {
-    const env = options.plan.bootTrace ? { ...options.env, MAOCODE_BOOT_TRACE: '1' } : options.env
+    const env = options.plan.bootTrace ? { ...options.env, NOTRECODE_BOOT_TRACE: '1' } : options.env
     const samples: Array<Sample> = []
     for (let pair = 0; pair < options.plan.pairs; pair++)
       for (const side of sidesInOrder(options.cell.order)) samples.push(yield* runOnce({ plan: options.plan, cell: options.cell, side, env, cwd: options.cwd }))

@@ -1,5 +1,5 @@
 # Recorded session: a shorthand letter this installation repoints (tracker G16, dogfood round 2)
-# A scratch MAOCODE_HOME on this machine, the real CLI, no model account.
+# A scratch NOTRECODE_HOME on this machine, the real CLI, no model account.
 # Refreshed by hand when the shorthand table changes; see verification/README.md.
 
 # The build declares the letters; this installation has no overrides yet.

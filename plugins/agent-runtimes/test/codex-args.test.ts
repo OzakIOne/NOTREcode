@@ -248,7 +248,7 @@ describe.concurrent('a codex turn on the CLI', () => {
         // The calls the agent makes through maocode's server run in its own thread, as its shell commands' `mao` calls do.
         assert.include(
           seen.text,
-          `mcp_servers.maocode.env={ MAOCODE_HOME = "${dirs.home}", MAO_THREAD_ID = "${seen.threadId}", MAO_RUN_ID = "${seen.runId}" } ping]`,
+          `mcp_servers.maocode.env={ NOTRECODE_HOME = "${dirs.home}", MAO_THREAD_ID = "${seen.threadId}", MAO_RUN_ID = "${seen.runId}" } ping]`,
         )
       }),
     spawns(1),

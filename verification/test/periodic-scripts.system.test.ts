@@ -26,7 +26,7 @@ describe('the scripts the periodic checks spawn', () => {
         const handle = yield* spawner.spawn(
           ChildProcess.make((yield* Host).execPath, [script], {
             cwd: root,
-            env: { MAOCODE_SMOKE_CLAUDE: '', MAOCODE_SMOKE_CODEX: '' },
+            env: { NOTRECODE_SMOKE_CLAUDE: '', NOTRECODE_SMOKE_CODEX: '' },
             extendEnv: true,
             stdin: 'ignore',
           }),
@@ -35,8 +35,8 @@ describe('the scripts the periodic checks spawn', () => {
           [handle.exitCode, Stream.mkString(Stream.decodeText(handle.stdout)), Stream.mkString(Stream.decodeText(handle.stderr))],
           { concurrency: 'unbounded' },
         )
-        expect(`${stdout}${stderr}`).toContain('Skipped: set MAOCODE_SMOKE_CLAUDE=1')
-        expect(`${stdout}${stderr}`).toContain('Skipped: set MAOCODE_SMOKE_CODEX=1')
+        expect(`${stdout}${stderr}`).toContain('Skipped: set NOTRECODE_SMOKE_CLAUDE=1')
+        expect(`${stdout}${stderr}`).toContain('Skipped: set NOTRECODE_SMOKE_CODEX=1')
         expect(Number(code)).toBe(0)
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
     // Justified: one Node process importing the agent loop, the runtime and this plugin's turns.
@@ -49,10 +49,10 @@ describe('the scripts the periodic checks spawn', () => {
       const path = yield* Path.Path
       const root = path.resolve(import.meta.dirname, '..', '..')
       const handle = yield* spawner.spawn(
-        ChildProcess.make('bash', [warmNoOrphansScript], { cwd: root, env: { MAOCODE_SMOKE_CLAUDE: '' }, extendEnv: true, stdin: 'ignore' }),
+        ChildProcess.make('bash', [warmNoOrphansScript], { cwd: root, env: { NOTRECODE_SMOKE_CLAUDE: '' }, extendEnv: true, stdin: 'ignore' }),
       )
       const [code, stdout] = yield* Effect.all([handle.exitCode, Stream.mkString(Stream.decodeText(handle.stdout))], { concurrency: 'unbounded' })
-      expect(stdout).toContain('Skipped: set MAOCODE_SMOKE_CLAUDE=1')
+      expect(stdout).toContain('Skipped: set NOTRECODE_SMOKE_CLAUDE=1')
       expect(Number(code)).toBe(0)
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   )

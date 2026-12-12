@@ -12,8 +12,8 @@ const live = (name: string, test: () => Effect.Effect<void, unknown, NodeService
  * `mao status` renders for a live answer is to answer for it.
  *
  * It wraps `runs.elsewhere` (no impl of its own, so the built-in contract and its errors stay the runs plugin's) and
- * writes every input it was called with to `MAOCODE_ELSEWHERE_RECORD`, one JSON object per line: that file is what proves
- * the default call sends `{}` and `--probe` sends `{probe: true}`. `MAOCODE_ELSEWHERE_FIXTURE` picks what it holds:
+ * writes every input it was called with to `NOTRECODE_ELSEWHERE_RECORD`, one JSON object per line: that file is what proves
+ * the default call sends `{}` and `--probe` sends `{probe: true}`. `NOTRECODE_ELSEWHERE_FIXTURE` picks what it holds:
  * `quiet` answers every peer and reports no active run, `places` pairs servers and machines and answers per place in
  * `probes`, and `unwired` takes `probe` and still answers from its own records, which is a scan nobody ran.
  */
@@ -106,8 +106,8 @@ export default definePlugin({
   id: 'elsewhere-fixture',
   version: '1.0.0',
   setup: Effect.gen(function* () {
-    const record = Option.getOrUndefined(yield* Config.option(Config.String('MAOCODE_ELSEWHERE_RECORD')))
-    const mode = Option.getOrUndefined(yield* Config.option(Config.String('MAOCODE_ELSEWHERE_FIXTURE')))
+    const record = Option.getOrUndefined(yield* Config.option(Config.String('NOTRECODE_ELSEWHERE_RECORD')))
+    const mode = Option.getOrUndefined(yield* Config.option(Config.String('NOTRECODE_ELSEWHERE_FIXTURE')))
     return [
       contribute(runsElsewhere).around({
         name: 'fixture',
@@ -152,7 +152,7 @@ describe('mao status --probe', () => {
             },
           }),
         )
-        const env = { MAOCODE_SECRET_ME: 'me-token', MAOCODE_ELSEWHERE_RECORD: record }
+        const env = { NOTRECODE_SECRET_ME: 'me-token', NOTRECODE_ELSEWHERE_RECORD: record }
         const mao = (args: ReadonlyArray<string>, extra: Readonly<Record<string, string>> = {}) =>
           runCliIn({ home: dirs.home, project: dirs.project, args, env: { ...env, ...extra } })
         const installed = yield* mao(['plugins', 'install', source, '--grant', 'trusted'])
@@ -220,7 +220,7 @@ describe('mao status --probe', () => {
 
         // Every peer answered and none of them runs something: that is a different answer from "not checked" and from
         // "somebody did not answer", and the block says which one it is.
-        const quiet = yield* mao(['status', '--probe'], { MAOCODE_ELSEWHERE_FIXTURE: 'quiet' })
+        const quiet = yield* mao(['status', '--probe'], { NOTRECODE_ELSEWHERE_FIXTURE: 'quiet' })
         assert.isTrue(quiet.success, quiet.output)
         assert.match(quiet.stdout, /^ {2}no active runs reported elsewhere$/mu)
         assert.notInclude(quiet.stdout, 'unreachable')
@@ -251,7 +251,7 @@ describe('mao status --probe', () => {
             },
           }),
         )
-        const env = { MAOCODE_SECRET_ME: 'me-token', MAOCODE_ELSEWHERE_FIXTURE: 'places' }
+        const env = { NOTRECODE_SECRET_ME: 'me-token', NOTRECODE_ELSEWHERE_FIXTURE: 'places' }
         const mao = (args: ReadonlyArray<string>, extra: Readonly<Record<string, string>> = {}) =>
           runCliIn({ home: dirs.home, project: dirs.project, args, env: { ...env, ...extra } })
         const installed = yield* mao(['plugins', 'install', source, '--grant', 'trusted'])
@@ -284,7 +284,7 @@ describe('mao status --probe', () => {
 
         // An installation whose plugin takes `probe` and still answers from its own records: no scan ran, so the block
         // names that instead of reading a local answer as an answer from every peer.
-        const unwired = yield* mao(['status', '--probe'], { MAOCODE_ELSEWHERE_FIXTURE: 'unwired' })
+        const unwired = yield* mao(['status', '--probe'], { NOTRECODE_ELSEWHERE_FIXTURE: 'unwired' })
         assert.isTrue(unwired.success, unwired.output)
         assert.match(unwired.stdout, /^ {2}probe unavailable: no live scan \(mao ops describe runs.elsewhere\)$/mu)
         assert.notInclude(unwired.stdout, 'no active runs reported elsewhere')

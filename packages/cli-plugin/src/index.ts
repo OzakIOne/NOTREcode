@@ -97,7 +97,7 @@ export interface CliPreparation<P> {
    * `Caller` fails: a command that declares this never calls an operation.
    */
   readonly boot?: 'none'
-  /** Variables the boot reads ahead of the environment (`MAOCODE_HOME` for a throwaway installation). */
+  /** Variables the boot reads ahead of the environment (`NOTRECODE_HOME` for a throwaway installation). */
   readonly environment?: Readonly<Record<string, string>>
   /** Handed back to `run`: the session the plugins guard, the queue they fill. */
   readonly value: P

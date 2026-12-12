@@ -182,7 +182,7 @@
     {
       "id": "trailers",
       "title": "Find the thread behind a commit",
-      "summary": "A snapshot or an integrate stamps one `Maocode-Thread` trailer on the commit, and `team.resolve` reads it back to the local thread or to a maocode link; `mao thread-of <commit>` does the same. `team.commitTrailers` can be switched off per installation, project or thread, and `MAOCODE_NO_TRAILERS=1` turns it off for one shell.",
+      "summary": "A snapshot or an integrate stamps one `Maocode-Thread` trailer on the commit, and `team.resolve` reads it back to the local thread or to a maocode link; `mao thread-of <commit>` does the same. `team.commitTrailers` can be switched off per installation, project or thread, and `NOTRECODE_NO_TRAILERS=1` turns it off for one shell.",
       "surfaces": ["agent"],
       "operations": ["team.resolve"],
       "proof": [
@@ -199,7 +199,7 @@
         {
           "kind": "unit",
           "file": "plugins/team/test/commit-links.test.ts",
-          "test": "MAOCODE_NO_TRAILERS=1 turns the trailer off for one shell, whatever the setting says"
+          "test": "NOTRECODE_NO_TRAILERS=1 turns the trailer off for one shell, whatever the setting says"
         },
         {
           "kind": "unit",

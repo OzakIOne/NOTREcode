@@ -22,7 +22,7 @@ Machine: Apple M1 Pro, macOS 26.5.1, Node v24.21.0 (`fnm`). One-minute load 4.00
 each row): the machine runs other agents, so wall time is load-bound and the medians are not a latency claim.
 
 One build serves every run — `node apps/cli/build.ts --no-binaries --no-web --out-dir <dist>` — because the boundary is a
-bundling decision: a source-level `import()` says nothing about which chunk Node evaluates. A **fresh `MAOCODE_HOME`** and
+bundling decision: a source-level `import()` says nothing about which chunk Node evaluates. A **fresh `NOTRECODE_HOME`** and
 an empty project, two seeded threads (`threads new`), one message each (`op run messages.send`), all through the same
 bundle. Every run is a real terminal (`python3`'s `pty.fork`), so `stdinIsTerminal` is true and the picker path exists at
 all. `NODE_V8_COVERAGE=<dir>` is set per run and the dump is read after the process exits: V8 writes it on a clean exit, so
@@ -82,7 +82,7 @@ boot that never shows the picker.
   `/status`) counts too. These three runs only reach a prompt.
 - The picker path is timed to its frame's key hint, not to a prompt: after a choice it prints history and a prompt, so its
   row and `--resume <id>`'s are not the same quantity.
-- `MAOCODE_BOOT_TRACE=1` is not used here. It counts boot phases and plugin setups; it says nothing about which module a
+- `NOTRECODE_BOOT_TRACE=1` is not used here. It counts boot phases and plugin setups; it says nothing about which module a
   command evaluates, which is what this boundary is about.
 - These samples are evidence, not pass criteria: the system test asserts chunk membership and the picker's frame, never a
   duration.
@@ -92,7 +92,7 @@ boot that never shows the picker.
     dist=/tmp/kk2-dist
     node apps/cli/build.ts --no-binaries --no-web --out-dir $dist
     home=/tmp/kk2-home; work=/tmp/kk2-work; rm -rf $home $work /tmp/kk2-cov*; mkdir -p $home $work
-    export MAOCODE_HOME=$home MAOCODE_PROJECT=$work MAOCODE_SHARED_SERVER=off
+    export NOTRECODE_HOME=$home NOTRECODE_PROJECT=$work NOTRECODE_SHARED_SERVER=off
     id=$(node $dist/mao.mjs threads new "First seeded thread" --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
     node $dist/mao.mjs threads new "Second seeded thread"
     node $dist/mao.mjs op run messages.send "{\"thread\":\"$id\",\"parts\":[{\"_tag\":\"Text\",\"text\":\"the first thread says hello\"}]}"

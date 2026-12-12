@@ -72,7 +72,7 @@ Search the exact string; a span name is a literal in the plugin that owns it.
 3. Tokens and cost over days: `mao usage report`, not traces; the trace store is retention-bounded.
 4. A refusal with no failure: `mao ops run decisions.recent` lists guard verdicts. A `✗` with no refusal is a real
    exception.
-5. A store error carries its recovery in `hint` (make `MAOCODE_HOME` writable, or turn the store off).
+5. A store error carries its recovery in `hint` (make `NOTRECODE_HOME` writable, or turn the store off).
 
 ## Report
 

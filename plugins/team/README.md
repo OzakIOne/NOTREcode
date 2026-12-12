@@ -92,7 +92,7 @@ it with no server involved. The team plugin only fills the `trailers` input `@ma
 `withTrailers` replaces a line with the same key, so a second integrate rewrites nothing.
 
 `team.commitTrailers` decides: on by default, switchable per installation, project and thread
-(`mao config set team.commitTrailers false --project`), and `MAOCODE_NO_TRAILERS=1` turns it off for one shell. Off means
+(`mao config set team.commitTrailers false --project`), and `NOTRECODE_NO_TRAILERS=1` turns it off for one shell. Off means
 no trailer at all: the plugin adds none, and it never strips a trailer already in a description.
 
 `team.resolve` reads them back: `mao thread-of <commit>` runs `jj log -r <ref> -T description` (falling back to

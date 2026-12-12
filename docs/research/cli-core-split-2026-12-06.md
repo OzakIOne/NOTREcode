@@ -89,7 +89,7 @@ loads and then hangs under Bun. The owner-approved outcome (release builds open 
 > **4. When/where**
 > Boot resolves from lock only — no network, no dir walk. Compile profile+lock into one `load-plan.json` cache keyed by content hash: warm boot = one file read + N `import()` of already-present chunks (<50 ms).
 > Install: first run = untar bundled standard set into store (local). Later = on `plugins add`, on first command that _declares_ the plugin, or background prefetch. Never silently mid-command.
-> Store: `$MAOCODE_HOME/store/<sha256>/`, `plugins/<id>/<version>` links.
+> Store: `$NOTRECODE_HOME/store/<sha256>/`, `plugins/<id>/<version>` links.
 > Offline: `--frozen` reads CAS only; missing artifact → typed error naming the one command that fixes it.
 > Workers: same plugin code, static import manifest generated at build (no runtime store). One loader interface, three resolution backends.
 >

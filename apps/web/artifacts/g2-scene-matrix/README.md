@@ -37,10 +37,10 @@ two phone cells are island-sized rather than 390 × 844.
 Re-record after the island changes:
 
 ```sh
-MAOCODE_SCREENSHOTS=1 pnpm exec vitest run --project system apps/web/test/scene-matched-matrix.system.test.ts
+NOTRECODE_SCREENSHOTS=1 pnpm exec vitest run --project system apps/web/test/scene-matched-matrix.system.test.ts
 ```
 
-Without `MAOCODE_SCREENSHOTS=1` the test proves the same four cells and writes nothing: a capture is evidence, not a
+Without `NOTRECODE_SCREENSHOTS=1` the test proves the same four cells and writes nothing: a capture is evidence, not a
 build output, and the writer keeps a committed PNG whose pixels did not change.
 
 ## What this is not

@@ -590,7 +590,7 @@ const issueOf = (shape: Shape, value: Schema.Json, path: ReadonlyArray<string> =
     }
     case 'string':
       return shape.secret && typeof value === 'string' && value !== '' && !value.startsWith('secret:')
-        ? { path, message: `${label(path)} holds credentials as a reference: enter secret:ALIAS and set MAOCODE_SECRET_ALIAS in the environment.` }
+        ? { path, message: `${label(path)} holds credentials as a reference: enter secret:ALIAS and set NOTRECODE_SECRET_ALIAS in the environment.` }
         : undefined
     case 'nullable':
       return value === null ? undefined : issueOf(shape.inner, value, path)

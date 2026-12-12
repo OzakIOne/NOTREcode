@@ -5,7 +5,7 @@ import { openSession, openSettings, platform, seeAttached, settingsTab, type Vie
 /**
  * Owner round 35 (image 12): Policies' page opened on a facts table and a box of "700 admit contributions" and never said
  * what the plugin is for. On the real app its Overview leads with the catalog pitch and the numbered use cases, the facts
- * in a column beside them. `MAOCODE_SCREENSHOTS=1` writes `apps/web/artifacts/plugins-r35-policies-*.png`.
+ * in a column beside them. `NOTRECODE_SCREENSHOTS=1` writes `apps/web/artifacts/plugins-r35-policies-*.png`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [

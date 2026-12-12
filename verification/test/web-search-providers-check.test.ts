@@ -72,9 +72,9 @@ describe('the web search provider checks', () => {
     const requires = Object.fromEntries(webSearchProviderChecks.map(check => [check.id, check.requires.env ?? []]))
     expect(requires).toEqual({
       'web-tools/duckduckgo-search': [],
-      'web-tools/searxng-search': ['MAOCODE_VERIFY_SEARXNG_URL'],
-      'web-tools/tavily-search': ['MAOCODE_SECRET_TAVILY'],
-      'web-tools/exa-search': ['MAOCODE_SECRET_EXA'],
+      'web-tools/searxng-search': ['NOTRECODE_VERIFY_SEARXNG_URL'],
+      'web-tools/tavily-search': ['NOTRECODE_SECRET_TAVILY'],
+      'web-tools/exa-search': ['NOTRECODE_SECRET_EXA'],
     })
     const costs = Object.fromEntries(webSearchProviderChecks.map(check => [check.id, check.cost]))
     expect(costs).toEqual({

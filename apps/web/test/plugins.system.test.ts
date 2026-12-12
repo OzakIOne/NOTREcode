@@ -85,7 +85,7 @@ describe('Settings > Plugins and the first-run screen', () => {
           // such plugins with the network anyway. The isolation suite holds the denial. A first run has no model: a scripted
           // one connects `harness/model-source`, which leaves no required step and hides the checklist.
           const { paths, open, pageErrors } = yield* openSession('[]', {
-            env: { MAOCODE_WEB_ALLOW_UNENFORCED_NETWORK: '1', MAOCODE_SCRIPTED_MODEL: undefined },
+            env: { NOTRECODE_WEB_ALLOW_UNENFORCED_NETWORK: '1', NOTRECODE_SCRIPTED_MODEL: undefined },
           })
           for (const viewport of viewports) {
             const page = yield* open(viewport)

@@ -104,7 +104,7 @@ describe('W1 commands against real processes', () => {
         }>(preview.stdout)
         // `.env` matches a copy rule and is still withheld: a secret never rides along without the explicit opt-in.
         assert.deepInclude(view, { slot: 0, ports: { app: 3000 }, files: ['local-settings.json'], withheld: ['.env'], applied: false })
-        assert.strictEqual(view.environment['MAOCODE_PORT_APP'], '3000')
+        assert.strictEqual(view.environment['NOTRECODE_PORT_APP'], '3000')
         const human = yield* runCliIn({ home: dirs.home, project: dirs.project, args: ['workspaces', 'recipe'] })
         assert.include(human.stdout, 'setup  true')
         assert.include(human.stdout, 'copy   local-settings.json')

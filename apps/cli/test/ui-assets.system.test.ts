@@ -29,7 +29,7 @@ describe('the plugin UI in a built bundle', () => {
           const elsewhere = path.join(work, 'elsewhere')
           const home = path.join(work, 'home')
           yield* fs.makeDirectory(home, { recursive: true })
-          const env = { HOME: home, MAOCODE_HOME: home, MAOCODE_OPEN: '0' }
+          const env = { HOME: home, NOTRECODE_HOME: home, NOTRECODE_OPEN: '0' }
 
           const built = yield* spawner.exitCode(
             ChildProcess.make('node', [path.join(project, 'apps/cli/build.ts'), '--no-binaries', '--no-web', '--out-dir', dist], {

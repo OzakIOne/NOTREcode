@@ -25,9 +25,9 @@ type ShardRun<E> = Effect.Effect<ReadonlyArray<TestResult>, E>
 export type ShardStep<E, R> = <E1>(index: number, run: ShardRun<E1>) => Effect.Effect<ReadonlyArray<TestResult>, E1 | E, R>
 
 /** The opt-in: the operator says these test commands only write scratch state, so a lost shard may wait for a worker. */
-const recoverReadonlyTestsEnv = 'MAOCODE_FLEET_RECOVER_READONLY_TESTS'
+const recoverReadonlyTestsEnv = 'NOTRECODE_FLEET_RECOVER_READONLY_TESTS'
 /** How long one recovery episode waits for an eligible worker before failing; the default is the documented 60 s. */
-const recoverWaitEnv = 'MAOCODE_FLEET_RECOVER_WAIT_MS'
+const recoverWaitEnv = 'NOTRECODE_FLEET_RECOVER_WAIT_MS'
 const defaultRecoverWaitMs = 60_000
 /** How many replacement workers one recovery episode may try before the run fails. */
 const maxReplacementRounds = 2
@@ -48,7 +48,7 @@ const isWorkerLoss = (error: unknown): error is LeaseExpired | WorkerUnavailable
  * Shards go into one queue that every synced worker pulls from. A shard whose lease expires goes back into the queue and
  * the next free worker takes it; if every worker is lost, whatever is left runs locally.
  *
- * A durable run may instead ask to wait: with `MAOCODE_FLEET_RECOVER_READONLY_TESTS=1` and a journaling `step`, the run
+ * A durable run may instead ask to wait: with `NOTRECODE_FLEET_RECOVER_READONLY_TESTS=1` and a journaling `step`, the run
  * keeps the queue, subscribes to `WorkerJoined`, and hands the pending shards to an eligible worker that joins late
  * (at most two replacements, at most 60 s without one). It then never runs them here: the run fails with a placement
  * failure naming the next step, because only test commands the operator declared read-only/scratch-only may be retried,

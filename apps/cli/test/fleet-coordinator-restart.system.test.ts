@@ -38,7 +38,7 @@ const identity = {
 /** The CLI entry this worktree runs, so the coordinator and the worker are the binary a service file would exec. */
 const cliMain = (path: Path.Path) => path.join(import.meta.dirname, '..', 'src', 'main.ts')
 
-/** Where `mao worker join` keeps the credential a reboot rejoins with: `MAOCODE_HOME/workers/<id>` (`homeFor`). */
+/** Where `mao worker join` keeps the credential a reboot rejoins with: `NOTRECODE_HOME/workers/<id>` (`homeFor`). */
 const joinCredentialOf = (path: Path.Path, home: string) => path.join(home, 'workers', 'w1', 'join-credential.json')
 
 /**
@@ -89,7 +89,7 @@ const runCli = (input: { readonly home: string; readonly project: string; readon
       Effect.gen(function* () {
         const handle = yield* spawner.spawn(
           ChildProcess.make(globalThis.process.execPath, [cliMain(path), ...input.args], {
-            env: { HOME: input.home, MAOCODE_HOME: input.home, MAOCODE_PROJECT: input.project, ...identity },
+            env: { HOME: input.home, NOTRECODE_HOME: input.home, NOTRECODE_PROJECT: input.project, ...identity },
             extendEnv: true,
             stdin: 'ignore',
             stdout: 'pipe',
@@ -240,7 +240,7 @@ describe('the persistent fleet coordinator lane', () => {
         yield* git({ args: ['add', '.'], cwd: project })
         yield* git({ args: ['commit', '-qm', 'base'], cwd: project })
 
-        const serveEnv = { HOME: home, MAOCODE_HOME: home, MAOCODE_PROJECT: project }
+        const serveEnv = { HOME: home, NOTRECODE_HOME: home, NOTRECODE_PROJECT: project }
         /** The coordinator as the unit runs it: `serve`, this home, bound to a port a restart can take again. */
         const startCoordinator = (port: number) => startProcess({ args: ['serve', '--host', '127.0.0.1', '--port', String(port)], env: serveEnv, cwd: project })
         const awaitAddress = (coordinator: { readonly output: Effect.Effect<string> }) =>

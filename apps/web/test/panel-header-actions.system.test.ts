@@ -10,7 +10,7 @@ import { fill, openSession, platform, pressKey, type Viewport } from './dev-sess
  * view's own title row in the main area and on a phone (B), and in the sidebar's title bar when the panel sits in a
  * sidebar, where the view's own header is dropped (A). Moving the panel switches between them and keeps the panel.
  * Three real processes seed the list. Screenshots under `apps/web/artifacts/panel-header-actions/` with
- * `MAOCODE_SCREENSHOTS=1`.
+ * `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [
@@ -184,7 +184,7 @@ describe('web: panel header actions', () => {
       () =>
         Effect.gen(function* () {
           // The backlog and tracing are off on a fresh installation; the session turns them on, so Usage's Show traces runs.
-          const { paths, open, pageErrors } = yield* openSession(script, { env: { MAOCODE_WEB_ENABLE: 'backlog,tracing' } })
+          const { paths, open, pageErrors } = yield* openSession(script, { env: { NOTRECODE_WEB_ENABLE: 'backlog,tracing' } })
           for (const viewport of viewports) {
             const page = yield* open(viewport)
             const shoot = (name: string) => paths.shoot(page, `panel-header-actions/${viewport.name}-${name}.png`)

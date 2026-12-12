@@ -33,7 +33,7 @@ describe('a one-shot boot behind a writer', () => {
       Effect.gen(function* () {
         const dirs = yield* scratch
         const runtime = Layer.unwrap(cliRuntimeLayer({ project: dirs.project, scriptedTurns: undefined })).pipe(
-          Layer.provide(Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MAOCODE_HOME: dirs.home } })))),
+          Layer.provide(Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: dirs.home } })))),
         )
         const oneShot = Effect.gen(function* () {
           const kernel = yield* Kernel

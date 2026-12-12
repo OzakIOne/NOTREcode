@@ -57,9 +57,9 @@ After=network-online.target
 Type=simple
 WorkingDirectory=${options.workingDirectory}
 Environment=NO_COLOR=1
-Environment=MAOCODE_HOME=${options.home}
-Environment=MAOCODE_PROJECT=${options.workingDirectory}
-Environment=MAOCODE_SERVE_UNIT=${labelOf('systemd')}
+Environment=NOTRECODE_HOME=${options.home}
+Environment=NOTRECODE_PROJECT=${options.workingDirectory}
+Environment=NOTRECODE_SERVE_UNIT=${labelOf('systemd')}
 ExecStart=${execStart}
 Restart=on-failure
 RestartSec=5
@@ -98,11 +98,11 @@ ${argumentsXml}
   <dict>
     <key>NO_COLOR</key>
     <string>1</string>
-    <key>MAOCODE_HOME</key>
+    <key>NOTRECODE_HOME</key>
     <string>${xmlEscape(options.home)}</string>
-    <key>MAOCODE_PROJECT</key>
+    <key>NOTRECODE_PROJECT</key>
     <string>${xmlEscape(options.workingDirectory)}</string>
-    <key>MAOCODE_SERVE_UNIT</key>
+    <key>NOTRECODE_SERVE_UNIT</key>
     <string>${labelOf('launchd')}</string>
   </dict>
   <key>WorkingDirectory</key>
@@ -130,7 +130,7 @@ const labelOf = (flavor: ServiceFlavor): string => (flavor === 'systemd' ? `${se
 
 /** Where a user installs it: `$XDG_CONFIG_HOME/systemd/user` (else `~/.config/systemd/user`), or `~/Library/LaunchAgents`.
  *
- * The OS user's home, never the installation home: systemd and launchd only read their own directory, and MAOCODE_HOME
+ * The OS user's home, never the installation home: systemd and launchd only read their own directory, and NOTRECODE_HOME
  * relocates maocode's data. The VPS trial wrote the unit under the installation home and `systemctl --user enable`
  * answered `Unit maocode-serve.service does not exist`.
  */

@@ -11,7 +11,7 @@ import { servedPairedTools } from './paired-page.ts'
  * CSP applies to `srcdoc` frames, so a frame drawn that way runs no script and renders blank; this test opens each of the
  * five views (Tasks, Operations, Ready work, Agent messages and Settings › Members) at 1280 and 390 px, pairs each tab so
  * `page.layout.open` can drive it, waits for the content each body draws, and requires zero console CSP refusals.
- * `MAOCODE_SCREENSHOTS=1` writes `apps/web/artifacts/served-frames-<viewport>-<view>.png`.
+ * `NOTRECODE_SCREENSHOTS=1` writes `apps/web/artifacts/served-frames-<viewport>-<view>.png`.
  */
 
 const viewports = [
@@ -40,7 +40,7 @@ const startServe = (options: { readonly bundle: string; readonly home: string; r
     const child = yield* spawn({
       args: [options.bundle, 'serve', '--port', '0'],
       cwd: options.cwd,
-      env: { ...options.env, HOME: options.home, MAOCODE_HOME: options.home, MAOCODE_OPEN: '0' },
+      env: { ...options.env, HOME: options.home, NOTRECODE_HOME: options.home, NOTRECODE_OPEN: '0' },
     })
     yield* child.stderr.pipe(Stream.decodeText, Stream.runDrain, Effect.forkScoped)
     const line = yield* child.stdout.pipe(
@@ -81,7 +81,7 @@ const open = (browser: Browser, viewport: (typeof viewports)[number]) =>
     }),
   )
 
-const screenshots = globalThis.process?.env.MAOCODE_SCREENSHOTS === '1'
+const screenshots = globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1'
 
 const shoot = (page: Page, name: string) =>
   Effect.gen(function* () {
@@ -163,7 +163,7 @@ describe('web: plugin frames on the served UI', () => {
               bundle: path.join(bundle, 'mao.mjs'),
               home,
               cwd: outside,
-              env: { MAOCODE_SECRET_OWNER: ownerToken },
+              env: { NOTRECODE_SECRET_OWNER: ownerToken },
             }),
             ({ child }) => child.kill().pipe(Effect.ignore),
           )

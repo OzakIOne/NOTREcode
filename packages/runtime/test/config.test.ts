@@ -64,10 +64,10 @@ describe('config merge', () => {
     assert.deepStrictEqual([merged.dataDir, merged.sqlite, merged.server.port, merged.server.host], ['/h/state', '/h/state/maocode.sqlite', 9000, '127.0.0.1'])
   })
 
-  it.effect('defaults with no files: home from MAOCODE_HOME, else $HOME/.maocode', () =>
+  it.effect('defaults with no files: home from NOTRECODE_HOME, else $HOME/.maocode', () =>
     Effect.gen(function* () {
       const dirs = yield* scratch
-      const explicit = yield* loadConfig({ project: dirs.project }).pipe(Effect.provide(environment({ MAOCODE_HOME: dirs.home })))
+      const explicit = yield* loadConfig({ project: dirs.project }).pipe(Effect.provide(environment({ NOTRECODE_HOME: dirs.home })))
       assert.deepInclude(explicit, { home: dirs.home, project: dirs.project, dataDir: `${dirs.home}/data`, sqlite: `${dirs.home}/data/maocode.sqlite` })
       // `server.restartReadyMs` says how long `mao serve --restart` waits for the next server: 2 minutes by default.
       assert.deepStrictEqual(explicit.server, { host: '127.0.0.1', port: 7340, tokens: [], expose: ['@default'], restartReadyMs: 120_000 })
@@ -76,14 +76,14 @@ describe('config merge', () => {
       const fallback = yield* loadConfig({ project: null }).pipe(Effect.provide(environment({ HOME: dirs.project })))
       assert.strictEqual(fallback.home, `${dirs.project}/.maocode`)
       const error = expectInvalid(failure(yield* Effect.exit(loadConfig({ project: null }).pipe(Effect.provide(environment({}))))))
-      assert.include(error.message, 'Set MAOCODE_HOME')
+      assert.include(error.message, 'Set NOTRECODE_HOME')
     }).pipe(Effect.provide(platform)),
   )
 
   it.effect('decode errors name the file, the key and how to recover', () =>
     Effect.gen(function* () {
       const dirs = yield* scratch
-      const env = environment({ MAOCODE_HOME: dirs.home })
+      const env = environment({ NOTRECODE_HOME: dirs.home })
       const load = Effect.exit(loadConfig({ project: dirs.project }).pipe(Effect.provide(env)))
 
       yield* dirs.writeText(dirs.installationFile, '{ "server": ')
@@ -111,7 +111,7 @@ describe('config merge', () => {
   it.effect('fleet.compute names only providers that can provision', () =>
     Effect.gen(function* () {
       const dirs = yield* scratch
-      const env = environment({ MAOCODE_HOME: dirs.home })
+      const env = environment({ NOTRECODE_HOME: dirs.home })
       yield* dirs.writeJson(dirs.installationFile, { fleet: { compute: { boatdev: { enabled: true } } } })
       const refused = expectInvalid(failure(yield* Effect.exit(loadConfig({ project: dirs.project }).pipe(Effect.provide(env)))))
       assert.include(refused.message, 'boatdev')
@@ -121,7 +121,7 @@ describe('config merge', () => {
   it.effect('fleet and federation are installation settings: defaults, project rejection and a reachable federated address', () =>
     Effect.gen(function* () {
       const dirs = yield* scratch
-      const env = environment({ MAOCODE_HOME: dirs.home })
+      const env = environment({ NOTRECODE_HOME: dirs.home })
       const load = loadConfig({ project: dirs.project }).pipe(Effect.provide(env))
 
       const defaults = yield* load
@@ -164,7 +164,7 @@ describe('config merge', () => {
   it.effect('trust is an installation setting: defaults, values and a project file that tries to set it', () =>
     Effect.gen(function* () {
       const dirs = yield* scratch
-      const load = loadConfig({ project: dirs.project }).pipe(Effect.provide(environment({ MAOCODE_HOME: dirs.home })))
+      const load = loadConfig({ project: dirs.project }).pipe(Effect.provide(environment({ NOTRECODE_HOME: dirs.home })))
       assert.deepStrictEqual((yield* load).trust, { default: 'ask', reaskOnChange: true })
 
       yield* dirs.writeJson(dirs.installationFile, { trust: { default: 'trusted', reaskOnChange: false } })
@@ -181,7 +181,7 @@ describe('config merge', () => {
     Effect.gen(function* () {
       const dirs = yield* scratch
       const boot = Effect.exit(
-        Effect.scoped(Layer.build(local({ project: dirs.project, pluginLoad: 'off' }).pipe(Layer.provide(environment({ MAOCODE_HOME: dirs.home }))))),
+        Effect.scoped(Layer.build(local({ project: dirs.project, pluginLoad: 'off' }).pipe(Layer.provide(environment({ NOTRECODE_HOME: dirs.home }))))),
       )
 
       yield* dirs.writeJson(dirs.installationFile, { plugins: { builtin: { telemetry: { enabled: true } } } })
@@ -209,7 +209,7 @@ describe('config merge', () => {
             ids: (yield* kernel.invoke(runtimeInfo, {})).plugins.builtin,
             listing: yield* Effect.option(kernel.operation('integrations.list')),
           }
-        }).pipe(Effect.provide(local({ project: dirs.project, pluginLoad: 'off' }).pipe(Layer.provide(environment({ MAOCODE_HOME: dirs.home })))))
+        }).pipe(Effect.provide(local({ project: dirs.project, pluginLoad: 'off' }).pipe(Layer.provide(environment({ NOTRECODE_HOME: dirs.home })))))
 
         const off = yield* boot
         assert.notInclude(off.ids, 'integration-queue')

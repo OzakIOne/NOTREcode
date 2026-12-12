@@ -1,9 +1,9 @@
 /**
  * Opt-in smoke test against a real CLI. It spends the user's subscription, so it never runs under vitest: set
- * MAOCODE_SMOKE_CLAUDE=1 for one Claude Code turn, or MAOCODE_SMOKE_CODEX=1 for one Codex turn, and run
- * `node plugins/agent-runtimes/test/smoke.ts`. MAOCODE_SMOKE_SWITCH=1 asks for the combined round trip instead — one
+ * NOTRECODE_SMOKE_CLAUDE=1 for one Claude Code turn, or NOTRECODE_SMOKE_CODEX=1 for one Codex turn, and run
+ * `node plugins/agent-runtimes/test/smoke.ts`. NOTRECODE_SMOKE_SWITCH=1 asks for the combined round trip instead — one
  * thread, Claude Code, then Codex, then Claude Code again — and needs both opt-ins and an explicit scratch workspace.
- * MAOCODE_SMOKE_WORKSPACE picks the workspace (default: the current directory); MAOCODE_CLAUDE_BIN / MAOCODE_CODEX_BIN
+ * NOTRECODE_SMOKE_WORKSPACE picks the workspace (default: the current directory); NOTRECODE_CLAUDE_BIN / NOTRECODE_CODEX_BIN
  * pick the binary (default: `claude` / `codex` on PATH).
  */
 import * as NodeRuntime from '@effect/platform-node/NodeRuntime'
@@ -77,20 +77,20 @@ const rateLimitRecorder = (readings: Ref.Ref<ReadonlyArray<RateLimitReading>>) =
 /** The scratch installation home one boot writes to, removed when its scope closes. */
 const scratchHome = (prefix: string) => Effect.flatMap(FileSystem.FileSystem, fs => fs.makeTempDirectoryScoped({ prefix }))
 
-/** `MAOCODE_SMOKE_WORKSPACE`, or the directory the smoke was started in. */
+/** `NOTRECODE_SMOKE_WORKSPACE`, or the directory the smoke was started in. */
 const workspaceOf = Effect.gen(function* () {
   const path = yield* Path.Path
-  return Option.getOrElse(yield* Config.option(Config.String('MAOCODE_SMOKE_WORKSPACE')), () => path.resolve('.'))
+  return Option.getOrElse(yield* Config.option(Config.String('NOTRECODE_SMOKE_WORKSPACE')), () => path.resolve('.'))
 })
 
-/** The binary a run overrides (`MAOCODE_CLAUDE_BIN` / `MAOCODE_CODEX_BIN`); none means the CLI's own name on PATH. */
+/** The binary a run overrides (`NOTRECODE_CLAUDE_BIN` / `NOTRECODE_CODEX_BIN`); none means the CLI's own name on PATH. */
 const binaryOf = (name: string) => Effect.map(Config.option(Config.String(name)), Option.getOrUndefined)
 
 const runtimeOptionsOf = (binary: string | undefined) => (binary === undefined ? {} : { binary })
 
 /**
  * The local runtime profile one smoke boot runs on: the built-ins, the native agent loop, the file and shell tools in
- * `workspace`, and `plugins`. A scratch `MAOCODE_HOME` keeps the person's own threads and settings out of it.
+ * `workspace`, and `plugins`. A scratch `NOTRECODE_HOME` keeps the person's own threads and settings out of it.
  */
 const smokeRuntime = (options: { readonly home: string; readonly workspace: string; readonly plugins: ReadonlyArray<Plugin<RuntimeServices>> }) => {
   const tools = withSetupServices(toolsCorePlugin(), Layer.mergeAll(NodeServices.layer, Workspace.layer(options.workspace), ShellJobs.layer))
@@ -103,7 +103,7 @@ const smokeRuntime = (options: { readonly home: string; readonly workspace: stri
       builtin({ id: 'tools', description: 'File and shell tools.', enabledByDefault: true, config: NoConfig, plugins: () => [tools] }),
     ],
     plugins: options.plugins,
-  }).pipe(Layer.provide(Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MAOCODE_HOME: options.home } })))))
+  }).pipe(Layer.provide(Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: options.home } })))))
 }
 
 /** One turn on one thread: the text through `messages.send`, then `agent.run { wait: true }`. */
@@ -122,7 +122,7 @@ const main = (agent: 'claude-code' | 'codex') =>
   Effect.gen(function* () {
     const home = yield* scratchHome(`maocode-smoke-${agent}-`)
     const workspace = yield* workspaceOf
-    const binary = yield* binaryOf(agent === 'codex' ? 'MAOCODE_CODEX_BIN' : 'MAOCODE_CLAUDE_BIN')
+    const binary = yield* binaryOf(agent === 'codex' ? 'NOTRECODE_CODEX_BIN' : 'NOTRECODE_CLAUDE_BIN')
     const readings = yield* Ref.make<ReadonlyArray<RateLimitReading>>([])
     const runtime = smokeRuntime({
       home,
@@ -244,30 +244,30 @@ const answersOf = (messages: ReadonlyArray<Message>, agent: string) =>
  * conversation, no profile, no home. Every check must hold; a run that fails one exits non-zero.
  */
 const switchRoundTrip = Effect.gen(function* () {
-  const consented = { claude: yield* optedIn('MAOCODE_SMOKE_CLAUDE'), codex: yield* optedIn('MAOCODE_SMOKE_CODEX') }
+  const consented = { claude: yield* optedIn('NOTRECODE_SMOKE_CLAUDE'), codex: yield* optedIn('NOTRECODE_SMOKE_CODEX') }
   if (!consented.claude || !consented.codex)
     return yield* stop(
-      'Refused: MAOCODE_SMOKE_SWITCH=1 runs three turns through two CLIs and spends both subscriptions at once.',
-      'Set MAOCODE_SMOKE_CLAUDE=1 and MAOCODE_SMOKE_CODEX=1 to accept both turns, or run one provider alone without MAOCODE_SMOKE_SWITCH.',
+      'Refused: NOTRECODE_SMOKE_SWITCH=1 runs three turns through two CLIs and spends both subscriptions at once.',
+      'Set NOTRECODE_SMOKE_CLAUDE=1 and NOTRECODE_SMOKE_CODEX=1 to accept both turns, or run one provider alone without NOTRECODE_SMOKE_SWITCH.',
     )
-  const workspaceOption = yield* Config.option(Config.String('MAOCODE_SMOKE_WORKSPACE'))
+  const workspaceOption = yield* Config.option(Config.String('NOTRECODE_SMOKE_WORKSPACE'))
   if (Option.isNone(workspaceOption))
     return yield* stop(
-      'Refused: MAOCODE_SMOKE_SWITCH=1 runs in a repository and the current directory is not assumed to be a scratch one.',
-      'Set MAOCODE_SMOKE_WORKSPACE=<absolute path to a scratch git repository>, for example `git init $TMPDIR/switch-smoke` then that path.',
+      'Refused: NOTRECODE_SMOKE_SWITCH=1 runs in a repository and the current directory is not assumed to be a scratch one.',
+      'Set NOTRECODE_SMOKE_WORKSPACE=<absolute path to a scratch git repository>, for example `git init $TMPDIR/switch-smoke` then that path.',
     )
   const workspace = workspaceOption.value
 
-  const claudeBinary = yield* binaryOf('MAOCODE_CLAUDE_BIN')
-  const codexBinary = yield* binaryOf('MAOCODE_CODEX_BIN')
+  const claudeBinary = yield* binaryOf('NOTRECODE_CLAUDE_BIN')
+  const codexBinary = yield* binaryOf('NOTRECODE_CODEX_BIN')
   const claudeCli = yield* probe({ binary: claudeBinary ?? 'claude', help: ['--help'] })
   const codexCli = yield* probe({ binary: codexBinary ?? 'codex', help: ['exec', '--help'] })
   if (!claudeCli.ready || !codexCli.ready)
     return yield* stop(
       `Refused: ${!claudeCli.ready ? `\`claude --help\` (${claudeBinary ?? 'claude'})` : `\`codex exec --help\` (${codexBinary ?? 'codex'})`} did not answer, so that CLI is missing or cannot start.`,
       !claudeCli.ready
-        ? 'Install Claude Code and run `claude` once to sign in, or point MAOCODE_CLAUDE_BIN at it.'
-        : 'Install Codex and run `codex login`, or point MAOCODE_CODEX_BIN at it.',
+        ? 'Install Claude Code and run `claude` once to sign in, or point NOTRECODE_CLAUDE_BIN at it.'
+        : 'Install Codex and run `codex login`, or point NOTRECODE_CODEX_BIN at it.',
     )
 
   yield* scrub
@@ -329,13 +329,13 @@ const switchRoundTrip = Effect.gen(function* () {
 })
 
 Effect.gen(function* () {
-  const combined = yield* optedIn('MAOCODE_SMOKE_SWITCH')
+  const combined = yield* optedIn('NOTRECODE_SMOKE_SWITCH')
   if (combined) return yield* switchRoundTrip
-  const claude = yield* optedIn('MAOCODE_SMOKE_CLAUDE')
-  const codex = yield* optedIn('MAOCODE_SMOKE_CODEX')
+  const claude = yield* optedIn('NOTRECODE_SMOKE_CLAUDE')
+  const codex = yield* optedIn('NOTRECODE_SMOKE_CODEX')
   if (!claude && !codex) {
-    yield* Console.log('Skipped: set MAOCODE_SMOKE_CLAUDE=1 to run one real Claude Code turn (it spends your subscription).')
-    yield* Console.log('Skipped: set MAOCODE_SMOKE_CODEX=1 to run one real Codex turn (it spends your subscription).')
+    yield* Console.log('Skipped: set NOTRECODE_SMOKE_CLAUDE=1 to run one real Claude Code turn (it spends your subscription).')
+    yield* Console.log('Skipped: set NOTRECODE_SMOKE_CODEX=1 to run one real Codex turn (it spends your subscription).')
     return
   }
   if (claude) yield* main('claude-code')

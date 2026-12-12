@@ -56,9 +56,9 @@ export interface DetachOptions {
 const processEnvironment = Effect.gen(function* () {
   const host = yield* Host
   const env = { ...(yield* host.env) }
-  const configuredHome = yield* Config.option(Config.String('MAOCODE_HOME'))
+  const configuredHome = yield* Config.option(Config.String('NOTRECODE_HOME'))
   const configuredUserHome = yield* Config.option(Config.String('HOME'))
-  if (Option.isSome(configuredHome)) env.MAOCODE_HOME = configuredHome.value
+  if (Option.isSome(configuredHome)) env.NOTRECODE_HOME = configuredHome.value
   if (Option.isSome(configuredUserHome)) env.HOME = configuredUserHome.value
   return env
 })
@@ -74,7 +74,7 @@ const findServer = (options: {
     const home = installationHomeOf({ env: options.env, path })
     if (home === undefined)
       return yield* cliErrors.failure(
-        '--detach needs a shared server, and neither MAOCODE_HOME nor HOME names an installation home',
+        '--detach needs a shared server, and neither NOTRECODE_HOME nor HOME names an installation home',
         'Start one with `mao server restart`, or drop --detach to run the turn in this process.',
         'server_unreachable',
       )

@@ -22,7 +22,7 @@ export interface Snapshot {
 /** How a snapshot decides what not to carry; the installation home is refused, every sensitive name is skipped. */
 export interface SnapshotOptions {
   /**
-   * The installation home a snapshot must never carry: `MAOCODE_HOME`, else `$HOME/.maocode`. Defaults to the current
+   * The installation home a snapshot must never carry: `NOTRECODE_HOME`, else `$HOME/.maocode`. Defaults to the current
    * process's home; a test passes the home it built.
    */
   readonly maocodeHome?: string | undefined
@@ -95,15 +95,15 @@ const homeVariable = (name: string) =>
         new SnapshotFailed({
           path: name,
           message: `${name} could not be read: ${error.message}`,
-          hint: 'Check the environment the coordinator runs in (MAOCODE_HOME, HOME), then retry: a snapshot never carries an installation home.',
+          hint: 'Check the environment the coordinator runs in (NOTRECODE_HOME, HOME), then retry: a snapshot never carries an installation home.',
         }),
     ),
   )
 
-/** The installation home this process belongs to (`MAOCODE_HOME`, else `$HOME/.maocode`), when it is knowable. */
+/** The installation home this process belongs to (`NOTRECODE_HOME`, else `$HOME/.maocode`), when it is knowable. */
 const maocodeHomeOf = Effect.gen(function* () {
   const path = yield* Path.Path
-  const explicit = yield* homeVariable('MAOCODE_HOME')
+  const explicit = yield* homeVariable('NOTRECODE_HOME')
   if (Option.isSome(explicit)) return path.resolve(explicit.value)
   const userHome = yield* homeVariable('HOME')
   return Option.isSome(userHome) ? path.join(path.resolve(userHome.value), '.maocode') : undefined

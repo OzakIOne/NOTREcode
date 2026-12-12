@@ -14,7 +14,7 @@ import { fill, openSession, platform, press, seeAttached, seeText, type Viewport
  * the card, and the card unmounts with the answer, so the browser would drop the focus whoever owned it. Everything
  * else is the app's real path: the scripted model, the loop's approval gate, the posted step.
  *
- * Screenshots under `apps/web/artifacts/g2-tool-row-handoff/` with `MAOCODE_SCREENSHOTS=1`.
+ * Screenshots under `apps/web/artifacts/g2-tool-row-handoff/` with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [

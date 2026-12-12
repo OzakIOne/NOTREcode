@@ -12,7 +12,7 @@ import { writeScreenshotReported } from './screenshot-write.ts'
  * home whose `server.expose` names `@ui`. The browser signs in from the `#login=` link `mao web login` mints (desktop)
  * or pastes that link into the sign-in screen (phone). Process 2 runs `threads new --remote-url` as another
  * participant, and its thread appears in the sidebar **without a reload**, labelled with who started it.
- * `MAOCODE_SCREENSHOTS=1` writes `apps/web/artifacts/served-{desktop,phone}-0{1-login,2-list}.png`.
+ * `NOTRECODE_SCREENSHOTS=1` writes `apps/web/artifacts/served-{desktop,phone}-0{1-login,2-list}.png`.
  */
 
 const viewports = [
@@ -44,7 +44,7 @@ const startServe = (options: { readonly bundle: string; readonly home: string; r
     const child = yield* spawn({
       args: [options.bundle, 'serve', '--port', '0'],
       cwd: options.cwd,
-      env: { ...options.env, HOME: options.home, MAOCODE_HOME: options.home, MAOCODE_OPEN: '0' },
+      env: { ...options.env, HOME: options.home, NOTRECODE_HOME: options.home, NOTRECODE_OPEN: '0' },
     })
     yield* child.stderr.pipe(Stream.decodeText, Stream.runDrain, Effect.forkScoped)
     const line = yield* child.stdout.pipe(
@@ -63,7 +63,7 @@ const runMao = (options: { readonly home: string; readonly env: Readonly<Record<
     const child = yield* spawn({
       args: [cliMain, ...options.args],
       cwd: repoRoot,
-      env: { ...options.env, HOME: options.home, MAOCODE_HOME: options.home, MAOCODE_OPEN: '0' },
+      env: { ...options.env, HOME: options.home, NOTRECODE_HOME: options.home, NOTRECODE_OPEN: '0' },
     })
     yield* child.stdout.pipe(Stream.decodeText, Stream.runDrain, Effect.forkScoped)
     const stderr = yield* child.stderr.pipe(Stream.decodeText, Stream.mkString)
@@ -100,7 +100,7 @@ const open = (browser: Browser, viewport: (typeof viewports)[number]) =>
     return page
   })
 
-const screenshots = globalThis.process?.env.MAOCODE_SCREENSHOTS === '1'
+const screenshots = globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1'
 
 const shoot = (page: Page, name: string) =>
   Effect.gen(function* () {
@@ -176,7 +176,7 @@ describe('web: the served UI', () => {
               bundle: path.join(bundle, 'mao.mjs'),
               home: serveHome,
               cwd: outside,
-              env: { MAOCODE_SECRET_OWNER: ownerToken, MAOCODE_SECRET_MAC: macToken },
+              env: { NOTRECODE_SECRET_OWNER: ownerToken, NOTRECODE_SECRET_MAC: macToken },
             }),
             ({ child }) => child.kill().pipe(Effect.ignore),
           )
@@ -216,7 +216,7 @@ describe('web: the served UI', () => {
 
             // Another participant on another home creates a thread: no turn, no reload on this page.
             const title = `from the mac ${viewport.name}`
-            yield* runMao({ home: remoteHome, env: { MAOCODE_SECRET_MAC: macToken }, args: ['threads', 'new', title, '--remote-url', serve.url] })
+            yield* runMao({ home: remoteHome, env: { NOTRECODE_SECRET_MAC: macToken }, args: ['threads', 'new', title, '--remote-url', serve.url] })
             // A phone draws one panel at a time: the Threads panel has to be the shown one before its rows exist.
             if (viewport.touch) yield* Effect.promise(() => page.locator('[data-wb-switch]', { hasText: /^Threads$/u }).click())
             yield* seeThread(page, title)

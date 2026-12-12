@@ -21,7 +21,7 @@ export const spawnWorkerProcess = Effect.fn('fleet worker spawn')(function* (inp
   const path = yield* Path.Path
   const workerMain = yield* path.fromFileUrl(new URL('../src/worker-main.ts', import.meta.url))
   const handle = yield* ChildProcess.make(process.execPath, [workerMain, '--url', input.url, '--id', input.workerId, '--home', input.homeDirectory], {
-    env: { MAOCODE_ENROLLMENT_TOKEN: input.token },
+    env: { NOTRECODE_ENROLLMENT_TOKEN: input.token },
     extendEnv: true,
     stdin: 'ignore',
     stdout: 'inherit',

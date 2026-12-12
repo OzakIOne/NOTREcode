@@ -4,11 +4,11 @@
   "warmup": 3,
   "cwd": "/tmp/forge/bench/project",
   "env": {
-    "MAOCODE_HOME": "/tmp/forge/bench/home",
-    "MAOCODE_PROJECT": "/tmp/forge/bench/project",
+    "NOTRECODE_HOME": "/tmp/forge/bench/home",
+    "NOTRECODE_PROJECT": "/tmp/forge/bench/project",
     "NODE_NO_WARNINGS": "1",
-    "MAOCODE_SCRIPTED_MODEL": "/tmp/forge/bench/script.json",
-    "MAOCODE_SECRET_BENCH_TOKEN": "bench-only"
+    "NOTRECODE_SCRIPTED_MODEL": "/tmp/forge/bench/script.json",
+    "NOTRECODE_SECRET_BENCH_TOKEN": "bench-only"
   },
   "variants": [
     { "name": "baseline", "command": ["node", "/tmp/forge/out/baseline/mao.mjs"], "env": {} },

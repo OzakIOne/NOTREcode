@@ -98,7 +98,7 @@ const spawnWorker = (input: { readonly url: string; readonly id: string; readonl
       [workerMain, '--url', input.url, '--id', input.id, '--home', input.home, ...(input.token === undefined ? [] : ['--token', input.token])],
       {
         // `undefined` removes the variable from the inherited environment: a worker with no token must really have none.
-        env: { MAOCODE_ENROLLMENT_TOKEN: undefined },
+        env: { NOTRECODE_ENROLLMENT_TOKEN: undefined },
         extendEnv: true,
         stdin: 'ignore',
         stdout: 'pipe',

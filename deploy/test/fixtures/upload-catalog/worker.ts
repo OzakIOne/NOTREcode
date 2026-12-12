@@ -28,10 +28,10 @@ const credentials = { accessKeyId: 'AKIDUPLOADCATALOGTEST', secretAccessKey: 'up
 
 export interface UploadCatalogEnv {
   readonly UPLOADS: R2Bucket
-  readonly MAOCODE_TOKEN?: string | undefined
-  readonly MAOCODE_PARTICIPANT?: string | undefined
-  readonly MAOCODE_UPLOAD_MAX_BYTES?: string | undefined
-  readonly MAOCODE_RECORD_MAX_BYTES?: string | undefined
+  readonly NOTRECODE_TOKEN?: string | undefined
+  readonly NOTRECODE_PARTICIPANT?: string | undefined
+  readonly NOTRECODE_UPLOAD_MAX_BYTES?: string | undefined
+  readonly NOTRECODE_RECORD_MAX_BYTES?: string | undefined
 }
 
 /** The facts `complete` hands the recorder: the object's own, as `makeUploadsHandler` reads them off the bucket. */
@@ -69,10 +69,10 @@ export class UploadCatalogObject {
   }
 
   #compose() {
-    const participant = this.#env.MAOCODE_PARTICIPANT ?? 'local-test'
+    const participant = this.#env.NOTRECODE_PARTICIPANT ?? 'local-test'
     return makeWorkerApp({
       storage: this.#state.storage,
-      token: this.#env.MAOCODE_TOKEN ?? '',
+      token: this.#env.NOTRECODE_TOKEN ?? '',
       participantId: participant,
       // The catalog is a built-in plugin of this composition, private to it: no MCP tool, no timeline card.
       additionalPlugins: [artifactsPlugin({ store: 'sqlite', cards: false, expose: false })],
@@ -83,7 +83,7 @@ export class UploadCatalogObject {
         bucketName: 'maocode-upload-catalog-local',
         accessKeyId: credentials.accessKeyId,
         secretAccessKey: credentials.secretAccessKey,
-        maxBytes: boundOf(this.#env.MAOCODE_UPLOAD_MAX_BYTES, defaultUploadMaxBytes),
+        maxBytes: boundOf(this.#env.NOTRECODE_UPLOAD_MAX_BYTES, defaultUploadMaxBytes),
         record: upload => this.#record(upload),
       },
     })
@@ -98,7 +98,7 @@ export class UploadCatalogObject {
   async #record(upload: CompletedUpload): Promise<RecordedArtifact> {
     const app = this.#app
     if (app === undefined) throw new Error('UploadCatalogObject: the recorder ran before the app was composed')
-    const bound = boundOf(this.#env.MAOCODE_RECORD_MAX_BYTES, defaultRecordMaxBytes)
+    const bound = boundOf(this.#env.NOTRECODE_RECORD_MAX_BYTES, defaultRecordMaxBytes)
     const object = await this.#env.UPLOADS.get(upload.key)
     if (object === null) throw new Error(`the bucket holds no bytes at ${upload.key}: a completion records an object that is there`)
     // The size is known before a byte is read, so an object over the bound costs no allocation.
@@ -107,7 +107,7 @@ export class UploadCatalogObject {
     const response = await app.handler(
       new Request(`http://maocode.local/invoke/${artifactsPut.id}`, {
         method: 'POST',
-        headers: { authorization: `Bearer ${this.#env.MAOCODE_TOKEN ?? ''}`, 'content-type': 'application/json' },
+        headers: { authorization: `Bearer ${this.#env.NOTRECODE_TOKEN ?? ''}`, 'content-type': 'application/json' },
         // Pinned: an uploaded file is an attachment, so it stays until someone removes it rather than expiring.
         body: JSON.stringify({ base64: Base64.encode(bytes), mediaType: upload.mediaType, name: upload.name ?? undefined, pinned: true }),
       }),

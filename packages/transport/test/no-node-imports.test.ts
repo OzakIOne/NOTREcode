@@ -127,7 +127,7 @@ const processReaders = [
   'plugins/agent-runtimes/src/keeper/keeper-main.ts',
   // The codemode sandbox child talks to its parent over the raw process channel, before any Effect runtime exists.
   'plugins/codemode/src/sandbox-runner.ts',
-  // The disk plugin reads the home it measures (`MAOCODE_HOME`, then `HOME`) and the platform that says whether the volume
+  // The disk plugin reads the home it measures (`NOTRECODE_HOME`, then `HOME`) and the platform that says whether the volume
   // can share bytes between copies. Both are read once while the plugin sets itself up: `Config` needs a provider every
   // embedder and this plugin's own tests would have to carry, and no Effect service knows the platform.
   'plugins/disk/src/plugin.ts',

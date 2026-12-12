@@ -24,8 +24,8 @@ const clean = (text: string) =>
 const snapshot = (name: string, seen: Seen) =>
   Effect.promise(() => expect(clean(seen.text)).toMatchFileSnapshot(`./__screens__/flow-${name}-${seen.model.width}x${seen.model.height}.txt`))
 
-/** Evidence next to the feature (golden rule 9), written only with `MAOCODE_SCREENSHOTS=1`; a plain run never rewrites it. */
-const artifacts = globalThis.process?.env['MAOCODE_SCREENSHOTS'] === '1'
+/** Evidence next to the feature (golden rule 9), written only with `NOTRECODE_SCREENSHOTS=1`; a plain run never rewrites it. */
+const artifacts = globalThis.process?.env['NOTRECODE_SCREENSHOTS'] === '1'
 
 const record = (name: string, seen: Seen) =>
   Effect.gen(function* () {

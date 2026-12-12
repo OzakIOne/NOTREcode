@@ -7,17 +7,17 @@ import { microvmComputePlugin, microvmImageBuild } from '../src/index.ts'
 /**
  * `compute.microvm.image.build` on a real host over ssh, building the rootfs the periodic check
  * `compute/microvm-lifecycle` (verification/src/checks/microvm.ts, ledger CP6 + CP7) then boots in Firecracker. The check
- * prepares `MAOCODE_VERIFY_FC_DIR`, sets these variables and removes everything afterwards; `pnpm test` never runs it.
+ * prepares `NOTRECODE_VERIFY_FC_DIR`, sets these variables and removes everything afterwards; `pnpm test` never runs it.
  * Prints `fc-image path=… hash=… sha=… cached=…` for the check.
  */
 const settings = Config.all({
-  enabled: Config.String('MAOCODE_VERIFY_FC_IMAGE').pipe(Config.withDefault('')),
-  ssh: Config.String('MAOCODE_SSH_PATH').pipe(Config.withDefault('/usr/bin/ssh')),
-  target: Config.String('MAOCODE_VERIFY_FC_TARGET').pipe(Config.withDefault('')),
+  enabled: Config.String('NOTRECODE_VERIFY_FC_IMAGE').pipe(Config.withDefault('')),
+  ssh: Config.String('NOTRECODE_SSH_PATH').pipe(Config.withDefault('/usr/bin/ssh')),
+  target: Config.String('NOTRECODE_VERIFY_FC_TARGET').pipe(Config.withDefault('')),
   /** The prepared directory on the host (absolute); images go under `<dir>/build/images`. */
-  dir: Config.String('MAOCODE_VERIFY_FC_DIR').pipe(Config.withDefault('')),
+  dir: Config.String('NOTRECODE_VERIFY_FC_DIR').pipe(Config.withDefault('')),
   /** Node on the host: copied into the image to run the worker. */
-  node: Config.String('MAOCODE_VERIFY_FC_NODE').pipe(Config.withDefault('')),
+  node: Config.String('NOTRECODE_VERIFY_FC_NODE').pipe(Config.withDefault('')),
 })
 
 describe('compute.microvm.image.build on a real host', () => {

@@ -14,7 +14,7 @@ back sorted: fails, then warns, then oks, then the checks that never ran.
 | `health-actions-dark-phone.png`    | 390×844  | dark   | `default` | the same                                                                                                 | the same                                                                      | the same                |
 
 Shot with `node verification/src/scratch/main.ts` on a scratch home with the scripted model (no tokens,
-`MAOCODE_VERIFY_DIR=/tmp/maocode-verify-yhNd5u`, one `up` … one `down` for all four cells), base commit `64a7fcc7c`. The
+`NOTRECODE_VERIFY_DIR=/tmp/maocode-verify-yhNd5u`, one `up` … one `down` for all four cells), base commit `64a7fcc7c`. The
 fixture is written through the operation, not the page:
 
 ```sh

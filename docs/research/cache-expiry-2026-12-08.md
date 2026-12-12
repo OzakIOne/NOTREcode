@@ -18,21 +18,21 @@ judges does not drop (the summary arm scored above the full transcript on both j
 `C` = the last prompt, `L` = the provider cache lifetime, `P` = P(thread comes back | it has been idle this long), `r`/`w`
 = cache-read / cache-miss price of an input token. All numbers are measured; formulas in §2, measurements in §3.
 
-| # | Route (measured lifetime)             | Thread   | Idle gap                              | Action                                                                                  | Why (measured)                                                                                                                                            |
-| - | ------------------------------------- | -------- | ------------------------------------- | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1 | any, thread still hot                 | any      | steps minutes apart, < 0.9 L          | **nothing**: the fixed-fraction compaction at `0.8 × window` is what fires               | a step re-reads the prefix at 0.1× (Anthropic/OpenAI) or 0.02× (DeepSeek); an idle policy would only add calls                                            |
-| 2 | Anthropic API, `L` = 5 min            | root     | 4.5–30 min                            | **keep-warm pings** (on by default for `anthropic/*`)                                   | 38.8% → 13.5% extra spend; a ping is 0.1 C and a miss is 1.25 C, and P is 0.87 at 4.5 min and 0.42 at 27                                                   |
-| 3 | Anthropic API, `L` = 5 min            | root     | > 30 min                              | **nothing** (warming stops); prune first if the prompt must shrink, hand off if the work is done | P(return \| ≥ 55 min) = 0.20; after expiry a summary itself pays a full `C·w`                                                                      |
-| 4 | Anthropic API, `L` = 5 min            | subagent | any                                   | **nothing**                                                                             | P(return \| ≥ 27 min) = 0.02 and warm costs +0.5%; compaction on paper saves 1.2% of spend for 2 371 billed summaries over 1 940 threads, which is why children stay out of it |
-| 5 | OpenCode Go / OpenAI 30 min           | root     | < 27 min                              | nothing (one ping at 27 min if warming is on)                                           | the cache is still alive: measured hit share 1.00 through 25–30 min                                                                                        |
-| 6 | OpenCode Go / OpenAI 30 min           | root     | 27–57 min                             | **one warm ping at 27 min** (on by default for `opencode-go/*`)                          | 6.8% → 2.7% (gateway) and 3.6% → 1.9% (Anthropic-shaped 30 min); a 1 h warming window would reach 1.7–1.9% for ~+0.8 point                             |
-| 7 | OpenCode Go / OpenAI 30 min           | root     | > 57 min                              | nothing, or hand off if the work is done                                               | P(return \| ≥ 55 min) = 0.20 and the cache is gone                                                                                                         |
-| 8 | OpenCode Go / OpenAI 30 min           | subagent | any                                   | nothing                                                                                 | 0.02: warm costs +0.5% and compaction +0.4–1.3% on the 30-minute profile, so children stay out of both                                                    |
-| 9 | Claude Code / Codex CLI               | any      | any                                   | **nothing from maocode**: the CLI owns its cache                                        | §3.3 measured on the wire: 96.9% read at 4.5 min idle, 99.3% at 6.0 min, no miss; logs keep it 25–30 min; cannot be pinged                                |
-| 10 | DeepSeek direct (disk, hours)         | any      | any                                   | **nothing**                                                                             | its disk cache outlives the gaps: 1.00 hit share through 30 min, 0.6% extra spend total                                                                    |
-| 11 | any, work done or next owner          | any      | any                                   | **hand off with `threads.handoff --mode summarize`**                                    | 16 KB deterministic brief, no cache to save, one model call only with `modelSummary` (off)                                                                 |
-| 12 | any, resuming after `L`               | root     | cache already gone, prompt large      | **prune old tool outputs first, then send**                                             | zero model calls, 15% of the prompt dropped at the median (up to 49%), −0.2 quality points (not significant at n = 22)                                      |
-| 13 | any, hot turn crossing the window     | any      | steps apart                           | **compact at the fixed fraction** (`threshold`, on by default, 0.8)                     | one cached summary read (84k eq Anthropic, 25k eq DeepSeek) pays after 1.8 (Anthropic) or 0.05 (DeepSeek) later steps, and it is what keeps the turn fitting |
+| #   | Route (measured lifetime)         | Thread   | Idle gap                         | Action                                                                                           | Why (measured)                                                                                                                                                                 |
+| --- | --------------------------------- | -------- | -------------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1   | any, thread still hot             | any      | steps minutes apart, < 0.9 L     | **nothing**: the fixed-fraction compaction at `0.8 × window` is what fires                       | a step re-reads the prefix at 0.1× (Anthropic/OpenAI) or 0.02× (DeepSeek); an idle policy would only add calls                                                                 |
+| 2   | Anthropic API, `L` = 5 min        | root     | 4.5–30 min                       | **keep-warm pings** (on by default for `anthropic/*`)                                            | 38.8% → 13.5% extra spend; a ping is 0.1 C and a miss is 1.25 C, and P is 0.87 at 4.5 min and 0.42 at 27                                                                       |
+| 3   | Anthropic API, `L` = 5 min        | root     | > 30 min                         | **nothing** (warming stops); prune first if the prompt must shrink, hand off if the work is done | P(return \| ≥ 55 min) = 0.20; after expiry a summary itself pays a full `C·w`                                                                                                  |
+| 4   | Anthropic API, `L` = 5 min        | subagent | any                              | **nothing**                                                                                      | P(return \| ≥ 27 min) = 0.02 and warm costs +0.5%; compaction on paper saves 1.2% of spend for 2 371 billed summaries over 1 940 threads, which is why children stay out of it |
+| 5   | OpenCode Go / OpenAI 30 min       | root     | < 27 min                         | nothing (one ping at 27 min if warming is on)                                                    | the cache is still alive: measured hit share 1.00 through 25–30 min                                                                                                            |
+| 6   | OpenCode Go / OpenAI 30 min       | root     | 27–57 min                        | **one warm ping at 27 min** (on by default for `opencode-go/*`)                                  | 6.8% → 2.7% (gateway) and 3.6% → 1.9% (Anthropic-shaped 30 min); a 1 h warming window would reach 1.7–1.9% for ~+0.8 point                                                     |
+| 7   | OpenCode Go / OpenAI 30 min       | root     | > 57 min                         | nothing, or hand off if the work is done                                                         | P(return \| ≥ 55 min) = 0.20 and the cache is gone                                                                                                                             |
+| 8   | OpenCode Go / OpenAI 30 min       | subagent | any                              | nothing                                                                                          | 0.02: warm costs +0.5% and compaction +0.4–1.3% on the 30-minute profile, so children stay out of both                                                                         |
+| 9   | Claude Code / Codex CLI           | any      | any                              | **nothing from maocode**: the CLI owns its cache                                                 | §3.3 measured on the wire: 96.9% read at 4.5 min idle, 99.3% at 6.0 min, no miss; logs keep it 25–30 min; cannot be pinged                                                     |
+| 10  | DeepSeek direct (disk, hours)     | any      | any                              | **nothing**                                                                                      | its disk cache outlives the gaps: 1.00 hit share through 30 min, 0.6% extra spend total                                                                                        |
+| 11  | any, work done or next owner      | any      | any                              | **hand off with `threads.handoff --mode summarize`**                                             | 16 KB deterministic brief, no cache to save, one model call only with `modelSummary` (off)                                                                                     |
+| 12  | any, resuming after `L`           | root     | cache already gone, prompt large | **prune old tool outputs first, then send**                                                      | zero model calls, 15% of the prompt dropped at the median (up to 49%), −0.2 quality points (not significant at n = 22)                                                         |
+| 13  | any, hot turn crossing the window | any      | steps apart                      | **compact at the fixed fraction** (`threshold`, on by default, 0.8)                              | one cached summary read (84k eq Anthropic, 25k eq DeepSeek) pays after 1.8 (Anthropic) or 0.05 (DeepSeek) later steps, and it is what keeps the turn fitting                   |
 
 Defaults that follow (2026-12-08, measured): `promptCache.warm` is **on by default on the two routes where a ping pays**
 (`lifetimes` default `{ 'anthropic/*': 300, 'opencode-go/*': 1800 }`; `enabled: false` turns it off, a custom table replaces
@@ -40,18 +40,18 @@ the defaults), off everywhere else. Pre-expiry compaction stays **off**: on a 5-
 the lifetime), so it compacts at 4.5 min and gets 16.9% against warming's 13.5%; on a 30-minute cache it is 1.8% against
 1.7% for warming, for a billed call per idle stretch. The fixed-fraction compaction, the two Anthropic breakpoints and
 pruning-inside-compaction stay as they are. The one measured improvement left, +1.2 points on a 5-minute cache (12.3% by
-warming ≤ 30 min and then compacting), needs the compactor to run *after* the last ping instead of replacing it — open in
+warming ≤ 30 min and then compacting), needs the compactor to run _after_ the last ping instead of replacing it — open in
 §5.
 
 ## 1. What exists
 
-| System                        | What it does before/after an idle cache expires                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | Source                                                                       |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| maocode, before this note     | Frozen per-thread prefix (tools → system), `models.invoke { cache: { key: threadId, ttl? } }`: two Anthropic breakpoints, OpenAI `prompt_cache_key`, DeepSeek automatic. `agent.context` reports the hit rate. Compaction runs only past `threshold × window` (0.8). **Nothing while idle.** The summarizer sent its own system prompt, so it could not read the thread's cached prefix.                                                                                                                                                                                                                                                                                                            | `plugins/agent-loop/README.md`, `src/compaction.ts`                          |
-| maocode now                   | Keep-warm (`promptCache.warm`, on by default on `anthropic/*` and `opencode-go/*`): after each answered step of a root thread, resends the exact request with `maxOutputTokens: 1` at 0.9 L for up to 30 min; stops on a new step or on a ping that wrote more than it read. Pre-expiry compaction (`promptCache.preExpiryCompaction`, off): one `context.compact` at 0.9 L for a root thread ≥ 300k tokens. `context.compact` sends the thread's own system prompt, tools and cache key, so a summary reads the cached prefix. Measured: the summary read 99.7–99.9% of its prompt from cache, and so did 3 of 4 pings. | `cache-warm.ts`, `pre-expiry-compaction.ts`, `compaction.ts`                  |
-| dshfiles `context-compaction` | **Idle compaction only** (`idleCacheStrategy: compact`, off): a Host sweep every minute compacts a thread idle for `lifetimeMinutes − leadMinutes` (default 5 − 1), ≥ `minTokens` (100k), once per idle stretch, never after expiry. Background summaries start at `startRatio` 0.85 of the threshold, off by default. Warm is documented as **not available** (a plugin ping's usage cannot be recorded).                                                                                                                                                                                                                                                                                    | `~/dev/dshfiles@4333826a9aa` `plugins/@dshfiles/context-compaction/README.md` |
-| dshfiles `ai-accounts`        | Off-by-default composer warning when a thread sat idle past its route's lifetime: "cache expired · next send ≈$0.45", with **Compact first / New thread with a reference / Send anyway**. Not built in maocode (see §5).                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | `plugins/@dshfiles/ai-accounts/README.md:462-490`                            |
-| opencode                      | **Warming plugin** (`warming` or per-model `cache.warming`): after each request a per-session fiber sends a keep-alive generation at 90% of `cache.ttl` (4 min fallback), for 30 min; stops when a ping writes more than it reads; skips child sessions. **Background compaction** starts a summary near the window ceiling only while the latest response's cache is alive, and sends the normal request prefix plus the summary prompt, so the summary reads the cache. Transcript levels clip and then drop tool outputs inside the summary request.                                                                                                                                          | `~/.references/opencode@8fbc3def1` `plugin/warming.ts`, `session/compaction.ts` |
+| System                        | What it does before/after an idle cache expires                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Source                                                                          |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| maocode, before this note     | Frozen per-thread prefix (tools → system), `models.invoke { cache: { key: threadId, ttl? } }`: two Anthropic breakpoints, OpenAI `prompt_cache_key`, DeepSeek automatic. `agent.context` reports the hit rate. Compaction runs only past `threshold × window` (0.8). **Nothing while idle.** The summarizer sent its own system prompt, so it could not read the thread's cached prefix.                                                                                                                                                                                                                                 | `plugins/agent-loop/README.md`, `src/compaction.ts`                             |
+| maocode now                   | Keep-warm (`promptCache.warm`, on by default on `anthropic/*` and `opencode-go/*`): after each answered step of a root thread, resends the exact request with `maxOutputTokens: 1` at 0.9 L for up to 30 min; stops on a new step or on a ping that wrote more than it read. Pre-expiry compaction (`promptCache.preExpiryCompaction`, off): one `context.compact` at 0.9 L for a root thread ≥ 300k tokens. `context.compact` sends the thread's own system prompt, tools and cache key, so a summary reads the cached prefix. Measured: the summary read 99.7–99.9% of its prompt from cache, and so did 3 of 4 pings. | `cache-warm.ts`, `pre-expiry-compaction.ts`, `compaction.ts`                    |
+| dshfiles `context-compaction` | **Idle compaction only** (`idleCacheStrategy: compact`, off): a Host sweep every minute compacts a thread idle for `lifetimeMinutes − leadMinutes` (default 5 − 1), ≥ `minTokens` (100k), once per idle stretch, never after expiry. Background summaries start at `startRatio` 0.85 of the threshold, off by default. Warm is documented as **not available** (a plugin ping's usage cannot be recorded).                                                                                                                                                                                                               | `~/dev/dshfiles@4333826a9aa` `plugins/@dshfiles/context-compaction/README.md`   |
+| dshfiles `ai-accounts`        | Off-by-default composer warning when a thread sat idle past its route's lifetime: "cache expired · next send ≈$0.45", with **Compact first / New thread with a reference / Send anyway**. Not built in maocode (see §5).                                                                                                                                                                                                                                                                                                                                                                                                 | `plugins/@dshfiles/ai-accounts/README.md:462-490`                               |
+| opencode                      | **Warming plugin** (`warming` or per-model `cache.warming`): after each request a per-session fiber sends a keep-alive generation at 90% of `cache.ttl` (4 min fallback), for 30 min; stops when a ping writes more than it reads; skips child sessions. **Background compaction** starts a summary near the window ceiling only while the latest response's cache is alive, and sends the normal request prefix plus the summary prompt, so the summary reads the cache. Transcript levels clip and then drop tool outputs inside the summary request.                                                                  | `~/.references/opencode@8fbc3def1` `plugin/warming.ts`, `session/compaction.ts` |
 
 ### Provider cache lifetimes and prices (normalized: uncached input = 1)
 
@@ -104,25 +104,25 @@ Costs are extra spend against a perfectly warm return, in uncached-input-token e
    (precomputed near the ceiling, swapped in when the span is unchanged), dshfiles re-summarizes chunks from scratch.
 8. **Hand off to a fresh thread with a summary** (`threads.handoff --mode summarize`): summary output `S·o` + the brief as
    input (16 KB ≈ 4k tokens at 1×) + the new thread's prefix write (`≈ 10k · w`): **~31k eq** (Anthropic) / **~25k eq**
-   (DeepSeek), one model call only with `modelSummary`. It is the cheapest way to start a *different* model or route (a
+   (DeepSeek), one model call only with `modelSummary`. It is the cheapest way to start a _different_ model or route (a
    new prefix would be cold anyway) but abandons the source cache and every detail the 16 KB brief omits; a compaction
    keeps the thread, the cache key and the lineage at a comparable cost.
 
 ### Which wins, per case
 
-| Case                                                             | Winner                                                      | Runner-up                                                    |
-| ---------------------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------ |
-| Hot thread, steps minutes apart, crossing 0.8 W                  | fixed-fraction compaction (13)                              | nothing: the turn would not fit                              |
-| Root, 5-min cache, back within 30 min                            | warm (2), 13.5% vs 38.8%                                    | nothing                                                      |
-| Root, 5-min cache, back after 30 min                             | nothing                                                     | prune first (12) if the prompt must shrink                   |
-| Root, 30-min cache, back within 27 min                           | nothing                                                     | warm: the cache is already alive                             |
-| Root, 30-min cache, back in 27–57 min                            | one warm ping (6), 1.7–2.7%                                 | pre-expiry compaction, 1.8–3.1% for a billed call            |
-| Root, any route, back after 57 min                               | prune first, then send (12)                                 | nothing, or hand off if the work is done                     |
-| Root, DeepSeek direct                                            | nothing (0.6%)                                              | compaction (0.2 points, 64 calls)                            |
-| Subagent, any route                                              | nothing                                                     | warm (+0.5%) or compaction at 4.5 min (−1.2% on paper, 2 371 calls) |
-| Work done / next owner / another model                           | hand off (11)                                               | compaction (same cost, keeps the thread)                     |
-| Long thread needs a smaller prompt *now*, cache already gone     | prune first (12)                                            | compaction (a full `C·w` summary read)                       |
-| 5-min route and you can run both                                 | warm ≤ 30 min then compact (12.3% vs 13.5%, +1.2)           | needs a compactor that runs after the last ping (§5)         |
+| Case                                                         | Winner                                            | Runner-up                                                           |
+| ------------------------------------------------------------ | ------------------------------------------------- | ------------------------------------------------------------------- |
+| Hot thread, steps minutes apart, crossing 0.8 W              | fixed-fraction compaction (13)                    | nothing: the turn would not fit                                     |
+| Root, 5-min cache, back within 30 min                        | warm (2), 13.5% vs 38.8%                          | nothing                                                             |
+| Root, 5-min cache, back after 30 min                         | nothing                                           | prune first (12) if the prompt must shrink                          |
+| Root, 30-min cache, back within 27 min                       | nothing                                           | warm: the cache is already alive                                    |
+| Root, 30-min cache, back in 27–57 min                        | one warm ping (6), 1.7–2.7%                       | pre-expiry compaction, 1.8–3.1% for a billed call                   |
+| Root, any route, back after 57 min                           | prune first, then send (12)                       | nothing, or hand off if the work is done                            |
+| Root, DeepSeek direct                                        | nothing (0.6%)                                    | compaction (0.2 points, 64 calls)                                   |
+| Subagent, any route                                          | nothing                                           | warm (+0.5%) or compaction at 4.5 min (−1.2% on paper, 2 371 calls) |
+| Work done / next owner / another model                       | hand off (11)                                     | compaction (same cost, keeps the thread)                            |
+| Long thread needs a smaller prompt _now_, cache already gone | prune first (12)                                  | compaction (a full `C·w` summary read)                              |
+| 5-min route and you can run both                             | warm ≤ 30 min then compact (12.3% vs 13.5%, +1.2) | needs a compactor that runs after the last ping (§5)                |
 
 ## 3. Measured
 
@@ -136,12 +136,12 @@ read-only, each log copied before decoding (`evals/cache-expiry/extract.py`). Re
 3. Replaying every idle event under each policy with the measured `C′/C = 0.32` (`simulate.py gaps.csv 2700 0.32`), extra
    cost vs a perfect cache, in % of the threads' spend over the window:
 
-| Root threads                        | nothing | warm ≤ 30 min | warm ≤ 60 min | compact at L − lead (C ≥ 300k) | warm ≤ 30 then compact | extended TTL |
-| ----------------------------------- | ------- | ------------- | ------------- | ------------------------------ | ---------------------- | ------------ |
+| Root threads                        | nothing | warm ≤ 30 min | warm ≤ 60 min | compact at L − lead (C ≥ 300k) | warm ≤ 30 then compact  | extended TTL |
+| ----------------------------------- | ------- | ------------- | ------------- | ------------------------------ | ----------------------- | ------------ |
 | Anthropic API, 5 min                | 38.8%   | **13.5%**     | 14.4%         | 16.9% (1 688 compactions)      | 12.3% (368 compactions) | 24.1%        |
-| ~30 min (Claude CLI, OpenAI 30 min) | 3.6%    | 1.9%          | **1.7%**      | 1.8% (211 compactions)         | —                      | 37.0%        |
-| DeepSeek via OpenCode Go (~30 min)  | 6.8%    | 2.7%          | 1.9%          | 3.1% (211)                     | —                      | —            |
-| DeepSeek direct (hours)             | 0.6%    | 0.6%          | 0.6%          | 0.3% (64)                      | —                      | —            |
+| ~30 min (Claude CLI, OpenAI 30 min) | 3.6%    | 1.9%          | **1.7%**      | 1.8% (211 compactions)         | —                       | 37.0%        |
+| DeepSeek via OpenCode Go (~30 min)  | 6.8%    | 2.7%          | 1.9%          | 3.1% (211)                     | —                       | —            |
+| DeepSeek direct (hours)             | 0.6%    | 0.6%          | 0.6%          | 0.3% (64)                      | —                       | —            |
 
 Subagent threads: warm costs more (+0.5% on either lifetime, +4.7% with a 60-minute window); compaction at the 4.5-minute lead now shows −1.2% on paper, which is 2 371 billed summaries over 1 940 threads — a model call per child for a point of spend, and worse than warming on quality risk, so children stay out of both. The first version of this note used `C′/C = 0.14` from a 5-case run and put pre-expiry compaction first; 22 cases measured 0.32, which is why warming wins now.
 
@@ -151,13 +151,13 @@ Subagent threads: warm costs more (+0.5% on either lifetime, +4.7% with a 60-min
 `models.invoke` builds (a byte-stable system prompt, then the transcript, then one instruction turn), 14 calls,
 ≈ $0.08. `hit` = the provider's own `cached_tokens / prompt_tokens`.
 
-| call                                            | prompt   | cached     | hit        | cost     |
-| ----------------------------------------------- | -------- | ---------- | ---------- | -------- |
-| thread prefix, first call (a write)             | 68 010   | 0          | 0.0%       | $0.01032 |
-| **summary, thread prefix reused + instruction** | 68 024   | 67 840     | **99.7%**  | $0.00095 |
-| summarizer's own prompt (maocode before)        | 65 186   | 0          | 0.0%       | $0.01050 |
-| prefix with one changed character in the system | 68 011   | 0          | 0.0%       | $0.01020 |
-| warm ping after 2 min (loaded run)              | 68 010   | 0          | **0.0%**   | $0.01020 |
+| call                                            | prompt   | cached         | hit        | cost             |
+| ----------------------------------------------- | -------- | -------------- | ---------- | ---------------- |
+| thread prefix, first call (a write)             | 68 010   | 0              | 0.0%       | $0.01032         |
+| **summary, thread prefix reused + instruction** | 68 024   | 67 840         | **99.7%**  | $0.00095         |
+| summarizer's own prompt (maocode before)        | 65 186   | 0              | 0.0%       | $0.01050         |
+| prefix with one changed character in the system | 68 011   | 0              | 0.0%       | $0.01020         |
+| warm ping after 2 min (loaded run)              | 68 010   | 0              | **0.0%**   | $0.01020         |
 | warm ping after 2 min, cases 2–4                | 84k–128k | 83 968–127 488 | 99.7–99.9% | $0.00029–0.00044 |
 | summary, cases 2–4                              | 84k–128k | 83 968–127 488 | 99.7–99.9% | $0.00101–0.00113 |
 
@@ -178,21 +178,21 @@ answers the user's next message with the full transcript, with the summary + the
 results pruned (4 096 head + 1 024 tail characters); two judges (Flash and `claude-haiku-5-5`, different model families)
 grade each next move 1–5 against what the agent really did next, with candidate labels rotated against position bias.
 
-| judge                | arm       | mean   | n  | wrong facts |
-| -------------------- | --------- | -----: | -: | ----------: |
-| deepseek-v4.1-flash  | full      | 2.50   | 20 | 21          |
-| deepseek-v4.1-flash  | compacted | **2.75** | 20 | 22        |
-| deepseek-v4.1-flash  | pruned    | 2.30   | 20 | 19          |
-| claude-haiku-5-5     | full      | 2.48   | 21 | 2           |
-| claude-haiku-5-5     | compacted | **2.62** | 21 | 6         |
-| claude-haiku-5-5     | pruned    | 2.24   | 21 | 4           |
+| judge               | arm       |     mean |   n | wrong facts |
+| ------------------- | --------- | -------: | --: | ----------: |
+| deepseek-v4.1-flash | full      |     2.50 |  20 |          21 |
+| deepseek-v4.1-flash | compacted | **2.75** |  20 |          22 |
+| deepseek-v4.1-flash | pruned    |     2.30 |  20 |          19 |
+| claude-haiku-5-5    | full      |     2.48 |  21 |           2 |
+| claude-haiku-5-5    | compacted | **2.62** |  21 |           6 |
+| claude-haiku-5-5    | pruned    |     2.24 |  21 |           4 |
 
-| comparison       | judge               | wins | ties | losses | mean delta |
-| ---------------- | ------------------- | ---: | ---: | -----: | ---------: |
-| compacted vs full | deepseek-v4.1-flash | 8    | 6    | 6      | +0.25      |
-| compacted vs full | claude-haiku-5-5    | 7    | 10   | 4      | +0.14      |
-| pruned vs full    | deepseek-v4.1-flash | 7    | 8    | 5      | −0.20      |
-| pruned vs full    | claude-haiku-5-5    | 3    | 12   | 6      | −0.24      |
+| comparison        | judge               | wins | ties | losses | mean delta |
+| ----------------- | ------------------- | ---: | ---: | -----: | ---------: |
+| compacted vs full | deepseek-v4.1-flash |    8 |    6 |      6 |      +0.25 |
+| compacted vs full | claude-haiku-5-5    |    7 |   10 |      4 |      +0.14 |
+| pruned vs full    | deepseek-v4.1-flash |    7 |    8 |      5 |      −0.20 |
+| pruned vs full    | claude-haiku-5-5    |    3 |   12 |      6 |      −0.24 |
 
 Both judges put the summary arm above the full transcript, with about half the cases tied: **no measurable quality loss
 from compaction**, and pruning old tool outputs is the slightly lossy option. Measured on the same cases: the summary call
@@ -209,18 +209,18 @@ cases cannot rule out a 0.2-point quality difference.
 
 The 5-minute Anthropic lifetime is documented, not measured here: no Anthropic API account exists on this machine, and the
 subscription's cache belongs to the CLI. So it was measured where the owner's 5-minute belief applies in practice, on the
-CLI route: a scratch `MAOCODE_HOME`, Claude R (`claude_work_9388…`) imported from DSH onto its own CLI profile (no token
+CLI route: a scratch `NOTRECODE_HOME`, Claude R (`claude_work_9388…`) imported from DSH onto its own CLI profile (no token
 read or copied), agent `claude-code`, model `claude-haiku-4-5`, four paid turns through `claude -p --resume`, and
 `usage.requests` as the record (the CLI's `cache_read_input_tokens` is stored as `cachedTokens`). A CLI result's usage is
 its process's running total (a resumed process re-reports the prompt it resumed with), so each turn's own prompt and
 cache read are the differences between consecutive rows.
 
-| turn                      | idle before (turn end → turn start) | prompt tokens of this turn | cache read | cached share     | cost    |
+| turn                      | idle before (turn end → turn start) | prompt tokens of this turn | cache read |     cached share |    cost |
 | ------------------------- | ----------------------------------- | -------------------------: | ---------: | ---------------: | ------: |
 | A1 first turn             | —                                   |                     40 389 |          0 | 0.0% (the write) | $0.0869 |
-| A2 resume, same thread    | 4.5 min (271 s)                     |                     41 660 |     40 379 | **96.9%**        | $0.0111 |
-| B1 first turn, new thread | 5.2 min after A2's read             |                     40 389 |     40 379 | 99.97%           | $0.0052 |
-| B2 resume, same thread    | 6.0 min (360 s)                     |                     40 670 |     40 379 | **99.3%**        | $0.0048 |
+| A2 resume, same thread    | 4.5 min (271 s)                     |                     41 660 |     40 379 |        **96.9%** | $0.0111 |
+| B1 first turn, new thread | 5.2 min after A2's read             |                     40 389 |     40 379 |           99.97% | $0.0052 |
+| B2 resume, same thread    | 6.0 min (360 s)                     |                     40 670 |     40 379 |        **99.3%** | $0.0048 |
 
 The two cases the owner asked for are rows A1→A2 (4.5 min) and B1→B2 (6.0 min); four calls in total, ≈$0.11 of quota.
 Request to request the cache saw 4.9 and 6.2 min (a turn itself takes 9–21 s), both past the 5-minute model's deadline.
@@ -254,7 +254,7 @@ first turn rather than as a separate write count.
    when a ping wrote more than it read), a background summary near the ceiling that reuses the live prefix (maocode
    compacts on demand, also prefix-reusing), and transcript levels that clip then drop tool outputs **inside the summary
    request** (maocode prunes before summarizing; neither prunes live history). It never compacts an idle thread: its
-   summary is a *hot* strategy. Take: the prepared-summary window (not built in maocode), not the idle compaction.
+   summary is a _hot_ strategy. Take: the prepared-summary window (not built in maocode), not the idle compaction.
 2. **dshfiles**: idle compaction one minute before expiry, once per idle stretch, never after expiry, off by default with
    a "measure first" note — and on this data it loses to warming; background summary at 0.85 of the threshold; a `warm`
    strategy it could not ship because a plugin ping's usage could not be recorded in DSH. Its composer warning (compact
@@ -325,7 +325,7 @@ python3 evals/cache-expiry/summarize.py evals/cache-expiry/results/quality2-2026
 # §3.3, the CLI route on the wire (four paid turns, ≈$0.11 of Claude R's quota): import the account onto its own CLI
 # profile, then one `-p` turn, a `--resume` 4.5 min later, a fresh thread and a `--resume` 6 min later; `usage requests`
 # has each turn's prompt and cache read (`mao accounts import-from dsh --apply --only <account>`).
-MAOCODE_HOME=$MAOCODE_HOME mao -p "Reply with exactly: pong" --agent claude-code --model claude-code/claude-haiku-4-5 \
+NOTRECODE_HOME=$NOTRECODE_HOME mao -p "Reply with exactly: pong" --agent claude-code --model claude-code/claude-haiku-4-5 \
   --permission-mode full-access --yes --json
-MAOCODE_HOME=$MAOCODE_HOME mao usage requests --json
+NOTRECODE_HOME=$NOTRECODE_HOME mao usage requests --json
 ```

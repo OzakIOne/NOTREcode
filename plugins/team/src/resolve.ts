@@ -199,7 +199,7 @@ export class Resolve {
         return yield* failure(
           'not-found',
           `commit ${options.input.ref} carries no ${threadTrailerKey} trailer`,
-          `A commit made by a workspace snapshot or integrate carries one when \`team.commitTrailers\` is on (default). Turn it on (\`mao config set team.commitTrailers true\`), clear MAOCODE_NO_TRAILERS, then land the work again; or pass the thread link directly.`,
+          `A commit made by a workspace snapshot or integrate carries one when \`team.commitTrailers\` is on (default). Turn it on (\`mao config set team.commitTrailers true\`), clear NOTRECODE_NO_TRAILERS, then land the work again; or pass the thread link directly.`,
         )
       const parsed = ResourceIds.parse(trailer.value)
       if (parsed === undefined)

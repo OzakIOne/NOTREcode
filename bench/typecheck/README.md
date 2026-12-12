@@ -26,7 +26,7 @@ the knob that decided the default:
 | `tsrs --noEmit --fast --checkers 4 -p tsconfig.json`     | 2.45 s | 1525 MiB |
 | `tsrs --noEmit --fast --singleThreaded -p tsconfig.json` | 5.27 s | 956 MiB  |
 
-Four checkers cost 0.25 s and save 520 MiB, so four is the default (`MAOCODE_TYPECHECK_CHECKERS` overrides it from
+Four checkers cost 0.25 s and save 520 MiB, so four is the default (`NOTRECODE_TYPECHECK_CHECKERS` overrides it from
 1 to 32). tsrs also offers `--fast --maxMemory <size>`, which replaces its largest checker above a budget: measured
 here at 1 GiB, 1.5 GiB and 512 MiB it changed neither the wall time nor the peak (2102, 2114, 2237 MiB against
 2176 MiB unset), so this gate does not use it.
@@ -69,12 +69,12 @@ What does bound the memory is the lock: `node --run typecheck` and `typecheck:al
 (`$XDG_CACHE_HOME/maocode/typecheck.lock`, else `~/.cache/maocode/typecheck.lock`, `tooling/typecheck/machine-lock.ts`)
 around tsrs, so a second run on the same machine prints the holder's pid and workspace and waits instead of starting
 another 3 GiB checker. A holder whose pid is gone is reclaimed; a gate-cache skip never takes the lock;
-`MAOCODE_TYPECHECK_LOCK=off` opts out (CI, a machine with memory to spare). Editor `tsrs --lsp` processes (0.9–1.1 GiB
+`NOTRECODE_TYPECHECK_LOCK=off` opts out (CI, a machine with memory to spare). Editor `tsrs --lsp` processes (0.9–1.1 GiB
 each loading the project) are outside it.
 
 ## What the two modes do
 
-1. `node --run typecheck` reads the changed files against `origin/main` (then `main`; `MAOCODE_TYPECHECK_BASE` names
+1. `node --run typecheck` reads the changed files against `origin/main` (then `main`; `NOTRECODE_TYPECHECK_BASE` names
    another base), maps each file to the workspace package that owns it — the deepest package directory above it — and
    closes that set over the pnpm workspace graph's dependents, transitively. It writes a tsconfig whose `include` holds
    those packages' directories and runs tsrs over it.

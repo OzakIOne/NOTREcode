@@ -170,8 +170,8 @@ const fakeHost = (dir: Scratch, input: { readonly runsc: boolean; readonly smolv
         'read -r _ < mmds.fifo',
         'IFS= read -r doc < mmds.json',
         `field() { value=\${doc#*\\"$1\\":\\"}; printf '%s' "\${value%%\\"*}"; }`,
-        'MAOCODE_ENROLLMENT_TOKEN=$(field token)',
-        'export MAOCODE_ENROLLMENT_TOKEN',
+        'NOTRECODE_ENROLLMENT_TOKEN=$(field token)',
+        'export NOTRECODE_ENROLLMENT_TOKEN',
         'labels=$(field labels)',
         `exec '${node}' '${worker}' --url "$(field coordinatorUrl)" --id "$(field machineId)" --home "$PWD/guest" --slots "$(field slots)" --tools "$(field tools)" \${labels:+--labels "$labels"}`,
       ].join('\n'),
@@ -214,7 +214,7 @@ const fakeHost = (dir: Scratch, input: { readonly runsc: boolean; readonly smolv
       [
         `if [ "$1" = info ]; then printf 'io.containerd.runc.v2 runc ${input.runsc ? 'runsc ' : ''}\\n'; exit 0; fi`,
         `if [ "$1" = rm ]; then if [ -f '${pidFile}' ]; then read -r pid < '${pidFile}'; kill "$pid" 2>/dev/null; /bin/rm -f '${pidFile}'; fi; exit 0; fi`,
-        `if [ -n "$MAOCODE_ENROLLMENT_TOKEN" ]; then printf 'docker token-env=set\\n' >> '${log}'; fi`,
+        `if [ -n "$NOTRECODE_ENROLLMENT_TOKEN" ]; then printf 'docker token-env=set\\n' >> '${log}'; fi`,
         'while [ "$#" -gt 0 ] && [ "$1" != fake-image ]; do shift; done',
         'shift',
         // The image's command is `mao worker join {url}`; here the real worker entry stands in for `mao`.
@@ -228,7 +228,7 @@ const fakeHost = (dir: Scratch, input: { readonly runsc: boolean; readonly smolv
     const smolvmState = path.join(dir.root, 'smolvm-state')
     if (input.smolvm)
       // A machine is a directory; `exec` runs the command in it (a detached one in its own process group, like a guest
-      // process), with --secret-env copied from this environment and MAOCODE_GUEST_RUN standing in for the guest's /tmp.
+      // process), with --secret-env copied from this environment and NOTRECODE_GUEST_RUN standing in for the guest's /tmp.
       // `branch` copies the parent's `prepared` file: the state a real branch shares copy-on-write.
       yield* tool(
         'smolvm',
@@ -261,8 +261,8 @@ const fakeHost = (dir: Scratch, input: { readonly runsc: boolean; readonly smolv
           '  branch-release) [ -d "$STATE/$name" ]; exit $?;;',
           '  delete) if [ -f "$STATE/$name/maocode-worker.pid" ]; then read -r pid < "$STATE/$name/maocode-worker.pid"; kill "$pid" 2>/dev/null; fi; /bin/rm -rf "$STATE/$name"; exit 0;;',
           'esac',
-          'MAOCODE_GUEST_RUN="$STATE/$name"',
-          'export MAOCODE_GUEST_RUN',
+          'NOTRECODE_GUEST_RUN="$STATE/$name"',
+          'export NOTRECODE_GUEST_RUN',
           'if [ -n "$secret" ]; then guest=${secret%%=*}; source=${secret#*=}; eval "value=\\$$source"; export "$guest=$value"; fi',
           'cd "$STATE/$name" || exit 1',
           'if [ -n "$detach" ]; then set -m; "$@" </dev/null >worker.log 2>&1 & exit 0; fi',
@@ -308,10 +308,10 @@ const printed = (operation: string, output: Schema.Json | undefined, input: Sche
   return (rendered?.lines ?? []).map(line => (line.status ? `! ${line.text}` : line.text)).join('\n')
 }
 
-/** Recorded CLI output (golden rule 9), written only with `MAOCODE_SCREENSHOTS=1`. */
+/** Recorded CLI output (golden rule 9), written only with `NOTRECODE_SCREENSHOTS=1`. */
 const record = (name: string, text: string) =>
   Effect.gen(function* () {
-    const enabled = Option.getOrUndefined(yield* Config.option(Config.String('MAOCODE_SCREENSHOTS')).pipe(Effect.orElseSucceed(() => Option.none())))
+    const enabled = Option.getOrUndefined(yield* Config.option(Config.String('NOTRECODE_SCREENSHOTS')).pipe(Effect.orElseSucceed(() => Option.none())))
     if (enabled !== '1') return
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
@@ -512,7 +512,10 @@ describe.skipIf(guestSkip !== undefined)(guestSkip === undefined ? 'compute-micr
           assert.isFalse(yield* fs.exists(path.join(dir.homes, 'ct-1')))
 
           const log = yield* host.readLog
-          assert.include(log, 'docker run --detach --name maocode-ct-1 --label maocode.compute=ct-1 --env MAOCODE_ENROLLMENT_TOKEN --runtime runsc fake-image')
+          assert.include(
+            log,
+            'docker run --detach --name maocode-ct-1 --label maocode.compute=ct-1 --env NOTRECODE_ENROLLMENT_TOKEN --runtime runsc fake-image',
+          )
           assert.include(log, 'docker token-env=set')
           assert.include(log, 'docker rm --force maocode-ct-1')
           assert.notInclude(log, 'firecracker --api-sock')
@@ -580,7 +583,7 @@ describe.skipIf(guestSkip !== undefined)(guestSkip === undefined ? 'compute-micr
           const log = yield* host.readLog
           assert.include(log, 'smolvm machine start --name maocode-base --branchable')
           assert.match(log, /smolvm machine branch --from maocode-base --name-prefix maocode-base-f[0-9a-f]{3} --count 2 --no-wait-ready/)
-          assert.include(log, '--secret-env MAOCODE_ENROLLMENT_TOKEN=MAOCODE_ENROLLMENT_TOKEN')
+          assert.include(log, '--secret-env NOTRECODE_ENROLLMENT_TOKEN=NOTRECODE_ENROLLMENT_TOKEN')
           const issued = yield* Ref.get(tokens)
           assert.strictEqual(issued.length, 3)
           for (const token of issued) assert.notInclude(log, token)

@@ -10,7 +10,7 @@ import { environment, platform, scratch } from './harness.ts'
 const NoConfig = Schema.Struct({})
 
 const session = <A, E>(options: { readonly home: string; readonly profile: ProfileOptions; readonly use: Effect.Effect<A, E, Kernel> }) =>
-  options.use.pipe(Effect.provide(local(options.profile).pipe(Layer.provide(environment({ MAOCODE_HOME: options.home })))))
+  options.use.pipe(Effect.provide(local(options.profile).pipe(Layer.provide(environment({ NOTRECODE_HOME: options.home })))))
 
 const request = (audience: RouteRequest['audience']): RouteRequest => ({
   audience,

@@ -5,18 +5,18 @@ const allowed = ['HOME', 'USER', 'LOGNAME', 'SHELL', 'PATH', 'TMPDIR', 'LANG', '
 const allowedNames = new Set<string>(allowed)
 
 /**
- * The shared server's own variables (`MAOCODE_SHARED_SERVER`, the test overrides `MAOCODE_SHARED_SERVER_*`) are about the
+ * The shared server's own variables (`NOTRECODE_SHARED_SERVER`, the test overrides `NOTRECODE_SHARED_SERVER_*`) are about the
  * terminal that reads them: a shell or tool must neither find them in the server's environment nor get a slot of its own
  * because it set one.
  */
-const isOwnVariable = (name: string) => name.startsWith('MAOCODE_SHARED_SERVER')
+const isOwnVariable = (name: string) => name.startsWith('NOTRECODE_SHARED_SERVER')
 
-/** The daemon's environment: the allowlist and every `MAOCODE_*` variable the starter holds, minus the server's own. */
+/** The daemon's environment: the allowlist and every `NOTRECODE_*` variable the starter holds, minus the server's own. */
 export const daemonEnvironment = (env: Readonly<Record<string, string | undefined>>) => {
   const kept: Record<string, string> = {}
   for (const [name, value] of Object.entries(env)) {
     if (value === undefined || isOwnVariable(name)) continue
-    if (allowedNames.has(name) || name.startsWith('MAOCODE_')) kept[name] = value
+    if (allowedNames.has(name) || name.startsWith('NOTRECODE_')) kept[name] = value
   }
   return kept
 }
@@ -26,17 +26,17 @@ const encoder = new TextEncoder()
 
 const hex = (bytes: Uint8Array) => Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')
 
-/** What the key signs: the `MAOCODE_*` set as a sorted JSON list of `[name, value]` pairs, so order and `PATH` never split a slot and no value can forge another entry. */
+/** What the key signs: the `NOTRECODE_*` set as a sorted JSON list of `[name, value]` pairs, so order and `PATH` never split a slot and no value can forge another entry. */
 const secretSet = (env: Readonly<Record<string, string | undefined>>) =>
   JSON.stringify(
     Object.keys(env)
-      .filter(name => name.startsWith('MAOCODE_') && !isOwnVariable(name) && env[name] !== undefined)
+      .filter(name => name.startsWith('NOTRECODE_') && !isOwnVariable(name) && env[name] !== undefined)
       .sort()
       .map(name => [name, env[name] ?? '']),
   )
 
 /**
- * The 16 hex characters that split slots by secret set: an HMAC of the sorted `MAOCODE_*` variables keyed by
+ * The 16 hex characters that split slots by secret set: an HMAC of the sorted `NOTRECODE_*` variables keyed by
  * `<home>/servers/key`. A shell with other secrets gets its own server instead of borrowing another's
  * (plans/03-harness.md, "Shared kernel for terminal sessions"); the key keeps low-entropy secrets from being guessed
  * out of a directory name. The server's own variables are not secrets: they never split a slot.

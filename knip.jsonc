@@ -24,7 +24,7 @@
         "tooling/test-select/main.ts",
         // `node tooling/vitest/load-sensitive-main.ts <log>…` (verification/README.md) reads saved run logs.
         "tooling/vitest/load-sensitive-main.ts",
-        // vitest.config.ts adds `tooling/vitest/trace-reads.ts` to setupFiles only when MAOCODE_TRACE_READS=1 (main-check's
+        // vitest.config.ts adds `tooling/vitest/trace-reads.ts` to setupFiles only when NOTRECODE_TRACE_READS=1 (main-check's
         // recording run), a branch knip's vitest plugin does not follow.
         "tooling/vitest/trace-reads.ts",
         // `node tooling/land-queue/gates-main.ts record|stats|backfill` runs from the lander and landq.sh by path.

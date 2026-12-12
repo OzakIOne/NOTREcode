@@ -11,11 +11,11 @@ import { agentIn, workspace } from './harness.ts'
  */
 const spawns = (count: number) => 10_000 + count * 2_000
 
-const allowlist = { PATH: '/usr/bin:/bin', HOME: '/tmp', MAOCODE_MODEL: 'scripted' } as const
+const allowlist = { PATH: '/usr/bin:/bin', HOME: '/tmp', NOTRECODE_MODEL: 'scripted' } as const
 
 /** A terminal's environment, keyed by the thread its terminal bound: what the shared server's session contributes. */
 const terminals = {
-  'thread-a': { MAO_PROBE: 'a', MAOCODE_TERMINAL_A_SECRET: 'a-only' },
+  'thread-a': { MAO_PROBE: 'a', NOTRECODE_TERMINAL_A_SECRET: 'a-only' },
   'thread-b': { MAO_PROBE: 'b' },
 }
 
@@ -84,11 +84,11 @@ describe.concurrent('shell.environment', () => {
       Effect.gen(function* () {
         const { kernel } = yield* workspace({ plugins: [terminalEnvironment(terminals)] })
         const mine = yield* kernel.invoke(shellEnvironment, {}).pipe(withInvocation(agentIn('thread-a')))
-        assert.strictEqual(mine.env.MAOCODE_TERMINAL_A_SECRET, 'a-only')
+        assert.strictEqual(mine.env.NOTRECODE_TERMINAL_A_SECRET, 'a-only')
         const other = yield* kernel.invoke(shellEnvironment, {}).pipe(withInvocation(agentIn('thread-b')))
-        assert.notProperty(other.env, 'MAOCODE_TERMINAL_A_SECRET')
+        assert.notProperty(other.env, 'NOTRECODE_TERMINAL_A_SECRET')
         assert.strictEqual(other.env.MAO_PROBE, 'b')
-        const leaked = yield* kernel.invoke(shellRun, { command: 'printf %s "$MAOCODE_TERMINAL_A_SECRET"' }).pipe(withInvocation(agentIn('thread-b')))
+        const leaked = yield* kernel.invoke(shellRun, { command: 'printf %s "$NOTRECODE_TERMINAL_A_SECRET"' }).pipe(withInvocation(agentIn('thread-b')))
         assert.deepInclude(leaked, { _tag: 'Completed', stdout: '' })
       }),
     spawns(1),
@@ -110,7 +110,7 @@ describe.concurrent('shell.environment', () => {
           .split('\n')
           .map(line => line.split('=')[0])
           .filter(name => name !== '' && name !== 'PWD' && name !== 'SHLVL' && name !== '_')
-        assert.deepStrictEqual(names, ['HOME', 'MAOCODE_MODEL', 'PATH'])
+        assert.deepStrictEqual(names, ['HOME', 'NOTRECODE_MODEL', 'PATH'])
       }),
     spawns(1),
   )

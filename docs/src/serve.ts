@@ -12,7 +12,7 @@ const usage = `pnpm run docs:serve             serve docs/site/dist on http://12
                                 in a browser when started from a terminal
   --port <n>                    listen on <n>; 0 picks a free port
   --host <h>                    bind <h> (default 127.0.0.1; put TLS in front of anything public)
-  MAOCODE_OPEN=0 | 1            never | always open the browser tab (default: only from a terminal, never under CI)
+  NOTRECODE_OPEN=0 | 1            never | always open the browser tab (default: only from a terminal, never under CI)
   BROWSER=<command>             open the URL with <command> instead of the system opener; BROWSER=none skips it`
 
 class ServeFailed extends Schema.TaggedError<ServeFailed>()('ServeFailed', { message: Schema.String, hint: Schema.String }) {}
@@ -106,17 +106,17 @@ export const browserCommand = (options: { readonly platform: string; readonly ur
 
 /**
  * Opens the site in a browser tab when a person started the server in a terminal, never from a script or CI (stdout
- * is a pipe there): the same rule as `apps/web`'s dev server. `MAOCODE_OPEN=0` keeps it closed, `MAOCODE_OPEN=1` opens
+ * is a pipe there): the same rule as `apps/web`'s dev server. `NOTRECODE_OPEN=0` keeps it closed, `NOTRECODE_OPEN=1` opens
  * it anyway; `BROWSER` picks the command (`none` skips it). Failing to open only says how to open it by hand.
  */
 const openBrowser = Effect.fn('docs browser open')(function* (url: string) {
-  const wanted = Option.getOrUndefined(yield* Config.option(Config.String('MAOCODE_OPEN')))
+  const wanted = Option.getOrUndefined(yield* Config.option(Config.String('NOTRECODE_OPEN')))
   const ci = yield* Config.option(Config.String('CI'))
   const open = wanted === undefined ? (yield* (yield* Stdio.Stdio).stdoutIsTerminal) && Option.isNone(ci) : wanted !== '0' && wanted !== 'false'
   const browser = Option.getOrUndefined(yield* Config.option(Config.String('BROWSER')))
   const command = browserCommand({ platform: (yield* Host).platform, url, browser })
   if (!open)
-    return yield* Console.log(`browser: not opened (${wanted === undefined ? 'not started from a terminal' : 'MAOCODE_OPEN=0'}; MAOCODE_OPEN=1 opens it)`)
+    return yield* Console.log(`browser: not opened (${wanted === undefined ? 'not started from a terminal' : 'NOTRECODE_OPEN=0'}; NOTRECODE_OPEN=1 opens it)`)
   if (command === undefined) return yield* Console.log('browser: not opened (BROWSER=none)')
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
   const code = yield* Effect.scoped(
@@ -125,8 +125,8 @@ const openBrowser = Effect.fn('docs browser open')(function* (url: string) {
       handle => handle.exitCode,
     ),
   ).pipe(Effect.option)
-  if (Option.isSome(code) && code.value === 0) return yield* Console.log(`browser: opened ${url} (MAOCODE_OPEN=0 skips it)`)
-  yield* Console.log(`browser: could not open it with ${command.command}: open ${url} yourself, or set BROWSER=<command> (MAOCODE_OPEN=0 stops trying)`)
+  if (Option.isSome(code) && code.value === 0) return yield* Console.log(`browser: opened ${url} (NOTRECODE_OPEN=0 skips it)`)
+  yield* Console.log(`browser: could not open it with ${command.command}: open ${url} yourself, or set BROWSER=<command> (NOTRECODE_OPEN=0 stops trying)`)
 })
 
 const program = Effect.gen(function* () {

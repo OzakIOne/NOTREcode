@@ -8,7 +8,7 @@ import { servedBundle, startServe } from './served-app.ts'
  * maocode with no sign-in (PP7, owner r14: "usable without signing in anywhere"; 2026-12-04: "no sign-in friction when
  * local"): the owner's own `mao serve` on loopback opens straight into the app, web-auth on or off, the way Jupyter, Vite
  * and Docker Desktop's dashboards do on localhost. With the web-auth plugin off every sign-in surface leaves with it: no sign-in screen, no Sign-out timer or Signed-in browsers in
- * Settings, no Pair a phone in the rail. `MAOCODE_SCREENSHOTS=1` writes `apps/web/artifacts/polish/pp7/`.
+ * Settings, no Pair a phone in the rail. `NOTRECODE_SCREENSHOTS=1` writes `apps/web/artifacts/polish/pp7/`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [
@@ -16,7 +16,7 @@ const viewports: ReadonlyArray<Viewport> = [
   { name: 'phone', width: 390, height: 844, touch: true },
 ]
 
-const screenshots = globalThis.process?.env.MAOCODE_SCREENSHOTS === '1'
+const screenshots = globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1'
 
 const shoot = (page: Page, name: string) =>
   Effect.gen(function* () {

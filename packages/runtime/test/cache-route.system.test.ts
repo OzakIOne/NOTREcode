@@ -35,10 +35,10 @@ const call = (options: { readonly url: string; readonly method: 'GET' | 'HEAD' |
 
 /** The secrets a boot resolves: the owner credential the write must not accept, and the writer's own alias. */
 const secrets = {
-  MAOCODE_SECRET_ALICE: ownerToken,
-  MAOCODE_SECRET_SERVER_OWNER: ownerToken,
-  MAOCODE_SECRET_CACHE_WRITE: writeToken,
-  MAOCODE_SECRET_CACHE_READ: readToken,
+  NOTRECODE_SECRET_ALICE: ownerToken,
+  NOTRECODE_SECRET_SERVER_OWNER: ownerToken,
+  NOTRECODE_SECRET_CACHE_WRITE: writeToken,
+  NOTRECODE_SECRET_CACHE_READ: readToken,
 }
 
 describe('the fleet cache over the server profile', () => {
@@ -71,7 +71,7 @@ describe('the fleet cache over the server profile', () => {
               }),
               'and nothing was stored by the refused writes',
             )
-          }).pipe(Effect.provide(server({ project: null, pluginLoad: 'off' }).pipe(Layer.provide(environment({ MAOCODE_HOME: dirs.home, ...secrets })))))
+          }).pipe(Effect.provide(server({ project: null, pluginLoad: 'off' }).pipe(Layer.provide(environment({ NOTRECODE_HOME: dirs.home, ...secrets })))))
         }).pipe(Effect.scoped),
       60_000,
     )
@@ -107,7 +107,7 @@ describe('the fleet cache over the server profile', () => {
               yield* Effect.flatMap(Kernel, kernel => kernel.invokeEncoded('cache.stats', {})),
             )
             assert.strictEqual(stats.entries, 1)
-          }).pipe(Effect.provide(server({ project: null, pluginLoad: 'off' }).pipe(Layer.provide(environment({ MAOCODE_HOME: dirs.home, ...secrets })))))
+          }).pipe(Effect.provide(server({ project: null, pluginLoad: 'off' }).pipe(Layer.provide(environment({ NOTRECODE_HOME: dirs.home, ...secrets })))))
         }).pipe(Effect.scoped),
       60_000,
     )
@@ -128,7 +128,7 @@ describe('the fleet cache over the server profile', () => {
             assert.strictEqual((yield* call({ url: running.url, method: 'GET' })).status, 401, 'a configured read token closes reads')
             assert.strictEqual((yield* call({ url: running.url, method: 'GET', token: readToken })).status, 200)
             assert.strictEqual((yield* call({ url: running.url, method: 'GET', token: writeToken })).status, 200, 'a writer reads back what it wrote')
-          }).pipe(Effect.provide(server({ project: null, pluginLoad: 'off' }).pipe(Layer.provide(environment({ MAOCODE_HOME: dirs.home, ...secrets })))))
+          }).pipe(Effect.provide(server({ project: null, pluginLoad: 'off' }).pipe(Layer.provide(environment({ NOTRECODE_HOME: dirs.home, ...secrets })))))
         }).pipe(Effect.scoped),
       60_000,
     )
@@ -146,7 +146,7 @@ describe('the fleet cache over the server profile', () => {
             // page as any other GET does: what matters is that it is not a cache answer.
             const answer = yield* call({ url: running.url, method: 'GET' })
             assert.notInclude(answer.body, 'no cached entry', 'the entry off mounts no cache route')
-          }).pipe(Effect.provide(server({ project: null, pluginLoad: 'off' }).pipe(Layer.provide(environment({ MAOCODE_HOME: dirs.home, ...secrets })))))
+          }).pipe(Effect.provide(server({ project: null, pluginLoad: 'off' }).pipe(Layer.provide(environment({ NOTRECODE_HOME: dirs.home, ...secrets })))))
         }).pipe(Effect.scoped),
       60_000,
     )

@@ -51,7 +51,7 @@ describe('installation lifecycle commands', () => {
             `$ mao backup preview <tmp>/backup.tar.gz --home <tmp>/fresh\n${preview.output}`,
             `$ mao backup restore <tmp>/backup.tar.gz --home <tmp>/fresh\n${unconfirmed.output}error: ${unconfirmed.failure?.message}\nhint: ${unconfirmed.failure?.hint}\n[exit ${unconfirmed.exitCode}]`,
             `$ mao backup restore <tmp>/backup.tar.gz --home <tmp>/fresh --yes\n${restored.output}`,
-            `$ MAOCODE_HOME=<tmp>/fresh mao threads list\n${listed.output}`,
+            `$ NOTRECODE_HOME=<tmp>/fresh mao threads list\n${listed.output}`,
           ]
             .join('\n')
             .replaceAll(/sha256 [0-9a-f]{64}/gu, 'sha256 <sha256>')

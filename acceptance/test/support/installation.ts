@@ -25,9 +25,9 @@ export const freePort = Effect.scoped(
 
 export interface Installation {
   readonly root: string
-  /** `MAOCODE_HOME`: config.json, data/, plugins/. */
+  /** `NOTRECODE_HOME`: config.json, data/, plugins/. */
   readonly home: string
-  /** `MAOCODE_PROJECT`: the directory commands act on. */
+  /** `NOTRECODE_PROJECT`: the directory commands act on. */
   readonly project: string
   readonly pluginsDirectory: string
   readonly writeConfig: (config: Schema.Json) => Effect.Effect<void, unknown>
@@ -66,7 +66,7 @@ export const installation = (
       writePlugin: (name, source) => writeText(path.join(pluginsDirectory, name), source),
       writeText,
       readText: file => fs.readFileString(file),
-      env: { MAOCODE_HOME: home, MAOCODE_PROJECT: project },
+      env: { NOTRECODE_HOME: home, NOTRECODE_PROJECT: project },
     }
   })
 

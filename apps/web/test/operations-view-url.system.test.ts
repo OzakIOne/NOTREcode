@@ -9,7 +9,7 @@ import { pairedTools } from './paired-page.ts'
  * Two Operations panels keep their own Table | Graph view (golden rule 7) in the address bar, on the real dev app at
  * 1280 and 390 px: the frame asks the page to keep its pick (`mao.url`), the page writes it under that panel's own name
  * (`p.compositions.<panel>.view`, the default Table left out), and a reload hands each frame its own view back.
- * `MAOCODE_SCREENSHOTS=1` writes `apps/web/artifacts/operations-view-url-<viewport>.png`.
+ * `NOTRECODE_SCREENSHOTS=1` writes `apps/web/artifacts/operations-view-url-<viewport>.png`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [
@@ -36,7 +36,7 @@ describe('web: Operations keeps each panel’s Table | Graph view in the address
         Effect.gen(function* () {
           const { paths, open, pageErrors } = yield* openSession(JSON.stringify([]), {
             browserArgs: webmcpBrowser,
-            env: { MAOCODE_WEB_ENABLE: 'compositions' },
+            env: { NOTRECODE_WEB_ENABLE: 'compositions' },
           })
           for (const viewport of viewports) {
             const page = yield* open(viewport)

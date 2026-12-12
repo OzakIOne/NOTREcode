@@ -87,7 +87,7 @@ export const claudeRuntimeTurn: Check = {
         command: (yield* Host).execPath,
         args: [claudeTurnScript],
         cwd: context.repoRoot,
-        env: { MAOCODE_SMOKE_CLAUDE: '1', MAOCODE_SMOKE_WORKSPACE: directory },
+        env: { NOTRECODE_SMOKE_CLAUDE: '1', NOTRECODE_SMOKE_WORKSPACE: directory },
         timeoutMs: 180_000,
       })
       yield* Checks.requireThat(result.exitCode === 0, `the Claude Code turn exited ${result.exitCode}`, Checks.tail(result.stdout, result.stderr))
@@ -132,7 +132,7 @@ export const warmNoOrphans: Check = {
         command: 'bash',
         args: [warmNoOrphansScript],
         cwd: context.repoRoot,
-        env: { MAOCODE_SMOKE_CLAUDE: '1' },
+        env: { NOTRECODE_SMOKE_CLAUDE: '1' },
         timeoutMs: 300_000,
       })
       yield* Checks.requireThat(
@@ -161,7 +161,7 @@ export const codexRuntimeTurn: Check = {
         command: (yield* Host).execPath,
         args: [claudeTurnScript],
         cwd: context.repoRoot,
-        env: { MAOCODE_SMOKE_CODEX: '1', MAOCODE_SMOKE_WORKSPACE: directory },
+        env: { NOTRECODE_SMOKE_CODEX: '1', NOTRECODE_SMOKE_WORKSPACE: directory },
         timeoutMs: 180_000,
       })
       yield* Checks.requireThat(result.exitCode === 0, `the Codex turn exited ${result.exitCode}`, Checks.tail(result.stdout, result.stderr))

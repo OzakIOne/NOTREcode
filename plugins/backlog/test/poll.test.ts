@@ -42,7 +42,7 @@ const session = (home: string, seen: Queue.Queue<Poll>, use: Effect.Effect<void,
     builtins: builtinPlugins.filter(entry => entry.id !== 'backlog'),
     plugins: [backlogPlugin({ pollMinutes: 5 }), pollObserver(seen)],
   })
-  const environment = Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MAOCODE_HOME: home } })))
+  const environment = Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: home } })))
   return use.pipe(Effect.scoped, Effect.provide(runtime.pipe(Layer.provide(environment))))
 }
 

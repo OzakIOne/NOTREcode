@@ -195,7 +195,7 @@ describe('web bundle budget', () => {
     () =>
       Effect.gen(function* () {
         const files = yield* productionBuild
-        // `@effect/ui-devtools` is a dev tool (`MAOCODE_EFFECT_UI_DEVTOOLS=1`, vite-config.ts): its overlay, its MCP
+        // `@effect/ui-devtools` is a dev tool (`NOTRECODE_EFFECT_UI_DEVTOOLS=1`, vite-config.ts): its overlay, its MCP
         // client and the island branch that imports them are gone from a build, whatever the shell exports.
         const devtoolsModule = files
           .filter(file => file.kind === 'chunk')
@@ -221,7 +221,7 @@ describe('web bundle budget', () => {
         const files = yield* productionBuild
         const chunks = files.filter(file => file.kind === 'chunk')
         const carryModule = chunks.flatMap(chunk => chunk.modules.map(module => module.id)).filter(id => id.endsWith('/docklayout/src/ui/model-carry.ts'))
-        assert.deepStrictEqual(carryModule, [], 'a production build holds the model carry: gate it on import.meta.env.MAOCODE_HOT')
+        assert.deepStrictEqual(carryModule, [], 'a production build holds the model carry: gate it on import.meta.env.NOTRECODE_HOT')
         const found = chunks.filter(chunk => chunk.text.includes('was updated and started over')).map(chunk => chunk.fileName)
         assert.deepStrictEqual(found, [], 'the model carry or its notice survives in a chunk')
       }),

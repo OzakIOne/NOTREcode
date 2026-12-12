@@ -7,7 +7,7 @@ import { ChildProcess } from 'effect/process'
  * `node bench/test-remote/probe.ts [name=ssh-target ...]`: what stops each worker of a `pnpm run test:remote` run,
  * checked in the order the run checks it and printed as a table with one recovery step per failure.
  *
- * The workers come from the arguments, else from `MAOCODE_TEST_REMOTE_WORKERS` (`name=ssh-target` pairs, the shape the
+ * The workers come from the arguments, else from `NOTRECODE_TEST_REMOTE_WORKERS` (`name=ssh-target` pairs, the shape the
  * run itself takes). Nothing is installed and no test runs: four SSH round trips per worker, seconds not minutes.
  */
 
@@ -153,10 +153,10 @@ const cell = (check: Check) => (check._tag === 'Ok' ? `ok: ${check.detail}` : `F
 
 const program = Effect.gen(function* () {
   const argv = yield* (yield* Stdio.Stdio).args
-  const env = yield* Config.String('MAOCODE_TEST_REMOTE_WORKERS').pipe(Config.withDefault(''))
+  const env = yield* Config.String('NOTRECODE_TEST_REMOTE_WORKERS').pipe(Config.withDefault(''))
   const listed = workers({ argv, env })
   if (listed.length === 0) {
-    yield* Console.log('Usage: node bench/test-remote/probe.ts <name=ssh-target> ... (or set MAOCODE_TEST_REMOTE_WORKERS)')
+    yield* Console.log('Usage: node bench/test-remote/probe.ts <name=ssh-target> ... (or set NOTRECODE_TEST_REMOTE_WORKERS)')
     return 2
   }
   let failedSteps = 0

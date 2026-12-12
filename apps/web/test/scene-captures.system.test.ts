@@ -25,7 +25,7 @@ import { writeScreenshot } from './screenshot-write.ts'
  * picture a feature reference and the docs embed derive from the declarations alone, so a scene that gains or renames an id
  * gains or renames its picture, and two scenes can never share one.
  *
- * Only `MAOCODE_SCREENSHOTS=1` writes, through the app's own writer (`screenshot-write.ts`: under 0.1 % changed pixels the
+ * Only `NOTRECODE_SCREENSHOTS=1` writes, through the app's own writer (`screenshot-write.ts`: under 0.1 % changed pixels the
  * committed PNG stays). A normal run still proves the picture would frame the real island — every scene opens at its
  * declared viewport, in dark, until the scene's own state is drawn — and writes no file.
  */
@@ -93,7 +93,7 @@ describe('the scene captures', () => {
           const info = yield* fs.stat(file).pipe(Effect.option)
           assert.isTrue(
             Option.isSome(info) && info.value.type === 'File' && Number(info.value.size) > 0,
-            `${scene.id}: no committed capture at ${path.relative(repository, file)} — write it with \`MAOCODE_SCREENSHOTS=1 pnpm exec vitest run --project system apps/web/test/scene-captures.system.test.ts\``,
+            `${scene.id}: no committed capture at ${path.relative(repository, file)} — write it with \`NOTRECODE_SCREENSHOTS=1 pnpm exec vitest run --project system apps/web/test/scene-captures.system.test.ts\``,
           )
         }
       }),
@@ -111,7 +111,7 @@ describe('the scene captures', () => {
 
   it.layer(NodeServices.layer, { excludeTestServices: true })(it => {
     it.effect(
-      'opens every scene at its own viewport until its state is drawn, proves each phone page is its own island, and writes its PNG only under MAOCODE_SCREENSHOTS=1',
+      'opens every scene at its own viewport until its state is drawn, proves each phone page is its own island, and writes its PNG only under NOTRECODE_SCREENSHOTS=1',
       () =>
         Effect.gen(function* () {
           const pages = yield* serveSandbox()
@@ -173,7 +173,7 @@ describe('the scene captures', () => {
             const beside = yield* fs.readFile(other.file)
             assert.isFalse(
               samePicture(committed, beside),
-              `${path.basename(one.file)} and ${path.basename(other.file)} are one picture on disk: re-record them with MAOCODE_SCREENSHOTS=1`,
+              `${path.basename(one.file)} and ${path.basename(other.file)} are one picture on disk: re-record them with NOTRECODE_SCREENSHOTS=1`,
             )
           }
         }),

@@ -146,7 +146,7 @@ mine applies from now on; `mao profiles use --clear` returns to the defaults.
 1. `mao profile use <name>` makes it the installation's default (`profile.default`), and applies it live: no restart.
 2. `mao profile use <name> --this-project` records the choice for this project only, in the installation file, never in
    the repository. `mao profile use --clear` goes back to the defaults.
-3. `mao --profile <name> <command>` or `MAOCODE_PROFILE=<name>` uses one for that invocation without changing anything;
+3. `mao --profile <name> <command>` or `NOTRECODE_PROFILE=<name>` uses one for that invocation without changing anything;
    the flag is read only before the command, so `mao dsh import --profile` keeps meaning a DSH profile.
 4. A profile that changes the approval mode is switched only by a person: an agent can list and read profiles, and
    selecting one is your click or your command.

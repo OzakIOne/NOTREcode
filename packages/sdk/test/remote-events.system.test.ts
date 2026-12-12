@@ -57,7 +57,7 @@ describe('agent events over the transport', () => {
                 home: dirs.home,
                 project: null,
                 profile: 'server',
-                env: { MAOCODE_SECRET_VERIFY: token },
+                env: { NOTRECODE_SECRET_VERIFY: token },
                 capabilities: ['models', 'agent-loop'],
                 scripted: greeting,
               }),

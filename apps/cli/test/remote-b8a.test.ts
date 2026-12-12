@@ -8,7 +8,7 @@ import { mao, parityRecorder, remoteParity } from './parity.ts'
  * Batch B8a of the remote-command plan (VISION §10.5): the trust, review comment, inbox, mcp add, memory note, sessions
  * enable and wake commands. Each one keeps its hand-written rendering (a terminal prompt, a `file:line` positional, a
  * `-- <argv…>` grammar, a default scope) and gains `--remote` / `--remote-url` through `withCaller`. Two recordings: the
- * transcript the commands printed before the migration (`MAOCODE_RENDER_BASELINE=1`, under `artifacts/render-parity/`),
+ * transcript the commands printed before the migration (`NOTRECODE_RENDER_BASELINE=1`, under `artifacts/render-parity/`),
  * and the same command run locally and with `--remote-url` against one `mao serve`.
  */
 
@@ -64,7 +64,7 @@ const seed = (dirs: Scratch): Effect.Effect<Seeded, unknown, FileSystem.FileSyst
     )
     const gated = path.join(dirs.root, 'gated.json')
     yield* fs.writeFileString(gated, gatedTurn)
-    const parked = yield* mao(dirs, ['-p', 'add a greeting file', '--output-format', 'json'], { MAOCODE_SCRIPTED_MODEL: gated })
+    const parked = yield* mao(dirs, ['-p', 'add a greeting file', '--output-format', 'json'], { NOTRECODE_SCRIPTED_MODEL: gated })
     assert.include(parked.stdout, 'error_waiting_review', parked.output)
     // `--json` reads the same array the block list renders, without parsing an aligned block whose padding moves.
     const reviews = Schema.decodeUnknownSync(PendingReviews)((yield* mao(dirs, ['review', 'list', '--json'])).stdout)
@@ -116,7 +116,7 @@ describe('B8a keeps its hand-written output', () => {
   )
 })
 
-const tokenEnv = { MAOCODE_SECRET_ME: 'me-token' }
+const tokenEnv = { NOTRECODE_SECRET_ME: 'me-token' }
 
 /** The placeholders `parity.ts` substitutes, plus a trigger id, so a second run of the same command compares. */
 const recorded = (text: string, dirs: Scratch) =>

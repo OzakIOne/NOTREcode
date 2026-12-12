@@ -271,7 +271,7 @@ describe('accounts.provision over the federation peer channel', () => {
             const target = yield* startInstallation({
               databasePath: where.target.database,
               plugins: [
-                accountsFor({ root: where.target.profiles, env: { MAOCODE_SECRET_DROP_KEY: yield* privateKeyOf(targetKeys) } }),
+                accountsFor({ root: where.target.profiles, env: { NOTRECODE_SECRET_DROP_KEY: yield* privateKeyOf(targetKeys) } }),
                 store.plugin,
                 copyIngress(ingress),
               ],
@@ -286,7 +286,7 @@ describe('accounts.provision over the federation peer channel', () => {
             const source = yield* startInstallation({
               databasePath: where.source.database,
               plugins: [
-                accountsFor({ root: where.source.profiles, env: { MAOCODE_SECRET_MISTRAL_API_KEY: sentinel }, transport: carrier }),
+                accountsFor({ root: where.source.profiles, env: { NOTRECODE_SECRET_MISTRAL_API_KEY: sentinel }, transport: carrier }),
                 dropWithSecrets(),
                 pairingRegistry(() => [{ id: deviceId, did: target.did, name: 'Linux box', confirmedAt: 1_000 }]),
               ],
@@ -363,7 +363,7 @@ describe('accounts.provision over the federation peer channel', () => {
             const target = yield* startInstallation({
               databasePath: where.target.database,
               plugins: [
-                accountsFor({ root: where.target.profiles, env: { MAOCODE_SECRET_DROP_KEY: yield* privateKeyOf(targetKeys) } }),
+                accountsFor({ root: where.target.profiles, env: { NOTRECODE_SECRET_DROP_KEY: yield* privateKeyOf(targetKeys) } }),
                 store.plugin,
                 copyIngress(ingress),
               ],
@@ -377,7 +377,7 @@ describe('accounts.provision over the federation peer channel', () => {
             const source = yield* startInstallation({
               databasePath: where.source.database,
               plugins: [
-                accountsFor({ root: where.source.profiles, env: { MAOCODE_SECRET_MISTRAL_API_KEY: sentinel }, transport: carrier }),
+                accountsFor({ root: where.source.profiles, env: { NOTRECODE_SECRET_MISTRAL_API_KEY: sentinel }, transport: carrier }),
                 dropWithSecrets(),
                 pairingRegistry(() => [{ id: deviceId, did: target.did, name: 'Linux box', confirmedAt: 1_000 }]),
               ],

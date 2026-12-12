@@ -159,7 +159,7 @@ by waking a turn, which an agent or person asked for.
    step check removed); a message to a person is `read` once its inbox item is marked read (fails with the tap removed).
 8. Budgets: alpha → beta → alpha is one `run`-window subject holding every model call (fails when the mail turn runs
    under another correlation id).
-9. CLI: [apps/cli/test/agent-collab.test.ts](../../apps/cli/test/agent-collab.test.ts) (`MAOCODE_SCREENSHOTS=1` records);
+9. CLI: [apps/cli/test/agent-collab.test.ts](../../apps/cli/test/agent-collab.test.ts) (`NOTRECODE_SCREENSHOTS=1` records);
    a two-installation `mao agents send --via peer` recording is listed in [plans/17](../../plans/17-verification-debt.md).
 
 ## Not built

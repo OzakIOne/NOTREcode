@@ -5,7 +5,7 @@ import { maoCli, openSession, openSettings, platform, seeAttached, settingsTab, 
 /**
  * Owner round 35 (image 20): Traces was raw "op x" lines under a bare Run id field. On the real app it is a table (kind
  * and name, a duration bar, spans, failures) with its filters above, and By operation sums the repeats of one read into
- * one row. `MAOCODE_SCREENSHOTS=1` writes `apps/web/artifacts/traces-r35-*.png`.
+ * one row. `NOTRECODE_SCREENSHOTS=1` writes `apps/web/artifacts/traces-r35-*.png`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [

@@ -25,7 +25,7 @@ A built directory is not one document, so it travels the REAPI way — an action
 3. The wire is the existing Turborepo `/v8/artifacts/:hash` API in front of R2 — no new service, no new credential type.
    Manifests are stored under `bundle-v1-<lane>-<hex>` and blobs by digest, so an artifact never collides with a verdict.
 
-Everything lives in a distinct namespace: `<MAOCODE_CACHE_DIR>/bundle` (`~/.cache/maocode/task-cache/bundle` by default),
+Everything lives in a distinct namespace: `<NOTRECODE_CACHE_DIR>/bundle` (`~/.cache/maocode/task-cache/bundle` by default),
 manifests under `<aa>/<key>.json` and blobs under `blobs/<aa>/<digest>.bin`, or the remote the task cache already reads.
 
 ## The key
@@ -80,7 +80,7 @@ buffered. No archive is ever extracted and no manifest can name a path outside i
 
 ## The build environment
 
-The builder runs with a controlled environment: `VITE_*`, `MAOCODE_CACHE_*` (the cache token and the signing key),
+The builder runs with a controlled environment: `VITE_*`, `NOTRECODE_CACHE_*` (the cache token and the signing key),
 `NODE_OPTIONS` and `NODE_ENV` are not inherited, and nothing else is removed. A build therefore never depends on a value
 no key hashes or carries a credential into a child process.
 

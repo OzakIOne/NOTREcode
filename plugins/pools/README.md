@@ -130,7 +130,7 @@ scripted model, no mocks):
 
 Without the reciprocity guard and the lease guard (mutation check) three of these fail; without the quota check the quota
 test fails.
-`apps/cli/test/pools.test.ts` records the CLI session (`MAOCODE_SCREENSHOTS=1`).
+`apps/cli/test/pools.test.ts` records the CLI session (`NOTRECODE_SCREENSHOTS=1`).
 
 ## Open
 

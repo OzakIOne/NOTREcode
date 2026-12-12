@@ -212,7 +212,7 @@ interface CatalogOptions {
   readonly http: Option.Option<HttpClient.HttpClient>
 }
 
-const corruptStoreHint = 'Check that the database under MAOCODE_HOME is writable, or keep using the bundled snapshot.'
+const corruptStoreHint = 'Check that the database under NOTRECODE_HOME is writable, or keep using the bundled snapshot.'
 
 /**
  * The model catalog: the bundled models.dev snapshot, overridden by whatever the last `models.catalog.refresh` stored.

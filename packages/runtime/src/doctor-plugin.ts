@@ -179,10 +179,10 @@ const exposures = exposeTools({
   ],
 })
 
-/** `MAOCODE_LKG_ROOT` when set and non-empty, `<home>/lkg` otherwise: the same rule as `apps/cli/src/lkg/store.ts`. */
+/** `NOTRECODE_LKG_ROOT` when set and non-empty, `<home>/lkg` otherwise: the same rule as `apps/cli/src/lkg/store.ts`. */
 const lkgRootOf = Effect.fn('doctor lkg root')(function* (home: string) {
   const path = yield* Path.Path
-  const variable = yield* Config.option(Config.String('MAOCODE_LKG_ROOT')).pipe(Effect.orElseSucceed(() => Option.none<string>()))
+  const variable = yield* Config.option(Config.String('NOTRECODE_LKG_ROOT')).pipe(Effect.orElseSucceed(() => Option.none<string>()))
   const configured = Option.filter(variable, value => value.length > 0)
   return Option.match(configured, { onNone: () => path.join(home, 'lkg'), onSome: value => path.resolve(value) })
 })
@@ -211,7 +211,7 @@ export const doctorPlugin = definePlugin({
       const probe = path.join(config.home, '.doctor-probe')
       const writable = yield* fs.writeFileString(probe, 'doctor').pipe(Effect.andThen(fs.remove(probe)), Effect.as(true), probeFalse)
       if (writable) return ok('home', `${config.home} is writable`)
-      return fail('home', `${config.home} is not writable`, `Make ${config.home} writable or set MAOCODE_HOME to a directory this user owns.`)
+      return fail('home', `${config.home} is not writable`, `Make ${config.home} writable or set NOTRECODE_HOME to a directory this user owns.`)
     })
 
     const databaseCheck = Effect.fn('doctor database')(function* () {

@@ -18,7 +18,7 @@ const usage = [
   'node tooling/cpu-attribution/main.ts [--profile <file>] [--top N] [--json] [-- <mao args>]',
   '',
   'Profile one `mao` command from source and report the packages and source lines that cost its CPU, by self time.',
-  'Without --profile it runs `apps/cli/src/main.ts` with `--cpu-prof` on a scratch MAOCODE_HOME, so neither this home',
+  'Without --profile it runs `apps/cli/src/main.ts` with `--cpu-prof` on a scratch NOTRECODE_HOME, so neither this home',
   'nor a running server is touched.',
   '',
   '--profile <file>  attribute an existing .cpuprofile instead of profiling a command',
@@ -114,7 +114,7 @@ const profileRun = (input: { readonly root: string; readonly command: ReadonlyAr
       const handle = yield* spawner.spawn(
         ChildProcess.make(host.execPath, ['--cpu-prof', `--cpu-prof-dir=${directory}`, ...argv], {
           cwd: input.root,
-          env: { MAOCODE_HOME: home, MAOCODE_PROJECT: home, MAOCODE_SHARED_SERVER: 'off' },
+          env: { NOTRECODE_HOME: home, NOTRECODE_PROJECT: home, NOTRECODE_SHARED_SERVER: 'off' },
           extendEnv: true,
           stdin: 'ignore',
           stdout: 'ignore',

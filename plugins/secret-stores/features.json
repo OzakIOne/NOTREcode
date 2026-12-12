@@ -28,7 +28,7 @@
     {
       "id": "chain",
       "title": "The environment wins, then the stores in order",
-      "summary": "A `secret:ALIAS` reference resolves from `MAOCODE_SECRET_<ALIAS>` (or the variable the `secrets` mapping names) first, then from the stores in their declared order; a value never crosses a transport, and a missing key answers with the command to run instead of a value.",
+      "summary": "A `secret:ALIAS` reference resolves from `NOTRECODE_SECRET_<ALIAS>` (or the variable the `secrets` mapping names) first, then from the stores in their declared order; a value never crosses a transport, and a missing key answers with the command to run instead of a value.",
       "surfaces": ["agent", "server"],
       "operations": ["secrets.lookup", "secrets.list", "secrets.references"],
       "proof": [

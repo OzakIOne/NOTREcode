@@ -63,7 +63,9 @@ export class MicrovmCloudCli {
    * under the name the worker reads, and execs `$@` — the argv the adapter passed, parsed by no other shell and never
    * written to a file.
    */
-  static readonly launchWrapper = ['IFS= read -r token || exit 1', 'MAOCODE_ENROLLMENT_TOKEN=$token', 'export MAOCODE_ENROLLMENT_TOKEN', 'exec "$@"'].join('\n')
+  static readonly launchWrapper = ['IFS= read -r token || exit 1', 'NOTRECODE_ENROLLMENT_TOKEN=$token', 'export NOTRECODE_ENROLLMENT_TOKEN', 'exec "$@"'].join(
+    '\n',
+  )
 
   /** The pinned release is verified before every provision: 0.8.x carries the remote flags and restrictions used here. */
   static version() {

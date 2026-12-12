@@ -8,7 +8,7 @@ import { composerValue, fill, openSession, platform, seeGone, seeText, seeVisibl
  * menu's MCP servers row hangs dshfiles' quick panel above the message box instead of leaving for Settings, the draft
  * stays as typed, Add server pushes the form, Save and connect starts a real stdio server and answers with its tools, a
  * server that cannot connect is saved and says why, and the list puts it first. Escape closes the panel. Screenshots
- * under `apps/web/artifacts/mcp-servers/` with `MAOCODE_SCREENSHOTS=1`.
+ * under `apps/web/artifacts/mcp-servers/` with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [

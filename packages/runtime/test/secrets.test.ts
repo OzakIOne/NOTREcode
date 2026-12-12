@@ -8,10 +8,10 @@ const secretsFrom = (env: Record<string, string>, mapping?: Record<string, strin
   layerEnvSecrets(mapping ? { mapping } : {}).pipe(Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env }))))
 
 describe('secrets', () => {
-  it.effect('secret:ALIAS reads MAOCODE_SECRET_<ALIAS>, or the variable the mapping names', () =>
+  it.effect('secret:ALIAS reads NOTRECODE_SECRET_<ALIAS>, or the variable the mapping names', () =>
     Effect.gen(function* () {
       const byConvention = yield* Effect.flatMap(Effect.service(Secrets), secrets => secrets.resolve('secret:cli_token')).pipe(
-        Effect.provide(secretsFrom({ MAOCODE_SECRET_CLI_TOKEN: value })),
+        Effect.provide(secretsFrom({ NOTRECODE_SECRET_CLI_TOKEN: value })),
       )
       assert.strictEqual(Redacted.value(byConvention), value)
       const mapped = yield* Effect.flatMap(Effect.service(Secrets), secrets => secrets.resolve('secret:ANTHROPIC')).pipe(
@@ -24,7 +24,7 @@ describe('secrets', () => {
   it.effect('a resolved value never prints: string, JSON and template show <redacted>', () =>
     Effect.gen(function* () {
       const secret = yield* Effect.flatMap(Effect.service(Secrets), secrets => secrets.resolve('secret:X')).pipe(
-        Effect.provide(secretsFrom({ MAOCODE_SECRET_X: value })),
+        Effect.provide(secretsFrom({ NOTRECODE_SECRET_X: value })),
       )
       const printed = [String(secret), JSON.stringify({ secret }), `${secret}`]
       for (const text of printed) assert.notInclude(text, value)
@@ -38,8 +38,8 @@ describe('secrets', () => {
         Effect.flatMap(Effect.service(Secrets), secrets => secrets.resolve('secret:MISSING')).pipe(Effect.provide(secretsFrom({ OTHER: value }))),
       )
       assert.instanceOf(error, SecretNotFound)
-      assert.deepInclude(error, { ref: 'secret:MISSING', variable: 'MAOCODE_SECRET_MISSING' })
-      assert.include(error.message, 'export MAOCODE_SECRET_MISSING')
+      assert.deepInclude(error, { ref: 'secret:MISSING', variable: 'NOTRECODE_SECRET_MISSING' })
+      assert.include(error.message, 'export NOTRECODE_SECRET_MISSING')
       assert.include(error.hint, 'mao secrets set MISSING')
       assert.notInclude(error.message, value)
     }),
@@ -61,7 +61,7 @@ describe('the backend chain after the environment', () => {
                 asked += 1
                 return Option.some({ value: Redacted.make('from-store'), store: 'file' })
               }),
-          }).pipe(Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MAOCODE_SECRET_K: value } })))),
+          }).pipe(Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_SECRET_K: value } })))),
         ),
       )
       assert.strictEqual(Redacted.value(yield* secrets.resolve('secret:K')), value)
@@ -89,7 +89,7 @@ describe('the backend chain after the environment', () => {
       const secrets = yield* Effect.service(Secrets).pipe(Effect.provide(fromChain(() => Effect.succeed(Option.none()))))
       const error = yield* Effect.flip(secrets.resolve('secret:K'))
       assert.instanceOf(error, SecretNotFound)
-      assert.include(error.message, 'export MAOCODE_SECRET_K')
+      assert.include(error.message, 'export NOTRECODE_SECRET_K')
       assert.include(error.hint, 'mao secrets set K')
     }),
   )
@@ -102,7 +102,7 @@ describe('the backend chain after the environment', () => {
             Effect.fail(
               new SecretNotFound({
                 ref: 'secret:K',
-                variable: 'MAOCODE_SECRET_K',
+                variable: 'NOTRECODE_SECRET_K',
                 message: 'secret:K could not be read from file',
                 hint: 'Run `chmod 600 /home/x/.maocode/secrets/store.json`, then retry.',
               }),

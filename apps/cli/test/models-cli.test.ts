@@ -40,7 +40,7 @@ describe('models from the CLI', () => {
       Effect.gen(function* () {
         const dirs = yield* scratch
         const mao = (args: ReadonlyArray<string>, env: Readonly<Record<string, string>> = {}) => runCliIn({ home: dirs.home, project: dirs.project, args, env })
-        const secrets = { MAOCODE_SECRET_OPENCODE_GO_KEY: 'fake-not-a-real-key', MAOCODE_SECRET_ANTHROPIC_API_KEY: 'fake-not-a-real-key' }
+        const secrets = { NOTRECODE_SECRET_OPENCODE_GO_KEY: 'fake-not-a-real-key', NOTRECODE_SECRET_ANTHROPIC_API_KEY: 'fake-not-a-real-key' }
         const set = yield* mao(['config', 'set', 'models.accounts', JSON.stringify(accounts)])
         assert.isTrue(set.success, set.output)
 
@@ -79,7 +79,7 @@ describe('models from the CLI', () => {
 
         const set = yield* mao(['config', 'set', 'models.accounts', JSON.stringify([{ id: 'stub', provider: 'acme', baseUrl, apiKey: 'secret:ACME_KEY' }])])
         assert.isTrue(set.success, set.output)
-        const rejected = yield* mao(['-p', 'hi', '--model', 'acme/stub-model'], { MAOCODE_SECRET_ACME_KEY: 'fake-not-a-real-key' })
+        const rejected = yield* mao(['-p', 'hi', '--model', 'acme/stub-model'], { NOTRECODE_SECRET_ACME_KEY: 'fake-not-a-real-key' })
         assert.isFalse(rejected.success, rejected.output)
         const rendered = `${rejected.output}\n${rejected.failure?.message ?? ''}\n${rejected.failure?.hint ?? ''}`
         assert.include(

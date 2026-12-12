@@ -108,7 +108,7 @@ export const foreignBinaries: Check = {
           args: [...launcher.slice(1), binary, '--version'],
           cwd: out,
           // A scratch home: `--version` must answer without reading or writing the installation beside this checkout.
-          env: { MAOCODE_HOME: home },
+          env: { NOTRECODE_HOME: home },
           timeoutMs: 120_000,
         })
         yield* Checks.requireThat(ran.exitCode === 0, `${entry.launcher} ${binary} --version exited ${ran.exitCode}`, Checks.tail(ran.stdout, ran.stderr))

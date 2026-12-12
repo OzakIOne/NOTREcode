@@ -118,7 +118,7 @@ describe('acp registry entry', () => {
             const child = yield* ChildProcess.make('node', [path.join(root, 'apps/cli/src/main.ts'), ...(target.args ?? [])], {
               cwd: project,
               // The installation the editor's child writes to, and the model it answers with: the scripted one.
-              env: { MAOCODE_HOME: home, MAOCODE_PROJECT: project, MAOCODE_SCRIPTED_MODEL: script, MAOCODE_OPEN: '0', ...target.env },
+              env: { NOTRECODE_HOME: home, NOTRECODE_PROJECT: project, NOTRECODE_SCRIPTED_MODEL: script, NOTRECODE_OPEN: '0', ...target.env },
               extendEnv: true,
               killSignal: 'SIGTERM',
               forceKillAfter: '5 seconds',

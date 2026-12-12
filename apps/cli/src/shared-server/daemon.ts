@@ -217,7 +217,7 @@ const defaults: SharedServerSettings = { idleMs: 5 * 60_000, projectIdleMs: 10 *
 
 /**
  * What the daemon reads once, at start: `cli.sharedServer*` from `<home>/config.json`, overridden by
- * `MAOCODE_SHARED_SERVER_IDLE_MS` / `_PROJECT_IDLE_MS` / `_GRACE_MS` for tests (the settings apply on restart, so a
+ * `NOTRECODE_SHARED_SERVER_IDLE_MS` / `_PROJECT_IDLE_MS` / `_GRACE_MS` for tests (the settings apply on restart, so a
  * running daemon keeps its own values). An unreadable config is not fatal: the defaults run, like a plain `mao`.
  */
 const readSettings = (options: { readonly home: string; readonly env: Readonly<Record<string, string | undefined>> }) =>
@@ -226,10 +226,10 @@ const readSettings = (options: { readonly home: string; readonly env: Readonly<R
     const cli = read.settings.cli
     const minutes = (value: number | undefined, fallback: number) => (value === undefined ? fallback : value * 60_000)
     return {
-      idleMs: millisOf(options.env['MAOCODE_SHARED_SERVER_IDLE_MS']) ?? minutes(cli?.sharedServerIdleMinutes, defaults.idleMs),
-      projectIdleMs: millisOf(options.env['MAOCODE_SHARED_SERVER_PROJECT_IDLE_MS']) ?? minutes(cli?.sharedServerProjectIdleMinutes, defaults.projectIdleMs),
+      idleMs: millisOf(options.env['NOTRECODE_SHARED_SERVER_IDLE_MS']) ?? minutes(cli?.sharedServerIdleMinutes, defaults.idleMs),
+      projectIdleMs: millisOf(options.env['NOTRECODE_SHARED_SERVER_PROJECT_IDLE_MS']) ?? minutes(cli?.sharedServerProjectIdleMinutes, defaults.projectIdleMs),
       maxProjects: cli?.sharedServerMaxProjects ?? defaults.maxProjects,
-      graceMs: millisOf(options.env['MAOCODE_SHARED_SERVER_GRACE_MS']) ?? defaults.graceMs,
+      graceMs: millisOf(options.env['NOTRECODE_SHARED_SERVER_GRACE_MS']) ?? defaults.graceMs,
     } satisfies SharedServerSettings
   })
 
@@ -300,7 +300,7 @@ export const runDaemon = (options: RunDaemonOptions): Effect.Effect<number, unkn
       sessions,
       home: options.home,
       // Read per project boot, so `mao server reload <project>` applies an edited script instead of the daemon's snapshot.
-      scriptedModelFile: options.env['MAOCODE_SCRIPTED_MODEL'],
+      scriptedModelFile: options.env['NOTRECODE_SCRIPTED_MODEL'],
       drain,
     })
     const server = yield* makeNodeHttpServer({ port: 0, host: '127.0.0.1', websocket: { clientTracking: false } })

@@ -66,7 +66,7 @@ describe('mao lkg (in-process)', () => {
     Effect.scoped(
       Effect.gen(function* () {
         const dirs = yield* scratch
-        const paths = yield* LkgStore.paths().pipe(Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MAOCODE_HOME: dirs.home } }))))
+        const paths = yield* LkgStore.paths().pipe(Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: dirs.home } }))))
         // Three days and an hour before the clock this run reads (`it.effect`'s, not the machine's), so the age it prints
         // is `3d ago` wherever and whenever the suite runs.
         const now = yield* Clock.currentTimeMillis
@@ -116,7 +116,7 @@ describe('mao lkg (in-process)', () => {
     Effect.scoped(
       Effect.gen(function* () {
         const dirs = yield* scratch
-        const paths = yield* LkgStore.paths().pipe(Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MAOCODE_HOME: dirs.home } }))))
+        const paths = yield* LkgStore.paths().pipe(Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: dirs.home } }))))
         const ids = ['a', 'b', 'c', 'd']
         yield* Effect.forEach(ids, (id, index) =>
           LkgStore.writeManifest({ directory: `${paths.versions}/${id}`, manifest: manifest(id, `2026-01-0${index + 1}T00:00:00.000Z`) }),

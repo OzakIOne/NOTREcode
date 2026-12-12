@@ -5,7 +5,7 @@ import { Scratch, ScratchFailure } from '../src/scratch/instance.ts'
 const caller = {
   PATH: '/usr/bin',
   DISCORD_GUILD: '123456789012345678',
-  MAOCODE_SECRET_DISCORD_BOT_TOKEN: 'value-that-must-never-print',
+  NOTRECODE_SECRET_DISCORD_BOT_TOKEN: 'value-that-must-never-print',
 }
 
 describe('scratch up --pass-env', () => {
@@ -16,10 +16,10 @@ describe('scratch up --pass-env', () => {
     }),
   )
 
-  it.effect('reads secret:ALIAS from MAOCODE_SECRET_ALIAS, the variable the server resolves it from', () =>
+  it.effect('reads secret:ALIAS from NOTRECODE_SECRET_ALIAS, the variable the server resolves it from', () =>
     Effect.gen(function* () {
       const passed = yield* Scratch.passedEnvironment({ names: 'secret:DISCORD_BOT_TOKEN,DISCORD_GUILD', env: caller })
-      expect(passed).toEqual({ MAOCODE_SECRET_DISCORD_BOT_TOKEN: 'value-that-must-never-print', DISCORD_GUILD: '123456789012345678' })
+      expect(passed).toEqual({ NOTRECODE_SECRET_DISCORD_BOT_TOKEN: 'value-that-must-never-print', DISCORD_GUILD: '123456789012345678' })
     }),
   )
 
@@ -35,8 +35,8 @@ describe('scratch up --pass-env', () => {
 
   it.effect('refuses a variable the seal owns, so a pass cannot point the instance at a real home', () =>
     Effect.gen(function* () {
-      const error = yield* Effect.flip(Scratch.passedEnvironment({ names: 'MAOCODE_HOME', env: { MAOCODE_HOME: '/Users/me/.maocode' } }))
-      expect(error.message).toContain('MAOCODE_HOME')
+      const error = yield* Effect.flip(Scratch.passedEnvironment({ names: 'NOTRECODE_HOME', env: { NOTRECODE_HOME: '/Users/me/.maocode' } }))
+      expect(error.message).toContain('NOTRECODE_HOME')
       expect(error.hint).toContain('--pass-env')
     }),
   )

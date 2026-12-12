@@ -43,7 +43,7 @@ const targetKey = (target: string): Effect.Effect<string> =>
 
 /**
  * Where the cache lives: `<home>/tui/first-frame.json` for a local start, `<home>/tui/first-frame-<key>.json` for
- * `--url <server>`, under the home every pre-boot reader resolves (`installationHomeOf`: `--home`, else `MAOCODE_HOME`,
+ * `--url <server>`, under the home every pre-boot reader resolves (`installationHomeOf`: `--home`, else `NOTRECODE_HOME`,
  * else `$HOME/.maocode`). Reading it is one file read, which is the point: the frame it carries must not wait for a runtime,
  * a socket or a plugin.
  */

@@ -98,7 +98,7 @@ describe('every built-in, switched on alone, leaves the others serving', () => {
               Layer.provide(
                 Layer.mergeAll(
                   NodeServices.layer,
-                  ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MAOCODE_HOME: home, HOME: path.join(root, 'user'), PATH: process.env.PATH ?? '' } })),
+                  ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: home, HOME: path.join(root, 'user'), PATH: process.env.PATH ?? '' } })),
                 ),
               ),
             ),

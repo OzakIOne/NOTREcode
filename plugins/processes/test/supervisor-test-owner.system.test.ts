@@ -8,7 +8,7 @@ import { processPaths } from '../src/protocol.ts'
 /**
  * A processes supervisor a test run started goes with that run. It is spawned detached so it outlives the command that
  * asked for it, which also let 31 scratch supervisors outlive killed test runs for days (2026-12-10). The run's pid
- * reaches it through `MAOCODE_TEST_OWNER_PID` (`tooling/test-leaks/global.ts`); a stand-in owner process plays the run
+ * reaches it through `NOTRECODE_TEST_OWNER_PID` (`tooling/test-leaks/global.ts`); a stand-in owner process plays the run
  * here, so the test can kill it outright, the way a lander timeout kills vitest.
  */
 
@@ -40,7 +40,7 @@ describe('a processes supervisor dies with the test run that owns it', () => {
           const supervisor = yield* spawner.spawn(
             ChildProcess.make(globalThis.process.execPath, [yield* daemonEntry, '--home', home], {
               cwd: home,
-              env: { HOME: home, MAOCODE_HOME: home, [testOwnerVariable]: String(owner.pid) },
+              env: { HOME: home, NOTRECODE_HOME: home, [testOwnerVariable]: String(owner.pid) },
               extendEnv: true,
               stdin: 'ignore',
               stdout: 'ignore',

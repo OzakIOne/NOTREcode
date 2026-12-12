@@ -62,7 +62,7 @@ const upServing = (where: Scratch) =>
     const handle = yield* spawner.spawn(
       ChildProcess.make(node, [cli, 'serve'], {
         cwd: where.project,
-        env: { MAOCODE_HOME: where.home, MAOCODE_PROJECT: where.project },
+        env: { NOTRECODE_HOME: where.home, NOTRECODE_PROJECT: where.project },
         extendEnv: true,
         stdin: 'ignore',
         killSignal: 'SIGKILL',
@@ -120,8 +120,8 @@ const terminal = (where: Scratch, options: { readonly pidFile: string; readonly 
       cwd: where.project,
       env: {
         HOME: where.home,
-        MAOCODE_HOME: where.home,
-        MAOCODE_PROJECT: where.project,
+        NOTRECODE_HOME: where.home,
+        NOTRECODE_PROJECT: where.project,
         PATH: globalThis.process?.env?.PATH ?? '/usr/bin:/bin',
       },
       pidFile: options.pidFile,

@@ -55,7 +55,7 @@ describe('rail round 31', () => {
       'draws dense rail icons; a view whose plugin is gone leaves the rail and Organize rail offers Remove',
       () =>
         Effect.gen(function* () {
-          const { paths, open, pageErrors, home } = yield* openSession('[]', { env: { MAOCODE_WEB_ENABLE: 'tracing' } })
+          const { paths, open, pageErrors, home } = yield* openSession('[]', { env: { NOTRECODE_WEB_ENABLE: 'tracing' } })
           const page = yield* open(desktop)
           yield* seeAttached(page, '#connection[data-status="connected"]')
           yield* seeVisible(page, `${railItems}[data-tip="Usage"]`, 30_000)

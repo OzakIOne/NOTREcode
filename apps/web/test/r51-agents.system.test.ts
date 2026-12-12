@@ -8,7 +8,7 @@ import { fill, openSession, platform, pressKey, seeAttached, seeVisible, type Vi
  * Owner round 51 on the real dev app: the Agents panel lists agent profiles (the role profiles included) and ends with
  * the Harnesses row; the default agent shows the model it runs on and its fallback menu groups every model by the
  * account that pays; the composer's menu picks an agent profile and keeps one height while the pointer moves. Pictures
- * under `apps/web/artifacts/r51-agents/` with `MAOCODE_SCREENSHOTS=1`.
+ * under `apps/web/artifacts/r51-agents/` with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const desktop: Viewport = { name: 'desktop', width: 1280, height: 860 }

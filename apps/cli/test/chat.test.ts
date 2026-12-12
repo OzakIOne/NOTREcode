@@ -139,7 +139,7 @@ describe.concurrent('chat', () => {
           home: dirs.home,
           project: dirs.project,
           args: ['chat', thread ?? '', 'Say it again', '--yes'],
-          env: { MAOCODE_SCRIPTED_MODEL: second },
+          env: { NOTRECODE_SCRIPTED_MODEL: second },
         })
         assert.isTrue(continued.success, continued.output)
         assert.include(continued.output, 'Again.')
@@ -180,7 +180,7 @@ describe.concurrent('chat', () => {
           home: dirs.home,
           project: dirs.project,
           args: ['runs', 'approve', runId, '--yes'],
-          env: { MAOCODE_SCRIPTED_MODEL: rest },
+          env: { NOTRECODE_SCRIPTED_MODEL: rest },
         })
         assert.isTrue(approved.success, approved.output)
         assert.match(approved.output, /^approved run [0-9a-f]{8} \S+ completed$/m, 'no PlanDrift: the approving command boots the plugins the turn pinned')

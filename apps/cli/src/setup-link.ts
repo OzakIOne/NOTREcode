@@ -15,7 +15,7 @@ const url = (link: string): string => {
  */
 const lines = (options: { readonly url: string; readonly opened: boolean; readonly serving: boolean }): ReadonlyArray<string> => [
   `setup: ${options.url}`,
-  `${options.opened ? 'next: finish setup in the browser tab that opened (MAOCODE_OPEN=0 skips opening it)' : 'next: open that link in a browser to finish setup'}${options.serving ? '; Ctrl+C stops the server' : ''}`,
+  `${options.opened ? 'next: finish setup in the browser tab that opened (NOTRECODE_OPEN=0 skips opening it)' : 'next: open that link in a browser to finish setup'}${options.serving ? '; Ctrl+C stops the server' : ''}`,
 ]
 
 export const setupLink = { url, lines }

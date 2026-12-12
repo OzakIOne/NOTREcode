@@ -37,7 +37,7 @@ export const builtinConformance = (options: {
       const fs = yield* FileSystem.FileSystem
       const home = yield* fs.makeTempDirectoryScoped({ prefix: 'maocode-conformance-' })
       const scratch = local({ project: null, builtins: options.catalog, pluginLoad: 'off', eventsBackend: 'in-process' }).pipe(
-        Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MAOCODE_HOME: home } }))),
+        Layer.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: home } }))),
       )
       return yield* Effect.gen(function* () {
         const exposures = yield* exposuresOf(yield* Kernel)

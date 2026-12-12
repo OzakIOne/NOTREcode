@@ -6,10 +6,10 @@ panels are fixed in one pass instead of being reported one by one.
 ## Sources
 
 1. **Scene captures** (`apps/web/artifacts/scene-*-{1280,390}-dark.png`): regenerated with
-   `MAOCODE_SCREENSHOTS=1 pnpm exec vitest run apps/web/test/scene-captures.system.test.ts` on 2026-12-06 (16 plugins, 111
+   `NOTRECODE_SCREENSHOTS=1 pnpm exec vitest run apps/web/test/scene-captures.system.test.ts` on 2026-12-06 (16 plugins, 111
    scenes; the populated and phone scenes of each were looked at).
 2. **Generated captures** (`apps/web/artifacts/generated/*-{desktop,phone}.png`): regenerated with
-   `MAOCODE_SCREENSHOTS=1 node --run proofs:generate -- --only web` on a scratch instance with the scripted model (45
+   `NOTRECODE_SCREENSHOTS=1 node --run proofs:generate -- --only web` on a scratch instance with the scripted model (45
    panel kinds and Settings sections, live-like: one scripted thread, no seeded data beyond it).
 3. **Feature captures** for the views neither runner reaches (Team, Inspect, Discover, Backlog, Usage): their own
    system tests' pictures (`team-*`, `poc-2026-12-05/inspect/*`, `plugin-manager*`, `backlog-*`, `usage*`), Team and Inspect

@@ -12,12 +12,12 @@ const alice: Invocation = { participant: { id: 'alice', kind: 'human' }, scope: 
 /** Real timers and a real socket: `it.effect` runs on the TestClock, which never lets a fetch finish. */
 const live = (name: string, body: () => Effect.Effect<void, unknown, Scope.Scope>) => it.live(name, () => Effect.scoped(body()))
 
-/** Resolves the default alias only, as the runtime's Secrets service would from MAOCODE_SECRET_DSH_JEV_MEMORY. */
+/** Resolves the default alias only, as the runtime's Secrets service would from NOTRECODE_SECRET_DSH_JEV_MEMORY. */
 const resolveKey: ResolveSecret = ref =>
   ref === 'secret:DSH_JEV_MEMORY'
     ? Effect.succeed(Redacted.make(testKey))
     : Effect.fail({
-        message: `${ref} is not set: export MAOCODE_SECRET_DSH_JEV_MEMORY in the server's environment`,
+        message: `${ref} is not set: export NOTRECODE_SECRET_DSH_JEV_MEMORY in the server's environment`,
         hint: 'Run mao secrets set DSH_JEV_MEMORY.',
       })
 

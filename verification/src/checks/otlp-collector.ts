@@ -9,7 +9,7 @@ import { Commands } from '../command.ts'
  * turn's spans to it and asks Jaeger's HTTP API for the trace id the local store reported — a span that never left the
  * process is invisible to that query.
  *
- * Jaeger comes from the host, in this order: `MAOCODE_VERIFY_JAEGER_BIN` (a `jaeger-all-in-one` v1 binary),
+ * Jaeger comes from the host, in this order: `NOTRECODE_VERIFY_JAEGER_BIN` (a `jaeger-all-in-one` v1 binary),
  * `jaeger-all-in-one` on PATH (what `nix run nixpkgs#jaeger` leaves there), or `nix build nixpkgs#jaeger` into the store.
  * With none of them the check skips with the reason instead of pretending it ran.
  */
@@ -30,8 +30,8 @@ const allInOneOf = (storePath: string) =>
 
 const resolveJaeger = (context: CheckContext) =>
   Effect.gen(function* () {
-    const named = context.env['MAOCODE_VERIFY_JAEGER_BIN'] ?? ''
-    if (named !== '') return { _tag: 'Found' as const, binary: named, from: 'MAOCODE_VERIFY_JAEGER_BIN' }
+    const named = context.env['NOTRECODE_VERIFY_JAEGER_BIN'] ?? ''
+    if (named !== '') return { _tag: 'Found' as const, binary: named, from: 'NOTRECODE_VERIFY_JAEGER_BIN' }
     const onPath = yield* Commands.asCheck(
       Commands.findBinary({ name: 'jaeger-all-in-one', repoRoot: context.repoRoot, env: context.env }),
       'could not look for jaeger-all-in-one on PATH',
@@ -42,7 +42,7 @@ const resolveJaeger = (context: CheckContext) =>
       return {
         _tag: 'Missing' as const,
         reason:
-          'no Jaeger: set MAOCODE_VERIFY_JAEGER_BIN to a jaeger-all-in-one binary, or install nix and `nix run nixpkgs#jaeger` (offline here: no nix on PATH)',
+          'no Jaeger: set NOTRECODE_VERIFY_JAEGER_BIN to a jaeger-all-in-one binary, or install nix and `nix run nixpkgs#jaeger` (offline here: no nix on PATH)',
       }
     const built = yield* Commands.run({
       command: nix,
@@ -70,7 +70,7 @@ export const otlpCollector: Check = {
   ledger: 'OB1',
   requires: {
     binaries: ['pnpm'],
-    note: 'Jaeger all-in-one: `nix run nixpkgs#jaeger` (or `nix build nixpkgs#jaeger`), or MAOCODE_VERIFY_JAEGER_BIN pointing at the binary',
+    note: 'Jaeger all-in-one: `nix run nixpkgs#jaeger` (or `nix build nixpkgs#jaeger`), or NOTRECODE_VERIFY_JAEGER_BIN pointing at the binary',
   },
   run: context =>
     Effect.gen(function* () {
@@ -80,7 +80,7 @@ export const otlpCollector: Check = {
         command: 'pnpm',
         args: ['exec', 'vitest', 'run', 'apps/cli/test/otlp-jaeger.system.test.ts', '--project', 'system'],
         cwd: context.repoRoot,
-        env: { MAOCODE_VERIFY_JAEGER_BIN: found.binary },
+        env: { NOTRECODE_VERIFY_JAEGER_BIN: found.binary },
         timeoutMs: 300_000,
       })
       if (result.exitCode !== 0) {
@@ -89,7 +89,7 @@ export const otlpCollector: Check = {
           message: `the OTLP collector run exited ${result.exitCode}${noTrace ? ': the spans reached no collector' : ''}`,
           hint: noTrace
             ? 'The turn ran but Jaeger never saw its trace: check that plugins.builtin.tracing.config.otlp.endpoint points at the collector (`http://127.0.0.1:<port>`, the exporter appends /v1/traces) and that `mao health list` reports no tracing.otlp failure.'
-            : 'Run `pnpm exec vitest run apps/cli/test/otlp-jaeger.system.test.ts --project system` with MAOCODE_VERIFY_JAEGER_BIN set, and read the failure.',
+            : 'Run `pnpm exec vitest run apps/cli/test/otlp-jaeger.system.test.ts --project system` with NOTRECODE_VERIFY_JAEGER_BIN set, and read the failure.',
           evidence: Checks.tail(result.stdout, result.stderr),
         })
       }

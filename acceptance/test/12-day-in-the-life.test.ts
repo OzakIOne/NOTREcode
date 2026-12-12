@@ -41,7 +41,7 @@ describe('day in the life', () => {
         yield* jjRepository(project, { 'notes.txt': 'hello\n' })
         const where = yield* installation({ project })
         const script = path.join(where.root, 'turns.json')
-        const env = { ...jjEnvironment, HOME: userHome, MAOCODE_SCRIPTED_MODEL: script, MAOCODE_SECRET_ME: token, MAOCODE_SECRET_GH: hookSecret }
+        const env = { ...jjEnvironment, HOME: userHome, NOTRECODE_SCRIPTED_MODEL: script, NOTRECODE_SECRET_ME: token, NOTRECODE_SECRET_GH: hookSecret }
         const mao = (...args: ReadonlyArray<string>) => maoOk(cli, where, args, env)
         const maoJson = (...args: ReadonlyArray<string>) => Effect.flatMap(mao('--json', ...args), ran => json(ran.stdout))
 

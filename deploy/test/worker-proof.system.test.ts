@@ -122,7 +122,7 @@ describe('Cloudflare smoke: authenticated Durable Object writes and per-installa
           const bundle = yield* ensureWorker({ minify: true })
           const directory = yield* fs.makeTempDirectoryScoped({ prefix: 'maocode-worker-proof-' })
           yield* fs.copyFile(bundle.path, path.join(directory, 'worker.js'))
-          // The real Worker and its real `ThreadsObject`, with no `MAOCODE_PROBE`: the smoke asserts the probe is absent.
+          // The real Worker and its real `ThreadsObject`, with no `NOTRECODE_PROBE`: the smoke asserts the probe is absent.
           const config = path.join(directory, 'wrangler.json')
           yield* fs.writeFileString(
             config,
@@ -141,7 +141,7 @@ describe('Cloudflare smoke: authenticated Durable Object writes and per-installa
                 { tag: 'v1', new_sqlite_classes: ['ThreadsObject'] },
                 { tag: 'v2', new_sqlite_classes: ['RelayRoom'] },
               ],
-              vars: { MAOCODE_TOKEN: Redacted.value(token), MAOCODE_PARTICIPANT: 'proof-runner' },
+              vars: { NOTRECODE_TOKEN: Redacted.value(token), NOTRECODE_PARTICIPANT: 'proof-runner' },
             }),
           )
           const worker = yield* start({ config, persist: path.join(directory, 'state') })

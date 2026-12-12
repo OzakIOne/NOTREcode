@@ -79,7 +79,7 @@ const normalize = (error: { readonly message: string; readonly hint?: unknown })
     ? error
     : new PluginOperationFailed({
         message: error.message,
-        hint: typeof error.hint === 'string' ? error.hint : 'Check the maocode home directory (MAOCODE_HOME) and its permissions, then retry.',
+        hint: typeof error.hint === 'string' ? error.hint : 'Check the maocode home directory (NOTRECODE_HOME) and its permissions, then retry.',
       })
 
 /** Offered as tools to agents and MCP callers; the destructive ones carry the MCP warning and require `confirm: true`. */

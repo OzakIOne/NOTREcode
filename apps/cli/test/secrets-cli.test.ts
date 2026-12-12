@@ -72,7 +72,7 @@ describe('mao secrets', () => {
         const listed = yield* runCliIn({ home: dirs.home, project: dirs.project, args: ['secrets'] })
         assert.isTrue(listed.success, everything(listed))
         assert.include(listed.stdout, 'ANTHROPIC_API_KEY')
-        assert.include(listed.stdout, 'MAOCODE_SECRET_ANTHROPIC_API_KEY')
+        assert.include(listed.stdout, 'NOTRECODE_SECRET_ANTHROPIC_API_KEY')
         assert.include(listed.stdout, 'set')
         assert.notInclude(everything(listed), pasted)
 

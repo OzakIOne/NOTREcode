@@ -10,7 +10,7 @@ import { writeRecording } from './scrub.ts'
 
 /**
  * Batch B6b: the five streaming commands (`threads tail`, `runs watch`, `drafts watch`, `ops watch`, `processes logs`).
- * Each baseline under `artifacts/render-parity/` was recorded from the hand-written command (`MAOCODE_RENDER_BASELINE=1`)
+ * Each baseline under `artifacts/render-parity/` was recorded from the hand-written command (`NOTRECODE_RENDER_BASELINE=1`)
  * before it learned `--remote`; the command must still print it.
  *
  * A stream never ends on its own, so a case is bounded: it reads a fixed number of stdout lines, then interrupts the
@@ -61,13 +61,13 @@ const transcriptOf = (options: {
     return scrub([head, ...read, '[interrupted]', stopped.stderr].join('\n'), options.dirs, options.url)
   }).pipe(Effect.scoped)
 
-/** Records (`MAOCODE_RENDER_BASELINE=1`, or a comma-separated list of names) or compares one transcript with its baseline. */
+/** Records (`NOTRECODE_RENDER_BASELINE=1`, or a comma-separated list of names) or compares one transcript with its baseline. */
 const recorder = (dirs: Scratch, env: Readonly<Record<string, string>>) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     const capture = Option.getOrElse(
-      yield* Config.option(Config.String('MAOCODE_RENDER_BASELINE')).pipe(Effect.orElseSucceed(() => Option.none<string>())),
+      yield* Config.option(Config.String('NOTRECODE_RENDER_BASELINE')).pipe(Effect.orElseSucceed(() => Option.none<string>())),
       () => '',
     )
     const directory = path.resolve(import.meta.dirname, '..', 'artifacts', 'render-parity')
@@ -147,8 +147,8 @@ describe('batch B6b streams print the same text locally and over --remote-url', 
     () =>
       Effect.gen(function* () {
         const dirs = yield* scratch
-        // `MAOCODE_SECRET_ME` is the token the parity server accepts; the local run resolves the same alias.
-        const env = { MAOCODE_SECRET_ME: 'me-token' }
+        // `NOTRECODE_SECRET_ME` is the token the parity server accepts; the local run resolves the same alias.
+        const env = { NOTRECODE_SECRET_ME: 'me-token' }
         const state = yield* seed(dirs, env)
         // `processes logs` reads process output, which may hold secrets: @admin, `-f` (`processes.follow`) included.
         const parity = yield* remoteParity(dirs, { expose: ['@default', '@admin'], env })
@@ -185,7 +185,7 @@ describe('batch B6b streams print the same text locally and over --remote-url', 
     () =>
       Effect.gen(function* () {
         const dirs = yield* scratch
-        const env = { MAOCODE_SECRET_ME: 'me-token' }
+        const env = { NOTRECODE_SECRET_ME: 'me-token' }
         const state = yield* seed(dirs, env)
         const parity = yield* remoteParity(dirs, { expose: ['@default'], env })
         const refusals = [

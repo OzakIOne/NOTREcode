@@ -16,7 +16,7 @@ import { installationBackup, installationRestorePreview } from '../../src/backup
 const [command, home, archive, target] = process.argv.slice(2)
 const profile = { pluginLoad: 'off' as const }
 const runtime = local(profile).pipe(
-  Layer.provide(Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MAOCODE_HOME: home ?? '' } })))),
+  Layer.provide(Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: home ?? '' } })))),
 )
 
 /**

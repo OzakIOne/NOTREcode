@@ -11,7 +11,7 @@ import { fill, maoCli, openSession, platform, press, seeAttached, seeText, seeVi
  * scrolled into view and washed. Then the thread delegates one task (`agent.delegate`) to a scripted child: its report
  * reaches the thread as "Subagent run completed <time>", which opens to the child's closing message and Open thread.
  *
- * Screenshots under `apps/web/artifacts/timeline-groups/` with `MAOCODE_SCREENSHOTS=1`.
+ * Screenshots under `apps/web/artifacts/timeline-groups/` with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 // The phone first: the desktop's Open thread leaves the child's thread in the layout the next page starts from.

@@ -21,7 +21,7 @@ import { openFileMenuItem, openInEditorCommand, openInEditorPicker, openPathComm
 
 /** What the plugin's config carries, plus the seams a test (or another entry point) sets instead of reading the machine. */
 export interface HostOpenPluginOptions extends HostOpenOptions {
-  /** The installation home the preferred editor is stored under. Default `$MAOCODE_HOME`, else `~/.maocode`. */
+  /** The installation home the preferred editor is stored under. Default `$NOTRECODE_HOME`, else `~/.maocode`. */
   readonly home?: string | undefined
 }
 
@@ -70,7 +70,7 @@ export const makeHostOpenPlugin = (options: HostOpenPluginOptions = {}) =>
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
       const host = yield* Host
       const platform = host.platform
-      const configuredHome = yield* Config.option(Config.String('MAOCODE_HOME'))
+      const configuredHome = yield* Config.option(Config.String('NOTRECODE_HOME'))
       const userHome = Option.getOrElse(yield* Config.option(Config.String('HOME')), () => path.sep)
       const home = options.home ?? Option.getOrElse(configuredHome, () => path.join(userHome, '.maocode'))
       const env = {

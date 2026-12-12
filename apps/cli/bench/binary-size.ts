@@ -189,7 +189,7 @@ const benchBinarySize = Effect.fn('bench binary-size')(function* () {
           for (const command of ['--version', '--help']) {
             const home = path.join(root, 'homes', `${label}${bytecode ? '-bc' : ''}${command}`)
             yield* fs.makeDirectory(home, { recursive: true })
-            const handle = ChildProcess.make(outfile, [command], { env: { MAOCODE_HOME: home }, extendEnv: true, stdin: 'ignore' })
+            const handle = ChildProcess.make(outfile, [command], { env: { NOTRECODE_HOME: home }, extendEnv: true, stdin: 'ignore' })
             const result = yield* spawner.string(handle).pipe(
               Effect.map(text => ({ exitCode: 0, firstLine: text.split('\n')[0] ?? '' })),
               Effect.catch(() => Effect.succeed({ exitCode: 1, firstLine: '' })),

@@ -58,7 +58,7 @@ const serving = (command: ReadonlyArray<string>, options: { readonly env: Record
  * that resolves it:
  *
  *     $ mao usage --server vps
- *     error: secret:SERVER_VPS is not set: export MAOCODE_SECRET_SERVER_VPS in the server's environment, …
+ *     error: secret:SERVER_VPS is not set: export NOTRECODE_SECRET_SERVER_VPS in the server's environment, …
  *
  * while `mao threads list --server vps` answered. The narrowing only happens in a bundle
  * (`exposed/command-boot.ts` trusts the snapshot there and nowhere else), which is why the in-process suite passed
@@ -85,9 +85,12 @@ describe('a narrowed one-shot query resolves the paired server token', () => {
           assert.isTrue(built.success, `the build succeeds: ${built.output.slice(-2000)}`)
           const bundle = path.join(dist, 'mao.mjs')
           const base = { PATH: process.env.PATH ?? '', HOME: work }
-          const server = yield* serving([process.execPath, bundle, 'serve', '--port', '0'], { env: { ...base, MAOCODE_HOME: serverHome }, cwd: serverProject })
+          const server = yield* serving([process.execPath, bundle, 'serve', '--port', '0'], {
+            env: { ...base, NOTRECODE_HOME: serverHome },
+            cwd: serverProject,
+          })
           const mao = (home: string, args: ReadonlyArray<string>) =>
-            ran([process.execPath, bundle, ...args], { env: { ...base, MAOCODE_HOME: home, MAOCODE_PROJECT: serverProject }, cwd: serverProject })
+            ran([process.execPath, bundle, ...args], { env: { ...base, NOTRECODE_HOME: home, NOTRECODE_PROJECT: serverProject }, cwd: serverProject })
 
           const login = yield* mao(serverHome, ['web', 'login', '--json'])
           assert.isTrue(login.success, login.output)

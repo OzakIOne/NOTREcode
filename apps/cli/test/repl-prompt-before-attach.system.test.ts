@@ -38,9 +38,9 @@ describe('the REPL prompt under a shared server', () => {
             cwd: dirs.project,
             env: {
               HOME: dirs.home,
-              MAOCODE_HOME: dirs.home,
-              MAOCODE_PROJECT: dirs.project,
-              MAOCODE_SHARED_SERVER: 'auto',
+              NOTRECODE_HOME: dirs.home,
+              NOTRECODE_PROJECT: dirs.project,
+              NOTRECODE_SHARED_SERVER: 'auto',
               ...daemonKnobs,
               PATH: globalThis.process?.env?.PATH ?? '/usr/bin:/bin',
             },

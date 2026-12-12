@@ -57,7 +57,7 @@ describe('the CLI output inventory', () => {
         const dirs = yield* scratch
         const environment = ConfigProvider.layer(
           ConfigProvider.fromEnv({
-            env: { HOME: dirs.home, MAOCODE_HOME: dirs.home, MAOCODE_PROJECT: dirs.project, MAOCODE_SHARED_SERVER: 'off' },
+            env: { HOME: dirs.home, NOTRECODE_HOME: dirs.home, NOTRECODE_PROJECT: dirs.project, NOTRECODE_SHARED_SERVER: 'off' },
           }),
         )
         const output = yield* bufferedOutput
@@ -137,7 +137,7 @@ describe('the CLI output inventory', () => {
           assertBounded(`handWrittenRaw["${commandPath}"].why`, row.why)
           assert.isTrue(
             yield* fs.exists(path.join(artifacts, row.evidence)),
-            `mao ${commandPath} cites ${row.evidence}, which is not recorded: record it with MAOCODE_SCREENSHOTS=1`,
+            `mao ${commandPath} cites ${row.evidence}, which is not recorded: record it with NOTRECODE_SCREENSHOTS=1`,
           )
         }
         // The escape hatch stays an escape hatch: `--json` on `ops run` is the named operation's own output, not a report.

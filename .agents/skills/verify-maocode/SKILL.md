@@ -1,6 +1,6 @@
 ---
 name: verify-maocode
-description: Verify a maocode change on the real app through ONE scripted scratch instance — start web + kernel on a scratch MAOCODE_HOME and --port 0 with the scripted model (no tokens), drive it from the CLI and the browser, capture screenshots (desktop and phone) and CLI recordings, tear it down completely. Use instead of hand-building a dev environment, whenever a change needs proof on the running app (golden rule 9), when looking for existing evidence of a feature, or after adding or renaming an operation (the feature map must follow).
+description: Verify a maocode change on the real app through ONE scripted scratch instance — start web + kernel on a scratch NOTRECODE_HOME and --port 0 with the scripted model (no tokens), drive it from the CLI and the browser, capture screenshots (desktop and phone) and CLI recordings, tear it down completely. Use instead of hand-building a dev environment, whenever a change needs proof on the running app (golden rule 9), when looking for existing evidence of a feature, or after adding or renaming an operation (the feature map must follow).
 ---
 
 # Verify maocode
@@ -8,7 +8,7 @@ description: Verify a maocode change on the real app through ONE scripted scratc
 One command family, `node verification/src/scratch/main.ts` (from the repo root), owns the whole loop. Never start
 `apps/web/src/dev.ts` by hand, never reuse `~/.maocode`, never kill by pattern.
 
-**Cost: none.** The instance runs on the scripted model (`MAOCODE_SCRIPTED_MODEL`, replies `Scratch reply N: …`) in a
+**Cost: none.** The instance runs on the scripted model (`NOTRECODE_SCRIPTED_MODEL`, replies `Scratch reply N: …`) in a
 sealed environment: no provider key, no `~/.maocode`, `HOME` inside the scratch dir, so no signed-in CLI is adopted and
 no token or subscription can be spent. A change that needs a real model is a periodic check
 ([verification/README.md](../../../verification/README.md)), not this skill.
@@ -26,8 +26,8 @@ node verification/src/scratch/main.ts map --check
 
 ```sh
 S="node verification/src/scratch/main.ts"
-$S up                                    # prints web URL, home, pid and `export MAOCODE_VERIFY_DIR=…`
-export MAOCODE_VERIFY_DIR=<dir it printed>
+$S up                                    # prints web URL, home, pid and `export NOTRECODE_VERIFY_DIR=…`
+export NOTRECODE_VERIFY_DIR=<dir it printed>
 $S doctor                                # read-only; each ✗ names its fix
 $S mao -- threads new "my check"         # the real `mao` on the scratch home; recorded in <evidence>/cli.txt
 $S mao -- -p "hello"                     # a whole agent turn, scripted
@@ -40,7 +40,7 @@ $S gc --dry-run                          # lists instances whose owner died or l
    gitignored). Committed evidence belongs next to the feature (`apps/web/artifacts`, `apps/cli/artifacts`): copy the
    files you keep there.
 2. `up --turns <file>` replays your own scripted turns, a JSON array of `{"text": […]}` / `{"toolCalls": […]}` objects
-   (the `MAOCODE_SCRIPTED_MODEL` shape), instead of the default `Scratch reply N` lines: a `toolCalls` turn makes the
+   (the `NOTRECODE_SCRIPTED_MODEL` shape), instead of the default `Scratch reply N` lines: a `toolCalls` turn makes the
    agent issue a real tool call, so the thread draws a real tool row for the screenshot. A turn's `"match": "<regex>"`
    (tested against the conversation's first user message) gives it to that thread only, exactly as `mao` plays it, so a
    second thread or a retry cannot take a turn scripted for another; without any `match` the turns play in file order.
@@ -50,10 +50,10 @@ $S gc --dry-run                          # lists instances whose owner died or l
    it the instance has no project, so the project-scoped built-ins (the file and shell tools, their Files panel, the
    palette's Files tab) load nothing.
 3. `up --pass-env NAME[,NAME…]` also hands the server those variables from your shell, never printed (a missing one
-   is refused by name). `secret:ALIAS` reads `MAOCODE_SECRET_ALIAS`, the variable the server resolves that reference
+   is refused by name). `secret:ALIAS` reads `NOTRECODE_SECRET_ALIAS`, the variable the server resolves that reference
    from: a live proof the owner named runs as
-   `MAOCODE_SECRET_DISCORD_BOT_TOKEN="$(…)" $S up --pass-env secret:DISCORD_BOT_TOKEN`. The seal's own variables
-   (`HOME`, `MAOCODE_HOME`, the scripted model) cannot be passed.
+   `NOTRECODE_SECRET_DISCORD_BOT_TOKEN="$(…)" $S up --pass-env secret:DISCORD_BOT_TOKEN`. The seal's own variables
+   (`HOME`, `NOTRECODE_HOME`, the scripted model) cannot be passed.
    `up --config key=value` (repeatable) writes a setting into the scratch home through `mao config set` before the
    server boots, so a plugin configured at boot (chat-bridge's Discord listener) starts with it, and each value is read
    by its setting's Schema (`chat-bridge.discordGuild=123456789012345678` stays text, `server.port=8123` is a number).
@@ -142,12 +142,12 @@ with the same desktop and phone captures. Nothing is started or torn down there.
 
 ```sh
 S="node verification/src/scratch/main.ts"
-export MAOCODE_SECRET_REMOTE=<a token from that server's server.tokens>
+export NOTRECODE_SECRET_REMOTE=<a token from that server's server.tokens>
 $S shot --url http://100.64.0.5:3080 --token secret:REMOTE --name remote --expect "my thread" --phone-tap Threads
 $S smoke --url http://100.64.0.5:3080 --token secret:REMOTE   # runtime.info, a thread, both viewports, archived again
 ```
 
-1. `--token secret:ALIAS` reads `$MAOCODE_SECRET_<ALIAS>`; a literal token is refused, and no command, error or JSON line
+1. `--token secret:ALIAS` reads `$NOTRECODE_SECRET_<ALIAS>`; a literal token is refused, and no command, error or JSON line
    ever prints the value. The token needs the remote `server.expose` to serve `threads.create`/`threads.get` (and the
    app's own reads; `@default` plus `@ui` covers a normal `mao serve`).
 2. `--url` is what `mao serve` printed (it serves no page). The repo's web app is served locally on a loopback port and
@@ -167,7 +167,7 @@ the commands that drive it, and its recorded evidence (CLI transcripts, desktop 
 row before verifying a feature; a row with only a test directory has no recorded UI or CLI proof yet.
 
 Evidence nobody wrote by hand comes from `node --run proofs:generate` (help + a safe read-only call per operation,
-desktop + phone captures per panel kind and Settings section, TUI snapshot pairs; captures need `MAOCODE_SCREENSHOTS=1`,
+desktop + phone captures per panel kind and Settings section, TUI snapshot pairs; captures need `NOTRECODE_SCREENSHOTS=1`,
 run it on a remote worker). `node --run features:check` counts the surfaces still uncovered against a ratchet that only
 goes down ([verification/README.md](../../../verification/README.md#generated-evidence-node---run-proofsgenerate)).
 

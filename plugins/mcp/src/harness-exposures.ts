@@ -21,7 +21,7 @@ const runArgument = { field: 'runId', env: 'MAO_RUN_ID' }
  * (`nothing-to-load`), never what a reader should see.
  */
 const trustStateLine =
-  '{status|map:trusted=✓ trusted,untrusted=✗ untrusted,changed=! changed}  {project}[[ · {source|map:store=a stored grant,default=config trust.default,environment=MAOCODE_TRUST_ALL=1,nothing-to-load=nothing to load,none=no grant recorded}]]'
+  '{status|map:trusted=✓ trusted,untrusted=✗ untrusted,changed=! changed}  {project}[[ · {source|map:store=a stored grant,default=config trust.default,environment=NOTRECODE_TRUST_ALL=1,nothing-to-load=nothing to load,none=no grant recorded}]]'
 
 const processLine = '{name}\t{status}\t{pid|default:-}\t{updatedAt|time}\t{command}[[\t{note}]]'
 

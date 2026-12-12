@@ -99,7 +99,7 @@ durable run once a model answers: `mao runs list` shows it, and a turn that park
 ## 4. Open the web UI
 
 `mao serve` serves the page itself: it prints its address, then a one-use login link (a QR code too, on a terminal).
-With no `server.tokens` it mints the owner token on loopback or a tailnet address (stored in `MAOCODE_HOME/secrets`, mode
+With no `server.tokens` it mints the owner token on loopback or a tailnet address (stored in `NOTRECODE_HOME/secrets`, mode
 `0600`, never printed); a public bind refuses with the one-line fix instead of asking you to edit JSON. That owner
 credential, and the browser sessions it signs in, carry the owner's own grant (`@default`, `@ui` and `@admin`), so the
 page works on a fresh home without editing `server.expose`; every other token still gets `server.expose` and nothing

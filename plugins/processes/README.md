@@ -9,7 +9,7 @@ reattaches to the same supervisor instead of starting a second one.
 
 | Operation            | Kind         | What it does                                                                                                                                                                                                                                                                                          |
 | -------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `processes.start`    | mutation     | Starts `command` (through `/bin/sh`) in `cwd` under the supervisor. Idempotent by `name`: while that name runs, the running record comes back instead of a duplicate. Named `ports` become `MAOCODE_PORT_<NAME>`.                                                                                     |
+| `processes.start`    | mutation     | Starts `command` (through `/bin/sh`) in `cwd` under the supervisor. Idempotent by `name`: while that name runs, the running record comes back instead of a duplicate. Named `ports` become `NOTRECODE_PORT_<NAME>`.                                                                                   |
 | `processes.input`    | mutation     | Types into a process started with `terminal: { cols, rows }` (a shell on a pseudo-terminal): `data` is what a keyboard sends, escapes included. Skips the start lock, so typing never waits on another start.                                                                                         |
 | `processes.resize`   | mutation     | Sets a terminal process's size in cells; the shell redraws for it.                                                                                                                                                                                                                                    |
 | `processes.list`     | query        | Every process of the installation: running first, then by name. `thread` keeps only the processes that thread started.                                                                                                                                                                                |
@@ -35,7 +35,7 @@ and the supervisor backs off 1 s between attempts. The decision is the pure `dec
 
 `processesPlugin(options?)`:
 
-- `home`: where `<home>/processes` lives. Default `MAOCODE_HOME`, else `$HOME/.maocode` (the same rule
+- `home`: where `<home>/processes` lives. Default `NOTRECODE_HOME`, else `$HOME/.maocode` (the same rule
   `packages/runtime` uses). Tests and other installations pass it explicitly.
 - `requestTimeoutMs` (10 s), `spawnTimeoutMs` (15 s): bounds on one control request and on a freshly spawned supervisor.
 - `followPollMs` (100 ms): how often `processes.follow` asks the supervisor and the log for changes.
@@ -130,7 +130,7 @@ Evidence: [desktop](../../apps/web/artifacts/preview-desktop.png), [phone](../..
    reused for the new run (same log, counters reset); a running one is returned untouched.
 8. **The environment is inherited, secrets included.** A dev server needs the real environment (`DATABASE_URL`, tokens).
    `tools-core`'s agent shell strips credential-looking names; a process the user started explicitly does not. `env` is
-   merged over the supervisor's own environment, and `ports` are exported as `MAOCODE_PORT_<NAME>`.
+   merged over the supervisor's own environment, and `ports` are exported as `NOTRECODE_PORT_<NAME>`.
 
 ## Tests
 
@@ -163,7 +163,7 @@ Evidence: [desktop](../../apps/web/artifacts/preview-desktop.png), [phone](../..
    source checkout (it used to wait 15 s and point at a `supervisor.log` nobody wrote; dogfooding F17). A supervisor that
    exits before logging is reported with the command to run it by hand instead of the log.
 2. **No owner handoff ticket.** The plugin reattaches through the registration without proving who owns the
-   installation; a second maocode process with the same `MAOCODE_HOME` shares the supervisor deliberately. Giving one
+   installation; a second maocode process with the same `NOTRECODE_HOME` shares the supervisor deliberately. Giving one
    caller exclusive ownership (opencode's handoff ticket) is not implemented.
 3. **`orphaned` is a dead end for output.** Children left by a supervisor crash keep running but their pipes are gone;
    the record says so and `stop` can end them, but their output is lost. Re-adopting a pid's stdout is not possible

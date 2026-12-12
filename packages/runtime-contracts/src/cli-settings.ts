@@ -32,7 +32,7 @@ export const CliFileSettings = Schema.Struct({
   barePrompt: Schema.optionalKey(Schema.Literals(['explicit', 'chat'])),
   /**
    * Whether `mao` and `mao tui` attach to this installation's shared server. `auto` (default) starts one on demand,
-   * `attach` joins one that already runs without ever starting it, `off` stays in-process. `MAOCODE_SHARED_SERVER` wins.
+   * `attach` joins one that already runs without ever starting it, `off` stays in-process. `NOTRECODE_SHARED_SERVER` wins.
    */
   sharedServer: Schema.optionalKey(Schema.Literals(['off', 'attach', 'auto'])),
   /** Minutes without a terminal or a loaded project after which the shared server exits. Default 5. */
@@ -74,7 +74,7 @@ type FileSettings = typeof FileSettings.Type
 const decodeFileSettings = Schema.decodeUnknownOption(Schema.fromJsonString(FileSettings))
 
 /**
- * The installation home every pre-boot reader resolves: the `--home` flag, else `MAOCODE_HOME`, else `$HOME/.maocode`,
+ * The installation home every pre-boot reader resolves: the `--home` flag, else `NOTRECODE_HOME`, else `$HOME/.maocode`,
  * always absolute. `undefined` only when none of the three is set.
  */
 export const installationHomeOf = (options: {
@@ -82,7 +82,7 @@ export const installationHomeOf = (options: {
   readonly path: Path.Path
   readonly home?: string | undefined
 }): string | undefined => {
-  const explicit = [options.home, options.env['MAOCODE_HOME']].find(value => value !== undefined && value !== '')
+  const explicit = [options.home, options.env['NOTRECODE_HOME']].find(value => value !== undefined && value !== '')
   if (explicit !== undefined) return options.path.resolve(explicit)
   const userHome = options.env['HOME']
   return userHome === undefined || userHome === '' ? undefined : options.path.join(userHome, '.maocode')

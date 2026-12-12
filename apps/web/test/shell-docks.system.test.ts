@@ -9,7 +9,7 @@ import { openSession, platform, type Viewport } from './dev-session.ts'
  * the left, the main area, an optional right sidebar; any panel moves between them by drag or by the group menu, a
  * sidebar collapses, the arrangement survives a reload. The theme follows the system until picked (switch, palette),
  * Settings opens as a dialog that expands or becomes a tab, and settings draw per-type controls.
- * `MAOCODE_SCREENSHOTS=1` writes `artifacts/shell-{desktop,phone}-NN-*.png`.
+ * `NOTRECODE_SCREENSHOTS=1` writes `artifacts/shell-{desktop,phone}-NN-*.png`.
  */
 const desktop: Viewport = { name: 'desktop', width: 1440, height: 900, colorScheme: 'light' }
 const phone: Viewport = { name: 'phone', width: 390, height: 844, colorScheme: 'dark' }
@@ -46,7 +46,7 @@ describe('the shell as docklayout areas', () => {
       'moves a thread into the sidebar and back, docks on the right, collapses, keeps it all over a reload',
       () =>
         Effect.gen(function* () {
-          const { paths, open, pageErrors } = yield* openSession(JSON.stringify([]), { env: { MAOCODE_WEB_ENABLE: 'tracing' } })
+          const { paths, open, pageErrors } = yield* openSession(JSON.stringify([]), { env: { NOTRECODE_WEB_ENABLE: 'tracing' } })
           const page = yield* open(desktop)
           const shoot = (name: string) => paths.shoot(page, `shell-desktop-${name}.png`)
           yield* ready(page)

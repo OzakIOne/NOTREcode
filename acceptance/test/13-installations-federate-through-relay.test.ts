@@ -7,7 +7,7 @@ const Created = Schema.Struct({ did: Schema.String })
 const MessagePage = Schema.Struct({ messages: Schema.Array(Schema.Struct({ seq: Schema.Number, author: Schema.Struct({ id: Schema.String }) })) })
 
 const tokenB = 'installation-b-token'
-const secretB = { MAOCODE_SECRET_B: tokenB }
+const secretB = { NOTRECODE_SECRET_B: tokenB }
 
 /**
  * VT8 / TR1: two installations, neither reachable at a public URL. B runs `mao serve` and holds a connection to a relay;
@@ -26,7 +26,7 @@ describe('criterion 13: two installations without a public URL federate through 
         const relayPort = yield* freePort
         const relay = yield* spawnLongRunning('node', [path.join(root, 'plugins/relay/src/node.ts')], {
           cwd: root,
-          env: { MAOCODE_RELAY_HOST: '127.0.0.1', MAOCODE_RELAY_PORT: String(relayPort) },
+          env: { NOTRECODE_RELAY_HOST: '127.0.0.1', NOTRECODE_RELAY_PORT: String(relayPort) },
         })
         yield* relay.waitFor(/^READY /)
         const relayUrl = `ws://127.0.0.1:${relayPort}`

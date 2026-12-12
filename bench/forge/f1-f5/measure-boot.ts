@@ -3,7 +3,7 @@ import { Clock, Console, Duration, Effect, FileSystem, Path, Stdio } from 'effec
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 
 /**
- * F1/F5 boot measurement: runs one built CLI bundle N times per command with `MAOCODE_BOOT_TRACE=1` and reports, per
+ * F1/F5 boot measurement: runs one built CLI bundle N times per command with `NOTRECODE_BOOT_TRACE=1` and reports, per
  * command, the median wall clock and the median of every phase row the boot table prints
  * (`packages/kernel/src/boot-trace.ts`). `--pin` runs every child under `taskset -c <cores>`, so a busy machine does not
  * move one variant against another.
@@ -11,7 +11,7 @@ import { ChildProcess, ChildProcessSpawner } from 'effect/process'
  * `--compare <dir>` measures two bundles in the same pass, alternating one run of each: on a loaded machine two
  * independent passes drift apart, while alternation moves both medians by the same amount.
  *
- * A measured run needs a primed `MAOCODE_HOME`: the first boot writes the generated-command manifest, which a narrowed
+ * A measured run needs a primed `NOTRECODE_HOME`: the first boot writes the generated-command manifest, which a narrowed
  * boot reads. `--home` and `--project` name one; otherwise the script makes a scratch pair and runs three warm-ups per
  * command and variant before the first sample.
  */
@@ -149,10 +149,10 @@ const main = Effect.gen(function* () {
   const projectOf = (label: string) => (variants.length === 1 ? project : path.join(project, label))
   /** A variant's scratch home and project, and the one variable that makes a boot write its table. */
   const envOf = (label: string) => ({
-    MAOCODE_HOME: homeOf(label),
-    MAOCODE_PROJECT: projectOf(label),
-    MAOCODE_SHARED_SERVER: 'off',
-    MAOCODE_BOOT_TRACE: '1',
+    NOTRECODE_HOME: homeOf(label),
+    NOTRECODE_PROJECT: projectOf(label),
+    NOTRECODE_SHARED_SERVER: 'off',
+    NOTRECODE_BOOT_TRACE: '1',
   })
 
   /** One child: `taskset -c <cores> node <bundle> <args>` when pinned, the bare `node` call otherwise. */

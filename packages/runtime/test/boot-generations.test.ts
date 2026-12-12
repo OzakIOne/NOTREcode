@@ -19,7 +19,7 @@ const boot = (options: { readonly home: string; readonly profile: ProfileOptions
   Effect.gen(function* () {
     const kernel = yield* Kernel
     return yield* kernel.generation
-  }).pipe(Effect.provide(local(options.profile).pipe(Layer.provide(environment({ MAOCODE_HOME: options.home })))))
+  }).pipe(Effect.provide(local(options.profile).pipe(Layer.provide(environment({ NOTRECODE_HOME: options.home })))))
 
 describe('runtime boot', () => {
   it.live(

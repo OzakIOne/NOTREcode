@@ -124,11 +124,11 @@ describe('commit trailers in an agent shell', () => {
         const kernel = yield* trailerKernel()
         const workspace = yield* kernel.invoke(workspacesCreate, { thread: 'tr1', project: repo.root }).pipe(withInvocation(asThread('tr1')))
         const command = 'echo work > note.txt && jj commit -m "feat: a shell commit"'
-        yield* withProcessEnv({ JJ_CONFIG: config, MAOCODE_NO_TRAILERS: undefined })(shell({ kernel, command }))
+        yield* withProcessEnv({ JJ_CONFIG: config, NOTRECODE_NO_TRAILERS: undefined })(shell({ kernel, command }))
         const template = (what: string) => repo.jj.text(['log', '-r', '@-', '-T', what], { cwd: workspace.path })
         assert.include(yield* template('description'), trailer)
         // The same shell environment, one command later: the user's own settings are still loaded beside ours.
-        const user = yield* withProcessEnv({ JJ_CONFIG: config, MAOCODE_NO_TRAILERS: undefined })(shell({ kernel, command: 'jj config list --user' }))
+        const user = yield* withProcessEnv({ JJ_CONFIG: config, NOTRECODE_NO_TRAILERS: undefined })(shell({ kernel, command: 'jj config list --user' }))
         assert.include(user.stdout, 'user.name = "Trailer User"')
         assert.include(user.stdout, 'templates.commit_trailers')
       }).pipe(Effect.provide(services)),
@@ -136,14 +136,14 @@ describe('commit trailers in an agent shell', () => {
   )
 
   it.live(
-    'MAOCODE_NO_TRAILERS=1 leaves the shell commit untagged, whatever the setting says',
+    'NOTRECODE_NO_TRAILERS=1 leaves the shell commit untagged, whatever the setting says',
     () =>
       Effect.gen(function* () {
         const repo = yield* initRepo
         const config = yield* userJjConfig
         const kernel = yield* trailerKernel()
         const workspace = yield* kernel.invoke(workspacesCreate, { thread: 'tr1', project: repo.root }).pipe(withInvocation(asThread('tr1')))
-        yield* withProcessEnv({ JJ_CONFIG: config, MAOCODE_NO_TRAILERS: '1' })(
+        yield* withProcessEnv({ JJ_CONFIG: config, NOTRECODE_NO_TRAILERS: '1' })(
           shell({ kernel, command: 'echo work > note.txt && jj commit -m "feat: a shell commit"' }),
         )
         const description = yield* repo.jj.text(['log', '-r', '@-', '-T', 'description'], { cwd: workspace.path })
@@ -160,7 +160,7 @@ describe('commit trailers in an agent shell', () => {
         const config = yield* userJjConfig
         const kernel = yield* trailerKernel({ commitTrailers: false })
         const workspace = yield* kernel.invoke(workspacesCreate, { thread: 'tr1', project: repo.root }).pipe(withInvocation(asThread('tr1')))
-        yield* withProcessEnv({ JJ_CONFIG: config, MAOCODE_NO_TRAILERS: undefined })(
+        yield* withProcessEnv({ JJ_CONFIG: config, NOTRECODE_NO_TRAILERS: undefined })(
           shell({ kernel, command: 'echo work > note.txt && jj commit -m "feat: a shell commit"' }),
         )
         const description = yield* repo.jj.text(['log', '-r', '@-', '-T', 'description'], { cwd: workspace.path })
@@ -180,7 +180,7 @@ describe('commit trailers in an agent shell', () => {
         const config = yield* userJjConfig
         const kernel = yield* trailerKernel()
         const workspace = yield* kernel.invoke(workspacesCreate, { thread: 'g1', project: repo.root }).pipe(withInvocation(asThread('g1')))
-        const environment = yield* withProcessEnv({ JJ_CONFIG: config, MAOCODE_NO_TRAILERS: undefined })(
+        const environment = yield* withProcessEnv({ JJ_CONFIG: config, NOTRECODE_NO_TRAILERS: undefined })(
           shell({ kernel, command: 'printenv JJ_CONFIG', thread: 'g1' }),
         )
         assert.strictEqual(environment.stdout.trim(), config)

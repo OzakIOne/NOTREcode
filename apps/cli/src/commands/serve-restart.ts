@@ -24,7 +24,7 @@ interface ManagedUnit {
 const labelOf = (flavor: ServiceFlavor): string => (flavor === 'systemd' ? serveUnit.fileNameOf(flavor) : serveUnit.fileNameOf(flavor).replace(/\.plist$/u, ''))
 
 /**
- * Where this machine's unit would live: the OS user's service directory, never `MAOCODE_HOME` (the service manager only
+ * Where this machine's unit would live: the OS user's service directory, never `NOTRECODE_HOME` (the service manager only
  * reads its own directory). `null` where maocode ships no unit for the platform. `file` overrides the path for a caller
  * that already knows it (`--dir`) or for a fixture.
  */

@@ -22,7 +22,7 @@ export const homeOf = (caller: CallerShape) =>
 
 /**
  * The one refusal every federation command gives when the switch is off. It names this installation's own home (so it is
- * right under `MAOCODE_HOME`, not a hardcoded `~/.maocode`), the one command that turns federation on, and how the other
+ * right under `NOTRECODE_HOME`, not a hardcoded `~/.maocode`), the one command that turns federation on, and how the other
  * person gets the id `--with` wants: QA 2026-11-26, C4.2 named `~/.maocode/config.json` and stopped there.
  */
 export const federationOff = (directory: string) =>

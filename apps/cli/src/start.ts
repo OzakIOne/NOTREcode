@@ -64,7 +64,7 @@ const boot = Effect.gen(function* () {
   // A plugin file loaded later in this process imports maocode's own packages: register them before any command runs.
   yield* registerPluginApi
   // Only the build `mao-lkg` started does any work here (it compares itself with the installation's data).
-  if ((yield* variable('MAOCODE_LKG_ID')) !== '')
+  if ((yield* variable('NOTRECODE_LKG_ID')) !== '')
     yield* Effect.flatMap(
       Effect.promise(() => import('./lkg/launcher.ts')),
       module => module.warnWhenDataIsNewer,

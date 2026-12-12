@@ -84,7 +84,7 @@ const WireRefusal = Schema.Struct({
 interface WorkerProofOptions {
   /** The deployment origin. Plain `http:` is accepted only for a literal loopback origin (a local proof). */
   readonly origin: string
-  /** `MAOCODE_TOKEN`, read from the environment by the entry point: it never travels in argv and never prints. */
+  /** `NOTRECODE_TOKEN`, read from the environment by the entry point: it never travels in argv and never prints. */
   readonly token: Redacted.Redacted<string>
   /** `--seed`: the owner run allowed to create the marker. A periodic run leaves it off and only reads. */
   readonly seed?: boolean | undefined
@@ -206,7 +206,7 @@ export const runWorkerProof = (options: WorkerProofOptions) =>
         if (response.status !== 200)
           return yield* new Unmet({
             observed: `threads.list answered ${response.status}`,
-            hint: 'the profile serves threads.list; a 401 means MAOCODE_TOKEN is not this deployment secret',
+            hint: 'the profile serves threads.list; a 401 means NOTRECODE_TOKEN is not this deployment secret',
           })
         const page = yield* decodeJson(MarkerPage, yield* read(response)).pipe(
           Effect.mapError(
@@ -286,7 +286,7 @@ export const runWorkerProof = (options: WorkerProofOptions) =>
         if (anonymous.status !== 401)
           return yield* new Unmet({
             observed: `POST /invoke/threads.create without a bearer answered ${anonymous.status}`,
-            hint: 'every invoke must require Authorization: Bearer $MAOCODE_TOKEN; an empty secret binding makes the profile accept anything',
+            hint: 'every invoke must require Authorization: Bearer $NOTRECODE_TOKEN; an empty secret binding makes the profile accept anything',
           })
         const guessed = yield* call({
           installation: installations.primary,
@@ -297,7 +297,7 @@ export const runWorkerProof = (options: WorkerProofOptions) =>
         if (guessed.status !== 401)
           return yield* new Unmet({
             observed: `POST /invoke/threads.create with an unknown bearer answered ${guessed.status}`,
-            hint: 'only the deployment secret may authenticate a write; bind MAOCODE_TOKEN as a secret, not as a public var',
+            hint: 'only the deployment secret may authenticate a write; bind NOTRECODE_TOKEN as a secret, not as a public var',
           })
       }),
     )
@@ -310,7 +310,7 @@ export const runWorkerProof = (options: WorkerProofOptions) =>
         if (response.status !== 404)
           return yield* new Unmet({
             observed: `GET /probe answered ${response.status}`,
-            hint: 'drop MAOCODE_PROBE from the deployment: the kernel probe is unauthenticated and names kernel internals',
+            hint: 'drop NOTRECODE_PROBE from the deployment: the kernel probe is unauthenticated and names kernel internals',
           })
       }),
     )
@@ -438,7 +438,7 @@ export const runWorkerProof = (options: WorkerProofOptions) =>
     Effect.withSpan('worker proof'),
   )
 
-const usage = 'node deploy/src/worker-proof.ts --origin <https://worker> [--seed] [--thread <id>] [--json] (MAOCODE_TOKEN in the environment)'
+const usage = 'node deploy/src/worker-proof.ts --origin <https://worker> [--seed] [--thread <id>] [--json] (NOTRECODE_TOKEN in the environment)'
 
 /** The value of `--flag value`, or `undefined` when the flag is absent or has no value after it. */
 const flagValue = (argv: ReadonlyArray<string>, flag: string) => {
@@ -452,12 +452,12 @@ if (import.meta.main) {
     const origin = flagValue(argv, '--origin')
     if (origin === undefined) return yield* failure({ phase: 'setup', observed: 'no --origin was given', hint: usage, checks: [] })
     // The token comes from the environment: argv is world-readable, and a secret in it reaches every process list.
-    const token = yield* Config.Redacted('MAOCODE_TOKEN').pipe(
+    const token = yield* Config.Redacted('NOTRECODE_TOKEN').pipe(
       Effect.mapError(() =>
         failure({
           phase: 'setup',
-          observed: 'MAOCODE_TOKEN is not set in this environment',
-          hint: 'export MAOCODE_TOKEN=<the deployment secret> before running the proof',
+          observed: 'NOTRECODE_TOKEN is not set in this environment',
+          hint: 'export NOTRECODE_TOKEN=<the deployment secret> before running the proof',
           checks: [],
         }),
       ),

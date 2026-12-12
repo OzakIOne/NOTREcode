@@ -97,7 +97,7 @@ const boot = (options: {
   }).pipe(
     Effect.provide(
       local(options.onlyBuiltins === undefined ? profile : { ...profile, onlyBuiltins: options.onlyBuiltins }).pipe(
-        Layer.provideMerge(environment({ MAOCODE_HOME: options.home, MAOCODE_PROJECT: options.project, MAOCODE_SHARED_SERVER: 'off' })),
+        Layer.provideMerge(environment({ NOTRECODE_HOME: options.home, NOTRECODE_PROJECT: options.project, NOTRECODE_SHARED_SERVER: 'off' })),
       ),
     ),
   )

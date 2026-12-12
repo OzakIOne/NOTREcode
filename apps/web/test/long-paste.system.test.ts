@@ -6,7 +6,7 @@ import { openSession, platform, seeText, type Viewport } from './dev-session.ts'
 /**
  * Dogfood 2026-12-05 d-web #9: 400 lines of log (31 KB, under the 32 KiB byte threshold) went inline and grew the
  * composer to 320 px of log. A paste of 100 lines or more now goes in as a text file, as a 32 KiB one does. Screenshots
- * under `apps/web/artifacts/long-paste/` with `MAOCODE_SCREENSHOTS=1`.
+ * under `apps/web/artifacts/long-paste/` with `NOTRECODE_SCREENSHOTS=1`.
  */
 const viewports: ReadonlyArray<Viewport> = [
   { name: 'desktop', width: 1280, height: 800 },

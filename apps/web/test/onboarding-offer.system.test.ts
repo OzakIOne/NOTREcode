@@ -21,7 +21,7 @@ const step = 'harness/first-thread'
 /** The same step as the card spells its ids: `<plugin>-<id>`, so `onboarding-skip-<…>` names one element. */
 const stepId = step.replace('/', '-')
 
-/** `<MAOCODE_HOME>/onboarding.json`: the skipped set `onboarding.status` reports each step's status from. */
+/** `<NOTRECODE_HOME>/onboarding.json`: the skipped set `onboarding.status` reports each step's status from. */
 const OnboardingState = Schema.fromJsonString(Schema.Struct({ skipped: Schema.Array(Schema.String) }))
 
 const skippedInHome = (home: string) =>
@@ -97,7 +97,7 @@ describe('the first-run card', () => {
       'keeps a skipped step skipped across a reload, and offers it again after the reverse',
       () =>
         Effect.gen(function* () {
-          const { home, open, pageErrors } = yield* openSession('[]', { env: { MAOCODE_SCRIPTED_MODEL: undefined } })
+          const { home, open, pageErrors } = yield* openSession('[]', { env: { NOTRECODE_SCRIPTED_MODEL: undefined } })
           const page = yield* open(desktop)
           yield* allSteps(page)
           yield* expectStep(page, 'todo')

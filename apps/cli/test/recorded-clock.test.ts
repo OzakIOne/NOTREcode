@@ -19,7 +19,8 @@ describe('a recording boots on a fixed clock', () => {
       Effect.gen(function* () {
         const dirs = yield* scratch
         const scripted = yield* withScript(dirs, script)
-        const mao = (args: ReadonlyArray<string>) => runCliIn({ home: dirs.home, project: dirs.project, args, env: { ...scripted, MAOCODE_SCREENSHOTS: '1' } })
+        const mao = (args: ReadonlyArray<string>) =>
+          runCliIn({ home: dirs.home, project: dirs.project, args, env: { ...scripted, NOTRECODE_SCREENSHOTS: '1' } })
         const chat = yield* mao(['chat', 'new', 'count the files'])
         assert.isTrue(chat.success, chat.output)
         const runId = /run ([\w-]+): completed/u.exec(chat.stderr)?.[1] ?? ''

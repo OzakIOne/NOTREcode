@@ -65,7 +65,7 @@ const pristineInstallation = (name: string) =>
       XDG_DATA_HOME: path.join(loginHome, '.local', 'share'),
     }
     // A fresh home has no model: the scripted one would connect it and complete the card's required steps.
-    const session = yield* openSession('[]', { env: { ...env, MAOCODE_SCRIPTED_MODEL: undefined } })
+    const session = yield* openSession('[]', { env: { ...env, NOTRECODE_SCRIPTED_MODEL: undefined } })
     return { ...session, env, loginHome }
   })
 
@@ -82,7 +82,7 @@ const storedAccounts = (options: { readonly home: string; readonly env: Readonly
       Effect.gen(function* () {
         const handle = yield* spawner.spawn(
           ChildProcess.make(globalThis.process.execPath, [cli, 'accounts', 'list', '--json'], {
-            env: { ...options.env, MAOCODE_HOME: options.home, MAOCODE_OPEN: '0' },
+            env: { ...options.env, NOTRECODE_HOME: options.home, NOTRECODE_OPEN: '0' },
             extendEnv: false,
             stdin: 'ignore',
           }),
@@ -138,7 +138,7 @@ describe('the first screen', () => {
               OPENCODE_CONFIG_DIR: path.join(home, '.config', 'opencode'),
               XDG_DATA_HOME: path.join(home, '.local', 'share'),
               // A fresh home has no model: the scripted one would connect it and complete the card's required steps.
-              MAOCODE_SCRIPTED_MODEL: undefined,
+              NOTRECODE_SCRIPTED_MODEL: undefined,
             },
           })
 
@@ -229,7 +229,7 @@ describe('the first screen', () => {
                 const fs = yield* FileSystem.FileSystem
                 const path = yield* Path.Path
                 // The captures below live in their own directory; the earlier `first-view-*.png` stay as they were.
-                if (globalThis.process?.env.MAOCODE_SCREENSHOTS === '1')
+                if (globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1')
                   yield* fs.makeDirectory(path.join(import.meta.dirname, '..', 'artifacts', 'g2-onboarding-touch'), { recursive: true })
                 const { home, loginHome, env, paths, open, pageErrors } = yield* pristineInstallation(viewport.name)
                 const page = yield* open(viewport)

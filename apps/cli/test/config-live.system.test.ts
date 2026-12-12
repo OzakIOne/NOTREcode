@@ -29,7 +29,7 @@ describe('mao config against a running mao serve', () => {
         )
         const child = yield* spawner.spawn(
           ChildProcess.make('node', [path.join(import.meta.dirname, '..', 'src', 'main.ts'), 'serve', '--port', '0'], {
-            env: { MAOCODE_HOME: home, MAOCODE_PROJECT: home, MAOCODE_SECRET_T: 'token' },
+            env: { NOTRECODE_HOME: home, NOTRECODE_PROJECT: home, NOTRECODE_SECRET_T: 'token' },
             extendEnv: true,
             killSignal: 'SIGKILL',
           }),
@@ -145,7 +145,7 @@ describe('mao config against a running mao serve', () => {
         )
         const child = yield* spawner.spawn(
           ChildProcess.make('node', [path.join(import.meta.dirname, '..', 'src', 'main.ts'), 'serve', '--port', '0'], {
-            env: { MAOCODE_HOME: home, MAOCODE_PROJECT: home, MAOCODE_SECRET_T: 'token' },
+            env: { NOTRECODE_HOME: home, NOTRECODE_PROJECT: home, NOTRECODE_SECRET_T: 'token' },
             extendEnv: true,
             killSignal: 'SIGKILL',
           }),
@@ -212,7 +212,7 @@ describe('mao config against a running mao serve', () => {
         )
         const child = yield* spawner.spawn(
           ChildProcess.make('node', [path.join(import.meta.dirname, '..', 'src', 'main.ts'), 'serve', '--port', '0'], {
-            env: { MAOCODE_HOME: home, MAOCODE_PROJECT: home, MAOCODE_SECRET_T: 'token' },
+            env: { NOTRECODE_HOME: home, NOTRECODE_PROJECT: home, NOTRECODE_SECRET_T: 'token' },
             extendEnv: true,
             killSignal: 'SIGKILL',
           }),

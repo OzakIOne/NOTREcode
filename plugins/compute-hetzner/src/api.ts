@@ -19,7 +19,7 @@ const hintFor = (code: string, tokenRef: string) => {
   switch (code) {
     case 'unauthorized':
     case 'forbidden':
-      return `Hetzner refused the token: check that ${tokenRef} resolves to a Read & Write API token of the project (export MAOCODE_SECRET_${tokenRef.slice('secret:'.length)}), then retry.`
+      return `Hetzner refused the token: check that ${tokenRef} resolves to a Read & Write API token of the project (export NOTRECODE_SECRET_${tokenRef.slice('secret:'.length)}), then retry.`
     case 'invalid_input':
       return 'Check fleet.compute.hetzner serverType, location and image (and the spec region/image) against `hcloud server-type list`, `hcloud location list` and `hcloud image list`.'
     case 'resource_limit_exceeded':

@@ -5,7 +5,7 @@ import { Commands } from '../command.ts'
 /**
  * plans/17 AT4, RL3 and SR2 were Chromium-only: `apps/web/test/dev-session.ts` launched `chromium`, so a real-clipboard
  * paste, the relay's pairing handshake through WebCrypto and the replay page driven by a finger proved their claim on
- * one engine. `dev-session.ts` now takes `MAOCODE_BROWSER=chromium|webkit|firefox`, and this check is what makes the
+ * one engine. `dev-session.ts` now takes `NOTRECODE_BROWSER=chromium|webkit|firefox`, and this check is what makes the
  * other two run: the same three files again, on WebKit and Firefox, one engine × file per row of the report.
  *
  * A skipped file is not evidence (`verification/README.md`), and neither is an engine that never ran: a run that stops
@@ -146,7 +146,7 @@ export class BrowserEngines {
         .join('; ')}`,
       hint: [
         ...failures.map(
-          failure => `Reproduce it on that engine: MAOCODE_BROWSER=${failure.engine} pnpm exec vitest run ${failure.target.file} --project system`,
+          failure => `Reproduce it on that engine: NOTRECODE_BROWSER=${failure.engine} pnpm exec vitest run ${failure.target.file} --project system`,
         ),
         'Then read the failure: an engine that cannot do what the file asserts is the finding, not a reason to skip it.',
       ].join('\n'),
@@ -179,7 +179,7 @@ export const browserEngines: Check = {
             command: 'pnpm',
             args: ['exec', 'vitest', 'run', path.join(context.repoRoot, target.file), '--project', 'system'],
             cwd: context.repoRoot,
-            env: { MAOCODE_BROWSER: engine },
+            env: { NOTRECODE_BROWSER: engine },
             timeoutMs: 180_000,
           })
           trials.push({ engine, file: target.file, exitCode: result.exitCode, stdout: result.stdout, stderr: result.stderr })

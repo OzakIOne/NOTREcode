@@ -5,7 +5,7 @@
   "no_bundle": true,
   "r2_buckets": [{ "binding": "CACHE", "bucket_name": "maocode-cache-local" }],
   "vars": {
-    "MAOCODE_CACHE_READ_TOKEN": "local-test-read-token",
-    "MAOCODE_CACHE_WRITE_TOKEN": "local-test-write-token",
+    "NOTRECODE_CACHE_READ_TOKEN": "local-test-read-token",
+    "NOTRECODE_CACHE_WRITE_TOKEN": "local-test-write-token",
   },
 }

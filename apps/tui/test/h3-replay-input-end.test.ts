@@ -81,8 +81,8 @@ describe('the replay viewer at the end of its input', () => {
         assert.isTrue(Option.isSome(result), 'the artifact records a viewer that ended')
         const file = path.join(import.meta.dirname, '..', 'artifacts', 'h3-replay-input-end.txt')
         const text = `${samples(output)}\n`
-        if (process.env['MAOCODE_SCREENSHOTS'] === '1') yield* fs.writeFileString(file, text)
-        assert.strictEqual(yield* fs.readFileString(file), text, 'apps/tui/artifacts/h3-replay-input-end.txt drifted; refresh it with MAOCODE_SCREENSHOTS=1')
+        if (process.env['NOTRECODE_SCREENSHOTS'] === '1') yield* fs.writeFileString(file, text)
+        assert.strictEqual(yield* fs.readFileString(file), text, 'apps/tui/artifacts/h3-replay-input-end.txt drifted; refresh it with NOTRECODE_SCREENSHOTS=1')
       }),
     )
   })

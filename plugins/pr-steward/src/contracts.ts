@@ -106,7 +106,7 @@ export class MergeRefused extends Schema.TaggedError<MergeRefused>()('MergeRefus
 
 export class StewardStorageFailed extends Schema.TaggedError<StewardStorageFailed>()('StewardStorageFailed', {
   message: Schema.String,
-  hint: Schema.String.pipe(Schema.withConstructorDefault(Effect.succeed('Check that the maocode database under MAOCODE_HOME is writable.'))),
+  hint: Schema.String.pipe(Schema.withConstructorDefault(Effect.succeed('Check that the maocode database under NOTRECODE_HOME is writable.'))),
 }) {}
 
 const StewardError = Schema.Union([StewardNotFound, GhFailed, StewardStorageFailed])

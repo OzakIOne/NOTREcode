@@ -14,7 +14,7 @@ import { recordOutput, runCliIn, scratch, type Scratch } from './harness.ts'
  * `mao activity` on a scratch installation that loads one plugin file: the timeline shows that plugin generation
  * through the `plugin` kind the runtime contributes, and `--json` decodes to the operation's own output. Only the
  * `plugin` kind is requested, so the recording does not depend on the owners other chunks add. Recorded under
- * `apps/cli/artifacts/` with `MAOCODE_SCREENSHOTS=1`.
+ * `apps/cli/artifacts/` with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const live = (name: string, test: () => Effect.Effect<void, unknown, NodeServices.NodeServices | Scope.Scope>, timeout?: number) =>
@@ -145,7 +145,7 @@ describe('every command an activity row suggests exists', () => {
         const dirs = yield* scratch
         const environment = ConfigProvider.layer(
           ConfigProvider.fromEnv({
-            env: { HOME: dirs.home, MAOCODE_HOME: dirs.home, MAOCODE_PROJECT: dirs.project, MAOCODE_SHARED_SERVER: 'off' },
+            env: { HOME: dirs.home, NOTRECODE_HOME: dirs.home, NOTRECODE_PROJECT: dirs.project, NOTRECODE_SHARED_SERVER: 'off' },
           }),
         )
         const output = yield* bufferedOutput

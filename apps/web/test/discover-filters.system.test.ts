@@ -10,7 +10,7 @@ import { pairedTools } from './paired-page.ts'
  * filter independently (plugin rules 7 and 8). Each card carries its version and the day its source last changed. On a
  * 390 px phone the column becomes a sheet behind the toolbar's Filters button.
  *
- * Screenshots under `apps/web/artifacts/r75-ui/` with `MAOCODE_SCREENSHOTS=1`.
+ * Screenshots under `apps/web/artifacts/r75-ui/` with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const Opened = Schema.Struct({
@@ -67,7 +67,7 @@ describe('web: Discover’s filter column', () => {
       () =>
         Effect.gen(function* () {
           const { open, paths, pageErrors } = yield* openSession('[]', { browserArgs: webmcpBrowser })
-          if (globalThis.process?.env.MAOCODE_SCREENSHOTS === '1') {
+          if (globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1') {
             const fs = yield* FileSystem.FileSystem
             const path = yield* Path.Path
             yield* fs.makeDirectory(path.join(paths.artifacts, 'r75-ui'), { recursive: true })

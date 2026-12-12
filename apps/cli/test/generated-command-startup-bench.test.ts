@@ -30,9 +30,9 @@ import {
 /** Artifact A prints a table-sized answer, B a short one: the size difference is recorded, never compared as equal work. */
 const verbose = (label: string) => `#!/bin/sh\necho "${label}: a generated table of 351 rows"\n`
 
-/** Prints the opt-in boot table on stderr only when `MAOCODE_BOOT_TRACE=1`, like the real bundle (`start.ts`). */
+/** Prints the opt-in boot table on stderr only when `NOTRECODE_BOOT_TRACE=1`, like the real bundle (`start.ts`). */
 const traced = (label: string) =>
-  `#!/bin/sh\nif [ -n "\${MAOCODE_BOOT_TRACE:-}" ]; then echo "mao boot phases (ms) · MAOCODE_BOOT_TRACE=1" >&2; fi\necho "${label}: a generated table of 351 rows"\n`
+  `#!/bin/sh\nif [ -n "\${NOTRECODE_BOOT_TRACE:-}" ]; then echo "mao boot phases (ms) · NOTRECODE_BOOT_TRACE=1" >&2; fi\necho "${label}: a generated table of 351 rows"\n`
 
 const nodeScript = (label: string) => `console.log(${JSON.stringify(`${label}: a generated table of 351 rows`)})\n`
 
@@ -177,7 +177,7 @@ describe('the generated-command startup bench', () => {
         assert.isAtLeast(row.samples, 2, `${row.runtime} ${row.workload} merges both orders`)
         assert.isTrue(Number.isFinite(row.p50), `${row.runtime} ${row.workload} ${row.side} has a p50`)
         assert.isAtMost(row.p50, row.p90)
-        assert.isFalse(row.bootTrace, 'no trace without MAOCODE_BOOT_TRACE=1')
+        assert.isFalse(row.bootTrace, 'no trace without NOTRECODE_BOOT_TRACE=1')
       }
       for (const runtime of runtimes)
         for (const workload of workloads) {
@@ -206,7 +206,7 @@ describe('the generated-command startup bench', () => {
       assert.deepStrictEqual(
         measured.samples.map(sample => sample.bootTrace),
         [true, true],
-        'MAOCODE_BOOT_TRACE=1 reaches both sides, so the trace is recorded and not a surprise',
+        'NOTRECODE_BOOT_TRACE=1 reaches both sides, so the trace is recorded and not a surprise',
       )
     }),
   )

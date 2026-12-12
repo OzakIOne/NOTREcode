@@ -68,7 +68,7 @@ describe('phone tabs', () => {
       'goes back to the panel shown before on a phone, and closes every tab down to the empty main area',
       () =>
         Effect.gen(function* () {
-          const { paths, open, pageErrors } = yield* openSession(JSON.stringify([]), { env: { MAOCODE_WEB_ENABLE: 'tracing' } })
+          const { paths, open, pageErrors } = yield* openSession(JSON.stringify([]), { env: { NOTRECODE_WEB_ENABLE: 'tracing' } })
           const page = yield* open(desktop)
           yield* ready(page)
           yield* Effect.promise(async () => {

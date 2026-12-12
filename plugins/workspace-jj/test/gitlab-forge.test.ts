@@ -60,7 +60,7 @@ const fakeGitLab = (options: { readonly merged?: boolean } = {}) =>
 
 const token: SecretsShape = { resolve: () => Effect.succeed(Redacted.make('fixture-token-never-printed')) }
 const missingToken: SecretsShape = {
-  resolve: ref => Effect.fail(new SecretNotFound({ ref, variable: 'MAOCODE_SECRET_GITLAB', message: 'not set', hint: 'mao secrets set GITLAB' })),
+  resolve: ref => Effect.fail(new SecretNotFound({ ref, variable: 'NOTRECODE_SECRET_GITLAB', message: 'not set', hint: 'mao secrets set GITLAB' })),
 }
 
 describe('GitLab forge adapter', () => {

@@ -46,9 +46,9 @@ describe('web app assets', () => {
 
   /**
    * A process that must not read the shared `apps/web/dist` (another build empties and rewrites it while this one reads)
-   * serves the build it made with `--out-dir`: `MAOCODE_WEB_DIST` names it, and the loader reads that directory instead.
+   * serves the build it made with `--out-dir`: `NOTRECODE_WEB_DIST` names it, and the loader reads that directory instead.
    */
-  it.effect('MAOCODE_WEB_DIST serves the build in the directory it names', () =>
+  it.effect('NOTRECODE_WEB_DIST serves the build in the directory it names', () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
@@ -57,7 +57,7 @@ describe('web app assets', () => {
       yield* fs.writeFileString(path.join(outDir, 'index.html'), '<!doctype html><title>private build</title>')
       yield* fs.writeFileString(path.join(outDir, 'assets', 'app.js'), 'export {}')
       const loader = yield* loadWebAssets
-      const assets = yield* loader.pipe(Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromEnv({ env: { MAOCODE_WEB_DIST: outDir } })))
+      const assets = yield* loader.pipe(Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromEnv({ env: { NOTRECODE_WEB_DIST: outDir } })))
       assert.isTrue(Option.isSome(assets), 'the named build is found')
       assert.deepStrictEqual([...Option.getOrThrow(assets).keys()].toSorted(), ['/assets/app.js', '/index.html'])
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),

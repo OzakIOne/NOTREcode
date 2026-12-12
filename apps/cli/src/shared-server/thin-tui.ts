@@ -116,7 +116,7 @@ const tuiSettings = (options: ThinTuiOptions) =>
       ...(options.color === undefined ? [] : ['--color', options.color]),
       ...(options.mouse === undefined ? [] : [options.mouse ? '--mouse' : '--no-mouse']),
     ]
-    const settings = yield* environment(options.tokenEnv ?? 'MAOCODE_TOKEN')
+    const settings = yield* environment(options.tokenEnv ?? 'NOTRECODE_TOKEN')
     const parsed = parseArguments(argv, settings)
     if (parsed._tag !== 'Run') return Option.none()
     return Option.some({ options: parsed.options, mouse: mouseEnabled({ flag: parsed.options.mouse, setting: yield* mouseSetting, env: settings }) })

@@ -43,7 +43,7 @@ const session = <A, E>(options: {
   readonly home: string
   readonly profile: ProfileOptions
   readonly use: Effect.Effect<A, E, Kernel | LiveConfig | Runtime | FileSystem.FileSystem | Path.Path | Scope.Scope>
-}) => options.use.pipe(Effect.provide(local(options.profile).pipe(Layer.provide(environment({ MAOCODE_HOME: options.home })))))
+}) => options.use.pipe(Effect.provide(local(options.profile).pipe(Layer.provide(environment({ NOTRECODE_HOME: options.home })))))
 
 /** The next configuration apply, subscribed before `trigger` runs so the file watch is observed without a sleep. */
 const nextApplied = <E, R>(trigger: Effect.Effect<unknown, E, R>) =>

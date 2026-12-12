@@ -31,7 +31,9 @@ describe('a settings section opens a view its plugin declares', () => {
       'the row names its plugin’s view, and pressing it opens that view',
       () =>
         Effect.gen(function* () {
-          const { paths, open, pageErrors } = yield* openSession('[]', { env: { MAOCODE_WEB_SETTINGS_OPENS_IN: 'tab', MAOCODE_WEB_ENABLE: 'plugin-manager' } })
+          const { paths, open, pageErrors } = yield* openSession('[]', {
+            env: { NOTRECODE_WEB_SETTINGS_OPENS_IN: 'tab', NOTRECODE_WEB_ENABLE: 'plugin-manager' },
+          })
           const page = yield* open(desktop)
           yield* openSettings(page, desktop)
           // The shell's Plugins section is the plugin manager's page: its views are what the row offers.
@@ -55,7 +57,7 @@ describe('a settings section opens a view its plugin declares', () => {
       'a phone offers the same row, saying it opens on a wider screen',
       () =>
         Effect.gen(function* () {
-          const { open, pageErrors } = yield* openSession('[]', { env: { MAOCODE_WEB_SETTINGS_OPENS_IN: 'tab', MAOCODE_WEB_ENABLE: 'plugin-manager' } })
+          const { open, pageErrors } = yield* openSession('[]', { env: { NOTRECODE_WEB_SETTINGS_OPENS_IN: 'tab', NOTRECODE_WEB_ENABLE: 'plugin-manager' } })
           const page = yield* open(phone)
           yield* openSettings(page, phone)
           // A phone shows the list alone: one section is picked from it, which pushes that section's panel over it.

@@ -517,7 +517,7 @@ const supervisorProgram = (paths: ProcessPaths, registry: Registry, control: Ret
           () =>
             new ProcessStorageFailure({
               message: 'the supervisor failed without a typed error',
-              hint: 'Retry; `supervisor.log` under MAOCODE_HOME/processes has the details.',
+              hint: 'Retry; `supervisor.log` under NOTRECODE_HOME/processes has the details.',
             }),
         )
         return { id: request.id, ok: false, error: encodeError(error) }
@@ -614,7 +614,7 @@ const supervisorProgram = (paths: ProcessPaths, registry: Registry, control: Ret
     yield* Effect.raceFirst(Effect.forever(poll), Deferred.await(shutdown))
   }).pipe(Effect.withSpan('processes supervise'))
 
-/** The supervisor's only flag: `--home <MAOCODE_HOME>`. */
+/** The supervisor's only flag: `--home <NOTRECODE_HOME>`. */
 const homeFlag = (argv: ReadonlyArray<string>): string | undefined => {
   const index = argv.indexOf('--home')
   return index === -1 ? undefined : argv[index + 1]
@@ -626,8 +626,8 @@ const program = Effect.gen(function* () {
   if (home === undefined)
     return yield* Effect.fail(
       new SupervisorStartFailed({
-        message: 'usage: processes supervisor --home <MAOCODE_HOME>',
-        hint: 'The supervisor serves one installation. Start it through `processes.start` (which passes the home for you), or add `--home` with the MAOCODE_HOME directory to serve.',
+        message: 'usage: processes supervisor --home <NOTRECODE_HOME>',
+        hint: 'The supervisor serves one installation. Start it through `processes.start` (which passes the home for you), or add `--home` with the NOTRECODE_HOME directory to serve.',
       }),
     )
   const fs = Context.get(base, FileSystem.FileSystem)
@@ -649,7 +649,7 @@ const program = Effect.gen(function* () {
 })
 
 /**
- * The supervisor for `--home <MAOCODE_HOME>`, run to completion. The direct entry below starts it from a source checkout;
+ * The supervisor for `--home <NOTRECODE_HOME>`, run to completion. The direct entry below starts it from a source checkout;
  * `mao __supervisor` starts the same Effect from inside a compiled binary, which cannot spawn the `.ts` entry.
  */
 export const runSupervisor = (): void => NodeRuntime.runMain({})(Effect.scoped(program))

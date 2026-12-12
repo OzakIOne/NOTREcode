@@ -9,7 +9,7 @@ import { pairedTools } from './paired-page.ts'
  * of theirs). A second watcher is an active agent run: a turn parked on the demo tool's approval is listed with
  * `includeRuns`, so both pages show `2 watching`, the chip's list names the `agent`, and the chip clears on both within
  * a second of the run ending: each follows `presence.changed`, which announces the run's end, instead of waiting for its
- * next 10 s heartbeat. `MAOCODE_SCREENSHOTS=1` writes
+ * next 10 s heartbeat. `NOTRECODE_SCREENSHOTS=1` writes
  * `artifacts/presence-{desktop,phone}-0{1,2}-*.png`.
  */
 const variants: ReadonlyArray<Viewport> = [

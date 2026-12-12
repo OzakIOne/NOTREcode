@@ -334,7 +334,7 @@ export const McpGatewayServer = Schema.Struct({
   name: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]+$/)),
   command: Schema.String,
   args: Schema.Array(Schema.String),
-  /** Variables the server process needs on top of the CLI's own environment (`MAOCODE_HOME`). */
+  /** Variables the server process needs on top of the CLI's own environment (`NOTRECODE_HOME`). */
   env: Schema.Record(Schema.String, Schema.String),
 })
 export type McpGatewayServer = typeof McpGatewayServer.Type

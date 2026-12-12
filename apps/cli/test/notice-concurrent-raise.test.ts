@@ -38,7 +38,7 @@ const sinkLayer = (options: { readonly readFileString: (path: string) => Effect.
     Path.layer,
     Stdio.layerTest({ stdin: Stream.empty, stdoutIsTerminal: Effect.succeed(true) }),
     Layer.succeed(CliSettings, settingsFromArgs(options.args ?? [], { stdoutIsTerminal: true, noColor: true, dumbTerminal: false })),
-    ConfigProvider.layer(ConfigProvider.fromEnv({ env: { HOME: '/scratch-home', MAOCODE_HOME: '/scratch-home' } })),
+    ConfigProvider.layer(ConfigProvider.fromEnv({ env: { HOME: '/scratch-home', NOTRECODE_HOME: '/scratch-home' } })),
   )
 
 const notice: Notice = { id: 'n1', line: 'notice one' }

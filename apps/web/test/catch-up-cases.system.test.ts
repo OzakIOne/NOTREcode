@@ -60,7 +60,7 @@ describe('web: catch-up in real-world cases', () => {
           const path = yield* Path.Path
           const project = path.resolve(import.meta.dirname, '..')
           const { open, openAt, pageErrors, paths } = yield* openSession(script, { devArgs: ['--project', project] })
-          if (globalThis.process?.env.MAOCODE_SCREENSHOTS === '1') {
+          if (globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1') {
             const fs = yield* FileSystem.FileSystem
             yield* fs.makeDirectory(path.join(paths.artifacts, 'poc-2026-12-05', 'catch-up'), { recursive: true })
           }

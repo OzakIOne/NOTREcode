@@ -174,7 +174,7 @@ describe('drop core', () => {
       const pair = yield* keyPair
       const privateKey = yield* privateKeyOf(pair)
       const fixture = secretStoreFixture()
-      const env = { MAOCODE_SECRET_DROP_KEY: privateKey }
+      const env = { NOTRECODE_SECRET_DROP_KEY: privateKey }
       return yield* Effect.gen(function* () {
         const sentinel = 'drop-accept-sentinel-42c1'
         const kernel = yield* dropKernel({ env, extra: [fixture.plugin] })

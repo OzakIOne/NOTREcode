@@ -24,7 +24,7 @@ describe('mao mcp serve', () => {
         const status = yield* kernel.invoke(mcpServersAdd, {
           server: {
             name: 'mao',
-            transport: { _tag: 'Stdio', command: 'node', args: [main, 'mcp', 'serve'], env: { MAOCODE_HOME: dirs.home, MAOCODE_PROJECT: dirs.project } },
+            transport: { _tag: 'Stdio', command: 'node', args: [main, 'mcp', 'serve'], env: { NOTRECODE_HOME: dirs.home, NOTRECODE_PROJECT: dirs.project } },
           },
         })
         assert.strictEqual(status.state, 'connected', status.error ?? '')
@@ -66,7 +66,7 @@ describe('mao mcp serve', () => {
         yield* fs.makeDirectory(path.join(dirs.home, 'data', 'config', 'threads'), { recursive: true })
         yield* fs.writeFileString(path.join(dirs.home, 'data', 'config', 'threads', `${thread}.json`), JSON.stringify({ approvals: { mode: 'full-access' } }))
         const kernel = yield* makeKernel([mcpPlugin({ connectTimeout: '20 seconds' })])
-        const env = { MAOCODE_HOME: dirs.home, MAOCODE_PROJECT: dirs.project }
+        const env = { NOTRECODE_HOME: dirs.home, NOTRECODE_PROJECT: dirs.project }
         const connect = (name: string, extra: Record<string, string>) =>
           kernel.invoke(mcpServersAdd, {
             server: {

@@ -52,7 +52,7 @@ describe('mao upgrade (built bundle)', () => {
           const dist = path.join(tmp, 'dist')
           const built = yield* build({ project, dist })
           assert.strictEqual(built.exitCode, 0, built.stderr)
-          const mao = (...args: ReadonlyArray<string>) => runCliIn({ home, project: elsewhere, args, env: { MAOCODE_LKG_ROOT: '', MAOCODE_LKG_ID: '' } })
+          const mao = (...args: ReadonlyArray<string>) => runCliIn({ home, project: elsewhere, args, env: { NOTRECODE_LKG_ROOT: '', NOTRECODE_LKG_ID: '' } })
           assert.isTrue((yield* mao('threads', 'new', 'kept across the upgrade')).success)
           const sql = <A>(use: (client: SqlClient.SqlClient) => Effect.Effect<A, unknown>) =>
             Effect.flatMap(Effect.service(SqlClient.SqlClient), use).pipe(

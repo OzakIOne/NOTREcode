@@ -6,7 +6,7 @@ import { openMenu, openSession, platform, seeAttached, seeText, seeVisible, type
  * Owner round 37's second pass, on a scratch instance (scripted model, no provider key): the theme cards draw each
  * theme's own still picture (Settings › Appearance and the setup page's theme screen), the first task is Explain this
  * repo and its answer carries a receipt line, Finish later keeps the place the next visit opens, and the composer's
- * picker groups the models by the account that runs them. Screenshots (`MAOCODE_SCREENSHOTS=1`):
+ * picker groups the models by the account that runs them. Screenshots (`NOTRECODE_SCREENSHOTS=1`):
  * `apps/web/artifacts/setup-page/setup-*-0{2,6}-*.png`, `themes/theme-cards-*.png`, `threads/first-answer-receipt-*.png`,
  * `accounts-r37/picker-groups-*.png`.
  */
@@ -23,7 +23,7 @@ describe('owner round 37: setup, themes, receipt and picker', () => {
           const { paths, open, openAt, pageErrors } = yield* openSession(
             JSON.stringify([{ text: ['A small CLI that greets people, laid out as src/ and test/.'] }]),
             {
-              env: { MAOCODE_WEB_SETTINGS_OPENS_IN: 'tab' },
+              env: { NOTRECODE_WEB_SETTINGS_OPENS_IN: 'tab' },
             },
           )
           for (const viewport of [desktop, phone]) {

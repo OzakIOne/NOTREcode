@@ -50,9 +50,9 @@ const flagOff = (value: string | undefined) => {
 export class MachineLock {
   private constructor() {}
 
-  /** Where the lock lives: `MAOCODE_TYPECHECK_LOCK_DIR`, else the user's cache directory. */
+  /** Where the lock lives: `NOTRECODE_TYPECHECK_LOCK_DIR`, else the user's cache directory. */
   static readonly directoryOf = (env: Readonly<Record<string, string | undefined>>): string | undefined => {
-    const given = env['MAOCODE_TYPECHECK_LOCK_DIR']
+    const given = env['NOTRECODE_TYPECHECK_LOCK_DIR']
     if (given !== undefined && given !== '') return given
     const cache = env['XDG_CACHE_HOME']
     if (cache !== undefined && cache !== '') return `${cache}/maocode`
@@ -60,8 +60,8 @@ export class MachineLock {
     return home === undefined || home === '' ? undefined : `${home}/.cache/maocode`
   }
 
-  /** `MAOCODE_TYPECHECK_LOCK=off` (or `0`): CI and a machine that can afford parallel checkers skip the wait. */
-  static readonly disabled = (env: Readonly<Record<string, string | undefined>>): boolean => flagOff(env['MAOCODE_TYPECHECK_LOCK'])
+  /** `NOTRECODE_TYPECHECK_LOCK=off` (or `0`): CI and a machine that can afford parallel checkers skip the wait. */
+  static readonly disabled = (env: Readonly<Record<string, string | undefined>>): boolean => flagOff(env['NOTRECODE_TYPECHECK_LOCK'])
 
   /** Runs `run` while holding the machine-wide typecheck lock, waiting (and saying who holds it) while another run does. */
   static readonly hold = acquire

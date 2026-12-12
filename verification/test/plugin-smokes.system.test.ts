@@ -18,18 +18,18 @@ import { handoffExternalCli, handoffSmokeScript } from '../src/checks/handoff.ts
  * the row of plans/17 it closes and the requirement that keeps it from spending on a machine that cannot prove it.
  */
 const smokes = [
-  { check: goalsLiveRound, script: goalsSmokeScript, optIn: 'MAOCODE_SMOKE_GOALS', ledger: 'GO2', key: 'DEEPSEEK_API_KEY' },
-  { check: handoffExternalCli, script: handoffSmokeScript, optIn: 'MAOCODE_SMOKE_HANDOFF', ledger: 'HF1', binary: 'claude' },
-  { check: artifactsVisionLive, script: artifactsSmokeScript, optIn: 'MAOCODE_SMOKE_ARTIFACTS', ledger: 'AT1', key: 'ANTHROPIC_API_KEY' },
-  { check: agentPlanReferences, script: agentPlanSmokeScript, optIn: 'MAOCODE_SMOKE_AGENT_PLAN', ledger: 'DC6', key: 'DEEPSEEK_API_KEY' },
+  { check: goalsLiveRound, script: goalsSmokeScript, optIn: 'NOTRECODE_SMOKE_GOALS', ledger: 'GO2', key: 'DEEPSEEK_API_KEY' },
+  { check: handoffExternalCli, script: handoffSmokeScript, optIn: 'NOTRECODE_SMOKE_HANDOFF', ledger: 'HF1', binary: 'claude' },
+  { check: artifactsVisionLive, script: artifactsSmokeScript, optIn: 'NOTRECODE_SMOKE_ARTIFACTS', ledger: 'AT1', key: 'ANTHROPIC_API_KEY' },
+  { check: agentPlanReferences, script: agentPlanSmokeScript, optIn: 'NOTRECODE_SMOKE_AGENT_PLAN', ledger: 'DC6', key: 'DEEPSEEK_API_KEY' },
 ] as const
 
-/** Every opt-in of the four smokes, empty: an exported `MAOCODE_SMOKE_GOALS=1` must not spend a turn either. */
+/** Every opt-in of the four smokes, empty: an exported `NOTRECODE_SMOKE_GOALS=1` must not spend a turn either. */
 const noOptIn = {
-  MAOCODE_SMOKE_GOALS: '',
-  MAOCODE_SMOKE_HANDOFF: '',
-  MAOCODE_SMOKE_ARTIFACTS: '',
-  MAOCODE_SMOKE_AGENT_PLAN: '',
+  NOTRECODE_SMOKE_GOALS: '',
+  NOTRECODE_SMOKE_HANDOFF: '',
+  NOTRECODE_SMOKE_ARTIFACTS: '',
+  NOTRECODE_SMOKE_AGENT_PLAN: '',
 }
 
 describe('the opt-in smokes the periodic checks spawn', () => {

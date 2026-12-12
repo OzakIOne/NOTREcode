@@ -46,7 +46,7 @@ export const runHook = (options: {
         ChildProcess.make(options.command, {
           cwd: options.cwd,
           shell: true,
-          env: { CLAUDE_PROJECT_DIR: options.cwd, MAOCODE_HOOK: '1', ...options.environment },
+          env: { CLAUDE_PROJECT_DIR: options.cwd, NOTRECODE_HOOK: '1', ...options.environment },
           extendEnv: true,
           stdin: 'pipe',
           stdout: 'pipe',

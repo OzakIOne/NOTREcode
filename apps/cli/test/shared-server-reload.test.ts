@@ -51,7 +51,7 @@ describe('shared server reload', () => {
       Effect.gen(function* () {
         const dirs = yield* scratch
         // What a project runtime boots with: the scratch installation, never this machine's.
-        const installation = ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MAOCODE_HOME: dirs.home } }))
+        const installation = ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: dirs.home } }))
         yield* Effect.gen(function* () {
           const runtimes = yield* makeRuntimes(dirs)
           // An attached terminal: it holds this entry's app for as long as its connection lives.
@@ -89,7 +89,7 @@ describe('shared server reload', () => {
     () =>
       Effect.gen(function* () {
         const dirs = yield* scratch
-        const installation = ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MAOCODE_HOME: dirs.home } }))
+        const installation = ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: dirs.home } }))
         yield* Effect.gen(function* () {
           const runtimes = yield* makeRuntimes(dirs)
           const handle = yield* runtimes.acquire(dirs.project)

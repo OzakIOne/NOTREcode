@@ -79,7 +79,7 @@ describe('web: contributed panel discovery and shell slot budgets', () => {
       () =>
         Effect.gen(function* () {
           const { paths, open, pageErrors } = yield* openSession(JSON.stringify([{ text: ['Done.'] }, { text: ['Done.'] }]), {
-            env: { MAOCODE_WEB_PLUGINS: fixture },
+            env: { NOTRECODE_WEB_PLUGINS: fixture },
           })
           for (const viewport of viewports) {
             const page = yield* open(viewport)

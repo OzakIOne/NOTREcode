@@ -14,11 +14,11 @@ const homeWith = (text: string | undefined) =>
   })
 
 describe('the pre-boot settings reader', () => {
-  it.effect('resolves --home and MAOCODE_HOME to the same absolute home', () =>
+  it.effect('resolves --home and NOTRECODE_HOME to the same absolute home', () =>
     Effect.gen(function* () {
       const path = yield* Path.Path
       const viaFlag = installationHomeOf({ env: { HOME: '/users/ana' }, path, home: 'homes/a' })
-      const viaEnv = installationHomeOf({ env: { HOME: '/users/ana', MAOCODE_HOME: 'homes/a' }, path })
+      const viaEnv = installationHomeOf({ env: { HOME: '/users/ana', NOTRECODE_HOME: 'homes/a' }, path })
       assert.strictEqual(viaFlag, viaEnv)
       assert.isTrue(path.isAbsolute(viaFlag ?? ''))
       assert.strictEqual(installationHomeOf({ env: { HOME: '/users/ana' }, path }), '/users/ana/.maocode')

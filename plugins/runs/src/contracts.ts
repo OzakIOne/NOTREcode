@@ -48,7 +48,7 @@ export class JournalError extends Schema.TaggedError<JournalError>()('JournalErr
   message: Schema.String,
   hint: Schema.String.pipe(
     Schema.withConstructorDefault(
-      Effect.succeed('Check that the runs database under MAOCODE_HOME is writable; runs.recover resumes stranded runs from their journal.'),
+      Effect.succeed('Check that the runs database under NOTRECODE_HOME is writable; runs.recover resumes stranded runs from their journal.'),
     ),
   ),
 }) {}

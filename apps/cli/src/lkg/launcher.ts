@@ -6,7 +6,7 @@ import { LkgStore } from './store.ts'
 
 /** Set by the launcher (shim or fallback) in the build it starts, so that build knows it is the fallback. */
 const launchedId = Effect.map(
-  Config.option(Config.String('MAOCODE_LKG_ID')),
+  Config.option(Config.String('NOTRECODE_LKG_ID')),
   Option.filter(id => id.length > 0),
 )
 
@@ -48,7 +48,7 @@ export const recoverFromBootFailure = Effect.fn('lkg boot fallback')(function* (
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
   const exitCode = yield* spawner.exitCode(
     ChildProcess.make(launch.command, [...launch.args, ...args], {
-      env: { MAOCODE_HOME: paths.home, MAOCODE_LKG_ROOT: paths.root, MAOCODE_LKG_ID: manifest.value.id },
+      env: { NOTRECODE_HOME: paths.home, NOTRECODE_LKG_ROOT: paths.root, NOTRECODE_LKG_ID: manifest.value.id },
       extendEnv: true,
       stdin: 'inherit',
       stdout: 'inherit',

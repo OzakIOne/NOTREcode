@@ -106,7 +106,7 @@ describe('mao upgrade --check on a packed install', () => {
           const check = (command: string, options: { readonly cwd: string; readonly env: Readonly<Record<string, string>>; readonly entry?: string }) =>
             run(command, [...(options.entry === undefined ? [] : [options.entry]), 'upgrade', '--check'], {
               cwd: options.cwd,
-              env: { ...options.env, HOME: home, MAOCODE_HOME: home, MAOCODE_SHARED_SERVER: 'off' },
+              env: { ...options.env, HOME: home, NOTRECODE_HOME: home, NOTRECODE_SHARED_SERVER: 'off' },
             })
 
           // The command, not the kind word: `InstallKind` has no `pnpm`, so a pnpm install is labelled `npm` and names

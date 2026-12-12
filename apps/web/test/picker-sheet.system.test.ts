@@ -7,7 +7,7 @@ import { openSession, platform, seeAttached, seeGone, type Viewport } from './de
  * DSH's phone picker: on a 390 px touch screen the composer's agent, model and effort picker is a bottom sheet over a
  * dimmed page — the whole width, on the bottom edge, every row and the Close a 44 px target, and no keyboard raised over
  * it on open. A desktop keeps the popover on the composer card, its search focused. Screenshots under
- * `apps/web/artifacts/web-thread-ux/` with `MAOCODE_SCREENSHOTS=1`.
+ * `apps/web/artifacts/web-thread-ux/` with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const phone: Viewport = { name: 'phone', width: 390, height: 844, touch: true }

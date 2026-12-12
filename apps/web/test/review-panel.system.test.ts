@@ -10,7 +10,7 @@ import { fill, openSession, openThreads, platform, pressKey, seeAttached, seeTex
  * workspace edits — one file with two hunks, one renamed file, one deleted file and one binary — so the panel draws the
  * totals `reviews.threadDiff` reports, the tree with its status letters, the hunks `n`/`N` walk, and the comment a line's
  * input posts back through `reviews.threadDiff`. Screenshots under `apps/web/artifacts/` (desktop 1280 and phone 390)
- * with `MAOCODE_SCREENSHOTS=1`.
+ * with `NOTRECODE_SCREENSHOTS=1`.
  *
  * The second run is the pane, not the window: the panel sits in a 360 px right dock of a 1280 px window and on a 390 px
  * phone, where a renamed nested path, a 200-character line and the comment editor have to stay readable and inside the

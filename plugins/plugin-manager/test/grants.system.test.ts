@@ -55,7 +55,7 @@ const session = <A, E>(home: string, use: Effect.Effect<A, E, Kernel | FileSyste
           Layer.mergeAll(
             NodeServices.layer,
             ConfigProvider.layer(
-              ConfigProvider.fromEnv({ env: { MAOCODE_HOME: home, MAOCODE_SECRET_TOKEN: 'token-value', MAOCODE_SECRET_OTHER: 'other-value' } }),
+              ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: home, NOTRECODE_SECRET_TOKEN: 'token-value', NOTRECODE_SECRET_OTHER: 'other-value' } }),
             ),
           ),
         ),

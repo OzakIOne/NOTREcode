@@ -8,13 +8,13 @@ import { Commands } from '../command.ts'
  * JSON `gh` prints (`plugins/{triggers,backlog,pr-steward}/test/*recorded*.test.ts`) or hand-written state. Neither
  * touches a real account, so nothing proves the wiring: the login, the flags, the shapes `gh` prints today.
  *
- * Each check below runs one of those tests with `MAOCODE_VERIFY_GH_*` set, which switches it to the real CLI and the
+ * Each check below runs one of those tests with `NOTRECODE_VERIFY_GH_*` set, which switches it to the real CLI and the
  * same assertions. That is why a passing run prints `1 passed` rather than `1 skipped`: a check that let a skipped file
  * count as proof would prove nothing at all, so the run asserts the pass it expected.
  *
  * Requirements are skips with the reason, never failures: no `gh` on PATH, no login, no scratch repository named. The
  * backlog check is the only one that writes, and it writes (a comment, a close, a reopen) only to the repository
- * `MAOCODE_VERIFY_GH_REPO` names — a scratch repository the person running it owns.
+ * `NOTRECODE_VERIFY_GH_REPO` names — a scratch repository the person running it owns.
  */
 
 /** The `gh` login every check needs: without one, `gh pr view` and `gh issue list` exit non-zero at once. */
@@ -72,15 +72,15 @@ export const triggersGithubPr: Check = {
   ledger: 'TR2',
   requires: {
     binaries: ['gh', 'pnpm'],
-    env: ['MAOCODE_VERIFY_GH_PR'],
-    note: 'needs a signed-in gh and a merged PR: MAOCODE_VERIFY_GH_PR=owner/name#12',
+    env: ['NOTRECODE_VERIFY_GH_PR'],
+    note: 'needs a signed-in gh and a merged PR: NOTRECODE_VERIFY_GH_PR=owner/name#12',
   },
   run: context =>
     live(context, {
       testPath: 'plugins/triggers/test/github-pr-recorded.test.ts',
-      variable: 'MAOCODE_VERIFY_GH_PR',
-      value: context.env['MAOCODE_VERIFY_GH_PR'] ?? '',
-      claim: `github.pr read ${context.env['MAOCODE_VERIFY_GH_PR'] ?? ''} through the real gh and fired merged with its mergedAt on the first observation`,
+      variable: 'NOTRECODE_VERIFY_GH_PR',
+      value: context.env['NOTRECODE_VERIFY_GH_PR'] ?? '',
+      claim: `github.pr read ${context.env['NOTRECODE_VERIFY_GH_PR'] ?? ''} through the real gh and fired merged with its mergedAt on the first observation`,
     }),
 }
 
@@ -96,19 +96,19 @@ export const backlogGithubSync: Check = {
   ledger: 'BL1',
   requires: {
     binaries: ['gh', 'pnpm'],
-    env: ['MAOCODE_VERIFY_GH_REPO'],
-    note: 'needs a signed-in gh and a scratch repository it may write to: MAOCODE_VERIFY_GH_REPO=owner/name',
+    env: ['NOTRECODE_VERIFY_GH_REPO'],
+    note: 'needs a signed-in gh and a scratch repository it may write to: NOTRECODE_VERIFY_GH_REPO=owner/name',
   },
   run: context =>
     Effect.gen(function* () {
-      const repo = context.env['MAOCODE_VERIFY_GH_REPO'] ?? ''
+      const repo = context.env['NOTRECODE_VERIFY_GH_REPO'] ?? ''
       if (repo === '')
         return Checks.skipped(
-          'no scratch repository: set MAOCODE_VERIFY_GH_REPO=owner/name — this check comments on, closes and reopens an issue, and only ever in the repository it is given',
+          'no scratch repository: set NOTRECODE_VERIFY_GH_REPO=owner/name — this check comments on, closes and reopens an issue, and only ever in the repository it is given',
         )
       return yield* live(context, {
         testPath: 'plugins/backlog/test/github-recorded.test.ts',
-        variable: 'MAOCODE_VERIFY_GH_REPO',
+        variable: 'NOTRECODE_VERIFY_GH_REPO',
         value: repo,
         claim: `backlog.sync imported ${repo} through the real gh, then pushed a comment, a close and a reopen`,
       })
@@ -127,14 +127,14 @@ export const prStewardCheck: Check = {
   ledger: 'PS1',
   requires: {
     binaries: ['gh', 'pnpm'],
-    env: ['MAOCODE_VERIFY_GH_PR'],
-    note: 'needs a signed-in gh and a closed or merged PR it can see: MAOCODE_VERIFY_GH_PR=owner/name#12',
+    env: ['NOTRECODE_VERIFY_GH_PR'],
+    note: 'needs a signed-in gh and a closed or merged PR it can see: NOTRECODE_VERIFY_GH_PR=owner/name#12',
   },
   run: context =>
     live(context, {
       testPath: 'plugins/pr-steward/test/gh-recorded.test.ts',
-      variable: 'MAOCODE_VERIFY_GH_PR',
-      value: context.env['MAOCODE_VERIFY_GH_PR'] ?? '',
-      claim: `the steward read ${context.env['MAOCODE_VERIFY_GH_PR'] ?? ''} through the real gh and decided from both rollup shapes`,
+      variable: 'NOTRECODE_VERIFY_GH_PR',
+      value: context.env['NOTRECODE_VERIFY_GH_PR'] ?? '',
+      claim: `the steward read ${context.env['NOTRECODE_VERIFY_GH_PR'] ?? ''} through the real gh and decided from both rollup shapes`,
     }),
 }

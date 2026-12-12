@@ -76,7 +76,7 @@ describe('browser-engines verdict', () => {
     expect(verdict.detail).toContain('clipboard-image.system.test.ts')
     expect(verdict.detail).toContain('AT4')
     // The way back in: the one command that reproduces it on that engine.
-    expect(verdict.hint).toContain('MAOCODE_BROWSER=webkit')
+    expect(verdict.hint).toContain('NOTRECODE_BROWSER=webkit')
     expect(verdict.hint).toContain(clipboard)
     // The assertion itself, not a count: the report says what the browser did not do.
     expect(verdict.evidence).toContain('#attachment-tray [data-part="pending-file"] img')

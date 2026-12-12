@@ -41,7 +41,7 @@ const environment = (variables: Record<string, string>) => Layer.mergeAll(NodeSe
 
 /** One process lifetime on `home`, as an entry point runs it. */
 const session = <A, E>(options: { readonly home: string; readonly use: Effect.Effect<A, E, Kernel> }) =>
-  options.use.pipe(Effect.provide(local(profile).pipe(Layer.provide(environment({ MAOCODE_HOME: options.home })))))
+  options.use.pipe(Effect.provide(local(profile).pipe(Layer.provide(environment({ NOTRECODE_HOME: options.home })))))
 
 /** This process's resident set now and its high-water mark, from `/proc/self/status` (kB); `null` off Linux. */
 const memory = Effect.gen(function* () {

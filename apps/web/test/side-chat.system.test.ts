@@ -8,7 +8,7 @@ import { fill, openSession, openThreads, platform, pressKey, seeAttached, seeTex
  * The side chat on the real app: the palette's "Ask in a side chat" opens the panel in the right dock, the thread keeps
  * its own panel next to it, a question typed there is answered in the side thread, and Promote copies that answer into the
  * thread as a note. The parent's message count proves the panel never posts on its own. At 1280 and 390 px; on a phone the
- * panel is a sheet under a 44 px Ask button. `MAOCODE_SCREENSHOTS=1` writes
+ * panel is a sheet under a 44 px Ask button. `NOTRECODE_SCREENSHOTS=1` writes
  * `apps/web/artifacts/side-chat-{desktop,phone}-0{1-open,2-answer,3-promoted}.png`.
  */
 

@@ -6,7 +6,7 @@ import { fill, openSession, platform, press, seeText, type Viewport } from './de
 /**
  * Switching threads holds the chrome still (owner round 21, item 1): the status bar across the window's bottom, its
  * items, the composer and the line under it keep their boxes, and the page records no layout shift outside the
- * conversation that changed. `MAOCODE_SCREENSHOTS=1` writes `apps/web/artifacts/chrome-r21/<step>.png`.
+ * conversation that changed. `NOTRECODE_SCREENSHOTS=1` writes `apps/web/artifacts/chrome-r21/<step>.png`.
  */
 
 const desktop: Viewport = { name: 'desktop', width: 1280, height: 800 }

@@ -26,7 +26,7 @@ const terminal = (options: { readonly home: string; readonly project: string; re
     spawnPty({
       args: options.args,
       cwd: options.project,
-      env: { HOME: options.home, MAOCODE_HOME: options.home, PATH: globalThis.process?.env?.PATH ?? '/usr/bin:/bin' },
+      env: { HOME: options.home, NOTRECODE_HOME: options.home, PATH: globalThis.process?.env?.PATH ?? '/usr/bin:/bin' },
       pidFile: options.pidFile,
     }),
     session => session.handle.kill({ killSignal: 'SIGKILL' }).pipe(Effect.ignore, Effect.timeoutOption('10 seconds')),
@@ -128,9 +128,9 @@ describe('a turn on a real terminal', () => {
             cwd: dirs.project,
             env: {
               HOME: dirs.home,
-              MAOCODE_HOME: dirs.home,
-              MAOCODE_PROJECT: dirs.project,
-              MAOCODE_SHARED_SERVER: 'off',
+              NOTRECODE_HOME: dirs.home,
+              NOTRECODE_PROJECT: dirs.project,
+              NOTRECODE_SHARED_SERVER: 'off',
               ...scripted,
               PATH: globalThis.process?.env?.PATH ?? '/usr/bin:/bin',
               // A terminal that is not `dumb` and a person who did not set NO_COLOR: the CLI may redraw a line here.

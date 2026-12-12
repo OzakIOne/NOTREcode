@@ -7,7 +7,7 @@ import { openSession, platform, type Viewport } from './dev-session.ts'
  * Drag handles read as handles (owner round 21, item 8): one quiet 6-dot glyph (Linear's and Notion's) drawn as an icon,
  * never as text, on the sidebar's header and a panel's header; the pointer turns to a grab hand over every handle (the
  * sidebar header, a panel header's grip, a launcher tile) and to a closed hand for the whole drag, whatever it passes
- * over. `MAOCODE_SCREENSHOTS=1` writes `apps/web/artifacts/chrome-r21/handles-*.png`.
+ * over. `NOTRECODE_SCREENSHOTS=1` writes `apps/web/artifacts/chrome-r21/handles-*.png`.
  */
 
 const desktop: Viewport = { name: 'desktop', width: 1280, height: 800 }

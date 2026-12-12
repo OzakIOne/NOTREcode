@@ -65,7 +65,7 @@ describe('mao -p --detach', () => {
             { match: 'detach-me', text: ['detached answer'] },
           ]),
         )
-        const daemon = yield* spawnDaemon({ home: dirs.home, env: { MAOCODE_SCRIPTED_MODEL: script, ...daemonKnobs }, stdin: 'ignore' })
+        const daemon = yield* spawnDaemon({ home: dirs.home, env: { NOTRECODE_SCRIPTED_MODEL: script, ...daemonKnobs }, stdin: 'ignore' })
         yield* Effect.addFinalizer(() => daemon.kill({ killSignal: 'SIGKILL' }).pipe(Effect.ignore, Effect.timeoutOption('10 seconds')))
         const slot = yield* eventually(readServer(dirs.home), 'the shared server wrote no server.json')
         yield* Effect.addFinalizer(() => killDaemons([slot.file.pid]))
@@ -74,8 +74,8 @@ describe('mao -p --detach', () => {
 
         const env = {
           HOME: dirs.home,
-          MAOCODE_HOME: dirs.home,
-          MAOCODE_SCRIPTED_MODEL: script,
+          NOTRECODE_HOME: dirs.home,
+          NOTRECODE_SCRIPTED_MODEL: script,
           PATH: globalThis.process?.env?.PATH ?? '/usr/bin:/bin',
         }
         const command = yield* oneShot({ args: ['-p', 'detach-me', '--detach'], project: dirs.project, env })
@@ -123,7 +123,7 @@ describe('mao -p --detach', () => {
         const command = yield* oneShot({
           args: ['-p', 'detach-me', '--detach'],
           project: dirs.project,
-          env: { HOME: dirs.home, MAOCODE_HOME: dirs.home, PATH: globalThis.process?.env?.PATH ?? '/usr/bin:/bin' },
+          env: { HOME: dirs.home, NOTRECODE_HOME: dirs.home, PATH: globalThis.process?.env?.PATH ?? '/usr/bin:/bin' },
         })
         const code = yield* command.handle.exitCode.pipe(Effect.timeoutOption('30 seconds'))
         const both = yield* command.text()

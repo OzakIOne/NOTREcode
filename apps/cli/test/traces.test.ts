@@ -57,7 +57,7 @@ describe('traces, run inspector and health on the CLI', () => {
         const failure = JSON.stringify({
           source: 'usage.record',
           problem: 'a model call was not recorded',
-          hint: 'Check that MAOCODE_HOME is writable.',
+          hint: 'Check that NOTRECODE_HOME is writable.',
           error: 'database is locked',
         })
         for (let attempt = 0; attempt < 3; attempt++) assert.isTrue((yield* mao('ops', 'run', 'health.report', failure)).success)

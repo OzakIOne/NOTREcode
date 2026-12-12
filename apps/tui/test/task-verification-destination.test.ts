@@ -28,10 +28,10 @@ const masked = (text: string) =>
     .replace(/b:[0-9a-z]{4}\b/gu, 'b:<id>')
     .replace(/task=[0-9a-z]{4}\b/gu, 'task=<id>')
 
-/** Evidence next to the feature (golden rule 9), written only with `MAOCODE_SCREENSHOTS=1`, so a run never rewrites it. */
+/** Evidence next to the feature (golden rule 9), written only with `NOTRECODE_SCREENSHOTS=1`, so a run never rewrites it. */
 const record = (name: string, seen: Seen) =>
   Effect.gen(function* () {
-    if (process.env['MAOCODE_SCREENSHOTS'] !== '1') return
+    if (process.env['NOTRECODE_SCREENSHOTS'] !== '1') return
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     const directory = path.join(import.meta.dirname, '..', 'artifacts', 'g2-task-verification')

@@ -8,7 +8,7 @@ import { ChildProcess, ChildProcessSpawner } from 'effect/process'
  * open pages without a reload.
  *
  * A child runs the production web build in watch mode (`apps/web/src/build.ts --watch`) into the directory the server
- * serves (`MAOCODE_WEB_DIST`, else `apps/web/dist`, as the web-app reads it). Each completed build refreshes the kernel's
+ * serves (`NOTRECODE_WEB_DIST`, else `apps/web/dist`, as the web-app reads it). Each completed build refreshes the kernel's
  * generation: the web-app re-reads its assets per generation, and a page that sees a generation after its first checks
  * the served build (`apps/web/src/web/build-skew.ts`) and swaps the views that changed, or offers Reload when the shell
  * did. Only a checkout has the build script; a bundle reports that and serves what it embedded. Runs, and owns the
@@ -22,7 +22,7 @@ export const watchHotWeb = (options: { readonly kernel: KernelShape; readonly re
     const host = yield* Host
     const script = yield* path.fromFileUrl(new URL('../../web/src/build.ts', import.meta.url))
     if (!(yield* fs.exists(script))) return yield* options.report('hot: this build has no web UI sources; web edits need a new build and mao serve --restart')
-    const override = yield* Config.option(Config.String('MAOCODE_WEB_DIST'))
+    const override = yield* Config.option(Config.String('NOTRECODE_WEB_DIST'))
     const outDir = Option.isSome(override) ? override.value : yield* path.fromFileUrl(new URL('../../web/dist', import.meta.url))
     const child = yield* spawner.spawn(
       ChildProcess.make(host.execPath, [script, '--watch', '--out-dir', outDir], {

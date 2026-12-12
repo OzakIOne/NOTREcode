@@ -383,14 +383,14 @@ describe('mouse setting', () => {
   })
 
   it.layer(NodeServices.layer)(it => {
-    it.effect('the standalone maocode-tui reads tui.mouse from --home, else MAOCODE_HOME', () =>
+    it.effect('the standalone maocode-tui reads tui.mouse from --home, else NOTRECODE_HOME', () =>
       Effect.gen(function* () {
         const path = yield* Path.Path
         const mouseOf = (home: string | undefined, env: Readonly<Record<string, string>>) =>
           Effect.map(readFileSettings({ home: installationHomeOf({ env, path, home }) }), read => read.settings.tui?.mouse)
         const off = yield* scratchHome({ tui: { mouse: false } })
         assert.isFalse(yield* mouseOf(off, {}))
-        assert.isFalse(yield* mouseOf(undefined, { MAOCODE_HOME: off }))
+        assert.isFalse(yield* mouseOf(undefined, { NOTRECODE_HOME: off }))
         assert.isUndefined(yield* mouseOf(yield* scratchHome({}), {}))
         assert.isUndefined(yield* mouseOf(`${off}-missing`, {}))
       }),

@@ -639,8 +639,8 @@ const destroyFirecracker = (input: {
     'exit 0',
   ].join('\n')
 
-/** The worker's pid file in the guest; `MAOCODE_GUEST_RUN` moves it (a test engine shares one /tmp between machines). */
-const guestPidFile = '"${MAOCODE_GUEST_RUN:-/tmp}/maocode-worker.pid"'
+/** The worker's pid file in the guest; `NOTRECODE_GUEST_RUN` moves it (a test engine shares one /tmp between machines). */
+const guestPidFile = '"${NOTRECODE_GUEST_RUN:-/tmp}/maocode-worker.pid"'
 /** Inside an OCI-image VM: records the worker's pid (a fork kills the copy it inherits) and execs the worker command. */
 const guestLaunch = (words: ReadonlyArray<string>) => ['/bin/sh', '-c', `echo $$ > ${guestPidFile}; exec "$@"`, 'sh', ...words]
 /** Inside a forked VM: stops the worker copied from the parent, whose id and connection are the parent's. */
@@ -669,9 +669,9 @@ const createSmolvm = (input: {
 /** Starts the worker in the smolvm machine; `--secret-env` copies the token from this shell's environment, never argv. */
 const startSmolvm = (input: { readonly smolvm: string; readonly name: string; readonly command: ReadonlyArray<string> }) =>
   [
-    'IFS= read -r MAOCODE_ENROLLMENT_TOKEN || exit 1',
-    'export MAOCODE_ENROLLMENT_TOKEN',
-    `exec ${q(input.smolvm)} machine exec --name ${q(input.name)} --detach --secret-env MAOCODE_ENROLLMENT_TOKEN=MAOCODE_ENROLLMENT_TOKEN -- ${guestLaunch(input.command).map(q).join(' ')}`,
+    'IFS= read -r NOTRECODE_ENROLLMENT_TOKEN || exit 1',
+    'export NOTRECODE_ENROLLMENT_TOKEN',
+    `exec ${q(input.smolvm)} machine exec --name ${q(input.name)} --detach --secret-env NOTRECODE_ENROLLMENT_TOKEN=NOTRECODE_ENROLLMENT_TOKEN -- ${guestLaunch(input.command).map(q).join(' ')}`,
   ].join('\n')
 
 /** Where a fork source's held smolvm slots are listed: one empty directory per slot, named after the slot machine. */
@@ -793,7 +793,7 @@ const startMicrosandbox = (input: { readonly msb: string; readonly name: string;
     `exec ${q(input.msb)} exec --detach ${q(input.name)} -- ${[
       '/bin/sh',
       '-c',
-      `MAOCODE_ENROLLMENT_TOKEN=$(cat /tmp/.maocode-enrollment); rm -f /tmp/.maocode-enrollment; export MAOCODE_ENROLLMENT_TOKEN; echo $$ > ${guestPidFile}; exec "$@"`,
+      `NOTRECODE_ENROLLMENT_TOKEN=$(cat /tmp/.maocode-enrollment); rm -f /tmp/.maocode-enrollment; export NOTRECODE_ENROLLMENT_TOKEN; echo $$ > ${guestPidFile}; exec "$@"`,
       'sh',
       ...input.command,
     ]
@@ -835,8 +835,8 @@ const createContainer = (input: { readonly homeRoot: string; readonly machineId:
 /** Replaces this machine's container with a fresh one; the token reaches docker through its environment only. */
 const startContainer = (input: { readonly docker: string; readonly name: string; readonly runArguments: ReadonlyArray<string> }) =>
   [
-    'IFS= read -r MAOCODE_ENROLLMENT_TOKEN || exit 1',
-    'export MAOCODE_ENROLLMENT_TOKEN',
+    'IFS= read -r NOTRECODE_ENROLLMENT_TOKEN || exit 1',
+    'export NOTRECODE_ENROLLMENT_TOKEN',
     `${q(input.docker)} rm --force ${q(input.name)} >/dev/null 2>&1`,
     `exec ${q(input.docker)} ${input.runArguments.map(q).join(' ')}`,
   ].join('\n')

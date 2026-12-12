@@ -70,7 +70,7 @@ describe('mao serve --safe', () => {
         assert.strictEqual(address?.safe, true, 'safe mode reaches the served host, so the page can say so')
         assert.strictEqual(
           address?.safeHint,
-          "Restart without --safe or unset MAOCODE_SAFE to boot with this installation's profile, project config and plugin files.",
+          "Restart without --safe or unset NOTRECODE_SAFE to boot with this installation's profile, project config and plugin files.",
         )
         // The broken project config and plugin file above would fail a normal boot: reaching the address is the proof
         // that neither was read.
@@ -83,7 +83,7 @@ describe('mao serve --safe', () => {
           name: 'serve-safe',
           command: 'mao serve --safe --port 0',
           text: [
-            'safe mode: core plugins only, no profile or project plugins (no profile settings, no project config, no plugin files). Drop --safe or unset MAOCODE_SAFE to boot normally.',
+            'safe mode: core plugins only, no profile or project plugins (no profile settings, no project config, no plugin files). Drop --safe or unset NOTRECODE_SAFE to boot normally.',
             url,
             `# ${dirs.home}/servers/served.json: ${JSON.stringify({ safe: address?.safe, safeHint: address?.safeHint })}`,
           ].join('\n'),

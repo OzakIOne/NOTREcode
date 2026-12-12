@@ -58,7 +58,7 @@ describe('a run’s compile cache', () => {
               command: 'node',
               args: [entry, main, ...args],
               cwd: work,
-              env: { MAOCODE_HOME: home, MAOCODE_SHARED_SERVER: 'off', ...env },
+              env: { NOTRECODE_HOME: home, NOTRECODE_SHARED_SERVER: 'off', ...env },
             })
 
           // 1. A source run fills `<home>/cache/node-compile/source`, under the installation it ran on.
@@ -77,7 +77,7 @@ describe('a run’s compile cache', () => {
           assert.isNotEmpty(entries.flat(), `the compile cache holds no entry (${versions.join(', ')}): Node wrote nothing, so the next run strips again`)
 
           // 2. The boot trace names the directory the run enabled, so a startup number says which cache it read.
-          const traced = yield* run(source, ['--help'], home, { MAOCODE_BOOT_TRACE: '1' })
+          const traced = yield* run(source, ['--help'], home, { NOTRECODE_BOOT_TRACE: '1' })
           assert.strictEqual(traced.exitCode, 0, traced.stderr)
           assert.include(traced.stderr, 'mao boot phases', 'the trace still prints its own table')
           const rows = traced.stderr.split('\n').filter(line => line.includes('compile cache'))
@@ -90,7 +90,7 @@ describe('a run’s compile cache', () => {
           const stampedHome = path.join(scratch, 'stamped-home')
           yield* fs.makeDirectory(stampedHome)
           const builtCache = path.join(stampedHome, 'cache', 'node-compile', 'compile-cache-test')
-          const built = yield* run(stamped, ['--help'], stampedHome, { MAOCODE_BOOT_TRACE: '1' })
+          const built = yield* run(stamped, ['--help'], stampedHome, { NOTRECODE_BOOT_TRACE: '1' })
           assert.strictEqual(built.exitCode, 0, built.stderr)
           assert.include(built.stdout, 'mao help <group>', 'the stamped entry ran the entry')
           assert.include(built.stderr, 'mao boot phases', 'the stamped run still traces its boot')
@@ -106,7 +106,7 @@ describe('a run’s compile cache', () => {
           yield* fs.writeFileString(path.join(previous, 'stale.cache'), 'the previous build wrote this entry\n')
           const sourceCache = path.join(stampedHome, 'cache', 'node-compile', 'source')
           yield* fs.makeDirectory(sourceCache, { recursive: true })
-          const after = yield* run(stamped, ['--help'], stampedHome, { MAOCODE_BOOT_TRACE: '1' })
+          const after = yield* run(stamped, ['--help'], stampedHome, { NOTRECODE_BOOT_TRACE: '1' })
           assert.strictEqual(after.exitCode, 0, after.stderr)
           assert.isFalse(yield* fs.exists(previous), 'a run kept the previous build’s compile cache')
           assert.isTrue(yield* fs.exists(builtCache), 'a run deleted the compile cache it had just enabled')

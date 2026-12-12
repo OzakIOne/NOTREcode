@@ -43,7 +43,7 @@ const CliKind = Schema.Literals(['claude', 'codex', 'opencode', 'copilot', 'vibe
 type CliKind = typeof CliKind.Type
 
 /** The env reference an API-key account resolves: the value stays in the server's environment, never here. */
-const secretExport = (account: Account): string => `export MAOCODE_SECRET_${(account.secret ?? 'secret:API_KEY').slice('secret:'.length)}=…`
+const secretExport = (account: Account): string => `export NOTRECODE_SECRET_${(account.secret ?? 'secret:API_KEY').slice('secret:'.length)}=…`
 
 /** The one line to run, in a terminal where this CLI lives; the browser never runs it. */
 const loginLine = (account: Account, instructions: LoginInstructions | undefined): string =>

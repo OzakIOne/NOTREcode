@@ -430,9 +430,9 @@ export const WatchtowerOptions = Schema.Struct({
   sources: Schema.optionalKey(Schema.Array(SourceSchema)).annotate({
     description: 'The watched projects: a git source, its `--help` commands and its config Schemas, the extractors a scan runs.',
   }),
-  /** Installation home; the git cache lives in `<home>/watchtower/sources`. Default `MAOCODE_HOME`, else `$HOME/.maocode`. */
+  /** Installation home; the git cache lives in `<home>/watchtower/sources`. Default `NOTRECODE_HOME`, else `$HOME/.maocode`. */
   home: Schema.optionalKey(Schema.String).annotate({
-    description: 'Installation home; the git cache lives in `<home>/watchtower/sources`. Default `MAOCODE_HOME`, else `$HOME/.maocode`.',
+    description: 'Installation home; the git cache lives in `<home>/watchtower/sources`. Default `NOTRECODE_HOME`, else `$HOME/.maocode`.',
   }),
   /** Commits kept per source per scan. Default 50. */
   maxCommits: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1_000 }))).annotate({

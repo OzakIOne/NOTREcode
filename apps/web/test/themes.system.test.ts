@@ -9,7 +9,7 @@ import { openMenu, openSession, pickOption, platform, seeAttached, seeGone, seeT
  * Settings › Appearance's theme picker (owner round 20 item 9, dshfiles' Appearance presets and gallery): every built-in
  * and contributed theme as a card with a light | dark preview; picking one paints its colours at once, draws its
  * decoration behind the conversation, holding still until Motion is on, and a reload paints it again. Screenshots:
- * `apps/web/artifacts/themes/` (`MAOCODE_SCREENSHOTS=1`).
+ * `apps/web/artifacts/themes/` (`NOTRECODE_SCREENSHOTS=1`).
  */
 
 const desktop: Viewport = { name: 'desktop', width: 1280, height: 800 }
@@ -71,8 +71,8 @@ describe('Settings › Appearance themes', () => {
       'offers every theme with a preview, paints the picked one with its decoration at rest, and keeps it on reload',
       () =>
         Effect.gen(function* () {
-          const { paths, open, pageErrors } = yield* openSession('[]', { env: { MAOCODE_WEB_SETTINGS_OPENS_IN: 'tab' } })
-          if (globalThis.process?.env.MAOCODE_SCREENSHOTS === '1')
+          const { paths, open, pageErrors } = yield* openSession('[]', { env: { NOTRECODE_WEB_SETTINGS_OPENS_IN: 'tab' } })
+          if (globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1')
             yield* (yield* FileSystem.FileSystem).makeDirectory(`${paths.artifacts}/themes`, { recursive: true })
           const page = yield* open(desktop)
           const shoot = (name: string) => paths.shoot(page, `themes/themes-desktop-${name}.png`)

@@ -11,7 +11,7 @@ export const productionServer = (entry: string) =>
     const root = yield* fs.makeTempDirectoryScoped({ prefix: 'mao-tti-production-' })
     const turns = path.join(root, 'turns.json')
     yield* fs.writeFileString(turns, JSON.stringify([{ text: ['benchmark'] }]))
-    const env = { HOME: root, MAOCODE_HOME: root, MAOCODE_SCRIPTED_MODEL: turns, PATH: '/usr/bin:/bin' }
+    const env = { HOME: root, NOTRECODE_HOME: root, NOTRECODE_SCRIPTED_MODEL: turns, PATH: '/usr/bin:/bin' }
     const seed = yield* spawner.spawn(ChildProcess.make(host.execPath, [entry, 'threads', 'new', 'TTI benchmark thread'], { cwd: root, env }))
     yield* Effect.forkScoped(Stream.runDrain(seed.stdout))
     yield* Effect.forkScoped(Stream.runDrain(seed.stderr))

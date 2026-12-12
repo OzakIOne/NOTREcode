@@ -44,7 +44,7 @@ const call = (worker: DevWorker, path: string, body: JsonBody, options: { readon
     return { status: response.status, json: await response.json() }
   })
 
-/** `GET /probe`, mounted only because `wrangler.jsonc` sets MAOCODE_PROBE=1. */
+/** `GET /probe`, mounted only because `wrangler.jsonc` sets NOTRECODE_PROBE=1. */
 const probe = (worker: DevWorker) =>
   Effect.promise(async () => {
     const response = await worker.fetch('http://maocode.local/probe')
@@ -144,7 +144,7 @@ describe('Cloudflare profile: Worker + Durable Object SQLite in workerd', () => 
               no_bundle: true,
               durable_objects: { bindings: [{ name: 'THREADS', class_name: 'HostedObject' }] },
               migrations: [{ tag: 'v1', new_sqlite_classes: ['HostedObject'] }],
-              vars: { MAOCODE_TOKEN: token, MAOCODE_PARTICIPANT: 'local-test' },
+              vars: { NOTRECODE_TOKEN: token, NOTRECODE_PARTICIPANT: 'local-test' },
             }),
           )
           const persist = path.join(directory, 'state')

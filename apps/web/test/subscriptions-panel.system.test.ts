@@ -7,7 +7,7 @@ import { fill, openSession, pickOption, platform, press, seeText, seeVisible, ty
 /**
  * Subscriptions… in a thread's ⋯ (owner-approved 2026-12-05): the menu entry thread-notify declares as data opens the
  * Subscriptions panel on that thread, and Hear another thread subscribes it with the events a person chooses, at 1280
- * and 390 px. `MAOCODE_SCREENSHOTS=1` writes `apps/web/artifacts/{desktop,phone}-subscriptions-0{1,2}-*.png`.
+ * and 390 px. `NOTRECODE_SCREENSHOTS=1` writes `apps/web/artifacts/{desktop,phone}-subscriptions-0{1,2}-*.png`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [

@@ -84,7 +84,7 @@ The runner targets the public Cordis plugin contract and dshx's generated host e
 
 ## CLI evidence
 
-`MAOCODE_SCREENSHOTS=1 pnpm exec vitest run --project system apps/cli/test/dsh-compat.system.test.ts` records, with a fresh home and the real dshfiles checkout: [dsh-enable](../../apps/cli/artifacts/dsh-enable.txt), [dsh-inspect](../../apps/cli/artifacts/dsh-inspect.txt) (policies: mapped and skipped rows), [dsh-import](../../apps/cli/artifacts/dsh-import.txt) (through `plugins.install`), [dsh-generated-command](../../apps/cli/artifacts/dsh-generated-command.txt) (`mao --json dsh-policies policy-check --tool bash`, served by the isolated child), [dsh-sync](../../apps/cli/artifacts/dsh-sync.txt), [dsh-inspect-unsupported](../../apps/cli/artifacts/dsh-inspect-unsupported.txt) (apply-patch).
+`NOTRECODE_SCREENSHOTS=1 pnpm exec vitest run --project system apps/cli/test/dsh-compat.system.test.ts` records, with a fresh home and the real dshfiles checkout: [dsh-enable](../../apps/cli/artifacts/dsh-enable.txt), [dsh-inspect](../../apps/cli/artifacts/dsh-inspect.txt) (policies: mapped and skipped rows), [dsh-import](../../apps/cli/artifacts/dsh-import.txt) (through `plugins.install`), [dsh-generated-command](../../apps/cli/artifacts/dsh-generated-command.txt) (`mao --json dsh-policies policy-check --tool bash`, served by the isolated child), [dsh-sync](../../apps/cli/artifacts/dsh-sync.txt), [dsh-inspect-unsupported](../../apps/cli/artifacts/dsh-inspect-unsupported.txt) (apply-patch).
 
 ## Native ports
 

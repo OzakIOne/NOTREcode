@@ -6,7 +6,7 @@ import { fill, maoCli, openSession, platform, pressKey, seeAttached, type Viewpo
 /**
  * One look for every panel (owner round 9: "revisit them all and unify the UX/UI"): every view the new tab's launcher
  * offers opens from it and draws the shared panel page — its header (`data-panel-header`) at the top, inset from the
- * pane's edge. `MAOCODE_SCREENSHOTS=1` keeps one desktop screenshot per view under `artifacts/panels-look/`, and a phone
+ * pane's edge. `NOTRECODE_SCREENSHOTS=1` keeps one desktop screenshot per view under `artifacts/panels-look/`, and a phone
  * one for the views the owner named.
  */
 const desktop: Viewport = { name: 'desktop', width: 1280, height: 800, colorScheme: 'light' }
@@ -107,7 +107,7 @@ describe('panels look', () => {
         Effect.gen(function* () {
           const off = yield* pluginsOffByDefault
           // `federation` is installation config rather than a built-in: the Team view needs it.
-          const { paths, open } = yield* openSession('[]', { env: { MAOCODE_WEB_ENABLE: [...off, 'federation'].join(',') } })
+          const { paths, open } = yield* openSession('[]', { env: { NOTRECODE_WEB_ENABLE: [...off, 'federation'].join(',') } })
           const page = yield* open(desktop)
           yield* seeAttached(page, '#connection[data-status="connected"]')
           yield* openLauncher(page)

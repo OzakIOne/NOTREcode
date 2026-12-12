@@ -286,7 +286,7 @@ describe('mao doctor', () => {
         )
         yield* fs.makeDirectory(path.join(client.home, 'lkg'), { recursive: true })
         yield* fs.writeFileString(path.join(client.home, 'lkg', 'current'), '0.0.0-client')
-        const env = { MAOCODE_SECRET_ME: 'me-token' }
+        const env = { NOTRECODE_SECRET_ME: 'me-token' }
         const local = yield* runCliIn({ home: server.home, project: server.project, args: ['doctor', '--json'], env })
         assert.isTrue(local.success, local.output)
 

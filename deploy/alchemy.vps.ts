@@ -17,6 +17,6 @@ export default Alchemy.Stack(
       timeout: '10 minutes',
       memo: vpsMemo,
     })
-    return { health: 'curl -s -o /dev/null -w "%{http_code}" http://$MAOCODE_VPS_HOST:7340/ (404 expected: any status means the server is bound)' }
+    return { health: 'curl -s -o /dev/null -w "%{http_code}" http://$NOTRECODE_VPS_HOST:7340/ (404 expected: any status means the server is bound)' }
   }),
 )

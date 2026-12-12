@@ -106,7 +106,7 @@ describe('a trailer file written before an installation key changed', () => {
         const config = yield* userJjConfig('[user]\nname = "Trailer User"\nemail = "trailer@maocode.test"\n')
         const kernel = yield* trailerKernel()
         const workspace = yield* kernel.invoke(workspacesCreate, { thread: 'tr1', project: repo.root }).pipe(withInvocation(asThread('tr1')))
-        yield* withProcessEnv({ JJ_CONFIG: config, MAOCODE_NO_TRAILERS: undefined })(
+        yield* withProcessEnv({ JJ_CONFIG: config, NOTRECODE_NO_TRAILERS: undefined })(
           Effect.gen(function* () {
             yield* shell({ kernel, command: 'echo a > a.txt && jj commit -m "feat: one"' })
             did = 'did:key:z6MkSecondKey'

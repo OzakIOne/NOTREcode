@@ -3,7 +3,7 @@
 Evidence for ledger rows AT4, RL3 and SR2 ([plans/17-verification-debt.md](../../../plans/17-verification-debt.md)):
 the web tests that carried those claims launched `chromium` and nothing else, so the real-clipboard paste, the relay's
 pairing handshake and the replay page under a finger were Chromium-only evidence. `apps/web/test/dev-session.ts` now
-launches `MAOCODE_BROWSER=chromium|webkit|firefox` (Chromium when unset), and the periodic check `web/browser-engines`
+launches `NOTRECODE_BROWSER=chromium|webkit|firefox` (Chromium when unset), and the periodic check `web/browser-engines`
 reruns the three files on WebKit and Firefox, one engine × file per row.
 
 ## The runs
@@ -69,7 +69,7 @@ tests.
   viewport and a touch screen, not Safari on a phone.
 - **Chromium is still Chromium**: its own run of these files is the `system` project's, not this check's. The check adds
   the other two engines, it does not re-prove the default.
-- **Screenshots per engine** were not captured: `MAOCODE_SCREENSHOTS=1` writes `apps/web/artifacts/`, which this bundle
+- **Screenshots per engine** were not captured: `NOTRECODE_SCREENSHOTS=1` writes `apps/web/artifacts/`, which this bundle
   does not carry, and the committed reference screenshots stay Chromium's.
 - Only these three files run on the other engines. The rest of `apps/web/test` still launches Chromium (WebMCP flags,
   `--host-resolver-rules`, OPFS probes are Chromium's own).

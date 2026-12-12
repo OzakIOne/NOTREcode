@@ -73,7 +73,7 @@
       "instructionsMedianM": 2804.3,
       "exitCodes": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
       "hyperfine": {
-        "command": "/usr/bin/env MAOCODE_HOME=/tmp/mao-forge-2026-11-28/measure-final-2/home MAOCODE_PROJECT=/tmp/mao-forge-2026-11-28/measure-final-2/project MAOCODE_PROFILE=minimal NODE_NO_WARNINGS=1 /Users/astahmer/.local/share/fnm/node-versions/v24.11.1/installation/bin/node /tmp/mao-forge-2026-11-28/baseline-final/mao.mjs status --json",
+        "command": "/usr/bin/env NOTRECODE_HOME=/tmp/mao-forge-2026-11-28/measure-final-2/home NOTRECODE_PROJECT=/tmp/mao-forge-2026-11-28/measure-final-2/project NOTRECODE_PROFILE=minimal NODE_NO_WARNINGS=1 /Users/astahmer/.local/share/fnm/node-versions/v24.11.1/installation/bin/node /tmp/mao-forge-2026-11-28/baseline-final/mao.mjs status --json",
         "measurements": [
           {
             "time_wall_clock": {
@@ -239,7 +239,7 @@
       "instructionsMedianM": 2789.8,
       "exitCodes": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
       "hyperfine": {
-        "command": "/usr/bin/env MAOCODE_HOME=/tmp/mao-forge-2026-11-28/measure-final-2/home MAOCODE_PROJECT=/tmp/mao-forge-2026-11-28/measure-final-2/project MAOCODE_PROFILE=minimal NODE_NO_WARNINGS=1 NODE_COMPILE_CACHE=/tmp/mao-forge-2026-11-28/measure-final-2/compile-cache /Users/astahmer/.local/share/fnm/node-versions/v24.11.1/installation/bin/node /tmp/mao-forge-2026-11-28/baseline-final/mao.mjs status --json",
+        "command": "/usr/bin/env NOTRECODE_HOME=/tmp/mao-forge-2026-11-28/measure-final-2/home NOTRECODE_PROJECT=/tmp/mao-forge-2026-11-28/measure-final-2/project NOTRECODE_PROFILE=minimal NODE_NO_WARNINGS=1 NODE_COMPILE_CACHE=/tmp/mao-forge-2026-11-28/measure-final-2/compile-cache /Users/astahmer/.local/share/fnm/node-versions/v24.11.1/installation/bin/node /tmp/mao-forge-2026-11-28/baseline-final/mao.mjs status --json",
         "measurements": [
           {
             "time_wall_clock": {
@@ -405,7 +405,7 @@
       "instructionsMedianM": 2759.3,
       "exitCodes": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
       "hyperfine": {
-        "command": "/usr/bin/env MAOCODE_HOME=/tmp/mao-forge-2026-11-28/measure-final-2/home MAOCODE_PROJECT=/tmp/mao-forge-2026-11-28/measure-final-2/project MAOCODE_PROFILE=minimal NODE_NO_WARNINGS=1 /Users/astahmer/.local/share/fnm/node-versions/v24.11.1/installation/bin/node /tmp/mao-forge-2026-11-28/profile-final-2/mao.mjs status --json",
+        "command": "/usr/bin/env NOTRECODE_HOME=/tmp/mao-forge-2026-11-28/measure-final-2/home NOTRECODE_PROJECT=/tmp/mao-forge-2026-11-28/measure-final-2/project NOTRECODE_PROFILE=minimal NODE_NO_WARNINGS=1 /Users/astahmer/.local/share/fnm/node-versions/v24.11.1/installation/bin/node /tmp/mao-forge-2026-11-28/profile-final-2/mao.mjs status --json",
         "measurements": [
           {
             "time_wall_clock": {
@@ -571,7 +571,7 @@
       "instructionsMedianM": 1343.3,
       "exitCodes": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
       "hyperfine": {
-        "command": "/usr/bin/env MAOCODE_HOME=/tmp/mao-forge-2026-11-28/measure-final-2/home MAOCODE_PROJECT=/tmp/mao-forge-2026-11-28/measure-final-2/project MAOCODE_PROFILE=minimal NODE_NO_WARNINGS=1 /Users/astahmer/.local/share/fnm/node-versions/v24.11.1/installation/bin/node /tmp/mao-forge-2026-11-28/baseline-final/mao.mjs --help",
+        "command": "/usr/bin/env NOTRECODE_HOME=/tmp/mao-forge-2026-11-28/measure-final-2/home NOTRECODE_PROJECT=/tmp/mao-forge-2026-11-28/measure-final-2/project NOTRECODE_PROFILE=minimal NODE_NO_WARNINGS=1 /Users/astahmer/.local/share/fnm/node-versions/v24.11.1/installation/bin/node /tmp/mao-forge-2026-11-28/baseline-final/mao.mjs --help",
         "measurements": [
           {
             "time_wall_clock": {
@@ -737,7 +737,7 @@
       "instructionsMedianM": 1343.4,
       "exitCodes": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
       "hyperfine": {
-        "command": "/usr/bin/env MAOCODE_HOME=/tmp/mao-forge-2026-11-28/measure-final-2/home MAOCODE_PROJECT=/tmp/mao-forge-2026-11-28/measure-final-2/project MAOCODE_PROFILE=minimal NODE_NO_WARNINGS=1 NODE_COMPILE_CACHE=/tmp/mao-forge-2026-11-28/measure-final-2/compile-cache /Users/astahmer/.local/share/fnm/node-versions/v24.11.1/installation/bin/node /tmp/mao-forge-2026-11-28/baseline-final/mao.mjs --help",
+        "command": "/usr/bin/env NOTRECODE_HOME=/tmp/mao-forge-2026-11-28/measure-final-2/home NOTRECODE_PROJECT=/tmp/mao-forge-2026-11-28/measure-final-2/project NOTRECODE_PROFILE=minimal NODE_NO_WARNINGS=1 NODE_COMPILE_CACHE=/tmp/mao-forge-2026-11-28/measure-final-2/compile-cache /Users/astahmer/.local/share/fnm/node-versions/v24.11.1/installation/bin/node /tmp/mao-forge-2026-11-28/baseline-final/mao.mjs --help",
         "measurements": [
           {
             "time_wall_clock": {
@@ -903,7 +903,7 @@
       "instructionsMedianM": 1359,
       "exitCodes": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
       "hyperfine": {
-        "command": "/usr/bin/env MAOCODE_HOME=/tmp/mao-forge-2026-11-28/measure-final-2/home MAOCODE_PROJECT=/tmp/mao-forge-2026-11-28/measure-final-2/project MAOCODE_PROFILE=minimal NODE_NO_WARNINGS=1 /Users/astahmer/.local/share/fnm/node-versions/v24.11.1/installation/bin/node /tmp/mao-forge-2026-11-28/profile-final-2/mao.mjs --help",
+        "command": "/usr/bin/env NOTRECODE_HOME=/tmp/mao-forge-2026-11-28/measure-final-2/home NOTRECODE_PROJECT=/tmp/mao-forge-2026-11-28/measure-final-2/project NOTRECODE_PROFILE=minimal NODE_NO_WARNINGS=1 /Users/astahmer/.local/share/fnm/node-versions/v24.11.1/installation/bin/node /tmp/mao-forge-2026-11-28/profile-final-2/mao.mjs --help",
         "measurements": [
           {
             "time_wall_clock": {
@@ -1069,7 +1069,7 @@
       "instructionsMedianM": 2163.4,
       "exitCodes": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
       "hyperfine": {
-        "command": "/usr/bin/env MAOCODE_HOME=/tmp/mao-forge-2026-11-28/measure-final-2/home MAOCODE_PROJECT=/tmp/mao-forge-2026-11-28/measure-final-2/project MAOCODE_PROFILE=minimal NODE_NO_WARNINGS=1 /Users/astahmer/.local/share/fnm/node-versions/v24.11.1/installation/bin/node /tmp/mao-forge-2026-11-28/baseline-final/mao.mjs threads list --json",
+        "command": "/usr/bin/env NOTRECODE_HOME=/tmp/mao-forge-2026-11-28/measure-final-2/home NOTRECODE_PROJECT=/tmp/mao-forge-2026-11-28/measure-final-2/project NOTRECODE_PROFILE=minimal NODE_NO_WARNINGS=1 /Users/astahmer/.local/share/fnm/node-versions/v24.11.1/installation/bin/node /tmp/mao-forge-2026-11-28/baseline-final/mao.mjs threads list --json",
         "measurements": [
           {
             "time_wall_clock": {
@@ -1235,7 +1235,7 @@
       "instructionsMedianM": 2171.2,
       "exitCodes": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
       "hyperfine": {
-        "command": "/usr/bin/env MAOCODE_HOME=/tmp/mao-forge-2026-11-28/measure-final-2/home MAOCODE_PROJECT=/tmp/mao-forge-2026-11-28/measure-final-2/project MAOCODE_PROFILE=minimal NODE_NO_WARNINGS=1 NODE_COMPILE_CACHE=/tmp/mao-forge-2026-11-28/measure-final-2/compile-cache /Users/astahmer/.local/share/fnm/node-versions/v24.11.1/installation/bin/node /tmp/mao-forge-2026-11-28/baseline-final/mao.mjs threads list --json",
+        "command": "/usr/bin/env NOTRECODE_HOME=/tmp/mao-forge-2026-11-28/measure-final-2/home NOTRECODE_PROJECT=/tmp/mao-forge-2026-11-28/measure-final-2/project NOTRECODE_PROFILE=minimal NODE_NO_WARNINGS=1 NODE_COMPILE_CACHE=/tmp/mao-forge-2026-11-28/measure-final-2/compile-cache /Users/astahmer/.local/share/fnm/node-versions/v24.11.1/installation/bin/node /tmp/mao-forge-2026-11-28/baseline-final/mao.mjs threads list --json",
         "measurements": [
           {
             "time_wall_clock": {
@@ -1401,7 +1401,7 @@
       "instructionsMedianM": 2151.6,
       "exitCodes": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
       "hyperfine": {
-        "command": "/usr/bin/env MAOCODE_HOME=/tmp/mao-forge-2026-11-28/measure-final-2/home MAOCODE_PROJECT=/tmp/mao-forge-2026-11-28/measure-final-2/project MAOCODE_PROFILE=minimal NODE_NO_WARNINGS=1 /Users/astahmer/.local/share/fnm/node-versions/v24.11.1/installation/bin/node /tmp/mao-forge-2026-11-28/profile-final-2/mao.mjs threads list --json",
+        "command": "/usr/bin/env NOTRECODE_HOME=/tmp/mao-forge-2026-11-28/measure-final-2/home NOTRECODE_PROJECT=/tmp/mao-forge-2026-11-28/measure-final-2/project NOTRECODE_PROFILE=minimal NODE_NO_WARNINGS=1 /Users/astahmer/.local/share/fnm/node-versions/v24.11.1/installation/bin/node /tmp/mao-forge-2026-11-28/profile-final-2/mao.mjs threads list --json",
         "measurements": [
           {
             "time_wall_clock": {

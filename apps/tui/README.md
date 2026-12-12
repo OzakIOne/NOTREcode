@@ -4,13 +4,13 @@ The full-screen terminal UI: sidebar threads with search, a timeline with Markdo
 
 ```sh
 node apps/tui/src/main.ts                                    # local runtime (this project, ~/.maocode)
-MAOCODE_TOKEN=… node apps/tui/src/main.ts --url http://host:7340   # a server started with `mao serve`
+NOTRECODE_TOKEN=… node apps/tui/src/main.ts --url http://host:7340   # a server started with `mao serve`
 node apps/tui/src/main.ts --help
 ```
 
-`mao tui` is the intended entry (the CLI wires it; see "Hook for `mao tui`" below). Flags: `--url`, `--token-env NAME` (default `MAOCODE_TOKEN`; a token is never taken from argv, so `ps` never shows it), `--home`, `--project`, `--color auto|truecolor|256|16|none`, `--mouse` / `--no-mouse` (default: the `tui.mouse` setting, on), `--measure`.
+`mao tui` is the intended entry (the CLI wires it; see "Hook for `mao tui`" below). Flags: `--url`, `--token-env NAME` (default `NOTRECODE_TOKEN`; a token is never taken from argv, so `ps` never shows it), `--home`, `--project`, `--color auto|truecolor|256|16|none`, `--mouse` / `--no-mouse` (default: the `tui.mouse` setting, on), `--measure`.
 
-Recorded output: [artifacts/](artifacts/) (`*.txt` plain frames, `*.ansi` the truecolor bytes, `cat` them in a terminal), refreshed with `MAOCODE_SCREENSHOTS=1 pnpm exec vitest run apps/tui/test/flows.test.ts`. Screens at fixed sizes: [test/\_\_screens\_\_/](test/__screens__/).
+Recorded output: [artifacts/](artifacts/) (`*.txt` plain frames, `*.ansi` the truecolor bytes, `cat` them in a terminal), refreshed with `NOTRECODE_SCREENSHOTS=1 pnpm exec vitest run apps/tui/test/flows.test.ts`. Screens at fixed sizes: [test/\_\_screens\_\_/](test/__screens__/).
 
 ```
 ┌─ threads 4 ──────────┐┌─ Fix the flaky watcher test ─────────────────────────┐

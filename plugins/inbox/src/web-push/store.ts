@@ -79,7 +79,7 @@ const storageFailure = (error: unknown): PushStorageFailure =>
     ? error
     : new PushStorageFailure({
         message: `push subscription storage failed: ${String(error)}`,
-        hint: 'Check that the SQLite database under MAOCODE_HOME is writable and not held by another process, then retry.',
+        hint: 'Check that the SQLite database under NOTRECODE_HOME is writable and not held by another process, then retry.',
       })
 
 export interface NewSubscription {

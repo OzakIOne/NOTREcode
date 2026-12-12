@@ -11,7 +11,7 @@ import { fill, openSession, platform, pressKey, seeAttached, seeVisible, text, t
  * The panel is not scanned here: `watchtower.scan` fetches the watched repositories, and a test never touches the
  * network. The click and its single `watchtower.scan` call are proven in `plugins/watchtower/test/ui.effect.test.ts`.
  *
- * Screenshots under `apps/web/artifacts/` (desktop and phone) with `MAOCODE_SCREENSHOTS=1`.
+ * Screenshots under `apps/web/artifacts/` (desktop and phone) with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [
@@ -61,7 +61,7 @@ describe('Watchtower panel', () => {
       () =>
         Effect.gen(function* () {
           const { paths, open, pageErrors } = yield* openSession(JSON.stringify([{ text: ['Done.'] }]), {
-            env: { MAOCODE_WEB_ENABLE: 'watchtower' },
+            env: { NOTRECODE_WEB_ENABLE: 'watchtower' },
           })
 
           for (const viewport of viewports) {

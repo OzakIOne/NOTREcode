@@ -12,13 +12,13 @@ import { servedBundle, setupLeft } from './served-app.ts'
  * MB1: the Members section is the members plugin’s Settings section (`plugins/members/src/ui/members.ts`). With membership off it draws the
  * empty state that creates the first organization; then one participant is added, their role changed, an invitation
  * minted and the member removed, at 1280 and 390 px with the phone's controls measured at the 44 px touch target.
- * `MAOCODE_SCREENSHOTS=1` writes `apps/web/artifacts/members-{desktop,phone}-0{1-empty,2-roster,3-invited}.png`.
+ * `NOTRECODE_SCREENSHOTS=1` writes `apps/web/artifacts/members-{desktop,phone}-0{1-empty,2-roster,3-invited}.png`.
  *
  * NF3: a viewer invitation's browser session. One real `mao serve` (a scratch home, the run's shared bundle) is
  * invited twice as `role: viewer`, so two browser contexts — desktop and phone — hold read-only guest credentials. Each
  * one lists the thread, reads its timeline and the run parked on its approval, and is offered only reading (multiplayer
  * M4, guest-clean): View only where the composer was, the approval waiting with no Approve or Reject, and no refusal on
- * the page. `MAOCODE_SCREENSHOTS=1` writes `apps/web/artifacts/members-viewer-{desktop,phone}-01-reading.png`.
+ * the page. `NOTRECODE_SCREENSHOTS=1` writes `apps/web/artifacts/members-viewer-{desktop,phone}-01-reading.png`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [
@@ -26,7 +26,7 @@ const viewports: ReadonlyArray<Viewport> = [
   { name: 'phone', width: 390, height: 844, touch: true },
 ]
 
-const screenshots = globalThis.process?.env.MAOCODE_SCREENSHOTS === '1'
+const screenshots = globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1'
 
 /**
  * The page is signed in and live. Bounded, and a miss says what the page drew instead: an unbounded wait here ran into the
@@ -219,9 +219,9 @@ const startServe = (options: { readonly bundle: string; readonly home: string; r
         ...options.env,
         PATH: globalThis.process.env['PATH'] ?? '',
         HOME: options.home,
-        MAOCODE_HOME: options.home,
-        MAOCODE_PROJECT: options.outside,
-        MAOCODE_OPEN: '0',
+        NOTRECODE_HOME: options.home,
+        NOTRECODE_PROJECT: options.outside,
+        NOTRECODE_OPEN: '0',
       },
     })
     yield* child.stderr.pipe(Stream.decodeText, Stream.runDrain, Effect.forkScoped)
@@ -331,7 +331,7 @@ describe('web: a viewer session', () => {
 
           const bundle = path.join(yield* servedBundle, 'mao.mjs')
           const serve = yield* Effect.acquireRelease(
-            startServe({ bundle, home: serveHome, outside, env: { MAOCODE_SECRET_OWNER: ownerToken, MAOCODE_SCRIPTED_MODEL: scriptFile } }),
+            startServe({ bundle, home: serveHome, outside, env: { NOTRECODE_SECRET_OWNER: ownerToken, NOTRECODE_SCRIPTED_MODEL: scriptFile } }),
             ({ child }) => child.kill().pipe(Effect.ignore),
           )
           const browser = yield* Effect.acquireRelease(

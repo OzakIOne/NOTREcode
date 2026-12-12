@@ -10,7 +10,7 @@ import { fill, maoCli, openSession, platform, press, seeAttached, seeText, seeVi
  * a branch) and the machine it runs on. Picking a git folder and New worktree, then sending, starts the thread in a
  * fresh worktree of that repository; the pick is remembered for the folder.
  *
- * Screenshots under `apps/web/artifacts/new-thread-r13/` and `new-thread-r17/` (desktop and phone) with `MAOCODE_SCREENSHOTS=1`.
+ * Screenshots under `apps/web/artifacts/new-thread-r13/` and `new-thread-r17/` (desktop and phone) with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const desktop: Viewport = { name: 'desktop', width: 1280, height: 800 }
@@ -75,7 +75,7 @@ describe('web: where a new thread works', () => {
             devArgs: ['--project', server, '--core-tools'],
             lastFolder: '',
           })
-          if (globalThis.process?.env.MAOCODE_SCREENSHOTS === '1')
+          if (globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1')
             yield* fs.makeDirectory(path.join(session.paths.artifacts, 'new-thread-r13'), { recursive: true })
           yield* maoCli(session.home, ['projects', 'add', project])
           const page = yield* session.openAt(desktop, '/?view=threads')
@@ -145,7 +145,7 @@ describe('web: where a new thread works', () => {
             { text: ['Read the readme.'] },
           ]
           const session = yield* openSession(JSON.stringify(turns), { devArgs: ['--project', server, '--core-tools'], lastFolder: '' })
-          if (globalThis.process?.env.MAOCODE_SCREENSHOTS === '1')
+          if (globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1')
             yield* fs.makeDirectory(path.join(session.paths.artifacts, 'new-thread-r13'), { recursive: true })
           yield* maoCli(session.home, ['projects', 'add', project])
           const page = yield* session.openAt(desktop, '/?view=threads')
@@ -192,7 +192,7 @@ describe('web: where a new thread works', () => {
             devArgs: ['--project', server, '--core-tools'],
             lastFolder: '',
           })
-          if (globalThis.process?.env.MAOCODE_SCREENSHOTS === '1')
+          if (globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1')
             yield* fs.makeDirectory(path.join(session.paths.artifacts, 'new-thread-r17'), { recursive: true })
           yield* maoCli(session.home, ['projects', 'add', project])
           const page = yield* session.openAt(desktop, '/?view=threads')
@@ -270,7 +270,7 @@ describe('web: where a new thread works', () => {
           const path = yield* Path.Path
           const { project, server } = yield* makeFolders
           const session = yield* openSession(JSON.stringify([{ text: ['Hi.'] }]), { devArgs: ['--project', server, '--core-tools'], lastFolder: '' })
-          if (globalThis.process?.env.MAOCODE_SCREENSHOTS === '1')
+          if (globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1')
             yield* fs.makeDirectory(path.join(session.paths.artifacts, 'new-thread-r13'), { recursive: true })
           yield* maoCli(session.home, ['projects', 'add', project])
           yield* maoCli(session.home, ['workspaces', 'start-default', 'workspace', '--project', project])

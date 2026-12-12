@@ -83,7 +83,7 @@ describe('mao as a process', () => {
         const ran = yield* mao({
           args: ['-p', '--output-format', 'stream-json'],
           stdin: 'read notes.txt',
-          env: { MAOCODE_HOME: dirs.home, MAOCODE_PROJECT: dirs.project, MAOCODE_SCRIPTED_MODEL: script },
+          env: { NOTRECODE_HOME: dirs.home, NOTRECODE_PROJECT: dirs.project, NOTRECODE_SCRIPTED_MODEL: script },
         })
         assert.strictEqual(ran.exitCode, 0, ran.stderr)
         assert.strictEqual(ran.stderr, '')
@@ -113,7 +113,7 @@ describe('mao as a process', () => {
           { match: 'child:', text: ['Wrote a.txt.'] },
           { match: 'coordinate:', text: ['FINAL: the child wrote a.txt.'] },
         ])
-        const env = { MAOCODE_HOME: dirs.home, MAOCODE_PROJECT: dirs.project, MAOCODE_SCRIPTED_MODEL: script }
+        const env = { NOTRECODE_HOME: dirs.home, NOTRECODE_PROJECT: dirs.project, NOTRECODE_SCRIPTED_MODEL: script }
         // A child's tool call has nobody to approve it in a headless run: full access, as an eval home sets.
         assert.strictEqual((yield* mao({ args: ['config', 'set', 'approvals.mode', '"full-access"', '--json'], env })).exitCode, 0)
         const ran = yield* mao({ args: ['-p', 'coordinate: delegate writing a.txt', '--output-format', 'json'], env })
@@ -135,7 +135,7 @@ describe('mao as a process', () => {
         // `shell.run` parks on approval; --yes answers it, and `runs.approve` then drives the resumed run in this process.
         // The interrupt lands there (the second `running`), while the approved tool runs: the driver must survive it.
         const script = yield* dirs.script('slow.json', [{ toolCalls: [{ name: 'shell_run', params: { command: '/bin/sleep 1' } }] }, { text: ['never'] }])
-        const env = { MAOCODE_HOME: dirs.home, MAOCODE_PROJECT: dirs.project, MAOCODE_SCRIPTED_MODEL: script }
+        const env = { NOTRECODE_HOME: dirs.home, NOTRECODE_PROJECT: dirs.project, NOTRECODE_SCRIPTED_MODEL: script }
         const sent = yield* Deferred.make<void>()
         let running = 0
         const ran = yield* mao({
@@ -174,7 +174,7 @@ describe('mao as a process', () => {
           { toolCalls: [{ name: 'fs_edit', params: { path: 'notes.txt', edits: [{ old: 'hello', new: 'goodbye' }] } }] },
           { text: ['Edited.'] },
         ])
-        const env = { MAOCODE_HOME: dirs.home, MAOCODE_PROJECT: dirs.project, MAOCODE_SCRIPTED_MODEL: script }
+        const env = { NOTRECODE_HOME: dirs.home, NOTRECODE_PROJECT: dirs.project, NOTRECODE_SCRIPTED_MODEL: script }
         const ran = yield* mao({ args: ['repl'], env, stdin: '/new\nChange hello to goodbye in notes.txt\n/approve\n/exit\n' })
         assert.strictEqual(ran.exitCode, 0, ran.stderr)
         assert.include(ran.stdout, 'Edited.')
@@ -190,7 +190,7 @@ describe('mao as a process', () => {
     () =>
       Effect.gen(function* () {
         const dirs = yield* workspace
-        const env = { MAOCODE_HOME: dirs.home, MAOCODE_PROJECT: dirs.project }
+        const env = { NOTRECODE_HOME: dirs.home, NOTRECODE_PROJECT: dirs.project }
         const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
         const fs = yield* FileSystem.FileSystem
         const path = yield* Path.Path

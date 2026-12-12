@@ -45,15 +45,15 @@ export const runThinRepl = (options: {
     const host = yield* Host
     // The environment a terminal hands the daemon: this process's, with the variables the Config service resolved on top,
     // so a caller that provides a different layout (a test) reaches its own home instead of the machine's (§2.2).
-    const configuredHome = yield* Config.option(Config.String('MAOCODE_HOME'))
+    const configuredHome = yield* Config.option(Config.String('NOTRECODE_HOME'))
     const configuredUserHome = yield* Config.option(Config.String('HOME'))
-    const configuredMode = yield* Config.option(Config.String('MAOCODE_SHARED_SERVER'))
+    const configuredMode = yield* Config.option(Config.String('NOTRECODE_SHARED_SERVER'))
     const hostEnvironment = yield* host.env
     const env = { ...hostEnvironment }
-    if (Option.isSome(configuredHome)) env.MAOCODE_HOME = configuredHome.value
+    if (Option.isSome(configuredHome)) env.NOTRECODE_HOME = configuredHome.value
     if (Option.isSome(configuredUserHome)) env.HOME = configuredUserHome.value
     if (yield* asksOtherBoot) return false
-    // `MAOCODE_SHARED_SERVER` (from the Config service, so a provided one wins), then `cli.sharedServer` from the
+    // `NOTRECODE_SHARED_SERVER` (from the Config service, so a provided one wins), then `cli.sharedServer` from the
     // installation's config.json, then `auto` (§2.1).
     const fromFile = yield* readSharedServerSetting({ env }).pipe(Effect.orElseSucceed(() => 'auto' as const))
     const mode = sharedServerMode({ env: Option.getOrUndefined(configuredMode), file: fromFile })

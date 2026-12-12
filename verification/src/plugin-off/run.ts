@@ -20,7 +20,7 @@ export const buildBundle = (options: { readonly repoRoot: string; readonly direc
       const child = yield* spawner.spawn(
         ChildProcess.make((yield* Host).execPath, [path.join(options.repoRoot, 'apps', 'cli', 'build.ts'), '--no-binaries', '--out-dir', out], {
           cwd: home,
-          env: { HOME: home, MAOCODE_HOME: home, MAOCODE_OPEN: '0' },
+          env: { HOME: home, NOTRECODE_HOME: home, NOTRECODE_OPEN: '0' },
           extendEnv: true,
           stdout: 'pipe',
           stderr: 'pipe',

@@ -44,15 +44,15 @@ describe('ai-accounts quota verdict', () => {
   it('fails an unknown reading of its own row, and says which profile variable to check', () => {
     const claude = AiAccountChecks.quotaVerdict('claude', report([adopted('claude', 'unknown')]))
     expect(claude.status).toBe('failed')
-    expect(claude.hint).toContain('MAOCODE_SMOKE_CLAUDE_PROFILE')
-    expect(AiAccountChecks.quotaVerdict('codex', report([adopted('codex', 'unknown')])).hint).toContain('MAOCODE_SMOKE_CODEX_PROFILE')
+    expect(claude.hint).toContain('NOTRECODE_SMOKE_CLAUDE_PROFILE')
+    expect(AiAccountChecks.quotaVerdict('codex', report([adopted('codex', 'unknown')])).hint).toContain('NOTRECODE_SMOKE_CODEX_PROFILE')
   })
 
   it('names the missing row when the smoke never adopted that kind', () => {
     const codex = AiAccountChecks.quotaVerdict('codex', report([adopted('claude')]))
     expect(codex.status).toBe('failed')
     expect(codex.detail).toContain('adopted-codex')
-    expect(codex.hint).toContain('MAOCODE_SMOKE_CODEX_PROFILE')
+    expect(codex.hint).toContain('NOTRECODE_SMOKE_CODEX_PROFILE')
   })
 
   it('never substring-matches: a log line that merely says "known" is not a report', () => {

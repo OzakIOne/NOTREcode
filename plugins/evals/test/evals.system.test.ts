@@ -48,7 +48,7 @@ const session = <A, E>(
       builtin({ ...evalsBuiltin, enabledByDefault: true, load: async () => [evalsPlugin(evals)] }),
     ]
     const runtime = local({ project: null, pluginLoad: 'off', builtins: withConfigBuiltin(entries), plugins: [] })
-    const environment = Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MAOCODE_HOME: options.home } })))
+    const environment = Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: options.home } })))
     return yield* use.pipe(Effect.provide(runtime.pipe(Layer.provide(environment))))
   })
 
@@ -156,7 +156,7 @@ describe('evals', () => {
         const credentials = path.join(source, 'auth.json')
         yield* fs.writeFileString(credentials, '{"original":true}\n')
         // The run reads its copy (the profile sits beside the run's home), then rotates it as a CLI refreshing a token would.
-        const copy = '"$MAOCODE_HOME/../profiles/codex-eval/auth.json"'
+        const copy = '"$NOTRECODE_HOME/../profiles/codex-eval/auth.json"'
         const rotates: EvalTask = {
           id: 'rotates',
           title: 'Reads and rotates the account copy',

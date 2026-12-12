@@ -3,11 +3,11 @@ import { build } from 'rolldown'
 import { type Check, CheckFailure, Checks } from '../check.ts'
 import { Commands } from '../command.ts'
 
-/** `name=user@host` entries: `MAOCODE_VERIFY_MICROVM_HOSTS`, else the Pi of CP2 and the VPS behind `VPS_DEPLOY_HOST`. */
+/** `name=user@host` entries: `NOTRECODE_VERIFY_MICROVM_HOSTS`, else the Pi of CP2 and the VPS behind `VPS_DEPLOY_HOST`. */
 const hostsOf = (env: Readonly<Record<string, string | undefined>>) => {
-  const explicit = env['MAOCODE_VERIFY_MICROVM_HOSTS'] ?? ''
+  const explicit = env['NOTRECODE_VERIFY_MICROVM_HOSTS'] ?? ''
   if (explicit !== '') return explicit
-  const pi = env['MAOCODE_VERIFY_SSH_TARGET'] ?? env['MULTI_HOST_SSH_TARGET']
+  const pi = env['NOTRECODE_VERIFY_SSH_TARGET'] ?? env['MULTI_HOST_SSH_TARGET']
   const vps = env['VPS_DEPLOY_HOST']
   return [...(pi === undefined ? [] : [`pi=${pi}`]), ...(vps === undefined ? [] : [`vps=deploy@${vps}`])].join(',')
 }
@@ -25,22 +25,22 @@ export const microvmReal: Check = {
   ledger: 'CP5',
   requires: {
     binaries: ['ssh', 'pnpm'],
-    note: 'MAOCODE_VERIFY_MICROVM_HOSTS (name=user@host,…), else MAOCODE_VERIFY_SSH_TARGET / MULTI_HOST_SSH_TARGET and VPS_DEPLOY_HOST; keys in the ssh agent',
+    note: 'NOTRECODE_VERIFY_MICROVM_HOSTS (name=user@host,…), else NOTRECODE_VERIFY_SSH_TARGET / MULTI_HOST_SSH_TARGET and VPS_DEPLOY_HOST; keys in the ssh agent',
   },
   run: context =>
     Effect.gen(function* () {
       const hosts = hostsOf(context.env)
-      if (hosts === '') return Checks.skipped('no host: set MAOCODE_VERIFY_MICROVM_HOSTS to name=user@host[,…]')
+      if (hosts === '') return Checks.skipped('no host: set NOTRECODE_VERIFY_MICROVM_HOSTS to name=user@host[,…]')
       const result = yield* Commands.run({
         command: 'pnpm',
         args: ['exec', 'vitest', 'run', 'plugins/compute/test/microvm-real.system.test.ts', '--project', 'system'],
         cwd: context.repoRoot,
-        env: { MAOCODE_VERIFY_MICROVM: '1', MAOCODE_VERIFY_MICROVM_HOSTS: hosts },
+        env: { NOTRECODE_VERIFY_MICROVM: '1', NOTRECODE_VERIFY_MICROVM_HOSTS: hosts },
         timeoutMs: 180_000,
       })
       yield* Checks.requireThat(result.exitCode === 0, `the microVM probe run exited ${result.exitCode}`, Checks.tail(result.stdout, result.stderr))
       const lines = `${result.stdout}\n${result.stderr}`.match(/microvm-real [^"\n]+/gu) ?? []
-      if (lines.length === 0) return Checks.skipped('the probe test printed no host line (was MAOCODE_VERIFY_MICROVM passed through?)')
+      if (lines.length === 0) return Checks.skipped('the probe test printed no host line (was NOTRECODE_VERIFY_MICROVM passed through?)')
       if (lines.every(line => line.includes('reachable=false')))
         return Checks.skipped(`no host reachable without a prompt: ${lines.map(line => line.replace(/^microvm-real /u, '')).join(' | ')}`)
       return Checks.passed(`probed ${lines.length} host(s) read-only`, lines.join('\n'))
@@ -123,7 +123,7 @@ const valueOf = (text: string, key: string) => new RegExp(`^${key}=(\\S+)`, 'mu'
 
 /**
  * `plans/17-verification-debt.md` CP6: a real Firecracker microVM through the `microvm` provider on your own host
- * (`MAOCODE_VERIFY_FC_TARGET`, else the CP2 target). Gate first, read-only: it skips with the numbers unless the host has
+ * (`NOTRECODE_VERIFY_FC_TARGET`, else the CP2 target). Gate first, read-only: it skips with the numbers unless the host has
  * KVM, Node 22+, ≥1 GB available memory, ≥3 GB free disk and a load below half its cores. Then everything goes under
  * `~/.cache/maocode-fc-check` (no system package, no sudo, no profile change): the firecracker release binary, the CI
  * guest kernel, the bundled relay, and (CP7) a rootfs built by `compute.microvm.image.build` on the host
@@ -138,14 +138,14 @@ export const microvmLifecycle: Check = {
   ledger: 'CP6, CP7',
   requires: {
     binaries: ['ssh', 'scp', 'pnpm'],
-    note: 'MAOCODE_VERIFY_FC_TARGET (or MAOCODE_VERIFY_SSH_TARGET / MULTI_HOST_SSH_TARGET): a Linux host with KVM, Node 22+, unprivileged user namespaces, and a route back to this machine',
+    note: 'NOTRECODE_VERIFY_FC_TARGET (or NOTRECODE_VERIFY_SSH_TARGET / MULTI_HOST_SSH_TARGET): a Linux host with KVM, Node 22+, unprivileged user namespaces, and a route back to this machine',
   },
   run: context =>
     Effect.gen(function* () {
-      const target = context.env['MAOCODE_VERIFY_FC_TARGET'] ?? context.env['MAOCODE_VERIFY_SSH_TARGET'] ?? context.env['MULTI_HOST_SSH_TARGET'] ?? ''
-      if (target === '') return Checks.skipped('no host: set MAOCODE_VERIFY_FC_TARGET to user@host')
-      const ssh = context.env['MAOCODE_SSH_PATH'] ?? '/usr/bin/ssh'
-      const scp = context.env['MAOCODE_SCP_PATH'] ?? '/usr/bin/scp'
+      const target = context.env['NOTRECODE_VERIFY_FC_TARGET'] ?? context.env['NOTRECODE_VERIFY_SSH_TARGET'] ?? context.env['MULTI_HOST_SSH_TARGET'] ?? ''
+      if (target === '') return Checks.skipped('no host: set NOTRECODE_VERIFY_FC_TARGET to user@host')
+      const ssh = context.env['NOTRECODE_SSH_PATH'] ?? '/usr/bin/ssh'
+      const scp = context.env['NOTRECODE_SCP_PATH'] ?? '/usr/bin/scp'
       const remote = (script: string, timeoutMs: number) => Commands.run({ command: ssh, args: ['-4', ...sshOptions, target, script], timeoutMs })
 
       const gate = yield* remote(`${gateScript}; printf "client=%s\\n" "$SSH_CLIENT"`, 30_000)
@@ -162,7 +162,7 @@ export const microvmLifecycle: Check = {
       if (valueOf(gate.stdout, 'kvm') !== 'yes') return Checks.skipped(`${target} has no usable /dev/kvm`)
       const node = valueOf(gate.stdout, 'node')
       const home = valueOf(gate.stdout, 'home')
-      const client = context.env['MAOCODE_VERIFY_FC_CALLBACK_HOST'] ?? /^client=(\S+)/mu.exec(gate.stdout)?.[1]
+      const client = context.env['NOTRECODE_VERIFY_FC_CALLBACK_HOST'] ?? /^client=(\S+)/mu.exec(gate.stdout)?.[1]
       if (node === undefined || home === undefined || client === undefined) return Checks.skipped(`${target} did not report Node 22+, $HOME or $SSH_CLIENT`)
       const dir = `${home}/${hostDir}`
 
@@ -188,12 +188,12 @@ export const microvmLifecycle: Check = {
         )
 
         // CP7: the rootfs is what `compute.microvm.image.build` makes on the host, not a script of this check.
-        const env = { MAOCODE_VERIFY_FC_TARGET: target, MAOCODE_VERIFY_FC_DIR: dir, MAOCODE_VERIFY_FC_NODE: node }
+        const env = { NOTRECODE_VERIFY_FC_TARGET: target, NOTRECODE_VERIFY_FC_DIR: dir, NOTRECODE_VERIFY_FC_NODE: node }
         const imaged = yield* Commands.run({
           command: 'pnpm',
           args: ['exec', 'vitest', 'run', 'plugins/compute-microvm/test/image-real.system.test.ts', '--project', 'system'],
           cwd: context.repoRoot,
-          env: { ...env, MAOCODE_VERIFY_FC_IMAGE: '1' },
+          env: { ...env, NOTRECODE_VERIFY_FC_IMAGE: '1' },
           timeoutMs: 420_000,
         })
         yield* Checks.requireThat(
@@ -210,7 +210,7 @@ export const microvmLifecycle: Check = {
           command: 'pnpm',
           args: ['exec', 'vitest', 'run', 'plugins/compute/test/microvm-lifecycle.system.test.ts', '--project', 'system'],
           cwd: context.repoRoot,
-          env: { ...env, MAOCODE_VERIFY_FC: '1', MAOCODE_VERIFY_FC_CALLBACK_HOST: client },
+          env: { ...env, NOTRECODE_VERIFY_FC: '1', NOTRECODE_VERIFY_FC_CALLBACK_HOST: client },
           timeoutMs: 420_000,
         })
         yield* Checks.requireThat(

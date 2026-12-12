@@ -29,7 +29,7 @@ Status: proof of concept, 2026-12-05. Borrowed from Raycast's action panel (⌘K
 
 ## Screenshots
 
-Desktop 1280, from `apps/web/test/row-actions.system.test.ts` with `MAOCODE_SCREENSHOTS=1`:
+Desktop 1280, from `apps/web/test/row-actions.system.test.ts` with `NOTRECODE_SCREENSHOTS=1`:
 
 ![Mod+. on a thread row](../../apps/web/artifacts/poc-2026-12-05/row-action-panel/desktop-01-thread-actions.png)
 ![⌘↵: Fork's form, thread filled in, Run focused](../../apps/web/artifacts/poc-2026-12-05/row-action-panel/desktop-02-fork-form.png)

@@ -5,7 +5,7 @@ import { recordOutput, runCliIn, scratch } from './harness.ts'
 
 /**
  * `mao comments` (multiplayer M7): the generated commands for people's comments on a message, with their render specs.
- * `MAOCODE_SCREENSHOTS=1` writes `artifacts/comments-{add,list,resolve}.txt`.
+ * `NOTRECODE_SCREENSHOTS=1` writes `artifacts/comments-{add,list,resolve}.txt`.
  */
 
 const Created = Schema.fromJsonString(Schema.Struct({ id: Schema.String }))

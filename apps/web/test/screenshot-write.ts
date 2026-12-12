@@ -1,14 +1,14 @@
 import { Console, Effect, FileSystem, Path } from 'effect'
 
 /**
- * A committed screenshot is evidence (golden rule 9), not a build output: a `MAOCODE_SCREENSHOTS=1` run must not rewrite
+ * A committed screenshot is evidence (golden rule 9), not a build output: a `NOTRECODE_SCREENSHOTS=1` run must not rewrite
  * a PNG for a pixel of antialiasing, or `jj diff` after two runs of the same suite is noise. A new picture replaces the
  * old one only when at least 0.1 % of its pixels changed (or the page changed size): real UI drift moves far more,
  * font rendering on another machine far less.
  */
 const pixelChangeThreshold = 0.001
 
-/** The verdict a writer reports under `MAOCODE_SCREENSHOTS=1`: `kept` left the committed file alone. */
+/** The verdict a writer reports under `NOTRECODE_SCREENSHOTS=1`: `kept` left the committed file alone. */
 export interface Verdict {
   readonly keep: boolean
   /** The changed share of the pixels, `null` when the old file cannot be read as a PNG of the same size. */

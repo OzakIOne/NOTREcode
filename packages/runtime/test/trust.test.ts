@@ -43,7 +43,7 @@ const session = <A, E>(options: {
   readonly profile: ProfileOptions
   readonly variables?: Record<string, string>
   readonly use: Effect.Effect<A, E, Kernel | Runtime>
-}) => options.use.pipe(Effect.provide(local(options.profile).pipe(Layer.provide(environment({ MAOCODE_HOME: options.home, ...options.variables })))))
+}) => options.use.pipe(Effect.provide(local(options.profile).pipe(Layer.provide(environment({ NOTRECODE_HOME: options.home, ...options.variables })))))
 
 const operationIds = Effect.map(
   Effect.flatMap(Effect.service(Kernel), kernel => kernel.operations),
@@ -224,14 +224,14 @@ describe('project trust', () => {
     }).pipe(Effect.provide(platform)),
   )
 
-  it.live('MAOCODE_TRUST_ALL=1 and trust.default: "trusted" load a project without a grant and say why', () =>
+  it.live('NOTRECODE_TRUST_ALL=1 and trust.default: "trusted" load a project without a grant and say why', () =>
     Effect.gen(function* () {
       const byEnvironment = yield* fixture
       yield* byEnvironment.plugin('env')
       yield* session({
         home: byEnvironment.home,
         profile: { project: byEnvironment.project, pluginLoad: 'once' },
-        variables: { MAOCODE_TRUST_ALL: '1' },
+        variables: { NOTRECODE_TRUST_ALL: '1' },
         use: Effect.gen(function* () {
           const kernel = yield* Kernel
           assert.deepInclude((yield* kernel.invoke(runtimeInfo, {})).trust, { status: 'trusted', source: 'environment' })
@@ -293,7 +293,7 @@ describe('project trust', () => {
         index => fs.writeFileString(path.join(cache, `state-${index}.json`), '{}'),
         { concurrency: 1 },
       )
-      // `HOME` alone, no `MAOCODE_HOME`: the default installation home, as the failed command had it.
+      // `HOME` alone, no `NOTRECODE_HOME`: the default installation home, as the failed command had it.
       yield* Effect.gen(function* () {
         const kernel = yield* Kernel
         const info = yield* kernel.invoke(runtimeInfo, {})
@@ -314,9 +314,9 @@ describe('project trust', () => {
     }).pipe(Effect.provide(platform)),
   )
 
-  // QA 2026-12-11 codex-b row F: with a scratch MAOCODE_HOME, `mao accounts quota` run from `~` fingerprinted the default
+  // QA 2026-12-11 codex-b row F: with a scratch NOTRECODE_HOME, `mao accounts quota` run from `~` fingerprinted the default
   // installation `~/.maocode` as a project and died on the 513-file trust limit.
-  it.live('HOME is never the project, even when MAOCODE_HOME names another installation', () =>
+  it.live('HOME is never the project, even when NOTRECODE_HOME names another installation', () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path

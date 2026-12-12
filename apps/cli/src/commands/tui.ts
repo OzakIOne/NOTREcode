@@ -127,10 +127,10 @@ export const tui = (options: TuiOptions) =>
       ...(options.mouse === undefined ? [] : [options.mouse ? '--mouse' : '--no-mouse']),
       ...(options.hot === true ? ['--hot'] : []),
     ]
-    const tokenEnv = options.tokenEnv ?? 'MAOCODE_TOKEN'
+    const tokenEnv = options.tokenEnv ?? 'NOTRECODE_TOKEN'
     const env = yield* environment(tokenEnv)
     // A pairing's token is a credential: it is resolved here (never printed) before the parser reads the variable, so
-    // `--url` against a server `mao servers add` paired never asks for an exported MAOCODE_TOKEN.
+    // `--url` against a server `mao servers add` paired never asks for an exported NOTRECODE_TOKEN.
     const token = options.url === undefined ? undefined : yield* remoteToken({ url: options.url, tokenEnv, envToken: env[tokenEnv] })
     const parsed = parseArguments(argv, token === undefined ? env : { ...env, [tokenEnv]: token })
     if (parsed._tag === 'Help') return yield* (yield* Output).line(usage)

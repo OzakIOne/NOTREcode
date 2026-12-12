@@ -13,11 +13,11 @@ import { parse, type Parsed, splitFeature, UsageError, usage } from './usage.ts'
 
 const dirOf = (parsed: Parsed) =>
   Effect.gen(function* () {
-    const given = parsed.flags.get('--dir') ?? (yield* (yield* Host).env)['MAOCODE_VERIFY_DIR']
+    const given = parsed.flags.get('--dir') ?? (yield* (yield* Host).env)['NOTRECODE_VERIFY_DIR']
     if (given === undefined || given === '')
       return yield* new UsageError({
         message: 'which scratch instance? pass --dir',
-        hint: 'Use the --dir that `up` printed, or export MAOCODE_VERIFY_DIR=<dir>.',
+        hint: 'Use the --dir that `up` printed, or export NOTRECODE_VERIFY_DIR=<dir>.',
       })
     return given
   })
@@ -150,7 +150,7 @@ const printState = (state: ScratchState, json: boolean) =>
           `  pid       ${state.devPid} (process group)`,
           `  evidence  ${state.evidence}`,
           '',
-          `export MAOCODE_VERIFY_DIR=${state.dir}`,
+          `export NOTRECODE_VERIFY_DIR=${state.dir}`,
         ].join('\n'),
       )
 
@@ -546,7 +546,7 @@ const remoteShot = (parsed: Parsed) =>
     if (Option.isNone(token))
       return yield* new UsageError({
         message: `the remote installation at ${target.url} needs a token`,
-        hint: 'Pass --token secret:ALIAS and export MAOCODE_SECRET_ALIAS=<a token from that server’s server.tokens>.',
+        hint: 'Pass --token secret:ALIAS and export NOTRECODE_SECRET_ALIAS=<a token from that server’s server.tokens>.',
       })
     return yield* Effect.scoped(
       Effect.gen(function* () {
@@ -573,7 +573,7 @@ const remoteSmoke = (parsed: Parsed) => {
     if (Option.isNone(token))
       return yield* new UsageError({
         message: 'smoke --url needs a token to create and read its thread',
-        hint: 'Pass --token secret:ALIAS and export MAOCODE_SECRET_ALIAS=<a token from that server’s server.tokens>; the value is never printed.',
+        hint: 'Pass --token secret:ALIAS and export NOTRECODE_SECRET_ALIAS=<a token from that server’s server.tokens>; the value is never printed.',
       })
     const secret = Redacted.value(token.value)
     const info = yield* Remote.invoke({ url: target.url, token: secret, operation: 'runtime.info', input: {} })

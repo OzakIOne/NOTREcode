@@ -15,7 +15,7 @@ const live = (name: string, test: () => Effect.Effect<void, unknown, NodeService
 
 /** The client's own installation token: wrong for the server, so `--remote-url` must fail where `--server` succeeds. */
 const clientToken = 'client-installation-token'
-const clientEnv = { MAOCODE_SECRET_CLIENT_OWN: clientToken }
+const clientEnv = { NOTRECODE_SECRET_CLIENT_OWN: clientToken }
 
 /** A fresh client home whose secret store is the plain 0600 file (never this machine's keyring) and whose own server
  * token is a value the remote server does not accept: `--server` must use the paired server's token instead. */

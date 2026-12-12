@@ -29,7 +29,7 @@ describe('a generated mutation with `wait`: who keeps the run alive decides the 
             },
           }),
         )
-        const env = { MAOCODE_SECRET_ME: 'me-token', MAOCODE_SCRIPTED_MODEL: script }
+        const env = { NOTRECODE_SECRET_ME: 'me-token', NOTRECODE_SCRIPTED_MODEL: script }
         const mao = (...args: ReadonlyArray<string>) => runCliIn({ home: dirs.home, project: dirs.project, args, env })
         const create = (title: string) =>
           Effect.map(mao('backlog', 'create', '--title', title, '--json'), created => Schema.decodeUnknownSync(Created)(created.stdout).id)
@@ -135,7 +135,7 @@ describe('a generated table from a server is laid out here, where the terminal i
           yield* fs.makeDirectory(path.dirname(path.join(source, name)), { recursive: true })
           yield* fs.writeFileString(path.join(source, name), text)
         }
-        const env = { MAOCODE_SECRET_ME: 'me-token' }
+        const env = { NOTRECODE_SECRET_ME: 'me-token' }
         const mao = (...args: ReadonlyArray<string>) => runCliIn({ home: dirs.home, project: dirs.project, args, env })
         const installed = yield* mao('plugins', 'install', source, '--grant', 'trusted')
         assert.isTrue(installed.success, installed.output)

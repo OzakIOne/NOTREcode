@@ -4,7 +4,7 @@ import { type Check, Checks } from '../check.ts'
 import { Commands } from '../command.ts'
 
 /**
- * `plans/17` W7: the committed screenshots are only refreshed by hand (`MAOCODE_SCREENSHOTS=1`), so nothing said whether
+ * `plans/17` W7: the committed screenshots are only refreshed by hand (`NOTRECODE_SCREENSHOTS=1`), so nothing said whether
  * they still matched the UI. This check runs that same suite with the same switch over a *copy* of the checkout (a
  * rewrite must never touch the shared working copy, or a person's `git status` becomes the report) and reads the
  * writer's own verdicts: every PNG it rewrote names real drift, and `kept` is the only green one
@@ -23,7 +23,7 @@ import { Commands } from '../command.ts'
 
 /** The one suite that writes the committed web screenshots, and the switch its writer reads. */
 const testFile = 'apps/web/test/web.system.test.ts'
-const writerSwitch = 'MAOCODE_SCREENSHOTS'
+const writerSwitch = 'NOTRECODE_SCREENSHOTS'
 
 /**
  * Every picture that suite writes: one per checkpoint per viewport, because it shoots through a `shoot(name)` that
@@ -236,7 +236,7 @@ export const webScreenshots: Check = {
   run: context =>
     Effect.gen(function* () {
       const path = yield* Path.Path
-      // A copy, never the checkout: `MAOCODE_SCREENSHOTS=1` writes every picture it does not keep.
+      // A copy, never the checkout: `NOTRECODE_SCREENSHOTS=1` writes every picture it does not keep.
       const copy = yield* Commands.tempDirectory('maocode-web-screenshots-')
       yield* Commands.asCheck(copyTree({ from: context.repoRoot, to: copy }), 'could not copy the checkout for the screenshot run')
       const result = yield* Commands.run({

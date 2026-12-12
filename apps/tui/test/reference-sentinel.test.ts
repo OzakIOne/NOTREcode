@@ -20,7 +20,7 @@ import { atScratch, callsUntil, frameMatching } from './screen-frames.ts'
  * the real operations, and an observer records the input each command really carried.
  */
 
-const artifacts = process.env['MAOCODE_SCREENSHOTS'] === '1'
+const artifacts = process.env['NOTRECODE_SCREENSHOTS'] === '1'
 
 /**
  * The directory behind the reference named `empty`; it is read in place, so the plugin never deletes it. A scoped temp
@@ -63,7 +63,7 @@ const callsPlugin = (calls: Ref.Ref<ReadonlyArray<Call>>) => {
   })
 }
 
-/** Evidence next to the feature (golden rule 9), written only with `MAOCODE_SCREENSHOTS=1`. */
+/** Evidence next to the feature (golden rule 9), written only with `NOTRECODE_SCREENSHOTS=1`. */
 const record = (name: string, seen: Seen) =>
   Effect.gen(function* () {
     if (!artifacts) return

@@ -45,7 +45,7 @@ export interface LeftoversOptions {
   /** How long a scan stays fresh with `autoScan` on. Default 60. */
   readonly autoScanIntervalMinutes?: number
   /**
-   * Installation home the ownership ledger lives under (`<home>/leftovers/owners.json`). Default `MAOCODE_HOME`, else
+   * Installation home the ownership ledger lives under (`<home>/leftovers/owners.json`). Default `NOTRECODE_HOME`, else
    * `$HOME/.maocode`, the same rule `packages/runtime` and the processes supervisor resolve.
    */
   readonly home?: string
@@ -63,10 +63,10 @@ interface Gated {
 
 const defaultOlderThanDays = 7
 
-/** `MAOCODE_HOME`, else `$HOME/.maocode`: where the ownership ledger of this installation lives. */
+/** `NOTRECODE_HOME`, else `$HOME/.maocode`: where the ownership ledger of this installation lives. */
 const resolveHome = Effect.fn('leftovers resolve home')(function* (configured: string | undefined) {
   if (configured !== undefined) return configured
-  const explicit = yield* Config.option(Config.String('MAOCODE_HOME'))
+  const explicit = yield* Config.option(Config.String('NOTRECODE_HOME'))
   if (Option.isSome(explicit)) return explicit.value
   const userHome = yield* Config.option(Config.String('HOME'))
   return Option.isSome(userHome) ? `${userHome.value}/.maocode` : undefined
@@ -123,8 +123,8 @@ export const leftoversPlugin = (options: LeftoversOptions = {}) =>
       const owners = Effect.gen(function* () {
         if (home === undefined)
           return yield* new LeftoverFailure({
-            message: 'neither MAOCODE_HOME nor HOME is set, so the ownership ledger has no home',
-            hint: 'Pass `home` to leftoversPlugin, or set MAOCODE_HOME to the directory maocode keeps its data in.',
+            message: 'neither NOTRECODE_HOME nor HOME is set, so the ownership ledger has no home',
+            hint: 'Pass `home` to leftoversPlugin, or set NOTRECODE_HOME to the directory maocode keeps its data in.',
           })
         if (Option.isNone(fs) || Option.isNone(path))
           return yield* new LeftoverFailure({
@@ -390,7 +390,7 @@ export const leftoversPlugin = (options: LeftoversOptions = {}) =>
           const answered = new Map<string, ActionResult>([...refused].map(([id, message]) => [id, { id, done: false, message }]))
           if (Option.isNone(fs) || Option.isNone(path) || home === undefined) {
             for (const id of ready.keys())
-              answered.set(id, { id, done: false, message: 'Saving files needs a filesystem and an installation home; set MAOCODE_HOME.' })
+              answered.set(id, { id, done: false, message: 'Saving files needs a filesystem and an installation home; set NOTRECODE_HOME.' })
             return { ...Actions.resultsOf(input.ids, answered), saved: [] }
           }
           const kernel = yield* Kernel

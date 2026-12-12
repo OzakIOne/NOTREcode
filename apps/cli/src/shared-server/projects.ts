@@ -48,7 +48,7 @@ interface Entry {
   readonly app: MountedApp
   /** When the runtime booted, so `mao server status` shows it and a config changed since is attributable. */
   readonly loadedAt: number
-  /** The config files it read at boot (home config, project config, `MAOCODE_SCRIPTED_MODEL`), stamped. */
+  /** The config files it read at boot (home config, project config, `NOTRECODE_SCRIPTED_MODEL`), stamped. */
   readonly config: ReadonlyArray<ConfigStamp>
   /** Requests and connections using this entry right now: a reloaded entry closes only once this reaches zero. */
   readonly inFlight: Ref.Ref<number>
@@ -133,7 +133,7 @@ export interface ProjectRuntimesOptions {
   readonly sessions: SessionRegistryShape
   /** The installation home, so each project's config file can be watched for changes since it loaded. */
   readonly home: string
-  /** `MAOCODE_SCRIPTED_MODEL` from the daemon's environment: read again on every project boot, so a reload applies an edit. */
+  /** `NOTRECODE_SCRIPTED_MODEL` from the daemon's environment: read again on every project boot, so a reload applies an edit. */
   readonly scriptedModelFile: string | undefined
   /** Stops the daemon taking new sessions (writes the slot's `draining` file): `server.drain`. */
   readonly drain: Effect.Effect<void>

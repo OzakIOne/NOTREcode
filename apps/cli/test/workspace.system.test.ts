@@ -125,7 +125,7 @@ describe.concurrent('automatic thread workspaces', () => {
           home: dirs.home,
           project: dirs.project,
           args: ['chat', 'new', 'Write inside.txt', '--workspace', '--yes'],
-          env: { MAOCODE_SCRIPTED_MODEL: script },
+          env: { NOTRECODE_SCRIPTED_MODEL: script },
         })
         assert.isTrue(chat.success, chat.output)
         assert.include(chat.output, 'workspace ')

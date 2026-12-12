@@ -134,7 +134,7 @@ describe('provenance', () => {
       assert.isFalse(load.layers[0]?.active)
       assert.include(load.note, 'mao trust')
 
-      const env = yield* setup({ installation: { trust: { default: 'ask' } }, env: { MAOCODE_TRUST_ALL: '1' } })
+      const env = yield* setup({ installation: { trust: { default: 'ask' } }, env: { NOTRECODE_TRUST_ALL: '1' } })
       const trust = one((yield* env.service.get({ key: 'trust.default' })).settings)
       assert.deepInclude(trust, { value: 'trusted', source: 'env' })
       assert.deepStrictEqual(
@@ -586,7 +586,7 @@ describe('config plugin in a runtime', () => {
         const home = path.join(root, 'home')
         yield* fs.makeDirectory(home, { recursive: true })
         yield* fs.writeFileString(path.join(home, 'config.json'), JSON.stringify({ server: { port: 8080 } }))
-        const environment = ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MAOCODE_HOME: home, MAOCODE_TRUST_ALL: '1' } }))
+        const environment = ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: home, NOTRECODE_TRUST_ALL: '1' } }))
         yield* Effect.gen(function* () {
           const kernel = yield* Kernel
           const port = yield* kernel.invoke(configGet, { key: 'server.port' })

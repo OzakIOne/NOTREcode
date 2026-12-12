@@ -77,7 +77,7 @@ describe('commit links', () => {
   )
 
   it.live(
-    'MAOCODE_NO_TRAILERS=1 turns the trailer off for one shell, whatever the setting says',
+    'NOTRECODE_NO_TRAILERS=1 turns the trailer off for one shell, whatever the setting says',
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem
@@ -89,7 +89,7 @@ describe('commit links', () => {
 
         const snapshot = yield* kernel.invoke(workspacesSnapshot, { thread: 't1', message: 'thread work' })
         assert.notInclude(yield* repo.description(snapshot.changeId), threadTrailerKey)
-      }).pipe(Effect.provide(services), Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromEnv({ env: { MAOCODE_NO_TRAILERS: '1' } }))),
+      }).pipe(Effect.provide(services), Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromEnv({ env: { NOTRECODE_NO_TRAILERS: '1' } }))),
     30_000,
   )
 

@@ -4,7 +4,7 @@
 │                      ││                                                      │
 │                      ││                                                      │
 │ ┌─ Health · failing · 2 ───────────────────────────────────────────────────┐ │
-│ │ › ✗ usage.record · 3× Check that the SQLite database under MAOCODE_HOME… │ │
+│ │ › ✗ usage.record · 3× Check that the SQLite database under NOTRECODE_HOME… │ │
 │ │   ✓ inbox.observer    Run `mao doctor` for the check that failed, then … │ │
 │ │                                                                          │ │
 │ │                                                                          │ │

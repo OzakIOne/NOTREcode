@@ -26,7 +26,7 @@ describe('the shared remote foundation', () => {
           path.join(dirs.home, 'config.json'),
           JSON.stringify({ server: { tokens: [{ token: 'secret:ME', participant: { id: 'me', kind: 'human' } }] } }),
         )
-        const env = { MAOCODE_SECRET_ME: 'me-token' }
+        const env = { NOTRECODE_SECRET_ME: 'me-token' }
         const server = yield* startCli({ home: dirs.home, project: dirs.project, args: ['serve', '--port', '0'], env })
         const url = yield* server.nextLine
         const buffered = yield* bufferedOutput
@@ -40,7 +40,7 @@ describe('the shared remote foundation', () => {
                 buffered.layer,
                 ConfigProvider.layer(
                   ConfigProvider.fromEnv({
-                    env: { HOME: dirs.home, MAOCODE_HOME: dirs.home, MAOCODE_PROJECT: dirs.project, MAOCODE_SECRET_ME: 'me-token' },
+                    env: { HOME: dirs.home, NOTRECODE_HOME: dirs.home, NOTRECODE_PROJECT: dirs.project, NOTRECODE_SECRET_ME: 'me-token' },
                   }),
                 ),
               ),
@@ -104,7 +104,7 @@ describe('a domain failure reads the same here and on the server', () => {
             server: { tokens: [{ token: 'secret:ME', participant: { id: 'me', kind: 'human' } }], expose: ['@default'] },
           }),
         )
-        const env = { MAOCODE_SECRET_ME: 'me-token' }
+        const env = { NOTRECODE_SECRET_ME: 'me-token' }
         const server = yield* startCli({ home: dirs.home, project: dirs.project, args: ['serve', '--port', '0'], env })
         const url = yield* server.nextLine
         const run = (args: ReadonlyArray<string>) => runMainIn({ home: dirs.home, project: dirs.project, args, env })

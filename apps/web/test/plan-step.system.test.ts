@@ -13,7 +13,7 @@ import { openSession, platform, seeAttached, seeVisible, type Viewport } from '.
  * At 390 px the chip and every step seat are 44 px targets, which is what the port owes the phone: the v1 module it
  * replaces (`plugins/agent-plan/ui/pinned-step.js`) was never drawn in a browser.
  *
- * Screenshots under `apps/web/artifacts/plan-step/` (desktop and phone, light and dark) with `MAOCODE_SCREENSHOTS=1`.
+ * Screenshots under `apps/web/artifacts/plan-step/` (desktop and phone, light and dark) with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [

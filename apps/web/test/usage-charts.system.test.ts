@@ -12,7 +12,7 @@ import { writeScreenshotReported } from './screenshot-write.ts'
  * Requests, Quota and Tools over a month of realistic calls. The calls are rows of the session's own database, written
  * next to the running server in the shape `usage.record` writes (six models, two accounts, three projects, four
  * purposes, failures with their reason, timing), against threads and accounts made through their operations; the page
- * reads them through the real `usage.dashboard` and `usage.requests`. `MAOCODE_SCREENSHOTS=1` writes the pictures under
+ * reads them through the real `usage.dashboard` and `usage.requests`. `NOTRECODE_SCREENSHOTS=1` writes the pictures under
  * `apps/web/artifacts/usage-panel/`.
  */
 
@@ -120,7 +120,7 @@ const seedMonth = (options: { readonly home: string; readonly rows: ReadonlyArra
   })
 
 const shoot = (page: Page, name: string) => {
-  if (globalThis.process?.env.MAOCODE_SCREENSHOTS !== '1') return Effect.void
+  if (globalThis.process?.env.NOTRECODE_SCREENSHOTS !== '1') return Effect.void
   return Effect.gen(function* () {
     const path = yield* Path.Path
     const fs = yield* FileSystem.FileSystem

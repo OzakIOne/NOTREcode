@@ -6,7 +6,7 @@ import * as Digest from 'effect/crypto/Digest'
  * Plain files on purpose, so the `mao-lkg` shell shim can read the `current` pointer without running any maocode code.
  *
  * ```
- * $MAOCODE_HOME/lkg/
+ * $NOTRECODE_HOME/lkg/
  *   settings.json          autoFallback, keep, gateTests
  *   current                the id the launcher runs; written with a rename, moved forward only by a passing gate
  *   versions/<id>/         <version>-<hash12>
@@ -90,18 +90,18 @@ export interface LkgPaths {
 }
 
 /**
- * The installation home (`MAOCODE_HOME`, else `$HOME/.maocode`) and the store inside it (`MAOCODE_LKG_ROOT` overrides).
+ * The installation home (`NOTRECODE_HOME`, else `$HOME/.maocode`) and the store inside it (`NOTRECODE_LKG_ROOT` overrides).
  * Resolved without `@maocode/runtime`, so the boot-failure path loads as little of the possibly broken build as possible.
  */
 const lkgPaths = Effect.fn('lkg paths')(function* () {
   const path = yield* Path.Path
-  // An empty variable is unset: the gate clears MAOCODE_LKG_ROOT so a candidate can never reach the live store.
+  // An empty variable is unset: the gate clears NOTRECODE_LKG_ROOT so a candidate can never reach the live store.
   const variable = (name: string) =>
     Effect.map(
       Config.option(Config.String(name)),
       Option.filter(value => value.length > 0),
     )
-  const explicit = yield* variable('MAOCODE_HOME')
+  const explicit = yield* variable('NOTRECODE_HOME')
   const userHome = yield* variable('HOME')
   const home = Option.isSome(explicit)
     ? path.resolve(explicit.value)
@@ -109,7 +109,7 @@ const lkgPaths = Effect.fn('lkg paths')(function* () {
         Option.getOrElse(userHome, () => '.'),
         '.maocode',
       )
-  const root = Option.getOrElse(Option.map(yield* variable('MAOCODE_LKG_ROOT'), path.resolve), () => path.join(home, 'lkg'))
+  const root = Option.getOrElse(Option.map(yield* variable('NOTRECODE_LKG_ROOT'), path.resolve), () => path.join(home, 'lkg'))
   return {
     home,
     root,

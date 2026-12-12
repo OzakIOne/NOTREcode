@@ -7,7 +7,7 @@ import { openSession, openSettings, platform, seeAttached, settingsTab, type Vie
  * Settings rows give their words the row's width (owner, after r26): in the desktop dialog a 260 px control column left
  * the label and description a ~90 px column, a word or two per line. A row puts its control beside its words only when
  * the row has room for both, else under them, as VS Code's settings editor does. Screenshots under
- * `apps/web/artifacts/settings-row-width/` with `MAOCODE_SCREENSHOTS=1`.
+ * `apps/web/artifacts/settings-row-width/` with `NOTRECODE_SCREENSHOTS=1`.
  */
 const viewports: ReadonlyArray<Viewport> = [
   { name: 'desktop', width: 1280, height: 800 },

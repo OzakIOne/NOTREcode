@@ -12,9 +12,9 @@ import { fill, openSession, platform, pressKey, seeVisible, type Viewport } from
  *
  * ⌘K opens the panel: a plugin-contributed kind is opened through the generic panel opener, and its island code is
  * fetched only then (nothing of it is in the page's entry chunk). The library ships off by default, so this session turns
- * it on (`MAOCODE_WEB_ENABLE`), which is what a pack holding prompts does.
+ * it on (`NOTRECODE_WEB_ENABLE`), which is what a pack holding prompts does.
  *
- * Screenshots under `apps/web/artifacts/` (desktop and phone) with `MAOCODE_SCREENSHOTS=1`.
+ * Screenshots under `apps/web/artifacts/` (desktop and phone) with `NOTRECODE_SCREENSHOTS=1`.
  */
 
 const viewports: ReadonlyArray<Viewport> = [
@@ -112,7 +112,7 @@ describe('Prompts panel', () => {
         Effect.gen(function* () {
           const { paths, open, pageErrors } = yield* openSession('[]', {
             // The library ships off by default: this installation turns it on, as a pack holding prompts does.
-            env: { MAOCODE_WEB_ENABLE: 'prompt-stash' },
+            env: { NOTRECODE_WEB_ENABLE: 'prompt-stash' },
           })
 
           // The library is one per installation, so it is seeded once: the second viewport reads what the first left.

@@ -97,7 +97,7 @@ describe('Cloudflare profile: one failed wake delivery does not strand its sibli
               no_bundle: true,
               durable_objects: { bindings: [{ name: 'THREADS', class_name: 'DeliveryObject' }] },
               migrations: [{ tag: 'v1', new_sqlite_classes: ['DeliveryObject'] }],
-              vars: { MAOCODE_TOKEN: 'local-test-token' },
+              vars: { NOTRECODE_TOKEN: 'local-test-token' },
             }),
           )
           const persist = path.join(directory, 'state')

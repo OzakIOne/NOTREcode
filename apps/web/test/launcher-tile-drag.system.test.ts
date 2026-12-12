@@ -5,7 +5,7 @@ import { openSession, platform, type Viewport } from './dev-session.ts'
 
 /**
  * The launcher's "Choose a view" tiles are draggable (owner round 14, PP1): a tile dropped on a layout zone opens that
- * view there, through the same panel-press gesture a thread row uses; a click still opens it in place. `MAOCODE_SCREENSHOTS=1`
+ * view there, through the same panel-press gesture a thread row uses; a click still opens it in place. `NOTRECODE_SCREENSHOTS=1`
  * writes `artifacts/polish/pp1-drag/*.png`.
  */
 const desktop: Viewport = { name: 'desktop', width: 1440, height: 900, colorScheme: 'light' }

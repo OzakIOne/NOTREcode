@@ -67,9 +67,9 @@ const fixturePlugin = (calls: Ref.Ref<ReadonlyArray<Recorded>>) =>
 
 export const secretValue = 'whsec-test-value'
 
-/** Resolves `secret:HOOK` only, as the runtime's Secrets service would from MAOCODE_SECRET_HOOK. */
+/** Resolves `secret:HOOK` only, as the runtime's Secrets service would from NOTRECODE_SECRET_HOOK. */
 const resolveSecret = (ref: string) =>
-  ref === 'secret:HOOK' ? Effect.succeed(secretValue) : Effect.fail(`${ref} is not set: export MAOCODE_SECRET_${ref.slice(7)}`)
+  ref === 'secret:HOOK' ? Effect.succeed(secretValue) : Effect.fail(`${ref} is not set: export NOTRECODE_SECRET_${ref.slice(7)}`)
 
 export const scratch = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem

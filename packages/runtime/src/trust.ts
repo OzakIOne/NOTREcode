@@ -15,7 +15,7 @@ const trustLevels = ['trusted', 'untrusted', 'changed'] as const
 export const TrustLevel = Schema.Literals(trustLevels)
 export type TrustLevel = typeof TrustLevel.Type
 
-/** Why a project is trusted: a stored human grant, `trust.default: "trusted"`, `MAOCODE_TRUST_ALL=1`, or nothing to load. */
+/** Why a project is trusted: a stored human grant, `trust.default: "trusted"`, `NOTRECODE_TRUST_ALL=1`, or nothing to load. */
 const trustSources = ['store', 'default', 'environment', 'nothing-to-load', 'none'] as const
 export const TrustSource = Schema.Literals(trustSources)
 export type TrustSource = typeof TrustSource.Type
@@ -136,7 +136,7 @@ export const trustRevoke = defineOperation({
   id: 'trust.revoke',
   kind: 'mutation',
   description:
-    'Forgets a project directory’s trust grant, so its .maocode/ no longer loads; the running runtime drops its project plugins. Runs only when the user asked: needs an explicit `confirm: true`; `trust.grant` reverses it. Trust granted by `trust.default: "trusted"` or MAOCODE_TRUST_ALL keeps applying.',
+    'Forgets a project directory’s trust grant, so its .maocode/ no longer loads; the running runtime drops its project plugins. Runs only when the user asked: needs an explicit `confirm: true`; `trust.grant` reverses it. Trust granted by `trust.default: "trusted"` or NOTRECODE_TRUST_ALL keeps applying.',
   input: TrustRevokeInput,
   output: TrustReport,
   error: TrustError,
@@ -151,7 +151,7 @@ export interface TrustPolicy {
 const StoredGrant = Schema.Struct({ fingerprint: Schema.String, grantedAt: Schema.Number, grantedBy: Schema.String })
 
 /**
- * Trust of one project and where it comes from, in the order the report explains it: the `MAOCODE_TRUST_ALL` override, the
+ * Trust of one project and where it comes from, in the order the report explains it: the `NOTRECODE_TRUST_ALL` override, the
  * installation's default, a project that loads nothing, no grant at all, then a grant whose fingerprint no longer matches.
  */
 const trustOf = (state: {
@@ -283,7 +283,7 @@ export const makeProjectTrust = Effect.fn('project trust store')(function* (opti
   const storeFile = path.join(options.home, 'trust.json')
   const reaction = yield* Ref.make<Option.Option<TrustReaction>>(Option.none())
   const policy = yield* Ref.make(options.policy)
-  const trustAll = yield* Config.option(Config.String('MAOCODE_TRUST_ALL')).pipe(
+  const trustAll = yield* Config.option(Config.String('NOTRECODE_TRUST_ALL')).pipe(
     Effect.map(Option.exists(value => value === '1' || value.toLowerCase() === 'true')),
   )
   const decoder = new TextDecoder()
@@ -544,7 +544,7 @@ export const makeProjectTrust = Effect.fn('project trust store')(function* (opti
           Effect.fail(
             new TrustError({
               reason: `cannot read the project or the trust store: ${error.message}`,
-              hint: 'Check that the project directory and MAOCODE_HOME are readable, and that MAOCODE_HOME is writable to grant trust.',
+              hint: 'Check that the project directory and NOTRECODE_HOME are readable, and that NOTRECODE_HOME is writable to grant trust.',
             }),
           ),
         SchemaError: error =>

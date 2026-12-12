@@ -129,7 +129,7 @@ const bootLocal = <A, E>(options: {
               ),
           },
         ],
-      }).pipe(Layer.provide(Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MAOCODE_HOME: options.home } }))))),
+      }).pipe(Layer.provide(Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: options.home } }))))),
     ),
   )
 

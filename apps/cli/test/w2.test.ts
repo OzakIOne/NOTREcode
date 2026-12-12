@@ -48,7 +48,7 @@ const stdoutUntilFirstLine = (options: CliRunOptions) =>
       NodeServices.layer,
       FetchHttpClient.layer,
       ConfigProvider.layer(
-        ConfigProvider.fromEnv({ env: { HOME: options.home, MAOCODE_HOME: options.home, MAOCODE_PROJECT: options.project, ...options.env } }),
+        ConfigProvider.fromEnv({ env: { HOME: options.home, NOTRECODE_HOME: options.home, NOTRECODE_PROJECT: options.project, ...options.env } }),
       ),
       Stdio.layerTest({ stdin: Stream.make(new Uint8Array()), stdinIsTerminal: Effect.succeed(false) }),
       quietTerminal,
@@ -137,7 +137,7 @@ describe.concurrent('agents and models', () => {
   )
 
   live(
-    'models list lists providers and filters by --provider, with the scripted model when MAOCODE_SCRIPTED_MODEL is set',
+    'models list lists providers and filters by --provider, with the scripted model when NOTRECODE_SCRIPTED_MODEL is set',
     () =>
       Effect.gen(function* () {
         const dirs = yield* scratch

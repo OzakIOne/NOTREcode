@@ -43,7 +43,7 @@ const served = <A, E>(body: (input: { readonly chat: Signals; readonly triggers:
     return yield* body({ chat, triggers }).pipe(
       Effect.provide(
         server({ project: dirs.project, pluginLoad: 'off', plugins: [backgroundPlugin({ chat, triggers })] }).pipe(
-          Layer.provide(environment({ MAOCODE_HOME: dirs.home, MAOCODE_SECRET_OWNER: 'owner-token-7d2a' })),
+          Layer.provide(environment({ NOTRECODE_HOME: dirs.home, NOTRECODE_SECRET_OWNER: 'owner-token-7d2a' })),
         ),
       ),
     )

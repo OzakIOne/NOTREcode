@@ -38,10 +38,10 @@ const levelOf = (line: string): number => {
   return found?.[2] === undefined ? 1 : rankOf(found[2])
 }
 
-/** The installation home, resolved without importing the runtime: `MAOCODE_HOME`, else `$HOME/.maocode`. */
+/** The installation home, resolved without importing the runtime: `NOTRECODE_HOME`, else `$HOME/.maocode`. */
 const homeOf = Effect.gen(function* () {
   const path = yield* Path.Path
-  const explicit = Option.getOrUndefined(yield* Config.option(Config.String('MAOCODE_HOME')).pipe(Effect.orElseSucceed(() => Option.none<string>())))
+  const explicit = Option.getOrUndefined(yield* Config.option(Config.String('NOTRECODE_HOME')).pipe(Effect.orElseSucceed(() => Option.none<string>())))
   if (explicit !== undefined && explicit !== '') return path.resolve(explicit)
   const home = Option.getOrUndefined(yield* Config.option(Config.String('HOME')).pipe(Effect.orElseSucceed(() => Option.none<string>())))
   return home === undefined || home === '' ? undefined : path.join(home, '.maocode')
@@ -164,8 +164,8 @@ const logs = (options: LogsOptions) =>
     const home = yield* homeOf
     if (home === undefined)
       return yield* cliErrors.failure(
-        'No installation home: neither MAOCODE_HOME nor HOME is set.',
-        'Set MAOCODE_HOME to the directory `mao` keeps its state in, then run `mao logs` again.',
+        'No installation home: neither NOTRECODE_HOME nor HOME is set.',
+        'Set NOTRECODE_HOME to the directory `mao` keeps its state in, then run `mao logs` again.',
         'missing_required',
       )
     const slots = yield* slotsOf(home)

@@ -73,7 +73,7 @@ describe('a plugin dropped in the installation home', () => {
           yield* fs.makeDirectory(path.join(home, 'plugins'), { recursive: true })
           yield* fs.makeDirectory(work)
           yield* fs.writeFileString(path.join(home, 'plugins', 'greet.plugin.ts'), pluginSource)
-          const env = { MAOCODE_HOME: home, MAOCODE_PROJECT: work, MAOCODE_SHARED_SERVER: 'off' }
+          const env = { NOTRECODE_HOME: home, NOTRECODE_PROJECT: work, NOTRECODE_SHARED_SERVER: 'off' }
 
           const sees = (command: string, base: ReadonlyArray<string>) =>
             Effect.gen(function* () {

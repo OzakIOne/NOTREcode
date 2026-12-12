@@ -53,7 +53,7 @@ const setup = (fixture: Fixture = {}) =>
     /** The runtime's own boot merge for this home and project (what `local` loads). */
     const boot = (env: Readonly<Record<string, string>> = {}) =>
       ConfigLayers.load({ project, includeProject: fixture.trusted ?? true, store }).pipe(
-        Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromEnv({ env: { MAOCODE_HOME: home, ...fixture.env, ...env } })),
+        Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: home, ...fixture.env, ...env } })),
       )
     return { config, profiles, boot, home, project, store }
   })
@@ -69,7 +69,7 @@ describe('a shared profile never chooses a model or names a machine path', () =>
     Effect.gen(function* () {
       const withModel = { plugins: { builtin: { 'agent-loop': { config: { agents: [{ id: 'rev', model: 'anthropic/claude-sonnet-4-5' }] } } } } }
       const committed = yield* setup({ projectProfiles: [profile('alex', { config: withModel })] })
-      const refused = yield* Effect.flip(committed.boot({ MAOCODE_PROFILE: 'alex' }))
+      const refused = yield* Effect.flip(committed.boot({ NOTRECODE_PROFILE: 'alex' }))
       assert.include(refused.message, 'chooses a model at config.plugins.builtin.agent-loop.config.agents.0.model')
       assert.include(hintOf(refused), '<home>/profiles/alex.json')
     }),
@@ -79,7 +79,7 @@ describe('a shared profile never chooses a model or names a machine path', () =>
     Effect.gen(function* () {
       const withModels = { plugins: { builtin: { models: { config: { defaultModel: 'deepseek/deepseek-flash' } } } } }
       const committed = yield* setup({ projectProfiles: [profile('alex', { config: withModels })] })
-      const refused = yield* Effect.flip(committed.boot({ MAOCODE_PROFILE: 'alex' }))
+      const refused = yield* Effect.flip(committed.boot({ NOTRECODE_PROFILE: 'alex' }))
       assert.include(refused.message, 'chooses a model at config.plugins.builtin.models.config.defaultModel')
     }),
   )
@@ -90,7 +90,7 @@ describe('a shared profile never chooses a model or names a machine path', () =>
       const path = yield* Path.Path
       const sandbox = (allowWrite: ReadonlyArray<string>) => ({ plugins: { builtin: { tools: { config: { sandbox: { allowWrite } } } } } })
       const committed = yield* setup({ projectProfiles: [profile('alex', { config: sandbox(['/tmp/cache']) })] })
-      const refused = yield* Effect.flip(committed.boot({ MAOCODE_PROFILE: 'alex' }))
+      const refused = yield* Effect.flip(committed.boot({ NOTRECODE_PROFILE: 'alex' }))
       assert.include(refused.message, 'names a machine path at config.plugins.builtin.tools.config.sandbox.allowWrite.0 (/tmp/cache)')
       assert.include(hintOf(refused), '<home>/profiles/alex.json')
 
@@ -101,7 +101,7 @@ describe('a shared profile never chooses a model or names a machine path', () =>
         path.join(inside.project, '.maocode', 'profiles', 'alex.json'),
         JSON.stringify(profile('alex', { config: sandbox([shared]) }), null, 2),
       )
-      const booted = (yield* inside.boot({ MAOCODE_PROFILE: 'alex' })).config
+      const booted = (yield* inside.boot({ NOTRECODE_PROFILE: 'alex' })).config
       assert.deepStrictEqual(booted.plugins.builtin['tools']?.config, { sandbox: { allowWrite: [shared] } })
     }),
   )
@@ -110,7 +110,7 @@ describe('a shared profile never chooses a model or names a machine path', () =>
     Effect.gen(function* () {
       const withModel = { plugins: { builtin: { 'agent-loop': { config: { agents: [{ id: 'rev', model: 'anthropic/claude-sonnet-4-5' }] } } } } }
       const home = yield* setup({ homeProfiles: [profile('alex', { config: withModel })] })
-      const booted = (yield* home.boot({ MAOCODE_PROFILE: 'alex' })).config
+      const booted = (yield* home.boot({ NOTRECODE_PROFILE: 'alex' })).config
       assert.strictEqual(booted.profile?.source, 'home')
       assert.deepStrictEqual(booted.plugins.builtin['agent-loop']?.config, { agents: [{ id: 'rev', model: 'anthropic/claude-sonnet-4-5' }] })
     }),

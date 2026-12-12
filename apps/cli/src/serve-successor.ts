@@ -30,8 +30,8 @@ export const startSuccessor = Effect.fn('serve restart start')(
     const command = Result.getOrThrow(CommandLine.join(words, { format: 'posix' }))
     const quotedLog = Result.getOrThrow(CommandLine.quote(log, { format: 'posix' }))
     const env = Object.fromEntries(Object.entries(yield* host.env).flatMap(([key, value]) => (value === undefined ? [] : [[key, value] as const])))
-    env['MAOCODE_HOME'] = options.home
-    for (const key of ['MAOCODE_PROFILE', 'MAOCODE_SAFE']) {
+    env['NOTRECODE_HOME'] = options.home
+    for (const key of ['NOTRECODE_PROFILE', 'NOTRECODE_SAFE']) {
       const value = yield* Config.option(Config.String(key)).pipe(Effect.orElseSucceed(() => Option.none<string>()))
       if (Option.isSome(value)) env[key] = value.value
     }

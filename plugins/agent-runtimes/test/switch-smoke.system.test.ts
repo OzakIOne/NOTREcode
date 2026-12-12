@@ -8,9 +8,9 @@ import { Effect, FileSystem, Option, Path, Schema, Stream, type Scope } from 'ef
  * that a thread keeps one conversation across two adapters, that the second adapter answers from what the thread
  * carries, and that each CLI resumes its own session and never the other's.
  *
- * The live round trip is the operator's: `MAOCODE_SMOKE_SWITCH=1` with both provider opt-ins and a scratch workspace
+ * The live round trip is the operator's: `NOTRECODE_SMOKE_SWITCH=1` with both provider opt-ins and a scratch workspace
  * (the `smoke.ts` header names them). This file runs the smoke entry the way a person runs it, and the environment is
- * the whole environment, so no ambient `MAOCODE_SMOKE_CLAUDE=1` on the machine can turn a test into a paid turn.
+ * the whole environment, so no ambient `NOTRECODE_SMOKE_CLAUDE=1` on the machine can turn a test into a paid turn.
  *
  * What the fixtures prove and what they cannot: the CLIs here are `test/fixtures/fake-cli.mjs` behind two shims named
  * `claude` and `codex`, so the boot, the two runtimes, the one thread, the three runs, the session markers and the
@@ -82,7 +82,7 @@ const scratch = Effect.gen(function* () {
 
 /**
  * The smoke entry on the scratch home. `extendEnv: false` is the isolation: the child sees these variables and no
- * others, so an ambient provider opt-in, a key or a `MAOCODE_HOME` from the operator's shell reaches no turn.
+ * others, so an ambient provider opt-in, a key or a `NOTRECODE_HOME` from the operator's shell reaches no turn.
  */
 const run = (dirs: Dirs, env: Readonly<Record<string, string>>) =>
   Effect.gen(function* () {
@@ -129,22 +129,22 @@ describe.concurrent('the combined same-thread smoke mode', () => {
     () =>
       Effect.gen(function* () {
         const dirs = yield* scratch
-        const binaries = { MAOCODE_CLAUDE_BIN: dirs.claude, MAOCODE_CODEX_BIN: dirs.codex }
+        const binaries = { NOTRECODE_CLAUDE_BIN: dirs.claude, NOTRECODE_CODEX_BIN: dirs.codex }
 
         // Consent is two subscriptions: without both opt-ins the combined mode must refuse rather than run one CLI.
-        const noConsent = yield* run(dirs, { MAOCODE_SMOKE_SWITCH: '1', ...binaries })
+        const noConsent = yield* run(dirs, { NOTRECODE_SMOKE_SWITCH: '1', ...binaries })
         assert.notStrictEqual(noConsent.code, 0, `the combined mode refused nothing:\n${said(noConsent)}`)
         assert.include(said(noConsent), 'Refused', 'the refusal says it is a refusal')
-        assert.include(said(noConsent), 'MAOCODE_SMOKE_CLAUDE=1', 'the refusal names the consent it needs')
-        assert.include(said(noConsent), 'MAOCODE_SMOKE_CODEX=1', 'the refusal names both providers')
+        assert.include(said(noConsent), 'NOTRECODE_SMOKE_CLAUDE=1', 'the refusal names the consent it needs')
+        assert.include(said(noConsent), 'NOTRECODE_SMOKE_CODEX=1', 'the refusal names both providers')
         assert.notInclude(said(noConsent), 'Skipped:', 'the combined mode never falls back to the two single-provider turns')
         assert.deepStrictEqual(receipts(noConsent), [], 'nothing booted: no receipt is printed')
 
         // A repository of somebody's work is not a scratch workspace: the round trip runs only where it was told to.
-        const noWorkspace = yield* run(dirs, { MAOCODE_SMOKE_SWITCH: '1', MAOCODE_SMOKE_CLAUDE: '1', MAOCODE_SMOKE_CODEX: '1', ...binaries })
+        const noWorkspace = yield* run(dirs, { NOTRECODE_SMOKE_SWITCH: '1', NOTRECODE_SMOKE_CLAUDE: '1', NOTRECODE_SMOKE_CODEX: '1', ...binaries })
         assert.notStrictEqual(noWorkspace.code, 0, `the combined mode ran without a workspace:\n${said(noWorkspace)}`)
         assert.include(said(noWorkspace), 'Refused', 'the refusal says it is a refusal')
-        assert.include(said(noWorkspace), 'MAOCODE_SMOKE_WORKSPACE', 'the refusal names the workspace it needs')
+        assert.include(said(noWorkspace), 'NOTRECODE_SMOKE_WORKSPACE', 'the refusal names the workspace it needs')
         assert.notInclude(noWorkspace.stdout, '"mode":"switch"', 'nothing ran: no receipt is printed')
       }),
     30_000,
@@ -156,12 +156,12 @@ describe.concurrent('the combined same-thread smoke mode', () => {
       Effect.gen(function* () {
         const dirs = yield* scratch
         const ran = yield* run(dirs, {
-          MAOCODE_SMOKE_SWITCH: '1',
-          MAOCODE_SMOKE_CLAUDE: '1',
-          MAOCODE_SMOKE_CODEX: '1',
-          MAOCODE_SMOKE_WORKSPACE: dirs.workspace,
-          MAOCODE_CLAUDE_BIN: dirs.claude,
-          MAOCODE_CODEX_BIN: dirs.codex,
+          NOTRECODE_SMOKE_SWITCH: '1',
+          NOTRECODE_SMOKE_CLAUDE: '1',
+          NOTRECODE_SMOKE_CODEX: '1',
+          NOTRECODE_SMOKE_WORKSPACE: dirs.workspace,
+          NOTRECODE_CLAUDE_BIN: dirs.claude,
+          NOTRECODE_CODEX_BIN: dirs.codex,
         })
         const receipt = receiptOf(ran)
 

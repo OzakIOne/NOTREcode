@@ -2,7 +2,7 @@
 
 The vitest global teardown that fails a unit or system run which leaves a test process or a temporary home behind. One
 night of test runs left 39 orphaned `plugins/processes/src/supervisor/daemon.ts` processes (~3 GB) after their temporary
-`MAOCODE_HOME` directories were deleted; the supervisor fix stops that one daemon, and this check makes sure the next kind
+`NOTRECODE_HOME` directories were deleted; the supervisor fix stops that one daemon, and this check makes sure the next kind
 of leak is named instead of accumulating.
 
 ## What it does

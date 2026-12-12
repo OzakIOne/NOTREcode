@@ -24,13 +24,13 @@ export const agentPlanReferences: Check = {
         command: (yield* Host).execPath,
         args: [agentPlanSmokeScript],
         cwd: context.repoRoot,
-        env: { MAOCODE_SMOKE_AGENT_PLAN: '1', MAOCODE_SMOKE_WORKSPACE: workspace },
+        env: { NOTRECODE_SMOKE_AGENT_PLAN: '1', NOTRECODE_SMOKE_WORKSPACE: workspace },
         timeoutMs: 300_000,
       })
       yield* Checks.requireThat(
         result.exitCode === 0,
         `the agent-plan smoke exited ${result.exitCode}`,
-        `${Checks.tail(result.stdout, result.stderr)}\n→ run: MAOCODE_SMOKE_AGENT_PLAN=1 node ${agentPlanSmokeScript}`,
+        `${Checks.tail(result.stdout, result.stderr)}\n→ run: NOTRECODE_SMOKE_AGENT_PLAN=1 node ${agentPlanSmokeScript}`,
       )
       yield* Checks.requireThat(result.stdout.includes('"state": "completed"'), 'the turn did not reach completed', Checks.quote(result.stdout, 12))
       yield* Checks.requireThat(

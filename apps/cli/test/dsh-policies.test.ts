@@ -57,7 +57,7 @@ describe('mao dsh policies', () => {
         assert.include(listed.stdout, 'no force push')
         yield* recordOutput({
           name: 'dsh-policies',
-          command: 'pnpm exec vitest run apps/cli/test/dsh-policies.test.ts  # MAOCODE_SCREENSHOTS=1 refreshes this file',
+          command: 'pnpm exec vitest run apps/cli/test/dsh-policies.test.ts  # NOTRECODE_SCREENSHOTS=1 refreshes this file',
           text: transcript.join('\n'),
           replace: [
             [profile, '<dsh-profile>'],

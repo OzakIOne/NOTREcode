@@ -90,9 +90,9 @@ describe('who started the shared server daemon', () => {
           // command (that pid is gone as soon as the terminal exits, which is the point of a shared server). A long idle
           // window keeps it up for the assertion.
           const env = {
-            MAOCODE_HOME: home,
-            MAOCODE_SHARED_SERVER_IDLE_MS: '60000',
-            MAOCODE_SHARED_SERVER_PROJECT_IDLE_MS: '2000',
+            NOTRECODE_HOME: home,
+            NOTRECODE_SHARED_SERVER_IDLE_MS: '60000',
+            NOTRECODE_SHARED_SERVER_PROJECT_IDLE_MS: '2000',
             USER: 'ada',
           }
           const daemon = yield* spawner.spawn(

@@ -39,7 +39,7 @@ export const claude = as('claude', 'agent')
 
 export interface DropKernelOptions {
   readonly drop?: DropPluginOptions
-  /** Environment the runtime `Secrets` layer reads: `MAOCODE_SECRET_DROP_KEY` for the installation key. */
+  /** Environment the runtime `Secrets` layer reads: `NOTRECODE_SECRET_DROP_KEY` for the installation key. */
   readonly env?: Record<string, string>
   readonly extra?: ReadonlyArray<Plugin<never>>
 }

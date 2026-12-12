@@ -42,7 +42,7 @@ with tempfile.TemporaryDirectory(prefix='maocode-tti-') as scratch:
         for index in range(runs):
             home = os.path.join(scratch, surface.replace(' ', '-') + str(index))
             os.mkdir(home)
-            env = dict(PATH=os.environ.get('PATH', '/usr/bin:/bin'), HOME=home, MAOCODE_HOME=home, MAOCODE_PROJECT=home, MAOCODE_SHARED_SERVER='off', TERM='xterm-256color')
+            env = dict(PATH=os.environ.get('PATH', '/usr/bin:/bin'), HOME=home, NOTRECODE_HOME=home, NOTRECODE_PROJECT=home, NOTRECODE_SHARED_SERVER='off', TERM='xterm-256color')
             master = slave = None
             child = None
             first = b''

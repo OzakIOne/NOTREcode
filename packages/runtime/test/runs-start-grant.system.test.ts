@@ -66,7 +66,7 @@ describe('a token granted runs.start but not a kind’s start operation', () => 
           }).pipe(
             Effect.provide(
               server({ project: null, pluginLoad: 'off', plugins: [gatedPlugin] }).pipe(
-                Layer.provide(environment({ MAOCODE_HOME: dirs.home, MAOCODE_SECRET_ALICE: token })),
+                Layer.provide(environment({ NOTRECODE_HOME: dirs.home, NOTRECODE_SECRET_ALICE: token })),
               ),
             ),
           )
@@ -100,7 +100,7 @@ describe('a token granted runs.start but not a kind’s start operation', () => 
           }).pipe(
             Effect.provide(
               server({ project: null, pluginLoad: 'off', plugins: [gatedPlugin] }).pipe(
-                Layer.provide(environment({ MAOCODE_HOME: dirs.home, MAOCODE_SECRET_ALICE: token })),
+                Layer.provide(environment({ NOTRECODE_HOME: dirs.home, NOTRECODE_SECRET_ALICE: token })),
               ),
             ),
           )

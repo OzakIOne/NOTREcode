@@ -28,7 +28,7 @@ export const scratch = Effect.gen(function* () {
 export const session = <A, E>(options: {
   readonly home: string
   readonly profile?: ProfileOptions
-  /** Extra environment variables (PATH, a fake API key) the runtime sees; `MAOCODE_HOME` is always `options.home`. */
+  /** Extra environment variables (PATH, a fake API key) the runtime sees; `NOTRECODE_HOME` is always `options.home`. */
   readonly env?: Readonly<Record<string, string>>
   readonly use: Effect.Effect<A, E, Kernel | Runtime | FileSystem.FileSystem | Path.Path>
 }) =>
@@ -36,7 +36,7 @@ export const session = <A, E>(options: {
     Effect.provide(
       local({ project: null, pluginLoad: 'once', builtins: managerBuiltins, ...options.profile }).pipe(
         Layer.provideMerge(
-          Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MAOCODE_HOME: options.home, ...options.env } }))),
+          Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: options.home, ...options.env } }))),
         ),
       ),
     ),

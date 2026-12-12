@@ -94,7 +94,7 @@ An agent shows the user a page or a diagram by storing it: `artifacts.put { text
 | `accessKeyId`     | none         | the access key id, as `secret:ALIAS`                                                                                   |
 | `secretAccessKey` | none         | the secret access key, as `secret:ALIAS`                                                                               |
 
-Export `MAOCODE_SECRET_<ALIAS>` on the server. A missing block, endpoint or resolver fails setup with that recovery path rather than falling back to another store, and a refusal carries the operation, the key and the status, never the response body or the credentials.
+Export `NOTRECODE_SECRET_<ALIAS>` on the server. A missing block, endpoint or resolver fails setup with that recovery path rather than falling back to another store, and a refusal carries the operation, the key and the status, never the response body or the credentials.
 
 ## Design
 

@@ -15,8 +15,8 @@ export const bootstrap = (input: { readonly port: string; readonly workerId: str
     'umask 077',
     'export PATH="$HOME/.nix-profile/bin:$HOME/.local/bin:$PATH"',
     'command -v node pnpm bash tar flock sha256sum head >/dev/null || { echo "Missing worker tools; see verification/README.md" >&2; exit 1; }',
-    'IFS= read -r MAOCODE_ENROLLMENT_TOKEN',
-    'export MAOCODE_ENROLLMENT_TOKEN',
+    'IFS= read -r NOTRECODE_ENROLLMENT_TOKEN',
+    'export NOTRECODE_ENROLLMENT_TOKEN',
     'IFS= read -r bytes',
     'case "$bytes" in "" | *[!0-9]*) echo "test:remote sent no worker size" >&2; exit 1;; esac',
     // On disk, not in /tmp: a tmpfs /tmp is memory, and the snapshot plus node_modules is gigabytes of it on the host

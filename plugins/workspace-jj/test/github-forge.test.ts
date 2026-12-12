@@ -64,7 +64,7 @@ describe('GitHub forge adapter', () => {
     }).pipe(
       Effect.provide(NodeServices.layer),
       Effect.provideService(Secrets, {
-        resolve: ref => Effect.fail(new SecretNotFound({ ref, variable: 'MAOCODE_SECRET_GITHUB', message: 'not set', hint: 'mao secrets set GITHUB' })),
+        resolve: ref => Effect.fail(new SecretNotFound({ ref, variable: 'NOTRECODE_SECRET_GITHUB', message: 'not set', hint: 'mao secrets set GITHUB' })),
       }),
     ),
   )

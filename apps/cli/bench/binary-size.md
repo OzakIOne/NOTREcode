@@ -77,5 +77,5 @@ Without bytecode a compiled binary parses the whole bundle before `main` runs: `
 329–472 ms, ten times the 50 ms warm budget of plans/03. Dropping `--bytecode` would take 54 MiB off the release and
 break the startup gate, so it stays; the size lever left is the split (S11) and trimming what the core imports.
 
-    hyperfine -N --warmup 3 --runs 20 'env MAOCODE_HOME=<home> <bin> --version' … '<serve-ready.sh> <bin> <home>'
-    hyperfine -N --runs 15 --prepare 'rm -rf <home>' 'env MAOCODE_HOME=<home> <bin> --version' …
+    hyperfine -N --warmup 3 --runs 20 'env NOTRECODE_HOME=<home> <bin> --version' … '<serve-ready.sh> <bin> <home>'
+    hyperfine -N --runs 15 --prepare 'rm -rf <home>' 'env NOTRECODE_HOME=<home> <bin> --version' …

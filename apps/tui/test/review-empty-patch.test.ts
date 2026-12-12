@@ -128,14 +128,14 @@ const snapshot = (name: string, seen: Seen) =>
   Effect.promise(() => expect(clean(seen.text)).toMatchFileSnapshot(`./__screens__/flow-${name}-${seen.model.width}x${seen.model.height}.txt`))
 
 /**
- * Frames are evidence next to the feature (golden rule 9), written only with `MAOCODE_SCREENSHOTS=1`. The hint names the
+ * Frames are evidence next to the feature (golden rule 9), written only with `NOTRECODE_SCREENSHOTS=1`. The hint names the
  * thread's own id, which is minted per run, so the recorded frame folds it the way the snapshot does: the evidence states
  * the shape of the row, and a re-record of an unchanged screen rewrites the same file. The folded id happens to leave the
  * escape sequences alone: an SGR parameter run is shorter than the eight characters a fold needs.
  */
 const record = (name: string, seen: Seen) =>
   Effect.gen(function* () {
-    if (process.env['MAOCODE_SCREENSHOTS'] !== '1') return
+    if (process.env['NOTRECODE_SCREENSHOTS'] !== '1') return
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
     const directory = path.join(import.meta.dirname, '..', 'artifacts', 'g2-review-empty')

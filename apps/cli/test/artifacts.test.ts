@@ -8,7 +8,7 @@ import { writeRecording } from './scrub.ts'
  * The hand-shaped recordings under `artifacts/` that no other test regenerates: the models evidence (accounts,
  * providers, a bad key), `presence`, `runs storage` and the `mao page` refusal path. Each case drives the real CLI on a
  * scratch home and compares the committed transcript line for line, so drift goes red instead of aging silently.
- * `README.md` next to them states the convention; a normal run never rewrites, `MAOCODE_SCREENSHOTS=1` does.
+ * `README.md` next to them states the convention; a normal run never rewrites, `NOTRECODE_SCREENSHOTS=1` does.
  */
 const normalize = (text: string, extra: ReadonlyArray<readonly [string, string]> = []) =>
   extra
@@ -30,7 +30,7 @@ const line = (command: string, result: CliResult) =>
 
 const transcript = (lines: ReadonlyArray<string>) => lines.join('\n\n')
 
-const secrets = { MAOCODE_SECRET_OPENCODE_GO_KEY: 'fake-not-a-real-key', MAOCODE_SECRET_ANTHROPIC_API_KEY: 'fake-not-a-real-key' }
+const secrets = { NOTRECODE_SECRET_OPENCODE_GO_KEY: 'fake-not-a-real-key', NOTRECODE_SECRET_ANTHROPIC_API_KEY: 'fake-not-a-real-key' }
 const bothAccounts = JSON.stringify([
   { id: 'alex', provider: 'opencode-go', apiKey: 'secret:OPENCODE_GO_KEY' },
   { id: 'work', provider: 'anthropic', apiKey: 'secret:ANTHROPIC_API_KEY' },
@@ -59,40 +59,40 @@ const artifactCases = (homes: Homes) => {
 
   const modelsProviders = Effect.gen(function* () {
     return transcript([
-      line('MAOCODE_HOME=<scratch> mao models list', yield* catalog(['models', 'list'])),
-      line('MAOCODE_HOME=<scratch> mao models list --provider opencode-go', yield* catalog(['models', 'list', '--provider', 'opencode-go'])),
-      line('MAOCODE_HOME=<scratch> mao models recommend', yield* catalog(['models', 'recommend'])),
-      line(`MAOCODE_HOME=<scratch> mao config set models.accounts '${bothAccounts}'`, yield* configured(['config', 'set', 'models.accounts', bothAccounts])),
+      line('NOTRECODE_HOME=<scratch> mao models list', yield* catalog(['models', 'list'])),
+      line('NOTRECODE_HOME=<scratch> mao models list --provider opencode-go', yield* catalog(['models', 'list', '--provider', 'opencode-go'])),
+      line('NOTRECODE_HOME=<scratch> mao models recommend', yield* catalog(['models', 'recommend'])),
+      line(`NOTRECODE_HOME=<scratch> mao config set models.accounts '${bothAccounts}'`, yield* configured(['config', 'set', 'models.accounts', bothAccounts])),
       line(
-        'MAOCODE_HOME=<scratch> MAOCODE_SECRET_OPENCODE_GO_KEY=<not-a-real-key> MAOCODE_SECRET_ANTHROPIC_API_KEY=<not-a-real-key> mao models list',
+        'NOTRECODE_HOME=<scratch> NOTRECODE_SECRET_OPENCODE_GO_KEY=<not-a-real-key> NOTRECODE_SECRET_ANTHROPIC_API_KEY=<not-a-real-key> mao models list',
         yield* configured(['models', 'list'], secrets),
       ),
       line(
-        'MAOCODE_HOME=<scratch> MAOCODE_SECRET_OPENCODE_GO_KEY=<not-a-real-key> mao models list --provider opencode-go',
+        'NOTRECODE_HOME=<scratch> NOTRECODE_SECRET_OPENCODE_GO_KEY=<not-a-real-key> mao models list --provider opencode-go',
         yield* configured(['models', 'list', '--provider', 'opencode-go'], secrets),
       ),
       line(
-        'MAOCODE_HOME=<scratch> MAOCODE_SECRET_OPENCODE_GO_KEY=<not-a-real-key> MAOCODE_SECRET_ANTHROPIC_API_KEY=<not-a-real-key> mao models recommend',
+        'NOTRECODE_HOME=<scratch> NOTRECODE_SECRET_OPENCODE_GO_KEY=<not-a-real-key> NOTRECODE_SECRET_ANTHROPIC_API_KEY=<not-a-real-key> mao models recommend',
         yield* configured(['models', 'recommend'], secrets),
       ),
       line(
-        'MAOCODE_HOME=<scratch> mao accounts add --kind api --provider opencode-go --secret secret:OPENCODE_GO_KEY --id alex',
+        'NOTRECODE_HOME=<scratch> mao accounts add --kind api --provider opencode-go --secret secret:OPENCODE_GO_KEY --id alex',
         yield* configured(['accounts', 'add', '--kind', 'api', '--provider', 'opencode-go', '--secret', 'secret:OPENCODE_GO_KEY', '--id', 'alex']),
       ),
-      line('MAOCODE_HOME=<scratch> mao accounts list', yield* configured(['accounts', 'list'])),
+      line('NOTRECODE_HOME=<scratch> mao accounts list', yield* configured(['accounts', 'list'])),
     ])
   })
 
   const modelsBadKey = Effect.gen(function* () {
     const one = JSON.stringify([{ id: 'alex', provider: 'opencode-go', apiKey: 'secret:OPENCODE_GO_KEY' }])
     return transcript([
-      line(`MAOCODE_HOME=<scratch> mao config set models.accounts '${one}'`, yield* badKey(['config', 'set', 'models.accounts', one])),
+      line(`NOTRECODE_HOME=<scratch> mao config set models.accounts '${one}'`, yield* badKey(['config', 'set', 'models.accounts', one])),
       line(
-        'MAOCODE_HOME=<scratch> mao -p "hi" --model opencode-go/deepseek-v4.1-flash   # OPENCODE_GO_KEY unset: the account is chosen, its secret is not',
+        'NOTRECODE_HOME=<scratch> mao -p "hi" --model opencode-go/deepseek-v4.1-flash   # OPENCODE_GO_KEY unset: the account is chosen, its secret is not',
         yield* badKey(['-p', 'hi', '--model', 'opencode-go/deepseek-v4.1-flash']),
       ),
       line(
-        'MAOCODE_HOME=<scratch> mao -p "hi" --model opencode-go/deepseek-v4.1-flash   # fresh home, no account configured',
+        'NOTRECODE_HOME=<scratch> mao -p "hi" --model opencode-go/deepseek-v4.1-flash   # fresh home, no account configured',
         yield* noAccount(['-p', 'hi', '--model', 'opencode-go/deepseek-v4.1-flash']),
       ),
     ])
@@ -121,7 +121,7 @@ const artifactCases = (homes: Homes) => {
       line('mao runs storage   # a fresh home', yield* storage(['runs', 'storage'])),
       line('mao runs storage --json   # a fresh home', yield* storage(['runs', 'storage', '--json'])),
       line(
-        'MAOCODE_SCRIPTED_MODEL=turns.json mao -p "hi" --model scripted/default   # one scripted turn',
+        'NOTRECODE_SCRIPTED_MODEL=turns.json mao -p "hi" --model scripted/default   # one scripted turn',
         yield* storage(['-p', 'hi', '--model', 'scripted/default'], scripted),
       ),
       line('mao runs storage', yield* storage(['runs', 'storage'])),
@@ -173,7 +173,7 @@ describe('hand-recorded CLI evidence stays true', () => {
           ),
         ]
         const directory = path.resolve(import.meta.dirname, '..', 'artifacts')
-        const capture = Option.getOrUndefined(yield* Config.option(Config.String('MAOCODE_SCREENSHOTS')))
+        const capture = Option.getOrUndefined(yield* Config.option(Config.String('NOTRECODE_SCREENSHOTS')))
         const mismatches: Array<string> = []
         for (const [name, raw] of cases) {
           const text = normalize(raw, replacements)
@@ -185,7 +185,7 @@ describe('hand-recorded CLI evidence stays true', () => {
           const committed = (yield* fs.readFileString(file)).trimEnd()
           if (committed !== text) mismatches.push(`${name}\n--- committed\n${committed}\n--- now\n${text}`)
         }
-        assert.deepStrictEqual(mismatches, [], 'run MAOCODE_SCREENSHOTS=1 to refresh the recordings')
+        assert.deepStrictEqual(mismatches, [], 'run NOTRECODE_SCREENSHOTS=1 to refresh the recordings')
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
     180_000,
   )

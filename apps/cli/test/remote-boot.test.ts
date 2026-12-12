@@ -16,7 +16,7 @@ import { runCliIn, type Scratch, scratch, startCli } from './harness.ts'
  * serve and two reads instead of two more processes.
  */
 
-const tokenVariable = 'MAOCODE_SECRET_BOOT'
+const tokenVariable = 'NOTRECODE_SECRET_BOOT'
 const tokenAlias = 'BOOT'
 const env = { [tokenVariable]: 'boot-token' }
 

@@ -337,7 +337,7 @@ const restore = Effect.fn('installation restore')(function* (options: {
     applied: true,
     next: planned.plan.database.atRestart
       ? 'Restart maocode (stop `mao serve` and the web server first): the restored database is swapped in at the next start.'
-      : `Restored. Use it with MAOCODE_HOME=${planned.plan.home} mao status; export the secret variables the config references, then run \`mao plugins sync\` if plugins had dependencies.`,
+      : `Restored. Use it with NOTRECODE_HOME=${planned.plan.home} mao status; export the secret variables the config references, then run \`mao plugins sync\` if plugins had dependencies.`,
   } satisfies RestorePlan
 }, Effect.scoped)
 

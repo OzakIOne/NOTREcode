@@ -99,7 +99,7 @@ mao trust
 
 ## Installation and home
 
-One installation is one home: `$MAOCODE_HOME`, `~/.maocode` by default, holding `config.json`, the SQLite database,
+One installation is one home: `$NOTRECODE_HOME`, `~/.maocode` by default, holding `config.json`, the SQLite database,
 plugin history and logs. Every command, the web UI and `mao serve` on that home act as the same installation, with its
 own identity.
 

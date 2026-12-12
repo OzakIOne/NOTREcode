@@ -30,7 +30,7 @@ const startDev = (options: { readonly root: string; readonly dev: string; readon
     const child = yield* ChildProcess.make(process.execPath, [options.dev, '--port', '0', '--home', options.home], {
       cwd: options.root,
       // A fresh dev home would open `?setup` on its first visit; this page drives the shell.
-      env: { MAOCODE_SCRIPTED_MODEL: options.scriptFile, MAOCODE_OPEN: '0', MAOCODE_WEB_SETUP_OPENS: 'never' },
+      env: { NOTRECODE_SCRIPTED_MODEL: options.scriptFile, NOTRECODE_OPEN: '0', NOTRECODE_WEB_SETUP_OPENS: 'never' },
       extendEnv: true,
     })
     yield* child.stderr.pipe(Stream.decodeText, Stream.runForEach(Console.error), Effect.forkScoped)

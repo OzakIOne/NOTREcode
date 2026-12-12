@@ -12,16 +12,16 @@ const under = (env: Readonly<Record<string, string>>) => asksOtherBoot.pipe(Effe
 describe('a terminal that asks for another boot than the shared daemon runs', () => {
   it.effect('a profile, --safe or an LKG rollback each ask for another boot', () =>
     Effect.gen(function* () {
-      assert.isTrue(yield* under({ MAOCODE_PROFILE: 'work' }))
-      assert.isTrue(yield* under({ MAOCODE_SAFE: '1' }))
-      assert.isTrue(yield* under({ MAOCODE_LKG_ID: 'abc' }))
+      assert.isTrue(yield* under({ NOTRECODE_PROFILE: 'work' }))
+      assert.isTrue(yield* under({ NOTRECODE_SAFE: '1' }))
+      assert.isTrue(yield* under({ NOTRECODE_LKG_ID: 'abc' }))
     }),
   )
 
   it.effect('none of them, or only blanks, is the daemon’s own boot', () =>
     Effect.gen(function* () {
       assert.isFalse(yield* under({}))
-      assert.isFalse(yield* under({ MAOCODE_PROFILE: '  ' }))
+      assert.isFalse(yield* under({ NOTRECODE_PROFILE: '  ' }))
     }),
   )
 })

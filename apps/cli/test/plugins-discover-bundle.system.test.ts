@@ -68,7 +68,7 @@ describe('mao plugins discover from the build', () => {
             path.join(dirs.home, 'config.json'),
             JSON.stringify({ plugins: { builtin: { 'plugin-manager': { config: { catalog: { enabled: false } } } } } }),
           )
-          const env = { MAOCODE_HOME: dirs.home, HOME: dirs.home }
+          const env = { NOTRECODE_HOME: dirs.home, HOME: dirs.home }
           const bundleCommand = (args: ReadonlyArray<string>) => ['node', bundle, ...args]
           const bundleRun = (args: ReadonlyArray<string>) => run({ command: bundleCommand(args), cwd: dirs.project, env })
 

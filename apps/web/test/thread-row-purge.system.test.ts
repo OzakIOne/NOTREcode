@@ -9,7 +9,7 @@ import { listOption, openSession, openThreads, platform, seeText, seeVisible, ty
  * that one id. Cancel leaves the list exactly as it was, a confirm removes exactly the chosen row, and a row restored
  * from another client between the two answers comes back skipped instead of taking a live thread with it. Evidence
  * lands as `artifacts/g2-thread-purge-desktop-*.png` and `artifacts/g2-thread-purge-phone-*.png` with
- * `MAOCODE_SCREENSHOTS=1`.
+ * `NOTRECODE_SCREENSHOTS=1`.
  */
 const desktop: Viewport = { name: 'desktop', width: 1280, height: 800, colorScheme: 'light' }
 const phone: Viewport = { name: 'phone', width: 390, height: 844, colorScheme: 'light', touch: true }

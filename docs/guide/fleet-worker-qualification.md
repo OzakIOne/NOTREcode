@@ -16,7 +16,7 @@ pnpm exec vitest run plugins/agent-runtimes/test/fleet-official-clis.system.test
 
 ## What the scripted journey runs
 
-Each case boots a scratch installation (`MAOCODE_HOME` in a temp directory), hosts the fleet coordinator on
+Each case boots a scratch installation (`NOTRECODE_HOME` in a temp directory), hosts the fleet coordinator on
 `127.0.0.1:0`, joins one real worker over a real loopback WebSocket, and points the lane's binary at a scripted CLI
 instead of the provider's. The scripted CLI answers with recorded protocol lines — `thread.started` and `turn.completed`
 for `codex exec`, the history entries and `export.json` report for Vibe — so the adapter code under test is the shipped
@@ -69,8 +69,8 @@ Two canaries are in the same file and are **skipped by default**:
 - the installed Vibe CLI answers on this host
 
 They run the provider's own binary (`<cli> --version`), which is why they need explicit consent: set
-`MAOCODE_FLEET_LIVE_CANARY=1` on a machine that already holds the target-local grant (Codex device grant) or the keyed
-Vibe profile. Their names carry the reason when skipped, so a run without consent reads `not run: MAOCODE_FLEET_LIVE_CANARY=1,
+`NOTRECODE_FLEET_LIVE_CANARY=1` on a machine that already holds the target-local grant (Codex device grant) or the keyed
+Vibe profile. Their names carry the reason when skipped, so a run without consent reads `not run: NOTRECODE_FLEET_LIVE_CANARY=1,
 the owner's consent, is absent` rather than a silent pass.
 
 The same gate covers anything beyond a version check: a turn that spends a real subscription is a person's decision, not

@@ -5,7 +5,7 @@ import { fill, openSession, platform, press, seeAttached, seeText, type Viewport
 /**
  * The timeline's Markdown in a real browser: a code block hands over its code and says so, and a six-column table
  * scrolls inside its own frame instead of pushing the page sideways. Captures under `apps/web/artifacts/markdown/` with
- * `MAOCODE_SCREENSHOTS=1`.
+ * `NOTRECODE_SCREENSHOTS=1`.
  */
 const viewports: ReadonlyArray<Viewport> = [
   { name: 'desktop', width: 1280, height: 800 },

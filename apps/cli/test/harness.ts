@@ -131,14 +131,14 @@ export const scratch: Effect.Effect<Scratch, unknown, FileSystem.FileSystem | Pa
 
 /**
  * A scripted model for one test: `turns` (or the JSON text a test already built) written to `name` in the scratch
- * project, as the environment a run takes (`MAOCODE_SCRIPTED_MODEL`). `turns.json` is the name every copy of this
+ * project, as the environment a run takes (`NOTRECODE_SCRIPTED_MODEL`). `turns.json` is the name every copy of this
  * recipe used; a test that needs a second script names it.
  */
 export const withScript = (dirs: Pick<Scratch, 'file' | 'writeFile'>, turns: ReadonlyArray<unknown> | string, name = 'turns.json') =>
   Effect.gen(function* () {
     const file = dirs.file(name)
     yield* dirs.writeFile(file, typeof turns === 'string' ? turns : JSON.stringify(turns))
-    return { MAOCODE_SCRIPTED_MODEL: file }
+    return { NOTRECODE_SCRIPTED_MODEL: file }
   })
 
 /** A fixture profile, keyed by its directory's basename (`claude`, `codex`, `opencode`): whether it is signed in. */
@@ -214,7 +214,7 @@ export interface CliRunOptions {
   readonly home: string
   readonly project: string
   readonly args: ReadonlyArray<string>
-  /** Extra environment variables (e.g. `MAOCODE_SCRIPTED_MODEL`). */
+  /** Extra environment variables (e.g. `NOTRECODE_SCRIPTED_MODEL`). */
   readonly env?: Readonly<Record<string, string>>
   /** Text on stdin (`-p` prompts, `ops run … -`). */
   readonly stdin?: string
@@ -276,12 +276,12 @@ const environment = (options: CliRunOptions) =>
       ConfigProvider.fromEnv({
         env: {
           HOME: options.home,
-          MAOCODE_HOME: options.home,
-          MAOCODE_PROJECT: options.project,
+          NOTRECODE_HOME: options.home,
+          NOTRECODE_PROJECT: options.project,
           // These tests drive one command in this process, so they pin the in-process path: a REPL would otherwise attach
           // to a shared daemon and boot a second runtime. The thin path is a spawned-process system test
-          // (`thin-repl.system.test.ts`), and a test that wants it passes `MAOCODE_SHARED_SERVER: 'auto'` itself.
-          MAOCODE_SHARED_SERVER: 'off',
+          // (`thin-repl.system.test.ts`), and a test that wants it passes `NOTRECODE_SHARED_SERVER: 'auto'` itself.
+          NOTRECODE_SHARED_SERVER: 'off',
           ...options.env,
         },
       }),
@@ -294,7 +294,7 @@ const environment = (options: CliRunOptions) =>
     scriptedTerminal(options.lines ?? [], options.keepOpen ?? false, options.input, options.columns),
     options.builtins === undefined ? Layer.empty : Layer.succeed(ProfileBuiltins, options.builtins),
     // A recording is compared line for line: its wall clock is the recording's, not how long the machine took.
-    (options.env?.MAOCODE_SCREENSHOTS ?? globalThis.process?.env.MAOCODE_SCREENSHOTS) === '1' ? Layer.succeed(Clock.Clock, recordingClock()) : Layer.empty,
+    (options.env?.NOTRECODE_SCREENSHOTS ?? globalThis.process?.env.NOTRECODE_SCREENSHOTS) === '1' ? Layer.succeed(Clock.Clock, recordingClock()) : Layer.empty,
   )
 
 /** Drives the real CLI in-process: the same `runMain` the binary uses, with a temp home and a buffered output. */
@@ -329,7 +329,7 @@ export const runCliIn = (options: CliRunOptions): Effect.Effect<CliResult> =>
   })
 
 /**
- * Recorded CLI output (golden rule 9): `apps/cli/artifacts/<name>.txt`, written only with `MAOCODE_SCREENSHOTS=1` so a
+ * Recorded CLI output (golden rule 9): `apps/cli/artifacts/<name>.txt`, written only with `NOTRECODE_SCREENSHOTS=1` so a
  * normal run never rewrites the committed samples. Ids, temp paths and timestamps become placeholders (`scrub`), so two
  * recordings of the same session are byte-identical.
  */
@@ -340,7 +340,7 @@ export const recordOutput = (options: {
   readonly replace: ReadonlyArray<readonly [string, string]>
 }) =>
   Effect.gen(function* () {
-    const enabled = Option.getOrUndefined(yield* Config.option(Config.String('MAOCODE_SCREENSHOTS')).pipe(Effect.orElseSucceed(() => Option.none())))
+    const enabled = Option.getOrUndefined(yield* Config.option(Config.String('NOTRECODE_SCREENSHOTS')).pipe(Effect.orElseSucceed(() => Option.none())))
     if (enabled !== '1') return
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path

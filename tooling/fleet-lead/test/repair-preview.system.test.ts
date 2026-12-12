@@ -55,7 +55,7 @@ const runTool = (input: string, home: string) =>
         const child = yield* spawner.spawn(
           ChildProcess.make(process.execPath, [tool, input], {
             cwd: home,
-            env: { ...process.env, MAOCODE_HOME: home },
+            env: { ...process.env, NOTRECODE_HOME: home },
             extendEnv: true,
             stdin: 'ignore',
           }),
@@ -585,7 +585,7 @@ describe('repair preview: the emitted plan runs only after a person approves it'
           Effect.provideService(CurrentInvocation, alice),
           Effect.scoped,
           Effect.provide(
-            runtime.pipe(Layer.provide(Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { MAOCODE_HOME: home } }))))),
+            runtime.pipe(Layer.provide(Layer.mergeAll(NodeServices.layer, ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: home } }))))),
           ),
         )
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),

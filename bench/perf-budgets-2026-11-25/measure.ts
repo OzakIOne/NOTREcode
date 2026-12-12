@@ -118,7 +118,7 @@ const program = Effect.gen(function* () {
     })
 
   // A home with one thread, so `threads list` reads a row.
-  const baseEnv = { MAOCODE_HOME: home, NODE_NO_WARNINGS: '1' }
+  const baseEnv = { NOTRECODE_HOME: home, NODE_NO_WARNINGS: '1' }
   yield* spawner.exitCode(
     ChildProcess.make(node, [bundle, 'threads', 'new', 'bench'], {
       cwd: project,
@@ -240,7 +240,7 @@ const program = Effect.gen(function* () {
     JSON.stringify({ server: { tokens: [{ token: 'secret:BENCH_TOKEN', participant: { id: 'bench', kind: 'human' } }] } }),
   )
   // A throwaway token for a loopback server that lives for one probe.
-  const serveEnv = { MAOCODE_HOME: serveHome, MAOCODE_SECRET_BENCH_TOKEN: 'bench-only', NODE_NO_WARNINGS: '1' }
+  const serveEnv = { NOTRECODE_HOME: serveHome, NOTRECODE_SECRET_BENCH_TOKEN: 'bench-only', NODE_NO_WARNINGS: '1' }
   const serveVariant = (variant: Variant): Variant =>
     variant.name === 'node bundle + compile cache' ? { ...variant, env: { ...variant.env, ...serveEnv } } : { ...variant, env: { ...variant.env, ...serveEnv } }
 

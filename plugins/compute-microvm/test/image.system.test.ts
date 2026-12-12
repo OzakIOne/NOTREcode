@@ -8,11 +8,11 @@ import { ImageScripts } from '../src/image.ts'
 import { microvmComputePlugin, microvmExposures, microvmImageBuild } from '../src/index.ts'
 
 /**
- * `compute.microvm.image.build` on this machine (a `local` host) with the real mke2fs: `MAOCODE_MKE2FS_PATH`, else
+ * `compute.microvm.image.build` on this machine (a `local` host) with the real mke2fs: `NOTRECODE_MKE2FS_PATH`, else
  * /sbin or /usr/sbin; skipped with a log line when there is none (macOS: `nix build nixpkgs#e2fsprogs.bin`). busybox and
  * Node are small stand-in files: the builder copies them, it does not run them.
  */
-const settings = Config.String('MAOCODE_MKE2FS_PATH').pipe(Config.withDefault(''))
+const settings = Config.String('NOTRECODE_MKE2FS_PATH').pipe(Config.withDefault(''))
 
 const sh = (script: string, what: string) =>
   Shell.run({ command: '/bin/sh', args: ['-c', script], timeoutMs: 60_000, what, hint: 'see stderr' }).pipe(
@@ -30,7 +30,7 @@ describe('compute.microvm.image.build', () => {
         const candidates = [configured, '/sbin/mke2fs', '/usr/sbin/mke2fs'].filter(candidate => candidate !== '')
         const mke2fs = (yield* Effect.filter(candidates, candidate => fs.exists(candidate)))[0]
         if (mke2fs === undefined) {
-          yield* Effect.logInfo('image-build skipped: no mke2fs (set MAOCODE_MKE2FS_PATH)')
+          yield* Effect.logInfo('image-build skipped: no mke2fs (set NOTRECODE_MKE2FS_PATH)')
           return
         }
         const dir = yield* fs.makeTempDirectoryScoped({ prefix: 'maocode-image-' })
@@ -72,7 +72,7 @@ describe('compute.microvm.image.build', () => {
           assert.include(yield* cat('/opt/maocode/worker.mjs'), 'worker')
         }
 
-        const enabled = Option.getOrUndefined(yield* Config.option(Config.String('MAOCODE_SCREENSHOTS')).pipe(Effect.orElseSucceed(() => Option.none())))
+        const enabled = Option.getOrUndefined(yield* Config.option(Config.String('NOTRECODE_SCREENSHOTS')).pipe(Effect.orElseSucceed(() => Option.none())))
         if (enabled === '1') {
           const render = microvmExposures.flatMap(exposure =>
             exposure._tag === 'Tool' && exposure.operation === microvmImageBuild.id && exposure.render !== undefined ? [exposure.render] : [],
