@@ -46,6 +46,35 @@ const messages: ReadonlyArray<Message> = [
 ]
 
 describe('the CLI subagents of a turn', () => {
+  // Owner 2026-12-12: resuming a background agent with SendMessage read as a new subagent named "Agent".
+  it.effect('a SendMessage resuming a background agent is that agent at work again, never a new subagent', () =>
+    Effect.sync(() => {
+      const backgroundStart = (callId: string): Message['parts'][number] => ({
+        _tag: 'Extension',
+        kind: 'agent.subagent',
+        data: { parent: callId, activity: { _tag: 'Started', background: true, name: 'Land the stack', task: null, model: null } },
+      })
+      const resumed = [
+        step('run-1', 1, 100, [{ _tag: 'ToolCall', callId: 'launch', tool: 'Agent', input: { description: 'Land the stack' } }, backgroundStart('launch')]),
+        step('run-1', 2, 110, [
+          { _tag: 'ToolResult', callId: 'launch', output: 'Async agent launched successfully.\nagentId: a42 (internal ID)', isError: false },
+        ]),
+        step('run-2', 1, 200, [
+          { _tag: 'ToolCall', callId: 'resume', tool: 'SendMessage', input: { to: 'a42', message: 'go on' } },
+          backgroundStart('resume'),
+          { _tag: 'ToolCall', callId: 'lost', tool: 'SendMessage', input: { to: 'a-gone', message: 'hello?' } },
+          backgroundStart('lost'),
+        ]),
+        step('run-2', 2, 210, [{ _tag: 'ToolResult', callId: 'resume', output: '{"success":true}', isError: false }]),
+      ]
+      assert.deepStrictEqual(cliTurnChildren({ messages: resumed, runId: 'run-2', turnSettled: false }), [], 'a resume is no subagent of its own turn')
+      const [launch, ...rest] = cliTurnChildren({ messages: resumed, runId: 'run-1', turnSettled: true, now: 300 })
+      assert.lengthOf(rest, 0)
+      assert.strictEqual(launch?.name, 'Land the stack')
+      assert.strictEqual(launch?.state, 'running', 'started again by the resume, it is at work again')
+    }),
+  )
+
   it.effect("lists the turn's Agent calls with task, state and one-line outcome, and leaves other turns' calls out", () =>
     Effect.sync(() => {
       const rows = cliTurnChildren({ messages, runId: 'run-1', turnSettled: false })

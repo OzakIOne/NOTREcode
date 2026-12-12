@@ -116,6 +116,8 @@ const SubagentPart = Schema.Struct({
   ]),
 })
 const decodeSubagentPart = Schema.decodeUnknownOption(SubagentPart)
+/** Claude Code's `SendMessage` input: the agent it resumes. */
+const decodeResume = Schema.decodeUnknownOption(Schema.Struct({ to: Schema.String }))
 const subagentPartKind = 'agent.subagent'
 
 /** How deep a row draws: Claude Code's own default spawn ceiling; a deeper subagent draws at it. */
@@ -236,11 +238,14 @@ export const cliTurnChildren = (input: {
     // Messages come in any order: a call answered twice (a subagent that reported for now, then again) keeps its newest.
     if (recorded.seq >= (into.get(callId)?.seq ?? -1)) into.set(callId, recorded)
   }
+  const resumes: Array<{ readonly callId: string; readonly to: string }> = []
   for (const message of input.messages) {
     const stamp = stampOf(message)
     if (Option.isNone(stamp)) continue
     const own = stamp.value.runId === input.runId
     for (const part of message.parts) {
+      if (part._tag === 'ToolCall' && part.tool === 'SendMessage')
+        Option.map(decodeResume(part.input), resume => resumes.push({ callId: part.callId, to: resume.to }))
       if (own && part._tag === 'ToolCall') {
         const model = stamp.value.model === undefined ? null : `${stamp.value.model.provider}/${stamp.value.model.model}`
         turnCalls.push({ callId: part.callId, input: part.input, at: message.at, model })
@@ -254,6 +259,21 @@ export const cliTurnChildren = (input: {
       if (step._tag === 'ToolResult') keep(answers, step.callId, { output: step.output, isError: step.isError, at: message.at, seq: message.seq })
       activity.set(decoded.value.parent, [...(activity.get(decoded.value.parent) ?? []), { part: decoded.value, at: message.at, seq: message.seq }])
     }
+  }
+  // Claude Code resumes a background agent with `SendMessage { to: <agentId> }` and reports the resumed work as a subagent
+  // of that call: it is the launched agent at work again, never a new one (owner 2026-12-12: a resume read as a
+  // subagent named "Agent", its JSON result as its line). The launch's answer names its agent id.
+  const launchedAs = new Map<string, string>()
+  for (const [callId, recorded] of results) {
+    const id = /agentId: ([\w-]+)/u.exec(JSON.stringify(recorded.output))?.[1]
+    if (id !== undefined) launchedAs.set(id, callId)
+  }
+  for (const resume of resumes) {
+    const resumed = activity.get(resume.callId)
+    if (resumed === undefined) continue
+    activity.delete(resume.callId)
+    const launch = launchedAs.get(resume.to)
+    if (launch !== undefined) activity.set(launch, [...(activity.get(launch) ?? []), ...resumed])
   }
   const startsSubagent = (callId: string) => (activity.get(callId) ?? []).some(each => each.part.activity._tag === 'Started')
   // Commands a subagent left running in the background: each answers its call only with its own `task_notification`.
