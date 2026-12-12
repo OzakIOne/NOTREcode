@@ -341,30 +341,29 @@ export const ThreadToolsNoDeps = ToolsDef.make({
                   ),
                 ),
                 h.div.class(styles.separator),
-                shown === undefined
-                  ? null
-                  : h.div.class(styles.details).children(
-                      ...ordered.map(agent =>
-                        agent.id === shown.id
-                          ? h.div
-                              .class(styles.detail)
-                              .attr('data-agent-detail', agent.id)
-                              .children(
-                                ...(agent.description === '' ? [] : [h.p.class(styles.detailText).attr('data-agent-brief', '').children(agent.description)]),
-                                h.p
-                                  .class(styles.detailTools)
-                                  .attr('data-agent-policy', agent.policy ?? 'all')
-                                  .children(policyLine(agent)),
-                              )
-                          : h.div
-                              .class(`${styles.detail} ${styles.detailSizer}`)
-                              .attr('aria-hidden', 'true')
-                              .children(
-                                ...(agent.description === '' ? [] : [h.p.class(styles.detailText).children(agent.description)]),
-                                h.p.class(styles.detailTools).children(policyLine(agent)),
-                              ),
-                      ),
+                shown !== undefined &&
+                  h.div.class(styles.details).children(
+                    ...ordered.map(agent =>
+                      agent.id === shown.id
+                        ? h.div
+                            .class(styles.detail)
+                            .attr('data-agent-detail', agent.id)
+                            .children(
+                              ...(agent.description === '' ? [] : [h.p.class(styles.detailText).attr('data-agent-brief', '').children(agent.description)]),
+                              h.p
+                                .class(styles.detailTools)
+                                .attr('data-agent-policy', agent.policy ?? 'all')
+                                .children(policyLine(agent)),
+                            )
+                        : h.div
+                            .class(`${styles.detail} ${styles.detailSizer}`)
+                            .attr('aria-hidden', 'true')
+                            .children(
+                              ...(agent.description === '' ? [] : [h.p.class(styles.detailText).children(agent.description)]),
+                              h.p.class(styles.detailTools).children(policyLine(agent)),
+                            ),
                     ),
+                  ),
                 ...(model.error === null ? [] : [h.p.class(styles.alert).attr('role', 'alert').children(model.error)]),
               ),
           ),
