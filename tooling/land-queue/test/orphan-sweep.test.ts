@@ -22,7 +22,11 @@ interface Orphan {
   readonly command: string
 }
 
-const execute = (argv: ReadonlyArray<string>, files: Readonly<Record<string, string>> = {}) =>
+const execute = (
+  argv: ReadonlyArray<string>,
+  files: Readonly<Record<string, string>> = {},
+  options: { readonly path?: string; readonly shell?: string } = {},
+) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
@@ -36,9 +40,11 @@ const execute = (argv: ReadonlyArray<string>, files: Readonly<Record<string, str
     }
     const resolved = argv.map(argument => Object.entries(written).reduce((value, [name, file]) => value.replaceAll(`{${name}}`, file), argument))
     const handle = yield* spawner.spawn(
-      ChildProcess.make('bash', resolved, {
+      ChildProcess.make(options.shell ?? 'bash', resolved, {
         cwd: repoRoot,
-        env: {},
+        // The gate runs its steps from a non-login shell whose PATH starts at /usr/bin: a rule that only works with a
+        // package manager's awk ahead of the system one is red there, which is what this option reproduces.
+        env: options.path === undefined ? {} : { PATH: options.path },
         extendEnv: true,
         stdin: 'ignore',
       }),
@@ -127,6 +133,33 @@ describe('orphan-sweep', () => {
       const result = yield* run(['--root', `${root}/gate-wt`, '--root', `${root}-clone`, '--budget-seconds', '0', '--pids', '--ps-file', '{ps}'], {
         ps,
       })
+      assert.strictEqual(result.code, 0, result.stderr)
+      assert.deepStrictEqual(result.stdout.trim().split('\n'), ['401', '402'])
+    }),
+  )
+
+  /**
+   * The lander gate's own shell: `/bin/bash` (3.2 on macOS) from a non-login PATH that starts at `/usr/bin`, so the host's
+   * own awk answers. This case exists because the rule passed here only with a package manager's gawk ahead of it, while
+   * the gate's BSD awk reads a multi-line `-v` as a program string and prints nothing.
+   */
+  it.effect('under the system bash and the gate PATH, several roots still answer bare pids', () =>
+    Effect.gen(function* () {
+      const hasSystemBash = yield* FileSystem.FileSystem.pipe(
+        Effect.flatMap(fs => fs.exists('/bin/bash')),
+        Effect.provide(NodeServices.layer),
+      )
+      if (!hasSystemBash) return
+      const ps = dump(
+        `  401     1 00:05:00 /usr/bin/node ${root}/gate-wt/a.ts`,
+        `  402     1 00:05:00 /usr/bin/node ${root}-clone/b.ts`,
+        `  403     1 00:05:00 /usr/bin/node /Users/me/elsewhere/c.ts`,
+      )
+      const result = yield* execute(
+        [script, '--root', `${root}/gate-wt`, '--root', `${root}-clone`, '--budget-seconds', '0', '--pids', '--ps-file', '{ps}'],
+        { ps },
+        { path: '/usr/bin:/bin:/usr/sbin:/sbin', shell: '/bin/bash' },
+      )
       assert.strictEqual(result.code, 0, result.stderr)
       assert.deepStrictEqual(result.stdout.trim().split('\n'), ['401', '402'])
     }),

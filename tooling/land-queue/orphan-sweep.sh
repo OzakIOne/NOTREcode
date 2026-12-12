@@ -26,16 +26,20 @@ orphan_ps() { ps -A -ww -o pid=,ppid=,etime=,command= 2>/dev/null; }
 # all of them (563 pid-1 processes on an idle Mac, 29 ms for the batch against ~50 ms each): a leftover started in the
 # clone with no path in its argv (a bare `node --import vite`) is the case the command line misses.
 # ORPHAN_SWEEP_CWD_FILE (--cwd-file) supplies a `pid<TAB>cwd` record instead, which is how the fixture tests prove the cwd
-# rule without a live process tree.
+# rule without a live process tree. The roots reach awk through the environment, never a `-v` assignment: the gate runs
+# with /usr/bin before any package manager, and macOS's BSD awk reads a multi-line `-v` value as a program string
+# (`awk: newline in string` under Bash 3.2's non-login PATH), printing nothing while the gate reads that as clean.
 orphan_lines() {
   local budget=$1
   shift
   local roots lsof
   roots=$(printf '%s\n' "$@")
+  ORPHAN_SWEEP_ROOTS=$roots
+  export ORPHAN_SWEEP_ROOTS
   # The cwd reader by absolute path: a gate's step runs with a PATH it set, and `lsof` lives in sbin on macOS.
   lsof=$(command -v lsof 2>/dev/null || true)
   [ -z "$lsof" ] && [ -x /usr/sbin/lsof ] && lsof=/usr/sbin/lsof
-  awk -v budget="$budget" -v roots="$roots" -v cwd_file="${ORPHAN_SWEEP_CWD_FILE:-}" -v lsof="${lsof:-}" '
+  awk -v budget="$budget" -v cwd_file="${ORPHAN_SWEEP_CWD_FILE:-}" -v lsof="${lsof:-}" '
     function age_seconds(etime,   days, parts, count) {
       days = 0
       if (index(etime, "-") > 0) { split(etime, parts, "-"); days = parts[1] + 0; etime = parts[2] }
@@ -61,7 +65,7 @@ orphan_lines() {
     }
     BEGIN {
       nroots = 0
-      count = split(roots, roots_of, "\n")
+      count = split(ENVIRON["ORPHAN_SWEEP_ROOTS"], roots_of, "\n")
       for (i = 1; i <= count; i++) { sub(/\/+$/, "", roots_of[i]); nroots++ }
       nrows = 0
     }
