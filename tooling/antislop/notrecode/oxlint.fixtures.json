@@ -29,6 +29,7 @@
     "notrecode/no-raw-response-json-assertion": "error",
     "notrecode/no-database-row-spread": "error",
     "notrecode/no-deeply-nested-ternary": "error",
+    "notrecode/dispatch-unions-exhaustively": "error",
     "notrecode/no-secure-context-api": "error",
     "notrecode/use-null-for-a-model-without-state": "error",
     "notrecode/keep-effect-import-names": "error",

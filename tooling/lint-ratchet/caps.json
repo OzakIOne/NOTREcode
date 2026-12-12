@@ -6,6 +6,9 @@
   "antislop(no-unknown-returns)": 1,
   "antislop(no-unsafe-dictionary-type)": 3,
   "effect-antislop(no-domain-effect-run)": 3,
+  "effect-antislop(prefer-effect-array-helpers)": 3758,
+  "effect-antislop(use-named-combinators)": 198,
+  "notrecode(dispatch-unions-exhaustively)": 150,
   "notrecode(no-effect-gen-arrow)": 891,
   "notrecode(no-inline-schema-decode)": 69,
   "notrecode(no-wall-clock-in-tests)": 87

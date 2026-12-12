@@ -42,7 +42,7 @@
     "antislop/no-unknown-returns": "warn",
     "antislop/no-widen-then-assert": "error",
     "antislop/require-safety-comment-for-type-assertion": "error",
-    "effect-antislop/prefer-effect-array-helpers": "error",
+    "effect-antislop/prefer-effect-array-helpers": "warn",
     "effect-antislop/no-catch-if-tagged-error": "error",
     "effect-antislop/no-silent-error-swallow": "error",
     "effect-antislop/no-sequential-effect-yield-in-loop": [
@@ -86,6 +86,7 @@
     "notrecode/no-void-then": "error",
     "notrecode/no-raw-response-json-assertion": "error",
     "notrecode/no-database-row-spread": "error",
+    "notrecode/dispatch-unions-exhaustively": "warn",
     "notrecode/no-secure-context-api": "error",
     "notrecode/use-null-for-a-model-without-state": "error",
     "notrecode/no-raw-error-in-effect": "error",

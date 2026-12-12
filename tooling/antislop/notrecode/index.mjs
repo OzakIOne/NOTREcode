@@ -7,7 +7,12 @@
  *     checker (the antislop skill: one implementation per rule);
  *   - `use-null-for-a-model-without-state` from effect-traits (`oxlint/effect-ui/`, rule adopted in the
  *     effect-traits pick list §4 item 1; that repository has no LICENSE file, so the rule is reimplemented here on
- *     notrecode's helpers from its published source, with the source URL and commit recorded next to the rule).
+ *     notrecode's helpers from its published source, with the source URL and commit recorded next to the rule);
+ *   - `dispatch-unions-exhaustively` ported from effect-traits `oxlint/effect/dispatch-unions-exhaustively.ts`
+ *     (https://github.com/devinjameson/effect-traits, commit b85cebc), which reports every `switch`; narrowed here to
+ *     switches whose discriminant reads a tagged union's `_tag`, so only union dispatch is banned. effect-traits is
+ *     unpublished and ships no LICENSE file, so this derivation keeps the upstream rule's name and intent, and the
+ *     adopt/adapt/reject reasoning lives in lead-tools/effect-traits-2026-12-12.md (pick list item 8).
  * Adopt/adapt/reject log: .agents/skills/adopt-from-reference/references/dshfiles-lint.md.
  * Fixtures: tooling/antislop/notrecode/fixtures/{bad,good}; check with `pnpm run lint:repo-rules`.
  */
@@ -795,6 +800,24 @@ const plugin = {
             if (node.parent?.type === 'ImportSpecifier' || node.parent?.type === 'ImportNamespaceSpecifier') return
             if (isDeclaredInScope(context, node, node.name)) return
             context.report({ node, message: `This file imports Effect's \`${node.name}\`, so write the native one as \`globalThis.${node.name}\` (keep-effect-import-names).` })
+          },
+        }
+      },
+    },
+    'dispatch-unions-exhaustively': {
+      create(context) {
+        return {
+          SwitchStatement(node) {
+            if (!isOwnedSource(context)) return
+            const discriminant = unwrapExpression(node.discriminant)
+            if (discriminant?.type !== 'MemberExpression') return
+            const tag = discriminant.computed ? staticString(discriminant.property) : memberName(discriminant)
+            if (tag !== '_tag') return
+            const tagText = context.sourceCode.getText(discriminant)
+            context.report({
+              node,
+              message: `\`switch (${tagText})\` dispatches a tagged union by hand: give it the union's own matcher (Match.valueTags) or a handler record, so a new tag cannot fall through unnoticed.`,
+            })
           },
         }
       },
