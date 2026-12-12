@@ -219,8 +219,8 @@ describe('web: annotations', () => {
             yield* pasteChart(page)
             const thumb = page.getByRole('button', { name: 'Open Image 1, retry-chart.png' })
             yield* Effect.promise(() => thumb.waitFor({ state: 'visible', timeout: 10_000 }))
-            // The draft holds `@Image1`; the field draws the picture it names, `Image 1`, with no `@` of its own.
-            assert.strictEqual(yield* Effect.promise(() => page.locator('#message-draft [data-image-reference]').textContent()), 'Image 1')
+            // DSH's inline token: the draft holds `@Image1`, the field draws the reference's `@ Image 1`.
+            assert.strictEqual(yield* Effect.promise(() => page.locator('#message-draft [data-image-reference]').textContent()), '@ Image 1')
             const geometry = yield* Effect.promise(() =>
               thumb.evaluate(element => {
                 const style = getComputedStyle(element)

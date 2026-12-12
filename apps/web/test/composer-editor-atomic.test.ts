@@ -94,9 +94,9 @@ describe('a reference that starts a line', () => {
     assert.strictEqual(field.querySelector('[data-token]')?.getAttribute('data-picked'), '')
   })
 })
-// Owner 2026-12-11: the chip read "@ Image 3", an `@` of its own beside the mention's.
+// Owner 2026-12-12: the chip reads better with the mention's "@" as its prefix, as DSH draws it.
 describe('a picture chip', () => {
-  it('reads as the picture it names, without an @ of its own', () => {
-    assert.strictEqual(editor('see @Image1 ').querySelector('[data-image-reference]')?.textContent, 'Image 1')
+  it('reads as a mention of the picture it names', () => {
+    assert.strictEqual(editor('see @Image1 ').querySelector('[data-image-reference]')?.textContent, '@ Image 1')
   })
 })
