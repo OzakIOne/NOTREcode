@@ -330,7 +330,10 @@ const callApprovals = new Set(['item/commandExecution/requestApproval', 'item/fi
 const rowGrace = '2 seconds'
 
 /** How long a turn told to stop (`turn/interrupt`) gets to end itself before its server is killed. */
-const interruptGrace = '3 seconds'
+export const interruptGraceMs = 3_000
+
+/** How long the server gets after SIGTERM before the kill is forced: Codex drains a running command on SIGTERM. */
+export const killAfterMs = 1_000
 
 /** stderr as a failure message carries it: the server's last lines, bounded. */
 const tail = (lines: ReadonlyArray<string>) => short(lines.slice(-stderrLines).join('\n'), 2_000)
@@ -692,7 +695,7 @@ export const codexAppServerThread = (options: CodexAppServerOptions): Effect.Eff
         )
 
       // Codex drains a running command on SIGTERM (a `sleep 90` kept its server alive 86 s): the kill is forced after a second.
-      const kill = Effect.ignore(handle.kill({ forceKillAfter: '1 second' }))
+      const kill = Effect.ignore(handle.kill({ forceKillAfter: killAfterMs }))
       /**
        * Stops the turn the way Codex's own Esc does: `turn/interrupt` makes the server kill the command it runs (its sandbox
        * included, which a signal to this process group does not reach) and end the turn; the server goes after that, or
@@ -703,7 +706,7 @@ export const codexAppServerThread = (options: CodexAppServerOptions): Effect.Eff
         if (current === null) return
         const id = yield* Ref.updateAndGet(nextId, value => value + 1)
         yield* write({ id, method: 'turn/interrupt', params: { threadId, turnId: current.turnId } })
-        yield* Deferred.await(current.ended).pipe(Effect.timeout(interruptGrace), Effect.ignore)
+        yield* Deferred.await(current.ended).pipe(Effect.timeout(interruptGraceMs), Effect.ignore)
       })
       const stop = Effect.andThen(
         Effect.sync(() => options.unregister?.()),

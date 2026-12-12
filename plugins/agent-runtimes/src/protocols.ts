@@ -739,7 +739,7 @@ export const builtinProtocols: ReadonlyArray<ExternalProtocol> = [
  * waits for its exit, which an app-server never gives. A profile selects the protocol by naming `codex-app-server`.
  */
 export { codexAppServerProtocol }
-export { codexAppServerThread, type CodexAppServerOptions, type CodexAppServerSession } from './protocol-codex-app-server.ts'
+export { codexAppServerThread, interruptGraceMs, killAfterMs, type CodexAppServerOptions, type CodexAppServerSession } from './protocol-codex-app-server.ts'
 export type { PermissionRequest } from './process.ts'
 
 /**

@@ -165,7 +165,7 @@ const runTurn = (id, params) => {
   }
   if (longCommand) {
     const item = { id: `item_${seen.turns}_long`, type: 'commandExecution', command: 'sleep 90', status: 'inProgress' }
-    completedItem(threadId, turnId, { id: `item_${seen.turns}_say`, type: 'agentMessage', text: 'running sleep 90' })
+    completedItem(threadId, turnId, { id: `item_${seen.turns}_say`, type: 'agentMessage', text: `running sleep 90 pid:${process.pid} cwd:${process.cwd()}` })
     notify('item/started', { threadId, turnId, item })
     running = { threadId, turnId, item }
     return
@@ -251,6 +251,8 @@ const handle = line => {
   }
   if (message.method === 'turn/interrupt') {
     write({ id: message.id, result: {} })
+    // The receipt the run-level test reads: the server got the interrupt that ends the command it runs.
+    fs.writeFileSync(`${process.cwd()}/.fake-interrupt`, `${running?.turnId ?? 'none'}`)
     if (ignoresInterrupt || running === null) return
     const { threadId, turnId, item } = running
     running = null

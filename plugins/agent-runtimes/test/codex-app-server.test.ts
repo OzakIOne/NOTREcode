@@ -8,18 +8,20 @@ import type { ExternalEvent } from '@notrecode/agent-runtime-contracts'
 import { Kernel } from '@notrecode/kernel'
 import { runsApprove, runsGet, runsWatch } from '@notrecode/runs'
 import { approvalsPlugin } from '@notrecode/tools-core'
-import { Deferred, Effect, Fiber, FileSystem, Option, Path, Schema, type Scope, Stream } from 'effect'
+import { Deferred, Effect, Fiber, FileSystem, Option, Path, Schedule, Schema, type Scope, Stream } from 'effect'
 import { ChildProcessSpawner } from 'effect/process'
 import {
   builtinProtocols,
   codexAppServerProtocol,
   codexAppServerThread,
+  interruptGraceMs,
+  killAfterMs,
   type CodexAppServerOptions,
   type CodexAppServerSession,
   type PermissionRequest,
 } from '../src/protocols.ts'
 import type { CliQuestion, StartedCli } from '../src/process.ts'
-import { messagesOf, scratch, session, sessionMarkers, textOf, threadWith, threadWithScreenshot } from './harness.ts'
+import { messagesOf, gone, scratch, session, sessionMarkers, textOf, threadWith, threadWithScreenshot } from './harness.ts'
 
 /**
  * The recorded shapes of `codex app-server` (`plugins/ai-accounts/src/drivers.ts:328`,
@@ -899,6 +901,80 @@ describe('codex app-server: a runtime that names the protocol', () => {
               queued.messages.map(message => message.text),
               [followUp],
             )
+          }),
+        )
+      }),
+    ),
+  )
+
+  /** The plan's `killGraceMs`: the interrupt's grace, the forced kill's, and a second for a loaded machine. */
+  const killGraceMs = interruptGraceMs + killAfterMs + 1_000
+
+  /**
+   * R5 (QA 2026-12-11 Codex #2): a Stop during an approved `sleep 90` waited 86 s, and the command ran to completion.
+   * One stop proves the run-level shape: the server gets `turn/interrupt` (the message that ends its command) and is
+   * gone, both inside the plan's `killGraceMs`, and the run reads cancelled rather than answered. The session test
+   * above proves the same interrupt ends the command's own call (`status:"interrupted"`).
+   */
+  live('Stop during a running command ends the command and the server in ≤ killGraceMs, run cancelled', () =>
+    Effect.flatMap(scratch, dirs =>
+      Effect.gen(function* () {
+        const path = yield* Path.Path
+        const fixture = yield* fixtureOf(path)
+        return yield* session(
+          {
+            ...dirs,
+            mode: 'protocols',
+            providers: [
+              {
+                definition: {
+                  id: 'codex-app',
+                  description: 'Codex through its app-server.',
+                  protocol: 'codex-app-server',
+                  binary: process.execPath,
+                  args: [fixture, '--fake-long-command', '--fake-ignore-term'],
+                },
+                protocols: [],
+              },
+            ],
+          },
+          Effect.gen(function* () {
+            const kernel = yield* Kernel
+            const fs = yield* FileSystem.FileSystem
+            const threadId = yield* threadWith('sleep 90')
+            const ran = yield* Deferred.make<string>()
+            const progress = yield* Effect.forkChild(
+              kernel.stream(agentEvents, { threadId }).pipe(
+                Stream.filter(isAgentProgress),
+                Stream.map(delivery => delivery.event),
+                Stream.tap(event => (event._tag === 'TextDelta' ? Deferred.succeed(ran, event.delta) : Effect.void)),
+                Stream.runDrain,
+              ),
+              { startImmediately: true },
+            )
+            const started = yield* kernel.invoke(agentRun, { threadId, agent: 'codex-app' })
+            // The fake says so right before it starts its command, which runs until it is stopped.
+            const running = yield* Deferred.await(ran)
+            const pid = pidOf(running)
+            const cwd = /cwd:(\S+)/.exec(running)?.[1] ?? ''
+            yield* kernel.invoke(agentInterrupt, { runId: started.runId })
+            // The server must get `turn/interrupt` (what ends the command inside its sandbox), then die, in that budget.
+            const interrupted = yield* fs
+              .exists(path.join(cwd, '.fake-interrupt'))
+              .pipe(Effect.repeat({ schedule: Schedule.spaced('25 millis'), until: Boolean }), Effect.timeoutOption(killGraceMs))
+            const serverGone = yield* gone(Number(pid)).pipe(Effect.timeoutOption(killGraceMs))
+            assert.isTrue(Option.isSome(interrupted), `the app-server must get turn/interrupt within ${killGraceMs} ms of a stop`)
+            assert.isTrue(Option.isSome(serverGone), `the app-server ${pid} must be gone within ${killGraceMs} ms of a stop`)
+            const settled = yield* kernel.invoke(runsGet, { runId: started.runId }).pipe(
+              // The run settles on its own fiber: read it until it has, never a live watch started after the fact.
+              Effect.repeat({
+                schedule: Schedule.spaced('50 millis'),
+                until: detail => detail.state === 'completed' || detail.state === 'failed' || detail.state === 'cancelled',
+              }),
+              Effect.timeout(killGraceMs),
+            )
+            assert.strictEqual(settled.state, 'cancelled', 'the stopped run settles cancelled, never answered')
+            yield* Fiber.interrupt(progress)
           }),
         )
       }),
