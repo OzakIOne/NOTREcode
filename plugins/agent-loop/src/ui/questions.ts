@@ -235,7 +235,8 @@ export class ReadThreadsSeen extends Command.Service<ReadThreadsSeen>()('questio
 const styles = {
   panel: css.class({ display: 'flex', flexDirection: 'column', minHeight: 0, height: '100%', padding: 2 }),
   /**
-   * One left edge: the title, the filters and the list share the 720 px column, nothing sits at the page's edge. A grid,
+   * One left edge: the title, the filters and the list share one column that fills the pane, so widening the pane with its
+   * drag handle widens the list (owner 2026-12-12: the 720 px column stayed put in a wide pane). A grid,
    * so the scope chip sits beside the title on a desk and takes its own row under the tabs on a phone, where beside the
    * title it cut both the title and itself and squeezed Search.
    */
@@ -247,8 +248,6 @@ const styles = {
     alignItems: 'center',
     columnGap: 2,
     width: '100%',
-    maxWidth: '720px',
-    marginInline: 'auto',
     minWidth: 0,
     minHeight: 0,
     flex: '1 1 auto',
