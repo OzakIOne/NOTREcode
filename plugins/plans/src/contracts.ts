@@ -81,6 +81,13 @@ export const StepLoop = Schema.Struct({
 export type StepLoop = typeof StepLoop.Type
 
 /**
+ * When a step asks its own check before it spends a round. `first` probes once, before the step's first round: a check
+ * that already holds marks the step done with its receipt and no agent turn (`via: "probe"`), which is what makes a
+ * re-run of a landed plan free. `never` (the default) spends the round first, as every plan did before this field.
+ */
+const StepProbe = Schema.Literals(['first', 'never'])
+
+/**
  * What undoes a step, or why nothing can. The run is a saga (`runs` compensates a failed or cancelled plan), so a step
  * that changes something outside the workspace says what reverts it; a step that only reads says why it needs no undo,
  * which is the one field that makes "this step is reversible" a claim and not a hope.
@@ -103,6 +110,10 @@ export const Step = Schema.Struct({
   }),
   do: Schema.optionalKey(Statement(4_000)).annotate({ description: 'The instruction an agent round follows; empty for a pure gate.' }),
   condition: Condition,
+  probe: Schema.optionalKey(StepProbe).annotate({
+    description:
+      '`first` asks this step’s `Checks` condition before its first round and skips the agent turn when it already holds; `never` (default) spends the round first. Only a `Checks` step can be probed.',
+  }),
   loop: Schema.optionalKey(StepLoop),
   onFail: Schema.optionalKey(Schema.Struct({ repair: Statement(4_000) })).annotate({
     description: 'One repair round with this instruction when the condition fails, then the loop continues.',
@@ -490,10 +501,12 @@ const stepOfApprovalKey = (key: string): string | null => {
 
 /**
  * The journal names a plan derives. A step is its own namespace: `step:<key>:round-<n>` is one attempt (the change it
- * makes), `:check-<n>` what its condition said, `:receipt-<id>` the checks receipt it produced, `:rejected-<n>` a person's
+ * makes), `:check-<n>` what its condition said, `:probe-<n>` the check asked before that round, `:receipt-<id>` the checks
+ * receipt it produced, `:rejected-<n>` a person's
  * refusal, `:after` the work that ran once its condition held.
  */
 const roundActivityOf = (stepKey: string, round: number) => `${stepActivityOf(stepKey)}:round-${round}`
+const probeActivityOf = (stepKey: string, round: number) => `${stepActivityOf(stepKey)}:probe-${round}`
 const checkActivityOf = (stepKey: string, round: number) => `${stepActivityOf(stepKey)}:check-${round}`
 const receiptActivityOf = (stepKey: string, round: number, receiptId: string) => `${stepActivityOf(stepKey)}:receipt-${round}-${receiptId}`
 const rejectedActivityOf = (stepKey: string, attempt: number) => `${stepActivityOf(stepKey)}:rejected-${attempt}`
@@ -506,6 +519,7 @@ export class PlanKeys {
   static readonly approvalKeyOf = approvalKeyOf
   static readonly stepOfApprovalKey = stepOfApprovalKey
   static readonly roundActivityOf = roundActivityOf
+  static readonly probeActivityOf = probeActivityOf
   static readonly checkActivityOf = checkActivityOf
   static readonly receiptActivityOf = receiptActivityOf
   static readonly rejectedActivityOf = rejectedActivityOf

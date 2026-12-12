@@ -1,11 +1,12 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
+import { agentRun } from '@notrecode/agent-loop/contracts'
 import { contribute, CurrentInvocation, definePlugin, type Invocation, Kernel } from '@notrecode/kernel'
 import { type CheckDefinition, ProjectChecksOptions } from '@notrecode/project-checks/contracts'
 import { projectChecksPlugin } from '@notrecode/project-checks'
 import { builtin, builtinPlugins, local } from '@notrecode/runtime'
 import { runsWatch } from '@notrecode/runs'
 import { workspaceRoot } from '@notrecode/tools-core/contracts'
-import { ConfigProvider, Effect, Layer, Result, Schema, type Scope, Stream } from 'effect'
+import { ConfigProvider, Effect, Layer, Ref, Result, Schema, type Scope, Stream } from 'effect'
 import { SqlClient } from 'effect/sql'
 import { plansPlugin } from '../src/index.ts'
 
@@ -50,17 +51,57 @@ export interface ChecksFixture {
   readonly definitions: ReadonlyArray<CheckDefinition>
 }
 
+/**
+ * A stand-in for the agent loop that counts the turns a plan asks for. The probe's whole claim is "a guard that already
+ * holds costs no model call", so the test counts `agent.run` calls instead of tokens: with the real loop out of the
+ * runtime, one call here is one agent round a plan would have spent.
+ */
+export interface TurnCounter {
+  readonly calls: Ref.Ref<number>
+}
+
+export const turnCounter = Effect.map(Ref.make(0), calls => ({ calls }))
+
+const countingAgent = (counter: TurnCounter) =>
+  definePlugin({
+    id: 'plans-test-agent',
+    version: '0.0.0',
+    operations: [agentRun],
+    setup: Effect.succeed([
+      contribute(agentRun).impl({
+        name: 'counting',
+        run: input => Ref.update(counter.calls, calls => calls + 1).pipe(Effect.as({ runId: input.runId ?? 'counting-turn', started: true, state: 'completed' })),
+      }),
+    ]),
+  })
+
 export const session = <A, E>(input: {
   readonly home: string
   readonly checks?: ChecksFixture
+  /** Replaces the agent loop with a turn counter: a plan round then costs one countable call and never a model. */
+  readonly agent?: TurnCounter
   readonly use: Effect.Effect<A, E, Kernel | Scope.Scope | SqlClient.SqlClient>
 }) => {
+  const agent = input.agent
   const runtime = local({
     project: null,
     pluginLoad: 'off',
     builtins: [
-      ...builtinPlugins.filter(entry => !['plans', 'goals', 'decide', 'triggers', 'delegation', 'advisor', 'project-checks'].includes(entry.id)),
+      ...builtinPlugins.filter(
+        entry => !['plans', 'goals', 'decide', 'triggers', 'delegation', 'advisor', 'project-checks'].includes(entry.id) && !(agent !== undefined && entry.id === 'agent-loop'),
+      ),
       builtin({ id: 'plans', description: 'Plans under test.', enabledByDefault: true, config: NoConfig, plugins: () => [plansPlugin()] }),
+      ...(agent === undefined
+        ? []
+        : [
+            builtin({
+              id: 'plans-test-agent',
+              description: 'A counting agent loop, not a model.',
+              enabledByDefault: true,
+              config: NoConfig,
+              plugins: () => [countingAgent(agent)],
+            }),
+          ]),
       ...(input.checks === undefined
         ? []
         : [

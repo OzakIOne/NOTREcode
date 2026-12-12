@@ -24,7 +24,7 @@ import { PlanRules } from './rules.ts'
 
 /** What a round did: the instruction it followed, the turn it ran, the actions it took, and what went wrong. */
 const RoundOutput = Schema.Struct({
-  via: Schema.Literals(['do', 'repair', 'gate']),
+  via: Schema.Literals(['do', 'repair', 'gate', 'probe']),
   actions: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   turnRunId: Schema.NullOr(Schema.String),
   turnState: Schema.NullOr(Schema.String),
@@ -225,6 +225,35 @@ const journalReceipt = (input: { readonly step: Step; readonly round: number; re
     output: ReceiptOutput,
   })
 
+/**
+ * The cheap pre-round guard: the step's own `Checks` condition asked before the step spends a round. It is the same
+ * evaluation a round would make afterwards, so a probe that passes proves exactly what the round would have proved, at
+ * the price of a checks run instead of a model turn. The probe is journaled either way, so a failed probe is evidence the
+ * round was needed rather than an attempt nobody can see.
+ */
+const probed = (input: { readonly plan: PlanRunInput; readonly step: Step; readonly round: number }) =>
+  activity(PlanKeys.probeActivityOf(input.step.key, input.round), () => evaluateCondition({ plan: input.plan, step: input.step, attempt: 1, evidence: '' }), {
+    output: ConditionOutcome,
+  })
+
+/**
+ * What a step reports once its condition holds, whether a round or a probe proved it: the receipt's own activity, then the
+ * work the step declared for after. Both are activities, so neither runs twice on a replay.
+ */
+const proved = Effect.fn('plan step proved')(function* (input: {
+  readonly plan: PlanRunInput
+  readonly step: Step
+  readonly round: number
+  readonly outcome: Extract<ConditionOutcome, { _tag: 'Passed' }>
+}) {
+  if (input.outcome.receiptId !== null) yield* journalReceipt({ step: input.step, round: input.round, receiptId: input.outcome.receiptId })
+  if (input.step.after !== undefined)
+    yield* activity(PlanKeys.afterActivityOf(input.step.key), () => runActions({ plan: input.plan, actions: input.step.after ?? [] }), {
+      output: Schema.Struct({ ran: CountOutput, error: Schema.NullOr(Schema.String) }),
+    })
+  return { key: input.step.key, rounds: input.round }
+})
+
 /** One condition, evaluated the way it can be replayed: checks and judge as an activity, a person and an event as a wait. */
 const evaluated = (input: {
   readonly plan: PlanRunInput
@@ -279,17 +308,25 @@ const runStep = (input: { readonly plan: PlanRunInput; readonly step: Step; read
     while (true) {
       round += 1
       const instruction = repair ? (input.step.onFail?.repair ?? input.step.do ?? null) : (input.step.do ?? null)
+      // Before the step's first round, ask its own check: a guard that already holds marks the step done with its receipt
+      // and spends no agent round at all. Off unless the step declares `probe: "first"`; only a `Checks` step may.
+      if (round === 1 && !repair && input.step.probe === 'first') {
+        const probe = yield* probed({ plan: input.plan, step: input.step, round })
+        if (probe._tag === 'Passed') {
+          // The step's declared `run` actions are its work, and the passing check is the proof that work is already done:
+          // skipping the round skips them too, so a re-run never repeats a side effect the guard says has happened.
+          yield* activity(
+            PlanKeys.roundActivityOf(input.step.key, round),
+            Effect.succeed({ via: 'probe', actions: 0, turnRunId: null, turnState: null, error: null } satisfies RoundOutput),
+            { output: RoundOutput },
+          )
+          return yield* proved({ plan: input.plan, step: input.step, round, outcome: probe })
+        }
+      }
       const roundOutput = yield* roundOf({ plan: input.plan, step: input.step, round, instruction })
       attempt += 1
       const outcome = yield* evaluated({ plan: input.plan, step: input.step, round, attempt, instruction, roundOutput })
-      if (outcome._tag === 'Passed') {
-        if (outcome.receiptId !== null) yield* journalReceipt({ step: input.step, round, receiptId: outcome.receiptId })
-        if (input.step.after !== undefined)
-          yield* activity(PlanKeys.afterActivityOf(input.step.key), () => runActions({ plan: input.plan, actions: input.step.after ?? [] }), {
-            output: Schema.Struct({ ran: CountOutput, error: Schema.NullOr(Schema.String) }),
-          })
-        return { key: input.step.key, rounds: round }
-      }
+      if (outcome._tag === 'Passed') return yield* proved({ plan: input.plan, step: input.step, round, outcome })
       if (outcome._tag === 'Rejected') {
         yield* activity(PlanKeys.rejectedActivityOf(input.step.key, round), Effect.succeed({ by: outcome.by, reason: outcome.reason }), {
           output: RejectedOutput,

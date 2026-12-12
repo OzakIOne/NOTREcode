@@ -20,6 +20,7 @@ Status tags follow [README.md](README.md#status-legend).
 | 3   | `plans.start` accepts `stepsFrom: 'todos'` in v1                                            | DECIDED | The cheap promotion path: the list the agent already wrote becomes one judged step per open item, and a completed item is left out. Without it the first thing a user does with a plan is retype their todo list.                                                                                                                                                                                |
 | 4   | Approvers are the plan's owner plus the participants the step names in `by`                 | DECIDED | The agent or run that did the step's work can never approve it, and no agent, bot or service can approve anything: the point of a gate is a human answer, not a second signature from the same actor. Self-review is prevented by the same rule.                                                                                                                                                 |
 | 5   | A `Judge` condition goes through `decide.ask({ question, criteria, evidence })`             | DECIDED | A pluggable decision operation: `{ verdict: 'pass' \| 'fail', reason }`, defined in the same chunk as the plan data. The default implementation is a separate model turn that reads only what the caller passes (no thread, no workspace, no tools); a classifier adapter such as `@dshfiles/jev` replaces it later by contributing an `impl` that overrides `decide/judge-turn`.                |
+| 6   | A step asks its own check _before_ it spends a round (`Step.probe: 'first'`)                | DECIDED | (owner, 2026-12-12, option A of the HarnessMM answers) A guard that already holds must cost zero model calls: a re-run of a landed plan, or a step a person already fixed by hand, pays no agent turn. Off by default and opt-in per step, so nothing changes for an existing plan; only a `Checks` step may ask, because a judge needs the round's evidence and a person or an event is a wait. |
 
 Rows that stay open or candidate:
 
@@ -80,17 +81,75 @@ with the budget work in [plans/17 §BU](17-verification-debt.md#bu--budgets), no
 
 ## 4. Evidence
 
-| Claim                                                            | Proof                                                                                                    |
-| ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| A plan runs as one durable run and projects onto its steps       | `plugins/plans/test/plans.test.ts` — "runs a plan as one durable run…"                                   |
-| A gate without a reason is refused, with the reasons it may name | `plugins/plans/test/plans.test.ts` — "refuses an Approval step that names no reason…"                    |
-| The owner and the named participants approve, nobody else        | `plugins/plans/test/plans.test.ts` — "refuses an agent, a stranger and whoever did the work"             |
-| A device granted `runs.start` cannot start the plan kind         | `plugins/plans/test/plans.test.ts` — "refuses a caller granted runs.start but not plans.start…"          |
-| The scratch list promotes into judged steps                      | `plugins/plans/test/plans.test.ts` — "promotes the thread’s open todos into one judged step each"        |
-| A step takes a round, then its condition decides it              | `plugins/plans/test/plans.test.ts` — "runs a plan as one durable run: each step parks…"                  |
-| A `Checks` step completes on the receipt it ran, and names it    | `plugins/plans/test/step-runner.test.ts` — "a Checks step runs the declared checks…"                     |
-| A condition this installation cannot run parks, never fails      | `plugins/plans/test/step-runner.test.ts` — "a condition this installation cannot run parks…"             |
-| A cancelled plan undoes a step that declared `rollback: Undo`    | `plugins/plans/test/step-runner.test.ts` — "a cancelled plan undoes the steps that declared a rollback…" |
-| The engine end to end on a real installation, no tokens          | `acceptance/test/14-plan-steps.test.ts` — five cases on scratch homes with the scripted model            |
-| A rambling judge is never a pass                                 | `plugins/decide/test/decide.test.ts` — "refuses prose instead of a verdict…"                             |
-| A plugin can replace the judge by contribution                   | `plugins/decide/test/decide.test.ts` — "a plugin replaces the judge by overriding decide/judge-turn…"    |
+| Claim                                                                | Proof                                                                                                                 |
+| -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| A plan runs as one durable run and projects onto its steps           | `plugins/plans/test/plans.test.ts` — "runs a plan as one durable run…"                                                |
+| A gate without a reason is refused, with the reasons it may name     | `plugins/plans/test/plans.test.ts` — "refuses an Approval step that names no reason…"                                 |
+| The owner and the named participants approve, nobody else            | `plugins/plans/test/plans.test.ts` — "refuses an agent, a stranger and whoever did the work"                          |
+| A device granted `runs.start` cannot start the plan kind             | `plugins/plans/test/plans.test.ts` — "refuses a caller granted runs.start but not plans.start…"                       |
+| The scratch list promotes into judged steps                          | `plugins/plans/test/plans.test.ts` — "promotes the thread’s open todos into one judged step each"                     |
+| A step takes a round, then its condition decides it                  | `plugins/plans/test/plans.test.ts` — "runs a plan as one durable run: each step parks…"                               |
+| A `Checks` step completes on the receipt it ran, and names it        | `plugins/plans/test/step-runner.test.ts` — "a Checks step runs the declared checks…"                                  |
+| A condition this installation cannot run parks, never fails          | `plugins/plans/test/step-runner.test.ts` — "a condition this installation cannot run parks…"                          |
+| A cancelled plan undoes a step that declared `rollback: Undo`        | `plugins/plans/test/step-runner.test.ts` — "a cancelled plan undoes the steps that declared a rollback…"              |
+| The engine end to end on a real installation, no tokens              | `acceptance/test/14-plan-steps.test.ts` — five cases on scratch homes with the scripted model                         |
+| A rambling judge is never a pass                                     | `plugins/decide/test/decide.test.ts` — "refuses prose instead of a verdict…"                                          |
+| A plugin can replace the judge by contribution                       | `plugins/decide/test/decide.test.ts` — "a plugin replaces the judge by overriding decide/judge-turn…"                 |
+| A probe that already holds spends zero agent rounds                  | `plugins/plans/test/probe.test.ts` — "a step whose checks already pass is done on its receipt, with zero agent turns" |
+| The same step without `probe` spends the round (the control)         | `plugins/plans/test/probe.test.ts` — "the same step without the field spends the round…"                              |
+| A failed probe is journaled and the round still runs                 | `plugins/plans/test/probe.test.ts` — "a probe that fails is journaled, then the round it proved necessary runs"       |
+| `probe: "first"` on anything but `Checks` is refused before spending | `plugins/plans/test/probe.test.ts` — "refuses `probe: \"first\"` on a Judge step…"                                    |
+
+## 5. HarnessMM-style probe: ask the guard first
+
+Source: the owner's option A in the 2026-12-12 answers (HarnessMM / arXiv 2610.32813 in one line: plan once, guards are
+cheap, the model only for something new). What we already had was a durable plan whose steps carry a machine-checkable
+condition, checks as data, and `decide.ask` with jev under it; what was missing is that a step spends a round _before_ it
+checks. Slice 1 closes exactly that, and nothing more.
+
+| #   | Slice                                                                                                                                                            | Status          |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| S1  | `plans`: probe before the round — `Step.probe: 'first'`, journaled `step:<key>:probe-<n>`, `via: 'probe'`, receipt kept, no turn and no `run` actions            | `✓` this change |
+| S2  | `decide`: a rule layer before jev and the judge (receipt current, file exists, exit code, evidence matches), so a deterministic guard needs no HTTP and no model | `OPEN`          |
+| S3  | `plans`: graph edges — `Step.needs`, `DagLayers` validation, layers at `PlanDefinition.concurrency`                                                              | `OPEN`          |
+| S4  | `workstream`: a plan row shows its phase and current step from `plans.get` (read-only, no new state)                                                             | `OPEN`          |
+| S5  | a token meter for plans: per-step `roundTokens`/`decidedBy` from `usage.requests`, so a saving is read, not claimed                                              | `OPEN`          |
+| S6  | the PoC below, run before S2–S3 claim numbers                                                                                                                    | `OPEN`          |
+
+### 5.1 Slice 1 as built
+
+`runStep` asks the step's `Checks` condition once, before round 1, when the step declares `probe: 'first'`
+(`plugins/plans/src/step-runner.ts`, `probed`). A pass journals the probe, journals `step:<key>:round-1` as
+`{ via: 'probe', actions: 0, turnRunId: null }`, journals the receipt and runs the step's `after` actions through the same
+`proved` path a round uses, so `plans.get` reads the step as done exactly as before. A fail or an unavailable condition
+falls through to the normal round (a probe never replaces work that is needed), and the failed probe stays in the journal
+as evidence. Declared `run` actions do **not** run on a probe pass: the check is the proof that work happened, and
+repeating it would double a side effect. A `probe: 'first'` anywhere but on a `Checks` step is refused by
+`PlanRules.probeRefusalOf` with the reason. Off by default: absent, a step behaves as it always did.
+
+### 5.2 The PoC measurement plan (the land-and-fix loop, 3 arms)
+
+Flow: the loop we repeat all day — a red `checks.run` on a one-file change, the fix, the green re-run, then land. One
+task, three arms, on a scratch home and a scratch workspace (golden rule 18), same model and same starting commit per arm.
+
+| Arm                    | Setup                                                                                                                                                             | The measurement                                                                        |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| A (today)              | a plain thread prompt: "make `node --run check` green", agent loop as it is                                                                                       | `usage.requests` rows for the thread: model calls, `inputTokens`, `cachedTokens`, cost |
+| B (plan + probe-first) | `plans.start` with a `Checks` step (`checks: ['typecheck']`, `probe: 'first'`) then a `Checks` step (`checks: ['tests']`, `probe: 'first'`), work step in between | calls, tokens, cost, and the plan's journal (probes, rounds, receipts)                 |
+| C (guard already true) | the same plan started on the tree where both checks already pass                                                                                                  | calls and tokens must be 0                                                             |
+
+Per arm and repetition (n = 3, alternating order to dodge cache drift): model calls, `inputTokens`, `cachedTokens`, cost
+from `usage.requests`; rounds, probes and receipts from `runs.get` activities. Success = the same checks green and the
+same file diff.
+
+Pass bar, written before running ("measure first"): **B ≤ 50 % of A's tokens/task at equal success**, and **C = 0 model
+calls and 0 tokens**. If B misses 50 %, slice 1 is still right and the number goes here honestly; if C is not 0, slice 1
+has a bug, not a tuning problem. Cost: ~6 short runs on a cheap model; the script and the numbers go under §5.3 when run.
+
+What the PoC does **not** prove: per-tool-call decision reuse inside a turn (HarnessMM's G4, where its 88 % number comes
+from). A plan-level probe saves _rounds_; it must never be read as "we are at HarnessMM".
+
+### 5.3 PoC numbers
+
+Not run yet (`OPEN`, S6). The three arms above are the script; when it runs, add a table here with calls, tokens and cost
+per arm and the verdict against the pass bar.

@@ -63,8 +63,24 @@ const emptyStepRefusalOf = (plan: PlanDefinition): PlansRefused | null => {
   return null
 }
 
+/**
+ * A step may probe only a `Checks` condition: a judge needs the evidence its round produces, and a person or an event is a
+ * wait, not a guard. Anything else is refused before the plan spends a round, naming the reason.
+ */
+const probeRefusalOf = (plan: PlanDefinition): PlansRefused | null => {
+  for (const step of plan.steps) {
+    if (step.probe !== 'first' || step.condition._tag === 'Checks') continue
+    return new PlansRefused({
+      message: `step ${step.key} asks for a probe of its ${step.condition._tag} condition`,
+      hint: 'Only a `Checks` step can be probed (`probe: "first"`): a judge reads what its round produces, and a person or an event is a wait. Drop `probe` or use a `Checks` condition.',
+    })
+  }
+  return null
+}
+
 /** Every refusal a drafted plan passes before anything spends, in the order a planner can fix them. */
-const refusalOf = (plan: PlanDefinition): PlansRefused | null => approvalRefusalOf(plan) ?? duplicateKeyRefusalOf(plan) ?? emptyStepRefusalOf(plan)
+const refusalOf = (plan: PlanDefinition): PlansRefused | null =>
+  approvalRefusalOf(plan) ?? duplicateKeyRefusalOf(plan) ?? emptyStepRefusalOf(plan) ?? probeRefusalOf(plan)
 
 /** A step key from a todo's content: the first words, lower-cased, with everything else folded to dashes. */
 const stepKeyOf = (content: string, index: number): string => {
@@ -272,6 +288,7 @@ export class PlanRules {
   static readonly approvalRefusalOf = approvalRefusalOf
   static readonly duplicateKeyRefusalOf = duplicateKeyRefusalOf
   static readonly emptyStepRefusalOf = emptyStepRefusalOf
+  static readonly probeRefusalOf = probeRefusalOf
   static readonly refusalOf = refusalOf
   static readonly stepsFromTodos = stepsFromTodos
   static readonly stepStateOf = stepStateOf
