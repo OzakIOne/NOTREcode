@@ -1,11 +1,11 @@
 import * as NodeRuntime from '@effect/platform-node/NodeRuntime'
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { Host, layerNode } from '@notrecode/host'
-import { Config, Console, Effect, FileSystem, Layer, Option, Path, Runtime, Schema, Stdio } from 'effect'
+import { Array, Config, Console, Effect, FileSystem, Layer, Option, Path, Runtime, Schema, Stdio } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import { budgeted } from '../../plugins/project-checks/src/test-budget.ts'
 import { advise, formatAdvise } from '../../plugins/project-checks/src/test-advise.ts'
-import { type Selection, select, TestSelectFailed, traceOf } from '../../plugins/project-checks/src/test-select.ts'
+import { type Selection, select, TestSelectFailed, traceOf, whyLines } from '../../plugins/project-checks/src/test-select.ts'
 
 /**
  * `node --run test:select [--base <rev>] [--json] [--run]`: the `unit` test files a change has to run, answered from
@@ -16,7 +16,7 @@ import { type Selection, select, TestSelectFailed, traceOf } from '../../plugins
  */
 
 const usage = [
-  'node tooling/test-select/main.ts [--base <rev>] [--json] [--run] [--budget <seconds> [--max-file <seconds>] [--file-overhead <seconds>] [--durations <results.json>]]',
+  'node tooling/test-select/main.ts [--base <rev>] [--json] [--why] [--run] [--budget <seconds> [--max-file <seconds>] [--file-overhead <seconds>] [--durations <results.json>]]',
   'node tooling/test-select/main.ts --advise [--json] [--durations <results.json>]',
   '',
   "`node --run test:select`: the unit test files this checkout's change has to run, from the record of what every test",
@@ -26,6 +26,9 @@ const usage = [
   '--base <rev>  the revision the change is read against (default: `@-` in a jj workspace, `HEAD` in a git checkout;',
   '              the environment variable NOTRECODE_TEST_SELECT_BASE wins over that default)',
   '--json        print the selection as JSON instead of one line per test file',
+  '--why         also print why: what the answer added beyond the record, each inert path (`comment-only`: a source',
+  '              edit that only moved comments or whitespace; `docs-only`: a note or evidence file no traced test',
+  '              reads), or the paths that forced a full run',
   '--run         run what it selected with `vitest run`, which records the map again (or the whole unit project when it',
   '              selected a full run); no file selected starts no Vitest at all, and `0` exits mean that',
   '--budget <s>  run the files closest to the change until <s> recorded seconds are spent (touched tests and tree guards',
@@ -56,6 +59,7 @@ class UsageError extends Schema.TaggedError<UsageError>()('UsageError', { messag
 interface Options {
   base?: string | undefined
   json: boolean
+  why: boolean
   run: boolean
   help: boolean
   budget?: number | undefined
@@ -67,7 +71,7 @@ interface Options {
 
 /** `--base <rev>`, `--base=<rev>`, `--json`, `--run`, `--help`; anything else is a usage error, never a silent default. */
 const options = Effect.fn('test-select options')(function* (args: ReadonlyArray<string>) {
-  const parsed: Options = { json: false, run: false, help: false, maxFile: 90, fileOverhead: 0, advise: false }
+  const parsed: Options = { json: false, why: false, run: false, help: false, maxFile: 90, fileOverhead: 0, advise: false }
   const seconds = (flag: string, value: string | undefined) => {
     const number = Number(value)
     return value === undefined || !Number.isFinite(number) || number < 0 ? Effect.fail(unknown(`${flag} needs a number of seconds`)) : Effect.succeed(number)
@@ -92,6 +96,7 @@ const options = Effect.fn('test-select options')(function* (args: ReadonlyArray<
       index += 1
     } else if (arg.startsWith('--base=')) parsed.base = arg.slice('--base='.length)
     else if (arg === '--json') parsed.json = true
+    else if (arg === '--why') parsed.why = true
     else if (arg === '--run') parsed.run = true
     else if (arg === '--advise') parsed.advise = true
     else if (arg === '--help') parsed.help = true
@@ -104,7 +109,7 @@ const options = Effect.fn('test-select options')(function* (args: ReadonlyArray<
 const unknown = (arg: string) =>
   new UsageError({
     message: `test-select: unknown argument \`${arg}\``,
-    hint: 'Run `node --run test:select --help` for its flags: --base, --json, --run, --budget, --max-file, --file-overhead and --durations.',
+    hint: 'Run `node --run test:select --help` for its flags: --base, --json, --why, --run, --budget, --max-file, --file-overhead and --durations.',
   })
 /** Why the whole project runs, in the user's words, and what to do about it. */
 const reason = (selection: Extract<Selection, { _tag: 'Full' }>) => {
@@ -128,7 +133,8 @@ const reason = (selection: Extract<Selection, { _tag: 'Full' }>) => {
  * to the change and a reader would otherwise wonder why they are here.
  */
 const added = (selection: Extract<Selection, { _tag: 'Selected' }>) =>
-  selection.added === undefined || selection.added.length === 0 ? '' : `, added: ${selection.added.join(', ')}`
+  (selection.added === undefined || selection.added.length === 0 ? '' : `, added: ${selection.added.join(', ')}`) +
+  (Array.isReadonlyArrayNonEmpty(selection.inert ?? []) ? `, inert: ${String(selection.inert?.length)} (--why lists them)` : '')
 
 /** What a person reads, and what a `$(...)` in a shell can hand to `vitest`: one path per line. */
 const summary = (selection: Selection) =>
@@ -196,6 +202,12 @@ const program = Effect.gen(function* () {
   const answer = yield* select({ base, directory: root })
   const selection = flags.budget === undefined || answer.selection._tag === 'Full' ? answer.selection : yield* budget({ answer, flags, budget: flags.budget })
   yield* Console.log(flags.json ? JSON.stringify(selection) : summary(selection))
+  if (flags.why && !flags.json)
+    yield* Console.log(
+      whyLines(selection)
+        .map(line => `why: ${line}`)
+        .join('\n'),
+    )
   if (flags.run) yield* (yield* Host).setExitCode(yield* run({ root: answer.root, selection }))
 })
 

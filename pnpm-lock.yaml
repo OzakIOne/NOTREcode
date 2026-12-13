@@ -6920,6 +6920,9 @@ importers:
       effect:
         specifier: 'catalog:'
         version: 4.1.7
+      oxc-parser:
+        specifier: 'catalog:'
+        version: 0.148.0
     devDependencies:
       '@effect/platform-node':
         specifier: 'catalog:'

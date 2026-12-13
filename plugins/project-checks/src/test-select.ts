@@ -1,6 +1,7 @@
 import { captureProcess } from '@notrecode/kernel/bounded-output'
-import { Duration, Effect, FileSystem, Option, Path, type PlatformError, Schema } from 'effect'
+import { Array, Duration, Effect, FileSystem, Option, Path, type PlatformError, Schema } from 'effect'
 import { ChildProcessSpawner } from 'effect/process'
+import { commentOnly, commentOnlyCandidate } from './comment-only.ts'
 import { type Selection, TestSelectFailed, type TestSelection } from './contracts.ts'
 import { LockfileImpact } from './lockfile-impact.ts'
 import { segmentPattern, treeGuardsIn } from './tree-guards.ts'
@@ -596,6 +597,14 @@ const namedMark = (path: string): ReadonlyArray<Mark> => {
   return genericNames.has(base) || base === 'package.json' || base === 'index.ts' ? [] : [[literal(base), readsCheckout]]
 }
 
+/**
+ * Documentation and evidence: notes, research captures, a feature's recorded output. A unit test that reads one by path
+ * is traced (or spells it, and the marks find it) and the tree guards check the tree, so when neither names a reader the
+ * path selects nothing — not its owning package's unit files, which a fixture or a table with no trace would (2026-12-13:
+ * one edited `apps/web/artifacts/…/*.txt` put every apps/web unit file behind a docs fold).
+ */
+const docsPath = (path: string) => path.endsWith('.md') || /(?:^|\/)(?:docs|research|artifacts)\//u.test(path)
+
 /** A module a test file can load: the code an added file can be, as opposed to data a test reads at run time. */
 const moduleFile = (path: string) => /\.(ts|tsx|mts|cts|js|mjs|cjs)$/.test(path) && !path.endsWith('.d.ts')
 
@@ -912,8 +921,20 @@ const answer = Effect.fn('test-select answer')(function* (input: {
   readonly before: (file: string) => Effect.Effect<Option.Option<string>, never, Reads>
 }) {
   const { root, records } = input
+  // A source edit that only moved comments or whitespace changes nothing a test observes: it selects no importer and
+  // trips no full-project rule; a test file's environment docblock is a comment a tool reads, so it never counts. A file
+  // a test reads as text still reaches that reader through the trace below.
+  const inertChanges = yield* Effect.filter(
+    input.changes.filter(change => change.status === 'M' && commentOnlyCandidate(change.path) && !change.path.endsWith('.system.test.ts')),
+    change =>
+      Effect.flatMap(Effect.all([input.before(change.path), input.after(change.path)]), ([before, after]) =>
+        Option.isSome(before) && Option.isSome(after) ? commentOnly({ path: change.path, before: before.value, after: after.value }) : Effect.succeed(false),
+      ),
+    { concurrency: 8 },
+  )
+  const commentInert = inertChanges.map(change => ({ path: change.path, why: 'comment-only' as const }))
   // A system test file is no unit file and no unit file loads it: the system gate runs the ones a change touched.
-  const changes = input.changes.filter(change => !change.path.endsWith('.system.test.ts'))
+  const changes = input.changes.filter(change => !change.path.endsWith('.system.test.ts') && !inertChanges.includes(change))
   // A path the record lists as the unit project's config or global setup decides which files run, which no path shape
   // (`toolchain`) can tell: those modules live wherever the project puts them.
   const inputs: ReadonlySet<string> = Option.isSome(records) ? records.value.inputs : new Set<string>()
@@ -931,18 +952,18 @@ const answer = Effect.fn('test-select answer')(function* (input: {
   // A manifest's dependency fields are inert either way: without the lockfile, `--frozen-lockfile` refuses the edit;
   // with it, the lockfile's importers carry it.
   const edited = changes.filter(change => change.status === 'M' && manifest(change.path)).map(change => change.path)
-  const inert = new Map<string, ReadonlyArray<string>>()
+  const inertFieldsOf = new Map<string, ReadonlyArray<string>>()
   yield* Effect.forEach(
     edited,
     file =>
       Effect.map(Effect.all([input.before(file), input.after(file)]), ([before, after]) =>
-        Option.map(inertManifest(before, after), fields => inert.set(file, fields)),
+        Option.map(inertManifest(before, after), fields => inertFieldsOf.set(file, fields)),
       ),
     { discard: true },
   )
   // A modified manifest that moves more than inert fields: the root one is the toolchain only when it moves a toolchain
   // dependency or pnpm itself; a workspace package's selects that package's consumers; any other is data.
-  const movedManifests = changes.filter(change => change.status === 'M' && manifest(change.path) && !inert.has(change.path)).map(change => change.path)
+  const movedManifests = changes.filter(change => change.status === 'M' && manifest(change.path) && !inertFieldsOf.has(change.path)).map(change => change.path)
   const rootMoved = movedManifests.includes('package.json')
   const rootToolchain =
     rootMoved && toolchainManifest(...(yield* Effect.all([input.before('package.json'), input.after('package.json')]))) ? ['package.json'] : []
@@ -954,7 +975,7 @@ const answer = Effect.fn('test-select answer')(function* (input: {
     : false
   const marked = (path: string) =>
     manifest(path)
-      ? inert.has(path) || packageDirs.has(folderOf(path))
+      ? inertFieldsOf.has(path) || packageDirs.has(folderOf(path))
       : readerMarks(path).length > 0 ||
         captureInput(path) ||
         (path === 'pnpm-lock.yaml' && impact?._tag === 'Importers') ||
@@ -1008,11 +1029,12 @@ const answer = Effect.fn('test-select answer')(function* (input: {
   const knownFolders = Option.isSome(traced) ? folders({ records: records.value, universe, root, changes }) : new Set<string>()
   const tracedFiles = new Set<string>()
   const fallbacks: Array<string> = []
+  const docsInert: Array<string> = []
   if (Option.isSome(traced)) {
-    for (const change of changes) {
+    for (const change of [...changes, ...inertChanges]) {
       const readers = tracedReaders({ traces: traced.value, change, existed: folder => knownFolders.has(folder) })
       for (const file of readers) tracedFiles.add(file)
-      if (readers.size === 0 && dataPaths.includes(change.path)) fallbacks.push(change.path)
+      if (readers.size === 0 && dataPaths.includes(change.path)) (docsPath(change.path) ? docsInert : fallbacks).push(change.path)
     }
   }
   const fallbackDirs = new Set(fallbacks.map(path => LockfileImpact.owner(lockImporters, path)).filter(directory => directory !== '.'))
@@ -1026,7 +1048,7 @@ const answer = Effect.fn('test-select answer')(function* (input: {
   // A data path also carries its name as a mark: a test that spells it and finds the tree may read it in a child process,
   // which no trace sees.
   const marks = [
-    ...changes.filter(change => marked(change.path)).flatMap(change => readerMarks(change.path, inert.get(change.path))),
+    ...changes.filter(change => marked(change.path)).flatMap(change => readerMarks(change.path, inertFieldsOf.get(change.path))),
     ...dataPaths.flatMap(namedMark),
   ]
   const readers = yield* pathReaders({ root, records: records.value.files, marks, text: input.text })
@@ -1082,7 +1104,9 @@ const answer = Effect.fn('test-select answer')(function* (input: {
     ...(fallbacks.length > 0 ? (['package-fallback'] as const) : []),
   ]
   const answered = receipt.length === 0 ? selected : { ...selected, added: receipt }
-  return fallbacks.length === 0 ? answered : { ...answered, fallbacks }
+  const withFallbacks = fallbacks.length === 0 ? answered : { ...answered, fallbacks }
+  const inert = [...commentInert, ...docsInert.map(path => ({ path, why: 'docs-only' as const }))]
+  return Array.isReadonlyArrayNonEmpty(inert) ? { ...withFallbacks, inert } : withFallbacks
 })
 
 /**
@@ -1186,3 +1210,17 @@ export class TestSelectCore {
   static readonly foldTraces = foldTraces
   static readonly parseJj = parseJj
 }
+
+const inertWords = {
+  'comment-only': 'only comments or whitespace moved, so no test is selected for it',
+  'docs-only': 'a note or evidence file no traced test reads, so its package does not run for it',
+}
+
+/** `test:select --why`: one line per reason the answer carries — what it added beyond the record, each inert path, or what forced a full run. */
+export const whyLines = (selection: Selection): ReadonlyArray<string> =>
+  selection._tag === 'Full'
+    ? selection.paths.map(path => `${path}: ${selection.reason}`)
+    : [
+        ...(selection.added ?? []).map(reason => `added: ${reason}`),
+        ...(selection.inert ?? []).map(each => `${each.path}: ${each.why} — ${inertWords[each.why]}`),
+      ]
