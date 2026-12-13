@@ -8,8 +8,8 @@ export T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 export NOTRECODE_FLEET_DIR=$T LANDQ_DIR=$T/q LANDQ_NO_START=1 LANDQ_LANDER=fake LANDQ_POLL=1 PATH=$T/bin:$PATH
 # The hosts listed by variable share one lander config and command; landq.conf host lines name their own (see the end).
 export LANDQ_CONFIG=$T/none.conf LANDQ_LANDER_CONFIG=/srv/lander.conf LANDQ_LAND_CMD="bash /srv/bin/land-git.sh"
-printf 'fleet=%s\n' "$T" >"$T/none.conf"
-mkdir -p "$T/bin" "$T/slow" "$T/verdicts"; : >"$T/main-check.sh"
+printf 'fleet=%s\nnever=wsl-box\n' "$T" >"$T/none.conf"
+mkdir -p "$T/bin" "$T/slow" "$T/always-slow" "$T/verdicts"; : >"$T/main-check.sh"
 # The fake lander answers per branch from $T/verdicts/<branch> (a verdict kind), and logs each batch it got.
 cat >"$T/bin/ssh" <<EOF
 #!/usr/bin/env bash
@@ -31,15 +31,19 @@ case "\$cmd" in
   *land-git.lock/pid*) echo kill >>"$T/kills"; exit 0 ;;
   *"mkdir -p"*) exit 0 ;;
   *"cat >> "*GATES_FILE*) echo "\$host \$cmd" >>"$T/gates-target"; cat >>"$T/gates-appended"; exit 0 ;;
-  *"git diff"*) for b in \$(cat "$T/full" 2>/dev/null); do case "\$cmd" in *" \$b "*|*" \$b;"*) echo "\$b" ;; esac; done; exit 0 ;;
+  # Per asked branch: how many files its diff changes (\$T/changed-<b>, default 1) and whether one trips the toolchain rule.
+  *"git diff"*) for b in \$(echo "\$cmd" | sed -n 's/.*for b in \([^;]*\); do.*/\1/p'); do
+      t=0; grep -qx "\$b" "$T/full" 2>/dev/null && t=1; echo "\$b \$(cat "$T/changed-\$b" 2>/dev/null || echo 1) \$t"; done; exit 0 ;;
   *land-git.sh*)
     [ -f "$T/silent-\$host" ] && exit 255
     tok=\$(echo "\$cmd" | sed -n 's/^LANDQ_TOKEN=\([^ ]*\) .*/\1/p')
     echo "\$host \$(echo "\$cmd" | sed -n 's/^LANDQ_TOKEN=[^ ]* \(LANDER_CONFIG=[^ ]*\) .*/\1/p')" >>"$T/run-configs"
-    line=\$(echo "\$cmd" | sed "s|^LANDQ_TOKEN=[^ ]* LANDER_CONFIG=[^ ]* [^ ]* [^ ]*land-git.sh ||; s| *\\\$||")
-    echo "\$line" >>"$T/batches"; echo "\$host \$line" >>"$T/batch-hosts"
+    line=\$(echo "\$cmd" | sed "s|^\([A-Z_]*=[^ ]* \)*[^ ]* [^ ]*land-git.sh ||; s| *\\\$||")
+    echo "\$line" >>"$T/batches"; echo "\$host \$line" >>"$T/batch-hosts"; echo "\$cmd" >>"$T/run-cmds"
     for b in \$line; do
+      [ -f "$T/lease-\$b" ] && cp "$T/q/push.lock" "$T/lease-copy"
       if [ -f "$T/slow/\$b" ]; then n=\$(cat "$T/slow/\$b"); rm -f "$T/slow/\$b"; sleep "\$n"; fi
+      [ -f "$T/always-slow/\$b" ] && sleep "\$(cat "$T/always-slow/\$b")"
       # A gate (or a bisect's several gates) that outlives the push lock's lease: its end time is in the past.
       [ -f "$T/age-lease-\$b" ] && awk 'BEGIN { FS = OFS = "\t" } { \$5 = 1; print }' "$T/q/push.lock" >"$T/q/push.lock.aged" && mv "$T/q/push.lock.aged" "$T/q/push.lock"
       if [ -f "$T/ready-\$b" ] || [ -f "$T/wrong-token-\$b" ]; then
@@ -266,10 +270,45 @@ rm -rf "${LANDQ_DIR:?}/consumer.lock"
 saved=$(cat "$LANDQ_DIR/ledger.tsv"); : >"$LANDQ_DIR/ledger.tsv"
 ok "status names an idle consumer" 'bash "$LQ" status | grep -qx "consumer: idle (no pending lines)"'
 printf '9001\t%s\tzz-guard-1\tqueued\ttest\n9002\t%s\tzz-guard-2\tqueued\ttest\n' "$(date '+%F %T')" "$(date '+%F %T')" >"$LANDQ_DIR/ledger.tsv"
-ok "status names a dead consumer, the pending count and the one recovery command" 'bash "$LQ" status | grep -qxF "consumer: DEAD — 2 lines pending, run: LANDQ_MAX_FULL=3600 nohup bash landq.sh run >> landq/consumer.log 2>&1 &"'
+ok "status names a dead consumer, the pending count and the one recovery command" 'bash "$LQ" status | grep -qxF "consumer: DEAD — 2 lines pending, run: nohup bash landq.sh run >> landq/consumer.log 2>&1 &"'
 ok "status --json carries the pending count" 'bash "$LQ" status --json | grep -q "\"pending\":2"'
 mkdir "$LANDQ_DIR/consumer.lock"; echo "$$ $(hostname -s) $(date +%s) landq run" >"$LANDQ_DIR/consumer.lock/owner"; date +%s >"$LANDQ_DIR/consumer.lock/heartbeat"
 ok "status names a live consumer and its lease age" 'bash "$LQ" status | grep -qE "^consumer: alive \(pid $$ on $(hostname -s), lease [0-9]+s old, 2 lines pending\)"'
 rm -rf "${LANDQ_DIR:?}/consumer.lock"; printf '%s\n' "$saved" >"$LANDQ_DIR/ledger.tsv"
 rm -rf "${LANDQ_DIR:?}/consumer.lock"
+
+# Heavy lines (2026-12-13: l-research-fold and l-web-testing each ran past the 1 500 s gate alone, then again inside a
+# batch, killing four small lines with them). A line whose diff changes more than LANDQ_HEAVY_CHANGED files, or whose
+# earlier gate selected more than LANDQ_HEAVY_SELECTED files (or the whole project), is gated alone, with every unit
+# file sharded (LAND_SHARD_ABOVE=0) and the full budget.
+export LANDQ_LANDERS=fake; rm -f "$T/full"; : >"$T/batches"; : >"$T/run-cmds"; bash "$LQ" cancel tk2 >/dev/null
+echo 400 >"$T/changed-hv2"
+bash "$LQ" enqueue hv1 hv2 hv3 >/dev/null; bash "$LQ" run >/dev/null 2>&1
+ok "a line changing more than LANDQ_HEAVY_CHANGED files is gated alone" '[ "$(tr "\n" "|" <"$T/batches")" = "hv1|hv2|hv3|" ]'
+ok "its running entry names why it is alone" 'grep -q "	hv2	running	batch of 1 on fake mode=full (heavy: 400 changed files)" "$LANDQ_DIR/ledger.tsv"'
+ok "its gate shards every selected unit file" 'grep " hv2 *\$" "$T/run-cmds" | grep -q "LAND_SHARD_ABOVE=0 " && ! grep " hv3 *\$" "$T/run-cmds" | grep -q LAND_SHARD_ABOVE'
+printf '%s\n' '{"v":1,"lines":["gs1"],"verdict":"NOT_PUSHED","selectedFiles":1356,"mode":"selected"}' '{"v":1,"lines":["gs3"],"verdict":"NOT_PUSHED","selectedFiles":12,"mode":"selected"}' >"$LANDQ_DIR/gates.jsonl"
+: >"$T/batches"; bash "$LQ" enqueue gs1 gs2 gs3 >/dev/null; bash "$LQ" run >/dev/null 2>&1
+ok "a line whose earlier gate selected more than LANDQ_HEAVY_SELECTED files is gated alone" '[ "$(tr "\n" "|" <"$T/batches")" = "gs1|gs2 gs3|" ] && grep -q "	gs1	running	batch of 1 on fake mode=full (heavy: an earlier gate selected 1356 files)" "$LANDQ_DIR/ledger.tsv"'
+rm -f "$LANDQ_DIR/gates.jsonl"
+# The full budget is an hour unless LANDQ_MAX_FULL says otherwise: the push lock's lease is the budget plus 120 s.
+touch "$T/lease-hv4"; echo 400 >"$T/changed-hv4"; bash "$LQ" enqueue hv4 >/dev/null; bash "$LQ" run >/dev/null 2>&1
+ok "a line gated alone as full gets 3600 s by default" 'awk -F"\t" "{exit !(\$5 - \$4 == 3720)}" "$T/lease-copy"'
+
+# A timed-out batch is never batched again: each line is requeued alone, and a second timeout refuses the line with the
+# one next step, instead of a third gate past the budget.
+: >"$T/batches"; echo 4 >"$T/slow/to1"
+LANDQ_MAX_SELECTED=1 bash "$LQ" enqueue to1 to2 >/dev/null; LANDQ_MAX_SELECTED=1 bash "$LQ" run >/dev/null 2>&1
+ok "a timed-out batch is requeued one line at a time" '[ "$(tr "\n" "|" <"$T/batches")" = "to1 to2|to1|to2|" ] && [ "$(st to1)$(st to2)" = pushedpushed ]'
+ok "the requeue says why the line is alone" 'grep -q "	to2	queued	requeued alone after a timeout" "$LANDQ_DIR/ledger.tsv" && grep -q "	to2	running	batch of 1 on fake mode=full (heavy: timed out before)" "$LANDQ_DIR/ledger.tsv"'
+: >"$T/batches"; echo 4 >"$T/always-slow/to3"
+LANDQ_MAX_SELECTED=1 LANDQ_MAX_FULL=1 bash "$LQ" enqueue to3 >/dev/null; LANDQ_MAX_SELECTED=1 LANDQ_MAX_FULL=1 bash "$LQ" run >/dev/null 2>&1
+ok "a second timeout refuses the line with the next step" '[ "$(st to3)" = refused ] && [ "$(grep -c "	to3	host-failed" "$LANDQ_DIR/ledger.tsv")" = 2 ] && bash "$LQ" status --all | grep -q "too big for the gate: split it or verify with test:remote and direct-push"'
+ok "the refused line ran at most twice" '[ "$(grep -c "^to3\$" "$T/batches")" = 2 ]'
+rm -f "$T/always-slow/to3"
+# A batch the lander turns into a full run keeps the batch budget, never the hour a lone heavy line gets.
+: >"$T/batches"; echo 3 >"$T/slow/bf1"; touch "$T/note_full"
+LANDQ_MAX_SELECTED=1 LANDQ_MAX_BATCH_FULL=1 LANDQ_MAX_FULL=30 bash "$LQ" enqueue bf1 bf2 >/dev/null
+LANDQ_MAX_SELECTED=1 LANDQ_MAX_BATCH_FULL=1 LANDQ_MAX_FULL=30 bash "$LQ" run >/dev/null 2>&1; rm -f "$T/note_full"
+ok "a batch the lander runs FULL is bounded by LANDQ_MAX_BATCH_FULL" 'grep -q "	bf1	host-failed	gate over its 1 s budget (full)" "$LANDQ_DIR/ledger.tsv"'
 echo "pass=$pass fail=$fail"; [ $fail = 0 ]

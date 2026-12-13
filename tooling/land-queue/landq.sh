@@ -29,10 +29,16 @@
 # host, start, command) and `consumer.lock/heartbeat` is rewritten every LANDQ_HEARTBEAT seconds (60). The lock is taken
 # over at once when its pid is gone or its host does not answer, and after LANDQ_HEARTBEAT_STALE seconds (300) without
 # a heartbeat; every entry it left running goes back to the queue, written down. A running batch has its own budget:
-# LANDQ_MAX_SELECTED (600 s) while the lander runs a test selection, LANDQ_MAX_FULL (1500 s) when it runs the whole
-# unit project (a full-lane line, or the lander's select.note says FULL); past it the consumer ends its own land-git
-# process group and the batch is host-failed, requeued. Why: on 2026-12-06 two shell loops each waited on the other's
+# LANDQ_MAX_SELECTED (600 s) while the lander runs a test selection, LANDQ_MAX_FULL (3600 s) for a line gated alone as
+# full, LANDQ_MAX_BATCH_FULL (1500 s) for a batch the lander's select.note turns FULL; past it the consumer ends its own
+# land-git process group and the batch is host-failed. Why: on 2026-12-06 two shell loops each waited on the other's
 # lock for two hours (land-line ran land-remote.sh, which exited at once because another drainer held its lock).
+# Heavy lines (2026-12-13: l-research-fold and l-web-testing each ran past the 1 500 s gate alone, then again inside a
+# batch with four small lines): a line is gated alone, full, with every selected unit file sharded over the fleet
+# (LAND_SHARD_ABOVE=0 for land-git), when its diff trips the toolchain rule or changes more than LANDQ_HEAVY_CHANGED
+# files (150, about the p99 of a main commit), when an earlier gate of it selected more than LANDQ_HEAVY_SELECTED unit
+# files (1000: 5 of the 6 recorded gates over 600 s, 27 of the 553 under it) or the whole project, or when it timed out
+# before. A timed-out batch is requeued one line at a time; a line's second timeout refuses it with the next step.
 set -uo pipefail
 # Every location comes from landq.conf (written by setup-lander.sh --queue) or an explicit variable; nothing is derived
 # from a home directory. LANDQ_CONFIG names the file (default: landq.conf beside this script). Keys: fleet, state, repo,
@@ -59,7 +65,11 @@ LOCK=$Q/consumer.lock
 HB_EVERY=${LANDQ_HEARTBEAT:-60}
 HB_STALE=${LANDQ_HEARTBEAT_STALE:-300}
 MAX_SELECTED=${LANDQ_MAX_SELECTED:-600}
-MAX_FULL=${LANDQ_MAX_FULL:-1500}
+MAX_FULL=${LANDQ_MAX_FULL:-3600}
+MAX_BATCH_FULL=${LANDQ_MAX_BATCH_FULL:-1500}
+HEAVY_CHANGED=${LANDQ_HEAVY_CHANGED:-150}
+HEAVY_SELECTED=${LANDQ_HEAVY_SELECTED:-1000}
+TOO_BIG="too big for the gate: split it or verify with test:remote and direct-push"
 POLL=${LANDQ_POLL:-30}
 # The lander's own lock dir (land-git.sh writes its pid there); a test points it at a scratch dir.
 LANDER_LOCK=${LANDQ_LANDER_LOCK:-/tmp/land-git.lock}
@@ -353,8 +363,21 @@ import_legacy() {
 }
 
 host_failed() { # host_failed <seq> <branch> <why>: requeued twice, then refused
+  case $3 in "gate over its"*) timed_out "$@"; return ;; esac
   if [ "$(awk -F'\t' -v s="$1" '$1==s && $4=="host-failed"' "$L" | wc -l)" -lt 2 ]; then event "$1" "$2" host-failed "$3"; event "$1" "$2" queued "requeued after a host failure"
   else event "$1" "$2" refused "host failed three times: $3"; fi
+}
+
+# timeouts_of <seq>: how many of this entry's gates the consumer ended past their budget.
+timeouts_of() { awk -F'\t' -v s="$1" '$1==s && $4=="host-failed" && index($5, "gate over its")==1' "$L" | wc -l | tr -d ' '; }
+
+# timed_out <seq> <branch> <why>: a gate past its budget. The line goes back alone (next_batch reads the timeout), never
+# into a batch whose small lines it would kill again; its second timeout refuses it, because a third gate would spend
+# the same budget on the same answer.
+timed_out() {
+  local before; before=$(timeouts_of "$1")
+  event "$1" "$2" host-failed "$3"
+  if [ "$before" -ge 1 ]; then event "$1" "$2" refused "$TOO_BIG ($3, twice)"; else event "$1" "$2" queued "requeued alone after a timeout"; fi
 }
 
 record_verdicts() { # record_verdicts <seq:branch>... < lander output
@@ -383,26 +406,48 @@ record_verdicts() { # record_verdicts <seq:branch>... < lander output
   sync_state_from "$LANDER"
 }
 
-full_lane() { # full_lane <branch>...: the ones whose own diff against main trips FULL_RE, asked of any lander's clone
+full_lane() { # full_lane <branch>...: `<branch> <why>` for each whose own diff against main trips FULL_RE or changes more than HEAVY_CHANGED files, asked of any lander's clone
   local h out
   for h in ${LANDER:-} $LANDERS; do
     [ -f "$PROBE_DIR/$h.env" ] || continue
-    out=$(rssh "$h" "cd '$(henv "$h" LANDER_CLONE)' && git fetch -q origin && for b in $*; do git diff --name-only origin/main...origin/\$b 2>/dev/null | grep -qE '$FULL_RE' && echo \$b; done" 2>/dev/null) && { printf '%s\n' "$out"; return 0; }
+    out=$(rssh "$h" "cd '$(henv "$h" LANDER_CLONE)' && git fetch -q origin && for b in $*; do f=\$(git diff --name-only origin/main...origin/\$b 2>/dev/null); t=0; [ -n \"\$f\" ] && printf '%s\n' \"\$f\" | grep -qE '$FULL_RE' && t=1; echo \"\$b \$(printf '%s\n' \"\$f\" | grep -c .) \$t\"; done" 2>/dev/null) || continue
+    printf '%s\n' "$out" | while read -r b n t; do
+      [ -n "$b" ] || continue
+      if [ "$t" = 1 ]; then echo "$b toolchain files"; elif [ "${n:-0}" -gt "$HEAVY_CHANGED" ]; then echo "$b $n changed files"; fi
+    done
+    return 0
   done
   return 0
 }
 
-# The next batch: the queue's FIFO prefix, up to BATCH lines, never waiting to fill it. A full-lane line ends the
-# prefix before it, and is a batch of one when it heads the queue.
-# Prints `full` or `selected` first, then the batch's `<seq>:<branch>` lines.
+# heavy_lines <seq:branch>...: `<branch> <why>` for each candidate that is gated alone: one that timed out before, one an
+# earlier gate (the mirrored gates.jsonl) ran full or with more than HEAVY_SELECTED selected files, and full_lane's.
+heavy_lines() {
+  local sb
+  for sb in "$@"; do [ "$(timeouts_of "${sb%%:*}")" -ge 1 ] && echo "${sb#*:} timed out before"; done
+  [ -s "$Q/gates.jsonl" ] && for sb in "$@"; do
+    awk -v b="\"${sb#*:}\"" -v n="$HEAVY_SELECTED" -v name="${sb#*:}" '
+      match($0, /"lines":\[[^]]*\]/) && index(substr($0, RSTART, RLENGTH), b) {
+        if (index($0, "\"mode\":\"full\"")) why = "an earlier gate ran the whole project"
+        else if (match($0, /"selectedFiles":[0-9]+/) && substr($0, RSTART + 16, RLENGTH - 16) + 0 > n) why = "an earlier gate selected " substr($0, RSTART + 16, RLENGTH - 16) " files"
+      }
+      END { if (why != "") print name " " why }' "$Q/gates.jsonl"
+  done
+  full_lane $(for sb in "$@"; do printf '%s ' "${sb#*:}"; done)
+}
+
+# The next batch: the queue's FIFO prefix, up to BATCH lines, never waiting to fill it. A heavy line (heavy_lines) ends
+# the prefix before it, and is a batch of one when it heads the queue.
+# Prints `full <why>` or `selected` first, then the batch's `<seq>:<branch>` lines.
 next_batch() {
-  local cands=() full sb
+  local cands=() heavy sb why
   while IFS=$'\t' read -r s _ b _ _; do cands+=("$s:$b"); [ ${#cands[@]} -ge "$BATCH" ] && break; done < <(latest | awk -F'\t' '$4=="queued"')
   [ ${#cands[@]} = 0 ] && return 0
-  full=" $(full_lane $(for sb in "${cands[@]}"; do printf '%s ' "${sb#*:}"; done) | tr '\n' ' ') "
-  case $full in *" ${cands[0]#*:} "*) printf 'full\n%s\n' "${cands[0]}"; return 0 ;; esac
+  heavy=$(heavy_lines "${cands[@]}")
+  why=$(printf '%s\n' "$heavy" | awk -v b="${cands[0]#*:}" '$1==b { sub(/^[^ ]+ /, ""); print; exit }')
+  [ -n "$why" ] && { printf 'full %s\n%s\n' "$why" "${cands[0]}"; return 0; }
   echo selected
-  for sb in "${cands[@]}"; do case $full in *" ${sb#*:} "*) break ;; esac; echo "$sb"; done
+  for sb in "${cands[@]}"; do printf '%s\n' "$heavy" | awk -v b="${sb#*:}" '$1==b{f=1} END{exit !f}' && break; echo "$sb"; done
 }
 
 # verify_landing <out>: every LANDED line names the token and a verified commit. This host fetches those commits and pushes
@@ -441,7 +486,10 @@ land_batch() {
   branches=$(for sb in "$@"; do printf '%s ' "${sb#*:}"; done)
   push_lock_begin "${1%%:*}" "$branches" "$budget"
   # Every run names the lander's own config: land-git reads every path from it, never from a home directory.
-  local run="LANDQ_TOKEN=$PUSH_TOKEN LANDER_CONFIG=$(config_of "$LANDER") $(cmd_of "$LANDER") $branches"
+  # A line gated alone as full shards every unit file it selects over the fleet (shard-unit.sh), however small the
+  # lander thinks the work is.
+  local shard=""; [ "$mode" = full ] && shard="LAND_SHARD_ABOVE=0 "
+  local run="LANDQ_TOKEN=$PUSH_TOKEN LANDER_CONFIG=$(config_of "$LANDER") $shard$(cmd_of "$LANDER") $branches"
   # Job control gives a local lander its own process group: the budget kill below ends that group, and without it the
   # group is this consumer's, which then died between the READY verdicts and the push (2026-12-09, twice).
   if local_host "$LANDER"; then set -m; bash -c "$run" >"$out" 2>&1 </dev/null & set +m
@@ -449,7 +497,10 @@ land_batch() {
   sp=$!
   while kill -0 "$sp" 2>/dev/null; do
     sleep "$POLL"
-    if [ "$mode" = selected ] && rssh "$LANDER" "grep -q FULL '$(henv "$LANDER" LANDER_GATES)/select.note'" >/dev/null 2>&1; then mode=full; budget=$MAX_FULL; fi
+    # A batch the lander turns into a full run keeps the batch budget: only a line gated alone gets the hour.
+    if [ "$mode" = selected ] && rssh "$LANDER" "grep -q FULL '$(henv "$LANDER" LANDER_GATES)/select.note'" >/dev/null 2>&1; then
+      mode=full; if [ $# -gt 1 ]; then budget=$MAX_BATCH_FULL; else budget=$MAX_FULL; fi
+    fi
     if [ $(($(date +%s) - start)) -gt "$budget" ] && kill -0 "$sp" 2>/dev/null; then
       OVER="gate over its ${budget} s budget ($mode)"
       rssh "$LANDER" "p=\$(cat '$LANDER_LOCK/pid' 2>/dev/null) && [ -n \"\$p\" ] && kill -- -\$(ps -o pgid= -p \"\$p\" | tr -d ' ') 2>/dev/null; true" >/dev/null 2>&1
@@ -496,14 +547,14 @@ run() {
     # A consumer whose lock was taken over leaves the queue to the new owner, which requeued what this one ran.
     lock_ours || { echo "landq: lock taken over by $(cat "$LOCK/owner" 2>/dev/null || echo nobody); stopping"; break; }
     import_legacy
-    local picked=() sb mode=""
-    while read -r sb; do [ -z "$mode" ] && { mode=$sb; continue; }; [ -n "$sb" ] && picked+=("$sb"); done < <(next_batch)
+    local picked=() sb mode="" heavy=""
+    while read -r sb; do [ -z "$mode" ] && { mode=${sb%% *}; [ "$sb" != "$mode" ] && heavy=" (heavy: ${sb#* })"; continue; }; [ -n "$sb" ] && picked+=("$sb"); done < <(next_batch)
     [ ${#picked[@]} = 0 ] && break
     if ! choose_lander "${picked[0]%%:*}" "${picked[0]#*:}"; then
       for sb in "${picked[@]}"; do event "${sb%%:*}" "${sb#*:}" queued "no lander can land it ($LANDERS: $(cat "$Q/lander.skipped" 2>/dev/null))"; done
       break
     fi
-    for sb in "${picked[@]}"; do event "${sb%%:*}" "${sb#*:}" running "batch of ${#picked[@]} on $LANDER mode=$mode"; done
+    for sb in "${picked[@]}"; do event "${sb%%:*}" "${sb#*:}" running "batch of ${#picked[@]} on $LANDER mode=$mode$heavy"; done
     sync_state_to "$LANDER"
     land_batch "$mode" "${picked[@]}"
     # A verified commit this host could not push (main moved, lock taken over) re-gates; twice in a row refuses the batch
@@ -538,7 +589,7 @@ consumer_state() {
     echo "idle (no pending lines${idle_stale})"
     return
   fi
-  echo "DEAD — $pending lines pending${dead_stale}, run: LANDQ_MAX_FULL=3600 nohup bash landq.sh run >> landq/consumer.log 2>&1 &"
+  echo "DEAD — $pending lines pending${dead_stale}, run: nohup bash landq.sh run >> landq/consumer.log 2>&1 &"
 }
 
 status() {

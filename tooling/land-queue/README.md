@@ -20,22 +20,30 @@ verdict or sat in its own wait.
 
 1. **Ledger.** `$LANDQ_DIR/ledger.tsv` is append-only, one event per line: `<seq> <time> <branch> <state> <detail>`
    (tab-separated). An entry's state is its last event: `queued`, `running`, `pushed`, `refused` (with the lander's
-   reason), `host-failed` (requeued, at most twice), `cancelled`. Re-enqueueing a queued or running branch returns its
+   reason), `host-failed` (requeued, at most twice; a timeout requeues the line alone and refuses it the second time),
+   `cancelled`. Re-enqueueing a queued or running branch returns its
    seq.
 2. **One consumer, a heartbeat, budgets.** `consumer.lock/owner` holds `<pid> <host> <start epoch> landq run` and
    `consumer.lock/heartbeat` is rewritten every 60 s beside the landing. The lock is taken over at once when its pid is
    gone or its host does not answer, and after 5 min without a heartbeat. However a consumer takes the lock, takeover or
-   a free lock dir, every entry still `running` was left by one that is gone and is requeued with the reason written down. A running batch has its own budget: 10 min while the lander runs a test selection, 25 min
-   when it runs the whole unit project (a full-lane line, or the lander's `select.note` says FULL). Past it the consumer
-   ends the land-git process group it started (the pid the lander's lock names, never a pattern; a local lander runs in
-   its own group, so the consumer never ends itself) and the batch is `host-failed` and requeued.
+   a free lock dir, every entry still `running` was left by one that is gone and is requeued with the reason written down. A running batch has its own budget: 10 min while the lander runs a test selection, 60 min
+   (`LANDQ_MAX_FULL`) for a heavy line gated alone, 25 min (`LANDQ_MAX_BATCH_FULL`) for a batch the lander's
+   `select.note` turns FULL. Past it the consumer ends the land-git process group it started (the pid the lander's lock
+   names, never a pattern; a local lander runs in its own group, so the consumer never ends itself) and every line of
+   the batch is `host-failed` and requeued alone; a line's second timeout is `refused` with "too big for the gate: split
+   it or verify with test:remote and direct-push" (2026-12-13: l-research-fold and l-web-testing each ran past the gate
+   alone, then again inside a batch, 50 min and four small lines lost).
 3. **Batches and lander failover.** The consumer takes the queue's FIFO prefix, up to `LANDQ_BATCH` lines (default 4),
    without waiting to fill it, and hands it to `land-git.sh` on the first host of `LANDQ_LANDERS` that answers, has the
    clone and proves it can push (`git push --dry-run` through its own ssh alias). A candidate it skips is named in the
    ledger, so a host never runs a gate it cannot land; a host under `never` never lands main (a spare box that crashes and runs one suite at a time)
    and stays a test shard. The lander stacks the lines, gates the tip once and bisects a red batch so a line is refused
-   only when it fails alone. A line whose own diff touches the lockfile or the test toolchain (the selector's full-suite
-   rule) is gated alone and ends the batch before it, so it never makes its neighbours pay the whole unit project.
+   only when it fails alone. A heavy line is gated alone and ends the batch before it, so it never makes its neighbours
+   pay its run: its own diff touches the lockfile or the test toolchain (the selector's full-suite rule) or changes more
+   than `LANDQ_HEAVY_CHANGED` files (150, about the p99 of a main commit), an earlier gate of it selected more than
+   `LANDQ_HEAVY_SELECTED` unit files (1000: 5 of the 6 recorded gates over 600 s, 27 of the 553 under it, gates.jsonl
+   2026-12-13) or the whole project, or it timed out before. Its gate passes `LAND_SHARD_ABOVE=0`, so land-git shards
+   every unit file it selects over the fleet (`tooling/land-shard/shard-unit.sh`).
    Policy from a two-provider council on 2026-12-07 (GPT Sol, DeepSeek Flash; GitHub merge queue, bors-ng, Mergify,
    Zuul, Graphite and SubmitQueue as references).
 4. **The queue host pushes, never the lander** (owner: "we should be able to swap the lander at any time"). The lander
