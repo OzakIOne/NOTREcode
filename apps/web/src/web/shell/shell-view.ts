@@ -23,9 +23,9 @@ import { maxPending } from '../views/attachments.ts'
 import { connectionNotice } from '../views/connection-notice.ts'
 import type { PaletteContext } from '../views/palette.ts'
 import { pickerChannel } from '../views/picker-facts.ts'
-import { ConfigChild, islandChild, OnboardingChild, PickerChild, SetupNoticeChild, PluginManagerChild, PluginsChild, ShortcutsChild } from './children.ts'
+import { ConfigChild, islandChild, OnboardingChild, PickerChild, SetupNoticeChild, ShortcutsChild } from './children.ts'
 import { type CommandItem, ShellChrome, shellStyles } from './chrome.ts'
-import { IslandHostMessage, OnboardingMessage, PluginManagerMessage, PluginsMessage, SettingsDialogMessage, ShortcutsMessage } from './chrome-parts.ts'
+import { IslandHostMessage, OnboardingMessage, SettingsDialogMessage, ShortcutsMessage } from './chrome-parts.ts'
 import { PanelBadgeCounts } from './panel-badges.ts'
 import { RailOrganize } from './rail-organize.ts'
 import { RailFolderIcons } from './rail-folder-icons.ts'
@@ -103,7 +103,6 @@ const openRequest = (event: Schema.Json) => {
 
 const styles = {
   seat: css.class({ display: 'contents' }),
-  settingsSubhead: css.class({ margin: 0, fontSize: 'md', fontWeight: 'semibold' }),
   /**
    * What `shellStyles.main` puts on the work area's own children. Those are now a region's items, and a region and its
    * items are `display: contents` wrappers, so the rule follows both wrappers down to the boxes it still styles.
@@ -513,32 +512,6 @@ export const makeShellView = (options: ShellViewOptions) => {
   /** One Settings section's panel: a built-in view, a registered island (`island:<id>`) or a plugin's section (`plugin:<id>`). */
   const settingsSectionPanel = (h: H, model: ShellModel, panel: string, value: string): Content => {
     if (value === 'general') return settingsForm(h, panel, { plugin: '', query: '', modified: false })
-    // The full-page first run (`?setup`): a link, so it opens over this page and Back returns here.
-    if (value === 'setup')
-      return h.div
-        .class(settingsPanel)
-        .children(h.div.children(h.a.attr('id', 'settings-open-setup').attr('href', '?setup').class(buttonClasses.primary).children('Open setup')))
-    // The manager first; the hot-plugin versions (history and revert) below it.
-    if (value === 'plugins')
-      return h.div.class(settingsPanel).children(
-        h.div
-          .key(`install:${panel}:${model.pluginManager.installOpen}`)
-          .attr('id', 'plugin-manager-island')
-          .children(
-            PluginManagerChild(h, {
-              key: `plugin-manager:${panel}:${model.pluginManager.installOpen}:${model.pluginManager.asks}`,
-              props: { openInstall: model.pluginManager.installOpen, disable: model.pluginManager.disable },
-              onEmit: event =>
-                event._tag === 'OpenPanel'
-                  ? ShellMessage.GotIslandHostMessage({ message: IslandHostMessage.OpenPanel({ kind: event.kind, params: event.params }) })
-                  : ShellMessage.GotPluginManagerMessage({ message: PluginManagerMessage.InstallClosed() }),
-            }),
-          ),
-        h.h3.class(styles.settingsSubhead).children('Plugin file versions'),
-        h.div
-          .attr('id', 'plugins-island')
-          .children(PluginsChild(h, { key: `plugins:${panel}`, onEmit: () => ShellMessage.GotPluginsMessage({ message: PluginsMessage.Install() }) })),
-      )
     const id = value.slice(7)
     if (value.startsWith('island:')) {
       const entry = islands.find(candidate => candidate.id === id)

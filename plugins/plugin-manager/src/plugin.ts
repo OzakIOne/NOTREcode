@@ -73,7 +73,17 @@ import { FirstTask } from './first-task.ts'
 import { Grants } from './grants.ts'
 import { Sources } from './sources.ts'
 import { Store } from './store.ts'
-import { discoverPanel, packsPanel, pluginPanel, pluginRowKind, updateChip, updatePanel, whatsNewPanel } from './ui-metadata.ts'
+import {
+  discoverPanel,
+  packsPanel,
+  pluginPanel,
+  pluginRowKind,
+  pluginsSettingsSection,
+  setupSettingsSection,
+  updateChip,
+  updatePanel,
+  whatsNewPanel,
+} from './ui-metadata.ts'
 import { makeWhatsNew } from './whats-new.ts'
 
 const isManagerError = Schema.is(PluginManagerError)
@@ -670,7 +680,10 @@ export const makePluginManagerPlugin = (options: {
         }),
       ]
       // `tools.exposed` belongs to the mcp built-in; marking without it would target an operation this generation lacks.
-      const ui = contributeUi({ plugin: managerId, entries: [discoverPanel, packsPanel, pluginPanel, whatsNewPanel, updatePanel, updateChip, pluginRowKind] })
+      const ui = contributeUi({
+        plugin: managerId,
+        entries: [pluginsSettingsSection, setupSettingsSection, discoverPanel, packsPanel, pluginPanel, whatsNewPanel, updatePanel, updateChip, pluginRowKind],
+      })
       return active.builtin.includes('mcp') ? [...contributions, exposures, ui] : [...contributions, ui]
     }),
   })

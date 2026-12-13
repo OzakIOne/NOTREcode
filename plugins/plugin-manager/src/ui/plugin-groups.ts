@@ -1,8 +1,7 @@
-import type { PluginSummary } from '@notrecode/plugin-manager/contracts'
 import { PluginTag } from '@notrecode/runtime-contracts/plugin-tag'
 import { SettingsCategory, settingsCategoryTitles } from '@notrecode/runtime-contracts/settings-category'
-import { Option, Schema } from 'effect'
-import type { PluginOrigin, PluginStatusFilter } from './url-state.ts'
+import { Schema } from 'effect'
+import type { PluginSummary } from '../contracts.ts'
 
 /**
  * Settings › Plugins' list as data a unit test pins without a page: the plugins under the Settings headings they declare
@@ -11,12 +10,17 @@ import type { PluginOrigin, PluginStatusFilter } from './url-state.ts'
  * chips) and by the search words.
  */
 
-/** Settings › Plugins' tag filter: every plugin (`all`), or the ones a manifest tags with it. */
+/** Where a plugin comes from: shipped with NOTREcode, or installed (a package or a file). */
+export const PluginOrigin = Schema.Literals(['all', 'builtin', 'installed'])
+export type PluginOrigin = typeof PluginOrigin.Type
+
+/** The status segment: every plugin, the ones on, off, or needing attention. */
+export const PluginStatusFilter = Schema.Literals(['all', 'on', 'off', 'attention'])
+export type PluginStatusFilter = typeof PluginStatusFilter.Type
+
+/** The tag filter: every plugin (`all`), or the ones a manifest tags with it. */
 export const PluginTagFilter = Schema.Union([Schema.Literal('all'), PluginTag])
 export type PluginTagFilter = typeof PluginTagFilter.Type
-
-/** The tag the address bar names (`pluginsTag`); a missing or unknown one reads as every plugin. */
-const tagOf = (text: string): PluginTagFilter => Option.getOrElse(Schema.decodeUnknownOption(PluginTagFilter)(text), (): PluginTagFilter => 'all')
 
 interface PluginFilter {
   readonly query: string
@@ -93,7 +97,6 @@ export class PluginGroups {
   static readonly visible = visible
   static readonly counts = counts
   static readonly tagCounts = tagCounts
-  static readonly tagOf = tagOf
   static readonly group = group
   static readonly isOn = isOn
   static readonly needsAttention = needsAttention

@@ -17,7 +17,6 @@ export const EmptyModel = Schema.Struct({})
 const Params = Schema.Record(Schema.String, Schema.Json)
 
 export const ConfigMessage = UiSchema.TaggedEnum({ Load: {} })
-export const PluginsMessage = UiSchema.TaggedEnum({ Install: {} })
 /** An island asks the shell to open the panel it names. */
 export const IslandHostMessage = UiSchema.TaggedEnum({ OpenPanel: { kind: Schema.String, params: Params }, Loaded: {} })
 export type IslandHostMessage = typeof IslandHostMessage.Type
@@ -27,22 +26,6 @@ export const SettingsDialogModel = Schema.Struct({ id: Schema.String, isOpen: Sc
 export type SettingsDialogModel = typeof SettingsDialogModel.Type
 export const SettingsDialogMessage = UiSchema.TaggedEnum({ RequestedOpen: {}, RequestedClose: {} })
 export type SettingsDialogMessage = typeof SettingsDialogMessage.Type
-
-/**
- * What the shell asks of the plugin manager: its install form open (the Plugins panel's empty list), or one plugin
- * turned off through its own impact dialog and Undo (`page.plugins.disable`, Inspect's Disable plugin). `asks` counts
- * the disable requests, so each one mounts the manager afresh.
- */
-export const PluginManagerModel = Schema.Struct({ installOpen: Schema.Boolean, disable: Schema.String, asks: Schema.Number })
-export type PluginManagerModel = typeof PluginManagerModel.Type
-export const PluginManagerMessage = UiSchema.TaggedEnum({ Load: {}, InstallClosed: {}, AskedDisable: { id: Schema.String } })
-export type PluginManagerMessage = typeof PluginManagerMessage.Type
-
-const pluginManagerUpdate = (model: PluginManagerModel, message: PluginManagerMessage): PluginManagerModel => {
-  if (message._tag === 'InstallClosed') return { ...model, installOpen: false }
-  if (message._tag === 'AskedDisable') return { installOpen: false, disable: message.id, asks: model.asks + 1 }
-  return model
-}
 
 /**
  * The `?` sheet: open or not, and the id of the control that had the focus when `?` opened it (`''` for a command), which
@@ -191,7 +174,6 @@ export class ChromeParts {
   static readonly loadOnboarding = LoadOnboarding.make
   static readonly onboardingInitial: OnboardingModel = { placed: 0, report: 'null', dismissed: false, visible: false, blocking: null, error: '' }
   static readonly lookInitial: PageLook = { owner: '', theme: null, layout: null }
-  static readonly pluginManagerUpdate = pluginManagerUpdate
   static readonly shortcutsUpdate = shortcutsUpdate
   static readonly shortcutsSubscriptions = shortcutsSubscriptions
   static readonly onboardingUpdate = onboardingUpdate

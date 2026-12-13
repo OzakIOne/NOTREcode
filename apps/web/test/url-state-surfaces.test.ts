@@ -9,7 +9,7 @@ import { BacklogMessage, BacklogNoDeps, boardUrl, LoadBoard, viewFromUrl } from 
 import { foldDashboard } from '@notrecode/observability'
 import { LoadDashboard, ReadInstance, UsageMessage, UsageNoDeps, UsageUrl, usageUrl } from '@notrecode/observability/ui/usage'
 import { SettingsSectionsMessage, type SettingsSectionsModel, SettingsSectionsPart } from '../src/web/shell/settings-sections-part.ts'
-import { LoadPlugins, PluginManagerMessage, PluginManagerNoDeps } from '../src/web/views/plugin-manager-component.ts'
+import { LoadPlugins, managerUrl, PluginManagerMessage, PluginManagerNoDeps } from '@notrecode/plugin-manager/ui/manager'
 import { DiscoverMessage, DiscoverNoDeps, discoverUrl, LoadCatalog, LoadSteps } from '@notrecode/plugin-manager/ui/discover'
 import { LoadTraces, OpenTrace, TracesMessage, TracesNoDeps, tracesUrl } from '@notrecode/observability/ui/traces'
 import { LoadTeam, TeamMessage, TeamNoDeps, teamUrl } from '@notrecode/team/ui/team'
@@ -221,20 +221,21 @@ const plugins = (): Surface => {
   let chosen = () => ''
   return {
     surface: 'Settings › Plugins',
-    key: 'pluginsQ',
+    // The section keeps its search in its own URL state (`PanelUrl`, `p.plugin-manager.q`: a Settings section is one per page).
+    key: 'p.plugin-manager.q',
     pick: 'git',
-    placement: { _tag: 'section', value: 'plugins' },
+    placement: { _tag: 'section', value: 'plugin:plugins' },
     open: () =>
       Effect.gen(function* () {
         let panel = yield* Story.make(PluginManagerNoDeps, {})
-        panel = panel.resolve(LoadPlugins, PluginManagerMessage.Loaded({ plugins: [], packs: [] }))
+        panel = panel.resolve(managerUrl.reading, Effect.runSync(managerUrl.read)).resolve(LoadPlugins, PluginManagerMessage.Loaded({ plugins: [] }))
         choose = () => {
           panel = panel.send(PluginManagerMessage.Typed({ value: 'git' }))
+          Effect.runSync(managerUrl.write({ q: 'git' }))
+          panel = panel.resolve(managerUrl.writing, undefined)
         }
         readUrl = () => {
-          panel = panel.send(
-            PluginManagerMessage.OpenedByUrl({ query: PageUrl.read().pluginsQ, id: PageUrl.read().plugin, origin: 'all', status: 'all', tag: 'all' }),
-          )
+          panel = panel.send(PluginManagerMessage.OpenedByUrl(Effect.runSync(managerUrl.read)))
         }
         chosen = () => panel.model.query
       }),

@@ -1,26 +1,10 @@
 import { assert, describe, it } from '@effect/vitest'
 import { EmptyActions } from '../src/web/empty-actions.ts'
-import { PluginsMessage } from '../src/web/shell/chrome-parts.ts'
 
 /**
  * VISION §2.15, the shell half. `empty-states.scene.test.ts` proves the root draws each empty view's host and its event reaches the shell's branch;
- * this proves what the shell does with it: the plugin manager's Install form for Plugins. Each page below is the shell's shape around those fields,
- * so the test needs no browser.
+ * this proves what the shell decides about the first-run card, so the test needs no browser.
  */
-interface ShellPage {
-  readonly status: string
-  readonly threadPanelRequest: { readonly threadId: string; readonly title: string; readonly newTab: boolean; readonly panel: string } | null
-  readonly settings: { readonly isOpen: boolean; readonly tab: string }
-  readonly pluginManager: { readonly installOpen: boolean; readonly disable: string; readonly query: string }
-}
-
-const page = (): ShellPage => ({
-  status: 'connected',
-  threadPanelRequest: null,
-  settings: { isOpen: true, tab: 'usage' },
-  pluginManager: { installOpen: false, disable: '', query: '' },
-})
-
 describe('web: an empty view’s next action reaches the shell', () => {
   it('the first-run checklist belongs to the machine that runs the installation, never to a remote view', () => {
     // A page another machine reaches answers a browser that is not at the installation, and every step the card lists
@@ -31,11 +15,5 @@ describe('web: an empty view’s next action reaches the shell', () => {
     assert.strictEqual(EmptyActions.setupPrompt({ threadId: '', remote: true }), 'host', 'a remote view gets the line naming the host, not the checklist')
     assert.strictEqual(EmptyActions.setupPrompt({ threadId: '', remote: false }), 'card', 'the dev page runs this installation and keeps it')
     assert.strictEqual(EmptyActions.setupPrompt({ threadId: 't1', remote: false }), 'none', 'a thread page has its own timeline instead')
-  })
-
-  it('Install a plugin from an empty Plugins list opens the plugin manager’s install form', () => {
-    assert.strictEqual(PluginsMessage.Install()._tag, 'Install')
-    const next = EmptyActions.openPluginInstall(page())
-    assert.isTrue(next.pluginManager.installOpen, 'the install form is what turns a version into a loaded plugin')
   })
 })

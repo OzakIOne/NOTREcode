@@ -18,6 +18,8 @@
     "./ui-metadata": "./src/ui-metadata.ts",
     "./ui/discover": "./src/ui/discover/discover.ts",
     "./ui/packs": "./src/ui/packs.ts",
+    "./ui/manager": "./src/ui/manager.ts",
+    "./ui/setup-section": "./src/ui/setup-section.ts",
     "./ui/plugin": "./src/ui/plugin.ts",
     "./ui/update": "./src/ui/update.ts",
     "./ui/update-chip": "./src/ui/update-chip.ts",

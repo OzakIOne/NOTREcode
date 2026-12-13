@@ -434,6 +434,18 @@ const drawn = {
   'plugin-manager': {
     draw: ({ element, client, scene }: SceneDraw) =>
       Effect.gen(function* () {
+        if (scene.startsWith('plugin-manager-plugins')) {
+          const manager = yield* loading(() => import('@notrecode/plugin-manager/ui/manager'))
+          yield* mountIsland({
+            component: manager.default.component,
+            events: manager.default.events,
+            props: {},
+            element,
+            layer: kernelLayer(client),
+            onEvent: () => {},
+          })
+          return
+        }
         if (scene.startsWith('plugin-manager-discover')) {
           const discover = yield* loading(() => import('@notrecode/plugin-manager/ui/discover'))
           yield* mountIsland({

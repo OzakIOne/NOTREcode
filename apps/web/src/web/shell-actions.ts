@@ -1873,12 +1873,11 @@ export const shellActions: ReadonlyArray<ShellAction> = [
     name: 'plugins.disable',
     title: 'Turn a plugin off from Settings',
     description:
-      'Opens Settings on Plugins and turns one plugin off the way its switch does: when other plugins need it, the impact dialog says what goes with it and asks first; the page then names what changed and offers Undo. Runs only when the user asked.',
+      'Opens Settings on Plugins for one plugin, where its switch turns it off: when other plugins need it, the impact dialog says what goes with it and asks first; the page then names what changed and offers Undo. Runs only when the user asked.',
     input: Schema.Struct({ id: Schema.String.check(Schema.isNonEmpty()).annotate({ description: 'The plugin id, as `notre plugins list` prints it.' }) }),
     run: call => [
       call.m.OpenedSettings(),
-      call.m.GotSettingsSectionsMessage({ message: SettingsSectionsMessage.Opened({ value: 'plugins', push: call.model.panels.phone }) }),
-      call.m.GotPluginManagerMessage({ message: { _tag: 'AskedDisable', id: call.input.id } }),
+      call.m.GotSettingsSectionsMessage({ message: SettingsSectionsMessage.Opened({ value: 'plugin:plugins', push: call.model.panels.phone }) }),
     ],
   }),
   action({
@@ -1886,7 +1885,7 @@ export const shellActions: ReadonlyArray<ShellAction> = [
     webmcpLocal: true,
     title: 'Open a Settings section',
     description:
-      'Opens Settings on one section: `general`, `plugins`, one island panel’s own tab as `island:<id>`, or a plugin’s section as `plugin:<id>` (`plugin:usage`). The section ids are the ones Settings lists. `query` then searches the settings for it, as the search field does: a setting key (`backlog.readinessAdvice`) shows that one setting.',
+      'Opens Settings on one section: `general`, `plugin:plugins`, one island panel’s own tab as `island:<id>`, or a plugin’s section as `plugin:<id>` (`plugin:usage`). The section ids are the ones Settings lists. `query` then searches the settings for it, as the search field does: a setting key (`backlog.readinessAdvice`) shows that one setting.',
     input: Schema.Struct({
       section: Schema.String.check(Schema.isNonEmpty()),
       query: Schema.optionalKey(Schema.String).annotate({ description: 'Search the settings for this after opening: a key shows that one setting.' }),

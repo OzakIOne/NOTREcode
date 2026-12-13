@@ -544,7 +544,7 @@ export const ActivityNoDeps = ActivityDef.make({
     ClosedMenu: $ => $.evolve({ menu: '' }),
     ClickedEntry: ($, { id }) => $.evolve({ expanded: id }).run(activityUrl.save({ entry: id })),
     ClickedRetry: $ => $.evolve({ error: '' }).run(load($.model)),
-    ClickedPlugins: $ => $.emit(IslandEvents.RunCommand({ command: 'settings.section', input: { section: 'plugins' } })),
+    ClickedPlugins: $ => $.emit(IslandEvents.RunCommand({ command: 'settings.section', input: { section: 'plugin:plugins' } })),
     FilteredByUrl: ($, { since, level, kinds, entry }) => {
       const kindsFilter = [...kinds]
       return $.evolve({ since, level, kindsFilter, expanded: entry, error: '' }).run(load({ ...$.model, since, level, kindsFilter }))

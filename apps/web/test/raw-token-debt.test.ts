@@ -485,8 +485,6 @@ const rawTokenDebt: ReadonlyArray<RawEscape> = [
   { file: '../../plugins/sessions/src/ui/past-sessions.ts', recipe: 'pillBase', property: 'paddingInline', value: '7px', count: 1 },
   { file: '../../plugins/skills/src/ui/skills.ts', recipe: 'pillBase', property: 'paddingInline', value: '7px', count: 1 },
   { file: 'src/web/views/palette-component.ts', recipe: 'styles.row', property: 'padding', value: '7px 10px', count: 1 },
-  { file: 'src/web/views/plugin-manager-component.ts', recipe: 'pillBase', property: 'paddingInline', value: '7px', count: 1 },
-  { file: 'src/web/views/plugins-component.ts', recipe: 'pillBase', property: 'paddingInline', value: '7px', count: 1 },
   // The phone sheets sit off the dock's own inset: an 8 px gutter each side.
   // A thread row is a 44 px floor with the archive affordance inside it, so its text pad is asymmetric.
   { file: '../../plugins/threads/src/ui/thread-list.ts', recipe: 'styles.hitSelect', property: 'paddingBlock', value: '7px', count: 1 },

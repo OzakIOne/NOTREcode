@@ -1,7 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
-import { PluginsMessage } from '../src/web/shell/chrome-parts.ts'
-import { ShellMessage, type ShellModel } from '../src/web/shell/shell-model.ts'
+import type { ShellModel } from '../src/web/shell/shell-model.ts'
 import { ShellRead } from '../src/web/shell/shell-read.ts'
 import { appeared } from './fixtures/appeared.ts'
 import { bootModel, bootShell, commandMessages, shellUpdate } from './fixtures/shell-root.ts'
@@ -23,31 +22,7 @@ const onThread = (model: ShellModel) =>
 /** The thread the focused tab shows: `''` is the new-thread page. */
 const shown = (model: ShellModel) => ShellRead.currentThread(model)?.threadView.threadId
 
-/** These hosts are the Settings dialog's (`web.settingsOpensIn: overlay`); a tab is the default. */
-const overlay = ShellMessage.ReceivedSettingsPlacement({ opensIn: 'overlay' })
-
-const settingsOn = (section: string) => (model: ShellModel) =>
-  commandMessages('settings.section', model, { section }).reduce((current, message) => shell.update(current, message).model, shell.update(model, overlay).model)
-
-/** Boots the root, opens Settings on `section` and waits for its host. */
-const hostIn = (section: string, selector: string) =>
-  Effect.gen(function* () {
-    const page = yield* bootShell()
-    yield* appeared(page.element, '#thread-title')
-    page.root.send(overlay)
-    for (const message of commandMessages('settings.section', page.model(), { section })) page.root.send(message)
-    return yield* appeared(page.element, `dialog#settings ${selector}`)
-  })
-
 describe('web: every empty view offers one next action, and the shell answers it', () => {
-  it.effect('plugins: its host is in Settings, and its Install a plugin opens the manager’s install form', () =>
-    Effect.gen(function* () {
-      yield* hostIn('plugins', '#plugins-island')
-      const next = shell.update(settingsOn('plugins')(bootModel()), ShellMessage.GotPluginsMessage({ message: PluginsMessage.Install() }))
-      assert.isTrue(next.model.pluginManager.installOpen)
-    }).pipe(Effect.scoped),
-  )
-
   it.effect('the thread list: the root draws its host, and its Start a thread opens the new-thread page', () =>
     Effect.gen(function* () {
       const page = yield* bootShell()

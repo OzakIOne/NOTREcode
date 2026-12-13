@@ -16,8 +16,6 @@ export const ConfigChild = Component.lazy('Config', loadConfig)
 pageSettingsForm.provide(loadConfig)
 // The palette's operation form, for a plugin's view that asks a person for a call's input (the Policies tester).
 pageOperationForm.provide(() => import('../views/operation-form-component.ts').then(module => module.OperationFormLive))
-export const PluginManagerChild = Component.lazy('PluginManager', () => import('../views/plugin-manager-component.ts').then(module => module.PluginManager))
-export const PluginsChild = Component.lazy('Plugins', () => import('../views/plugins-component.ts').then(module => module.Plugins))
 export const ShortcutsChild = Component.lazy('Shortcuts', () => import('../views/shortcuts-component.ts').then(module => module.Shortcuts))
 export const OnboardingChild = Component.lazy('Onboarding', () => import('../views/onboarding-component.ts').then(module => module.Onboarding))
 export const PaletteChild = Component.lazy('Palette', () => import('../views/palette-component.ts').then(module => module.PaletteBody))

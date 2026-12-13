@@ -11,7 +11,6 @@ import { layoutCommands, makeLayoutPart, type SourceDrop } from '@notrecode/dock
 import { IslandEvents } from '@notrecode/web-plugin'
 import { Effect, Layer, Option, Schema } from 'effect'
 import { BuildSkew } from '../build-skew.ts'
-import { EmptyActions } from '../empty-actions.ts'
 import { promptInstall } from '../install.ts'
 import { KernelClient } from '../kernel-client.ts'
 import type { PageActions } from '../shell-actions.ts'
@@ -277,9 +276,6 @@ const ReloadPage = Command.make('ReloadPage', { args: {} }, () => Effect.sync(()
 const CheckBuild = Command.make('CheckBuild', { args: {} }, () => BuildSkew.afterReconnect.pipe(Effect.as(Component.noop)))
 
 const LoadSettings = Command.make('LoadSettings', { args: {} }, () => Effect.succeed(ShellMessage.GotConfigMessage({ message: { _tag: 'Load' } })))
-const LoadPluginManager = Command.make('LoadPluginManager', { args: {} }, () =>
-  Effect.succeed(ShellMessage.GotPluginManagerMessage({ message: { _tag: 'Load' } })),
-)
 
 /** Closes one tab (its group keeps its other tabs, and the layout's own rule picks the next one). */
 const CloseThreadTab = Command.make('CloseThreadTab', { args: { panel: Schema.String } }, ({ panel }) =>
@@ -381,7 +377,7 @@ const ReturnFocus = Command.make('ReturnFocus', { args: { launcher: Schema.Strin
   }),
 )
 
-const loadingSettings = (): ReadonlyArray<ShellCommand> => [LoadSettings.make({}), LoadPluginManager.make({})]
+const loadingSettings = (): ReadonlyArray<ShellCommand> => [LoadSettings.make({})]
 
 /**
  * Opens the Settings frame its first time on a render after the frame is in the page. The ui-kit Dialog hides
@@ -1222,8 +1218,7 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
       case 'ThreadLeftList':
         return step({ ...model, closedThreads: [...model.closedThreads, message.threadId] })
       case 'GotConfigMessage':
-      case 'GotPluginManagerMessage':
-        return step({ ...model, pluginManager: ChromeParts.pluginManagerUpdate(model.pluginManager, message.message) })
+        return step(model)
       case 'GotSettingsMessage':
         return step({
           ...model,
@@ -1231,9 +1226,6 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
           settingsShown: model.settingsShown || message.message._tag === 'RequestedOpen',
           settingsOpening: false,
         })
-      // Its empty list's "Install a plugin" opens the manager's Install form, which sits in the same Settings tab.
-      case 'GotPluginsMessage':
-        return step(EmptyActions.openPluginInstall(model))
       case 'GotOnboardingMessage':
         return step({ ...model, onboarding: ChromeParts.onboardingUpdate(model.onboarding, message.message) })
       case 'GotShortcutsMessage': {
@@ -1497,9 +1489,7 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
       threads: {},
       threadList: {},
       config: {},
-      pluginManager: { installOpen: false, disable: '', asks: 0 },
       settings: { id: 'settings', isOpen: false },
-      plugins: {},
       onboarding: ChromeParts.onboardingInitial,
       shortcuts: { open: false, from: '' },
       theme: theme.model,

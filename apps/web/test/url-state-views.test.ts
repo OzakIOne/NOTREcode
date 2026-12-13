@@ -8,7 +8,7 @@ import { Effect } from 'effect'
 import { LoadThreadsPage, ReadClock, SearchThreads, ThreadListMessage, ThreadListNoDeps } from '@notrecode/threads/ui/thread-list'
 import { foldDashboard } from '@notrecode/observability'
 import { LoadDashboard, ReadInstance, UsageMessage, UsageNoDeps, UsageUrl, usageUrl } from '@notrecode/observability/ui/usage'
-import { LoadPluginDetail, LoadPlugins, PluginManagerMessage, PluginManagerNoDeps } from '../src/web/views/plugin-manager-component.ts'
+import { LoadPluginDetail, LoadPlugins, managerUrl, PluginManagerMessage, PluginManagerNoDeps } from '@notrecode/plugin-manager/ui/manager'
 import { PageUrl } from '../src/web/url-state.ts'
 import { LoadTraces, OpenTrace, TracesMessage, TracesNoDeps, tracesUrl } from '@notrecode/observability/ui/traces'
 import { LoadTeam, TeamMessage, TeamNoDeps, teamUrl } from '@notrecode/team/ui/team'
@@ -109,26 +109,31 @@ describe('a view writes the choice it owns to the URL', () => {
   it.effect('the plugin search and the plugin sheet Settings › Plugins has open', () =>
     Effect.gen(function* () {
       const manager = yield* Story.make(PluginManagerNoDeps, {})
-      manager.resolve(LoadPlugins, PluginManagerMessage.Loaded({ plugins: [], packs: [] }))
-      manager.send(PluginManagerMessage.Typed({ value: 'git' }))
-      assert.include(search(), 'pluginsQ=git')
+      manager.resolve(managerUrl.reading, managerUrl.defaults).resolve(LoadPlugins, PluginManagerMessage.Loaded({ plugins: [] }))
+      manager.send(PluginManagerMessage.Typed({ value: 'git' })).expectHas(managerUrl.save({ q: 'git' }))
+      Effect.runSync(managerUrl.write({ q: 'git' }))
+      manager.resolve(managerUrl.writing, undefined)
+      assert.include(search(), 'p.plugin-manager.q=git')
       manager
         .send(PluginManagerMessage.Opened({ id: 'goals' }))
-        .expectExact(LoadPluginDetail.make({ id: 'goals' }))
-        .resolve(LoadPluginDetail, PluginManagerMessage.Failed({ message: 'Disconnected: retry' }))
-      assert.include(search(), 'plugin=goals')
+        .expectHas(managerUrl.save({ plugin: 'goals' }, 'push'))
+        .expectHas(LoadPluginDetail.make({ id: 'goals' }))
+      Effect.runSync(managerUrl.write({ plugin: 'goals' }, 'push'))
+      manager.resolve(managerUrl.writing, undefined).resolve(LoadPluginDetail, PluginManagerMessage.Failed({ message: 'Disconnected: retry' }))
+      assert.include(search(), 'p.plugin-manager.plugin=goals')
 
       // Back: the address bar names the closed sheet again, and the search it kept is still there.
-      globalThis.history.replaceState(null, '', '/?pluginsQ=git')
-      manager.send(PluginManagerMessage.OpenedByUrl({ query: 'git', id: '', origin: 'all', status: 'all', tag: 'all' }))
+      globalThis.history.replaceState(null, '', '/?p.plugin-manager.q=git')
+      manager.send(PluginManagerMessage.OpenedByUrl(Effect.runSync(managerUrl.read)))
       assert.strictEqual(manager.model.selected, '')
       assert.strictEqual(manager.model.query, 'git')
 
       // A reload boots on the search and the sheet the URL names.
-      globalThis.history.replaceState(null, '', '/?pluginsQ=git&plugin=goals')
+      globalThis.history.replaceState(null, '', '/?p.plugin-manager.q=git&p.plugin-manager.plugin=goals')
       const reloaded = yield* Story.make(PluginManagerNoDeps, {})
       reloaded
-        .resolve(LoadPlugins, PluginManagerMessage.Loaded({ plugins: [], packs: [] }))
+        .resolve(managerUrl.reading, Effect.runSync(managerUrl.read))
+        .resolve(LoadPlugins, PluginManagerMessage.Loaded({ plugins: [] }))
         .resolve(LoadPluginDetail, PluginManagerMessage.Failed({ message: 'Disconnected: retry' }))
       assert.strictEqual(reloaded.model.query, 'git')
       assert.strictEqual(reloaded.model.selected, 'goals')

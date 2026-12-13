@@ -347,7 +347,7 @@ describe('command palette rows', () => {
       assert.deepStrictEqual(rowsOf({ query: 'plugin', context: on }).find(row => row.label === 'Settings: Plugins')?.action, {
         _tag: 'Page',
         name: 'settings.section',
-        input: { section: 'plugins' },
+        input: { section: 'plugin:plugins' },
       })
     })
   })

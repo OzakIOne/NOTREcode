@@ -7,7 +7,7 @@ import { Kernel } from '@notrecode/kernel'
 import { Effect } from 'effect'
 import { toasts } from '@notrecode/web-plugin/toast'
 import { type PackPlan, PackSummary } from '../src/contracts.ts'
-import { Export, Install, LoadPacks, PacksMessage, PacksNoDeps, Preview } from '../src/ui/packs.ts'
+import { AskRemove, Export, Install, LoadPacks, PacksMessage, PacksNoDeps, Preview, Remove, Update } from '../src/ui/packs.ts'
 import { scratch, session } from './harness.ts'
 
 /**
@@ -224,6 +224,73 @@ describe('Packs panel', () => {
         .toExist()
       // The second instance drew neither the diff nor the typed name (rule 7: each panel keeps its own presentation state).
       two.expect(Locator.attr('data-plan', 'coding-default')).toBeAbsent().expect(HtmlLocator.label('Pack name')).toHaveValue('')
+    }),
+  )
+
+  it.effect('scene: an installed pack updates after its diff and one confirmation', () =>
+    Effect.gen(function* () {
+      const installed = pack('coding-default', { installed: { at: 0, source: null, items: 1 } })
+      const s = yield* HtmlScene.make(PacksNoDeps, {})
+      s.resolve(LoadPacks, loaded([installed]))
+        .expect(Locator.inside(Locator.attr('data-pack', 'coding-default'), Locator.attr('data-pack-action', 'install')))
+        .toBeAbsent()
+        .click(Locator.attr('data-pack-action', 'update'))
+        .expectExact(Preview.make({ name: 'coding-default' }))
+        .resolve(
+          Preview,
+          PacksMessage.Previewed({ plan: plan('coding-default', [planItem({ kind: 'plugin', id: 'models', action: 'change' })], { installed: true }) }),
+        )
+        .expect(Locator.attr('data-confirm', 'coding-default'))
+        .toExist()
+        .click(HtmlLocator.role('button', { name: 'Update now' }))
+        .expectExact(Update.make({ name: 'coding-default' }))
+        .resolve(Update, PacksMessage.Installed({ pack: 'coding-default', summary: '1 items updated' }))
+        .expectExact(LoadPacks)
+        .resolve(LoadPacks, loaded([installed]))
+        .expect(Locator.attr('data-confirm', 'coding-default'))
+        .toBeAbsent()
+    }),
+  )
+
+  it.effect('scene: an installed pack removes only on a yes in the page dialog', () =>
+    Effect.gen(function* () {
+      const installed = pack('coding-default', { installed: { at: 0, source: null, items: 1 } })
+      const s = yield* HtmlScene.make(PacksNoDeps, {})
+      s.resolve(LoadPacks, loaded([installed]))
+        .click(Locator.attr('data-pack-action', 'remove'))
+        .expectExact(AskRemove.make({ name: 'coding-default' }))
+        .resolve(AskRemove, PacksMessage.Declined())
+        .expectNone()
+        .click(Locator.attr('data-pack-action', 'remove'))
+        .resolve(AskRemove, PacksMessage.RemoveConfirmed({ name: 'coding-default' }))
+        .expectExact(Remove.make({ name: 'coding-default' }))
+        .resolve(Remove, PacksMessage.Removed({ pack: 'coding-default', items: 1 }))
+        .expect(Locator.attr('id', 'packs-notice'))
+        .toHaveText('Removed coding-default (1 items reverted).')
+        .expectExact(LoadPacks)
+        .resolve(LoadPacks, loaded([codingDefault]))
+        .expect(Locator.attr('data-pack-action', 'remove'))
+        .toBeAbsent()
+    }),
+  )
+
+  it.effect('scene: a typed source previews its pack and installs from that source with the fingerprint', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(PacksNoDeps, {})
+      s.resolve(LoadPacks, loaded([codingDefault]))
+        .type(HtmlLocator.label('Pack source'), 'github:pat/pack')
+        .click(Locator.attr('data-action', 'preview-source'))
+        .expectExact(Preview.make({ name: '', source: 'github:pat/pack' }))
+        .resolve(Preview, PacksMessage.Previewed({ plan: plan('pat-pack', [planItem({ kind: 'plugin', id: 'models', action: 'add' })]) }))
+        .expect(Locator.inside(Locator.attr('data-pack-source', ''), Locator.attr('data-plan', 'pat-pack')))
+        .toExist()
+        .click(Locator.attr('data-action', 'install-source'))
+        .expectNone()
+        .click(HtmlLocator.role('button', { name: 'Install now' }))
+        .expectExact(Install.make({ name: 'pat-pack', expect: 'fp-1', source: 'github:pat/pack' }))
+        .resolve(Install, PacksMessage.Installed({ pack: 'pat-pack', summary: '1 items added' }))
+        .expectExact(LoadPacks)
+        .resolve(LoadPacks, loaded([codingDefault, pack('pat-pack', { installed: { at: 0, source: 'github:pat/pack', items: 1 } })]))
     }),
   )
 

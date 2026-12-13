@@ -8,9 +8,7 @@ import { measureBuild, webBudgets } from '../src/bundle-size.ts'
  * Settings panels and each thread tab's timeline, composer and header controls.
  */
 const lazyComponents = [
-  'plugin-manager-component',
   'config-component',
-  'plugins-component',
   'onboarding-component',
   'timeline-component',
   'composer-component',

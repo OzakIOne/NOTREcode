@@ -336,13 +336,8 @@
         },
         {
           "kind": "unit",
-          "file": "apps/web/test/plugins.effect.test.ts",
-          "test": "scene: a version row names its status, a rejected reason, and Revert asks for that version"
-        },
-        {
-          "kind": "screenshot",
-          "desktop": "apps/web/artifacts/plugins-island-desktop-01-versions.png",
-          "phone": "apps/web/artifacts/plugins-island-phone-01-versions.png"
+          "file": "plugins/plugin-manager/test/manager-revert.effect.test.ts",
+          "test": "scene: Revert on the older version asks first, and only a yes sends the revert once"
         }
       ]
     },

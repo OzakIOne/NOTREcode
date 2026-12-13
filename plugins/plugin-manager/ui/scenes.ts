@@ -1,5 +1,5 @@
 import { defineScenes } from '../../../tooling/ui-scenes/contracts.ts'
-import type { InstallationVersion, MarketEntry, UpdateStatus } from '../src/contracts.ts'
+import type { InstallationVersion, MarketEntry, PluginSummary, UpdateStatus } from '../src/contracts.ts'
 
 /**
  * The Update NOTREcode panel's scenes (`plugins/plugin-manager/src/ui/update.ts`): a checkout that is up to date, the first
@@ -10,8 +10,52 @@ import type { InstallationVersion, MarketEntry, UpdateStatus } from '../src/cont
  * Discover's scenes (`plugins/plugin-manager/src/ui/discover/discover.ts`, ids `plugin-manager-discover-*`): an empty
  * catalog, the first read in flight, a catalog the panel cannot read, and three plugins on a desktop and on a phone. They
  * answer `plugins.catalog` and `onboarding.status`; no entry carries a screenshot, so no `plugins.asset` read is made.
- * The plugins and packs islands have no scene yet.
+ *
+ * Settings › Plugins (`src/ui/manager.ts`): no plugin loaded yet, the first read in flight, a list the page cannot read,
+ * and a list across three Settings headings with one plugin off, one failing and one installed, on a desktop and on a
+ * phone. A scene answers `plugins.list` and `profiles.list`. The packs panel has no scene yet.
  */
+
+const plugin = (over: Partial<PluginSummary> & Pick<PluginSummary, 'id' | 'name'>): PluginSummary => ({
+  description: '',
+  kind: 'builtin',
+  status: 'enabled',
+  version: '0.3.0',
+  source: 'builtin',
+  exposes: [],
+  calls: [],
+  permissions: [],
+  missing: [],
+  placement: 'local',
+  configurable: false,
+  area: 'general',
+  icon: null,
+  screenshots: 0,
+  core: false,
+  hosts: [],
+  tags: [],
+  onboarding: 0,
+  diagnostics: [],
+  ...over,
+})
+
+const plugins: ReadonlyArray<PluginSummary> = [
+  plugin({ id: 'threads', name: 'Threads', description: 'Conversations with agents, one per task.', core: true, tags: ['collaboration'] }),
+  plugin({ id: 'inbox', name: 'Inbox', description: 'What needs you, across threads.', status: 'disabled', configurable: true, tags: ['collaboration'] }),
+  plugin({ id: 'usage', name: 'Usage', description: 'Tokens and spend per model and thread.', area: 'data', tags: ['observability'] }),
+  plugin({
+    id: 'budgets',
+    name: 'Budgets',
+    description: 'Spend limits per window.',
+    area: 'advanced',
+    status: 'failed',
+    diagnostics: ['budgets is enabled but serves nothing'],
+    tags: ['observability'],
+  }),
+  plugin({ id: 'greeter', name: 'Greeter', description: 'Greets people.', kind: 'installed', source: '/home/pat/greeter', area: null, version: '1.0.0' }),
+]
+
+const noProfile = { operation: 'profiles.list', reply: { ok: true as const, output: { active: null } } }
 
 const version: InstallationVersion = {
   version: '0.3.0',
@@ -105,6 +149,41 @@ const noSteps = { operation: 'onboarding.status', reply: answered({ complete: tr
 export default defineScenes({
   plugin: 'plugin-manager',
   scenes: [
+    {
+      id: 'plugin-manager-plugins-empty',
+      label: 'No plugin loaded yet',
+      state: 'empty',
+      viewport: 'desktop',
+      fixtures: [{ operation: 'plugins.list', reply: answered([]) }, noProfile],
+    },
+    {
+      id: 'plugin-manager-plugins-loading',
+      label: 'Reading the plugins',
+      state: 'loading',
+      viewport: 'desktop',
+      fixtures: [noProfile],
+    },
+    {
+      id: 'plugin-manager-plugins-error',
+      label: 'A list the page cannot read',
+      state: 'error',
+      viewport: 'desktop',
+      fixtures: [{ operation: 'plugins.list', reply: { ok: false, error: 'Disconnected' } }, noProfile],
+    },
+    {
+      id: 'plugin-manager-plugins-populated',
+      label: 'Five plugins under three headings',
+      state: 'populated',
+      viewport: 'desktop',
+      fixtures: [{ operation: 'plugins.list', reply: answered(plugins) }, noProfile],
+    },
+    {
+      id: 'plugin-manager-plugins-phone',
+      label: 'Five plugins under three headings, on a phone',
+      state: 'phone',
+      viewport: 'phone',
+      fixtures: [{ operation: 'plugins.list', reply: answered(plugins) }, noProfile],
+    },
     {
       id: 'plugin-manager-update-empty',
       label: 'Up to date with its remote',

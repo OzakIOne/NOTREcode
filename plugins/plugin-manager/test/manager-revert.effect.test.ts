@@ -1,19 +1,19 @@
-// @vitest-environment happy-dom
 import { HtmlLocator, HtmlScene } from '@effect/ui/html/testing'
 import { Locator, Story } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
 import type { HistoryEntry } from '@notrecode/plugin-host/contracts'
-import type { PluginDetail, PluginSummary } from '@notrecode/plugin-manager/contracts'
 import { Effect } from 'effect'
+import type { PluginDetail, PluginSummary } from '../src/contracts.ts'
 import {
   AskRevert,
   LoadPluginDetail,
   LoadPlugins,
   LoadPluginVersions,
+  managerUrl,
   PluginManagerMessage,
   PluginManagerNoDeps,
   RevertPluginVersion,
-} from '../src/web/views/plugin-manager-component.ts'
+} from '../src/ui/manager.ts'
 
 const PLUGIN_FILE = 'installation/greeter.plugin.ts'
 
@@ -84,16 +84,20 @@ const shared = [
 ]
 
 const revertOne = PluginManagerMessage.Changed({ notice: 'Reverted greeter to version 1 · generation 4', open: 'greeter' })
-const loaded = PluginManagerMessage.Loaded({ plugins: [summary({ id: 'greeter', name: 'Greeter' })], packs: [] })
+const loaded = PluginManagerMessage.Loaded({ plugins: [summary({ id: 'greeter', name: 'Greeter' })] })
 
 const openedRow = HtmlLocator.role('button', { name: 'Greeter details' })
+
+/** The section as it opens on a plain link: its URL read resolved with every default. */
+const opened = () => Effect.map(HtmlScene.make(PluginManagerNoDeps, {}), s => s.resolve(managerUrl.reading, managerUrl.defaults))
 
 describe('Settings › Plugins: a plugin file version list, and its revert, on Effect UI', () => {
   it.effect('scene: a plugin with two recorded versions shows two rows, naming each content hash and which one is live', () =>
     Effect.gen(function* () {
-      const s = yield* HtmlScene.make(PluginManagerNoDeps, {})
+      const s = yield* opened()
       s.resolve(LoadPlugins, loaded)
         .click(openedRow)
+        .resolve(managerUrl.writing, undefined)
         .resolve(LoadPluginDetail, PluginManagerMessage.ReceivedDetail({ detail }))
         .resolve(LoadPluginVersions, PluginManagerMessage.LoadedVersions({ entries: both }))
         .expect(Locator.attr('data-version', '1'))
@@ -111,9 +115,10 @@ describe('Settings › Plugins: a plugin file version list, and its revert, on E
 
   it.effect('scene: Revert on the older version asks first, and only a yes sends the revert once', () =>
     Effect.gen(function* () {
-      const s = yield* HtmlScene.make(PluginManagerNoDeps, {})
+      const s = yield* opened()
       s.resolve(LoadPlugins, loaded)
         .click(openedRow)
+        .resolve(managerUrl.writing, undefined)
         .resolve(LoadPluginDetail, PluginManagerMessage.ReceivedDetail({ detail }))
         .resolve(LoadPluginVersions, PluginManagerMessage.LoadedVersions({ entries: both }))
         // This plugin is the only file these two versions differ on, so the question names nothing else.
@@ -137,9 +142,10 @@ describe('Settings › Plugins: a plugin file version list, and its revert, on E
 
   it.effect('scene: the revert question names the other plugin files the whole recorded set restores and removes', () =>
     Effect.gen(function* () {
-      const s = yield* HtmlScene.make(PluginManagerNoDeps, {})
+      const s = yield* opened()
       s.resolve(LoadPlugins, loaded)
         .click(openedRow)
+        .resolve(managerUrl.writing, undefined)
         .resolve(LoadPluginDetail, PluginManagerMessage.ReceivedDetail({ detail }))
         .resolve(LoadPluginVersions, PluginManagerMessage.LoadedVersions({ entries: shared }))
         .click(Locator.attr('id', 'plugin-revert-1'))
@@ -153,9 +159,11 @@ describe('Settings › Plugins: a plugin file version list, and its revert, on E
   it.effect('story: a no runs nothing, and the change re-reads the versions the revert came from', () =>
     Effect.gen(function* () {
       const s = yield* Story.make(PluginManagerNoDeps, {})
-      s.resolve(LoadPlugins, loaded)
+      s.resolve(managerUrl.reading, managerUrl.defaults)
+        .resolve(LoadPlugins, loaded)
         .send(PluginManagerMessage.Opened({ id: 'greeter' }))
-        .expectExact(LoadPluginDetail.make({ id: 'greeter' }))
+        .expectHas(LoadPluginDetail.make({ id: 'greeter' }))
+        .resolve(managerUrl.writing, undefined)
         .resolve(LoadPluginDetail, PluginManagerMessage.ReceivedDetail({ detail }))
         .resolve(LoadPluginVersions, PluginManagerMessage.LoadedVersions({ entries: both }))
         .send(PluginManagerMessage.ClickedRevert({ to: 1 }))

@@ -1,7 +1,8 @@
 import { assert, describe, it } from '@effect/vitest'
-import type { PluginSummary } from '@notrecode/plugin-manager/contracts'
-import { PluginGroups } from '../src/web/plugin-groups.ts'
-import { PageUrl } from '../src/web/url-state.ts'
+import { PanelUrl } from '@notrecode/web-plugin/url-state'
+import type { PluginSummary } from '../src/contracts.ts'
+import { managerUrl } from '../src/ui/manager.ts'
+import { PluginGroups } from '../src/ui/plugin-groups.ts'
 
 const plugin = (id: string, extra: Partial<PluginSummary> = {}): PluginSummary => ({
   id,
@@ -38,6 +39,9 @@ const fixture = [
 ]
 
 const all = { query: '', origin: 'all', status: 'all', tag: 'all' } as const
+
+/** What a link carries for Settings › Plugins, outside a panel (a Settings section is one per page). */
+const linked = (search: string) => managerUrl.decode({ instance: '', search })
 
 describe('the Plugins list grouped by area (dshfiles plugins page, VS Code @installed @disabled)', () => {
   it('groups by the Settings headings in their order, with on/total per heading; no area reads as Plugins', () => {
@@ -78,17 +82,17 @@ describe('the Plugins list grouped by area (dshfiles plugins page, VS Code @inst
         ['observability', 2],
       ],
     )
-    const state = PageUrl.decode(PageUrl.patch('?settings=plugins', { pluginsTag: 'agents' }))
-    assert.strictEqual(state.pluginsTag, 'agents')
-    assert.strictEqual(PluginGroups.tagOf(PageUrl.decode('?pluginsTag=shiny').pluginsTag), 'all')
+    const tagged = PanelUrl.apply({ search: '', patch: managerUrl.patch({ instance: '', values: { tag: 'agents' } }) })
+    assert.strictEqual(linked(tagged).tag, 'agents')
+    assert.strictEqual(linked('?p.plugin-manager.tag=shiny').tag, 'all')
   })
 
   it('round-trips the two filters through the URL, and a bad value reads as the default', () => {
-    const state = PageUrl.decode(PageUrl.patch('?settings=plugins', { pluginsFrom: 'installed', pluginsStatus: 'attention' }))
-    assert.strictEqual(state.pluginsFrom, 'installed')
-    assert.strictEqual(state.pluginsStatus, 'attention')
-    const bad = PageUrl.decode('?pluginsFrom=store&pluginsStatus=maybe')
-    assert.strictEqual(bad.pluginsFrom, 'all')
-    assert.strictEqual(bad.pluginsStatus, 'all')
+    const search = PanelUrl.apply({ search: '', patch: managerUrl.patch({ instance: '', values: { from: 'installed', status: 'attention' } }) })
+    assert.strictEqual(linked(search).from, 'installed')
+    assert.strictEqual(linked(search).status, 'attention')
+    const bad = linked('?p.plugin-manager.from=store&p.plugin-manager.status=maybe')
+    assert.strictEqual(bad.from, 'all')
+    assert.strictEqual(bad.status, 'all')
   })
 })

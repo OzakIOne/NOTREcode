@@ -57,14 +57,6 @@ const SettingsSection = Schema.String.check(
 export const SettingsOrigin = Schema.Literals(['all', 'harness', 'plugins'])
 export type SettingsOrigin = typeof SettingsOrigin.Type
 
-/** Where a plugin comes from, as Settings › Plugins filters it: shipped with NOTREcode, or installed (a package or a file). */
-export const PluginOrigin = Schema.Literals(['all', 'builtin', 'installed'])
-export type PluginOrigin = typeof PluginOrigin.Type
-
-/** Settings › Plugins' status filter; `attention`: failed, missing a requirement, or with setup left to do. */
-export const PluginStatusFilter = Schema.Literals(['all', 'on', 'off', 'attention'])
-export type PluginStatusFilter = typeof PluginStatusFilter.Type
-
 /** The page's URL state with every default filled in: what a view reads, and what a link is written from. */
 export interface PageUrlState {
   readonly thread: string
@@ -76,14 +68,6 @@ export interface PageUrlState {
   readonly settings: string
   /** Settings' origin filter: All, notrecode or Plugins. */
   readonly settingsIn: SettingsOrigin
-  readonly pluginsQ: string
-  /** Settings › Plugins' origin segment: every plugin, the built-in ones or the installed ones. */
-  readonly pluginsFrom: PluginOrigin
-  /** Settings › Plugins' status segment: every plugin, the ones on, off, or needing attention. */
-  readonly pluginsStatus: PluginStatusFilter
-  /** Settings › Plugins' tag chip, as the address bar spells it (`''`: every plugin); the Plugins list decodes it. */
-  readonly pluginsTag: string
-  readonly plugin: string
   /** Settings' search, over section titles and every setting's key and description. */
   readonly configQ: string
   /** Settings' Modified filter: only what differs from the defaults. */
@@ -100,11 +84,6 @@ const initial: PageUrlState = {
   view: '',
   settings: '',
   settingsIn: 'all',
-  pluginsQ: '',
-  pluginsFrom: 'all',
-  pluginsStatus: 'all',
-  pluginsTag: '',
-  plugin: '',
   configQ: '',
   configOnly: false,
   setup: '',
@@ -123,11 +102,6 @@ const where = (): Location | undefined => (typeof globalThis.location === 'undef
 const pageOwned = new Map([
   ['settings', 'settings'],
   ['settingsIn', 'settings'],
-  ['pluginsQ', 'settings'],
-  ['pluginsFrom', 'settings'],
-  ['pluginsStatus', 'settings'],
-  ['pluginsTag', 'settings'],
-  ['plugin', 'settings'],
   ['configQ', 'settings'],
   ['configOnly', 'settings'],
 ])
@@ -162,11 +136,6 @@ export class PageUrl {
       view: raw(params, 'view'),
       settings: decoded(SettingsSection, raw(params, 'settings'), ''),
       settingsIn: decoded(SettingsOrigin, raw(params, 'settingsIn'), initial.settingsIn),
-      pluginsQ: raw(params, 'pluginsQ'),
-      pluginsFrom: decoded(PluginOrigin, raw(params, 'pluginsFrom'), initial.pluginsFrom),
-      pluginsStatus: decoded(PluginStatusFilter, raw(params, 'pluginsStatus'), initial.pluginsStatus),
-      pluginsTag: raw(params, 'pluginsTag'),
-      plugin: raw(params, 'plugin'),
       configQ: raw(params, 'configQ'),
       configOnly: params.get('configOnly') === '1',
       setup: raw(params, 'setup'),

@@ -73,7 +73,6 @@
     "@notrecode/observability": "workspace:*",
     "@notrecode/participants": "workspace:*",
     "@notrecode/plans": "workspace:*",
-    "@notrecode/plugin-host": "workspace:*",
     "@notrecode/plugin-manager": "workspace:*",
     "@notrecode/policies": "workspace:*",
     "@notrecode/pools": "workspace:*",

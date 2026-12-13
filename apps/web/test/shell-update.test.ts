@@ -248,7 +248,7 @@ describe('the Effect UI shell writes one entry per place, and Back returns to it
         settings,
         ShellMessage.GotSettingsSectionsMessage({ message: SettingsSectionsMessage.Opened({ value: 'plugins', push: true }) }),
       )
-      globalThis.history.replaceState(null, '', `${search()}&pluginsQ=git&p.usage.range=7d`)
+      globalThis.history.replaceState(null, '', `${search()}&configQ=git&p.usage.range=7d`)
       const settingsPanel = shownPanel(section)?.id ?? ''
 
       const thread = yield* page.step(section, ShellMessage.GotPanelsMessage({ message: LayoutMessage.ActivatedTab({ panel: 'p1' }) }))
@@ -259,7 +259,7 @@ describe('the Effect UI shell writes one entry per place, and Back returns to it
 
       yield* page.step(usage, ShellMessage.GotPanelsMessage({ message: LayoutMessage.ActivatedTab({ panel: settingsPanel }) }))
       assert.include(search(), 'settings=plugins')
-      assert.include(search(), 'pluginsQ=git', 'the search the person left Settings with is back')
+      assert.include(search(), 'configQ=git', 'the search the person left Settings with is back')
     }).pipe(Effect.scoped),
   )
 

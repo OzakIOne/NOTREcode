@@ -25,7 +25,7 @@ describe('the typed URL state', () => {
   it('decodes every parameter it owns, and the new-thread page from an empty search', () => {
     assert.deepStrictEqual(PageUrl.decode(''), PageUrl.initial)
     assert.deepStrictEqual(
-      PageUrl.decode('?thread=t1&panel=p2&view=usage&settings=island:health&pluginsQ=git&plugin=goals'),
+      PageUrl.decode('?thread=t1&panel=p2&view=usage&settings=island:health&configQ=git'),
       // Spelled from the defaults, so a new parameter states its own case here instead of failing this one.
       {
         ...PageUrl.initial,
@@ -33,8 +33,7 @@ describe('the typed URL state', () => {
         panel: 'p2',
         view: 'usage',
         settings: 'island:health',
-        pluginsQ: 'git',
-        plugin: 'goals',
+        configQ: 'git',
       },
     )
   })
@@ -84,13 +83,13 @@ describe('a view takes its parameters with it when it leaves the screen', () => 
 
   it('drops Settings’ parameters once Settings is off screen, the board’s staying while it shows', () => {
     const left = PageUrl.scope({
-      search: '?panel=p198&view=backlog.board&settings=plugins&pluginsQ=git&pluginsTag=ui&p.backlog.board.layout=list',
+      search: '?panel=p198&view=backlog.board&settings=plugins&configQ=git&configOnly=1&p.backlog.board.layout=list',
       owners,
       showing: ['backlog.board'],
       stash: {},
     })
     assert.strictEqual(left.search, '?panel=p198&view=backlog.board&p.backlog.board.layout=list')
-    assert.deepStrictEqual(left.stash, { settings: { settings: 'plugins', pluginsQ: 'git', pluginsTag: 'ui' } })
+    assert.deepStrictEqual(left.stash, { settings: { settings: 'plugins', configQ: 'git', configOnly: '1' } })
   })
 
   it('puts a view’s parameters back when it shows again, without overwriting what the address bar names', () => {
@@ -98,9 +97,9 @@ describe('a view takes its parameters with it when it leaves the screen', () => 
       search: '?view=settings&settings=general',
       owners,
       showing: ['settings'],
-      stash: { settings: { settings: 'plugins', pluginsQ: 'git' }, memory: { 'p.memory.q': 'deploy' } },
+      stash: { settings: { settings: 'plugins', configQ: 'git' }, memory: { 'p.memory.q': 'deploy' } },
     })
-    assert.strictEqual(back.search, '?view=settings&settings=general&pluginsQ=git')
+    assert.strictEqual(back.search, '?view=settings&settings=general&configQ=git')
     assert.deepStrictEqual(back.stash, { memory: { 'p.memory.q': 'deploy' } })
   })
 

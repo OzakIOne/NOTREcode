@@ -221,26 +221,6 @@ export const shellSections: ReadonlyArray<SettingsSection> = [
     keywords: 'all settings preferences options theme export import share',
     description: 'Preferences for NOTREcode, your models and your plugins.',
   },
-  {
-    value: 'plugins',
-    label: 'Plugins',
-    group: 'harness',
-    category: 'general',
-    plugin: 'plugin-manager',
-    icon: iconMasks.install,
-    keywords: 'plugin extensions add-ons addons marketplace store install enable disable update revert versions packs',
-    description: 'Install, turn on or off, update and revert plugins.',
-  },
-  {
-    value: 'setup',
-    label: 'Setup',
-    group: 'harness',
-    category: 'general',
-    plugin: '',
-    icon: iconMasks.listChecks,
-    keywords: 'onboarding first run welcome accounts project theme recommended plugins',
-    description: 'Walk through the first-run setup again.',
-  },
 ]
 
 /**

@@ -184,7 +184,7 @@ describe('Activity on Effect UI', () => {
         .expect(Locator.attr('data-kind-action', 'trace'))
         .toHaveText('Plugins')
         .click(Locator.attr('data-kind-action', 'trace'))
-        .emitted(ActivityEvents.RunCommand({ command: 'settings.section', input: { section: 'plugins' } }))
+        .emitted(ActivityEvents.RunCommand({ command: 'settings.section', input: { section: 'plugin:plugins' } }))
     }),
   )
 

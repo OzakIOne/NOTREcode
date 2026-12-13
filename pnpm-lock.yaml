@@ -1007,9 +1007,6 @@ importers:
       '@notrecode/plans':
         specifier: workspace:*
         version: link:../../plugins/plans
-      '@notrecode/plugin-host':
-        specifier: workspace:*
-        version: link:../../packages/plugin-host
       '@notrecode/plugin-manager':
         specifier: workspace:*
         version: link:../../plugins/plugin-manager
