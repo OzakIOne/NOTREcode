@@ -609,6 +609,17 @@ const drawn = {
   artifacts: {
     draw: ({ element, client, scene }: SceneDraw) =>
       Effect.gen(function* () {
+        if (scene.startsWith('artifacts-card-')) {
+          const card = yield* loading(() => import('@notrecode/artifacts/ui/render-card'))
+          return yield* mountIsland({
+            component: card.ArtifactRenderCard,
+            events: card.RenderCardEvents,
+            props: {},
+            element,
+            layer: Layer.merge(kernelLayer(client), Layer.succeed(IslandParams, { threadId: sceneThread, callId: 'call-card' })),
+            onEvent: () => {},
+          })
+        }
         const module = yield* loading(() => import('@notrecode/artifacts/ui/media'))
         yield* mountIsland({
           component: module.Media,

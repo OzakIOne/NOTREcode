@@ -28,6 +28,20 @@ export const deliverablesPanel = {
   source: { _tag: 'Island', module: '@notrecode/artifacts/ui/deliverables' },
 } satisfies UiContribution
 
+/**
+ * The page and diagram card under each `artifacts.put` tool row: a stored HTML page in a sandboxed, no-network frame, a
+ * Mermaid diagram through the diagrams plugin's `markdown.code:mermaid` item. The slot hands it the tool call as
+ * `threadId` + `callId`; its code is the island the page fetches from `@notrecode/artifacts/ui/render-card`.
+ */
+export const renderCardSlot = {
+  _tag: 'SlotItem',
+  plugin: 'artifacts',
+  slot: 'timeline.card:artifacts.put',
+  id: 'artifacts.render-card',
+  title: 'Page or diagram',
+  source: { _tag: 'Island', module: '@notrecode/artifacts/ui/render-card' },
+} satisfies UiContribution
+
 /** The thread parameter the Media panel reads: the thread whose media it shows; empty for every thread. */
 export const mediaThreadParam = 'threadId'
 

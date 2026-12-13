@@ -135,8 +135,6 @@
     "plugins/agent-browser/ui/scenes.ts → ../../../tooling/ui-scenes/contracts.ts",
     "plugins/agent-mail/ui/scenes.ts → ../../../tooling/ui-scenes/contracts.ts",
     "plugins/ai-accounts/ui/scenes.ts → ../../../tooling/ui-scenes/contracts.ts",
-    "plugins/artifacts/test/render-card-ui.test.ts → ../../../apps/web/test/fixtures/appeared.ts",
-    "plugins/artifacts/test/render-card-ui.test.ts → ../../../apps/web/test/fixtures/plugin-slots.ts",
     "plugins/artifacts/test/scenes.test.ts → ../../../tooling/ui-scenes/discovery.ts",
     "plugins/artifacts/test/scenes.test.ts → ../../../tooling/ui-scenes/kernel.ts",
     "plugins/artifacts/ui/scenes.ts → ../../../tooling/ui-scenes/contracts.ts",

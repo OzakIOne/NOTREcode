@@ -202,6 +202,43 @@
           "phone": "plugins/artifacts/artifacts/media-phone-02-viewer.png"
         }
       ]
+    },
+    {
+      "id": "render-card",
+      "title": "A stored page or diagram drawn under its tool row",
+      "summary": "When an agent stores a page (text/html) or a Mermaid diagram (text/vnd.mermaid) with artifacts.put, the web timeline draws it under that tool row: a page in a sandboxed frame with no network and no reach into the page, a diagram through the diagrams plugin's local renderer, or its source while that plugin is off. Open full screen covers the page; Escape or Close full screen returns. Any other artifact draws nothing. Turn it off with the artifacts `cards` setting.",
+      "surfaces": ["web"],
+      "operations": ["artifacts.put", "artifacts.get"],
+      "settings": ["artifacts.cards"],
+      "evidence": {
+        "web": {
+          "scenes": ["artifacts-card-page", "artifacts-card-diagram", "artifacts-card-phone"],
+          "screenshots": ["plugins/artifacts/artifacts/cards-desktop-01-page.png", "plugins/artifacts/artifacts/cards-phone-01-page.png"],
+          "recordings": []
+        }
+      },
+      "proof": [
+        {
+          "kind": "unit",
+          "file": "plugins/artifacts/test/render-card.test.ts",
+          "test": "is contributed under each artifacts.put tool row as an Effect UI island (drawn in render-card.effect.test.ts)"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/artifacts/test/render-card.effect.test.ts",
+          "test": "a page draws in a sandboxed frame that allows no network, themed with the page tokens"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/artifacts/test/render-card.effect.test.ts",
+          "test": "two cards keep their own state: one opened full screen leaves the other inline"
+        },
+        {
+          "kind": "screenshot",
+          "desktop": "plugins/artifacts/artifacts/cards-desktop-01-page.png",
+          "phone": "plugins/artifacts/artifacts/cards-phone-01-page.png"
+        }
+      ]
     }
   ]
 }

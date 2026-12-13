@@ -4,7 +4,8 @@ import type { MediaItem } from '../src/contracts.ts'
 /**
  * The Media panel's scenes (`plugins/artifacts/src/ui/media.ts`, owner round 43): a thread with nothing sent yet, the read
  * in flight, a refused read, a three-day thread (a busy day with hour dividers, a before/after pair, a page card, a file
- * and an image the agent only named by path), the same on a phone, and the all-threads panel.
+ * and an image the agent only named by path), the same on a phone, and the all-threads panel. The `artifacts-card-*` scenes
+ * are the page and diagram card under an `artifacts.put` tool row (`plugins/artifacts/src/ui/render-card.ts`).
  */
 
 /** 2026-12-05T17:00:00Z: the scene clock (`apps/web/test/scene-captures.ts`). */
@@ -169,6 +170,71 @@ const readImage = {
   },
 }
 
+/** The tool call a card scene draws under (`apps/web/sandbox/islands.ts` hands it as `callId`). */
+const cardCall = 'call-card'
+
+/** The page and diagram card's reads: the tool result `messages.list` answers, then the stored text `artifacts.get` answers. */
+const cardFixtures = (stored: { readonly mediaType: string; readonly name: string | null; readonly text: string }) => {
+  const id = `sha256:${'c'.repeat(64)}`
+  return [
+    {
+      operation: 'messages.list',
+      reply: {
+        ok: true as const,
+        output: {
+          messages: [
+            {
+              id: 'msg-card',
+              thread: 't1',
+              seq: 4,
+              parts: [
+                { _tag: 'ToolCall', callId: cardCall, tool: 'artifacts.put', input: { mediaType: stored.mediaType } },
+                { _tag: 'ToolResult', callId: cardCall, output: { id, mediaType: stored.mediaType, name: stored.name }, isError: false },
+              ],
+              author: { id: 'claude', kind: 'agent', installation: null },
+              onBehalfOf: null,
+              correlationId: 'turn-4',
+              at: now - hour,
+            },
+          ],
+          next: null,
+        },
+      },
+    },
+    {
+      operation: 'artifacts.get',
+      reply: {
+        ok: true as const,
+        output: {
+          artifact: {
+            id,
+            uri: `artifact:${id}`,
+            mediaType: stored.mediaType,
+            size: stored.text.length,
+            name: stored.name,
+            createdAt: now - hour,
+            createdBy: agent,
+            thread: 't1',
+            pinned: false,
+            expiresAt: null,
+          },
+          handle: { token: 'scene', path: `/artifacts/${id}?token=scene`, expiresAt: now + hour },
+          text: stored.text,
+          truncated: false,
+          base64: null,
+          thumbnail: null,
+        },
+      },
+    },
+  ]
+}
+
+const releasePage =
+  '<main style="padding:16px"><h1 style="margin:0 0 8px;font-size:18px">Header fix: release plan</h1>' +
+  '<ol><li>Collapse the nav under 640 px</li><li>Keep the search field 44 px tall</li><li>Ship behind the flag, then remove it</li></ol></main>'
+
+const releaseDiagram = 'graph TD\n  A[Report] --> B{Phone?}\n  B -- yes --> C[Collapse nav]\n  B -- no --> D[Keep bar]\n  C --> E[Ship]\n  D --> E'
+
 export default defineScenes({
   plugin: 'artifacts',
   scenes: [
@@ -201,6 +267,27 @@ export default defineScenes({
         ),
         readImage,
       ],
+    },
+    {
+      id: 'artifacts-card-page',
+      label: 'The card under an artifacts.put tool row: a stored page in its sandboxed frame',
+      state: 'populated',
+      viewport: 'desktop',
+      fixtures: cardFixtures({ mediaType: 'text/html', name: 'release-plan.html', text: releasePage }),
+    },
+    {
+      id: 'artifacts-card-diagram',
+      label: 'The card under an artifacts.put tool row: a stored Mermaid diagram',
+      state: 'populated',
+      viewport: 'desktop',
+      fixtures: cardFixtures({ mediaType: 'text/vnd.mermaid', name: null, text: releaseDiagram }),
+    },
+    {
+      id: 'artifacts-card-phone',
+      label: 'The page card on a phone',
+      state: 'phone',
+      viewport: 'phone',
+      fixtures: cardFixtures({ mediaType: 'text/html', name: 'release-plan.html', text: releasePage }),
     },
   ],
 })

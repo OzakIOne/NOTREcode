@@ -11,7 +11,6 @@ import {
   withInvocation,
 } from '@notrecode/kernel'
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
-import { serveUiFolder } from '@notrecode/docklayout/serve-ui'
 import { exposeTools } from '@notrecode/mcp/contracts'
 import { runsFork, runsPrune, runsStorage } from '@notrecode/runs/contracts'
 import { type Message, messagesList, type Thread, threadsGet, threadsList } from '@notrecode/threads/contracts'
@@ -66,7 +65,7 @@ import { isTextual, sniffMediaType } from './sniff.ts'
 import { type Loaded, loadSource } from './sources.ts'
 import { namedMedia } from './message-media.ts'
 import { threadsAttachments } from './thread-attachments.ts'
-import { allMediaCommand, deliverablesPanel, mediaCommand, mediaMenuItem, mediaPanel } from './ui-metadata.ts'
+import { allMediaCommand, deliverablesPanel, mediaCommand, mediaMenuItem, mediaPanel, renderCardSlot } from './ui-metadata.ts'
 
 /**
  * The Deliverables panel's kind, as data (`src/ui-metadata.ts`): the page lists it in `ui.contributions`, so the palette
@@ -648,28 +647,7 @@ export const artifactsPlugin = (options: ArtifactsPluginOptions = {}) =>
         return { items: yield* Effect.forEach(page.items, filled), next: page.next, threads: threads.length }
       })
 
-      const cards =
-        options.cards === false
-          ? []
-          : [
-              // Reading the card module needs a filesystem: a host without one draws no card, and must still load.
-              ...(Option.isNone(path)
-                ? []
-                : [yield* serveUiFolder({ plugin: 'artifacts', root: path.value.resolve(yield* path.value.fromFileUrl(new URL('..', import.meta.url))) })]),
-              contributeUi({
-                plugin: 'artifacts',
-                entries: [
-                  {
-                    _tag: 'SlotItem',
-                    plugin: 'artifacts',
-                    slot: `timeline.card:${artifactsPut.id}`,
-                    id: 'artifacts.render-card',
-                    title: 'Page or diagram',
-                    source: { _tag: 'Module', path: 'ui/render-card.js' },
-                  },
-                ],
-              }),
-            ]
+      const cards = options.cards === false ? [] : [contributeUi({ plugin: 'artifacts', entries: [renderCardSlot] })]
 
       return [
         ...cards,
