@@ -1,7 +1,7 @@
 // The Operations frame's Graph view of one plan, loaded the first time someone picks Graph (`operations.js`). Shaped
 // after the GitHub Actions run graph (stages as columns, a job per card, skipped jobs kept with their reason) and Chrome
 // DevTools' Styles pane (the winning rule in full, the overridden ones struck through with why), the two references
-// both agents of docs/research/operations-graph-2026-12-05.md named. A classic script, as `operations-view.js` is.
+// both agents of plugins/compositions/README.md named. A classic script, as `operations-view.js` is.
 ;(() => {
   /** The phases in the order a call runs them; the role is the column's tooltip. */
   const phases = [

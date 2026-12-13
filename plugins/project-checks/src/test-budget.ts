@@ -6,7 +6,7 @@ import { treeGuardsIn } from './tree-guards.ts'
  * A landing's unit run under a time budget (owner, 2026-12-08: "a landing (a batch of 4) must take 3–6 minutes at most;
  * we don't need to run all these tests every time"). The record says what a test file loaded, not what it checks: a test
  * that boots the runtime loads every built-in plugin, so 863 modules each reach 500 or more unit files and a line over
- * five packages selects 700–2,000 of them (docs/research/landing-speed-2026-12-08.md). The gate runs what is closest to
+ * five packages selects 700–2,000 of them (tooling/land-queue/README.md). The gate runs what is closest to
  * the change until the budget is spent; the rest is `deferred` to the whole unit project main-check runs after every push.
  *
  * Order, each tier shortest first:

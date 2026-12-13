@@ -343,6 +343,13 @@ gets one row with the prune command, none more within the week, a second one a w
 Recorded CLI output: `notre runs storage` before and after `notre runs prune --older-than-days 0 --keep-latest 1 --yes` in
 [`apps/cli/artifacts/runs-replay-session.txt`](../../apps/cli/artifacts/runs-replay-session.txt).
 
+## Design: the Runs panel
+
+GitHub Actions' run row: a state glyph, the thread's title or the run's kind as the line, the state word (Temporal's
+vocabulary), kind and short id muted, duration and age at the end, and the whole row opens the trace. Inngest's
+server-side state filter (All / Running / Failed), the first error line visible without opening, running runs first,
+and "No update for 14m" on a running run quiet for ten minutes.
+
 ## Testing faults
 
 `test/faults/` drives one real durable run through simulated process lifetimes on one scratch SQLite file: a crash armed

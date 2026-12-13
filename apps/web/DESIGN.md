@@ -48,7 +48,7 @@ keeps its geometry (see "Panels").
     most one primary action; its destructive action comes last and separated by a divider, never beside Send. The same
     holds for every fact: a step, a count, a folder or a search field appears once per surface. Showing a fact twice was
     the visual councils' most frequent fix (the plan step and "2 to land" twice, Workspace repeating Folder, two search
-    fields on one phone page; `docs/research/council-and-design-lessons-2026-12-08.md`).
+    fields on one phone page).
 11. **Unknown is not empty.** Four states, four sentences: not read yet, reading, read-and-nothing, failed. A blank
     box means nothing and no one can tell which of the four it was. The mapping is in "Components" and every one of
     the four offers one recovery. Stale is not failed: a read the server refuses for this person, or one that is only
@@ -87,6 +87,11 @@ the system face. Form controls inherit the page's face (preset globals), never t
 
 Line heights `none 1`, `snug 1.35` (titles), `tight 1.5` (rows), `code 1.55`, `base 1.6` (prose). Tracking
 `normal` everywhere under 16 px; `display -0.02em` only from 22 px. Numbers that change use `tabular-nums`.
+
+A chat reply follows DSH's prose, measured from its stylesheets: bold at 600, not the browser's 700; headings 24 px
+above and 8 px below so they group with what follows; lists indented 1.25 em with 4 px between items and muted
+markers; inline code 0.9 em with 4 px of side padding, no border, and `box-decoration-break: clone` across a line end;
+links in the accent at 500, no underline, a dotted one on hover. A phone reads prose at no less than 15 px.
 
 ## Spacing and density
 
@@ -256,6 +261,30 @@ dot and a `Retry` — since an empty state there would claim the thread has no r
 Sample: `runs.list` failing draws a `PanelParts.error` in `danger-subtle` reading "Could not read the runs" with the
 recovery "Check the kernel is running, then Retry" and one `Retry` button; the pane keeps its header and title, and the
 same read retried from the palette shows the same sentence, so the surface is never a dead end.
+
+## Timeline
+
+A thread's timeline sits as close as dshfiles' chat: 12 px around a reply and between flow items, 28 px above a
+person's message so each turn starts visibly, tool and thought rows at a 24 px line pitch, and the live "Working for"
+line in `xs`. An earlier reply's hover-only actions take no height on a wide pointer screen; on touch they stay visible
+with 44 px targets. dshfiles' 4 px between rows was not copied: our timeline mixes chips, receipts and cards that need
+more air.
+
+A burst of commands never flashes rows in and out: a running call joins its burst's group from the first call (same
+group key until the last settles), and the group's head names the current step ("Run <command> · Ran 2 commands") with
+a pulsing icon. A command's tip holds at most 3 lines or 240 characters. `test/timeline-burst.system.test.ts` drives
+the real page through a burst. Not built yet: a minimum time a label stays (about 400 ms) and a "+N lines" label for a
+heredoc.
+
+## Small add-flows
+
+A short task tied to one control (at most three steps, reversible, nothing destructive) opens in a popover anchored on
+that control, never a centred modal; a modal only pauses the app for a decision, and never sits over typed input. Add
+a machine and Clone a repository follow it: a ← in their header returns to the picker they came from with the draft
+kept, Escape and a press outside keep the draft too, and Connect runs in the background while the picker's chip reads
+"Connecting box…", then picks the machine or reads "Retry box". A newly paired computer that cannot open the
+composer's folder clears it and offers Choose folder. On a phone the popover is a bottom sheet whose action stays
+reachable with the keyboard open.
 
 ## Panels
 

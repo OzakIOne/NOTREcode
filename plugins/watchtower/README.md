@@ -98,6 +98,13 @@ notre watchtower diff --json      # since the last recorded report: commits and 
 6. **A second opinion, off by default.** `advisory: 'decide'` puts each weak detection to the decision seam, `decide.ask` by id (`Extractors.kernelJudge`), with the feature name as the question, the bar the extractors apply as the criteria and the matched signals as the evidence. The verdict lands in `Detection.advice` (`{ status, reason, decidedBy }`) beside the rule's own `status`, which is never rewritten; a call that fails (no judge loaded, an abstention, a refusal, a spent budget) leaves the rule's result alone. The seam is exported (`Extractors.advise`) and needs no `@notrecode/decide` dependency, so an installation without the judge simply gets the deterministic answer.
 7. **Spans:** `watchtower scan`, `watchtower source scan`, `watchtower source read`, `watchtower git sync`, `watchtower git refresh`, `watchtower help read`, `watchtower page fetch`, `watchtower feed fetch`, `watchtower report` (ids and counts only).
 
+## Design: the panel
+
+One feed of commits and newly detected features, newest first, grouped by day with the project on each line (Feedly
+and Readwise Reader), a chip per project with its count, and a short "needs attention" block first (Renovate's
+dashboard: never-scanned sources folded into one line, scans older than 30 days, at most 3 rows); the sources come last
+behind one disclosure. Not yet: release-note lines (the diff carries commits only), a read cursor, j/k keys.
+
 ## Tests
 
 `pnpm exec vitest run plugins/watchtower`: extractors on real `--help` excerpts and fixture Markdown (`extract.test.ts`); feature map from fixture projects with the registry and README `ours` column, report rendering and write, diff between scans, model summary on/off with the scripted provider, the weekly run kind under `TestClock` (`watchtower.test.ts`); the schedule it owns, its trigger and the receipt a fired day leaves behind, on and off (`runs.test.ts`, `TestClock`); the advisory judge on and off against a rules judge over a hand-labeled corpus, with the rule's status checked to survive every verdict (`advisory.test.ts`); pure rendering and ranking (`report.test.ts`); Atom and RSS release feeds — the entry reader on both shapes and on GitHub-shaped release-note bodies, and a served feed reaching the scan, the report and an offline or HTTP-error scan, plus the warning a non-feed body leaves (`feed-entries.test.ts`, `feeds.system.test.ts`); two temp git repositories — one cloned and fetched, one read in place — across three scans, a report and a diff, and a shallow reference copy moved to its remote tip while a dirty one stays put (`scan.system.test.ts`).

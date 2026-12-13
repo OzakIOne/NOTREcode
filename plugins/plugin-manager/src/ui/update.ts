@@ -23,7 +23,7 @@ import { serveRestart, ServeRestarted } from '@notrecode/runtime-contracts/serve
  * itself: once updated, the panel names the install and restart that finish the update, and Restart server
  * (`serve.restart`, VS Code's "Restart to Update") hands the port to the new build without cutting a turn.
  *
- * Laid out after VS Code's and Raycast's update panes (docs/research/panels-n8-2026-12-06.md): what this installation
+ * Laid out after VS Code's and Raycast's update panes (plugins/plugin-manager/README.md): what this installation
  * runs leads (`installation.version`: the version, the commit linked, its age), then whether it is up to date. A checkout
  * the panel cannot read is one line under that with Retry, and git's own words stay behind a Details disclosure.
  */

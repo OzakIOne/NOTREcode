@@ -12,7 +12,7 @@ anything. `ask-council` is for debating a decision over rounds; this skill is an
 Use it also on a design that will be built into existing code (storage, protocols, concurrency, a new package): give
 the seats the design text in the prompt and the code as the snapshot, and repeat per revision. The r76 sync design
 reached 8 in three knowledge-only `ask-council` rounds and 5 here, where the seats found a stale-send and a power-loss
-defect in the code it would sit on ([lessons](../../../docs/research/council-and-design-lessons-2026-12-08.md#6-blind-vs-normal-does-it-change-the-verdict)).
+defect in the code it would sit on ([ask-council](../ask-council/SKILL.md), which council for which question).
 
 ## 1. Write the prompts
 

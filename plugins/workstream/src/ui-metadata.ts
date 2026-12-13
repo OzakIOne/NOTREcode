@@ -3,7 +3,7 @@ import type { UiContribution } from '@notrecode/runtime-contracts/ui'
 import { Schema } from 'effect'
 
 /**
- * The Workstreams panel (owner 2026-12-07, renamed from Work 2026-12-08, docs/research/work-panel-2026-12-07.md): every work item and ask of every project by
+ * The Workstreams panel (owner 2026-12-07, renamed from Work 2026-12-08, plugins/workstream/README.md): every work item and ask of every project by
  * stage, as a list, a board or the landed changelog. An island, so the page loads its code from `./ui/work` only when it
  * opens. `multiple: true`: two Work panels are two views with their own filters in the URL (writing plugins, rule 7).
  * `thread` and `item` are what the thread's Work card opens it with: that thread's rows, and the row it pressed.

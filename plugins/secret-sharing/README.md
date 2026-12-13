@@ -46,3 +46,12 @@ Share a `secret:ALIAS` with another of the owner's machines for one kind of run.
 
 Persistent grants for long-lived services (age at rest, slice 2), an inbox card when a grant is proposed, and fleet
 `RunStream` / chat bridge wiring are rows in `plans/31-deferred.md`.
+
+## Design: the Secrets page
+
+One row per secret name with its store (GitHub's and Vercel's secrets lists), a "Shared with" column of chips, one per
+machine and run kind (GitHub's access column, Vercel's target chips), an inline add/edit card instead of a modal, and ×
+on a chip that previews the running processes it stops before confirming. A machine is its installation key, no second
+credential (Infisical's machine identity). What none of them do: a grant is per run kind and only a person approves it
+(an agent may propose), revoking ends live leases and stops the process holding one, and an offline owner machine is
+waited for, never answered from a cache. Output is masked as `[masked:ALIAS]`, also across chunk boundaries (`op run`).

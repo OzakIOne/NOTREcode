@@ -35,7 +35,7 @@ import {
 import { type LeftoverReason, reasonLabels, Reasons } from '../reason.ts'
 
 /**
- * The Leftovers panel (owner round 84; `docs/research/leftovers-panel-2026-12-07.md`): one table over every abandoned
+ * The Leftovers panel (owner round 84; `plugins/leftovers/README.md`): one table over every abandoned
  * copy, grouped by the reason it needs a decision or by kind, the work each holds as rows on demand, a size cell fed by
  * the Storage panel's seam, per-row Land / Abandon / Save / Remove receipts, bulk selection and a keyboard path.
  *
@@ -221,7 +221,7 @@ export class RunLeftovers extends Command.Service<RunLeftovers>()('leftovers/Run
   )
 }
 
-// The layout is GitHub's branches page (docs/research/leftovers-panel-2026-12-07.md §10): a full-width search, one
+// The layout is GitHub's branches page (plugins/leftovers/README.md): a full-width search, one
 // segmented filter, then one bordered card per section with its own column header, one line per copy, and the row's one
 // verb beside `⋯`. The columns below are the card's; a narrow pane folds each row to two lines.
 const rowColumns = '20px minmax(0, 1fr) 7rem 11rem 8rem 8.5rem'

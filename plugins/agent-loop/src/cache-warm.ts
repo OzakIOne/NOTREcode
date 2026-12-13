@@ -9,7 +9,7 @@ import { callModel } from './engine.ts'
  * that request with a one-token answer at 90% of the provider's cache lifetime, until `duration` has passed since that
  * request. The provider refreshes a cache entry on every read, so the user's next message reads the prefix instead of
  * writing all of it again. A ping that wrote more than it read rebuilt the cache instead of keeping it, so warming stops
- * there; providers that report no cache usage never count as a miss. Measured in docs/research/cache-expiry-2026-12-08.md.
+ * there; providers that report no cache usage never count as a miss. Measured in plugins/agent-loop/README.md.
  */
 export interface CacheWarmer {
   /** After a model step answered on a root thread: ping `request` again before its cache expires. */

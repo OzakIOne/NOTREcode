@@ -7,7 +7,7 @@ import { fill, openSession, platform, pressKey, seeAttached, seeText, type Viewp
 
 /**
  * The rebuilt Policies panel on the real dev app, at 1280 and 390 px (panel audit 2026-12-05, row 6;
- * `docs/research/policies-workspaces-2026-12-05.md`), seeded with saved rules from the CLI on this session's home.
+ * `plugins/policies/README.md`), seeded with saved rules from the CLI on this session's home.
  *
  * What the browser proves: each rule reads as a condition in words with its action; the tester has no id or JSON text
  * field — the operation is picked from the installation's list, its input asked by the palette's form (the thread from

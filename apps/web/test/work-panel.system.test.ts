@@ -8,7 +8,7 @@ import { fill, openSession, platform, pressKey, seeAttached, seeText, type Viewp
 
 /**
  * The Workstreams panel and the thread's Workstream card on the real dev app, at 1280 and 390 px
- * (docs/research/workstream-panel-2026-12-08.md), over a scratch jj repository whose trunk landed two items and an ask with
+ * (plugins/workstream/README.md), over a scratch jj repository whose trunk landed two items and an ask with
  * `Work-Done` and `Changelog:` trailers, with one built commit off trunk, a decision waiting for the person, two threads
  * working on it, and the repository's own 182-line open-work ledger (`**NOT STARTED** what — where` lines) so the list
  * is as long and as worded as the owner's.

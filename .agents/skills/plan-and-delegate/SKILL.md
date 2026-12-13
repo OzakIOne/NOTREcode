@@ -138,7 +138,7 @@ A read-only audit by the strongest model over the landed range (`<base>::main@or
 6. Spread a batch over accounts: never start every helper on one subscription account. A batch on one account ends
    together when its window empties (it happened); give parallel helpers different accounts or providers up front.
 7. **Which route for which helper.** Each subscription is one official CLI login per account profile
-   (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `COPILOT_HOME`, `VIBE_HOME`; docs/research/fleet-accounts-research.md §3), and each
+   (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `COPILOT_HOME`, `VIBE_HOME`; plugins/ai-accounts/README.md), and each
    machine holds its own login: never copy a rotating login (Codex `auth.json`) between machines, the refresh race logs
    both out (§4 there). Before a batch, run `list_subagent_models` (no argument: providers and agents; `provider`: its
    models; `provider` + `model`: its efforts) and assign routes so no one account carries more than its share: planner

@@ -5,14 +5,10 @@ change's exact ids, time, work item and thread; and a failed subagent's opened c
 Retry with "Claude Code ran this subagent inside its turn: ask the turn again to retry it." and a link, so the person could
 not tell what it was asked, how far it got, why it failed or what to do.
 
-Artifacts: [artifacts/changelog-rail-subagent-card-2026-12-12/](artifacts/changelog-rail-subagent-card-2026-12-12/)
-(`ask-rephrased/` the neutral prompt and three verbatim answers, `refs/` reference pictures with their sources below,
-`council/round-1`, `council/round-2` the visual rounds, `captures/` the final screens).
-
 ## 1. Outside answers (ask-rephrased, one round, both needs)
 
 Claude Opus 5.5, GPT 6.2 Sol and DeepSeek 4.1 Flash, from outside the repository, no names or code
-([prompt](artifacts/changelog-rail-subagent-card-2026-12-12/ask-rephrased/prompt.md)).
+(prompt not kept).
 
 Changelog — all three: sticky day headings with a count (GitHub's commit list), a busy-day strip or rail (Google Photos'
 scrubber, a contribution strip, Sentry), details opened in place so the list keeps its scroll (Linear's peek, Sol and
@@ -28,8 +24,8 @@ the parent" from the failed helper's brief, progress and error.
 
 | Reference                                  | Picture                                                                                                                                                                                                                       | What we took                                                                     |
 | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| GitHub Desktop, History                    | [refs/ref-desktop-commit.png](artifacts/changelog-rail-subagent-card-2026-12-12/refs/ref-desktop-commit.png) from docs.github.com/en/desktop/making-changes-in-a-branch/viewing-the-branch-history-in-github-desktop          | one line per change, its time; details beside it (we open them in place instead) |
-| GitHub Actions, failed step                | [refs/ref-actions-failed-step.png](artifacts/changelog-rail-subagent-card-2026-12-12/refs/ref-actions-failed-step.png) from docs.github.com/en/enterprise-server@3.19/actions/how-tos/monitor-workflows/use-workflow-run-logs | the failure opened first and readable                                            |
+| GitHub Desktop, History                    | `ref-desktop-commit.png` (not kept) from docs.github.com/en/desktop/making-changes-in-a-branch/viewing-the-branch-history-in-github-desktop          | one line per change, its time; details beside it (we open them in place instead) |
+| GitHub Actions, failed step                | `ref-actions-failed-step.png` (not kept) from docs.github.com/en/enterprise-server@3.19/actions/how-tos/monitor-workflows/use-workflow-run-logs | the failure opened first and readable                                            |
 | The thread's own turn rail (DSH's minimap) | `apps/web/src/web/views/turn-rail-component.ts`                                                                                                                                                                               | one mark per unit, its length its weight, a press jumps, the current one marked  |
 
 The turn rail itself could not be reused: it lives in `apps/web`, which a plugin may not import; the day rail repeats its

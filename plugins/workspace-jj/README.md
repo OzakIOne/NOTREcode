@@ -418,6 +418,18 @@ program.pipe(
     output tail and discard the workspace, because a half-provisioned checkout that still answers `workspaces.get` would
     let an agent work in a broken tree.
 
+## Design: the landing board and the graph
+
+1. **One section per project** (DSH's repository headers), counts in the header with a zero not drawn, one Land all on
+   the group behind a confirm that lists every item, and one state per row in fixed precedence: folder gone → nothing
+   to land → question or approval → conflict → working → missing description → stale → ready, in plain words. Projects
+   that wait on the person sort first. Auto-land per project is off by default and goes through
+   `workspaces.integrate`, never on failed or absent checks.
+2. **The VCS graph reads like DSH's JJ view**: two flat bars (scope and actions), lanes with compact ref chips (drawing
+   adapted from dshfiles' `revision-graph-cell`, `vcs.log` stays authoritative), a workspace name on a chip filled with
+   its lane colour, the change id at the row's end with its shortest unique prefix bold as `jj log` colours it, and
+   jj's own italic `(empty)` and `(no description)`, on every width.
+
 ## Tests
 
 - `test/project.test.ts` (in-process): project resolution for a single jj or git repository, a path inside one, a folder

@@ -2,7 +2,6 @@
   "externalNames": [
     ".agents/skills/quality-session/references/setup.md",
     ".github/workflows/release-cli.yml",
-    "docs/research/workstream-history-2026-12-11.md",
     "plans/work/chat-bots.md",
     "tooling/release-sign/test/release-runner.test.ts"
   ],

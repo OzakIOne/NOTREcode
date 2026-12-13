@@ -8,7 +8,7 @@ What notrecode shows today (main, batch `l-subagents-r4`): under each turn, a li
 "N subagents ↗" link on the composer's Working line. A Claude Code subagent had no live step, nothing to open and,
 when it ran in the background on a warm session, could read **Failed** after it succeeded (fixed by `l-x1-wake-answer`).
 
-## References (real pictures, in [subagents-display-2026-12-11/](subagents-display-2026-12-11/))
+## References (real pictures)
 
 | Product                            | Where the subagents are                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | Picture                                                                |
 | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
@@ -21,7 +21,7 @@ when it ran in the background on a warm session, could read **Failed** after it 
 ## Neutral ask (ask-rephrased, round 1)
 
 The need was described without our names or screens (prompt kept beside the answers). Answers verbatim:
-[flash-mathias](subagents-display-2026-12-11/answer-flash-mathias.md), [flash-alex](subagents-display-2026-12-11/answer-flash-alex.md),
+flash-mathias, flash-alex,
 Sol: see below.
 
 Both Flash seats, independently:

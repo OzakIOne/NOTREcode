@@ -1,8 +1,27 @@
 # Delegation limits eval set
 
 Six small tasks where subagents could help, and one where they should not, run with `notre evals` under the delegation
-and workflow settings, to set their defaults from measurements. Results and the recommendation:
-[docs/research/delegation-limits-evals-2026-12-06.md](../../../docs/research/delegation-limits-evals-2026-12-06.md).
+and workflow settings, to set their defaults from measurements.
+
+## What the runs found
+
+Fifty-one runs on DeepSeek V4.1 Flash through OpenCode Go, one scratch home per run, set the defaults:
+
+1. `workflows.concurrency` defaults to 4 (max 8). Only 4 and 8 passed both tasks; 4 was the fastest and cheapest, 8
+   cost twice as much for no time saved, and 1 or 2 serialised into long runs that hit the rate limit or the timeout.
+2. `delegation.maxTasksPerCall` is 8 and `delegation.maxChildren` matches it, so a full call fits: a lower child cap is
+   checked first and refuses every full call before the task count is read. More children at once did not finish sooner.
+3. `delegation.maxDepth` stays 2: deeper nesting started many more threads for the same task, doubled the cost and lost
+   more runs to rate limits.
+4. `models.retry` must outlast a provider's rate-limit window: with 2 quick retries every delegating run failed on a
+   429 on the coordinator's own turn; with about 6 retries from 2 s, most passed. The binding limit is the provider's
+   request rate, not notrecode's caps.
+5. A "plan the work as a dependency graph" nudge in the default agent's prompt does not make it delegate: it plans, then
+   rightly keeps work it can finish in one turn, for 20% more tokens. Only an agent that may not edit delegates, so
+   delegation is a role (the `coordinator` preset, without the write tools), not advice to the default agent.
+
+A headless `notre -p` waits for the subagents its turn delegated; before that, an eval of delegation measured only the
+coordinator's first turn. Eval rows count the subagent threads each run started and carry the failure reason.
 
 ## Tasks
 

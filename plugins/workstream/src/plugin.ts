@@ -885,7 +885,7 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
           const filtered = WorkstreamFilters.apply(rows, input)
           /**
            * The reverse link, derived and never stored: the open questions whose own link names an item
-           * (`docs/research/thread-questions-2026-12-08.md` §8.1, decision 1). Read as the Questions plugin's own query so
+           * (`plugins/agent-loop/README.md`). Read as the Questions plugin's own query so
            * the record stays the single source of truth and the plugin is replaceable; off, an item waits on nothing.
            */
           const openQuestions = Option.getOrElse(
@@ -1004,8 +1004,8 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
           },
         }),
         /**
-         * The workstream's ask rows in the Questions list (`docs/research/thread-questions-2026-12-08.md` §8.1, decision
-         * 1): its own ledger and stages, appended to `questions.board` instead of a second ask projection. With this
+         * The workstream's ask rows in the Questions list (`plugins/agent-loop/README.md`):
+         * its own ledger and stages, appended to `questions.board` instead of a second ask projection. With this
          * plugin off the list is the questions alone; a ledger this read cannot answer leaves those rows untouched.
          */
         whenLoaded(
@@ -1465,7 +1465,7 @@ export const workstreamPlugin = (options: WorkstreamOptions = {}) =>
             }).pipe(Effect.provideContext(services), Effect.withSpan('workstream restore')),
         }),
         /**
-         * History (docs/research/workstream-history-2026-12-11.md): each mutation reads what it is about to change, runs,
+         * History (plugins/workstream/README.md): each mutation reads what it is about to change, runs,
          * and appends one row per changed field once its write succeeded; a preview, a refusal or a no-op appends nothing.
          */
         contribute(workstreamAsksClose).around({

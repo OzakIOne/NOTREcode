@@ -32,7 +32,7 @@ export const deliverablesPanel = {
 export const mediaThreadParam = 'threadId'
 
 /**
- * The Media panel (owner round 43, `docs/research/thread-media-timeline-2026-12-06.md`): every picture, page card and file
+ * The Media panel (owner round 43, `plugins/artifacts/README.md`): every picture, page card and file
  * a thread's messages carry or name, as Google Photos' day-grouped grid with Telegram's shared-media scope, opened from
  * the thread's ⋯ and the palette. `threadId` is filled from the focused thread; `page.artifacts.allmedia` opens it with
  * none, over every thread. Two panels keep their own filters, order and open item (`PanelUrl`, rule 7).

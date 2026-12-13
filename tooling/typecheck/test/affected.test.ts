@@ -63,7 +63,7 @@ describe('affected scope', () => {
   })
 
   it('checks nothing when every changed file is one no program reads, rather than running the whole repository', () => {
-    const planned = scope(['tooling/land-queue/land-git.sh', 'docs/research/land-parity-2026-12-08.md'])
+    const planned = scope(['tooling/land-queue/land-git.sh', 'docs/guide/profiles.md'])
     assert.deepStrictEqual(planned, { mode: 'none', reason: 'only files no program reads changed', packages: [], include: [] })
   })
 

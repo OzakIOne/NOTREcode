@@ -70,6 +70,14 @@ The reviewer agent is a normal `agents` entry of the agent loop with `reviews.su
 6. **Scope matching is conservative.** Paths are every top-level path-like field (`path`, `paths`, `cwd`, `file`, …, plus a Codex patch's file headers); an absolute path or one with `..` is outside. Commands are matched whole against `*` globs. `budget` is recorded for the record; enforcing spend is the budgets plugin's job.
 7. **Integration happens before the decision is stored**, outside the store transaction (JJ can take seconds); a failed integration is reported in `integration.note` and the run still completes: the decision is the human's, the integration a follow-up they can retry with `notre workspaces integrate`. For a multi-repo project the same call lands every repository and `integration.repos` reports each one's outcome.
 
+## Design: the Review panel
+
+After GitHub's "Files changed", Graphite and Gerrit's keys: stacked files whose heads stick under a sticky one-line
+summary bar (fold, status, `+n −n` with five squares, path; a rename reads `old → new`), a compacted name-only tree with
+status letters that sticks too, VS Code's tints, and the diff in the Files viewer's colours with changed words marked.
+Viewed folds a file; `reviews.markViewedOnScroll` (off by default, GitHub marks only by the checkbox) marks a file
+viewed once its end scrolls above the lane and keeps it open, so the lines being read never jump.
+
 ## Tests
 
 `pnpm exec vitest run plugins/reviews` (in-process, scripted provider, the local runtime profile):

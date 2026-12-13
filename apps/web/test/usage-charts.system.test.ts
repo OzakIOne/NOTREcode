@@ -8,7 +8,7 @@ import { pageCaller } from './paired-page.ts'
 import { writeScreenshotReported } from './screenshot-write.ts'
 
 /**
- * Observe › Usage after dshfiles' Usage page (owner round 28, `docs/research/usage-panel-2026-12-05.md`): Overview,
+ * Observe › Usage after dshfiles' Usage page (owner round 28, `plugins/observability/README.md`): Overview,
  * Requests, Quota and Tools over a month of realistic calls. The calls are rows of the session's own database, written
  * next to the running server in the shape `usage.record` writes (six models, two accounts, three projects, four
  * purposes, failures with their reason, timing), against threads and accounts made through their operations; the page

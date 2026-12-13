@@ -12,7 +12,7 @@ import { questionsCard, questionsPanel } from '../src/ui-metadata.ts'
 import { AnswerQuestion, LoadBoard, Questions, QuestionsMessage, ReadOpening, ReadThreadsSeen, UseReplyCommand, questionsUrl } from '../src/ui/questions.ts'
 
 /**
- * The Questions panel (`docs/research/thread-questions-2026-12-08.md` §8.3): one list of "Asked you" and "You asked",
+ * The Questions panel (`plugins/agent-loop/README.md`): one list of "Asked you" and "You asked",
  * grouped Open / Answered / History, an open row answering in place through `questions.answer`, a proposed reply
  * confirmed with one press, and every filter in the panel's own URL state — so two panels keep their own view (rule 7).
  */

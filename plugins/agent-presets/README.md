@@ -134,6 +134,14 @@ const entry = builtinPlugins.find(candidate => candidate.id === 'agent-presets')
 
 Config (all optional): `{ preset?: '<id>', presets?: AgentPreset[], picker?: boolean }`.
 
+## Design: Settings › Tool presets
+
+Each row is a name, a state chip (Built in, Edited, Hidden) and counts on one line, its description on the next, as
+Raycast's and VS Code's lists read; Hide and Reset sit on the row (Enable when hidden) and a hidden built-in keeps its
+row. Editing a built-in saves a copy and Reset brings the default back (Raycast's duplicate); the editor holds the allow
+and never lists (Cursor's form). The row says how narrow a preset is by counts, never by printing its patterns, and
+hiding works for a built-in nobody copied.
+
 ## Tests
 
 `pnpm exec vitest run plugins/agent-presets` (the local runtime with the scripted model, tools-core, the agent loop and

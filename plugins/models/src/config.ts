@@ -14,7 +14,7 @@ export const modelsConfig = (settings: ModelsSettings): Layer.Layer<ModelsConfig
 /**
  * What `models.retry` does when the settings leave it out: six more tries from 2 s, never waiting past 30 s — long enough
  * to outlast a provider's rate-limit window when parallel subagents share one account
- * (docs/research/delegation-limits-evals-2026-12-06.md: 7/7 delegating runs failed on 429s with 2 tries from 1 s).
+ * (verification/evals/delegation-limits/README.md: 7/7 delegating runs failed on 429s with 2 tries from 1 s).
  */
 export interface RetrySettings {
   readonly retries: number

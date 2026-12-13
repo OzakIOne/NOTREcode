@@ -135,6 +135,9 @@ approvals.mode = auto-edit
   When agents ask before acting: ask, auto-edit or full-access. The stricter of all layers wins, so a project cannot loosen it.
 ```
 
+Settings › Profiles › Compare answers the same before a switch, as GitHub's compare does: both profiles named above a
+grouped diff, and Use under it.
+
 ## Selecting one: `notre profile use`
 
 ```text

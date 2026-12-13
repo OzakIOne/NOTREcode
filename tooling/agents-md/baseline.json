@@ -1,26 +1,5 @@
 {
   "since": "2026-12-08",
   "rule": "Only a docs/research/ note dated before `since` may be baselined: it records what was true the day it was written, so a path it cited may be gone today. Every other missing mention is real staleness, fixed by pointing it at the current path or deleting it; a note dated `since` or later is current. An entry with no finding left is reported, so this file only ever shrinks.",
-  "stalePaths": [
-    {
-      "file": "docs/research/backlog-redesign-2026-12-05.md",
-      "mention": "docs/redesign.md"
-    },
-    {
-      "file": "docs/research/backlog-redesign-2026-12-05.md",
-      "mention": "apps/web/src/web/views/markdown-view.ts"
-    },
-    {
-      "file": "docs/research/delegation-limits-evals-2026-12-06.md",
-      "mention": "plans/core.json"
-    },
-    {
-      "file": "docs/research/delegation-limits-evals-2026-12-06.md",
-      "mention": "plans/limits.json"
-    },
-    {
-      "file": "docs/research/delegation-limits-evals-2026-12-06.md",
-      "mention": "plans/depth.json"
-    }
-  ]
+  "stalePaths": []
 }

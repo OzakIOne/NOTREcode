@@ -54,6 +54,23 @@ The store's own reads are not traced: a call to `traces.list` or `traces.get` wr
 
 All of them are exposed on every channel (`plugins/mcp/src/harness-exposures.ts` holds their render specs): `notre traces list`, `notre traces get <trace>`, `notre runs inspect <run>`, `notre health list`, `notre health dismiss --key …`, MCP tools, agent tools and Settings › Traces in the web UI (`apps/web/src/web/views/traces*.ts`, lazy). Recorded output: `apps/cli/artifacts/{traces-list,traces-get,runs-inspect,health-list,health-inbox}.txt`; screenshots: `apps/web/artifacts/traces-{desktop,phone}-*.png`.
 
+### The Usage page
+
+Observe › Usage copies dshfiles' Usage page: four tabs (Overview, Quota, Requests, Tools) under one filter bar whose
+range, grain, group and purpose live in the URL; totals with the change against the previous period; stacked bars over
+time with an "Other" bucket past six series (OpenAI's usage dashboard); the fan of curves showing where the spend went;
+a sortable distribution table; a daily calendar; token split, cache hit ratio, requests and failures, and TTFT and
+duration percentiles; top threads by cost; and a searchable request log, which Cursor users missed when it left their
+dashboard. Quota shows each account's windows beside what it cost in the window; Tools reads the trace store's
+operations. Three things none of those pages do:
+
+1. One read (`usage.dashboard`) feeds the page, the CLI, MCP and agents, so every caller sees the figures the charts draw.
+2. Day bars break at the reader's midnight (`utcOffsetMinutes`), not at UTC midnight.
+3. Failures are recorded by the models plugin with a typed reason (`rate-limited`, `overloaded`), not inferred from logs.
+
+There is no CSV export in the page: every read is a CLI and MCP tool with `--json`. Drilling a bar down to the minute is
+not built; the hour grain covers it.
+
 ### Runtime config
 
 ```jsonc

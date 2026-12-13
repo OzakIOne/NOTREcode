@@ -19,7 +19,7 @@ import { WorkstreamHistory } from '../src/history.ts'
 import { workstreamPlugin } from '../src/plugin.ts'
 
 /**
- * Every change a workstream operation makes is kept as history (docs/research/workstream-history-2026-12-11.md): who
+ * Every change a workstream operation makes is kept as history (plugins/workstream/README.md): who
  * (person or agent), when, which item and which field, old → new. A preview, a refused call and a no-op leave none.
  */
 

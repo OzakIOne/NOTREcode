@@ -373,7 +373,7 @@ describe('the backlog board on Effect UI', () => {
   )
 })
 
-/** Linear's keyboard, selection, grouping and drag (docs/research/linear-board.md L1–L9). */
+/** Linear's keyboard, selection, grouping and drag (plugins/backlog/README.md L1–L9). */
 describe('the board as Linear does it', () => {
   const three = [
     item({ id: 'a1', title: 'First', status: 'todo', priority: 'low' }),
@@ -542,7 +542,7 @@ describe('the board as Linear does it', () => {
   )
 })
 
-/** Owner round 26 (docs/research/backlog-redesign-2026-12-05.md §4): Linear's columns and cards, dshfiles' feed. */
+/** Owner round 26 (plugins/backlog/README.md): Linear's columns and cards, dshfiles' feed. */
 describe('the board as Linear draws it, and the feed as dshfiles does', () => {
   const inbox = column('inbox', 'Inbox', 'backlog')
   const parent = item({

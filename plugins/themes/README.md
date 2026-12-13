@@ -44,6 +44,21 @@ Measured 2026-12-05 on an M4 MacBook (headless Chromium, ANGLE Metal, 1280×800 
 makes): 60.1 fps, p95 frame 3.1 ms, worker 16 % of a core, GPU process 34 %, page main thread 3 % (it was 22.6 fps at
 its old 24 cap, GPU process 52 %); a hidden tab or reduced motion draws no frame.
 
+Design choices behind it:
+
+1. **A theme declares its frame budget as data; the host owns playback** (Wallpaper Engine's split): pausing, the cap
+   and the still picture under the canvas come from DSH's backdrops, ported with their worker split.
+2. **A single-scheme theme paints its scheme whatever the mode**, as VS Code's colour themes do: a dark-only theme on a
+   light page used to read its missing light half and draw flat.
+3. **Text sits on solid surfaces, never on a masked or blurred band** (Arc's card over its frame, Raycast's bar over the
+   wallpaper): the thread's column is one quiet sheet over the picture, a new thread has no sheet, and dshfiles' reading
+   veil was dropped.
+4. **A slow canvas shrinks itself first.** Each scene worker steps its canvas through 1, 0.75, 0.5 and 0.35 of its pixels
+   while frames stay late (median tick gap over 1.25× the budget, or median draw over it, across 30 ticks) and back up
+   after 4 s under 40 % of the budget (`AdaptiveResolution`, `@notrecode/web-plugin/theme-scene-resolution`). On the CPU
+   path (SwiftShader, `verification/bench/theme-frames`) it took Snow Pines from 33.5 to 57.6 fps and Dither Dunes' worker
+   from 98 % to 35 % of a core; Chrome on Linux often rasterises 2D canvases on the CPU while WebGL stays on the GPU.
+
 ## Provenance
 
 1. Colours: generated from dshfiles @ `637e0b47` (MIT) by `scripts/port-dshfiles.ts`

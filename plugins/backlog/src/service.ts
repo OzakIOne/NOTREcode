@@ -577,7 +577,7 @@ export const makeBacklog = (options: BacklogOptions) =>
       }).pipe(Effect.withSpan('backlog triage judge', { attributes: { itemId: item.id } }))
 
     /**
-     * Linear's triage over the inbox (docs/research/linear-board.md L13–L14): a suspected duplicate is linked and
+     * Linear's triage over the inbox (plugins/backlog/README.md L13–L14): a suspected duplicate is linked and
      * flagged, never closed; a prioritised bug or task is accepted into the todo column; the judge, when the board opts
      * in, accepts a kept capture it reads as work. Items outside the inbox are skipped.
      */

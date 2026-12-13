@@ -223,6 +223,12 @@ Editing those files by hand works too: `plugins.installed.<id>.enabled` decides 
 9. **Errors carry the recovery path.** `PluginNotFound`, `PluginRequirementsMissing` (with `missing[].fix`), `PluginConfigInvalid` (with `issues[].path`) and `PluginOperationFailed` all have a `hint`; platform, git, npm and crypto failures are normalized into `PluginOperationFailed`.
 10. **One span per unit of work:** `plugin stage`, `git run` / `npm run` / `tar run`, `plugins apply` (runtime).
 
+## Design: Update NOTREcode
+
+After VS Code's About and Raycast's update pane: the installed version (version, commit linked to its page, date)
+leads, then one status card with Check for updates and Update…, the revisions and their impact. A directory git does not
+see as a work tree answers `unavailable` with the setting that points at a checkout, never git's raw error.
+
 ## Tests
 
 `pnpm exec vitest run plugins/plugin-manager`:

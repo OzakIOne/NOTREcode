@@ -6,7 +6,7 @@ import type { FileTrace } from './test-select.ts'
  *
  * The same data `land advise` answers from, and the cheap half of the question the selection's fan-out asks: the kernel
  * entry and a generic `.md` mark each select hundreds of files, and this names them with a number instead of a hunch
- * (2026-12-08, docs/research/land-parity-2026-12-08.md #4).
+ * (2026-12-08, tooling/land-queue/README.md).
  */
 
 /** One input path, the unit files that would rerun if it changed, and their recorded seconds. */

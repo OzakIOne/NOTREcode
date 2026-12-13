@@ -5,7 +5,7 @@ import { drivers, profileEnvironment, type CliOutput, type ProfileEnvironment } 
 
 /**
  * Signing one provider in on the target's own official CLI through the device-authorization grant it documents
- * (`plans/work/fleet-accounts-research.md` §7(c)): `codex login --device-auth` under `CODEX_HOME`, `copilot login
+ * (`plugins/ai-accounts/README.md`): `codex login --device-auth` under `CODEX_HOME`, `copilot login
  * --device-code` under `COPILOT_HOME`. No credential crosses a machine, no provider auth endpoint is polled from here and
  * no refresh or token material is read: the CLI writes its own login where it always does, and this adapter answers with a
  * typed challenge and a typed record of whether the login happened.

@@ -2,7 +2,7 @@ import type { Schema } from 'effect'
 import type { Fields, Link, LocalEntity, Ownership, Plan, RemoteEntity } from './contracts.ts'
 
 /**
- * The level-triggered three-way reconcile (docs/research/sync-engine-2026-12-07.md §9.9): local state at a scanned
+ * The level-triggered three-way reconcile (packages/sync/README.md): local state at a scanned
  * commit, the stored base and whatever remote state was read decide, per field and by its declared owner, what to
  * push, apply, propose or settle. Pure: the same inputs always plan the same writes, and nothing is decided by time.
  */

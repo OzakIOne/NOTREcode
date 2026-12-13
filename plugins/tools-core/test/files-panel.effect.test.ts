@@ -35,7 +35,7 @@ import { pathOpening } from '@notrecode/web-plugin/path-openers'
 import { SelectField, SelectFieldEvents } from '@notrecode/web-plugin/select-field'
 
 /**
- * The Files panel (dshfiles' editor, `plans/work/dsh-gap-2026-12-04.md` row 4): the scenes drive the component one press
+ * The Files panel (dshfiles' editor, `plugins/tools-core/README.md`): the scenes drive the component one press
  * at a time and assert the operation each press asks for; `fs-browse.test.ts` proves the operations themselves.
  */
 

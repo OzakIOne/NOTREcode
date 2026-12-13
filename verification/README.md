@@ -94,6 +94,22 @@ repository holds no machine of its own. Every worker needs the same Nix profile 
 plus the browser and binaries the selected tests use. Only send trusted workspaces: tests run as the remote SSH user,
 not in a sandbox.
 
+### Where unit-test time goes
+
+About 60% of unit file-seconds boot the whole application in-process (often the real CLI entry `runCliIn`), about 20%
+spawn child processes (jj, git, node scripts), and pure logic, bare kernels and local HTTP share the rest. Half of the
+time sits in the slowest 4% of files, mostly `apps/cli/test/*`. Mocks would not remove that cost: a boot is real code,
+a fixture cost. The owner's rule is no mocks; the fixes, in order, are:
+
+1. One shared queue across hosts, longest files first, so the shard tail stops losing wall time to scheduling.
+2. Split every file over ~40 s by behaviour.
+3. Boot once per file for the slowest files, with fresh writable state per test and shuffled order to expose leaks.
+4. A template home per worker (migrated SQLite and config built once, copied per test, keyed by a migration hash).
+5. Narrow boots (one plugin and its real dependencies) with one full-app smoke test per plugin for wiring.
+
+A change here must not lower reliability: shadow the old and new gate on the same revisions and require zero
+regressions only the old gate caught.
+
 ### Worker recipes
 
 Two more workers are proven, each with

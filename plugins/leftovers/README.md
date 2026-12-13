@@ -96,8 +96,8 @@ refused by `workspaces.remove` and reported as that refusal.
 
 ## The Leftovers panel
 
-The list lives in its own panel (`src/ui/panel.ts`, panel kind `leftovers`), not in Settings (owner round 84; design in
-`docs/research/leftovers-panel-2026-12-07.md`; layout after GitHub's branches page, §10). A search, one filter with a
+The list lives in its own panel (`src/ui/panel.ts`, panel kind `leftovers`), not in Settings (owner round 84; layout after GitHub's branches page: the name leads the row with one status beside it, per-copy facts
+in a drawer, one state-dependent verb at the row's end; no sidebar, avatars or pull-request column). A search, one filter with a
 count per state, then one card per section — grouped by **the reason it needs a decision** (`Holds work`, `In use`,
 `Holds ignored files`, `Could not be read`, `Safe to remove`) or by kind or project, sortable by size, age or name. A row
 shows the copy's name and path, when it was last written, what it holds in words (`2 commits`, `Used by node 4321`,

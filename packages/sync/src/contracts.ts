@@ -1,7 +1,7 @@
 import { Schema } from 'effect'
 
 /**
- * The data the sync engine reasons about (docs/research/sync-engine-2026-12-07.md §9.9). Domain-free: a consumer maps
+ * The data the sync engine reasons about (packages/sync/README.md). Domain-free: a consumer maps
  * its own state to entities with field values, declares who owns each field, and runs the engine through its own kernel
  * operations; this package schedules nothing and calls no remote by itself.
  */

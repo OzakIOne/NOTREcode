@@ -52,5 +52,8 @@ rules (Ladle's choice: the browser's device mode shows those).
 | `kit.catalog` | query | Components (group, import, props, usage, examples and their states) and tokens (variable, value, per-theme paint) |
 
 References: Panda Studio (token pages, swatch per condition), shadcn/ui docs (preview, code, usage, props), Ladle
-(toolbar switches in the URL, actions log), Radix Themes playground (one page repainted per theme); see
-[docs/research/ui-kit-viewer-2026-12-06.md](../../docs/research/ui-kit-viewer-2026-12-06.md).
+(toolbar switches in the URL, actions log), Radix Themes playground (one page repainted per theme). What none of them
+do: components declare examples as data next to themselves (a check fails when a shared component has none), the
+catalog is an operation an agent can query, and a plugin adds components by exporting `./kit-entries`. Live props
+controls wait for a Schema per component's props; `/?gallery` stays until the shell's parts move to
+`@notrecode/web-plugin`.

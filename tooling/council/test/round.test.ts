@@ -4,7 +4,7 @@ import { Effect, FileSystem, Path } from 'effect'
 import { CouncilRound } from '../round.ts'
 
 /**
- * A council round counts only when every seat could do its job (docs/research/council-and-design-lessons-2026-12-08.md):
+ * A council round counts only when every seat could do its job (.agents/skills/ask-council/SKILL.md):
  * a visual seat saw real pictures, not links or a text description; every answer is more than a preamble; at least two
  * providers sat, a visual round with an Opus seat; the median is taken over the seats that qualified, each read from its
  * `MEDIAN <n>` line.

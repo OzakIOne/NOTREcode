@@ -1,7 +1,7 @@
 # Recompute benches
 
-What notrecode recomputes per call although its inputs did not change, ranked in
-[the 2026-12-07 audit](../../../docs/research/recompute-audit-2026-12-07.md). Each script prints one JSON line and never
+What notrecode recomputes per call although its inputs did not change, ranked by a
+traced scripted session (`session.sh`) and the live server's trace store. Each script prints one JSON line and never
 asserts on time; the regression test beside each fix counts the work a second call does.
 
 ```sh
@@ -37,3 +37,15 @@ After the memo a call still walks `.notrecode/`, now with one stat per entry, ei
 1. `config.resolve` (audit row 5): 0.158-0.198 ms per call through the local kernel (`config-resolve.ts 200`, Apple M4,
    load 19-23, two runs), so the ~20 calls of a turn cost about 4 ms. The 4-11 ms per call the traced session showed was
    tracing and load on a shared host, not the resolve. Not cached.
+
+## Still open
+
+1. Secret lookups re-probe every store through `secrets.backends` on every call. The stores cannot be read in parallel:
+   the keychain and a vault can prompt, so the order stays sequential and only the probe is worth caching.
+2. Two `git` runs in sequence for `checkout updates read` and `fork status read` (about 35 ms each); they can run
+   together.
+3. N+1 reads: `sessions.sources` calls `accounts.list` once per source, `server.clients` calls `threads.get` once per
+   client. Tens of milliseconds today.
+4. The agent step's context reads (`instructions.resolve`, run activity) grow with the number of tools and the history.
+5. The CLI's one-shot boot (`notre --help`, `notre threads list`, `notre doctor`) takes seconds while the server side of
+   the same call takes milliseconds; `verification/bench/tti` measures it as a whole.

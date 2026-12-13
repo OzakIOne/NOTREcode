@@ -4,7 +4,7 @@ import { ServerModel } from '../src/ui/server-model.ts'
 
 /**
  * What the MCP servers popover and Settings section decide without a kernel (owner round 35, item 7;
- * `docs/research/mcp-servers-composer-2026-12-06.md`): the failed-first order, the one status line, the command line
+ * `plugins/mcp/README.md`): the failed-first order, the one status line, the command line
  * parsed to argv without a shell (ported from dshfiles' `command-line.ts`), and the form that becomes `mcp.servers.add`'s
  * `ServerConfig` with credentials only ever as `secret:` references.
  */

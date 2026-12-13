@@ -20,7 +20,7 @@ import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
  * shared caches, and the preview receipt a person confirms before anything is removed. Docker's disk usage gives the
  * four numbers (size / shared / unique / reclaimable) and the in-use refusals; DaisyDisk and Nix give the receipt shape
  * (gather, review, commit). Nothing is preselected; a blocked row names the action that would unblock it.
- * `docs/research/disk-usage-2026-12-07.md`.
+ * `plugins/disk/README.md`.
  */
 
 /** Bytes as one short line in the reader's units, tabular in the table because every number is compared down a column. */

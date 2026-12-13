@@ -1,8 +1,7 @@
 # @notrecode/disk
 
 What this installation's threads and shared caches cost on disk, what reclaiming them would really free, and a preview a
-person confirms first. Researched in
-[docs/research/disk-usage-2026-12-07.md](../../docs/research/disk-usage-2026-12-07.md): the only honest unit is the
+person confirms first. The only honest unit is the
 bytes that die when a set of holders goes, so the walk counts each inode once, keeps its holders, and the receipt answers
 for the whole selection (Docker's unique/shared, Nix's roots, DaisyDisk's tray).
 

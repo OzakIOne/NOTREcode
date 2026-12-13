@@ -31,7 +31,7 @@ import {
 } from '../contracts.ts'
 
 /**
- * The Workspaces panel, a landing board (owner round 50; `docs/research/land-board-2026-12-06.md`): every project, one
+ * The Workspaces panel, a landing board (owner round 50; `plugins/workspace-jj/README.md`): every project, one
  * collapsible section each with its counts and its Land all ready in the header (DSH's Workspaces repository header,
  * Linear's collapsible groups), one row per thread workspace — its thread's title, what it holds, how far its base moved
  * ahead, one state with the reason (GitHub's merge box), Land, its Review and a `⋯` — and filters by state across every

@@ -317,7 +317,7 @@ export const questionsList = defineOperation({
 })
 
 /**
- * What the two records read as in one list (`docs/research/thread-questions-2026-12-08.md` §8.2): a question keeps its
+ * What the two records read as in one list (`plugins/agent-loop/README.md`): a question keeps its
  * own statuses and an ask its work stages, so the row normalizes only for grouping and filters. `direction` is the
  * person's side of the exchange, rendered "Asked you" or "You asked". `detail` is the one line the thread card and the
  * panel show, and `mark` its glyph state: computed here, never in a view.

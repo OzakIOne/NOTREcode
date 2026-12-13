@@ -839,7 +839,7 @@ export const questionContributions = (options: QuestionsOptions = {}) =>
       })
 
     /**
-     * Appends a typed link by explicit id (`docs/research/thread-questions-2026-12-08.md` op 5): the record never reads a
+     * Appends a typed link by explicit id (`plugins/agent-loop/README.md` op 5): the record never reads a
      * commit's trailers to find it, and stores no proof of its own, so a commit link stays a claim the workstream ledger
      * may prove on trunk. The same kind and value twice is the link already there.
      */
@@ -918,7 +918,7 @@ export const questionContributions = (options: QuestionsOptions = {}) =>
       })
 
     /**
-     * The one list (`docs/research/thread-questions-2026-12-08.md` op 7): this plugin's questions only, because the
+     * The one list (`plugins/agent-loop/README.md` op 7): this plugin's questions only, because the
      * workstream plugin appends its ask rows through `contribute(questions.board)` — its own ledger, one place to read,
      * and the list is the questions alone when that plugin is off.
      */

@@ -261,7 +261,7 @@ answers from the record alone, which is exactly how main went red on 2026-12-01.
 
 `node --run test:select --advise` answers the other half of the selection question: every input a unit file recorded as
 read, probed or listed, ranked by the recorded seconds of the unit files that would rerun if it changed, costliest first
-(the same data `land advise` reads; 2026-12-08, [docs/research/land-parity-2026-12-08.md](../../docs/research/land-parity-2026-12-08.md) #4).
+(the same data `land advise` reads; 2026-12-08, [land-queue README](../land-queue/README.md)).
 
 ```sh
 node --run test:select -- --advise [--json] [--durations <results.json>]

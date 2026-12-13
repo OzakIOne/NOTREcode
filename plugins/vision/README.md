@@ -2,7 +2,7 @@
 
 Vision for blind models. A model that cannot read images (DeepSeek V4 Pro, a coder model, every text-only CLI runtime) asks one that can for a description of an image, or an answer to a question about it, through one operation: `vision.look`. Models that read images natively never see the tool.
 
-A built-in, **on by default**: it spends nothing on its own, only when a blind agent or a person asks it to look. Research and council: [docs/research/vision-for-blind-models-2026-12-07.md](../../docs/research/vision-for-blind-models-2026-12-07.md).
+A built-in, **on by default**: it spends nothing on its own, only when a blind agent or a person asks it to look. The pattern is the one Z.ai's Vision MCP and MiniMax's `understand_image` use: the blind model asks a seeing one through a tool, on demand, rather than having every image captioned up front.
 
 ## Operations
 
@@ -28,3 +28,12 @@ A built-in, **on by default**: it spends nothing on its own, only when a blind a
 3. `vision.reasoningEffort`: low (default), medium or high; a description needs eyes, not thought.
 4. `vision.cacheEntries`: answers kept in memory, default 256; 0 turns the cache off.
 5. `models.vision`: per model id, whether it reads images, over the provider's catalog.
+
+## Open
+
+1. A probe-verified helper: a one-time screenshot test before a model may be the default describer. A seeing model at high
+   reasoning can spend its whole output budget thinking and return nothing, which is why the effort defaults to low.
+2. A same-provider or same-account helper by default, and a per-account rule for images crossing providers.
+3. Crops and tiles for small text; the DOM and accessibility tree beside browser screenshots.
+4. A persistent cache shared across restarts, and coalescing concurrent identical looks.
+5. PDF capability split from image capability: some models read images but not PDFs.

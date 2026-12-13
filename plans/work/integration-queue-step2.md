@@ -95,7 +95,7 @@ Each item: today → repo has → missing. Paths are relative to the repo unless
    `land-queue.log` and gate records to `gates.jsonl` (mirrored). Repo has `checks.get`/`checks.runs` receipts and the
    entry `note`/`firstLine` (`src/failure-line.ts`, `src/plugin.ts:476`). Missing: a per-line log the consumer owns
    (state dir, bounded tail) and `landing.logs` to read it, so a refusal is not an ssh roundtrip
-   (`docs/research/land-parity-2026-12-08.md:94-102`).
+   (`tooling/land-queue/README.md:94-102`).
 
 ## How: migration contract
 
@@ -191,7 +191,7 @@ files, local repositories and TestClock; never a live queue, deployed host or pr
    30, 31 in `lead-tools/briefs/00-rules.md`).
 2. Nix, host setup, lander renames, `emi`'s role, `deploy-lander` runs (owned by `fleet-machine-change`).
 3. `plugins/fleet`'s worker model, microVMs, GitHub Actions or hosted CI parity.
-4. Signed per-landing attestations, an SDK, `land verify` (`docs/research/land-parity-2026-12-08.md:120-127`).
+4. Signed per-landing attestations, an SDK, `land verify` (`tooling/land-queue/README.md:120-127`).
 5. The `test-select` budget algorithm, lint caps, bundle budgets, and the 3-min gate target itself (`plans/09:185`).
 6. `reviews.accept` / backlog routing through the queue (`plugins/integration-queue/README.md:205-207`) and the
    NOTREcode rename.

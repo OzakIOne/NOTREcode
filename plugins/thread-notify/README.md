@@ -113,6 +113,12 @@ On by default in the local and server profiles: a notice only follows a turn an 
 that is exactly the case the feature exists for. `plugins.builtin.thread-notify.enabled=false` turns it off for the
 installation; `notifyCreator: false` and a prompt without `watch` keep an individual thread silent.
 
+## Design: the Subscriptions panel
+
+The thread is a button that names it and opens a search over threads (Linear's subscriber picker); each row names the
+other thread, a wakes / muted chip, how the subscription began in words and its age, with Mute and a two-press Stop
+(GitHub's per-row unsubscribe). Slack's per-channel matrix was too heavy for one edge.
+
 ## Tests
 
 `pnpm exec vitest run plugins/thread-notify`: an agent-created thread's turn end delivers exactly one notice per turn to

@@ -8,7 +8,7 @@ import { WorkstreamStale } from './stale.ts'
 import { WorkstreamTrailers } from './trailers.ts'
 
 /**
- * The Work board as a pure projection (docs/research/work-panel-2026-12-07.md): every item and canonical ask of one
+ * The Work board as a pure projection (plugins/workstream/README.md): every item and canonical ask of one
  * repository with a stage derived from evidence, what the person owes it, the handoff that stalled, its threads and its
  * landing-queue place, and the landed `Changelog:` lines of the window. The same inputs give the same rows.
  */

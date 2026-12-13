@@ -2,7 +2,7 @@ import { Option, Schema } from 'effect'
 import type { Column, Item, Priority } from './contracts.ts'
 
 /**
- * How the board shows its items (docs/research/linear-board.md): Linear's layouts, grouping, ordering and display
+ * How the board shows its items (plugins/backlog/README.md): Linear's layouts, grouping, ordering and display
  * options, plus dshfiles' feed, as one value the URL carries. Pure: the web board, the TUI and tests read the same
  * groups from the same items.
  */

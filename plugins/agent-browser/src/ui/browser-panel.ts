@@ -13,7 +13,7 @@ import { BrowserRefused, browserClose, browserOffMessage, browserScreenshot, bro
 
 /**
  * The thread browser panel (work order Q33): the browser an agent drives for UI work, drawn beside the thread it
- * belongs to. Rebuilt after Browserbase's session view and Playwright's trace viewer (docs/research/panels-n8-2026-12-06.md):
+ * belongs to. Rebuilt after Browserbase's session view and Playwright's trace viewer (plugins/agent-browser/README.md):
  * the thread by its title as the panel's heading, the page as a browser window — its title as the tab, its URL in an
  * address bar, the last frame filling it — and who drives it as one chip. A browser that never opened a page, a browser
  * that is off, a closed one and a panel with no thread are empty states that name the next step, never a blank frame.

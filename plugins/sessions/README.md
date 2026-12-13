@@ -109,6 +109,14 @@ and a failed run only logs a warning — the next interval retries. A run reads 
 so far (`indexing: true`). A source that is not enabled is never read, as for a manual index. `sessions.sources` is
 unchanged: its `lastIndexedAt` is when the schedule last brought that source up to date.
 
+## Design: a DSH session, live and read only
+
+DSH sessions list as their own group under the thread list (Slack's shared channels beside your own, with the list's
+own section head and two-line row). A session's steps map to agent messages stamped as runs, so the timeline's folds
+draw DSH's "Worked for 21s"; the meter counts DSH's own turns and steps. The composer's place holds one quiet line,
+"Read-only DSH session · Open in DSH" (GitHub's locked conversation, Docs' View only). Live updates are file events on
+the log's folder, coalesced over 150 ms, reading only the appended bytes, with no lock on a log another process writes.
+
 ## Tests
 
 `pnpm exec vitest run plugins/sessions` (fixtures for every format under a temporary fake home, `test/fixtures.ts`):

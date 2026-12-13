@@ -10,7 +10,7 @@ Opens the page the scratch instance serves at the given window, lets the theme's
 Chromium trace (`--seconds`, default 6) and prints one JSON line: frames a second (the scene worker's
 `OffscreenCanvas::PushFrame` commits), the median and p95 gap between frames, the canvas's pixel size and the share of a
 core the scene worker, the page's main thread and the GPU process were busy. No assertion: the numbers go in the change
-description and in `docs/research/theme-render-audit-2026-12-06.md`.
+description and in `plugins/themes/README.md`.
 
 | profile    | flags                                                      | stands for                                                                           |
 | ---------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------ |

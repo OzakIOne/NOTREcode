@@ -25,7 +25,7 @@ import { TextKit } from '@notrecode/runtime-contracts/text'
 
 /**
  * The Watchtower panel, rebuilt after Feedly / Readwise Reader, GitHub's releases feed and Renovate's dependency dashboard
- * (docs/research/panels-r29b-2026-12-05.md): what is new leads, as one feed of commits and newly detected features
+ * (plugins/watchtower/README.md): what is new leads, as one feed of commits and newly detected features
  * grouped by day, newest first, each named by its project, with a chip per project that narrows it (`watchtower.diff`);
  * a short attention strip says what needs a person (projects never scanned, folded into one line; scans older than 30
  * days) like Renovate's dashboard; the “they have, we don’t” gaps follow (`watchtower.featuremap`); the watched sources

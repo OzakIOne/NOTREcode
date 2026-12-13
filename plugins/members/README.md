@@ -60,6 +60,13 @@ The web settings section is a Settings island in this plugin (`src/ui/members.ts
 7. **Guard lookups run as an in-process sentinel participant** recognized by object identity, so `threads.get` or `drafts.get` inside a guard does not recurse and cannot be forged by a token.
 8. **A guest is decided by its invitation, never by the installation's defaults.** The no-organization "everyone may do everything" behavior is for people with an identity this installation already trusts; a browser joiner holds one grant on one thread, so it is checked first and everywhere, and a lookup that cannot answer refuses instead of opening (fail closed). Members never imports the drafts package: a draft's thread crosses the wire, decoded by a local Schema.
 
+## Design: presence, follow and approvals
+
+Who is here is an avatar stack in each person's colour (Figma, Zed, Google Docs); an agent is named by the thread's
+agent, never a run kind or id. Following starts from an avatar (Zed), shows as a border and a Stop at the top (tldraw,
+Figma) and ends on any input of your own. The approval card says who started the turn and why it asks, in plain words
+("Lee started this turn. This thread asks before anyone else's agent changes files.").
+
 ## Open items
 
 1. The web shell does not draw the `settings.sections` slot yet, and the runtime's layout built-in gets no `uiRoots`, so `ui.module` cannot serve a built-in plugin's `ui/` folder: the frame is proven by `test/ui.test.ts`, not in the running app (plans/17).

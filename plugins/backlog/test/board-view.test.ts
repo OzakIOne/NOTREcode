@@ -2,7 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { BoardViews } from '../src/board-view.ts'
 import type { Column, Item } from '../src/contracts.ts'
 
-/** The board's view model (docs/research/linear-board.md L1–L8, D2): what a link names, and what the board then draws. */
+/** The board's view model (plugins/backlog/README.md L1–L8, D2): what a link names, and what the board then draws. */
 
 const columns: ReadonlyArray<Column> = [
   { id: 'todo', name: 'Todo', category: 'todo' },

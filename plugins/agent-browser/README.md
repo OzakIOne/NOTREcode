@@ -35,3 +35,11 @@ asks a person first (`Verdict.ask`): leaving this machine is a decision, never a
 1. `agent-browser.adapter`: the engine the sidecar drives. One adapter today: `playwright`.
 2. `agent-browser.profileRoot`: the directory the per-thread profiles are made in. System temp by default; a directory
    of a browser people sign in to is refused.
+
+## Design: the Thread browser panel
+
+The page reads as a window, after Browserbase's live session view and Playwright's trace viewer: the thread's title as
+the heading, Refresh / Take over / Close as header actions, the page title as a tab, an Agent driving / You are driving
+chip, the URL in an address bar, the frame under it and its capture time. A browser on `about:blank`, a closed panel and
+the plugin switched off are empty states naming their next step. No action timeline yet: nothing records the agent's
+browser actions.

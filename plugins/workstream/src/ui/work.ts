@@ -23,7 +23,7 @@ import { Clock, Effect, Option, Schema, Stream } from 'effect'
 import { type BoardRow, BoardStage, BoardView, HistoryEntry, workstreamAsksClose, workstreamBoard, workstreamHistory } from '../contracts.ts'
 
 /**
- * The Workstreams panel (owner 2026-12-07; redesigned 2026-12-08, docs/research/workstream-panel-2026-12-08.md): every
+ * The Workstreams panel (owner 2026-12-07; redesigned 2026-12-08, plugins/workstream/README.md): every
  * work item and ask of every project by where it is on its way to the main line.
  *
  * - List (default): Linear's list grouped by stage, each group a foldable header with its count and its first twelve rows,

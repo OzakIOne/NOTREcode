@@ -6,7 +6,7 @@ import { backlogCreate, backlogList, backlogReorder, backlogUpdate, Item } from 
 import { scratch, session } from './harness.ts'
 
 /**
- * Linear's issue properties on a backlog item (docs/research/linear-board.md L4, L10, L11): an estimate in points, a
+ * Linear's issue properties on a backlog item (plugins/backlog/README.md L4, L10, L11): an estimate in points, a
  * due day, and the shared manual order a board drag writes through `backlog.reorder`.
  */
 

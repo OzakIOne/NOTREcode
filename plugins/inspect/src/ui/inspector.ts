@@ -11,7 +11,7 @@ import { inspectHide, ItemProvenance, uiProvenance } from '../contracts.ts'
 import { PageSlots, Rect, Target } from './page-slots.ts'
 
 /**
- * Inspect ("Why is this here?"), shaped like the browser devtools' picker (docs/research/inspect-ux-2026-12-05.md):
+ * Inspect ("Why is this here?"), shaped like the browser devtools' picker (plugins/inspect/README.md):
  * while inspect mode is on, the item under the pointer gets an outline and a small infobar (`plugin · slot`, as Chrome's
  * and Firefox's highlighter label the element). A click (or Alt+click with the mode off) pins it in a popover next to it
  * (r34, the lead's call: React DevTools' and Figma's quick inspect): the owning plugin, its slot, the layer that turns it

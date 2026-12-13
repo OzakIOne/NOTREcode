@@ -129,6 +129,30 @@ few users to port:
 | `plugin-ui`, `ui-styles`, `component-gallery`, `shared-runtime`, `shared-streams`, `hmr-gate`                                                                                                                                                                                                                                                                                                                              | DSH client infrastructure (React, Tailwind, HMR, EventSource sharing); notrecode's UI is Foldkit + `@notrecode/design` + docklayout.                                                         |
 | `pulls-review`, `send-after-upload`                                                                                                                                                                                                                                                                                                                                                                                        | Empty directories in the checkout (no `package.json`).                                                                                                                                       |
 
+## Still to cherry-pick from DSH and dshfiles
+
+Ranked by daily value after the terminal, open in editor, generated titles, the Files panel, viewed files in review and
+the turn summary landed. Re-check a row against main before starting it: some may have landed since.
+
+| Rank | Source                                                            | What notrecode lacks                                                                                  | Size |
+| ---- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ---- |
+| 1    | dshfiles `memory` (archive, restore, history, review, use counts) | Notes can only be hard-deleted; no archive, history, pin, use counts or review                        | M    |
+| 2    | DSH memory and threads                                            | No import of DSH notes (read-only adapter over DSH's memory database)                                 | M    |
+| 3    | dshfiles `memory` digester                                        | No per-thread digest and no "threads in this project" block at the start of a new thread              | M    |
+| 4    | `html-render`, `user-questions`                                   | No sandboxed HTML card in the transcript; questions render text only                                  | M    |
+| 5    | `pull-request-viewer`                                             | Only the thread's own pull request, not every one involving you (Summary / Timeline / Code)           | M    |
+| 6    | `deliverables`, `image-preview`                                   | Review draws a changed image's new version only, no base version beside it                            | S    |
+| 7    | `browse` (paired real browser)                                    | `agent-browser` drives its own Chromium; a bridge to the person's browser waits on the owner          | L    |
+| 8    | `model-effort-picker` Fast mode                                   | No fast-mode flag beside effort                                                                       | S    |
+| 9    | `backlog-jira`, `backlog-notion`, `backlog-gitea`                 | Backlog syncs GitHub and Linear only; others come through the provider seam when a project needs them | M    |
+| 10   | `seasonal-theme`                                                  | Themes are data, so this is a theme pack, not code                                                    | S    |
+| 11   | Edit an earlier prompt and re-run from there                      | `checkpoints.rewind` and `threads.fork` exist, but no message action drives them                      | S    |
+
+Deliberately skipped: a whiteboard per project (spaces pages cover shared notes), voice input (the OS keyboard
+dictates), computer use (`agent-browser` covers web checks), office kits, plain-git worktrees (until a git-only project
+needs them), message thumbs feedback (`self-improve` signals instead), a public tunnel wizard (relay and portals cover
+reach), and DSH internals (frame layout, input triggers, request messages, shared streams, resource packs).
+
 ## Progress
 
 | Step                                                                                                                                                                | Status                                                                                                                                                                                         |
@@ -137,7 +161,7 @@ few users to port:
 | policies, references, agent-plan ported, built-ins off by default (agent-plan on by default since 2026-11-25, like the todo tool of Claude Code and Codex)          | done: `packages/runtime/src/dsh-ports-builtins.ts`, tests in each plugin, CLI recordings                                                                                                       |
 | Compat and ports coexist (ids, one kernel)                                                                                                                          | done: `plugins/dsh-compat/test/native-ports.test.ts`                                                                                                                                           |
 | Pinned-step screenshots (desktop + phone)                                                                                                                           | open: plans/17 DP1                                                                                                                                                                             |
-| `mcp-servers` quick panel: `/mcp-servers` hangs dshfiles' popover above the composer (`thread.composer.popover`), add/edit in place, `mcp.servers.disable`/`enable` | `DECIDED` 2026-12-06 by council (C with changes), done: docs/research/mcp-servers-composer-2026-12-06.md, `apps/web/artifacts/mcp-servers/`; follow-ups in plans/31                            |
+| `mcp-servers` quick panel: `/mcp-servers` hangs dshfiles' popover above the composer (`thread.composer.popover`), add/edit in place, `mcp.servers.disable`/`enable` | `DECIDED` 2026-12-06 by council (C with changes), done: plugins/mcp/README.md, `apps/web/artifacts/mcp-servers/`; follow-ups in plans/31                                                       |
 | Profile policy rules → native policies (`dsh.policies`, `dsh.import` `nativePort` preview)                                                                          | done 2026-11-25: `plugins/dsh-compat/src/policies.ts`, `apps/cli/artifacts/dsh-policies.txt`; the user's web profile has no rules (plans/17 UP5)                                               |
 | #4 goal-stall-guard, #5 project-checks, #6 turn-summary, #9 test-runs, #15 mermaid, #16 html-render, #19 tool-meta, tool-ask-user                                   | done 2026-11-25: goals rules, `plugins/project-checks`, agent-loop `turns.*` and `questions.*`, artifacts card ([23 §9](23-dshfiles-review.md#9-built-top-10-items-4-6-7-9-2026-11-25-wave-3)) |
 

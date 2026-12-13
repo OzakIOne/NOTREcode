@@ -4,7 +4,7 @@ import { Effect, Path } from 'effect'
 import { composerValue, fill, openSession, platform, seeGone, seeText, seeVisible, type Viewport } from './dev-session.ts'
 
 /**
- * `/mcp-servers` from the composer (owner round 35 item 7, `docs/research/mcp-servers-composer-2026-12-06.md`): the `+`
+ * `/mcp-servers` from the composer (owner round 35 item 7, `plugins/mcp/README.md`): the `+`
  * menu's MCP servers row hangs dshfiles' quick panel above the message box instead of leaving for Settings, the draft
  * stays as typed, Add server pushes the form, Save and connect starts a real stdio server and answers with its tools, a
  * server that cannot connect is saved and says why, and the list puts it first. Escape closes the panel. Screenshots

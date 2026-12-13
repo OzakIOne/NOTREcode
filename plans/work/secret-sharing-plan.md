@@ -44,4 +44,4 @@ for good). None of them answers "this run, on that machine, may read this key, a
 | S4    | CLI through exposure (`notre secrets grants …`, `notre secrets run`), built-in entry                                                             | built-in pinned lists, `regen --check`                    | done |
 | S5    | Web Secrets page: aliases with a "Shared with" column, a grant dialog (secret, machine, scope), pending proposals with Approve              | page test + 1280 and 390 screenshots                       | done |
 
-**Resume here:** slice 1 is done; next are the deferred rows (fleet `RunStream`, chat bridge, inbox card) and slice 2 (persistent grants). Research: `docs/research/secret-sharing-2026-12-05.md`.
+**Resume here:** slice 1 is done; next are the deferred rows (fleet `RunStream`, chat bridge, inbox card) and slice 2 (persistent grants). Research: `plugins/secret-sharing/README.md`.

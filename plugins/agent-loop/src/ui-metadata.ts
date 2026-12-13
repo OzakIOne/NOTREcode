@@ -1,7 +1,7 @@
 import type { UiContribution } from '@notrecode/runtime-contracts/ui'
 
 /**
- * The Questions panel (`docs/research/thread-questions-2026-12-08.md` §8.3): every question of a thread, or the
+ * The Questions panel (`plugins/agent-loop/README.md`): every question of a thread, or the
  * person's across threads, with the asks the workstream contributes, grouped Open / Answered / History. It is its own
  * panel kind, not a lens inside Work, because the list must work with the workstream off; the Work card and Work rows
  * link into it instead of copying it. `multiple: true`: two Questions panels are two views with their own filters in

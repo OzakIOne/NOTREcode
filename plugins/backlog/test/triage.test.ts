@@ -8,7 +8,7 @@ import { backlogCapture, backlogCreate, backlogGet, backlogTriage } from '../src
 import { scratch, session } from './harness.ts'
 
 /**
- * Brain dumps (docs/research/linear-board.md D1, D3, L13–L14): `backlog.capture` turns a text into inbox items with
+ * Brain dumps (plugins/backlog/README.md D1, D3, L13–L14): `backlog.capture` turns a text into inbox items with
  * dshfiles' grammar, and `backlog.triage` moves what is ready out of the inbox — by rules for free, or with the judge
  * (`decide.ask`) when the board opts in. Triage never touches a field a person set and never closes a duplicate.
  */

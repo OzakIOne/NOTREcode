@@ -35,7 +35,7 @@ import { UsageTabs } from './usage-tabs.ts'
 
 /**
  * Usage, the usage plugin's panel kind and Settings section (`ui-metadata.ts`), after dshfiles' Usage page (owner round
- * 28, `docs/research/usage-panel-2026-12-05.md`): Overview, Quota, Requests and Tools under one filter bar whose range,
+ * 28, `plugins/observability/README.md`): Overview, Quota, Requests and Tools under one filter bar whose range,
  * grain, group and purpose live in the URL. Every figure is one operation's answer (`usage.dashboard`,
  * `usage.requests`, `analytics.operations`, `accounts.list`); the view only lays them out.
  */

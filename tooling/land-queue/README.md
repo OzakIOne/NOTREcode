@@ -171,8 +171,7 @@ gate that never lands records nothing as pushed. The verdict carries `SLOW <n>x 
 the gate took over 1.5 times the median of the previous seven days' gates in the same mode (at least five of them). The
 consumer mirrors the file to `$LANDQ_DIR/gates.jsonl` after each batch.
 
-A refusal also carries what a helper needs to fix it without an ssh roundtrip (2026-12-08,
-[docs/research/land-parity-2026-12-08.md](../../docs/research/land-parity-2026-12-08.md) #2): the verdict ends with
+A refusal also carries what a helper needs to fix it without an ssh roundtrip (after land's `repro`): the verdict ends with
 `repro=<sha> <command>`, the staged commit and one command that installs then reruns exactly the red step (the failing test
 files, or `node --run lint` and its siblings for a static gate), and the record keeps it as `repro{sha,run}` beside
 `tail`, the failing log's last 40 lines (ANSI stripped, 200 columns each). `landq.sh status --json` splices both fields
@@ -187,10 +186,23 @@ The backfill reads the verdicts that carry a gate time (2026-12-06 evening onwar
 `=== <time> git-batch` header and folds a pushed batch into one record. On 2026-12-07 at 10:17 it found 99 gates: p50
 4m44s, p90 9m25s, 70 % of them the whole unit project (added 29, toolchain 24, unrecorded input 14, deleted 2).
 
+## Why a landing stays near three minutes
+
+The owner asked for a batch of four to land in 3–6 minutes, not 6–20. What closed the gap, by seconds saved per hour
+of work: the selector fills a recorded-seconds budget (`LAND_TEST_BUDGET`, default 900 s, about 75–130 s wall) in tier
+order — changed test files, tree guards, same-package tests, files whose source imports a changed module, then the
+rest shortest first — and defers the rest to main-check, which names a deferred red within about 15 minutes; a
+whole-project refusal spends the same budget; long poles move to the system project; known reds come from
+main-check's results for the tip instead of a reinstall and rerun; typecheck, lint and regen run below the test steps
+(`LAND_STATIC_NICE`), since their p90 was contention for the same cores. Taken from Ataraxy Labs' land: `repro` and
+the failing tail in every refusal, `untested` and the test lock, `advise` (`test-select --advise`). Not taken: signed
+per-landing attestations and `land verify` (no third party to convince inside one owner's fleet), kept build
+outputs, SDKs and GitHub integrations.
+
 ## What a verdict says about test coverage
 
-Every verdict carries two more clauses, both advice and never a refusal (2026-12-08,
-[docs/research/land-parity-2026-12-08.md](../../docs/research/land-parity-2026-12-08.md) #5):
+Every verdict carries two more clauses, both advice and never a refusal (after land's `untested` and
+`removed_tests` / `tests_changed`):
 
 - `untested N (<paths>)`: the changed files no selected unit file read, from main-check's traced-reader record
   (`reads.json`). It names the escape that landed `notre fleet drain` with no recorded edge to

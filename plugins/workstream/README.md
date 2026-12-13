@@ -78,6 +78,36 @@ Each is an agent tool, an MCP tool, a `notre workstream …` command and a palet
 (`src/repo.ts`, read-only): `vcs.log` and `vcs.show` give first lines and changed paths, not whole descriptions of many
 revisions or file contents at a revision.
 
+## The Workstreams panel
+
+`workstream.board` answers every project in one call (one `jj log` per repository) with each row's stage, attention,
+stalled handoff and landing-queue place computed server-side; the panel and the thread's Workstream card both read it.
+
+1. **Delivery and attention are two axes.** The stage is derived, never typed: Queued → In progress → Built → Landed →
+   Closed, the same for items and asks. "Needs you" is a separate badge and preset naming the action due (decide,
+   close) and how long it waited. Stalled is a text label, a filter and a sort key, not a colour.
+2. **Linear's list and peek, Plane's peek anatomy, GitHub Projects' status column.** A stage glyph plus the line's own
+   status word, sticky group bands with counts, 36 px rows (44 on a phone), a peek floating over the list's right
+   (Enter peeks; one level is enough for seven facts), j/k and Esc with focus returned to the row, a Board on a desktop
+   only. Not copied: a colour per status word (the words are the author's), Plane's property chips, a second grouping.
+3. **Everything shareable is URL state**: view, filters, sort, selection, the changelog window. The page uses the
+   shared document column the shell's handle resizes.
+4. **The changelog** is one entry per landed `Changelog:` line, grouped by day then project, nested by area from the
+   revision's conventional-commit scope, with Copy as Markdown in the same shape.
+5. **The thread's card acts, no strip over the composer.** It is pinned first when an ask needs the person and carries
+   their Close and Decline; a row opens the panel.
+
+## History and restore
+
+Each mutation (link, unlink, asks capture, close, decide, merge) appends one row per changed field after its write
+succeeded: item, field, old and new, operation, participant, channel and thread; a preview, refusal or no-op appends
+nothing. `workstream.history` merges those rows with the changes trunk commits made to the work files (one batched
+`jj log --git` over at most 200 commits, kept by commit id), shown in the item sheet's Activity as Linear's activity
+feed and GitHub's timeline do. `workstream.restore --change <entry> [--apply]` puts one field back as a new edit of the
+work file (Notion's restore as a new version): it previews without `--apply`, refuses an agent caller and a field that
+changed again since, and cannot restore Markdown words, created, removed or moved lines, or links. A commit row's actor
+is often the lander: attribution through the landing record is not built.
+
 ## Sync after a landing
 
 `workstream.syncAfterLanding` is the sync a landing runs (plans/work/workstream-backends.md B8): every registered

@@ -3,7 +3,7 @@ import type { Question, QuestionBoard, QuestionBoardCounts, QuestionRow, WorkLin
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 
 /**
- * The one list the Questions card and panel read (`docs/research/thread-questions-2026-12-08.md` §8.2): a pure
+ * The one list the Questions card and panel read (`plugins/agent-loop/README.md`): a pure
  * projection over questions and, when the workstream plugin is loaded, the work items the person asked for. Rows keep
  * their own lifecycle's words; only grouping, ordering and the card's short list are normalized here, so the same rows
  * give the same list whatever wrote them.

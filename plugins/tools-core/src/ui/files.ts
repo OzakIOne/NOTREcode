@@ -22,7 +22,7 @@ import { FilesPackage } from './files-package.ts'
 import { type ChangeBlock, type ChangedFolder, type DeletedLine, FilesText, type Match } from './files-text.ts'
 
 /**
- * The Files panel (`plans/work/dsh-gap-2026-12-04.md` row 4), ported from dshfiles' `editor` panel and laid out like it:
+ * The Files panel (`plugins/tools-core/README.md`), ported from dshfiles' `editor` panel and laid out like it:
  * a bar with the tree toggle, the open file's path and its actions; the workspace tree above (folders listed one level
  * at a time, as they open: `fs.list`); the file below with line numbers (`fs.readText`, images through `fs.readImage`);
  * a status line. Edit turns the file into a text box and Save (⌘S) writes it with `fs.write`, which refuses a file an

@@ -15,7 +15,7 @@ import { TextKit } from '@notrecode/runtime-contracts/text'
 
 /**
  * The Runs panel (`plans/work/plugin-ui.md` §4, chunk G), rebuilt after GitHub Actions' run list, Inngest's filter bar
- * and Temporal's state words (docs/research/panels-r29b-2026-12-05.md): one row per run, named by the thread it drives
+ * and Temporal's state words (plugins/runs/README.md): one row per run, named by the thread it drives
  * (its title from `threads.list`, an optional peer) or by its kind, a state mark, the first line of a failure under the
  * name in red, the duration and age at the end, the short id muted; running runs first, a running run nothing moved for
  * ten minutes flagged as maybe stuck; All / Running / Failed as the state filter; the whole row opens the run's stored

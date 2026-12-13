@@ -9,7 +9,7 @@ import { accountProvisionResourceOf, type GrantedCapability, type ProvisionPeerA
 /* oxlint-disable antislop/no-export-bag -- this module is one seam: the target mounts its peer-facing half and the sender its caller half, so the operations, the schemas and the mount lists they need travel together. */
 /**
  * Relaying one provider device challenge to the installation owner, and nothing else
- * (`plans/work/fleet-accounts-research.md` §7(c)). A subscription cannot be copied, so the target's own official CLI
+ * (`plugins/ai-accounts/README.md`). A subscription cannot be copied, so the target's own official CLI
  * signs in there; a person still has to read a page and approve a code. This module carries the challenge — the page and
  * the one-time code — from the target that prints it to the owner who approves it, over the same signed peer channel
  * every other peer call uses, and carries nothing else in either direction.

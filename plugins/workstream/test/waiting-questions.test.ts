@@ -4,7 +4,7 @@ import type { Question } from '@notrecode/agent-loop/questions'
 import { waitingQuestionsOf } from '../src/waiting-questions.ts'
 
 /**
- * The reverse of a question's link (`docs/research/thread-questions-2026-12-08.md` §8.1, decision 1): the item's side is
+ * The reverse of a question's link (`plugins/agent-loop/README.md`): the item's side is
  * derived from the question's own record, so the Questions link stays the single source of truth and the item stores
  * nothing. The board with both plugins loaded is `plugins/agent-loop/test/questions-work-items.test.ts`.
  */

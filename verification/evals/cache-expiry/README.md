@@ -1,7 +1,30 @@
 # Cache expiry eval
 
 What an idle thread should do before its prompt cache expires: nothing, keep-warm pings, a compaction, or a longer
-cache lifetime. Results and the ranked policy: [docs/research/cache-expiry-2026-12-08.md](../../../docs/research/cache-expiry-2026-12-08.md).
+cache lifetime. The defaults it set live in `@notrecode/agent-loop` ([README](../../../plugins/agent-loop/README.md),
+`promptCache.warm` and `promptCache.preExpiryCompaction`).
+
+## The policy it measured
+
+Over 21 days of the owner's threads (2 224 sessions, 279 381 model requests), with quality judged by two judges on
+n = 22 real root threads:
+
+1. **A hot thread needs nothing**: the fixed-fraction compaction at `0.8 × window` is what fires, and its cached summary
+   pays after 1.8 later steps on Anthropic, 0.05 on DeepSeek.
+2. **Keep the cache warm only where a ping pays**: a root thread on a 5-minute cache (`anthropic/*`) idle 4.5–30 min
+   (extra spend vs a perfect cache 38.8% → 13.5%), and one ping at 27 min on a ~30-minute cache (`opencode-go/*`,
+   6.8% → 2.7%). Past that a thread rarely returns (P(return | idle ≥ 55 min) = 0.20).
+3. **Never warm or compact a subagent thread**: it comes back 2% of the time, so either costs more than the miss.
+4. **A CLI route (Claude Code, Codex) and DeepSeek direct need nothing from notrecode**: the CLI keeps its own cache
+   (96.9% read after 4.5 min idle, 99.3% after 6 min, on the wire) and DeepSeek's disk cache outlives the gaps.
+5. **Pre-expiry compaction stays off**: the post-compaction prompt is 0.32 of the original, not the 0.14 a first pass
+   assumed, so warming wins every measured route (16.9% against warming's 13.5% on a 5-minute cache).
+6. **Hand off only when the work is done** (`threads.handoff --mode summarize`); when resuming after expiry, pruning old
+   tool outputs drops 15% of the prompt at the median with no model call. Neither pruning nor summarizing lowered the
+   judged quality.
+
+Unverified: a real Anthropic API cache hit (the 5-minute route is priced from the documentation) and the ~30-minute
+lifetime past one 25-minute ping.
 
 | File            | What                                                                                                                                                                                                                                                         |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

@@ -5,7 +5,7 @@ import { Fields, Intent, Link, type Plan, Proposal, SyncStoreFailure, type Writt
 import { SyncReconcile } from './reconcile.ts'
 
 /**
- * The sync state of one consumer, in that consumer's own SQLite (docs/research/sync-engine-2026-12-07.md §9.9): links
+ * The sync state of one consumer, in that consumer's own SQLite (packages/sync/README.md): links
  * with their agreed base values, the outbox of frozen writes, the proposals waiting on a person, and the last scanned
  * commit. Tables carry the consumer's prefix and run inside the consumer's own `migrate`, so two consumers in one
  * database never share a table. Written against Effect `SqlClient` only: the same code runs on a Node file database and

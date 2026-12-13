@@ -4,7 +4,7 @@ import { Effect } from 'effect'
 import { openSession, openThreads, platform, seeText, type Viewport } from './dev-session.ts'
 
 /**
- * A row's action panel on the real app (Raycast's ⌘K on a selected item, docs/research/poc-row-action-panel.md): with a
+ * A row's action panel on the real app (Raycast's ⌘K on a selected item, docs/guide/plugin-author.md): with a
  * thread row focused, Mod+. opens the palette on that thread's actions alone: the threads plugin's curated `rowActions`
  * (eight at most) that take a thread. Archive leads (Enter), Fork follows (Mod+Enter); each opens its own form with the thread
  * filled in, and the form's Run is what writes. Escape goes back one level. ⌘K on the row lists all of them above
@@ -108,7 +108,7 @@ describe('a row action panel', () => {
           yield* wait(page, '#tool-result')
           yield* wait(page, `#threads [data-thread="${threadId}"]`, 'detached')
           // Archiving closes the thread's own tab, and the layout hands the focus to the rail behind the palette (a known gap,
-          // docs/research/poc-row-action-panel.md): the person clicks back into the form, as this does.
+          // docs/guide/plugin-author.md): the person clicks back into the form, as this does.
           yield* Effect.promise(() => page.locator('#tool-run').focus())
 
           // Back one level at a time: the form, the actions, then Everything, then closed.

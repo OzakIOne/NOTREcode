@@ -37,4 +37,4 @@ budget is honest about being a floor, which is why a truncated snapshot says so.
   snapshot with its age and never waits for it.
 - At 39 GB/min the first scan of a nearly empty installation is seconds; the cost is the 9.5 M files, not the bytes.
 - The next win is directory-level reuse (a workspace whose top-level mtimes did not change), and it needs this number
-  first: the deferral is recorded in `docs/research/disk-usage-2026-12-07.md` §6.7.
+  first: the deferral is recorded in `plugins/disk/README.md`

@@ -22,7 +22,7 @@ import {
 import { questionContributions } from '../src/questions.ts'
 
 /**
- * Slice 1 of docs/research/thread-questions-2026-12-08.md: the record and its provenance. Where a question was asked is
+ * Slice 1 of plugins/agent-loop/README.md: the record and its provenance. Where a question was asked is
  * stored at ask time, an answer from a chat reply is only the person's after they confirm it, and an agent can withdraw
  * its own open question. The first test is Sol's (§5): a genuine "yes" proposed for the wrong question leaves it open
  * and resumes nothing.

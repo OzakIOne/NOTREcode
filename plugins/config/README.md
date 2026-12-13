@@ -262,6 +262,14 @@ repository commits none: `minimal`, `full` and the shipped `standard` are the pr
 4. **Import is two steps.** The preview is the default and writes nothing; `apply` needs an explicit `confirm` (no default) and the CLI asks once (or `--yes`), the web view only offers Apply after a preview.
 5. **Live by default, restart only with a reason.** A write through the runtime's store calls `LiveConfig.apply` and returns what it did; an editor's save reaches the same apply through the store's `changes`. Restart-only keys are few and each says why (storage open for the process's life, the plugin host fixed at start, entry points that stamped the identity on their calls).
 
+## Design: the change history
+
+After VS Code's Timeline and Settings Sync activity, and Figma's version history: changes newest first by day, each
+with its key, the old value struck through and the new one, the layer (and profile) it wrote, who made it and how (set,
+unset, reverted, undone, imported; a person or an agent). Revert is per change and adds a new change, as Figma's
+restore does; a row whose value moved on shows the value there now instead of Revert. Key text and layer filters live
+in the URL. Chrome's all-or-nothing reset is what this avoids.
+
 ## Tests
 
 `pnpm exec vitest run plugins/config` (unit):

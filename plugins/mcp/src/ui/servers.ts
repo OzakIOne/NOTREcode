@@ -31,7 +31,7 @@ import { mcpServersSettingsSection } from '../ui-metadata.ts'
 
 /**
  * MCP servers, as dshfiles' quick panel draws them (`<dshfiles>/plugins/@dshfiles/mcp-servers/src/mcp-quick-panel.tsx`,
- * owner round 35 item 7, `docs/research/mcp-servers-composer-2026-12-06.md`): a header with what is connected, a search,
+ * owner round 35 item 7, `plugins/mcp/README.md`): a header with what is connected, a search,
  * the servers failed first (a 32 px transport glyph, the name, one status line, the fix that matches, a ⋯ that opens the
  * details with Edit and Remove), and a footer with Refresh, Manage and Add server.
  *

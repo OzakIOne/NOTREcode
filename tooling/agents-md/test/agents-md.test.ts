@@ -399,8 +399,8 @@ describe('AGENTS.md checks', () => {
         // two are skipped there and its research notes are held to the same rule as a plan.
         const docs = (yield* fs.glob('docs/**/*.md', { root })).toSorted()
         const docsCheck = yield* checkLinks({ root, files: docs, ignoredTargets: 'skip' })
-        assert.isAtLeast(docsCheck.files, 300, 'the docs walk must read the research notes, the guides and the start pages')
-        assert.isAtLeast(docsCheck.links, 300, 'the docs walk must read the links, not only the file names')
+        assert.isAtLeast(docsCheck.files, 150, 'the docs walk must read the research notes, the guides and the start pages')
+        assert.isAtLeast(docsCheck.links, 150, 'the docs walk must read the links, not only the file names')
         assert.deepStrictEqual(
           docsCheck.dead,
           [],
@@ -418,7 +418,7 @@ describe('AGENTS.md checks', () => {
           ),
         )(yield* fs.readFileString(path.join(root, 'tooling/agents-md/baseline.json')))
         const mentions = yield* checkMentions({ root, files: [...new Set([...files, ...docs])].toSorted(), baseline })
-        assert.isAtLeast(mentions.files, 400, 'the mention walk reads the same corpus as the link walk')
+        assert.isAtLeast(mentions.files, 250, 'the mention walk reads the same corpus as the link walk')
         assert.isAtLeast(mentions.mentions, 700, 'the mention walk reads the backticked paths and scripts, not only the file names')
         assert.deepStrictEqual(
           mentions.stale,

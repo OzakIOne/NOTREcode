@@ -22,7 +22,7 @@ import {
 import { questionContributions } from '../src/questions.ts'
 
 /**
- * The reverse of a question's link (`docs/research/thread-questions-2026-12-08.md` §8.1, decision 1): a work item names
+ * The reverse of a question's link (`plugins/agent-loop/README.md`): a work item names
  * the questions it waits on, derived on every board read from the Questions plugin's own records. Nothing is stored on
  * the item and nothing is imported between the plugins: the workstream reads `questions.list` through the kernel, so the
  * link stays the single source of truth and an answered or unlinked question drops out without a write.

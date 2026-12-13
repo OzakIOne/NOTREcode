@@ -114,6 +114,15 @@ Export `NOTRECODE_SECRET_<ALIAS>` on the server. A missing block, endpoint or re
 | `001-artifacts-catalog` | `artifacts`       | `artifacts` table and indexes, `artifact_handle_key` |
 | `001-artifact-blobs`    | `artifacts-blobs` | `artifact_blobs` (only when `store: 'sqlite'`)       |
 
+## Design: the Media panel
+
+Every picture of a thread by day, newest at the bottom like the chat with a Newest first switch per panel, as its own
+panel kind beside the thread rather than a strip inside it. A justified grid for pictures, fixed 4:3
+tiles for pages and files, sticky day headers and a date rail (hidden on a phone), a viewer with ← →, actual size, copy,
+download and Jump to message. A message holding exactly two pictures pairs them as before/after side by side.
+`artifacts.media` reads through `messages.list` as the caller, and an image the agent names resolves only inside the
+thread's workspace. Not built: a virtual grid for thousands of pictures, use in the next message.
+
 ## Tests
 
 `pnpm exec vitest run plugins/artifacts` (53 in-process tests, `test/s3-store.test.ts` proving the S3 store and its R2 preset against a loopback S3 server that verifies every SigV4 signature): `test/source-guards.test.ts` covers the guards (remote MCP and relay callers refused for `path` with a hint, directly and through `messages.send`; `allowRemotePaths` limited to the workspace root (`..` and a foreign absolute path refused, the local participant unaffected); an agent inside its workspace, refused for `..`, a foreign absolute path and a symbolic link out, and without `workspace.root`; a host resolving to a private or metadata address refused before any request; a redirect to `169.254.169.254` refused, a same-host redirect followed, a redirect loop stopped at `maxRedirects`); digest dedupe and the file on disk, the SQLite store, handles (wrong artifact, tampered, expired with `TestClock`), removal opt-in, `maxBytes` (text, base64), `maxTotalBytes`, exactly-one-source, retention and prune with `TestClock`, path and URL sources against a loopback HTTP stub (private host refused, oversize body, non-http), sniffing; `messages.send` attachments (pinned, thread-tagged, references only, attachments-only messages, failure without posting, the hint without the plugin); model attachments through the scripted provider's prompt (vision file part, non-vision description, text inlining and descriptions, tool-result screenshot, image budget) and over HTTP for Anthropic (`image` base64 block) and an OpenAI-compatible server (`image_url` data URL). `packages/runtime/test/artifacts-route.system.test.ts` serves a handle over the server profile (200, 403, 400, HTML downloaded). CLI: `apps/cli/test/attachments.test.ts` (recorded output in `apps/cli/artifacts/chat-attach*.txt`, `artifacts-list.txt`, `print-mention-image.txt`). Web: `apps/web/test/attachments.system.test.ts` (screenshots `apps/web/artifacts/{desktop,phone}-attachments-*.png`). TUI: `apps/tui/test/__screens__/attachment-chip-80x16.txt`.

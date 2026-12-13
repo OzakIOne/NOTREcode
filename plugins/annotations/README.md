@@ -35,3 +35,12 @@ Delta from DSH: the underline marks the quoted words themselves (CSS Custom High
 pin per draft in the margin at the passage's first line instead of a column of numbered markers, and one popover at a
 time instead of a stack; on a phone the underlined text is what a finger presses. Drafts survive a reload. DSH's
 "Quote text" action is left out.
+
+## Design: comments on code lines
+
+Annotations are the one way to comment on lines, in a diff or a plain file (golden rule 15): a code comment is the same
+draft as a quote, with a `path` and lines; the comments plugin is people-only discussion the agent never reads. After
+GitHub's review: a line-number press selects, Shift-press extends a range, the box opens under the last line, pending
+comments stay as cards under their lines, and one foot bar (Graphite's submit bar) counts them and sends them all to a
+chosen thread. The agent reads `path:start-end` and the fenced code before the remark, as Cursor's and VS Code's "Add to
+chat" send it. "Comment on lines 4–5" stays visible under a selection, since a phone has no hover.

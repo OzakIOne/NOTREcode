@@ -27,7 +27,7 @@ import {
 import { HostFormat } from './format.ts'
 
 /**
- * The Host panel (owner round 28 item 6; `docs/research/host-performance-2026-12-05.md`). Stats' and btop's summary on
+ * The Host panel (owner round 28 item 6; `plugins/host-monitor/README.md`). Stats' and btop's summary on
  * top — CPU, Memory, Load, Disk and Network, each a current value over its history — then what notrecode causes on the
  * machine, one row per owner, then htop's and Activity Monitor's process table: sortable columns, one filter field, a
  * notrecode / All scope, and End on the rows notrecode owns, asked once on the row as btop does. It polls every two

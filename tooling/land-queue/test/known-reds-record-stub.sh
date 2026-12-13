@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # known-reds-record-stub.sh [<land-git.sh>]: triage answers "is this test red on main?" from main-check's recorded full
-# run (2026-12-08, docs/research/landing-speed-2026-12-08.md #4), not by reinstalling and rerunning every failing file in
+# run (2026-12-08, tooling/land-queue/README.md), not by reinstalling and rerunning every failing file in
 # a worktree at origin/main (4 min in one gate). `record_answer` reads `<test map>/sha` and the `failed` flag in
 # `<test map>/results.json`; a file recorded green cannot be red on main, one recorded red is, and only a file no record
 # saw, or one a landing touched since that sha, still runs in the worktree. Runs the real `known_reds` against a fake

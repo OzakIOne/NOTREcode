@@ -10,7 +10,7 @@ import { parseSync, Visitor } from 'oxc-parser'
  * The question this answers is the owner's: is everything stuffed into a few plugins, so nobody can provide a different
  * implementation for one part? Size is the proxy: a plugin past `maxSourceLines` or `maxOperations` is big enough that
  * its parts may deserve separate interfaces, and `god-plugins.allow.json` holds the audit's verdict for each one
- * (`docs/research/composition-audit-2.md`): `split` means a concern in it has a seam worth cutting, `keep` means the parts
+ * (`tooling/composition/README.md`): `split` means a concern in it has a seam worth cutting, `keep` means the parts
  * share one lifecycle — and the second adapter column says whether a seam already has two implementations today.
  *
  * A row that no longer applies fails too: a plugin split below the threshold, or removed, must lose its row, so the list
@@ -152,7 +152,7 @@ const judge = (input: { readonly weights: ReadonlyArray<PluginWeight>; readonly 
 const describe = (weight: PluginWeight): string =>
   `${weight.directory} (${weight.lines.toLocaleString('en-US')} lines, ${weight.operations} operation${weight.operations === 1 ? '' : 's'})`
 
-/** The ranking as a markdown table, for `docs/research/composition-audit-2.md`. */
+/** The ranking as a markdown table, for `tooling/composition/README.md`. */
 const table = (ranked: ReadonlyArray<Ranked>): string =>
   [
     '| # | plugin | source lines | operations | concerns | verdict |',
@@ -212,7 +212,7 @@ const program = Effect.gen(function* () {
       for (const weight of judgement.unlisted) yield* Console.error(`unlisted: ${GodPlugins.describe(weight)}`)
       return yield* new GodPluginsUnreviewed({
         message: `${judgement.unlisted.length} plugin(s) past ${maxSourceLines} source lines or ${maxOperations} operations have no reviewed row.`,
-        hint: 'Add each to tooling/composition/god-plugins.allow.json with its concerns and a verdict, and its row to docs/research/composition-audit-2.md.',
+        hint: 'Add each to tooling/composition/god-plugins.allow.json with its concerns and a verdict, and its row to tooling/composition/README.md.',
       })
     }
     return yield* Console.log(GodPlugins.table(judgement.ranked))
@@ -229,14 +229,14 @@ const program = Effect.gen(function* () {
     for (const weight of judgement.unlisted) yield* Console.error(`unlisted: ${GodPlugins.describe(weight)}`)
     return yield* new GodPluginsUnreviewed({
       message: `${judgement.unlisted.length} plugin(s) past ${maxSourceLines} source lines or ${maxOperations} operations have no reviewed row.`,
-      hint: 'Audit each one: name its separately swappable concerns, its would-be interface and whether a second adapter exists today, then add its row to tooling/composition/god-plugins.allow.json and docs/research/composition-audit-2.md. If it is past the threshold for no audited reason, split it instead.',
+      hint: 'Audit each one: name its separately swappable concerns, its would-be interface and whether a second adapter exists today, then add its row to tooling/composition/god-plugins.allow.json and tooling/composition/README.md. If it is past the threshold for no audited reason, split it instead.',
     })
   }
   if (judgement.stale.length > 0) {
     for (const row of judgement.stale) yield* Console.error(`stale: ${row.plugin} is under both thresholds`)
     return yield* new GodPluginsStale({
       message: `${judgement.stale.length} allowlist row(s) name a plugin that is no longer past a threshold.`,
-      hint: 'Drop each row from tooling/composition/god-plugins.allow.json and its line from docs/research/composition-audit-2.md: the split landed, or the plugin left.',
+      hint: 'Drop each row from tooling/composition/god-plugins.allow.json and its line from tooling/composition/README.md: the split landed, or the plugin left.',
     })
   }
   return yield* Console.log(`No plugin past a threshold is unreviewed.`)

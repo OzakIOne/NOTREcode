@@ -17,7 +17,7 @@ import { toolsList } from '@notrecode/mcp/contracts'
 import { ListedRule, policiesCheck, policiesList, policiesRemove } from '../contracts.ts'
 
 /**
- * The Policies panel (`plans/work/plugin-ui.md` §7, row `policies`; rebuilt after `docs/research/policies-workspaces-2026-12-05.md`):
+ * The Policies panel (`plans/work/plugin-ui.md` §7, row `policies`; rebuilt after `plugins/policies/README.md`):
  * the deny rules in force, read with `policies.list`, drawn as Cloudflare's custom rules list draws its rules (the
  * condition in words, the action, on or off, where it comes from); a tester after Tailscale's policy preview that picks
  * the operation from every one the page can call and asks its input with the palette's own form (no id and no JSON

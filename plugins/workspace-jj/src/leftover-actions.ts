@@ -16,7 +16,7 @@ import type { Jj } from './jj.ts'
 import { vcsAbandon, vcsBookmarkSet } from './vcs-contracts.ts'
 
 /**
- * The work a leftover holds, as rows (owner round 84; `docs/research/leftovers-panel-2026-12-07.md` §5): the changes a
+ * The work a leftover holds, as rows (owner round 84; `plugins/leftovers/README.md`): the changes a
  * thread workspace or a stray JJ workspace holds that nothing durable keeps, the ignored files a delete would destroy, and
  * the writes that decide it — land (integrate, or put a bookmark on a stray workspace's work), abandon (through
  * `vcs.abandon`, which `vcs.undo` brings back). Removal is the leftovers plugin's own reap, through `workspaces.remove`.

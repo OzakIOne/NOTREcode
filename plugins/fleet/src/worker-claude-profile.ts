@@ -2,7 +2,7 @@ import { layerEnvSecrets, Secrets } from '@notrecode/runtime-contracts/secrets'
 import { Config, ConfigProvider, Effect, FileSystem, Option, Path, Redacted, Schema } from 'effect'
 
 /**
- * A worker-local Claude launch (VISION §9.6, [fleet-accounts-research](../../../plans/work/fleet-accounts-research.md)
+ * A worker-local Claude launch (VISION §9.6, [ai-accounts README](../../ai-accounts/README.md)
  * §7b): the coordinator names an opaque account id, and this machine — never the coordinator — holds both the official
  * CLI's home and the token it signs in with. The binding is a file the machine's owner writes, so a joined host that
  * keeps no registry holds no Claude account and cannot mint one.

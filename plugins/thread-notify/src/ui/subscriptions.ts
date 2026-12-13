@@ -16,7 +16,7 @@ import { allThreadEvents, SubscriptionEntry, ThreadEvent, threadsMute, threadsSu
 
 /**
  * The Subscriptions panel (VISION collaboration §27), rebuilt after Linear's issue subscribers and GitHub's notification
- * subscriptions (docs/research/panels-r29b-2026-12-05.md): one thread's turn-end notices, both directions — the threads
+ * subscriptions (plugins/thread-notify/README.md): one thread's turn-end notices, both directions — the threads
  * it listens to, the threads listening to it — each row the other thread's title, whether it wakes, since when and how
  * it began. The thread is the one the panel was opened on (`threadId`), else the newest, and another is picked from a
  * searchable list, never a native select. An empty direction is one quiet line, and a thread with neither is one empty

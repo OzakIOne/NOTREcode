@@ -9,7 +9,7 @@ import { UsageDashboard, usageDashboard, UsageDimension, UsageEntry, UsageGrain,
 import { TableSort } from './usage-sort.ts'
 
 /**
- * The Usage page's state, URL and reads (dshfiles' Usage page, `docs/research/usage-panel-2026-12-05.md`): four tabs,
+ * The Usage page's state, URL and reads (dshfiles' Usage page, `plugins/observability/README.md`): four tabs,
  * a range preset or a custom window, the grain, the group and the purpose, all in the address bar, so a link opens the
  * same view. The reads are `usage.dashboard`, `usage.requests`, `analytics.operations` and `accounts.list`.
  */

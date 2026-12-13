@@ -6,7 +6,7 @@ import { WorkstreamHeadline } from './headline.ts'
 import { type WorkFile, WorkstreamMarkdown } from './markdown.ts'
 
 /**
- * The board's change history as the workstream operations make it (docs/research/workstream-history-2026-12-11.md):
+ * The board's change history as the workstream operations make it (plugins/workstream/README.md):
  * one row per changed field of one item, with who made it, from which surface, in which thread, old → new. The
  * operations append only after their write succeeded, so a preview or a refused call leaves nothing.
  */
@@ -157,7 +157,7 @@ const storageFailure = (cause: { readonly message: string }) =>
 /**
  * The changes per trunk commit, kept by commit id: a landed commit never changes, so a history page parses it once per
  * installation instead of once per run. It is a rebuildable projection, never the source of truth
- * (`docs/research/workstream-history-2026-12-11.md`), and a row names the work roots it was read under, because another
+ * (`plugins/workstream/README.md`), and a row names the work roots it was read under, because another
  * `workstream.roots` reads other paths.
  */
 const cacheMigration = {

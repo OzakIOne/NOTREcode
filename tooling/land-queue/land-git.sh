@@ -8,7 +8,7 @@
 # A refusal also carries `repro=<sha> <command>`: the staged commit, and the exact command that reproduces the red step in
 # a checkout of it (it installs first). The gate record keeps that command as `repro{sha,run}` and the failing log's last
 # 40 lines as `tail`, so a helper fixes a refusal without an ssh roundtrip to read the log (2026-12-08,
-# docs/research/land-parity-2026-12-08.md #2).
+# tooling/land-queue/README.md).
 # A Linux lander cannot check the macOS-only TUI frames (the caffeinate snapshots under apps/tui/test/__screens__): its
 # verdicts carry `frames=mac-only`, one word, so a Mac session knows the refresh is still owed.
 set -uo pipefail
@@ -80,7 +80,7 @@ KR=$LANDER_KNOWN_REDS; MW=$LANDER_MAIN_WT
 # Only `<file>.test.ts[ > <test>]` counts as an id (2026-12-06, previous version: land-git.sh.bak-oom): a verdict's
 # "first new" named a stray log line (`[22:11:06.350] ERROR (#1): …`) when vitest died without a FAIL line.
 failing_ids() { sed 's/\x1b\[[0-9;]*m//g' "$1" | grep -E '^ FAIL ' | sed -E 's/^ FAIL +(\|?[a-z]+\|? +)?//; s/ +\[ [^]]* \]$//; s/ +[0-9]+ms$//' | grep -E '^[^ ]+\.test\.[cm]?[jt]sx?( > |$)' | sort -u; }
-# A refusal a helper can act on without an ssh roundtrip (2026-12-08, docs/research/land-parity-2026-12-08.md #2):
+# A refusal a helper can act on without an ssh roundtrip (2026-12-08, tooling/land-queue/README.md):
 # repro_command names the staged commit and the exact red step; log_tail keeps the last 40 lines of that step's log. The
 # command installs first because a checkout of the sha is a fresh one (`pnpm install --frozen-lockfile`), then reruns only
 # what the gate failed on (the failing test files, or the project's own command for a static step).
@@ -111,7 +111,7 @@ log_tail() { # log_tail <gate> → the last 40 lines of its log, ANSI stripped, 
   [ -f "$log" ] || return 0
   sed 's/\x1b\[[0-9;]*m//g' "$log" | tail -40 | cut -c1-200
 }
-# What no test read and what the line did to tests (2026-12-08, docs/research/land-parity-2026-12-08.md #5): advice in the
+# What no test read and what the line did to tests (2026-12-08, tooling/land-queue/README.md): advice in the
 # verdict, never a refusal. `verdict-notes.ts` reads the gate's own file list and main-check's traced reads, so the clause
 # names the changed files no selected unit file opened and the test files the line edited, deleted, added or newly skipped.
 # A gate with no recorded file list says `untested unknown`, and a gated tree without the helper says nothing at all.
@@ -168,7 +168,7 @@ SHARD_ABOVE=${LAND_SHARD_ABOVE:-60}; SHARD_SPEED=${LAND_SHARD_SPEED:-12.7}
 # time"): the selection is cut to LAND_TEST_BUDGET recorded seconds (900, results.json time), nearest files first, and no
 # file over LAND_FILE_MAX recorded seconds (90) runs in a gate; the rest is `deferred` in select.json and the verdict, and
 # main-check.sh runs it with the whole unit project after the push. Before: tests p50 418 s, selections p50 775 files
-# (docs/research/landing-speed-2026-12-08.md). LAND_TEST_BUDGET=off runs the whole selection.
+# (tooling/land-queue/README.md). LAND_TEST_BUDGET=off runs the whole selection.
 TEST_BUDGET=${LAND_TEST_BUDGET:-900}; FILE_MAX=${LAND_FILE_MAX:-90}
 # Each budgeted file also costs LAND_FILE_OVERHEAD seconds (1): the recorded duration leaves out import, transform and
 # setup, so the 900 s budget let 1,862 tiny files through and the first budgeted gate's tests step took 405 s (16:30,
@@ -445,7 +445,7 @@ unit_tests() { # → tests.log; SELECTNOTE says what ran and why
   plain_run tests $(cat "$G/extra.files"); extra_done $?
 }
 
-# 2026-12-08 (docs/research/landing-speed-2026-12-08.md #4): triage used to answer "is this test red on main?" by
+# 2026-12-08 (tooling/land-queue/README.md): triage used to answer "is this test red on main?" by
 # installing and rerunning the files in a worktree at origin/main — 4 minutes in one gate, and main has to be installed
 # again for a question a full run already answered. main-check runs the whole unit project on main after every push and
 # leaves results.json (a `failed` flag per file) beside the sha it ran: a file recorded green cannot be red on main, a
@@ -807,7 +807,7 @@ gates() { # gates → 0 when every gate passes; FAILGATE/FAILLINE set otherwise
   gm() { local n=$1; shift; g "$n" "$@"; eval "SP_$n=\$!"; }
   # gs: a static step (typecheck, lint, fmt, regen, map, features) at LAND_STATIC_NICE (10) below the test steps. They ran
   # at the unit shard's priority on its own cores: p90 typecheck 194 s, lint 202 s, regen 207 s against p50 67/76/69 s
-  # (docs/research/land-parity-2026-12-08.md #3), while the tests step (405-643 s) is the gate's wall time. Lowered, they
+  # (tooling/land-queue/README.md), while the tests step (405-643 s) is the gate's wall time. Lowered, they
   # still end before the tests and give way to the shard. LAND_STATIC_NICE=0 keeps them level.
   gs() { STEP_NICE=${LAND_STATIC_NICE:-10} gm "$@"; }
   # What this gate started and lost (golden rule 13): a test step ended by fail_fast, or a vitest run killed outright,

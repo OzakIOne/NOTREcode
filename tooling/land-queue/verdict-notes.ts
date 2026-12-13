@@ -6,7 +6,7 @@ import { Console, Duration, Effect, FileSystem, Option, Path, Schema, Stdio } fr
 /**
  * `node tooling/land-queue/verdict-notes.ts --base <rev> --selected <file> --reads <reads.json> [--line]`: the two facts
  * a landing verdict carries about test coverage, both advice only and never a refusal (2026-12-08,
- * docs/research/land-parity-2026-12-08.md #5):
+ * tooling/land-queue/README.md):
  *
  * - `untested`: the changed files no selected `unit` file read. The read set is main-check's traced-reader record
  *   (`reads.json`, `tooling/vitest/trace-reads.ts`), so a data file a test opens at run time counts as read and a source

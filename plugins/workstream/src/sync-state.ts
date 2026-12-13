@@ -4,7 +4,7 @@ import { SqlClient } from 'effect/sql'
 
 /**
  * The sync state of the workstream consumer, kept on the shared sync engine (plans/work/workstream-backends.md B4,
- * docs/research/sync-engine-2026-12-07.md §9.9): links with the agreed value of every compared field, the outbox of frozen
+ * packages/sync/README.md): links with the agreed value of every compared field, the outbox of frozen
  * writes, the proposals waiting on a person, and the scanned commit.
  *
  * The tables carry the `workstream` prefix and run inside this plugin's own `migrate`, so no two consumers share a row.

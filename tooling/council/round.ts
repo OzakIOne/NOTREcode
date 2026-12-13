@@ -2,7 +2,7 @@ import { Effect, FileSystem, Path, Schema } from 'effect'
 
 /**
  * Whether one council round counts (`ask-council`, `replicate-best` §5, `blind-council`). Every rule here is a failure
- * a past round paid for (docs/research/council-and-design-lessons-2026-12-08.md): a text-only Flash seat scoring 9 on a
+ * a past round paid for (.agents/skills/ask-council/SKILL.md): a text-only Flash seat scoring 9 on a
  * description, a reference sent as a link, Codex reading no prompt because the images came first, empty answers read as
  * agreement, a "council" of two Flash accounts. The checker reads the round's files and refuses; it runs no seat.
  */

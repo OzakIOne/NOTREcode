@@ -176,6 +176,16 @@ and retains the last `retainEvents` events, so a watch passing `after` resumes g
 D16/D17): `notre wake <thread> on event mcp:github --event notifications/resources/updated`. The hub's sequence restarts
 with the process, so that source is live-only.
 
+## Design: servers from the composer
+
+`/mcp-servers` opens dshfiles' quick panel above the composer (`thread.composer.popover`) instead of navigating away:
+search, failed servers first with a transport glyph, a status line, Reconnect, and a `⋯` with Edit and a confirmed
+Remove; Refresh, Manage and Add at the foot. One add/edit form (Command or URL, `secret:` rows, "Save and connect"
+naming what runs) serves the popover and Settings › MCP servers. `mcp.servers.enable` / `disable` switch a server Off
+without removing it. Left for later ([plans/31-deferred.md](../../plans/31-deferred.md)): known providers as plugin data,
+registry search, browser sign-in, a card in the thread when the agent calls a failed server's tool, per-tool toggles
+and per-thread scope.
+
 ## Tests
 
 1. [test/server.test.ts](test/server.test.ts) (in-process, `McpTest`): `tools/list` serves marked operations with the

@@ -41,7 +41,6 @@ without spending tokens.
 
 Seats through the official CLIs, read-only, each round on the current captures next to GitHub's suggested change
 (`b1`): Claude Opus 5.5 on the "Claude A" account, GPT 6.2 Sol (Codex), DeepSeek 4.1 Flash (OpenCode Go, pixels).
-Answers verbatim in [memory-review-2026-12-07/](memory-review-2026-12-07/).
 
 | Seat           | R1        | R2  | R3  | R4  | R5  | R6    |
 | -------------- | --------- | --- | --- | --- | --- | ----- |

@@ -12,7 +12,7 @@ import { workCard, workPanel } from '../src/ui-metadata.ts'
 import workIsland, { CopyLink, CopyValue, LoadBoard, LoadHistory, ReadOpening, ResolveAsk, WorkMessage, WorkNoDeps, WorkRows, workUrl } from '../src/ui/work.ts'
 
 /**
- * The Work panel (docs/research/work-panel-2026-12-07.md): Linear's list grouped by stage, a desktop board over the same
+ * The Work panel (plugins/workstream/README.md): Linear's list grouped by stage, a desktop board over the same
  * rows, the landed changelog by week, "Needs you" as a preset, a detail pane where the person closes or declines an ask,
  * and every filter in the panel's own URL state.
  */

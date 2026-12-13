@@ -12,7 +12,7 @@ import { LoadDashboard, LoadQuota, LoadRequests, UsageEvents, ReadInstance, Usag
 import { defaultFilters } from '../src/ui/usage-model.ts'
 
 /**
- * Observe › Usage after dshfiles' Usage page (owner round 28, `docs/research/usage-panel-2026-12-05.md`). The store is
+ * Observe › Usage after dshfiles' Usage page (owner round 28, `plugins/observability/README.md`). The store is
  * real: `usage.record` writes rows into SQLite, and each screen is built from what `usage.dashboard` and
  * `usage.requests` answer there. No fixture stands in for a number.
  */

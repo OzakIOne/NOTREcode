@@ -132,6 +132,27 @@ program.pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, Wo
    timer; the work happens when the loop asks for that step's context, so a step over a large read set costs one `stat`
    per read file. Receipts are per thread and per process, like the ledger's.
 
+## Design: the Files panel
+
+After GitHub's code view and VS Code: a 260 px tree beside the file, hidden with one button, and one pane at a time with
+Back on a narrow pane (GitHub mobile). Go to file sits in the tree's bar with VS Code's keys and syntax (⌘P, `path:42`,
+`:42`); breadcrumbs reveal the folder. The find box is the panel's own (⌘F), since the browser's would search every
+panel of the dock. Changes against the thread's base (`reviews.threadDiff`) show inline in the same viewer, as Zed
+expands hunks: one renderer, the whole file in view, `+N −M` toggles it in the URL. Editing lays a text box over the
+highlighted lines (GitHub's editor), reading stays the default. Rendered documents default to Preview with Source one
+click away; the changed-files list is a tree or a list with compacted folder chains, a whole row toggles a folder, a quick
+diff peek opens inline under the change, and icons go filename → extension → generic. No status bar, file tabs or find
+toggles. Not built: indent on Tab, virtualisation past 5 000 lines, opening a deleted file, Compare on a save conflict.
+
+## Design: opening any file on the machine
+
+The Files panel also opens paths outside the workspace instead of a second file view: Go to file (⌘P) takes `/…` or
+`~/…`, and Browse… lists home, the mounted volumes and recent folders (VS Code's Open, Zed's, DSH's and Finder's).
+`fs.open` and `fs.browseRoots` are owner-only reads, never agent tools, and keep the resolver's guard: a hidden folder at
+the top of home or of a volume and any `.env*` file stay closed even to the owner. Files outside the workspace are
+read-only. Left out: an OS picker (a page cannot open one on the server's machine), indexing the whole machine, writes
+outside the workspace.
+
 ## Tests
 
 - `test/fs.test.ts`, `test/apply-patch.test.ts`, `test/approvals.test.ts`: in-process against a real temporary

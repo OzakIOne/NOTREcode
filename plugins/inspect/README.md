@@ -1,7 +1,10 @@
 # inspect
 
-"Why is this here?" for any item of the web UI, shaped like the browser devtools' picker
-([research](../../docs/research/inspect-ux-2026-12-05.md)). Turn inspect mode on (palette "Inspect UI"): the item
+"Why is this here?" for any item of the web UI, shaped like the browser devtools' picker (Chrome's and Firefox's hover
+box and breadcrumbs, Figma Dev Mode's grouped panel where selection follows clicks, VS Code's token inspector naming the
+rule that set it). Box-model measurements and editing values in place are left out: a slot item is a contribution, not
+a box, and its actions are operations with Undo. A first floating card at the pointer was replaced by this docked
+pattern. Turn inspect mode on (palette "Inspect UI"): the item
 under the pointer gets an outline and a small infobar naming its plugin and slot. Click it (or Alt+click with the mode
 off) and the **Inspect panel** opens as a tab of the right dock, which pushes the page aside like docked DevTools (on a
 phone the tab shows in place of the page, and still reads the item's provenance):

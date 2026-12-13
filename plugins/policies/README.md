@@ -71,6 +71,14 @@ The numbers move with the machine: a second run at load average 8.6 measured 2 4
 5. Rules name **notrecode** operation ids or tool names; DSH names (`bash`, `apply_patch`) do not exist here: write `shell.run`, `fs.applyPatch`.
 6. Refusal text points at `notre policies list` instead of DSH Settings, and keeps upstream's "no approval or retry can allow this call".
 
+## Design: the panel
+
+A rule reads as a sentence, "When `demo.*` runs · input matches `/push/`", then a Deny or Off chip and its source
+(Cloudflare's custom rules, GitHub's ruleset status). Testing a call picks the operation from a quick-open list grouped
+by namespace (Tailscale's policy preview) and fills its input with the palette's Schema form, never JSON text; the
+deciding rule's row is marked. Rules are not created from the panel: a policy binds the agent only while a person holds
+it, so `policies.save` refuses agents.
+
 ## Tests
 
 `pnpm exec vitest run --project unit plugins/policies` (4): a matching agent call is `OperationDenied` even under an approval `Ask`, a non-matching one still asks, a person is exempt, `policies.check` by operation id and by tool name, disabled rules ignored; fail-closed pattern; person-only save/remove, invalid pattern refused, a rule saved by a second kernel on the same file applies in the first; tool-schema shape. Mutation check: with the guard's `select` returning false, 3 of 4 tests fail (`expected 'ApprovalRequired' to equal 'OperationDenied'`). The compat coexistence test ([plugins/dsh-compat/test/native-ports.test.ts](../dsh-compat/test/native-ports.test.ts)) shows a native rule binding the imported `dsh-policies.*` tools.

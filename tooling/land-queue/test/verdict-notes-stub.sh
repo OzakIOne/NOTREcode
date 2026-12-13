@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # verdict-notes-stub.sh: the verdict names the changed files no selected test read (`untested`) and what the line did to
 # tests (the test lock: edited, removed, added, newly skipped), both advice only — never a refusal (2026-12-08,
-# docs/research/land-parity-2026-12-08.md #5, land's `untested` plus `removed_tests`/`tests_changed`). Runs the real
+# tooling/land-queue/README.md, land's `untested` plus `removed_tests`/`tests_changed`). Runs the real
 # tooling/land-queue/verdict-notes.ts against a scratch repository and the real `land()` verdict lines.
 set -u
 V=$(cd "$(dirname "$0")/.." && pwd)

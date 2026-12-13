@@ -40,8 +40,12 @@ providers, sync engine), `~/.references/vibe-kanban` (`crates/db/src/models/task
 
 ## Views, keyboard and brain dumps
 
-The board follows Linear's issue views and dshfiles' feed; [docs/research/linear-board.md](../../docs/research/linear-board.md)
-has the sources and the adopt/adapt/defer table.
+The board follows Linear's issue views (layout, glyph set, card chips, bulk bar, peek, `C` to capture) and dshfiles'
+feed, composer and triage accept/dismiss. Not taken: Linear's colour per label and per status (DESIGN.md ships no
+identity hue), dshfiles' 12 px composer radius, the capture field's painted copy of the grammar (it broke selection; the
+parsed chips sit under the field), voice and attachments (no item file store yet). Deferred: swimlanes and saved views
+([plans/31-deferred.md](../../plans/31-deferred.md)); a link is the saved view. An estimate is one integer of points and a
+due date a calendar day, never a timestamp.
 
 1. **Board, List, Feed** (`Cmd/Ctrl+B` toggles board and list). Display options group by status, priority, assignee,
    label or parent (or none), order by manual, priority, created, updated or due (reversible except manual), and pick

@@ -21,7 +21,7 @@ import {
 import { questionContributions } from '../src/questions.ts'
 
 /**
- * Slice 2 of docs/research/thread-questions-2026-12-08.md, op 5: a question is linked to the work that resolved it by an
+ * Slice 2 of plugins/agent-loop/README.md, op 5: a question is linked to the work that resolved it by an
  * explicit id the caller passes, never by a commit's trailers and never by a URL. A link is a claim with no proof of its
  * own, so a commit link carries no trunk state: the workstream ledger proves that, not this record.
  */

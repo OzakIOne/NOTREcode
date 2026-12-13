@@ -97,6 +97,14 @@ Tests pass `passphraseIterations: 1_000`: 600 000 rounds per hash is over 100 ms
    shows the dead rows until they are revoked. Deleting them belongs to a cross-plugin observer, which would make this
    plugin depend on the threads plugin's purge operation being present.
 
+## Design: the Share popover
+
+Share hangs under the header's Share button as a popover, nothing dimmed on a desktop, a bottom sheet on a phone; Copy
+link and the QR code sit in its header beside ✕ (Figma's), the name typed survives a reopen, and the invite row stays on
+one line at 390 px. The server keeps each invitation's link, so Share copies it after a reload, and Reset link
+(`invites.reset`) ends the old link's sessions. Decisions D41–D50 are in
+[plans/work/multiplayer.md](../../plans/work/multiplayer.md).
+
 ## Tests
 
 `pnpm exec vitest run plugins/share-links/test` — a live link renders a message sent after creation, a snapshot does not;

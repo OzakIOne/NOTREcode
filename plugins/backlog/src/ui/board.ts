@@ -41,7 +41,7 @@ import { Glyphs } from './glyphs.ts'
 
 /**
  * The kanban board (`ui-metadata.ts` `boardPanel`), an Effect UI island the page loads from this plugin's `./ui/board`
- * export, built after Linear's issue views (docs/research/linear-board.md): a board, a list or dshfiles' feed of the same
+ * export, built after Linear's issue views (plugins/backlog/README.md): a board, a list or dshfiles' feed of the same
  * items, grouped by status, priority, assignee, label or parent, ordered by hand or by a property, with every option in
  * the URL. Keyboard first: j/k and arrows move the caret, x picks, Shift extends, s/p/a/l/Shift+E/Shift+D set a property
  * on the picked items, Space peeks. A drag between groups writes what the target group means; within a group it writes
@@ -1549,7 +1549,7 @@ const horizontal = new Map<string, 'left' | 'right'>([
   ['ArrowRight', 'right'],
 ])
 
-/** The keys the board answers, Linear's set (docs/research/linear-board.md L8); anything else is left to the page. */
+/** The keys the board answers, Linear's set (plugins/backlog/README.md L8); anything else is left to the page. */
 const onKey = (current: BacklogModel, key: { key: string; shift: boolean; mod: boolean; alt: boolean; editable: boolean; at: string }): BoardStep => {
   const board = key.at === '' || key.at === current.caret ? current : { ...current, caret: key.at }
   if (key.key === 'Escape') {

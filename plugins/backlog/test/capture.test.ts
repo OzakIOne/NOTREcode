@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Capture } from '../src/capture.ts'
 
-/** dshfiles' capture grammar on a brain dump (docs/research/linear-board.md D1). */
+/** dshfiles' capture grammar on a brain dump (plugins/backlog/README.md D1). */
 describe('capture grammar', () => {
   it('one text is one item: the first line the title, the rest the body; kind, priority and tags come out of the title', () => {
     assert.deepStrictEqual(Capture.parse('bug: login fails on Safari !1 #web\nrepro: open /login in Safari 17'), [

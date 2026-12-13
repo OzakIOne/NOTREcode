@@ -29,7 +29,7 @@ badge on the gear (the Profiles section already names it).
 
 ## Visual council
 
-Verbatim answers: [council](settings-save-target-2026-12-07-council.md). Our side (b), Sol / Opus:
+Our side (b), Sol / Opus:
 
 | Round | Change                                           | Sol | Opus | Median |
 | ----- | ------------------------------------------------ | --- | ---- | ------ |

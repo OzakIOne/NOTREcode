@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # budget-full-stub.sh [<land-git.sh>]: a whole-project (FULL) gate gets the same recorded-seconds budget as a selection
-# (2026-12-08, docs/research/landing-speed-2026-12-08.md #5). The selector refused, so the gate runs its own file list,
+# (2026-12-08, tooling/land-queue/README.md). The selector refused, so the gate runs its own file list,
 # but it no longer runs all 2 067 files: the line's test files and the tree guards always run, the shortest of the rest
 # fill LAND_TEST_BUDGET (900 s by default), and the others are `deferred` to main-check, named in the verdict. Runs the
 # real `unit_tests` against a fake checkout, a fake selector and a fake cache. Pass a path to check an older lander:

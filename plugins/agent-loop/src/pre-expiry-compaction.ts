@@ -6,7 +6,7 @@ import { Duration, Effect, FiberMap } from 'effect'
  * thread left idle past its provider's cache lifetime re-sends its whole prompt uncached on the next message; compacting
  * it shortly before the lifetime ends makes that message send a smaller prompt, and the summary itself reads the cache
  * the thread's last step wrote (`context.compact` now sends the thread's prefix). Measured in
- * docs/research/cache-expiry-2026-12-08.md: worth it only for root threads past 300k tokens on ~30-minute routes, never
+ * plugins/agent-loop/README.md: worth it only for root threads past 300k tokens on ~30-minute routes, never
  * for subagent threads (they rarely come back, so the call costs more than the miss), which is why it ships off.
  */
 export interface PreExpiryCompaction {

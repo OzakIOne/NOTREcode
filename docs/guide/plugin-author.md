@@ -335,6 +335,14 @@ The members settings tab (`plugins/members/ui/scenes.ts`) is the worked example.
     answer; the first template that fills wins) and the page command a press runs. The web status bar, the TUI status
     line and `notre status` all draw it from that one declaration; while `field` counts zero, or the query fails, it draws
     nothing.
+14. **A panel's header actions are data**: `PanelKind.actions` (title, icon, page command, input, `primary`), as VS Code's
+    view `menus`. The frame draws them where the panel sits now: the view's own title row in the main area and on a phone
+    (Linear), the sidebar's title bar in a sidebar; `primary` actions show inline in declared order up to the bar's
+    budget, the rest fold into `⋯`. They are always visible, never on hover only, and a disabled one stays in place dimmed
+    with its reason in the tip.
+15. **A row kind names its actions**: `RowKind.rowActions`, at most eight operation ids in order. With the row focused,
+    ⌘K lists them above everything else, the first two answer Enter and Mod+Enter, and each reads as its verb under the
+    row's heading (`Thread: Fix login` › `Archive`), as Raycast's action panel does.
 
 Try it in the dev app: `NOTRECODE_WEB_PLUGINS=docs/guide/hello-panel/src/plugin.ts pnpm --filter @notrecode/web run dev`
 (`NOTRECODE_WEB_ENABLE=members` also turns on a built-in that is off by default).

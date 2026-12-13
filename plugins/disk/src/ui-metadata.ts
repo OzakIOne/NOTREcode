@@ -4,7 +4,7 @@ import type { UiContribution } from '@notrecode/runtime-contracts/ui'
  * The Storage panel: the volume and its floor, each thread's workspace ranked by what reclaiming it would free, the
  * shared caches, and the preview receipt a person confirms. Installation-wide (it reads every thread's workspace), so it
  * opens with or without a thread, in the rail, and two instances keep their own receipt and selection
- * (`docs/research/disk-usage-2026-12-07.md`).
+ * (`plugins/disk/README.md`).
  */
 const diskPanel = {
   _tag: 'PanelKind',

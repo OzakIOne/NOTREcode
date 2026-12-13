@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # refusal-repro-stub.sh: every refusal carries a runnable repro and the failing log's tail (2026-12-08,
-# docs/research/land-parity-2026-12-08.md #2 — land's `repro: <commit> <command>` plus its 8 KB kept output). A refused
+# tooling/land-queue/README.md — land's `repro: <commit> <command>` plus its 8 KB kept output). A refused
 # line must print `repro=<sha> <command>` (the exact red step, runnable in a checkout of that sha) and leave the last 40
 # lines of its log in the gate record and in `landq.sh status --json`, so a helper fixes it without an ssh roundtrip.
 # Runs the real `land()` refusal path against a fake checkout and the real gates-main recorder.

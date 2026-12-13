@@ -125,7 +125,7 @@ export const builtinPresets: ReadonlyArray<AgentPreset> = [
     tags: ['plan', 'read-only'],
   },
   {
-    // docs/research/delegation-limits-evals-2026-12-06.md: an agent that may edit keeps work it can finish in one turn,
+    // verification/evals/delegation-limits/README.md: an agent that may edit keeps work it can finish in one turn,
     // even when told to plan a graph; one that may not hands it on.
     id: 'coordinator',
     name: 'Coordinator',

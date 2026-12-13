@@ -30,3 +30,13 @@ never gets one.
 
 Not yet: anchors on tool calls and diff lines with Outdated marks (M13), notifications for replies, "Quote in message",
 editing a comment.
+
+## Design
+
+A comment anchors to a whole message, with its words kept as an excerpt (Linear's selection quote; text-range and
+diff-line anchors are later). Comment sits beside the message's Copy, on hover on a desktop and always on a phone; an
+open-discussion count keeps the row's actions visible (Linear's reply count). The popover follows Figma's: the excerpt on
+top, the discussion, one reply field at the foot, a sheet on a phone. One level of replies (Linear); Resolve and Reopen
+(GitHub), nothing deleted; mentions reuse the message mention resolver and inbox row; the members plugin guards
+`comments.add` and `resolve` with the `comment` right (Docs' and Notion's commenter role). Not copied: canvas pins,
+email digests, editing or deleting a comment.

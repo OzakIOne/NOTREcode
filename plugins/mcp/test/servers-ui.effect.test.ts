@@ -23,7 +23,7 @@ import Island, { McpServers } from '../src/ui/servers.ts'
 import { mcpServersCommand, mcpServersPopover, mcpServersSettingsSection } from '../src/ui-metadata.ts'
 
 /**
- * MCP servers as dshfiles' quick panel draws them (owner round 35 item 7, `docs/research/mcp-servers-composer-2026-12-06.md`):
+ * MCP servers as dshfiles' quick panel draws them (owner round 35 item 7, `plugins/mcp/README.md`):
  * the servers failed first with one status line and the fix that matches, ⋯ for the details with Edit and Remove, and a
  * footer with Refresh and Add server; Add and Edit push a form whose credentials are `secret:` references and whose Save
  * and connect answers with the connection's result. The same component hangs above the composer (the slot's `anchor`)

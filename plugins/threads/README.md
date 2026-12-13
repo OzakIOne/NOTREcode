@@ -137,6 +137,19 @@ Each id is applied once and recorded in `_migrations`; never rename or edit one.
 
 The FTS5 table is not a migration: it is created at startup when the SQLite build supports it, so a build without FTS5 still migrates and searches through the fallback.
 
+## Design: the thread header
+
+1. **One home per fact.** Where the thread works lives in the context column's Where card, revisions to land in its
+   Changes card (a compact "↑ 2 to land" in the bar only while the card is off screen), the plan step in its Plan card,
+   Open in editor and ports in the thread's `⋯`, the model on the header chip, cost and time in the meter line under the
+   composer. Header and dock items read where the column stands as a slot param (`context`: `column`, `folded`,
+   `strip`) and say with `when` where they draw; no item names another.
+2. **The breadcrumb** (`threads.breadcrumb`, `thread.header.lead`) follows dshfiles: a sub-thread reads
+   `Parent / Current ⌄ · model`, a root its title with its sub-thread and needs-you counts; the ⌄ lists the parent, the
+   siblings with their state glyph and the thread's own sub-threads; deep trees fold to `Root / … / Parent / Current`
+   (Finder's path bar). Linked work shows as id chips (Linear, GitHub) and the machine as one chip only when a fleet
+   worker ran the thread (VS Code Remote's).
+
 ## Tests
 
 `pnpm exec vitest run plugins/threads`: 39 in-process tests (`lineage.test.ts`: the tree from any node with forks, an import and a delegation link, archived branches and the limit, link replacement and its refusals, the branch diff with its relation, limit and errors) (including `lag.test.ts`: a watcher lagging past a bus of capacity 3 resumes without loss), each on a fresh temp SQLite file: CRUD, invalid input, archive reversibility, `threads.watch`, durability across kernels, spoofed provenance ignored, parts round-trip, message cursor pagination both ways, watch snapshot + delta, resume without duplicates under concurrency, gap fill from a second connection, presence, a restart after a kernel reload that resumes from the last seq without replaying, agent redaction and its `explain`; `threads.list` keyset pages with an id tie-break, the 50 default and `next` at the boundary, archive filtering per page, invalid limits and cursors; search over titles and message text with snippets and counts, the LIKE fallback returning the same hits, rename reindexing, non-text parts excluded, long-text clipping; fork at a seq, omitted and clamped, empty and unknown-source cases, export shape, the `asNew` opt-in, the export/import round trip with provenance and new ids, fork lineage and archived state surviving a move; the 001 → 003 upgrade backfilling search entries and the second generation not duplicating them.

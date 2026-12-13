@@ -2,7 +2,11 @@
 
 The Host panel and its operations: this machine's CPU, memory, load, disk and network with a short history, what
 notrecode causes on it, and every process with the NOTREcode owner that started it (golden rule 13). Built from Activity
-Monitor, btop, htop, Stats and Grafana's node dashboards: [research](../../docs/research/host-performance-2026-12-05.md).
+Monitor, btop, htop, Stats and Grafana's node dashboards: summary tiles with a history graph (Stats, btop), load
+against cores (Grafana), a sortable process table with one text filter (htop) and a notrecode / All scope (Activity
+Monitor's View). What none of them do: attribute each process to the notrecode owner that started it, read a paired
+host through the same operation, and end only processes notrecode owns, person-only, confirmed inline. Per-core meters,
+temperatures, disk I/O and per-process network need per-platform tools the sampler does not run.
 
 ## Operations
 

@@ -3,7 +3,7 @@ import type { UiContribution } from '@notrecode/runtime-contracts/ui'
 /**
  * The Host panel: this machine's CPU, memory, load, disk and network with their history, what notrecode causes on it, and
  * every process with its notrecode owner, as Activity Monitor, btop and Stats show a machine
- * (`docs/research/host-performance-2026-12-05.md`). Installation-wide, so it opens with or without a thread.
+ * (`plugins/host-monitor/README.md`). Installation-wide, so it opens with or without a thread.
  */
 export const hostPanel = {
   _tag: 'PanelKind',

@@ -340,6 +340,26 @@ enrolled) and then refuses `transport`, so nothing leaves the machine and the ap
     to keep it separate from an existing API-key profile, add a new account without `--profile-dir`.
 
 11. **The provisioning policy is data and denies by default.** The credential policy is a Schema-checked table, one row per provider and credential kind with the reason in the user’s words; a pair it does not name is refused, never defaulted to a copy, and a new provider arrives with a refusal until someone writes the row. Rows for subscription CLIs say `relay`: their terms forbid copying the login, and golden rule 7 keeps notrecode from ever reading it.
+12. **Fleet logins: one grant per machine, never a copied rotating login.** Ranked designs: a long-lived token minted
+    per machine with the CLI's own command (Claude `setup-token`), sealed to that machine's drop key; a device-code
+    relay where the target signs in and the owner taps once (Codex `--device-auth`, Copilot `--device-code`); and every
+    machine as a holder, with `remoteTurns` borrowing any connected peer as failover. Rejected: copying an auth home
+    whose refresh token rotates (the refresh race signs machines out), a leased home handed between runners,
+    short-lived token vending (the CLIs refresh themselves) and a credential agent no CLI speaks. A peer or guest never
+    routes through the owner's plan.
+13. **A route's `account` is omitted, an id, or `{ ids, order: listed | best, rest: stop | any }`.** Omitted means any
+    usable account, best first; an id means that one only; the object covers "Mathias or Alex, then any", which four
+    named modes missed. `models.routes` expands each route into one attempt per paying account and lists every skipped
+    account with its reason and reset; a refused account is not asked again in that call. No string grammar
+    (`a>b|c>*`): shell quoting and id delimiters. Settings › Harnesses stays the one home of a CLI, each row naming its
+    accounts and profiles as the problem when there is one ("1 signed out").
+14. **The accounts page is a grouped list, one window per column.** After Linear's grouped list and Cloudflare's
+    table: the list takes the width with one group per provider, each quota window a column (bar over `74%` and the
+    countdown, Datadog's status cells), every group laid out on the widest group's columns, the detail opened in place
+    with Back, and a small switch at the end of each card's header. A window renders the same in the status bar's card
+    and the panel (`quota-window.ts`, after dshfiles' `AccountUsageCard`): label, "N% left", a bar of what is left,
+    green, amber at 15 %, red when spent; no bar when the quota is unknown. The usage popover opens from the bar's left
+    end with a top-right grip, as DSH's does.
 
 ## Tests
 

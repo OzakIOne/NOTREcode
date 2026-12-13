@@ -23,7 +23,7 @@ import {
 import { questionContributions } from '../src/questions.ts'
 
 /**
- * Slice 2 of docs/research/thread-questions-2026-12-08.md, op 7 as agent-loop answers it: the questions alone, in one
+ * Slice 2 of plugins/agent-loop/README.md, op 7 as agent-loop answers it: the questions alone, in one
  * list with the direction, the answer and the links. The workstream plugin appends its ask rows (its own test); this file
  * proves the list is right with that plugin off, and that a missing work link is flagged only once follow-up work was
  * agreed.

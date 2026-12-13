@@ -2,7 +2,7 @@ import type { Question } from '@notrecode/agent-loop/questions'
 import type { WaitingQuestion } from './contracts.ts'
 
 /**
- * The reverse of a question's link (`docs/research/thread-questions-2026-12-08.md` §8.1, decision 1): an item names the
+ * The reverse of a question's link (`plugins/agent-loop/README.md`): an item names the
  * questions it waits on without storing anything, because the Questions record stays the single source of truth. A
  * question names the work it is about by explicit id, so this reads its links and finds the items by the id only.
  */

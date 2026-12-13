@@ -160,6 +160,13 @@ counters. Spans are `portal open`, `portal close`, `portal extend`,
 The host seams are not configuration: `reservedPorts` (the runtime's own listeners), `owner` (the installation owner
 participant, for the members-off fallback) and `now` (a test clock) are plugin options, filled by `portals-builtin.ts`.
 
+## Design: the panel
+
+After VS Code's Ports view and ngrok's endpoints: running processes' named ports are listed (this thread's first),
+each with Share; a shared port reads Shared instead of offering a second portal; Share a port opens one inline field
+for a port nothing detected; a shared row is its address, process, owner, a time-left chip and its actions; ended portals
+fold under one "N ended" line. Ports opened outside the process supervisor are not detected.
+
 ## Tests
 
 `pnpm exec vitest run plugins/portals/test/portals.test.ts` — a real loopback listener and a real SQLite file, no mocks:

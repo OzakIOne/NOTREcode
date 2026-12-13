@@ -33,7 +33,7 @@ workers and ends its turn; the runtime wakes it when a worker reports" (OR2), DS
 
 Bounds: `maxDepth` (2: a coordinator's children are depth 1, theirs 2), `maxTasksPerCall` (8 tasks in one call) and
 `maxChildren` (8 unreported children per thread, so a full call fits); each refuses with `DelegationRefused` and a hint.
-The numbers come from [the delegation-limits evals](../../docs/research/delegation-limits-evals-2026-12-06.md); the
+The numbers come from [the delegation-limits evals](../../verification/evals/delegation-limits/README.md); the
 `coordinator` preset (agent-presets) is the role that delegates instead of editing.
 
 ## The batch is staggered on the previous child's response (`stagger`, on by default)

@@ -21,7 +21,7 @@ import { QuestionBoard as QuestionBoardSchema, type QuestionRow, questionsAnswer
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 
 /**
- * The Questions panel (`docs/research/thread-questions-2026-12-08.md` §8.3): the owner's "everything asked and
+ * The Questions panel (`plugins/agent-loop/README.md`): the owner's "everything asked and
  * answered", one list. Questions read "Asked you" and the work items the workstream contributes "You asked"; three tabs
  * (Open, Answered, History) are the filter and the settled groups fold to one counted line at the end, as GitHub folds a
  * pull request's resolved conversations, and one direction menu keeps the bar on one row on a phone. An open row answers

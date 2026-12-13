@@ -4,7 +4,7 @@ import { fill, openSession, platform, press, seeText } from './dev-session.ts'
 
 /**
  * An agent's reply reads like DSH's (dshfiles `AssistantMarkdown.module.css` and `ui-styles/src/transcript.css`, measured
- * in docs/research/chat-typography-2026-12-06.md): bold lead-ins at 600, not the browser's 700; headings 24 px under the
+ * in apps/web/DESIGN.md): bold lead-ins at 600, not the browser's 700; headings 24 px under the
  * block above and 8 px over their own; list items 4 px apart with muted markers; inline code at 0.9 em with a 3 px
  * radius that wraps as one chip; links in the accent at 500 with no underline until hovered.
  */

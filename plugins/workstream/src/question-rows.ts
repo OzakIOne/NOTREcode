@@ -2,7 +2,7 @@ import type { QuestionRow } from '@notrecode/agent-loop/questions'
 import type { BoardRow } from './contracts.ts'
 
 /**
- * The workstream's half of the Questions list (`docs/research/thread-questions-2026-12-08.md` §8.1, decision 1): every
+ * The workstream's half of the Questions list (`plugins/agent-loop/README.md`): every
  * ask (WH30) of the ledger reads as a row of `questions.board`, with the commits, the plan and the work file it points at
  * as its links, so the person's list shows "You asked" beside "Asked you" without a second ask projection. The rows keep
  * the ask's own stages; only the direction and the detail line are normalized.

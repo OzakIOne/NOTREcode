@@ -17,7 +17,7 @@ import { ProcessNames } from '../names.ts'
  * The Processes panel (`plans/work/ui-parity.md` §4.3), rebuilt after VS Code's terminals and tasks (a terminal is named
  * Terminal, its owner beside it), Docker Desktop's containers (a state dot, the port as a link) and PM2 (the restart
  * count): running processes first, each named for a person and by the thread that started it, the finished ones folded
- * into one closed group whose rows say why they ended (docs/research/panels-r29b-2026-12-05.md). Every process
+ * into one closed group whose rows say why they ended (plugins/processes/README.md). Every process
  * `processes.list` records, with Start
  * (`processes.start`), Stop (`processes.stop`) and Restart (`processes.restart`), and the output `processes.logs`
  * returns in a pane that refreshes while it is open. An Effect UI island (`effect-ui/island.ts`): it reads through the

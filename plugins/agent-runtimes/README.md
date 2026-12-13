@@ -400,6 +400,17 @@ answers, is stopped, or hits `remoteTurnTimeoutMs`.
    decides when to stop). Its own permission flags are what `args` is for. notrecode's tools reach it through the MCP
    gateway (`agent-runtimes.mcpGateway`, Claude Code and Codex): `notre mcp serve` with the turn's `NOTRE_THREAD_ID` and
    `NOTRE_RUN_ID`, so each call runs in that thread, under the thread's own approval mode.
+8. **An account switch never loses context, and never asks.** Every account here is the owner's, so a carry moves the
+   transcript without a prompt (Claude Code's session file and folder, found by a checked id); a runtime that never
+   resumes gets no brief. The brief follows t3code's portable handoff (a budgeted selection and a pointer to the rest)
+   and Letta's split of a small always-present block from search tools; DSH and Pi keep context by owning the
+   transcript, which a CLI runtime cannot.
+9. **Broken Codex state is repaired, not explained.** `codex app-server` exits at initialize when
+   `~/.codex/*.sqlite-{shm,wal}` are empty directories; notrecode creates none (it mirrors no Codex home), and
+   `packages/agent-runtime-contracts/src/codex-state-store.ts` removes them before a turn or a quota probe.
+10. **A model that narrates a context limit is routed away, not patched.** `gpt-6.1-terra` stops long multi-phase
+    delegation briefs at a few percent of its 500k window and says its context is used up; the same model through Codex
+    CLI reads past 600k without the claim. Keep it for bounded single-purpose turns.
 
 ## Tests
 

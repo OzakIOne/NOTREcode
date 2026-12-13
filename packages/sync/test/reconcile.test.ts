@@ -4,7 +4,7 @@ import { SyncReconcile } from '@notrecode/sync/reconcile'
 import { Option, Schema } from 'effect'
 
 /**
- * The three-way reconcile (docs/research/sync-engine-2026-12-07.md §9.9): local state at a commit, the last agreed
+ * The three-way reconcile (packages/sync/README.md): local state at a commit, the last agreed
  * base and the remote state decide, per field and by its owner, what to push, apply, propose or settle — never by time.
  */
 

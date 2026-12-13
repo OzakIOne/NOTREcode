@@ -29,4 +29,6 @@ Proof: `test/fold.test.ts` (the recap fold), `test/recap.test.ts` (520 new messa
 `test/bar.effect.test.ts` (reconnect, ×, floors), `apps/web/test/catch-up.system.test.ts` (three unseen turns, landing,
 Jump to latest, J) and `apps/web/test/catch-up-cases.system.test.ts` (nothing new, a reply read live, replies missed
 while hidden, 50 turns away, a phone with a long answer); screenshots in `apps/web/artifacts/poc-2026-12-05/catch-up/`.
-Write-up: `docs/research/poc-catch-up.md`.
+Landing on the "Since you left" line is the thread view's own behaviour for every reader; this plugin adds the recap
+row, New (J) and Jump to latest. Open: the duplicate to-the-end control beside the timeline's back-to-bottom button, and
+J as a typed panel command.
