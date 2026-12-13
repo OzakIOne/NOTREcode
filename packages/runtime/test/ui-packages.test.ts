@@ -26,7 +26,7 @@ describe('built-in UI folders', () => {
             const kernel = yield* Kernel
             const panels = (yield* kernel.invoke(uiContributions, {})).filter(entry => entry._tag === 'PanelKind')
             const frames = panels.flatMap(entry => (entry._tag === 'PanelKind' && entry.source._tag === 'Frame' ? [entry] : []))
-            assert.isAtLeast(frames.length, 3, 'the backlog, tasks and agent-mail panels are frames')
+            assert.isAtLeast(frames.length, 2, 'the backlog and tasks panels are frames')
             for (const frame of frames) {
               if (frame.source._tag !== 'Frame') continue
               const served = yield* kernel.invoke(uiModule, { plugin: frame.plugin, path: frame.source.path })

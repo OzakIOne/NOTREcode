@@ -18,7 +18,9 @@ Exposed once with `exposeTools`: agent tools `agents_send` / `agents_read` (the 
 the default agent's allowlist through agent-loop's `optionalDefaultTools`), MCP tools, `notre agents send <to> --body …`,
 `notre agents read`, `notre agents mail <id>`, web palette actions, and `@default` client exposure
 ([packages/runtime/src/exposure.ts](../../packages/runtime/src/exposure.ts)). The web panel "Agent messages" is a
-`contributeUi` `PanelKind` whose sandboxed frame ([ui/messages.html](ui/messages.html)) reads `agents.read` only.
+`contributeUi` `PanelKind` ([src/ui-metadata.ts](src/ui-metadata.ts)) drawn by the Effect UI island
+[src/ui/messages.ts](src/ui/messages.ts): it reads `agents.read` only, and each panel keeps its box (All, To me, From me)
+in its own URL state. Its scenes are in [ui/scenes.ts](ui/scenes.ts).
 
 Recorded CLI session: [apps/cli/artifacts/agents-send-tasks-session.txt](../../apps/cli/artifacts/agents-send-tasks-session.txt).
 
@@ -159,11 +161,13 @@ by waking a turn, which an agent or person asked for.
    step check removed); a message to a person is `read` once its inbox item is marked read (fails with the tap removed).
 8. Budgets: alpha → beta → alpha is one `run`-window subject holding every model call (fails when the mail turn runs
    under another correlation id).
-9. CLI: [apps/cli/test/agent-collab.test.ts](../../apps/cli/test/agent-collab.test.ts) (`NOTRECODE_SCREENSHOTS=1` records);
-   a two-installation `notre agents send --via peer` recording is listed in [plans/17](../../plans/17-verification-debt.md).
+9. Web panel: [test/messages.effect.test.ts](test/messages.effect.test.ts) (rows and states, the box in the URL, a failed
+   read with Retry, two panels keep their own box).
+10. CLI: [apps/cli/test/agent-collab.test.ts](../../apps/cli/test/agent-collab.test.ts) (`NOTRECODE_SCREENSHOTS=1` records);
+    a two-installation `notre agents send --via peer` recording is listed in [plans/17](../../plans/17-verification-debt.md).
 
 ## Not built
 
 1. Per-thread visibility: `agents.read box: all` shows a person every message (VT3 membership will narrow it).
-2. Web panel screenshots: the panel is a `Frame` contribution, and the runtime does not map plugin folders to
-   `ui.module` roots yet ([plans/17-verification-debt.md](../../plans/17-verification-debt.md)).
+2. Web panel screenshots in `artifacts/` from the scenes (desktop and phone): not captured yet
+   ([plans/17-verification-debt.md](../../plans/17-verification-debt.md)).

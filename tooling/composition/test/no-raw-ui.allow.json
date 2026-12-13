@@ -5,8 +5,6 @@
     "plugins/agent-loop/ui/question-card.js",
     "plugins/agent-loop/ui/tool-meta.js",
     "plugins/agent-loop/ui/turn-footer.js",
-    "plugins/agent-mail/ui/messages.html",
-    "plugins/agent-mail/ui/messages.js",
     "plugins/artifacts/ui/render-card.js",
     "plugins/compositions/ui/operations-graph.js",
     "plugins/compositions/ui/operations-view.js",

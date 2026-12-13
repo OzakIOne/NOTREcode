@@ -6,7 +6,7 @@
     "plugins/advisor": 3,
     "plugins/agent-browser": 3,
     "plugins/agent-loop": 27,
-    "plugins/agent-mail": 3,
+    "plugins/agent-mail": 1,
     "plugins/agent-plan": 9,
     "plugins/agent-presets": 2,
     "plugins/agent-toolkit": 3,

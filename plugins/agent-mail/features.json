@@ -15,11 +15,18 @@
           "test": "two scripted agents exchange messages: queued → delivered → read → answered, the answer wakes the asker"
         },
         {
-          "kind": "screenshot",
-          "desktop": "apps/web/artifacts/served-frames-desktop-agent-mail-messages.png",
-          "phone": "apps/web/artifacts/served-frames-phone-agent-mail-messages.png"
+          "kind": "unit",
+          "file": "plugins/agent-mail/test/messages.effect.test.ts",
+          "test": "two instances keep their own state: a box picked in one leaves the other alone"
         },
-        { "kind": "cli", "recording": "apps/cli/artifacts/agents-send-tasks-session.txt" }
+        {
+          "kind": "cli",
+          "recording": "apps/cli/artifacts/agents-send-tasks-session.txt"
+        },
+        {
+          "kind": "debt",
+          "id": "EUI1"
+        }
       ]
     },
     {

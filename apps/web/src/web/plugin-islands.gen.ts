@@ -4,6 +4,7 @@ export const pluginIslands = {
   '@notrecode/agent-browser/ui/browser-panel': () => import('@notrecode/agent-browser/ui/browser-panel'),
   '@notrecode/agent-loop/ui/context-row': () => import('@notrecode/agent-loop/ui/context-row'),
   '@notrecode/agent-loop/ui/questions': () => import('@notrecode/agent-loop/ui/questions'),
+  '@notrecode/agent-mail/ui/messages': () => import('@notrecode/agent-mail/ui/messages'),
   '@notrecode/agent-plan/ui/plan': () => import('@notrecode/agent-plan/ui/plan'),
   '@notrecode/agent-plan/ui/plan-progress': () => import('@notrecode/agent-plan/ui/plan-progress'),
   '@notrecode/agent-presets/ui/tools': () => import('@notrecode/agent-presets/ui/tools'),

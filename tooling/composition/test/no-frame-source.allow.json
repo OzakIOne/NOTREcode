@@ -1,7 +1,6 @@
 {
   "regenerate": "node tooling/composition/guards.ts --write no-frame-source",
   "offenders": {
-    "plugins/agent-mail/src/plugin.ts": 1,
     "plugins/compositions/src/plugin.ts": 1,
     "plugins/task-collab/src/plugin.ts": 1
   }

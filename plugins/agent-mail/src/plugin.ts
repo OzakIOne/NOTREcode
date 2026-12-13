@@ -35,6 +35,7 @@ import {
 } from './contracts.ts'
 import { mailReceivedKind, publishReceivedMail } from './notification.ts'
 import { makeStore, type MailFilter, type NewMail, type Store } from './store.ts'
+import { messagesPanel } from './ui-metadata.ts'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 
 export interface AgentMailOptions {
@@ -932,22 +933,7 @@ export const agentMailPlugin = (options: AgentMailOptions = {}) =>
             ],
           }),
         ),
-        // A dockable panel (sandboxed frame): it reads through the same operations, nothing else.
-        contributeUi({
-          plugin: 'agent-mail',
-          entries: [
-            {
-              _tag: 'PanelKind',
-              plugin: 'agent-mail',
-              id: 'agent-mail.messages',
-              title: 'Agent messages',
-              description: 'What agents sent each other, read or answered.',
-              icon: 'mail',
-              multiple: false,
-              source: { _tag: 'Frame', path: 'ui/messages.html' },
-            },
-          ],
-        }),
+        contributeUi({ plugin: 'agent-mail', entries: [messagesPanel] }),
       ]
     }),
   })

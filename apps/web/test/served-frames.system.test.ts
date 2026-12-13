@@ -101,7 +101,6 @@ const views = [
   { kind: 'task-collab.tasks', title: 'Tasks', body: { _tag: 'Frame', text: 'No tasks published.' } },
   { kind: 'compositions.operations', title: 'Operations', body: { _tag: 'Frame', text: 'operations' } },
   { kind: 'backlog.ready', title: 'Ready work', body: { _tag: 'Island', selector: '#backlog-ready', text: 'Nothing ready.' } },
-  { kind: 'agent-mail.messages', title: 'Agent messages', body: { _tag: 'Frame', text: 'No messages.' } },
 ] as const
 
 /** Opens a panel through the paired tab's `page.layout.open` tool, as an agent would, and waits on the body it draws. */

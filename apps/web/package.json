@@ -22,6 +22,7 @@
     "@notrecode/activity": "workspace:*",
     "@notrecode/agent-browser": "workspace:*",
     "@notrecode/agent-loop": "workspace:*",
+    "@notrecode/agent-mail": "workspace:*",
     "@notrecode/agent-plan": "workspace:*",
     "@notrecode/agent-presets": "workspace:*",
     "@notrecode/agent-toolkit": "workspace:*",
