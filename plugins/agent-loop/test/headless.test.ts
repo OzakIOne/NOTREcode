@@ -93,6 +93,9 @@ it.live('with a web shell loaded, the same loop declares its timeline islands', 
         'threads:landing',
         // Its thread header breadcrumb: the parent, the sub-threads and the work the thread is linked to.
         'threads.breadcrumb',
+        // Its holds panel and the page command that opens it (moved from apps/web).
+        'threads.holds',
+        'page.threads.holds',
         // Its command palette tabs: Threads and Messages.
         'threads.threads',
         'threads.messages',

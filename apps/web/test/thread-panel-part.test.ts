@@ -100,16 +100,6 @@ describe('thread panel part', () => {
 })
 
 describe('two thread panels', () => {
-  it('keep their own archive holds, and opening another thread closes them', () => {
-    const left = onThread('t1', 'Fix login')
-    assert.deepStrictEqual(left.holds, { open: false })
-    const opened = ThreadPanelPart.update(left, ThreadPanelMessage.GotHoldsMessage({ message: { _tag: 'Opened' } })).model
-    assert.deepStrictEqual(opened.holds, { open: true })
-    assert.deepStrictEqual(onThread('t1', 'Fix login').holds, { open: false }, 'the other panel stays closed')
-    assert.deepStrictEqual(ThreadPanelPart.update(opened, ThreadPanelMessage.GotHoldsMessage({ message: { _tag: 'Closed' } })).model.holds, { open: false })
-    assert.deepStrictEqual(showThread(opened, { threadId: 't2', title: 'Other', choice: undefined, runId: '' }).holds, { open: false })
-  })
-
   it('keep their own draft and run, and their subscriptions never share a key', () => {
     const left = onThread('t1', 'Fix login')
     const right = onThread('t1', 'Fix login')

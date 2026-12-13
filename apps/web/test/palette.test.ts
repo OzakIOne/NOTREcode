@@ -72,9 +72,7 @@ describe('command palette rows', () => {
         // Two ways into the theme quick pick share one page (owner round 41): Change theme… and Appearance.
         ['Actions', 'action:theme.choose:page:pick'],
         ['Actions', 'action:theme.choose:page:appearance'],
-        ['Actions', 'action:thread.holds'],
         ['Actions', 'action:shortcuts.open'],
-        ['Actions', 'action:island.discover'],
       ],
     )
     assert.deepStrictEqual(rows[5]?.action, { _tag: 'Page', name: 'thread.new', input: {} })
@@ -249,8 +247,8 @@ describe('command palette rows', () => {
       ],
     )
     assert.deepStrictEqual(
-      rows.slice(-3).map(row => row.key),
-      ['action:thread.holds', 'action:shortcuts.open', 'action:island.discover'],
+      rows.slice(-2).map(row => row.key),
+      ['action:theme.choose:page:appearance', 'action:shortcuts.open'],
     )
   })
 
@@ -489,10 +487,9 @@ describe('command palette rows', () => {
     const rows = rowsOf({ query: '', context: { ...context, busy: false, pendingApproval: null } })
     assert.strictEqual(PaletteRows.nextKey(rows, '', 1), 'action:thread.new')
     assert.strictEqual(PaletteRows.nextKey(rows, 'action:thread.new', 1), 'action:picker.open')
-    assert.strictEqual(PaletteRows.nextKey(rows, 'action:thread.holds', 1), 'action:shortcuts.open')
-    assert.strictEqual(PaletteRows.nextKey(rows, 'action:shortcuts.open', 1), 'action:island.discover')
-    assert.strictEqual(PaletteRows.nextKey(rows, 'action:island.discover', 1), 'action:thread.new')
-    assert.strictEqual(PaletteRows.nextKey(rows, 'action:thread.new', -1), 'action:island.discover')
+    assert.strictEqual(PaletteRows.nextKey(rows, 'action:theme.choose:page:appearance', 1), 'action:shortcuts.open')
+    assert.strictEqual(PaletteRows.nextKey(rows, 'action:shortcuts.open', 1), 'action:thread.new')
+    assert.strictEqual(PaletteRows.nextKey(rows, 'action:thread.new', -1), 'action:shortcuts.open')
   })
 })
 

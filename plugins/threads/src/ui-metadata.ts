@@ -1,4 +1,6 @@
+import { PageCommands } from '@notrecode/runtime-contracts/page-commands'
 import type { UiContribution } from '@notrecode/runtime-contracts/ui'
+import { Schema } from 'effect'
 
 /**
  * Threads: every thread, grouped by state or project, searchable, with its row actions. One list, so no param; the
@@ -51,6 +53,41 @@ export const threadBreadcrumb = {
   pinned: true,
   requires: ['threads.tree', 'threads.model', 'threads.facts'],
   source: { _tag: 'Island', module: '@notrecode/threads/ui/breadcrumb' },
+} satisfies UiContribution
+
+/**
+ * Archive holds: what keeps one thread from archiving (`threads.archiveHolds`), one row per plugin that holds it. One panel
+ * per thread, so two threads' holds sit side by side (writing plugins, rule 7).
+ */
+export const threadHoldsPanel = {
+  _tag: 'PanelKind',
+  plugin: 'threads',
+  id: 'threads.holds',
+  title: 'Archive holds',
+  icon: 'archive',
+  multiple: true,
+  params: ['threadId'],
+  instanceKey: 'threadId',
+  needs: ['threadId'],
+  description: 'What keeps a thread from archiving, by plugin, and how to release each hold.',
+  keywords: 'holds archive unfinished goal blocks kept release why',
+  source: { _tag: 'Island', module: '@notrecode/threads/ui/holds' },
+} satisfies UiContribution
+
+/** ⌘K › Archive holds on the focused thread: opens its holds panel; the thread is not changed. */
+export const threadHoldsCommand = {
+  _tag: 'PageCommand',
+  plugin: 'threads',
+  id: 'page.threads.holds',
+  title: "Show the focused thread's archive holds",
+  description:
+    'Shows what keeps the focused thread from archiving: one row per plugin that holds it, what it holds for and how to release it (`threads.archiveHolds` is the same list). The thread is not changed.',
+  input: PageCommands.input(Schema.Struct({})),
+  authority: 'any',
+  readOnly: true,
+  needsThread: true,
+  run: { _tag: 'OpenPanel', kind: 'threads.holds', params: { threadId: '{threadId}' } },
+  palette: [{ label: 'Archive holds', keywords: 'holds archive unfinished goal blocks kept release why', input: {} }],
 } satisfies UiContribution
 
 /** A phone's new-thread page opens on the threads to resume, above its composer (plans/09-decisions.md, Phone landing). */

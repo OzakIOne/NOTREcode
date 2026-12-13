@@ -17,7 +17,6 @@ import type { ShellMessage, ShellMessages, ShellModel } from './shell/shell-mode
 import { ShellRead } from './shell/shell-read.ts'
 import { ThreadMark } from './shell/thread-tab-act.ts'
 import { ThemeMessage } from './shell/theme-part.ts'
-import { HoldsMessage } from './shell/thread/holds-part.ts'
 import { ReviewCardMessage as ReviewMessage } from './shell/thread/review-card-part.ts'
 import { RunControlMessage } from './shell/thread/run-control-part.ts'
 import { FollowsFocus } from './shell/thread/thread-launchers.ts'
@@ -2463,23 +2462,6 @@ export const shellActions: ReadonlyArray<ShellAction> = [
       const value = `${draft}${gap}${Mentions.token({ kind: 'thread', target: call.input.threadId })} `
       return toThreadView(call, [ThreadViewMessage.UpdatedDraft({ value })])
     },
-  }),
-  action({
-    name: 'thread.holds',
-    webmcpLocal: true,
-    readOnly: true,
-    title: "Show the focused thread's archive holds",
-    description:
-      'Shows what keeps the focused thread from archiving: one row per plugin that holds it, what it holds for and how to release it (`threads.archiveHolds` is the same list). The thread is not changed.',
-    input: noInput,
-    run: call => {
-      const thread = currentThread(call.model)
-      if (typeof thread === 'string') return thread
-      return [call.m.GotThreadsMessage({ key: call.model.currentPanel, message: ThreadPanelMessage.GotHoldsMessage({ message: HoldsMessage.Opened() }) })]
-    },
-    // The palette is the only place a person opens the holds part, so the row is there at rest while a thread is focused.
-    palette: query =>
-      query.threadId === '' ? [] : [{ label: 'Archive holds', keywords: 'holds archive unfinished goal blocks kept release why', input: empty }],
   }),
   action({
     name: 'history.back',

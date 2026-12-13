@@ -233,6 +233,8 @@
     "plugins/thread-notify/test/scenes.test.ts → ../../../tooling/ui-scenes/discovery.ts",
     "plugins/thread-notify/test/scenes.test.ts → ../../../tooling/ui-scenes/kernel.ts",
     "plugins/thread-notify/ui/scenes.ts → ../../../tooling/ui-scenes/contracts.ts",
+    "plugins/threads/test/scenes.test.ts → ../../../tooling/ui-scenes/discovery.ts",
+    "plugins/threads/ui/scenes.ts → ../../../tooling/ui-scenes/contracts.ts",
     "plugins/tools-core/test/scenes.test.ts → ../../../tooling/ui-scenes/discovery.ts",
     "plugins/tools-core/test/scenes.test.ts → ../../../tooling/ui-scenes/kernel.ts",
     "plugins/tools-core/ui/scenes.ts → ../../../tooling/ui-scenes/contracts.ts",

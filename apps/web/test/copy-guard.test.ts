@@ -209,7 +209,6 @@ const copyBaseline = {
   '../../plugins/config/src/ui/profiles.ts': { ...noDebt(), 'internal-scaffolding': 1 },
   // `ALIAS` names the credential reference a person writes (`secret:ALIAS`) in a placeholder.
   'src/web/views/setting-controls.ts': { ...noDebt(), 'all-caps': 1 },
-  'src/web/views/thread-holds-component.ts': { ...noDebt(), 'raw-error': 1 },
 } satisfies Record<string, ReturnType<typeof noDebt>>
 
 /** A surface's measured row, or none: every module without a row must have no debt. */

@@ -192,7 +192,7 @@ export const devServer = Effect.fn('dev server session')(function* (script: stri
  * The page's first load from a dev server that has never compiled this tree: Vite transforms the module graph on
  * demand, so a fresh copy (every session gets its own cache) pays the compile. Measured 17.6 s on the M4 and 32.8–36.8 s
  * on the Linux fleet host while the fleet's gates ran; Playwright's 30 s default sits inside that range, so a correct page read as a
- * product red (`thread-holds.system.test.ts`, and every web test on that host). The element waits keep their own step
+ * product red (every web test on that host). The element waits keep their own step
  * timeout, and a test's own timeout is the outer bound.
  */
 const navigationTimeout = 60_000

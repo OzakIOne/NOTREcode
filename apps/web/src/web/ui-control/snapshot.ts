@@ -69,8 +69,6 @@ interface WebThreadTab {
   }
   readonly reviewCard: { readonly review: { readonly id: string; readonly status: string } | null }
   readonly runControl: { readonly runId: string; readonly pendingApproval: { readonly key: string } | null }
-  /** The thread's archive holds part; `page.thread.holds` opens it. */
-  readonly holds: { readonly open: boolean }
 }
 
 /** Where the page is: the URL it shows and the route it derives from it. */
@@ -96,8 +94,6 @@ export class WebItems {
   static readonly settings = 'settings'
   /** The WebMCP strip's rows: `hidden` while it is folded into its chip, `menu` while the chip's menu is open. */
   static readonly webmcp = 'webmcp'
-  /** The thread's holds part, one `holds` row while it is open (`page.thread.holds`). */
-  static readonly holds = 'holds'
   /** The composer's effort: one selected row named by the effort (`page.picker.effort`). */
   static readonly effort = 'effort'
   /** The composer's agent profile: one selected row named by its handle, `default` until one is picked (`page.picker.agent`). */
@@ -165,7 +161,7 @@ const marked = (list: string, id: string, selected: boolean): UiListItem => ({ i
  */
 const threadRows = (tab: WebThreadTab | undefined): ReadonlyArray<UiListItem> => {
   if (tab === undefined) return []
-  const { threadView, reviewCard, runControl, holds, columnWidth } = tab
+  const { threadView, reviewCard, runControl, columnWidth } = tab
   const review = reviewCard.review
   return [
     ...rows(
@@ -182,8 +178,6 @@ const threadRows = (tab: WebThreadTab | undefined): ReadonlyArray<UiListItem> =>
     // A page before the loaded ones is left to read (the timeline reads it as the reader nears the top, or on
     // page.timeline.earlier); the rows it draws are not addressable.
     ...(threadView.earlier === null ? [] : rows(WebItems.timeline, [earlierRow])),
-    // The holds part: one row while it is open, which is what `page.thread.holds` moves.
-    ...(holds.open ? rows(WebItems.holds, ['holds']) : []),
     ...(threadView.scrub === null ? [] : [marked(WebItems.replay, threadView.scrub.at, threadView.scrub.playing)]),
     // Where the new thread will run: one row, `server` for the server's own folder.
     ...(threadView.threadId === ''

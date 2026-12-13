@@ -21,7 +21,6 @@ import { threadHeaderChannels } from '../../views/thread-header-facts.ts'
 import { ComposerBar } from './composer-bar.ts'
 import { ContextShown } from './context-shown.ts'
 import { FitHeader } from './header-fit.ts'
-import { HoldsMessage, HoldsModel, HoldsPart } from './holds-part.ts'
 import { ReviewCardMessage, ReviewCardModel, ReviewCardPart } from './review-card-part.ts'
 import { RunControlMessage, RunControlModel, RunControlPart } from './run-control-part.ts'
 import { ThreadRegions, type ThreadRegionName } from './thread-regions.ts'
@@ -50,8 +49,7 @@ const Scrubber = Component.lazy('Scrubber', () => import('../../replay/scrubber.
 const ThreadContext = Component.lazy('ThreadContext', () => import('../../views/thread-context-component.ts').then(module => module.ThreadContext))
 
 /**
- * One live thread as a part of the Effect UI shell (`plans/30-effect-ui.md` §6): its view, run, review and
- * archive holds, composed in one Model the shell keeps per thread tab (keyed by the layout's panel id), so two tabs on two
+ * One live thread as a part of the Effect UI shell (`plans/30-effect-ui.md` §6): its view, run and review, composed in one Model the shell keeps per thread tab (keyed by the layout's panel id), so two tabs on two
  * threads stream, run and keep their drafts independently. The children's cross-talk (a started turn resets the run
  * control) stays inside this part; what the panel asks the shell for lands in `outbox` for one update.
  */
@@ -112,7 +110,6 @@ export const ThreadPanelModel = Schema.Struct({
   outbox: Schema.NullOr(ThreadPanelOut),
   runControl: RunControlModel,
   reviewCard: ReviewCardModel,
-  holds: HoldsModel,
   threadView: ThreadViewModel,
   /** Where this panel's reader was in the thread; null lets a fresh thread land on its unread line. */
   reading: Schema.NullOr(ReadingPlace),
@@ -140,7 +137,6 @@ export const ThreadPanelMessage = UiSchema.TaggedEnum({
   HeaderAsked: { ask: ThreadHeaderAsk },
   GotRunControlMessage: { message: RunControlMessage },
   GotReviewCardMessage: { message: ReviewCardMessage },
-  GotHoldsMessage: { message: HoldsMessage },
   GotThreadViewMessage: { message: ThreadViewMessage },
   /** A rail mark was pressed: scroll the timeline to that person's message. */
   PressedTurn: { elementId: Schema.String },
@@ -406,7 +402,6 @@ const init = (): ThreadPanelStep => {
       outbox: null,
       runControl: RunControlPart.init(''),
       reviewCard: ReviewCardPart.init(''),
-      holds: HoldsPart.initial,
       threadView: opened.model,
       reading: null,
       turnScope: 'all',
@@ -478,8 +473,6 @@ const update = (current: ThreadPanelModel, message: ThreadPanelMessage): ThreadP
       const step = ReviewCardPart.update(model.reviewCard, message.message)
       return { model: { ...model, reviewCard: step.model }, commands: wrapped(step.commands, fromReviewCard) }
     }
-    case 'GotHoldsMessage':
-      return { model: { ...model, holds: HoldsPart.update(message.message) }, commands: [] }
     case 'PressedTurn':
       // The rail's own scroll-to-turn, shared with the composer statistics' jump list (`@notrecode/web-plugin/scroll-to-turn`).
       return { model, commands: [Command.map(ScrollToTurn.make({ elementId: message.elementId }), () => ThreadPanelMessage.ScrolledToTurn())] }
@@ -599,7 +592,6 @@ export const showThread = (
     threadView: thread.cloning === true && thread.threadId === '' ? { ...opened, adding: { flow: 'clone', source: '', parent: '~' } } : opened,
     runControl: RunControlPart.init(thread.runId),
     reviewCard: ReviewCardPart.init(thread.threadId),
-    holds: HoldsPart.initial,
     reading: null,
     reminders: 0,
     queue: 0,
@@ -1574,12 +1566,6 @@ const view = <M, RS = never>(h: Html.H<M>, model: ThreadPanelModel, inputs: Thre
                                   }),
                             'core:review': () =>
                               ReviewCardPart.view(h, model.reviewCard, { panel: inputs.panel, wrap: message => inputs.wrap(fromReviewCard(message)) }),
-                            'core:holds': () =>
-                              HoldsPart.view(h, model.holds, {
-                                threadId: model.threadView.threadId,
-                                panel: inputs.panel,
-                                wrap: message => inputs.wrap(ThreadPanelMessage.GotHoldsMessage({ message })),
-                              }),
                           }),
                         ),
                     ),

@@ -287,7 +287,6 @@
     "apps/web/test/thread-browser-panel.system.test.ts": 1,
     "apps/web/test/thread-children.system.test.ts": 1,
     "apps/web/test/thread-header.system.test.ts": 1,
-    "apps/web/test/thread-holds.system.test.ts": 1,
     "apps/web/test/thread-list-archived.system.test.ts": 1,
     "apps/web/test/thread-list.system.test.ts": 3,
     "apps/web/test/thread-project-labels.system.test.ts": 1,

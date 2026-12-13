@@ -15,7 +15,6 @@ const lazyComponents = [
   'review-card-component',
   'run-control-component',
   'thread-context-component',
-  'thread-holds-component',
   'turn-rail-component',
   'live-work-component',
   'reminders-component',

@@ -84,7 +84,6 @@
     "apps/web/src/web/views/setting-controls.ts": 1,
     "apps/web/src/web/views/shared-composer.ts": 1,
     "apps/web/src/web/views/thread-context-component.ts": 3,
-    "apps/web/src/web/views/thread-holds-component.ts": 1,
     "apps/web/src/web/views/timeline-component.ts": 1,
     "apps/web/src/web/web-settings.ts": 1
   }

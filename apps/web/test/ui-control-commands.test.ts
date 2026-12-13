@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
-import { islands } from '../src/web/effect-ui/islands.ts'
+import { islands, type IslandEntry } from '../src/web/effect-ui/islands.ts'
 import { ShellMessage } from '../src/web/shell/shell-model.ts'
 import { shellPageActions } from '../src/web/page-actions.ts'
 import { pageActions, paletteless } from '../src/web/shell-actions.ts'
@@ -120,18 +120,18 @@ describe('the web command catalog', () => {
   })
 
   it('binds every generated island row to the command that opens it, and refuses a view it no longer registers', () => {
-    const panelIsland = islands.find(entry => entry.place === 'panel')
-    const settingsIsland = islands.find(entry => entry.place === 'settings')
-    assert.isDefined(panelIsland)
-    assert.isDefined(settingsIsland)
-    if (panelIsland === undefined || settingsIsland === undefined) return
-    assert.deepEqual(WebCommands.binding(`island.${panelIsland.id}`, {}, islands), WebCommands.islandBinding(panelIsland))
+    // The core registers no island of its own now; two made-up entries stand for a panel view and a Settings tab.
+    const load = () => Promise.reject(new Error('never loaded'))
+    const panelIsland: IslandEntry = { id: 'a-panel-view', label: 'A panel view', icon: '', place: 'panel', load }
+    const settingsIsland: IslandEntry = { id: 'a-settings-view', label: 'A settings view', icon: '', place: 'settings', load }
+    const registered: ReadonlyArray<IslandEntry> = [panelIsland, settingsIsland]
+    assert.deepEqual(WebCommands.binding(`island.${panelIsland.id}`, {}, registered), WebCommands.islandBinding(panelIsland))
     assert.deepEqual(WebCommands.islandBinding(panelIsland), { id: 'page.panel.open', input: { kind: panelIsland.id } })
     assert.deepEqual(WebCommands.islandBinding(settingsIsland), { id: 'page.settings.section', input: { section: `island:${settingsIsland.id}` } })
     assert.isTrue(byId.has('page.panel.open'))
     assert.isTrue(byId.has('page.settings.section'))
     // A row for a view this page no longer registers still names the generic opener, whose own refusal carries the next step.
-    assert.deepEqual(WebCommands.binding('island.a-view-that-left', {}, islands), { id: 'page.panel.open', input: { kind: 'a-view-that-left' } })
+    assert.deepEqual(WebCommands.binding('island.a-view-that-left', {}, registered), { id: 'page.panel.open', input: { kind: 'a-view-that-left' } })
   })
 
   it('binds every row of the palette and every key the shell answers to a declared command', () => {
@@ -245,7 +245,6 @@ describe('the web command catalog', () => {
       // A plain chat's folder, picked once it needs one: it sends nothing.
       'thread.folder',
       'thread.folder.pick',
-      'thread.holds',
       'thread.image.close',
       // An image's menu: Copy image and Download; Show in Finder opens a window on the server's screen, a person's choice.
       'thread.image.copy',

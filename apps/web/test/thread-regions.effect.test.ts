@@ -24,7 +24,7 @@ import { bootShell, shellRegistry, until } from './fixtures/shell-root.ts'
 /** The regions, in the panel's own words: each region's built-in items, in the order they are drawn. */
 const regions = {
   'thread.header': ['core:lead', 'core:lead-actions', 'core:title', 'core:actions', 'core:run-state', 'core:replay', 'core:launchers', 'core:trail'],
-  'thread.body': ['core:landing', 'core:onboarding', 'core:timeline', 'core:run-control', 'core:review', 'core:holds'],
+  'thread.body': ['core:landing', 'core:onboarding', 'core:timeline', 'core:run-control', 'core:review'],
   'thread.composer': ['core:notices', 'core:composer', 'core:reader'],
   'thread.composer.start': ['core:attach', 'core:plan', 'core:folder'],
   'thread.composer.end': ['core:more', 'core:model', 'core:running', 'core:context', 'core:send'],

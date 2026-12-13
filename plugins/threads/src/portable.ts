@@ -1,5 +1,14 @@
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
-import { messagesPaletteScope, phoneLandingThreads, threadBreadcrumb, threadListPanel, threadRowKind, threadsPaletteScope } from './ui-metadata.ts'
+import {
+  messagesPaletteScope,
+  phoneLandingThreads,
+  threadBreadcrumb,
+  threadHoldsCommand,
+  threadHoldsPanel,
+  threadListPanel,
+  threadRowKind,
+  threadsPaletteScope,
+} from './ui-metadata.ts'
 import {
   contribute,
   contributeEach,
@@ -239,6 +248,8 @@ export const makePortableThreadsPlugin = (
             threadRowKind,
             phoneLandingThreads,
             threadBreadcrumb,
+            threadHoldsPanel,
+            threadHoldsCommand,
             threadsPaletteScope,
             messagesPaletteScope,
             // The composer's `@t:` lists the other threads by title, with their project and age.

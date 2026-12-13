@@ -136,6 +136,7 @@ export const pluginIslands = {
   '@notrecode/terminal/ui/terminal': () => import('@notrecode/terminal/ui/terminal'),
   '@notrecode/thread-notify/ui/subscriptions': () => import('@notrecode/thread-notify/ui/subscriptions'),
   '@notrecode/threads/ui/breadcrumb': () => import('@notrecode/threads/ui/breadcrumb'),
+  '@notrecode/threads/ui/holds': () => import('@notrecode/threads/ui/holds'),
   '@notrecode/threads/ui/thread-list': () => import('@notrecode/threads/ui/thread-list'),
   '@notrecode/threads/ui/thread-list-landing': () => import('@notrecode/threads/ui/thread-list-landing'),
   '@notrecode/timestamps/ui/absolute': () => import('@notrecode/timestamps/ui/absolute'),
