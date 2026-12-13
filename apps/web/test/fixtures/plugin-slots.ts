@@ -10,7 +10,7 @@ import { pluginModules, type StreamById } from './plugin-modules.ts'
  * One slot item a plugin declares, as its producer declares it: a module in its `ui/` folder, on the plugin UI API. Without a
  * slot it is a panel kind, mounted on its panel params.
  */
-export interface SlotModule {
+interface SlotModule {
   readonly slot?: string
   readonly id: string
   readonly module: string

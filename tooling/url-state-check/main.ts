@@ -80,6 +80,11 @@ const outsideTheUrl: ReadonlyMap<string, string> = new Map([
     'plugins/mcp/src/ui/servers.ts',
     "one component is both Settings › MCP servers and the composer's /mcp-servers popover: its search filters that popover's few servers and goes with it",
   ],
+  ['plugins/secret-stores/src/ui/secret-picker.ts', "the secret field's query is a combobox popover over a pending alias pick; it goes when the list closes"],
+  [
+    'plugins/secret-stores/src/ui/secrets.ts',
+    'Settings › Secrets is a section of the Settings page, not a panel: it has no panel instance to name URL keys under, and `settingsQ` already opens the section',
+  ],
 ])
 
 /** The hint a module that keeps a shareable choice to itself gets. */

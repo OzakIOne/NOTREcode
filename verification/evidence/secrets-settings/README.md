@@ -18,5 +18,5 @@ registered with `notre projects add`. For the reveal shot the scratch token was 
 | `secrets-reveal-desktop.png`        | 1280       | the same as the table, then `--select '[data-secret-reveal="BRAVE_API_KEY"]'` | `demo-BRAVE_API_KEY-value` |
 
 Proven by tests, not shots: the 15 s auto-hide, Copy (never draws the value), a paired server's read-only list and the
-field picker (`packages/runtime/test/secrets-ui.test.ts`, `secret-control-ui.test.ts`); refusing an agent and a paired
+field picker (`plugins/secret-stores/test/secrets.effect.test.ts`, `secret-picker.effect.test.ts`); refusing an agent and a paired
 device (`secrets-catalog.test.ts`). Light only; no picker or paired-server screenshot.

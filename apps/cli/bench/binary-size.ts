@@ -87,8 +87,8 @@ const benchBinarySize = Effect.fn('bench binary-size')(function* () {
 
   const webAssets = yield* prepareWebAssets({ root: repo }).pipe(Effect.mapError(error => new BenchFailed({ message: error.message })))
   const allUi = yield* readUiFolders({ root: repo }).pipe(Effect.mapError(error => new BenchFailed({ message: error.message })))
-  // A plugin's `ui/` key starts with its served id; `web-push` lives in the inbox package and `secrets` in the runtime.
-  const coreUiIds = new Set([...coreDirectories, 'secrets', ...(coreSet.has('@notrecode/inbox') ? ['web-push'] : [])])
+  // A plugin's `ui/` key starts with its served id; `web-push` lives in the inbox package.
+  const coreUiIds = new Set([...coreDirectories, ...(coreSet.has('@notrecode/inbox') ? ['web-push'] : [])])
   const uiFor = (set: 'core' | 'full') => {
     if (set === 'full') return allUi
     const files = Object.fromEntries(Object.entries(allUi.files).filter(([key]) => coreUiIds.has(key.split('/')[0] ?? '')))

@@ -14,6 +14,9 @@ this plugin registers, in the declared order. Nothing changes for an installatio
 | `secrets.lookup`    | query    | Internal: the runtime's resolution chain calls it, and no exposure group lists it. A value never crosses a transport   |
 | `secrets.backend.*` | seam     | Internal: `get`, `names`, `set` and `remove` per store, matched on its id, called only by the four operations above    |
 
+In the web UI (`src/ui-metadata.ts`): Settings › Secrets (`src/ui/secrets.ts`), the table over `secrets.list` with
+reveal, copy, replace and remove, and the picker every `secret-ref` setting draws (`src/ui/secret-picker.ts`).
+
 ## Backends
 
 | Backend          | Platform | Store                                                                                         | Writable |

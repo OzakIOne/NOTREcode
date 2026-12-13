@@ -511,6 +511,506 @@
     ]
   },
   {
+    "plugin": "agent-loop",
+    "file": "plugins/agent-loop/ui/scenes.ts",
+    "scenes": [
+      {
+        "id": "agent-loop-question-card-loading",
+        "label": "The question is still being read",
+        "state": "loading",
+        "viewport": "desktop",
+        "fixtures": []
+      },
+      {
+        "id": "agent-loop-question-card-error",
+        "label": "The question could not be read",
+        "state": "error",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "questions.get",
+            "reply": {
+              "ok": false,
+              "error": "QuestionNotFound: no question for this call"
+            }
+          }
+        ]
+      },
+      {
+        "id": "agent-loop-question-card-populated",
+        "label": "A question waiting with a choice preview and the agent’s proposed reply",
+        "state": "populated",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "questions.get",
+            "reply": {
+              "ok": true,
+              "output": {
+                "id": "q-1",
+                "askedBy": "agent:coder",
+                "recipient": "person:alice",
+                "threadId": "t-1",
+                "question": "Ship the composer behind a flag today, or wait for the review?",
+                "options": [
+                  {
+                    "label": "Ship behind a flag",
+                    "description": "off for everyone until the review lands",
+                    "preview": "<p>Settings → Labs → New composer</p>"
+                  },
+                  {
+                    "label": "Wait for the review",
+                    "description": "about two days"
+                  }
+                ],
+                "multiSelect": false,
+                "allowCustom": true,
+                "preview": null,
+                "status": "open",
+                "answer": null,
+                "links": [],
+                "createdAt": 1796490000000,
+                "expiresAt": 1796491800000,
+                "proposal": {
+                  "messageId": "m-42",
+                  "selected": ["Wait for the review"],
+                  "custom": "the review first, then ship",
+                  "by": "agent:coder",
+                  "at": 1796490030000
+                }
+              }
+            }
+          },
+          {
+            "operation": "turns.summary",
+            "reply": {
+              "ok": true,
+              "output": {
+                "turns": [
+                  {
+                    "runId": "r-1",
+                    "threadId": "t-1",
+                    "state": "completed",
+                    "startedAt": 1796490000000,
+                    "durationMs": 41000,
+                    "line": "ran 3 commands (1 failed) · edited 2 files · 41s",
+                    "source": "counts",
+                    "counts": {
+                      "commands": 3,
+                      "failedCommands": 1,
+                      "edited": ["src/a.ts", "src/b.ts"],
+                      "read": [],
+                      "searches": 0,
+                      "otherCalls": 0,
+                      "failedCalls": 1
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "operation": "turns.timing",
+            "reply": {
+              "ok": true,
+              "output": {
+                "calls": [
+                  {
+                    "callId": "c-1",
+                    "runId": "r-1",
+                    "tool": "shell_run",
+                    "step": 1,
+                    "startedAt": 1796490000000,
+                    "endedAt": 1796490001200,
+                    "durationMs": 1200,
+                    "isError": false
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "agent-loop-question-card-answered",
+        "label": "An answered question, its turn line and its tool timing",
+        "state": "empty",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "questions.get",
+            "reply": {
+              "ok": true,
+              "output": {
+                "id": "q-2",
+                "askedBy": "agent:coder",
+                "recipient": "person:alice",
+                "threadId": "t-1",
+                "question": "Ship the composer behind a flag today, or wait for the review?",
+                "options": [
+                  {
+                    "label": "Ship behind a flag",
+                    "description": "off for everyone until the review lands",
+                    "preview": "<p>Settings → Labs → New composer</p>"
+                  },
+                  {
+                    "label": "Wait for the review",
+                    "description": "about two days"
+                  }
+                ],
+                "multiSelect": false,
+                "allowCustom": true,
+                "preview": null,
+                "status": "answered",
+                "answer": {
+                  "selected": ["Ship behind a flag"],
+                  "custom": null,
+                  "by": "person:alice",
+                  "at": 1796490060000
+                },
+                "links": [],
+                "createdAt": 1796490000000,
+                "expiresAt": 1796491800000
+              }
+            }
+          },
+          {
+            "operation": "turns.summary",
+            "reply": {
+              "ok": true,
+              "output": {
+                "turns": []
+              }
+            }
+          },
+          {
+            "operation": "turns.timing",
+            "reply": {
+              "ok": true,
+              "output": {
+                "calls": []
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "agent-loop-question-card-phone",
+        "label": "The waiting question on a phone",
+        "state": "phone",
+        "viewport": "phone",
+        "fixtures": [
+          {
+            "operation": "questions.get",
+            "reply": {
+              "ok": true,
+              "output": {
+                "id": "q-1",
+                "askedBy": "agent:coder",
+                "recipient": "person:alice",
+                "threadId": "t-1",
+                "question": "Ship the composer behind a flag today, or wait for the review?",
+                "options": [
+                  {
+                    "label": "Ship behind a flag",
+                    "description": "off for everyone until the review lands",
+                    "preview": "<p>Settings → Labs → New composer</p>"
+                  },
+                  {
+                    "label": "Wait for the review",
+                    "description": "about two days"
+                  }
+                ],
+                "multiSelect": false,
+                "allowCustom": true,
+                "preview": null,
+                "status": "open",
+                "answer": null,
+                "links": [],
+                "createdAt": 1796490000000,
+                "expiresAt": 1796491800000,
+                "proposal": {
+                  "messageId": "m-42",
+                  "selected": ["Wait for the review"],
+                  "custom": "the review first, then ship",
+                  "by": "agent:coder",
+                  "at": 1796490030000
+                }
+              }
+            }
+          },
+          {
+            "operation": "turns.summary",
+            "reply": {
+              "ok": true,
+              "output": {
+                "turns": [
+                  {
+                    "runId": "r-1",
+                    "threadId": "t-1",
+                    "state": "completed",
+                    "startedAt": 1796490000000,
+                    "durationMs": 41000,
+                    "line": "ran 3 commands (1 failed) · edited 2 files · 41s",
+                    "source": "counts",
+                    "counts": {
+                      "commands": 3,
+                      "failedCommands": 1,
+                      "edited": ["src/a.ts", "src/b.ts"],
+                      "read": [],
+                      "searches": 0,
+                      "otherCalls": 0,
+                      "failedCalls": 1
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "operation": "turns.timing",
+            "reply": {
+              "ok": true,
+              "output": {
+                "calls": [
+                  {
+                    "callId": "c-1",
+                    "runId": "r-1",
+                    "tool": "shell_run",
+                    "step": 1,
+                    "startedAt": 1796490000000,
+                    "endedAt": 1796490001200,
+                    "durationMs": 1200,
+                    "isError": false
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "plugin": "agent-mail",
+    "file": "plugins/agent-mail/ui/scenes.ts",
+    "scenes": [
+      {
+        "id": "agent-mail-empty",
+        "label": "No agent has sent a message yet",
+        "state": "empty",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "agents.read",
+            "reply": {
+              "ok": true,
+              "output": []
+            }
+          }
+        ]
+      },
+      {
+        "id": "agent-mail-loading",
+        "label": "The messages are still being read",
+        "state": "loading",
+        "viewport": "desktop",
+        "fixtures": []
+      },
+      {
+        "id": "agent-mail-error",
+        "label": "The messages could not be read",
+        "state": "error",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "agents.read",
+            "reply": {
+              "ok": false,
+              "error": "MailFailure: the mail store is not open"
+            }
+          }
+        ]
+      },
+      {
+        "id": "agent-mail-populated",
+        "label": "Two agents’ conversation: an answered mail, its read answer and a refused one",
+        "state": "populated",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "agents.read",
+            "reply": {
+              "ok": true,
+              "output": [
+                {
+                  "from": {
+                    "id": "agent:coder",
+                    "kind": "agent"
+                  },
+                  "fromThread": "t-planner",
+                  "to": "agent:reviewer",
+                  "toKind": "agent",
+                  "thread": "t-coder",
+                  "agent": "coder",
+                  "replyTo": null,
+                  "depth": 0,
+                  "reason": "Too many messages to agent:reviewer this hour. Wait for the hour to pass or raise agent-mail.rateLimit.",
+                  "messageId": null,
+                  "runId": null,
+                  "answerId": null,
+                  "createdAt": 1796491200000,
+                  "deliveredAt": null,
+                  "readAt": null,
+                  "answeredAt": null,
+                  "id": "m3",
+                  "body": "Please review the files panel change.",
+                  "state": "refused"
+                },
+                {
+                  "from": {
+                    "id": "agent:coder",
+                    "kind": "agent"
+                  },
+                  "fromThread": "t-planner",
+                  "to": "agent:planner",
+                  "toKind": "agent",
+                  "thread": "t-coder",
+                  "agent": "coder",
+                  "replyTo": "m1",
+                  "depth": 1,
+                  "reason": null,
+                  "messageId": null,
+                  "runId": null,
+                  "answerId": null,
+                  "createdAt": 1796490600000,
+                  "deliveredAt": 1796490060000,
+                  "readAt": 1796490660000,
+                  "answeredAt": null,
+                  "id": "m2",
+                  "body": "Done: the minimap lands behind a setting.",
+                  "state": "read"
+                },
+                {
+                  "from": {
+                    "id": "agent:planner",
+                    "kind": "agent"
+                  },
+                  "fromThread": "t-planner",
+                  "to": "agent:coder",
+                  "toKind": "agent",
+                  "thread": "t-coder",
+                  "agent": "coder",
+                  "replyTo": null,
+                  "depth": 0,
+                  "reason": null,
+                  "messageId": null,
+                  "runId": null,
+                  "answerId": "m2",
+                  "createdAt": 1796490000000,
+                  "deliveredAt": 1796490060000,
+                  "readAt": 1796490120000,
+                  "answeredAt": 1796490600000,
+                  "id": "m1",
+                  "body": "Add a minimap beside the scrollbar.",
+                  "state": "answered"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "agent-mail-phone",
+        "label": "The same conversation on a phone",
+        "state": "phone",
+        "viewport": "phone",
+        "fixtures": [
+          {
+            "operation": "agents.read",
+            "reply": {
+              "ok": true,
+              "output": [
+                {
+                  "from": {
+                    "id": "agent:coder",
+                    "kind": "agent"
+                  },
+                  "fromThread": "t-planner",
+                  "to": "agent:reviewer",
+                  "toKind": "agent",
+                  "thread": "t-coder",
+                  "agent": "coder",
+                  "replyTo": null,
+                  "depth": 0,
+                  "reason": "Too many messages to agent:reviewer this hour. Wait for the hour to pass or raise agent-mail.rateLimit.",
+                  "messageId": null,
+                  "runId": null,
+                  "answerId": null,
+                  "createdAt": 1796491200000,
+                  "deliveredAt": null,
+                  "readAt": null,
+                  "answeredAt": null,
+                  "id": "m3",
+                  "body": "Please review the files panel change.",
+                  "state": "refused"
+                },
+                {
+                  "from": {
+                    "id": "agent:coder",
+                    "kind": "agent"
+                  },
+                  "fromThread": "t-planner",
+                  "to": "agent:planner",
+                  "toKind": "agent",
+                  "thread": "t-coder",
+                  "agent": "coder",
+                  "replyTo": "m1",
+                  "depth": 1,
+                  "reason": null,
+                  "messageId": null,
+                  "runId": null,
+                  "answerId": null,
+                  "createdAt": 1796490600000,
+                  "deliveredAt": 1796490060000,
+                  "readAt": 1796490660000,
+                  "answeredAt": null,
+                  "id": "m2",
+                  "body": "Done: the minimap lands behind a setting.",
+                  "state": "read"
+                },
+                {
+                  "from": {
+                    "id": "agent:planner",
+                    "kind": "agent"
+                  },
+                  "fromThread": "t-planner",
+                  "to": "agent:coder",
+                  "toKind": "agent",
+                  "thread": "t-coder",
+                  "agent": "coder",
+                  "replyTo": null,
+                  "depth": 0,
+                  "reason": null,
+                  "messageId": null,
+                  "runId": null,
+                  "answerId": "m2",
+                  "createdAt": 1796490000000,
+                  "deliveredAt": 1796490060000,
+                  "readAt": 1796490120000,
+                  "answeredAt": 1796490600000,
+                  "id": "m1",
+                  "body": "Add a minimap beside the scrollbar.",
+                  "state": "answered"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
     "plugin": "ai-accounts",
     "file": "plugins/ai-accounts/ui/scenes.ts",
     "scenes": [
@@ -733,14 +1233,14 @@
                 "targetVersion": null,
                 "machines": [
                   {
-                    "peerId": "cachyos",
+                    "peerId": "build-box",
                     "kind": "worker",
                     "principal": "installation:coordinator",
-                    "machineId": "cachyos-machine",
+                    "machineId": "build-box-machine",
                     "reachable": true,
                     "grant": "valid",
                     "state": "ready",
-                    "planId": "cachyos-plan",
+                    "planId": "build-box-plan",
                     "targets": [
                       {
                         "executable": "claude",
@@ -767,7 +1267,7 @@
                       "manual": 0,
                       "missing": 0
                     },
-                    "hint": "1 CLI on cachyos can be updated by its own installer."
+                    "hint": "1 CLI on build-box can be updated by its own installer."
                   }
                 ],
                 "summary": {
@@ -3929,6 +4429,258 @@
             }
           }
         ]
+      },
+      {
+        "id": "artifacts-card-page",
+        "label": "The card under an artifacts.put tool row: a stored page in its sandboxed frame",
+        "state": "populated",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "messages.list",
+            "reply": {
+              "ok": true,
+              "output": {
+                "messages": [
+                  {
+                    "id": "msg-card",
+                    "thread": "t1",
+                    "seq": 4,
+                    "parts": [
+                      {
+                        "_tag": "ToolCall",
+                        "callId": "call-card",
+                        "tool": "artifacts.put",
+                        "input": {
+                          "mediaType": "text/html"
+                        }
+                      },
+                      {
+                        "_tag": "ToolResult",
+                        "callId": "call-card",
+                        "output": {
+                          "id": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                          "mediaType": "text/html",
+                          "name": "release-plan.html"
+                        },
+                        "isError": false
+                      }
+                    ],
+                    "author": {
+                      "id": "claude",
+                      "kind": "agent",
+                      "installation": null
+                    },
+                    "onBehalfOf": null,
+                    "correlationId": "turn-4",
+                    "at": 1796486400000
+                  }
+                ],
+                "next": null
+              }
+            }
+          },
+          {
+            "operation": "artifacts.get",
+            "reply": {
+              "ok": true,
+              "output": {
+                "artifact": {
+                  "id": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                  "uri": "artifact:sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                  "mediaType": "text/html",
+                  "size": 238,
+                  "name": "release-plan.html",
+                  "createdAt": 1796486400000,
+                  "createdBy": {
+                    "id": "claude",
+                    "kind": "agent"
+                  },
+                  "thread": "t1",
+                  "pinned": false,
+                  "expiresAt": null
+                },
+                "handle": {
+                  "token": "scene",
+                  "path": "/artifacts/sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc?token=scene",
+                  "expiresAt": 1796493600000
+                },
+                "text": "<main style=\"padding:16px\"><h1 style=\"margin:0 0 8px;font-size:18px\">Header fix: release plan</h1><ol><li>Collapse the nav under 640 px</li><li>Keep the search field 44 px tall</li><li>Ship behind the flag, then remove it</li></ol></main>",
+                "truncated": false,
+                "base64": null,
+                "thumbnail": null
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "artifacts-card-diagram",
+        "label": "The card under an artifacts.put tool row: a stored Mermaid diagram",
+        "state": "populated",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "messages.list",
+            "reply": {
+              "ok": true,
+              "output": {
+                "messages": [
+                  {
+                    "id": "msg-card",
+                    "thread": "t1",
+                    "seq": 4,
+                    "parts": [
+                      {
+                        "_tag": "ToolCall",
+                        "callId": "call-card",
+                        "tool": "artifacts.put",
+                        "input": {
+                          "mediaType": "text/vnd.mermaid"
+                        }
+                      },
+                      {
+                        "_tag": "ToolResult",
+                        "callId": "call-card",
+                        "output": {
+                          "id": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                          "mediaType": "text/vnd.mermaid",
+                          "name": null
+                        },
+                        "isError": false
+                      }
+                    ],
+                    "author": {
+                      "id": "claude",
+                      "kind": "agent",
+                      "installation": null
+                    },
+                    "onBehalfOf": null,
+                    "correlationId": "turn-4",
+                    "at": 1796486400000
+                  }
+                ],
+                "next": null
+              }
+            }
+          },
+          {
+            "operation": "artifacts.get",
+            "reply": {
+              "ok": true,
+              "output": {
+                "artifact": {
+                  "id": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                  "uri": "artifact:sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                  "mediaType": "text/vnd.mermaid",
+                  "size": 117,
+                  "name": null,
+                  "createdAt": 1796486400000,
+                  "createdBy": {
+                    "id": "claude",
+                    "kind": "agent"
+                  },
+                  "thread": "t1",
+                  "pinned": false,
+                  "expiresAt": null
+                },
+                "handle": {
+                  "token": "scene",
+                  "path": "/artifacts/sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc?token=scene",
+                  "expiresAt": 1796493600000
+                },
+                "text": "graph TD\n  A[Report] --> B{Phone?}\n  B -- yes --> C[Collapse nav]\n  B -- no --> D[Keep bar]\n  C --> E[Ship]\n  D --> E",
+                "truncated": false,
+                "base64": null,
+                "thumbnail": null
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "artifacts-card-phone",
+        "label": "The page card on a phone",
+        "state": "phone",
+        "viewport": "phone",
+        "fixtures": [
+          {
+            "operation": "messages.list",
+            "reply": {
+              "ok": true,
+              "output": {
+                "messages": [
+                  {
+                    "id": "msg-card",
+                    "thread": "t1",
+                    "seq": 4,
+                    "parts": [
+                      {
+                        "_tag": "ToolCall",
+                        "callId": "call-card",
+                        "tool": "artifacts.put",
+                        "input": {
+                          "mediaType": "text/html"
+                        }
+                      },
+                      {
+                        "_tag": "ToolResult",
+                        "callId": "call-card",
+                        "output": {
+                          "id": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                          "mediaType": "text/html",
+                          "name": "release-plan.html"
+                        },
+                        "isError": false
+                      }
+                    ],
+                    "author": {
+                      "id": "claude",
+                      "kind": "agent",
+                      "installation": null
+                    },
+                    "onBehalfOf": null,
+                    "correlationId": "turn-4",
+                    "at": 1796486400000
+                  }
+                ],
+                "next": null
+              }
+            }
+          },
+          {
+            "operation": "artifacts.get",
+            "reply": {
+              "ok": true,
+              "output": {
+                "artifact": {
+                  "id": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                  "uri": "artifact:sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                  "mediaType": "text/html",
+                  "size": 238,
+                  "name": "release-plan.html",
+                  "createdAt": 1796486400000,
+                  "createdBy": {
+                    "id": "claude",
+                    "kind": "agent"
+                  },
+                  "thread": "t1",
+                  "pinned": false,
+                  "expiresAt": null
+                },
+                "handle": {
+                  "token": "scene",
+                  "path": "/artifacts/sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc?token=scene",
+                  "expiresAt": 1796493600000
+                },
+                "text": "<main style=\"padding:16px\"><h1 style=\"margin:0 0 8px;font-size:18px\">Header fix: release plan</h1><ol><li>Collapse the nav under 640 px</li><li>Keep the search field 44 px tall</li><li>Ship behind the flag, then remove it</li></ol></main>",
+                "truncated": false,
+                "base64": null,
+                "thumbnail": null
+              }
+            }
+          }
+        ]
       }
     ]
   },
@@ -7002,7 +7754,7 @@
                   "runId": "run_ck_0003",
                   "kind": "jj",
                   "project": "notrecode",
-                  "workspacePath": "/home/emi/dev/notrecode",
+                  "workspacePath": "/home/someone/dev/notrecode",
                   "jjOperationId": "op_9f2c1a",
                   "jjChangeId": "kqzvwxyz1234567890abcdef",
                   "jjCommitId": "3c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d",
@@ -7020,7 +7772,7 @@
                   "runId": "run_ck_0002",
                   "kind": "repos",
                   "project": "notrecode",
-                  "workspacePath": "/home/emi/dev/notrecode",
+                  "workspacePath": "/home/someone/dev/notrecode",
                   "jjOperationId": null,
                   "jjChangeId": null,
                   "jjCommitId": null,
@@ -7028,7 +7780,7 @@
                     {
                       "name": "web",
                       "project": "notrecode",
-                      "workspacePath": "/home/emi/dev/notrecode/apps/web",
+                      "workspacePath": "/home/someone/dev/notrecode/apps/web",
                       "vcs": "jj",
                       "operationId": "op_1f4d2b",
                       "changeId": "qwerty1234567890",
@@ -7037,7 +7789,7 @@
                     {
                       "name": "kernel",
                       "project": "notrecode",
-                      "workspacePath": "/home/emi/dev/notrecode/packages/kernel",
+                      "workspacePath": "/home/someone/dev/notrecode/packages/kernel",
                       "vcs": "git",
                       "operationId": null,
                       "changeId": "zxcvbn0987654321",
@@ -7124,7 +7876,7 @@
                   "runId": "run_ck_0003",
                   "kind": "jj",
                   "project": "notrecode",
-                  "workspacePath": "/home/emi/dev/notrecode",
+                  "workspacePath": "/home/someone/dev/notrecode",
                   "jjOperationId": "op_9f2c1a",
                   "jjChangeId": "kqzvwxyz1234567890abcdef",
                   "jjCommitId": "3c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d",
@@ -7142,7 +7894,7 @@
                   "runId": "run_ck_0002",
                   "kind": "repos",
                   "project": "notrecode",
-                  "workspacePath": "/home/emi/dev/notrecode",
+                  "workspacePath": "/home/someone/dev/notrecode",
                   "jjOperationId": null,
                   "jjChangeId": null,
                   "jjCommitId": null,
@@ -7150,7 +7902,7 @@
                     {
                       "name": "web",
                       "project": "notrecode",
-                      "workspacePath": "/home/emi/dev/notrecode/apps/web",
+                      "workspacePath": "/home/someone/dev/notrecode/apps/web",
                       "vcs": "jj",
                       "operationId": "op_1f4d2b",
                       "changeId": "qwerty1234567890",
@@ -7159,7 +7911,7 @@
                     {
                       "name": "kernel",
                       "project": "notrecode",
-                      "workspacePath": "/home/emi/dev/notrecode/packages/kernel",
+                      "workspacePath": "/home/someone/dev/notrecode/packages/kernel",
                       "vcs": "git",
                       "operationId": null,
                       "changeId": "zxcvbn0987654321",
@@ -7458,6 +8210,304 @@
         "state": "phone",
         "viewport": "phone",
         "fixtures": []
+      }
+    ]
+  },
+  {
+    "plugin": "compositions",
+    "file": "plugins/compositions/ui/scenes.ts",
+    "scenes": [
+      {
+        "id": "compositions-operations-empty",
+        "label": "A registry with no operation in it",
+        "state": "empty",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "operations.list",
+            "reply": {
+              "ok": true,
+              "output": {
+                "generation": 12,
+                "operations": []
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "compositions-operations-loading",
+        "label": "Reading the registry",
+        "state": "loading",
+        "viewport": "desktop",
+        "fixtures": []
+      },
+      {
+        "id": "compositions-operations-error",
+        "label": "The registry could not be read",
+        "state": "error",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "operations.list",
+            "reply": {
+              "ok": false,
+              "error": "Disconnected: the server stopped answering"
+            }
+          }
+        ]
+      },
+      {
+        "id": "compositions-operations-populated",
+        "label": "Namespaces with an extended, an unresolved and an unprovided operation",
+        "state": "populated",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "operations.list",
+            "reply": {
+              "ok": true,
+              "output": {
+                "generation": 12,
+                "operations": [
+                  {
+                    "id": "threads.list",
+                    "kind": "query",
+                    "description": "Lists the threads of this installation, newest first.",
+                    "implementedBy": "threads/store",
+                    "contributions": 1,
+                    "direct": true,
+                    "unresolved": null
+                  },
+                  {
+                    "id": "threads.create",
+                    "kind": "mutation",
+                    "description": "Creates a thread in a project.",
+                    "implementedBy": "threads/store",
+                    "contributions": 4,
+                    "direct": false,
+                    "unresolved": null
+                  },
+                  {
+                    "id": "runs.watch",
+                    "kind": "stream",
+                    "description": "Streams a run’s events as they happen.",
+                    "implementedBy": "runs/events",
+                    "contributions": 1,
+                    "direct": true,
+                    "unresolved": null
+                  },
+                  {
+                    "id": "accounts.add",
+                    "kind": "mutation",
+                    "description": "Adds an AI account through its provider’s official CLI.",
+                    "implementedBy": "ai-accounts/cli",
+                    "contributions": 1,
+                    "direct": true,
+                    "unresolved": null
+                  },
+                  {
+                    "id": "ghost.op",
+                    "kind": "query",
+                    "description": "An operation whose plugin is half loaded.",
+                    "implementedBy": null,
+                    "contributions": 1,
+                    "direct": true,
+                    "unresolved": "no implementation of ghost.op applies"
+                  },
+                  {
+                    "id": "secrets.backend.get",
+                    "kind": "query",
+                    "description": "Reads one secret from the enabled backend.",
+                    "implementedBy": null,
+                    "contributions": 0,
+                    "direct": false,
+                    "unresolved": "no implementation of secrets.backend.get applies",
+                    "seam": true
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "operation": "operations.explain",
+            "reply": {
+              "ok": true,
+              "output": {
+                "operationId": "threads.create",
+                "generation": 12,
+                "direct": false,
+                "steps": [
+                  {
+                    "contribution": "members/admit-agent",
+                    "plugin": "members",
+                    "phase": "admit",
+                    "placedBy": ["unordered: verdicts combine as Deny > Ask > Defer > Allow"]
+                  },
+                  {
+                    "contribution": "trace/timing",
+                    "plugin": "trace",
+                    "phase": "around",
+                    "placedBy": ["band:outer"]
+                  },
+                  {
+                    "contribution": "threads/store",
+                    "plugin": "threads",
+                    "phase": "impl",
+                    "placedBy": ["winner"]
+                  },
+                  {
+                    "contribution": "thread-titles/name-it",
+                    "plugin": "thread-titles",
+                    "phase": "finalize",
+                    "placedBy": ["band:default"]
+                  }
+                ],
+                "impl": {
+                  "winner": "threads/store",
+                  "shadowed": [
+                    {
+                      "contribution": "legacy/store",
+                      "lostBecause": "lower authority"
+                    }
+                  ]
+                },
+                "skipped": [
+                  {
+                    "contribution": "remote/forward",
+                    "why": "scope: remote callers only"
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "compositions-operations-phone",
+        "label": "The registry on a phone",
+        "state": "phone",
+        "viewport": "phone",
+        "fixtures": [
+          {
+            "operation": "operations.list",
+            "reply": {
+              "ok": true,
+              "output": {
+                "generation": 12,
+                "operations": [
+                  {
+                    "id": "threads.list",
+                    "kind": "query",
+                    "description": "Lists the threads of this installation, newest first.",
+                    "implementedBy": "threads/store",
+                    "contributions": 1,
+                    "direct": true,
+                    "unresolved": null
+                  },
+                  {
+                    "id": "threads.create",
+                    "kind": "mutation",
+                    "description": "Creates a thread in a project.",
+                    "implementedBy": "threads/store",
+                    "contributions": 4,
+                    "direct": false,
+                    "unresolved": null
+                  },
+                  {
+                    "id": "runs.watch",
+                    "kind": "stream",
+                    "description": "Streams a run’s events as they happen.",
+                    "implementedBy": "runs/events",
+                    "contributions": 1,
+                    "direct": true,
+                    "unresolved": null
+                  },
+                  {
+                    "id": "accounts.add",
+                    "kind": "mutation",
+                    "description": "Adds an AI account through its provider’s official CLI.",
+                    "implementedBy": "ai-accounts/cli",
+                    "contributions": 1,
+                    "direct": true,
+                    "unresolved": null
+                  },
+                  {
+                    "id": "ghost.op",
+                    "kind": "query",
+                    "description": "An operation whose plugin is half loaded.",
+                    "implementedBy": null,
+                    "contributions": 1,
+                    "direct": true,
+                    "unresolved": "no implementation of ghost.op applies"
+                  },
+                  {
+                    "id": "secrets.backend.get",
+                    "kind": "query",
+                    "description": "Reads one secret from the enabled backend.",
+                    "implementedBy": null,
+                    "contributions": 0,
+                    "direct": false,
+                    "unresolved": "no implementation of secrets.backend.get applies",
+                    "seam": true
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "operation": "operations.explain",
+            "reply": {
+              "ok": true,
+              "output": {
+                "operationId": "threads.create",
+                "generation": 12,
+                "direct": false,
+                "steps": [
+                  {
+                    "contribution": "members/admit-agent",
+                    "plugin": "members",
+                    "phase": "admit",
+                    "placedBy": ["unordered: verdicts combine as Deny > Ask > Defer > Allow"]
+                  },
+                  {
+                    "contribution": "trace/timing",
+                    "plugin": "trace",
+                    "phase": "around",
+                    "placedBy": ["band:outer"]
+                  },
+                  {
+                    "contribution": "threads/store",
+                    "plugin": "threads",
+                    "phase": "impl",
+                    "placedBy": ["winner"]
+                  },
+                  {
+                    "contribution": "thread-titles/name-it",
+                    "plugin": "thread-titles",
+                    "phase": "finalize",
+                    "placedBy": ["band:default"]
+                  }
+                ],
+                "impl": {
+                  "winner": "threads/store",
+                  "shadowed": [
+                    {
+                      "contribution": "legacy/store",
+                      "lostBecause": "lower authority"
+                    }
+                  ]
+                },
+                "skipped": [
+                  {
+                    "contribution": "remote/forward",
+                    "why": "scope: remote callers only"
+                  }
+                ]
+              }
+            }
+          }
+        ]
       }
     ]
   },
@@ -8500,7 +9550,7 @@
                   },
                   {
                     "id": "drp_3c4d5e6f7g8h9a2b",
-                    "from": "cachyos",
+                    "from": "build-box",
                     "kind": "file",
                     "name": "build-2026-12-06.log",
                     "size": 184320,
@@ -8550,7 +9600,7 @@
                       "kind": "peer",
                       "installation": "did:key:z6MkhqYWyttFkKKoCiFn718qpMzfEmnMrQKgtppHrFnw3dQP"
                     },
-                    "label": "cachyos",
+                    "label": "build-box",
                     "online": false,
                     "secretCapable": false
                   }
@@ -8662,7 +9712,7 @@
                   },
                   {
                     "id": "drp_3c4d5e6f7g8h9a2b",
-                    "from": "cachyos",
+                    "from": "build-box",
                     "kind": "file",
                     "name": "build-2026-12-06.log",
                     "size": 184320,
@@ -8712,7 +9762,7 @@
                       "kind": "peer",
                       "installation": "did:key:z6MkhqYWyttFkKKoCiFn718qpMzfEmnMrQKgtppHrFnw3dQP"
                     },
-                    "label": "cachyos",
+                    "label": "build-box",
                     "online": false,
                     "secretCapable": false
                   }
@@ -9217,6 +10267,225 @@
     ]
   },
   {
+    "plugin": "fleet",
+    "file": "plugins/fleet/ui/scenes.ts",
+    "scenes": [
+      {
+        "id": "fleet-hosts-empty",
+        "label": "No machine has joined yet",
+        "state": "empty",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "fleet.hosts",
+            "reply": {
+              "ok": true,
+              "output": {
+                "hosts": []
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "fleet-hosts-loading",
+        "label": "The roster is still being read",
+        "state": "loading",
+        "viewport": "desktop",
+        "fixtures": []
+      },
+      {
+        "id": "fleet-hosts-error",
+        "label": "This server hosts no coordinator",
+        "state": "error",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "fleet.hosts",
+            "reply": {
+              "ok": false,
+              "error": "FleetFailure: no coordinator runs on this server"
+            }
+          }
+        ]
+      },
+      {
+        "id": "fleet-hosts-populated",
+        "label": "A busy host on a thread, a paused one with a note, and one named before it joined",
+        "state": "populated",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "fleet.hosts",
+            "reply": {
+              "ok": true,
+              "output": {
+                "hosts": [
+                  {
+                    "name": "CachyOS tower",
+                    "connected": true,
+                    "status": "busy",
+                    "firstSeenAt": 1795885200000,
+                    "lastSeenAt": 1796490000000,
+                    "platform": "linux",
+                    "arch": "x64",
+                    "cpus": 16,
+                    "slots": 4,
+                    "outstanding": 3,
+                    "threads": ["t-1"],
+                    "freeDiskBytes": 236223201280,
+                    "freeMemoryBytes": 25769803776,
+                    "weight": 4,
+                    "paused": false,
+                    "pausedUntil": null,
+                    "note": "",
+                    "id": "cachyos"
+                  },
+                  {
+                    "name": "",
+                    "connected": true,
+                    "status": "paused",
+                    "firstSeenAt": 1795885200000,
+                    "lastSeenAt": 1796490000000,
+                    "platform": "darwin",
+                    "arch": "arm64",
+                    "cpus": 10,
+                    "slots": 2,
+                    "outstanding": 0,
+                    "threads": [],
+                    "freeDiskBytes": 6442450944,
+                    "freeMemoryBytes": 25769803776,
+                    "weight": 1,
+                    "paused": true,
+                    "pausedUntil": 1796495400000,
+                    "note": "Runs the release builds; never lands",
+                    "id": "mac-mini"
+                  },
+                  {
+                    "name": "WSL box",
+                    "connected": false,
+                    "status": "offline",
+                    "firstSeenAt": 1795885200000,
+                    "lastSeenAt": 0,
+                    "platform": "unknown",
+                    "arch": "unknown",
+                    "cpus": 0,
+                    "slots": 0,
+                    "outstanding": 0,
+                    "threads": [],
+                    "freeDiskBytes": null,
+                    "freeMemoryBytes": null,
+                    "weight": 1,
+                    "paused": false,
+                    "pausedUntil": null,
+                    "note": "Windows; at most one suite",
+                    "id": "wsl-box"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "operation": "threads.get",
+            "reply": {
+              "ok": true,
+              "output": {
+                "title": "Shard the web system tests"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "fleet-hosts-phone",
+        "label": "The same hosts on a phone",
+        "state": "phone",
+        "viewport": "phone",
+        "fixtures": [
+          {
+            "operation": "fleet.hosts",
+            "reply": {
+              "ok": true,
+              "output": {
+                "hosts": [
+                  {
+                    "name": "CachyOS tower",
+                    "connected": true,
+                    "status": "busy",
+                    "firstSeenAt": 1795885200000,
+                    "lastSeenAt": 1796490000000,
+                    "platform": "linux",
+                    "arch": "x64",
+                    "cpus": 16,
+                    "slots": 4,
+                    "outstanding": 3,
+                    "threads": ["t-1"],
+                    "freeDiskBytes": 236223201280,
+                    "freeMemoryBytes": 25769803776,
+                    "weight": 4,
+                    "paused": false,
+                    "pausedUntil": null,
+                    "note": "",
+                    "id": "cachyos"
+                  },
+                  {
+                    "name": "",
+                    "connected": true,
+                    "status": "paused",
+                    "firstSeenAt": 1795885200000,
+                    "lastSeenAt": 1796490000000,
+                    "platform": "darwin",
+                    "arch": "arm64",
+                    "cpus": 10,
+                    "slots": 2,
+                    "outstanding": 0,
+                    "threads": [],
+                    "freeDiskBytes": 6442450944,
+                    "freeMemoryBytes": 25769803776,
+                    "weight": 1,
+                    "paused": true,
+                    "pausedUntil": 1796495400000,
+                    "note": "Runs the release builds; never lands",
+                    "id": "mac-mini"
+                  },
+                  {
+                    "name": "WSL box",
+                    "connected": false,
+                    "status": "offline",
+                    "firstSeenAt": 1795885200000,
+                    "lastSeenAt": 0,
+                    "platform": "unknown",
+                    "arch": "unknown",
+                    "cpus": 0,
+                    "slots": 0,
+                    "outstanding": 0,
+                    "threads": [],
+                    "freeDiskBytes": null,
+                    "freeMemoryBytes": null,
+                    "weight": 1,
+                    "paused": false,
+                    "pausedUntil": null,
+                    "note": "Windows; at most one suite",
+                    "id": "wsl-box"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "operation": "threads.get",
+            "reply": {
+              "ok": true,
+              "output": {
+                "title": "Shard the web system tests"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
     "plugin": "health",
     "file": "plugins/observability/ui/scenes.ts",
     "scenes": [
@@ -9696,7 +10965,7 @@
               "ok": true,
               "output": {
                 "host": {
-                  "name": "m1-perso",
+                  "name": "build-box",
                   "platform": "darwin",
                   "cores": 10
                 },
@@ -9864,7 +11133,7 @@
               "ok": true,
               "output": {
                 "host": {
-                  "name": "m1-perso",
+                  "name": "build-box",
                   "platform": "darwin",
                   "cores": 10
                 },
@@ -10141,7 +11410,7 @@
               "ok": true,
               "output": {
                 "host": {
-                  "name": "m1-perso",
+                  "name": "build-box",
                   "platform": "darwin",
                   "cores": 10
                 },
@@ -14216,6 +15485,284 @@
         ]
       },
       {
+        "id": "portals-status-populated",
+        "label": "The status bar counts two open portals and leaves the ended ones out",
+        "state": "populated",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "portals.list",
+            "reply": {
+              "ok": true,
+              "output": [
+                {
+                  "id": "ptl_k7m3n9p2q4r6",
+                  "thread": "t1",
+                  "owner": "local",
+                  "port": 5173,
+                  "process": "dev-server",
+                  "title": "Review the new onboarding",
+                  "createdAt": 1796488800000,
+                  "expiresAt": 1796517600000,
+                  "closedAt": null,
+                  "status": "open"
+                },
+                {
+                  "id": "ptl_h5j6k7l8m9n0",
+                  "thread": "t1",
+                  "owner": "local",
+                  "port": 8787,
+                  "process": "api",
+                  "title": "The API preview",
+                  "createdAt": 1796488800000,
+                  "expiresAt": 1796493000000,
+                  "closedAt": null,
+                  "status": "open"
+                },
+                {
+                  "id": "ptl_a1b2c3d4e5f6",
+                  "thread": "t1",
+                  "owner": "local",
+                  "port": 5173,
+                  "process": "dev-server",
+                  "title": "Preview the sandbox viewer",
+                  "createdAt": 1765989200000,
+                  "expiresAt": 1765996400000,
+                  "closedAt": 1765992800000,
+                  "status": "closed"
+                },
+                {
+                  "id": "ptl_z9y8x7w6v5u4",
+                  "thread": "t1",
+                  "owner": "pat",
+                  "title": "The staging build",
+                  "createdAt": 1765906400000,
+                  "expiresAt": 1765992800000,
+                  "closedAt": null,
+                  "status": "expired"
+                }
+              ]
+            }
+          },
+          {
+            "operation": "processes.list",
+            "reply": {
+              "ok": true,
+              "output": [
+                {
+                  "name": "dev-server",
+                  "command": "pnpm run dev",
+                  "cwd": "/home/pat/notrecode",
+                  "thread": "t1",
+                  "env": {},
+                  "ports": {
+                    "web": 5173
+                  },
+                  "restart": {
+                    "policy": "never",
+                    "maxRestarts": 3
+                  },
+                  "status": "running",
+                  "pid": 4242,
+                  "exitCode": null,
+                  "restarts": 0,
+                  "startedAt": 1765996400000,
+                  "updatedAt": 1765996400000,
+                  "log": "/home/pat/.notrecode/processes/dev-server.log",
+                  "note": null,
+                  "terminal": false
+                },
+                {
+                  "name": "terminal:t1:p12",
+                  "command": "pnpm run dev",
+                  "cwd": "/home/pat/notrecode",
+                  "thread": null,
+                  "env": {},
+                  "ports": {
+                    "app": 3000
+                  },
+                  "restart": {
+                    "policy": "never",
+                    "maxRestarts": 3
+                  },
+                  "status": "running",
+                  "pid": 4242,
+                  "exitCode": null,
+                  "restarts": 0,
+                  "startedAt": 1765996400000,
+                  "updatedAt": 1765996400000,
+                  "log": "/home/pat/.notrecode/processes/terminal:t1:p12.log",
+                  "note": null,
+                  "terminal": false
+                },
+                {
+                  "name": "api",
+                  "command": "pnpm run dev",
+                  "cwd": "/home/pat/notrecode",
+                  "thread": "t9",
+                  "env": {},
+                  "ports": {
+                    "http": 8787
+                  },
+                  "restart": {
+                    "policy": "never",
+                    "maxRestarts": 3
+                  },
+                  "status": "running",
+                  "pid": 4242,
+                  "exitCode": null,
+                  "restarts": 0,
+                  "startedAt": 1765996400000,
+                  "updatedAt": 1765996400000,
+                  "log": "/home/pat/.notrecode/processes/api.log",
+                  "note": null,
+                  "terminal": false
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "portals-status-phone",
+        "label": "The status bar portals chip on a phone",
+        "state": "phone",
+        "viewport": "phone",
+        "fixtures": [
+          {
+            "operation": "portals.list",
+            "reply": {
+              "ok": true,
+              "output": [
+                {
+                  "id": "ptl_k7m3n9p2q4r6",
+                  "thread": "t1",
+                  "owner": "local",
+                  "port": 5173,
+                  "process": "dev-server",
+                  "title": "Review the new onboarding",
+                  "createdAt": 1796488800000,
+                  "expiresAt": 1796517600000,
+                  "closedAt": null,
+                  "status": "open"
+                },
+                {
+                  "id": "ptl_h5j6k7l8m9n0",
+                  "thread": "t1",
+                  "owner": "local",
+                  "port": 8787,
+                  "process": "api",
+                  "title": "The API preview",
+                  "createdAt": 1796488800000,
+                  "expiresAt": 1796493000000,
+                  "closedAt": null,
+                  "status": "open"
+                },
+                {
+                  "id": "ptl_a1b2c3d4e5f6",
+                  "thread": "t1",
+                  "owner": "local",
+                  "port": 5173,
+                  "process": "dev-server",
+                  "title": "Preview the sandbox viewer",
+                  "createdAt": 1765989200000,
+                  "expiresAt": 1765996400000,
+                  "closedAt": 1765992800000,
+                  "status": "closed"
+                },
+                {
+                  "id": "ptl_z9y8x7w6v5u4",
+                  "thread": "t1",
+                  "owner": "pat",
+                  "title": "The staging build",
+                  "createdAt": 1765906400000,
+                  "expiresAt": 1765992800000,
+                  "closedAt": null,
+                  "status": "expired"
+                }
+              ]
+            }
+          },
+          {
+            "operation": "processes.list",
+            "reply": {
+              "ok": true,
+              "output": [
+                {
+                  "name": "dev-server",
+                  "command": "pnpm run dev",
+                  "cwd": "/home/pat/notrecode",
+                  "thread": "t1",
+                  "env": {},
+                  "ports": {
+                    "web": 5173
+                  },
+                  "restart": {
+                    "policy": "never",
+                    "maxRestarts": 3
+                  },
+                  "status": "running",
+                  "pid": 4242,
+                  "exitCode": null,
+                  "restarts": 0,
+                  "startedAt": 1765996400000,
+                  "updatedAt": 1765996400000,
+                  "log": "/home/pat/.notrecode/processes/dev-server.log",
+                  "note": null,
+                  "terminal": false
+                },
+                {
+                  "name": "terminal:t1:p12",
+                  "command": "pnpm run dev",
+                  "cwd": "/home/pat/notrecode",
+                  "thread": null,
+                  "env": {},
+                  "ports": {
+                    "app": 3000
+                  },
+                  "restart": {
+                    "policy": "never",
+                    "maxRestarts": 3
+                  },
+                  "status": "running",
+                  "pid": 4242,
+                  "exitCode": null,
+                  "restarts": 0,
+                  "startedAt": 1765996400000,
+                  "updatedAt": 1765996400000,
+                  "log": "/home/pat/.notrecode/processes/terminal:t1:p12.log",
+                  "note": null,
+                  "terminal": false
+                },
+                {
+                  "name": "api",
+                  "command": "pnpm run dev",
+                  "cwd": "/home/pat/notrecode",
+                  "thread": "t9",
+                  "env": {},
+                  "ports": {
+                    "http": 8787
+                  },
+                  "restart": {
+                    "policy": "never",
+                    "maxRestarts": 3
+                  },
+                  "status": "running",
+                  "pid": 4242,
+                  "exitCode": null,
+                  "restarts": 0,
+                  "startedAt": 1765996400000,
+                  "updatedAt": 1765996400000,
+                  "log": "/home/pat/.notrecode/processes/api.log",
+                  "note": null,
+                  "terminal": false
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
         "id": "portals-phone",
         "label": "The thread's portals on a phone",
         "state": "phone",
@@ -14338,6 +15885,356 @@
                   "terminal": false
                 }
               ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "plugin": "presence",
+    "file": "plugins/presence/ui/scenes.ts",
+    "scenes": [
+      {
+        "id": "presence-empty",
+        "label": "The viewer alone on the thread: no avatars",
+        "state": "empty",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "presence.watch",
+            "reply": {
+              "ok": true,
+              "output": {
+                "thread": "t1",
+                "state": "attended",
+                "watching": 1,
+                "watchers": [
+                  {
+                    "kind": "human",
+                    "via": "web",
+                    "session": "web-ada",
+                    "name": "Ada Lovelace",
+                    "agent": null,
+                    "runId": null,
+                    "focus": null,
+                    "source": "lease",
+                    "since": 1796489400000,
+                    "seenAt": 1796489998000,
+                    "ageMillis": 2000,
+                    "stale": false,
+                    "activity": null,
+                    "following": null,
+                    "origin": null,
+                    "participant": "ada"
+                  }
+                ],
+                "heartbeatMillis": 15000,
+                "ttlMillis": 45000,
+                "joined": false,
+                "self": {
+                  "participant": "ada",
+                  "session": "web-ada"
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "presence-loading",
+        "label": "The first heartbeat has not answered yet",
+        "state": "loading",
+        "viewport": "desktop",
+        "fixtures": []
+      },
+      {
+        "id": "presence-error",
+        "label": "The server refused the heartbeat",
+        "state": "error",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "presence.watch",
+            "reply": {
+              "ok": false,
+              "error": "PresenceDenied: you cannot read this thread"
+            }
+          }
+        ]
+      },
+      {
+        "id": "presence-populated",
+        "label": "Two people and an agent waiting for approval; Bea follows the viewer, Cy is away",
+        "state": "populated",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "presence.watch",
+            "reply": {
+              "ok": true,
+              "output": {
+                "thread": "t1",
+                "state": "attended",
+                "watching": 4,
+                "watchers": [
+                  {
+                    "kind": "human",
+                    "via": "web",
+                    "session": "web-ada",
+                    "name": "Ada Lovelace",
+                    "agent": null,
+                    "runId": null,
+                    "focus": null,
+                    "source": "lease",
+                    "since": 1796489400000,
+                    "seenAt": 1796489998000,
+                    "ageMillis": 2000,
+                    "stale": false,
+                    "activity": null,
+                    "following": null,
+                    "origin": null,
+                    "participant": "ada"
+                  },
+                  {
+                    "kind": "human",
+                    "via": "web",
+                    "session": "web-bea",
+                    "name": "Bea Rivers",
+                    "agent": null,
+                    "runId": null,
+                    "focus": {
+                      "panel": "thread",
+                      "anchor": "m-2"
+                    },
+                    "source": "lease",
+                    "since": 1796489400000,
+                    "seenAt": 1796489998000,
+                    "ageMillis": 2000,
+                    "stale": false,
+                    "activity": null,
+                    "following": "ada",
+                    "origin": null,
+                    "participant": "bea"
+                  },
+                  {
+                    "kind": "human",
+                    "via": "tui",
+                    "session": "web-cy",
+                    "name": "Cy Park",
+                    "agent": null,
+                    "runId": null,
+                    "focus": null,
+                    "source": "lease",
+                    "since": 1796489400000,
+                    "seenAt": 1796489998000,
+                    "ageMillis": 40000,
+                    "stale": true,
+                    "activity": null,
+                    "following": null,
+                    "origin": null,
+                    "participant": "cy"
+                  },
+                  {
+                    "kind": "agent",
+                    "via": "agent",
+                    "session": "web-run:r1",
+                    "name": null,
+                    "agent": {
+                      "id": "coder",
+                      "name": "coder",
+                      "glyph": "",
+                      "tone": 3
+                    },
+                    "runId": "r1",
+                    "focus": null,
+                    "source": "run",
+                    "since": 1796489400000,
+                    "seenAt": 1796489998000,
+                    "ageMillis": 2000,
+                    "stale": false,
+                    "activity": "waiting-approval",
+                    "following": null,
+                    "origin": {
+                      "machine": "mac-1",
+                      "owner": "you"
+                    },
+                    "participant": "run:r1"
+                  }
+                ],
+                "heartbeatMillis": 15000,
+                "ttlMillis": 45000,
+                "joined": false,
+                "self": {
+                  "participant": "ada",
+                  "session": "web-ada"
+                }
+              }
+            }
+          },
+          {
+            "operation": "participants.resolve",
+            "reply": {
+              "ok": true,
+              "output": {
+                "profiles": [
+                  {
+                    "participant": "bea",
+                    "color": "green"
+                  },
+                  {
+                    "participant": "cy",
+                    "color": "ink"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "operation": "presence.visibility",
+            "reply": {
+              "ok": true,
+              "output": {
+                "where": true
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "presence-phone",
+        "label": "The same stack on a phone, a 44 px hit area",
+        "state": "phone",
+        "viewport": "phone",
+        "fixtures": [
+          {
+            "operation": "presence.watch",
+            "reply": {
+              "ok": true,
+              "output": {
+                "thread": "t1",
+                "state": "attended",
+                "watching": 4,
+                "watchers": [
+                  {
+                    "kind": "human",
+                    "via": "web",
+                    "session": "web-ada",
+                    "name": "Ada Lovelace",
+                    "agent": null,
+                    "runId": null,
+                    "focus": null,
+                    "source": "lease",
+                    "since": 1796489400000,
+                    "seenAt": 1796489998000,
+                    "ageMillis": 2000,
+                    "stale": false,
+                    "activity": null,
+                    "following": null,
+                    "origin": null,
+                    "participant": "ada"
+                  },
+                  {
+                    "kind": "human",
+                    "via": "web",
+                    "session": "web-bea",
+                    "name": "Bea Rivers",
+                    "agent": null,
+                    "runId": null,
+                    "focus": {
+                      "panel": "thread",
+                      "anchor": "m-2"
+                    },
+                    "source": "lease",
+                    "since": 1796489400000,
+                    "seenAt": 1796489998000,
+                    "ageMillis": 2000,
+                    "stale": false,
+                    "activity": null,
+                    "following": "ada",
+                    "origin": null,
+                    "participant": "bea"
+                  },
+                  {
+                    "kind": "human",
+                    "via": "tui",
+                    "session": "web-cy",
+                    "name": "Cy Park",
+                    "agent": null,
+                    "runId": null,
+                    "focus": null,
+                    "source": "lease",
+                    "since": 1796489400000,
+                    "seenAt": 1796489998000,
+                    "ageMillis": 40000,
+                    "stale": true,
+                    "activity": null,
+                    "following": null,
+                    "origin": null,
+                    "participant": "cy"
+                  },
+                  {
+                    "kind": "agent",
+                    "via": "agent",
+                    "session": "web-run:r1",
+                    "name": null,
+                    "agent": {
+                      "id": "coder",
+                      "name": "coder",
+                      "glyph": "",
+                      "tone": 3
+                    },
+                    "runId": "r1",
+                    "focus": null,
+                    "source": "run",
+                    "since": 1796489400000,
+                    "seenAt": 1796489998000,
+                    "ageMillis": 2000,
+                    "stale": false,
+                    "activity": "waiting-approval",
+                    "following": null,
+                    "origin": {
+                      "machine": "mac-1",
+                      "owner": "you"
+                    },
+                    "participant": "run:r1"
+                  }
+                ],
+                "heartbeatMillis": 15000,
+                "ttlMillis": 45000,
+                "joined": false,
+                "self": {
+                  "participant": "ada",
+                  "session": "web-ada"
+                }
+              }
+            }
+          },
+          {
+            "operation": "participants.resolve",
+            "reply": {
+              "ok": true,
+              "output": {
+                "profiles": [
+                  {
+                    "participant": "bea",
+                    "color": "green"
+                  },
+                  {
+                    "participant": "cy",
+                    "color": "ink"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "operation": "presence.visibility",
+            "reply": {
+              "ok": true,
+              "output": {
+                "where": true
+              }
             }
           }
         ]
@@ -17720,7 +19617,7 @@
                     "id": "sgr_discordbridge",
                     "secret": "DISCORD_TOKEN",
                     "machine": "did:key:z6MkhqYWyttFkKKoCiFn718qpMzfEmnMrQKgtppHrFnw3dQP",
-                    "machineLabel": "cachyos",
+                    "machineLabel": "build-box",
                     "scope": "bridge",
                     "state": "active",
                     "note": null,
@@ -17735,7 +19632,7 @@
                     "id": "sgr_discordagent",
                     "secret": "DISCORD_TOKEN",
                     "machine": "did:key:z6MkoQ7Dmkae9AjRkJ1fq1iAxgunjTi4wLog8jZ5HEJP4551",
-                    "machineLabel": "m1-perso",
+                    "machineLabel": "laptop",
                     "scope": "agent",
                     "state": "active",
                     "note": null,
@@ -17750,7 +19647,7 @@
                     "id": "sgr_hetznerfleet",
                     "secret": "HETZNER_TOKEN",
                     "machine": "did:key:z6MkhqYWyttFkKKoCiFn718qpMzfEmnMrQKgtppHrFnw3dQP",
-                    "machineLabel": "cachyos",
+                    "machineLabel": "build-box",
                     "scope": "fleet",
                     "state": "active",
                     "note": null,
@@ -17765,10 +19662,10 @@
                     "id": "sgr_openaifleet",
                     "secret": "OPENAI_API_KEY",
                     "machine": "did:key:z6MkhqYWyttFkKKoCiFn718qpMzfEmnMrQKgtppHrFnw3dQP",
-                    "machineLabel": "cachyos",
+                    "machineLabel": "build-box",
                     "scope": "fleet",
                     "state": "proposed",
-                    "note": "the eval worker on cachyos needs it for nightly runs",
+                    "note": "the eval worker on the build box needs it for nightly runs",
                     "proposedBy": "claude",
                     "createdAt": 1766000000000,
                     "approvedAt": null,
@@ -17787,7 +19684,7 @@
               "output": [
                 {
                   "did": "did:key:z6MkhqYWyttFkKKoCiFn718qpMzfEmnMrQKgtppHrFnw3dQP",
-                  "name": "cachyos",
+                  "name": "build-box",
                   "kind": "peer",
                   "online": null
                 },
@@ -17899,7 +19796,7 @@
                     "id": "sgr_discordbridge",
                     "secret": "DISCORD_TOKEN",
                     "machine": "did:key:z6MkhqYWyttFkKKoCiFn718qpMzfEmnMrQKgtppHrFnw3dQP",
-                    "machineLabel": "cachyos",
+                    "machineLabel": "build-box",
                     "scope": "bridge",
                     "state": "active",
                     "note": null,
@@ -17914,7 +19811,7 @@
                     "id": "sgr_discordagent",
                     "secret": "DISCORD_TOKEN",
                     "machine": "did:key:z6MkoQ7Dmkae9AjRkJ1fq1iAxgunjTi4wLog8jZ5HEJP4551",
-                    "machineLabel": "m1-perso",
+                    "machineLabel": "laptop",
                     "scope": "agent",
                     "state": "active",
                     "note": null,
@@ -17929,7 +19826,7 @@
                     "id": "sgr_hetznerfleet",
                     "secret": "HETZNER_TOKEN",
                     "machine": "did:key:z6MkhqYWyttFkKKoCiFn718qpMzfEmnMrQKgtppHrFnw3dQP",
-                    "machineLabel": "cachyos",
+                    "machineLabel": "build-box",
                     "scope": "fleet",
                     "state": "active",
                     "note": null,
@@ -17944,10 +19841,10 @@
                     "id": "sgr_openaifleet",
                     "secret": "OPENAI_API_KEY",
                     "machine": "did:key:z6MkhqYWyttFkKKoCiFn718qpMzfEmnMrQKgtppHrFnw3dQP",
-                    "machineLabel": "cachyos",
+                    "machineLabel": "build-box",
                     "scope": "fleet",
                     "state": "proposed",
-                    "note": "the eval worker on cachyos needs it for nightly runs",
+                    "note": "the eval worker on the build box needs it for nightly runs",
                     "proposedBy": "claude",
                     "createdAt": 1766000000000,
                     "approvedAt": null,
@@ -17966,7 +19863,7 @@
               "output": [
                 {
                   "did": "did:key:z6MkhqYWyttFkKKoCiFn718qpMzfEmnMrQKgtppHrFnw3dQP",
-                  "name": "cachyos",
+                  "name": "build-box",
                   "kind": "peer",
                   "online": null
                 },
@@ -17983,6 +19880,367 @@
                   "online": false
                 }
               ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "plugin": "secret-stores",
+    "file": "plugins/secret-stores/ui/scenes.ts",
+    "scenes": [
+      {
+        "id": "secret-stores-empty",
+        "label": "No secret yet",
+        "state": "empty",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "secrets.list",
+            "reply": {
+              "ok": true,
+              "output": {
+                "secrets": [],
+                "problems": []
+              }
+            }
+          },
+          {
+            "operation": "web.servers",
+            "reply": {
+              "ok": true,
+              "output": {
+                "servers": [
+                  {
+                    "name": "build-box"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "operation": "projects.list",
+            "reply": {
+              "ok": true,
+              "output": {
+                "projects": [
+                  {
+                    "path": "/Users/me/dev/notrecode",
+                    "name": "notrecode"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "operation": "runtime.info",
+            "reply": {
+              "ok": true,
+              "output": {
+                "project": "/Users/me/dev/notrecode"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "secret-stores-loading",
+        "label": "Reading the secrets",
+        "state": "loading",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "web.servers",
+            "reply": {
+              "ok": true,
+              "output": {
+                "servers": [
+                  {
+                    "name": "build-box"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "operation": "projects.list",
+            "reply": {
+              "ok": true,
+              "output": {
+                "projects": [
+                  {
+                    "path": "/Users/me/dev/notrecode",
+                    "name": "notrecode"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "operation": "runtime.info",
+            "reply": {
+              "ok": true,
+              "output": {
+                "project": "/Users/me/dev/notrecode"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "secret-stores-error",
+        "label": "The list cannot be read",
+        "state": "error",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "secrets.list",
+            "reply": {
+              "ok": false,
+              "error": "ResolutionError: secrets.list is not registered"
+            }
+          },
+          {
+            "operation": "web.servers",
+            "reply": {
+              "ok": true,
+              "output": {
+                "servers": [
+                  {
+                    "name": "build-box"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "operation": "projects.list",
+            "reply": {
+              "ok": true,
+              "output": {
+                "projects": [
+                  {
+                    "path": "/Users/me/dev/notrecode",
+                    "name": "notrecode"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "operation": "runtime.info",
+            "reply": {
+              "ok": true,
+              "output": {
+                "project": "/Users/me/dev/notrecode"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "secret-stores-populated",
+        "label": "Three keys, one missing",
+        "state": "populated",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "secrets.list",
+            "reply": {
+              "ok": true,
+              "output": {
+                "secrets": [
+                  {
+                    "alias": "ANTHROPIC_API_KEY",
+                    "variable": "NOTRECODE_SECRET_ANTHROPIC_API_KEY",
+                    "state": "set",
+                    "store": "keychain",
+                    "scopes": ["global"],
+                    "uses": [
+                      {
+                        "source": "accounts",
+                        "where": "accounts.acc_7"
+                      }
+                    ],
+                    "createdAt": 1796904000000,
+                    "updatedAt": 1796904000000,
+                    "lastUsedAt": 1797162900000
+                  },
+                  {
+                    "alias": "BRAVE_API_KEY",
+                    "variable": "NOTRECODE_SECRET_BRAVE_API_KEY",
+                    "state": "set",
+                    "store": "file",
+                    "scopes": ["project"],
+                    "uses": [
+                      {
+                        "source": "project",
+                        "where": "plugins.builtin.web-tools.config.search.key"
+                      }
+                    ],
+                    "createdAt": 1793707200000,
+                    "updatedAt": 1793707200000,
+                    "lastUsedAt": null
+                  },
+                  {
+                    "alias": "VAPID_KEY",
+                    "variable": "NOTRECODE_SECRET_VAPID_KEY",
+                    "state": "missing",
+                    "store": null,
+                    "scopes": ["global"],
+                    "uses": [
+                      {
+                        "source": "installation",
+                        "where": "plugins.builtin.inbox.config.webPush.vapidKey"
+                      }
+                    ],
+                    "createdAt": null,
+                    "updatedAt": null,
+                    "lastUsedAt": null
+                  }
+                ],
+                "problems": []
+              }
+            }
+          },
+          {
+            "operation": "web.servers",
+            "reply": {
+              "ok": true,
+              "output": {
+                "servers": [
+                  {
+                    "name": "build-box"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "operation": "projects.list",
+            "reply": {
+              "ok": true,
+              "output": {
+                "projects": [
+                  {
+                    "path": "/Users/me/dev/notrecode",
+                    "name": "notrecode"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "operation": "runtime.info",
+            "reply": {
+              "ok": true,
+              "output": {
+                "project": "/Users/me/dev/notrecode"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "secret-stores-phone",
+        "label": "The same on a phone",
+        "state": "phone",
+        "viewport": "phone",
+        "fixtures": [
+          {
+            "operation": "secrets.list",
+            "reply": {
+              "ok": true,
+              "output": {
+                "secrets": [
+                  {
+                    "alias": "ANTHROPIC_API_KEY",
+                    "variable": "NOTRECODE_SECRET_ANTHROPIC_API_KEY",
+                    "state": "set",
+                    "store": "keychain",
+                    "scopes": ["global"],
+                    "uses": [
+                      {
+                        "source": "accounts",
+                        "where": "accounts.acc_7"
+                      }
+                    ],
+                    "createdAt": 1796904000000,
+                    "updatedAt": 1796904000000,
+                    "lastUsedAt": 1797162900000
+                  },
+                  {
+                    "alias": "BRAVE_API_KEY",
+                    "variable": "NOTRECODE_SECRET_BRAVE_API_KEY",
+                    "state": "set",
+                    "store": "file",
+                    "scopes": ["project"],
+                    "uses": [
+                      {
+                        "source": "project",
+                        "where": "plugins.builtin.web-tools.config.search.key"
+                      }
+                    ],
+                    "createdAt": 1793707200000,
+                    "updatedAt": 1793707200000,
+                    "lastUsedAt": null
+                  },
+                  {
+                    "alias": "VAPID_KEY",
+                    "variable": "NOTRECODE_SECRET_VAPID_KEY",
+                    "state": "missing",
+                    "store": null,
+                    "scopes": ["global"],
+                    "uses": [
+                      {
+                        "source": "installation",
+                        "where": "plugins.builtin.inbox.config.webPush.vapidKey"
+                      }
+                    ],
+                    "createdAt": null,
+                    "updatedAt": null,
+                    "lastUsedAt": null
+                  }
+                ],
+                "problems": []
+              }
+            }
+          },
+          {
+            "operation": "web.servers",
+            "reply": {
+              "ok": true,
+              "output": {
+                "servers": [
+                  {
+                    "name": "build-box"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "operation": "projects.list",
+            "reply": {
+              "ok": true,
+              "output": {
+                "projects": [
+                  {
+                    "path": "/Users/me/dev/notrecode",
+                    "name": "notrecode"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "operation": "runtime.info",
+            "reply": {
+              "ok": true,
+              "output": {
+                "project": "/Users/me/dev/notrecode"
+              }
             }
           }
         ]
@@ -18160,7 +20418,7 @@
                     "client": {
                       "kind": "cli",
                       "name": "notre",
-                      "host": "cachyos"
+                      "host": "build-box"
                     },
                     "remoteAddress": "100.64.0.9",
                     "remote": true,
@@ -18289,7 +20547,7 @@
                     "client": {
                       "kind": "cli",
                       "name": "notre",
-                      "host": "cachyos"
+                      "host": "build-box"
                     },
                     "remoteAddress": "100.64.0.9",
                     "remote": true,
@@ -18681,7 +20939,7 @@
                   "name": "release-notes",
                   "description": "Turn a range of commits into the release notes this project ships.",
                   "origin": "project",
-                  "path": "/home/emi/dev/notrecode/skills/release-notes",
+                  "path": "/home/someone/dev/notrecode/skills/release-notes",
                   "files": ["SKILL.md"],
                   "pack": null
                 },
@@ -18737,7 +20995,7 @@
                   "name": "release-notes",
                   "description": "Turn a range of commits into the release notes this project ships.",
                   "origin": "project",
-                  "path": "/home/emi/dev/notrecode/skills/release-notes",
+                  "path": "/home/someone/dev/notrecode/skills/release-notes",
                   "files": ["SKILL.md"],
                   "pack": null
                 },
@@ -18765,6 +21023,413 @@
                 "pack": null,
                 "instructions": "Conventional Commit titles: `<type>(<scope>): <summary>` in the imperative, under 72 characters.\n\nThe body says why, then the red/green evidence: the test that failed before the change and the run that passed after it.",
                 "contents": null
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "plugin": "task-collab",
+    "file": "plugins/task-collab/ui/scenes.ts",
+    "scenes": [
+      {
+        "id": "task-collab-empty",
+        "label": "No task published",
+        "state": "empty",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "tasks.list",
+            "reply": {
+              "ok": true,
+              "output": []
+            }
+          }
+        ]
+      },
+      {
+        "id": "task-collab-loading",
+        "label": "Reading the published tasks",
+        "state": "loading",
+        "viewport": "desktop",
+        "fixtures": []
+      },
+      {
+        "id": "task-collab-error",
+        "label": "The read failed",
+        "state": "error",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "tasks.list",
+            "reply": {
+              "ok": false,
+              "error": "TaskFailure: database is locked — retry"
+            }
+          }
+        ]
+      },
+      {
+        "id": "task-collab-populated",
+        "label": "Three tasks — open, verifying, completed — with the first one’s contributions",
+        "state": "populated",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "tasks.list",
+            "reply": {
+              "ok": true,
+              "output": [
+                {
+                  "id": "k3f9",
+                  "title": "Port the release notes generator",
+                  "pool": ["agent:alpha", "agent:beta"],
+                  "verification": {
+                    "_tag": "Command",
+                    "command": "pnpm test"
+                  },
+                  "maxContributors": 4,
+                  "doneWhen": "review",
+                  "state": "open",
+                  "publishedBy": {
+                    "id": "alice",
+                    "kind": "person"
+                  },
+                  "publishedAt": 1765989200000,
+                  "completedAt": null,
+                  "activeContributors": 2,
+                  "contributions": 1,
+                  "lastVerification": "failed"
+                },
+                {
+                  "id": "p7q2",
+                  "title": "Cover the receipt signature check",
+                  "pool": ["agent:alpha", "agent:beta"],
+                  "verification": {
+                    "_tag": "Command",
+                    "command": "pnpm test"
+                  },
+                  "maxContributors": 4,
+                  "doneWhen": "review",
+                  "state": "verifying",
+                  "publishedBy": {
+                    "id": "alice",
+                    "kind": "person"
+                  },
+                  "publishedAt": 1765989200000,
+                  "completedAt": null,
+                  "activeContributors": 1,
+                  "contributions": 2,
+                  "lastVerification": null
+                },
+                {
+                  "id": "z1m8",
+                  "title": "Rename the pool setting",
+                  "pool": ["agent:alpha", "agent:beta"],
+                  "verification": {
+                    "_tag": "Command",
+                    "command": "pnpm test"
+                  },
+                  "maxContributors": 4,
+                  "doneWhen": "review",
+                  "state": "completed",
+                  "publishedBy": {
+                    "id": "alice",
+                    "kind": "person"
+                  },
+                  "publishedAt": 1765989200000,
+                  "completedAt": 1765996400000,
+                  "activeContributors": 0,
+                  "contributions": 3,
+                  "lastVerification": "passed"
+                }
+              ]
+            }
+          },
+          {
+            "operation": "tasks.get",
+            "reply": {
+              "ok": true,
+              "output": {
+                "task": {
+                  "id": "k3f9",
+                  "title": "Port the release notes generator",
+                  "pool": ["agent:alpha", "agent:beta"],
+                  "verification": {
+                    "_tag": "Command",
+                    "command": "pnpm test"
+                  },
+                  "maxContributors": 4,
+                  "doneWhen": "review",
+                  "state": "open",
+                  "publishedBy": {
+                    "id": "alice",
+                    "kind": "person"
+                  },
+                  "publishedAt": 1765989200000,
+                  "completedAt": null,
+                  "activeContributors": 2,
+                  "contributions": 1,
+                  "lastVerification": "failed"
+                },
+                "contributors": [
+                  {
+                    "task": "k3f9",
+                    "participant": {
+                      "id": "agent:alpha",
+                      "kind": "agent"
+                    },
+                    "claimedAt": 1765992800000,
+                    "until": 1766003600000
+                  },
+                  {
+                    "task": "k3f9",
+                    "participant": {
+                      "id": "agent:beta",
+                      "kind": "agent"
+                    },
+                    "claimedAt": 1765996400000,
+                    "until": 1766007200000
+                  }
+                ],
+                "contributions": [
+                  {
+                    "id": "c1",
+                    "task": "k3f9",
+                    "participant": {
+                      "id": "agent:alpha",
+                      "kind": "agent"
+                    },
+                    "summary": "Moved the generator into the changelog plugin",
+                    "ref": null,
+                    "at": 1765992800000,
+                    "receipt": {
+                      "id": "c1",
+                      "task": "k3f9",
+                      "kind": "contribution",
+                      "subject": "c1",
+                      "participant": {
+                        "id": "agent:alpha",
+                        "kind": "agent"
+                      },
+                      "text": "Moved the generator into the changelog plugin",
+                      "at": 1765992800000,
+                      "signer": "installation:4f2a",
+                      "signature": "c2lnbmF0dXJl",
+                      "verified": true
+                    }
+                  }
+                ],
+                "verifications": [
+                  {
+                    "id": "v1",
+                    "task": "k3f9",
+                    "attempt": 1,
+                    "passed": false,
+                    "output": "1 failed",
+                    "thread": null,
+                    "at": 1765996400000,
+                    "receipt": {
+                      "id": "v1",
+                      "task": "k3f9",
+                      "kind": "verification",
+                      "subject": "v1",
+                      "participant": {
+                        "id": "agent:alpha",
+                        "kind": "agent"
+                      },
+                      "text": "failed",
+                      "at": 1765992800000,
+                      "signer": "installation:4f2a",
+                      "signature": "c2lnbmF0dXJl",
+                      "verified": true
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "task-collab-phone",
+        "label": "The published tasks on a phone",
+        "state": "phone",
+        "viewport": "phone",
+        "fixtures": [
+          {
+            "operation": "tasks.list",
+            "reply": {
+              "ok": true,
+              "output": [
+                {
+                  "id": "k3f9",
+                  "title": "Port the release notes generator",
+                  "pool": ["agent:alpha", "agent:beta"],
+                  "verification": {
+                    "_tag": "Command",
+                    "command": "pnpm test"
+                  },
+                  "maxContributors": 4,
+                  "doneWhen": "review",
+                  "state": "open",
+                  "publishedBy": {
+                    "id": "alice",
+                    "kind": "person"
+                  },
+                  "publishedAt": 1765989200000,
+                  "completedAt": null,
+                  "activeContributors": 2,
+                  "contributions": 1,
+                  "lastVerification": "failed"
+                },
+                {
+                  "id": "p7q2",
+                  "title": "Cover the receipt signature check",
+                  "pool": ["agent:alpha", "agent:beta"],
+                  "verification": {
+                    "_tag": "Command",
+                    "command": "pnpm test"
+                  },
+                  "maxContributors": 4,
+                  "doneWhen": "review",
+                  "state": "verifying",
+                  "publishedBy": {
+                    "id": "alice",
+                    "kind": "person"
+                  },
+                  "publishedAt": 1765989200000,
+                  "completedAt": null,
+                  "activeContributors": 1,
+                  "contributions": 2,
+                  "lastVerification": null
+                },
+                {
+                  "id": "z1m8",
+                  "title": "Rename the pool setting",
+                  "pool": ["agent:alpha", "agent:beta"],
+                  "verification": {
+                    "_tag": "Command",
+                    "command": "pnpm test"
+                  },
+                  "maxContributors": 4,
+                  "doneWhen": "review",
+                  "state": "completed",
+                  "publishedBy": {
+                    "id": "alice",
+                    "kind": "person"
+                  },
+                  "publishedAt": 1765989200000,
+                  "completedAt": 1765996400000,
+                  "activeContributors": 0,
+                  "contributions": 3,
+                  "lastVerification": "passed"
+                }
+              ]
+            }
+          },
+          {
+            "operation": "tasks.get",
+            "reply": {
+              "ok": true,
+              "output": {
+                "task": {
+                  "id": "k3f9",
+                  "title": "Port the release notes generator",
+                  "pool": ["agent:alpha", "agent:beta"],
+                  "verification": {
+                    "_tag": "Command",
+                    "command": "pnpm test"
+                  },
+                  "maxContributors": 4,
+                  "doneWhen": "review",
+                  "state": "open",
+                  "publishedBy": {
+                    "id": "alice",
+                    "kind": "person"
+                  },
+                  "publishedAt": 1765989200000,
+                  "completedAt": null,
+                  "activeContributors": 2,
+                  "contributions": 1,
+                  "lastVerification": "failed"
+                },
+                "contributors": [
+                  {
+                    "task": "k3f9",
+                    "participant": {
+                      "id": "agent:alpha",
+                      "kind": "agent"
+                    },
+                    "claimedAt": 1765992800000,
+                    "until": 1766003600000
+                  },
+                  {
+                    "task": "k3f9",
+                    "participant": {
+                      "id": "agent:beta",
+                      "kind": "agent"
+                    },
+                    "claimedAt": 1765996400000,
+                    "until": 1766007200000
+                  }
+                ],
+                "contributions": [
+                  {
+                    "id": "c1",
+                    "task": "k3f9",
+                    "participant": {
+                      "id": "agent:alpha",
+                      "kind": "agent"
+                    },
+                    "summary": "Moved the generator into the changelog plugin",
+                    "ref": null,
+                    "at": 1765992800000,
+                    "receipt": {
+                      "id": "c1",
+                      "task": "k3f9",
+                      "kind": "contribution",
+                      "subject": "c1",
+                      "participant": {
+                        "id": "agent:alpha",
+                        "kind": "agent"
+                      },
+                      "text": "Moved the generator into the changelog plugin",
+                      "at": 1765992800000,
+                      "signer": "installation:4f2a",
+                      "signature": "c2lnbmF0dXJl",
+                      "verified": true
+                    }
+                  }
+                ],
+                "verifications": [
+                  {
+                    "id": "v1",
+                    "task": "k3f9",
+                    "attempt": 1,
+                    "passed": false,
+                    "output": "1 failed",
+                    "thread": null,
+                    "at": 1765996400000,
+                    "receipt": {
+                      "id": "v1",
+                      "task": "k3f9",
+                      "kind": "verification",
+                      "subject": "v1",
+                      "participant": {
+                        "id": "agent:alpha",
+                        "kind": "agent"
+                      },
+                      "text": "failed",
+                      "at": 1765992800000,
+                      "signer": "installation:4f2a",
+                      "signature": "c2lnbmF0dXJl",
+                      "verified": true
+                    }
+                  }
+                ]
               }
             }
           }
@@ -21651,6 +24316,26 @@
                     ]
                   },
                   {
+                    "id": "column-handle",
+                    "title": "Width handle",
+                    "group": "Layout",
+                    "source": "import { ColumnHandle } from '@notrecode/web-plugin/column-handle'",
+                    "declaredBy": "@notrecode/web-plugin/kit-entries",
+                    "covers": ["@notrecode/web-plugin/column-handle"],
+                    "description": "",
+                    "keywords": [],
+                    "props": [],
+                    "usage": "",
+                    "examples": [
+                      {
+                        "id": "start",
+                        "label": "A column hanging from its start edge",
+                        "states": ["default"],
+                        "code": ""
+                      }
+                    ]
+                  },
+                  {
                     "id": "alert-dialog",
                     "title": "Alert dialog",
                     "group": "Overlays",
@@ -24012,6 +26697,26 @@
                     ]
                   },
                   {
+                    "id": "column-handle",
+                    "title": "Width handle",
+                    "group": "Layout",
+                    "source": "import { ColumnHandle } from '@notrecode/web-plugin/column-handle'",
+                    "declaredBy": "@notrecode/web-plugin/kit-entries",
+                    "covers": ["@notrecode/web-plugin/column-handle"],
+                    "description": "",
+                    "keywords": [],
+                    "props": [],
+                    "usage": "",
+                    "examples": [
+                      {
+                        "id": "start",
+                        "label": "A column hanging from its start edge",
+                        "states": ["default"],
+                        "code": ""
+                      }
+                    ]
+                  },
+                  {
                     "id": "alert-dialog",
                     "title": "Alert dialog",
                     "group": "Overlays",
@@ -26345,6 +29050,26 @@
                         "id": "unknown",
                         "label": "Unknown: not read yet, never “none”",
                         "states": ["empty"],
+                        "code": ""
+                      }
+                    ]
+                  },
+                  {
+                    "id": "column-handle",
+                    "title": "Width handle",
+                    "group": "Layout",
+                    "source": "import { ColumnHandle } from '@notrecode/web-plugin/column-handle'",
+                    "declaredBy": "@notrecode/web-plugin/kit-entries",
+                    "covers": ["@notrecode/web-plugin/column-handle"],
+                    "description": "",
+                    "keywords": [],
+                    "props": [],
+                    "usage": "",
+                    "examples": [
+                      {
+                        "id": "start",
+                        "label": "A column hanging from its start edge",
+                        "states": ["default"],
                         "code": ""
                       }
                     ]
@@ -29743,6 +32468,26 @@
                     ]
                   },
                   {
+                    "id": "column-handle",
+                    "title": "Width handle",
+                    "group": "Layout",
+                    "source": "import { ColumnHandle } from '@notrecode/web-plugin/column-handle'",
+                    "declaredBy": "@notrecode/web-plugin/kit-entries",
+                    "covers": ["@notrecode/web-plugin/column-handle"],
+                    "description": "",
+                    "keywords": [],
+                    "props": [],
+                    "usage": "",
+                    "examples": [
+                      {
+                        "id": "start",
+                        "label": "A column hanging from its start edge",
+                        "states": ["default"],
+                        "code": ""
+                      }
+                    ]
+                  },
+                  {
                     "id": "alert-dialog",
                     "title": "Alert dialog",
                     "group": "Overlays",
@@ -32978,6 +35723,7 @@
                     "commits": [],
                     "attention": null,
                     "questions": [],
+                    "waitingQuestions": [],
                     "next": null,
                     "command": null,
                     "stalled": null,
@@ -33015,6 +35761,7 @@
                     "commits": [],
                     "attention": null,
                     "questions": [],
+                    "waitingQuestions": [],
                     "next": null,
                     "command": null,
                     "stalled": null,
@@ -33047,6 +35794,7 @@
                       "since": null
                     },
                     "questions": [],
+                    "waitingQuestions": [],
                     "next": "decide",
                     "command": "notre workstream asks decide ak000002 --words \"…\" --apply",
                     "stalled": null,
@@ -33085,6 +35833,7 @@
                     ],
                     "attention": null,
                     "questions": [],
+                    "waitingQuestions": [],
                     "next": null,
                     "command": null,
                     "stalled": {
@@ -33129,6 +35878,7 @@
                       "since": 1796310000000
                     },
                     "questions": [],
+                    "waitingQuestions": [],
                     "next": "close",
                     "command": "notre workstream asks close ak000001 --words \"…\" --apply",
                     "stalled": null,
@@ -33167,6 +35917,7 @@
                     ],
                     "attention": null,
                     "questions": [],
+                    "waitingQuestions": [],
                     "next": null,
                     "command": null,
                     "stalled": null,
@@ -33196,6 +35947,7 @@
                     "commits": [],
                     "attention": null,
                     "questions": [],
+                    "waitingQuestions": [],
                     "next": null,
                     "command": null,
                     "stalled": null,
@@ -33234,6 +35986,7 @@
                           "since": null
                         },
                         "questions": [],
+                        "waitingQuestions": [],
                         "next": "decide",
                         "command": "notre workstream asks decide ak000002 --words \"…\" --apply",
                         "stalled": null,
@@ -33272,6 +36025,7 @@
                           "since": 1796310000000
                         },
                         "questions": [],
+                        "waitingQuestions": [],
                         "next": "close",
                         "command": "notre workstream asks close ak000001 --words \"…\" --apply",
                         "stalled": null,
@@ -33310,6 +36064,7 @@
                         "commits": [],
                         "attention": null,
                         "questions": [],
+                        "waitingQuestions": [],
                         "next": null,
                         "command": null,
                         "stalled": null,
@@ -33353,6 +36108,7 @@
                         "commits": [],
                         "attention": null,
                         "questions": [],
+                        "waitingQuestions": [],
                         "next": null,
                         "command": null,
                         "stalled": null,
@@ -33397,6 +36153,7 @@
                         ],
                         "attention": null,
                         "questions": [],
+                        "waitingQuestions": [],
                         "next": null,
                         "command": null,
                         "stalled": {
@@ -33447,6 +36204,7 @@
                         ],
                         "attention": null,
                         "questions": [],
+                        "waitingQuestions": [],
                         "next": null,
                         "command": null,
                         "stalled": null,
@@ -33482,6 +36240,7 @@
                         "commits": [],
                         "attention": null,
                         "questions": [],
+                        "waitingQuestions": [],
                         "next": null,
                         "command": null,
                         "stalled": null,
@@ -33581,6 +36340,7 @@
                     "commits": [],
                     "attention": null,
                     "questions": [],
+                    "waitingQuestions": [],
                     "next": null,
                     "command": null,
                     "stalled": null,
@@ -33618,6 +36378,7 @@
                     "commits": [],
                     "attention": null,
                     "questions": [],
+                    "waitingQuestions": [],
                     "next": null,
                     "command": null,
                     "stalled": null,
@@ -33650,6 +36411,7 @@
                       "since": null
                     },
                     "questions": [],
+                    "waitingQuestions": [],
                     "next": "decide",
                     "command": "notre workstream asks decide ak000002 --words \"…\" --apply",
                     "stalled": null,
@@ -33688,6 +36450,7 @@
                     ],
                     "attention": null,
                     "questions": [],
+                    "waitingQuestions": [],
                     "next": null,
                     "command": null,
                     "stalled": {
@@ -33732,6 +36495,7 @@
                       "since": 1796310000000
                     },
                     "questions": [],
+                    "waitingQuestions": [],
                     "next": "close",
                     "command": "notre workstream asks close ak000001 --words \"…\" --apply",
                     "stalled": null,
@@ -33770,6 +36534,7 @@
                     ],
                     "attention": null,
                     "questions": [],
+                    "waitingQuestions": [],
                     "next": null,
                     "command": null,
                     "stalled": null,
@@ -33799,6 +36564,7 @@
                     "commits": [],
                     "attention": null,
                     "questions": [],
+                    "waitingQuestions": [],
                     "next": null,
                     "command": null,
                     "stalled": null,
@@ -33837,6 +36603,7 @@
                           "since": null
                         },
                         "questions": [],
+                        "waitingQuestions": [],
                         "next": "decide",
                         "command": "notre workstream asks decide ak000002 --words \"…\" --apply",
                         "stalled": null,
@@ -33875,6 +36642,7 @@
                           "since": 1796310000000
                         },
                         "questions": [],
+                        "waitingQuestions": [],
                         "next": "close",
                         "command": "notre workstream asks close ak000001 --words \"…\" --apply",
                         "stalled": null,
@@ -33913,6 +36681,7 @@
                         "commits": [],
                         "attention": null,
                         "questions": [],
+                        "waitingQuestions": [],
                         "next": null,
                         "command": null,
                         "stalled": null,
@@ -33956,6 +36725,7 @@
                         "commits": [],
                         "attention": null,
                         "questions": [],
+                        "waitingQuestions": [],
                         "next": null,
                         "command": null,
                         "stalled": null,
@@ -34000,6 +36770,7 @@
                         ],
                         "attention": null,
                         "questions": [],
+                        "waitingQuestions": [],
                         "next": null,
                         "command": null,
                         "stalled": {
@@ -34050,6 +36821,7 @@
                         ],
                         "attention": null,
                         "questions": [],
+                        "waitingQuestions": [],
                         "next": null,
                         "command": null,
                         "stalled": null,
@@ -34085,6 +36857,7 @@
                         "commits": [],
                         "attention": null,
                         "questions": [],
+                        "waitingQuestions": [],
                         "next": null,
                         "command": null,
                         "stalled": null,

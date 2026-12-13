@@ -25,7 +25,7 @@ export const FindMatch = Schema.Struct({
 export type FindMatch = typeof FindMatch.Type
 
 /** What a query answers over a thread's messages. */
-export interface FindAnswer {
+interface FindAnswer {
   readonly matches: ReadonlyArray<FindMatch>
   /** The thread holds more matches than the bar lists; `count` stops at `maxFindMatches`. */
   readonly truncated: boolean

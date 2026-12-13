@@ -204,7 +204,6 @@
     // both entries re-export it (`export *` from `remote.ts`).
     "packages/sdk/src/{index,bundled,errors}.ts": ["exports", "types"],
     "plugins/*/ui/*.js": ["exports"],
-    "packages/runtime/ui/*.js": ["exports"],
     "docs/guide/*/ui/*.js": ["exports"],
     "apps/web/test/fixtures/*.ts": ["exports"],
     // A Worker entry's declarations are its API: `wrangler.cache.jsonc` bundles `src/cache-worker.ts` by path, so nothing

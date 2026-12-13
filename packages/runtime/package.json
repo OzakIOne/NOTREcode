@@ -146,7 +146,6 @@
     "effect": "catalog:"
   },
   "devDependencies": {
-    "@effect/ui": "catalog:",
     "@notrecode/kernel-test": "workspace:*"
   }
 }

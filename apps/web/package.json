@@ -91,6 +91,7 @@
     "@notrecode/runtime": "workspace:*",
     "@notrecode/runtime-contracts": "workspace:*",
     "@notrecode/secret-sharing": "workspace:*",
+    "@notrecode/secret-stores": "workspace:*",
     "@notrecode/self-improve": "workspace:*",
     "@notrecode/server-clients": "workspace:*",
     "@notrecode/sessions": "workspace:*",

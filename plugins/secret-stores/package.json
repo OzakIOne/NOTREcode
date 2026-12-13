@@ -7,18 +7,25 @@
   "exports": {
     ".": "./src/index.ts",
     "./settings": "./src/settings.ts",
-    "./cli/secrets": "./src/cli/secrets.ts"
+    "./cli/secrets": "./src/cli/secrets.ts",
+    "./ui-metadata": "./src/ui-metadata.ts",
+    "./ui/secrets": "./src/ui/secrets.ts",
+    "./ui/secret-picker": "./src/ui/secret-picker.ts"
   },
   "dependencies": {
+    "@effect/ui": "catalog:",
     "@notrecode/cli-plugin": "workspace:*",
+    "@notrecode/design": "workspace:*",
     "@notrecode/host": "workspace:*",
     "@notrecode/kernel": "workspace:*",
     "@notrecode/mcp": "workspace:*",
     "@notrecode/runtime-contracts": "workspace:*",
+    "@notrecode/web-plugin": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {
-    "@effect/platform-node": "catalog:"
+    "@effect/platform-node": "catalog:",
+    "happy-dom": "catalog:"
   },
   "notrecode": {
     "id": "secret-stores",

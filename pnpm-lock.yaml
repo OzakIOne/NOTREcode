@@ -1061,6 +1061,9 @@ importers:
       '@notrecode/secret-sharing':
         specifier: workspace:*
         version: link:../../plugins/secret-sharing
+      '@notrecode/secret-stores':
+        specifier: workspace:*
+        version: link:../../plugins/secret-stores
       '@notrecode/self-improve':
         specifier: workspace:*
         version: link:../../plugins/self-improve
@@ -2068,9 +2071,6 @@ importers:
         specifier: 'catalog:'
         version: 4.1.7
     devDependencies:
-      '@effect/ui':
-        specifier: 'catalog:'
-        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@4d6d7ec(effect@4.1.7)
       '@notrecode/kernel-test':
         specifier: workspace:*
         version: link:../kernel/test
@@ -2678,9 +2678,6 @@ importers:
       '@notrecode/threads':
         specifier: workspace:*
         version: link:../../threads
-      '@notrecode/web-plugin':
-        specifier: workspace:*
-        version: link:../../../packages/web-plugin
       effect:
         specifier: 'catalog:'
         version: 4.1.7
@@ -7394,9 +7391,15 @@ importers:
 
   plugins/secret-stores:
     dependencies:
+      '@effect/ui':
+        specifier: 'catalog:'
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@4d6d7ec(effect@4.1.7)
       '@notrecode/cli-plugin':
         specifier: workspace:*
         version: link:../../packages/cli-plugin
+      '@notrecode/design':
+        specifier: workspace:*
+        version: link:../../packages/design
       '@notrecode/host':
         specifier: workspace:*
         version: link:../../packages/host
@@ -7409,6 +7412,9 @@ importers:
       '@notrecode/runtime-contracts':
         specifier: workspace:*
         version: link:../../packages/runtime-contracts
+      '@notrecode/web-plugin':
+        specifier: workspace:*
+        version: link:../../packages/web-plugin
       effect:
         specifier: 'catalog:'
         version: 4.1.7
@@ -7416,6 +7422,9 @@ importers:
       '@effect/platform-node':
         specifier: 'catalog:'
         version: 4.1.7(effect@4.1.7)(redis@6.3.1)
+      happy-dom:
+        specifier: 'catalog:'
+        version: 21.0.4
 
   plugins/secret-vaults:
     dependencies:

@@ -18,9 +18,11 @@ import {
   secretsSet,
 } from '@notrecode/runtime-contracts/secret-backends'
 import { SecretNotFound, secretVariable } from '@notrecode/runtime-contracts/secrets'
+import { contributeUi } from '@notrecode/runtime-contracts/ui'
 import { Config, Effect, Option, Path, Redacted } from 'effect'
 import { defaultBackends } from './backends.ts'
 import { orderBackends, registerSecretStores } from './register.ts'
+import { secretReferenceControl, secretsSettings } from './ui-metadata.ts'
 
 /** What the plugin factory takes. Tests pass a scratch home, a platform and backends; the builtin passes nothing. */
 export interface SecretStoresPluginOptions {
@@ -430,6 +432,7 @@ export const secretStoresPlugin = (options: SecretStoresPluginOptions = {}) =>
             ],
           }),
         ),
+        contributeUi({ plugin: 'secret-stores', entries: [secretsSettings, secretReferenceControl] }),
       ]
     }),
   })
