@@ -53,7 +53,6 @@ describe('turn summary and tool timing', () => {
             home: dirs.home,
             workspace: dirs.workspace,
             agentLoop: { defaultModel: model, turnSummary: { model } },
-            webUi: true,
             turns: [
               () => ({
                 toolCalls: [
@@ -108,13 +107,13 @@ describe('turn summary and tool timing', () => {
             assert.strictEqual(again.turns[0]?.source, 'model', 'the line is cached: the script has no answer left for a second model call')
             assert.deepStrictEqual(yield* kernel.invoke(turnsSummary, { threadId: 'no-such-thread' }), { turns: [] })
 
-            // The two web views are Effect UI modules, drawn in apps/web/test/agent-loop-cards.effect.test.ts.
+            // The two web views are Effect UI islands, drawn in test/turn-footer.effect.test.ts and test/tool-meta.effect.test.ts.
             const views = (yield* kernel.invoke(uiContributions, {})).filter(entry => entry.id.startsWith('turn-summary.'))
             assert.deepStrictEqual(
               views.map(entry => [entry.id, 'source' in entry ? entry.source : null]),
               [
-                ['turn-summary.footer', { _tag: 'Module', path: 'ui/turn-footer.js' }],
-                ['turn-summary.tool-meta', { _tag: 'Module', path: 'ui/tool-meta.js' }],
+                ['turn-summary.footer', { _tag: 'Island', module: '@notrecode/agent-loop/ui/turn-footer' }],
+                ['turn-summary.tool-meta', { _tag: 'Island', module: '@notrecode/agent-loop/ui/tool-meta' }],
               ],
             )
           }),

@@ -1,7 +1,7 @@
 import { makeKernelWithBus } from '@notrecode/events-bus/testing'
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, it } from '@effect/vitest'
-import { uiContributions, uiModule } from '@notrecode/runtime-contracts/ui'
+import { uiContributions } from '@notrecode/runtime-contracts/ui'
 import { layoutPlugin } from '@notrecode/docklayout/plugin'
 
 import { modelsPlugin, scriptedModels } from '@notrecode/models'
@@ -10,7 +10,7 @@ import { SqlitePlatform } from '@notrecode/storage-sqlite'
 import { threadsPlugin } from '@notrecode/threads'
 import { messagesList, messagesSend, threadsCreate } from '@notrecode/threads/contracts'
 import { Effect, Fiber } from 'effect'
-import { agentLoopPlugin, agentRun, questionsAnswer, questionsAsk, questionsList, turnsSummary, turnsTiming, webUiPlugin } from '../src/index.ts'
+import { agentLoopPlugin, agentRun, questionsAnswer, questionsAsk, questionsList, turnsSummary, turnsTiming } from '../src/index.ts'
 
 const model = 'scripted/default'
 const question = 'Which database should we use?'
@@ -39,7 +39,7 @@ it.live(
         'agent-loop',
         generation.diagnostics.join('\n'),
       )
-      // The web shell is what serves the timeline views, and it is absent: the loop contributes no UI operation at all.
+      // No web shell: its UI rows are data the loop declares, and nothing registers a UI operation for them.
       const registered = new Set((yield* kernel.operations).map(operation => operation.id))
       assert.notInclude([...registered], 'ui.contributions')
       assert.notInclude([...registered], 'ui.module')
@@ -73,9 +73,9 @@ it.live(
   10_000,
 )
 
-it.live('with a web shell loaded, the same loop serves its timeline views from its ui/ folder', () =>
+it.live('with a web shell loaded, the same loop declares its timeline islands', () =>
   Effect.gen(function* () {
-    const kernel = yield* makeKernelWithBus([threadsPlugin, runsPlugin(), modelsPlugin(), layoutPlugin(), webUiPlugin(agentLoopPlugin({}), NodeServices.layer)])
+    const kernel = yield* makeKernelWithBus([threadsPlugin, runsPlugin(), modelsPlugin(), layoutPlugin(), agentLoopPlugin({})])
     const generation = yield* kernel.generation
     assert.include(
       generation.plugins.map(plugin => plugin.id),
@@ -102,14 +102,15 @@ it.live('with a web shell loaded, the same loop serves its timeline views from i
         'runs.run',
         // The models plugin's Settings section (moved from apps/web, round 12 B1).
         'models',
-        // The Questions panel and the thread's Questions card (thread-questions, slice 3).
+        // The turn's summary line and each tool call's timing (`turnSummary.footer` / `.toolTiming`).
+        'turn-summary.footer',
+        'turn-summary.tool-meta',
+        'agent-loop.context-updated',
+        // The Questions panel and the thread's Questions card (thread-questions, slice 3), the bare Ask row and its card.
         'questions.questions',
         'questions',
         'agent-loop.view.questions.ask',
-        'agent-loop.context-updated',
         'questions.card',
-        'turn-summary.footer',
-        'turn-summary.tool-meta',
       ],
     )
     // The composer's `/` commands the loop and the threads plugin contribute (DSH's /plan, /compact, /archive).
@@ -117,7 +118,5 @@ it.live('with a web shell loaded, the same loop serves its timeline views from i
       entries.flatMap(entry => (entry._tag === 'ComposerCommand' ? [entry.id] : [])),
       ['threads.archive', 'threads.fork', 'agent-loop.plan', 'agent-loop.compact'],
     )
-    const served = yield* kernel.invoke(uiModule, { plugin: 'agent-loop', path: 'ui/question-card.js' })
-    assert.include(served.source, 'question')
   }).pipe(Effect.scoped, Effect.provide(SqlitePlatform.node({ filename: ':memory:' })), Effect.provide(NodeServices.layer)),
 )

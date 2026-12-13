@@ -2480,9 +2480,6 @@ importers:
 
   plugins/agent-loop:
     dependencies:
-      '@effect/platform-node':
-        specifier: 'catalog:'
-        version: 4.1.7(effect@4.1.7)(redis@6.3.1)
       '@effect/ui':
         specifier: 'catalog:'
         version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@4d6d7ec(effect@4.1.7)
@@ -2492,9 +2489,6 @@ importers:
       '@notrecode/design':
         specifier: workspace:*
         version: link:../../packages/design
-      '@notrecode/docklayout':
-        specifier: workspace:*
-        version: link:../../packages/docklayout
       '@notrecode/events-bus':
         specifier: workspace:*
         version: link:../events-bus

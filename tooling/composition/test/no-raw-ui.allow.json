@@ -1,9 +1,4 @@
 {
   "regenerate": "node tooling/composition/guards.ts --write no-raw-ui",
-  "offenders": [
-    "packages/runtime/ui/secrets.js",
-    "plugins/agent-loop/ui/question-card.js",
-    "plugins/agent-loop/ui/tool-meta.js",
-    "plugins/agent-loop/ui/turn-footer.js"
-  ]
+  "offenders": ["packages/runtime/ui/secrets.js"]
 }

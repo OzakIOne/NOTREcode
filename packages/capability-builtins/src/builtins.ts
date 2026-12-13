@@ -76,8 +76,6 @@ export interface CapabilityBuiltinsOptions {
   readonly autoWorkspace?: boolean
   /** Defaults the agent loop starts from, under its config: the dev app's one default agent and its tool list. */
   readonly agentLoop?: AgentLoopSettings
-  /** The profile renders the web shell: the agent loop then serves its timeline views from its `ui/` folder. */
-  readonly webUi?: boolean
 }
 
 /**
@@ -421,7 +419,7 @@ const agentLoopEntry = (options: CapabilityBuiltinsOptions): BuiltinPlugin =>
     config: AgentLoopSettings,
     threadSettings: ThreadSettings.fields,
     load: async config => {
-      const { agentLoopPlugin, webUiPlugin } = await import('@notrecode/agent-loop')
+      const { agentLoopPlugin } = await import('@notrecode/agent-loop')
       // A replayed script answers every call, so a turn that names no model must start on one, or it fails with
       // AgentModelMissing before any provider is reached: the file's `model`, else `scripted/default`.
       const scriptedDefault =
@@ -434,10 +432,7 @@ const agentLoopEntry = (options: CapabilityBuiltinsOptions): BuiltinPlugin =>
       const defaultModel = config.defaultModel ?? options.agentLoop?.defaultModel
       const builtIns = [...roleProfiles.map(role => (defaultModel === undefined ? role : { ...role, model: defaultModel })), discordReplyProfile]
       const agents = [...configured, ...builtIns.filter(builtIn => !configured.some(agent => agent.id === builtIn.id))]
-      const agentLoop = agentLoopPlugin({ ...options.agentLoop, ...config, ...scriptedDefault, agents })
-      // Only a profile that renders the web shell (not the CLI) serves the timeline views from the plugin's `ui/` folder.
-      if (options.webUi !== true) return [agentLoop]
-      return [withSetupServices<SqlClient.SqlClient | EventBus, PlatformServices>(webUiPlugin(agentLoop, options.platform), options.platform)]
+      return [agentLoopPlugin({ ...options.agentLoop, ...config, ...scriptedDefault, agents })]
     },
   })
 

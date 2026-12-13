@@ -74,7 +74,7 @@ const drawn = (page: Page, label: string, pressed: boolean) =>
     page.waitForFunction(
       (want: { readonly label: string; readonly pressed: boolean }) => {
         const button = [...document.querySelectorAll('[data-question] button')].find(each => (each.textContent ?? '').includes(want.label))
-        return button === undefined ? false : button.hasAttribute('aria-pressed') === want.pressed
+        return button === undefined ? false : (button.getAttribute('aria-pressed') === 'true') === want.pressed
       },
       { label, pressed },
       { timeout: 15_000 },
@@ -88,8 +88,8 @@ const drawn = (page: Page, label: string, pressed: boolean) =>
 const look = (page: Page, label: string) =>
   Effect.promise(() =>
     page.locator('[data-question] button', { hasText: label }).evaluate(element => ({
-      pressed: element.hasAttribute('aria-pressed'),
-      accent: element.outerHTML.includes('--notre-color-accent'),
+      pressed: element.getAttribute('aria-pressed') === 'true',
+      accent: element.querySelector('[data-on="true"]') !== null,
     })),
   )
 

@@ -59,7 +59,5 @@ export const webBuiltins = (options: WebProfileOptions): ReadonlyArray<BuiltinPl
       // starts on the first, which the agent-loop entry resolves.
       scriptedModelIds: ['default', 'alt'],
       agentLoop: { agents: [devAgent()] },
-      // The dev app renders the web shell: the agent loop serves its timeline views from its own `ui/` folder.
-      webUi: true,
     }),
   ])

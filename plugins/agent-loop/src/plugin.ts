@@ -84,7 +84,7 @@ import { threadListContributions } from './thread-facts.ts'
 import { questionContributions } from './questions.ts'
 import { turnOperations } from './turn-summary-contracts.ts'
 import { turnSummaryContributions } from './turn-summary.ts'
-import { WebUi } from './web-views.ts'
+import { contextUpdatedRow } from './ui-metadata.ts'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 
 /** How an approved plan reaches the agent: the user's instruction, so the build turn treats it as the task. */
@@ -625,8 +625,10 @@ export const agentLoopPlugin = (options: AgentLoopSettings = {}) =>
         }),
       )
 
-      const contributions = [
+      return [
         ...turnSummary,
+        // The reminder the loop posts when its runtime context changed, drawn as one quiet row in the timeline.
+        contributeUi({ plugin: 'agent-loop', part: 'timeline', entries: [contextUpdatedRow] }),
         ...questions,
         ...(queue?.contributions ?? []),
         failedTurnHold,
@@ -965,13 +967,5 @@ export const agentLoopPlugin = (options: AgentLoopSettings = {}) =>
             ),
         }),
       ]
-
-      // A headless runtime (a server, a Durable Object, a CLI) has no web shell, so it loads no views for one: its setup
-      // needs no FileSystem and no Path to run a turn.
-      const web = yield* Effect.serviceOption(WebUi)
-
-      if (Option.isNone(web)) return contributions
-      const entries = web.value.entries.filter(entry => (entry.id === 'questions.card' ? questions.length > 0 : turnSummary.length > 0))
-      return [...contributions, ...(yield* web.value.views({ root: web.value.root, entries }))]
     }),
   })

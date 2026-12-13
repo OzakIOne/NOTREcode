@@ -7,7 +7,7 @@ import { type MessagePart, messagesList, messagesSend, threadsArchiveHolds, thre
 import { Clock, Deferred, Duration, Effect, Option, Result, Schema } from 'effect'
 import { agentRun } from './contracts.ts'
 import { QuestionNotices } from './notification.ts'
-import { questionsCard, questionsPanel } from './ui-metadata.ts'
+import { askToolView, questionsCard, questionsPanel, questionTimelineCard } from './ui-metadata.ts'
 import { SqlClient } from 'effect/sql'
 import {
   type AskOutcome,
@@ -200,7 +200,7 @@ const exposures = exposeTools({
 
 /**
  * Questions with choices that wait for the user's answer, stored in SQLite and shown as an inbox row (when the inbox is
- * loaded), a timeline card under the `questions.ask` tool row (`ui/question-card.js`, when the web shell is loaded),
+ * loaded), a timeline card under the `questions.ask` tool row (`src/ui/question-card.ts`, when the web shell is loaded),
  * `notre questions …` and MCP tools. Part of the agent loop (`questions` in its config). Needs the `SqlClient`.
  */
 export const questionContributions = (options: QuestionsOptions = {}) =>
@@ -987,7 +987,7 @@ export const questionContributions = (options: QuestionsOptions = {}) =>
       contribute(questionsList).impl({ name: 'sqlite', strength: 'default', run: list }),
       contribute(questionsBoard).impl({ name: 'sqlite', strength: 'default', run: board }),
       whenLoaded(pendingHold),
-      contributeUi({ plugin: 'agent-loop', part: 'questions', entries: [questionsPanel, questionsCard] }),
+      contributeUi({ plugin: 'agent-loop', part: 'questions', entries: [questionsPanel, questionsCard, askToolView, questionTimelineCard] }),
       whenLoaded(exposures),
     ]
   })

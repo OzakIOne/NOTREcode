@@ -86,3 +86,55 @@ export const questionsCard = {
     },
   ],
 } satisfies UiContribution
+
+/**
+ * The question's timeline row is a bare "Ask": the card under it carries the question, so the row does not say it twice
+ * (flat-UI council, round 1).
+ */
+export const askToolView = {
+  _tag: 'ToolView',
+  plugin: 'agent-loop',
+  id: 'agent-loop.view.questions.ask',
+  tool: 'questions.ask',
+  label: 'Ask',
+} satisfies UiContribution
+
+/** The card under a `questions.ask` row: the question and the composer the Questions panel draws (`src/ui/question-card.ts`). */
+export const questionTimelineCard = {
+  _tag: 'SlotItem',
+  plugin: 'agent-loop',
+  slot: 'timeline.card:questions.ask',
+  id: 'questions.card',
+  title: 'Question',
+  source: { _tag: 'Island', module: '@notrecode/agent-loop/ui/question-card' },
+} satisfies UiContribution
+
+/** The reminder the loop posts when its runtime context changed: one quiet "Context updated" row, not its raw text. */
+export const contextUpdatedRow = {
+  _tag: 'SlotItem',
+  plugin: 'agent-loop',
+  slot: 'timeline.part:agent-loop.context-injection',
+  id: 'agent-loop.context-updated',
+  title: 'Context updated',
+  source: { _tag: 'Island', module: '@notrecode/agent-loop/ui/context-row' },
+} satisfies UiContribution
+
+/** The line under each finished agent turn (`turnSummary.footer`). */
+export const turnFooter = {
+  _tag: 'SlotItem',
+  plugin: 'agent-loop',
+  slot: 'timeline.turn.footer',
+  id: 'turn-summary.footer',
+  title: 'Turn summary',
+  source: { _tag: 'Island', module: '@notrecode/agent-loop/ui/turn-footer' },
+} satisfies UiContribution
+
+/** How long each tool call took, beside its row (`turnSummary.toolTiming`). */
+export const toolTimingMeta = {
+  _tag: 'SlotItem',
+  plugin: 'agent-loop',
+  slot: 'timeline.tool.meta',
+  id: 'turn-summary.tool-meta',
+  title: 'Tool timing',
+  source: { _tag: 'Island', module: '@notrecode/agent-loop/ui/tool-meta' },
+} satisfies UiContribution
