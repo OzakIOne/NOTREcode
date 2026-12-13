@@ -143,8 +143,15 @@ const drawn = {
             yield* pressUntilShown(element, { press: '[data-meter="tokens"]', shows: '[data-meter-rows="tokens"]' })
           return
         }
-        const module = yield* loading(() => import('../src/web/views/islands/health-component.ts'))
-        yield* mountIsland({ component: module.Health, events: module.HealthEvents, props: {}, element, layer: kernelLayer(client), onEvent: () => {} })
+        const health = yield* loading(() => import('@notrecode/observability/ui/health'))
+        yield* mountIsland({
+          component: health.default.component,
+          events: health.default.events,
+          props: {},
+          element,
+          layer: kernelLayer(client),
+          onEvent: () => {},
+        })
         // The doctor's report is what Run doctor opens: the scene presses it, as a person would.
         if (scene === 'health-populated-doctor') yield* pressWhenDrawn(element, '[data-action="doctor"]')
       }),

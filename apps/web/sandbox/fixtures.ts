@@ -1,5 +1,5 @@
 import { Schema } from 'effect'
-import { installationDoctor } from '@notrecode/runtime/doctor-contracts'
+import { installationDoctor } from '@notrecode/runtime-contracts/doctor'
 import { healthDismiss, healthList } from '@notrecode/observability/health'
 import type { AnyOperation } from '@notrecode/kernel'
 import type { SceneFixtureEntry } from '../../../tooling/ui-scenes/contracts.ts'

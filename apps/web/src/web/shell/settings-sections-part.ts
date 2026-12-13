@@ -3,10 +3,9 @@ import { Html } from '@effect/ui/html'
 import { Effect, Schema } from 'effect'
 import { classes } from '@notrecode/web-plugin/design'
 import { css } from '@notrecode/design/css'
-import { islands } from '../effect-ui/islands.ts'
 import { iconMasks, isMask } from '@notrecode/web-plugin/icons'
 import { documentColumnClass } from '@notrecode/web-plugin/document-column'
-import { type SettingsCategory, SettingsGroups, type SettingsIndex, type SettingsSection } from '../settings-groups.ts'
+import { SettingsGroups, type SettingsIndex, type SettingsSection } from '../settings-groups.ts'
 import { LayoutMessage } from '@notrecode/docklayout/ui/model'
 import type { PaletteCommand } from '../ui-control/palette-command.ts'
 import { PageUrl, SettingsOrigin } from '../url-state.ts'
@@ -244,11 +243,6 @@ export const shellSections: ReadonlyArray<SettingsSection> = [
   },
 ]
 
-/** Where each built-in Settings island sits and its one line; one not named here is Advanced, so it is never dropped. */
-const islandSections = new Map<string, { readonly category: SettingsCategory; readonly description: string }>([
-  ['health', { category: 'advanced', description: 'What works, what does not, and how to fix it.' }],
-])
-
 /**
  * Every section Settings can list now: the shell's own, the built-in islands while their plugin is on, each registered
  * `SettingsSection`, then a settings form for each plugin with settings and no section of its own. A registered section
@@ -256,21 +250,6 @@ const islandSections = new Map<string, { readonly category: SettingsCategory; re
  * as `web-push` (inside `inbox`) contributes one without being listed there.
  */
 const allSections = (registry: ShellRegistry, index: SettingsIndex, enabled: ReadonlyArray<string> | undefined): ReadonlyArray<SettingsSection> => {
-  const builtIn = islands.flatMap(entry => {
-    if (entry.place !== 'settings') return []
-    const known = islandSections.get(entry.id)
-    const section: SettingsSection = {
-      value: `island:${entry.id}`,
-      label: entry.label,
-      group: 'harness',
-      category: known?.category ?? 'advanced',
-      plugin: '',
-      icon: entry.icon,
-      keywords: entry.id,
-      description: known?.description ?? '',
-    }
-    return [section]
-  })
   const contributed = [...registry.settingsSections()]
     .sort((left, right) => (left.rank ?? 0) - (right.rank ?? 0))
     .map(section => {
@@ -290,7 +269,7 @@ const allSections = (registry: ShellRegistry, index: SettingsIndex, enabled: Rea
       // a plugin's own page names none, and takes the view the plugin declares.
       return listed.plugin === '' || !listed.value.startsWith('config:') ? listed : { ...listed, subject: { plugin: listed.plugin } }
     })
-  const listed = [...shellSections, ...builtIn, ...contributed]
+  const listed = [...shellSections, ...contributed]
   return [...listed, ...SettingsGroups.generic(listed, index, enabled).map(section => ({ ...section, icon: iconMasks.wrench }))]
 }
 

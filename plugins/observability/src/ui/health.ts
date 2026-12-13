@@ -1,24 +1,24 @@
 import { Command, Component, UiSchema } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import { Button } from '@effect/ui-kit'
-import { HealthEntry, healthDismiss, healthList } from '@notrecode/observability/health'
-import { DoctorReport, installationDoctor } from '@notrecode/runtime/doctor-contracts'
+import { DoctorReport, installationDoctor } from '@notrecode/runtime-contracts/doctor'
 import { Clock, Effect, Schema } from 'effect'
+import { IslandEvents, type IslandModule } from '@notrecode/web-plugin'
+import { KernelClient } from '@notrecode/web-plugin/client'
 import { copyText } from '@notrecode/web-plugin/clipboard'
 import { classes, settingsPanel } from '@notrecode/web-plugin/design'
+import { describeError } from '@notrecode/web-plugin/errors'
 import { iconMasks } from '@notrecode/web-plugin/icons'
 import { PanelParts, panelClasses, panelIcons } from '@notrecode/web-plugin/panel'
 import { TextKit } from '@notrecode/runtime-contracts/text'
 import { css } from '@notrecode/design/css'
-import { IslandEvents } from '../../effect-ui/island.ts'
-import { describeError } from '../../errors.ts'
-import { KernelClient } from '../../kernel-client.ts'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
+import { HealthEntry, healthDismiss, healthList } from '../health-contracts.ts'
 
 /**
  * The Health section (`plans/work/ui-parity.md` §4.8): the background failures `health.list` folds by `source|problem` —
- * failed usage records, inbox observers and deliveries, trace exports — and what `installation.doctor` finds. An Effect
- * UI island (`effect-ui/island.ts`) opened as a Settings tab.
+ * failed usage records, inbox observers and deliveries, trace exports — and what `installation.doctor` finds. The
+ * health plugin's Settings section (`ui-metadata.ts` `healthSettingsSection`).
  *
  * It replicates Sentry's issue stream and GitHub's checks list (research/panels-b14-2026-12-06.md): one row per
  * failure titled by what broke, its source in mono and how often and how lately it happened under it, a state chip at
@@ -430,8 +430,7 @@ export const HealthNoDeps = HealthDef.make({
       ),
 })
 
-/** What the section tells the shell: the one upward event an island has (`effect-ui/island.ts`). */
-export const HealthEvents = IslandEvents
-
 /** Health on Effect UI: its Commands read, dismiss and copy through the page's connection and the clipboard. */
-export const Health = HealthNoDeps.pipe(Component.provide([LoadHealth.layer, Dismiss.layer, RunDoctor.layer, CopyHint.layer]))
+const Health = HealthNoDeps.pipe(Component.provide([LoadHealth.layer, Dismiss.layer, RunDoctor.layer, CopyHint.layer]))
+
+export default { component: Health, events: IslandEvents } satisfies IslandModule

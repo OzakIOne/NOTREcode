@@ -85,6 +85,7 @@ export const pluginIslands = {
   '@notrecode/memory/ui/memory': () => import('@notrecode/memory/ui/memory'),
   '@notrecode/models/ui/models': () => import('@notrecode/models/ui/models'),
   '@notrecode/notification-routing/ui/settings': () => import('@notrecode/notification-routing/ui/settings'),
+  '@notrecode/observability/ui/health': () => import('@notrecode/observability/ui/health'),
   '@notrecode/observability/ui/thread-meter': () => import('@notrecode/observability/ui/thread-meter'),
   '@notrecode/observability/ui/traces': () => import('@notrecode/observability/ui/traces'),
   '@notrecode/observability/ui/usage': () => import('@notrecode/observability/ui/usage'),

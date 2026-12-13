@@ -13,7 +13,6 @@ type IslandLoad = () => Promise<IslandModule<IslandEvents, KernelClient | Island
 
 /** Every registered island's specifier, by the entry's `id`. Vite turns each `import()` into that island's own chunk. */
 const loaders = {
-  health: () => import('../views/islands/health-component.ts').then(module => ({ component: module.Health, events: module.HealthEvents })),
   discover: () => import('../views/discover-component.ts'),
 } as const satisfies Readonly<Record<string, IslandLoad>>
 

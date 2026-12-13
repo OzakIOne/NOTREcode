@@ -60,6 +60,20 @@ export const threadMeter = {
   source: { _tag: 'Island', module: '@notrecode/observability/ui/thread-meter' },
 } satisfies UiContribution
 
+/** Settings › Health: background failures with their fix, and the doctor's checks. Listed while health is on. */
+export const healthSettingsSection = {
+  _tag: 'SettingsSection',
+  plugin: 'health',
+  id: 'health',
+  title: 'Health',
+  group: 'harness',
+  category: 'advanced',
+  icon: 'check',
+  keywords: 'failures errors doctor diagnose fix broken background',
+  description: 'What works, what does not, and how to fix it.',
+  source: { _tag: 'Island', module: '@notrecode/observability/ui/health' },
+} satisfies UiContribution
+
 /** Traces as a panel: the stored spans and the run inspector. Exists while tracing is on, in the left rail; opened, in the main area. */
 export const tracesPanel = {
   _tag: 'PanelKind',

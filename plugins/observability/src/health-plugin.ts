@@ -1,10 +1,12 @@
 import { contribute, definePlugin, type Participant } from '@notrecode/kernel'
+import { contributeUi } from '@notrecode/runtime-contracts/ui'
 import { type Migration, migrate } from '@notrecode/storage'
 import { Clock, Effect, Schema } from 'effect'
 import { SqlClient, SqlSchema } from 'effect/sql'
 import { healthActivity } from './activity.ts'
 import { HealthEntry, healthDismiss, healthList, healthReport, type HealthReportInput, HealthStoreError } from './health-contracts.ts'
 import { publishHealthFinding } from './notification.ts'
+import { healthSettingsSection } from './ui-metadata.ts'
 
 const migrations: ReadonlyArray<Migration> = [
   {
@@ -181,6 +183,7 @@ export const healthPlugin = (options: HealthOptions = {}) => {
             ),
         }),
         ...healthActivity,
+        contributeUi({ plugin: 'health', entries: [healthSettingsSection] }),
       ]
     }),
   })

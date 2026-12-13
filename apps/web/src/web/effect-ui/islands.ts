@@ -37,15 +37,6 @@ export interface IslandEntry {
  */
 export const islands: ReadonlyArray<IslandEntry> = [
   {
-    id: 'health',
-    label: 'Health',
-    icon: iconMasks.check,
-    // Things you configure, so a Settings tab: its section is `island:<id>`, the value the list's row and the
-    // `settings.section` command carry (`shell/settings-sections-part.ts`).
-    place: 'settings',
-    load: islandLoader('health'),
-  },
-  {
     id: 'discover',
     label: 'Discover',
     icon: iconMasks.search,

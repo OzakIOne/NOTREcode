@@ -1,7 +1,7 @@
 import { defineScenes } from '../../../tooling/ui-scenes/contracts.ts'
 
 /**
- * The Health island's scenes (`apps/web/src/web/views/islands/health-component.ts`, plans/sandbox.md chunk A): each state
+ * The Health island's scenes (`src/ui/health.ts`, plans/sandbox.md chunk A): each state
  * a person can meet — nothing failing, the read still in flight, the read failed, and real background failures — as the
  * outputs `health.list` and `installation.doctor` send. A scene answers an operation with those outputs, so the `.effect`
  * tests, the browser showcase and the screenshot runner all render the same values through the real component.

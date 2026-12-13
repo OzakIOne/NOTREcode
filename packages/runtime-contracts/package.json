@@ -14,6 +14,7 @@
     "./cli-settings": "./src/cli-settings.ts",
     "./config-resolve": "./src/config-resolve.ts",
     "./decision-advice": "./src/decision-advice.ts",
+    "./doctor": "./src/doctor.ts",
     "./error-hints": "./src/error-hints.ts",
     "./installation-directories": "./src/installation-directories.ts",
     "./kebab": "./src/kebab.ts",

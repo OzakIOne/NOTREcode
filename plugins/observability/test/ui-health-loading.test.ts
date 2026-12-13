@@ -3,12 +3,12 @@ import { Component } from '@effect/ui'
 import { HtmlLocator, HtmlScene } from '@effect/ui/html/testing'
 import { Locator } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
-import { healthList } from '@notrecode/observability/health'
+import { healthList } from '../src/health-contracts.ts'
 import { Effect, Layer } from 'effect'
-import scenes from '../../../plugins/observability/ui/scenes.ts'
+import scenes from '../ui/scenes.ts'
 import { SceneKernel } from '../../../tooling/ui-scenes/kernel.ts'
-import { KernelClient } from '../src/web/kernel-client.ts'
-import { Dismiss, HealthMessage, HealthNoDeps, LoadHealth, RunDoctor } from '../src/web/views/islands/health-component.ts'
+import { KernelClient } from '@notrecode/web-plugin/client'
+import { Dismiss, HealthMessage, HealthNoDeps, LoadHealth, RunDoctor } from '../src/ui/health.ts'
 
 /**
  * Health while `health.list` is still in flight: a person who opens Settings › Health sees that the read is running, not

@@ -22,6 +22,7 @@
     "./ui/usage": "./src/ui/usage.ts",
     "./ui/thread-meter": "./src/ui/thread-meter.ts",
     "./ui/traces": "./src/ui/traces.ts",
+    "./ui/health": "./src/ui/health.ts",
     "./tui/usage": "./src/tui/usage.ts",
     "./tui/health": "./src/tui/health.ts"
   },

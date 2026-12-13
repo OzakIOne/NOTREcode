@@ -6,7 +6,7 @@ import { SqlitePlatform } from '@notrecode/storage/platform-sqlite'
 import { threadsCreate, threadsList } from '@notrecode/threads/contracts'
 import { ConfigProvider, Context, Deferred, Effect, Layer, Option } from 'effect'
 import { SqlClient, Statement } from 'effect/sql'
-import { installationDoctor } from '@notrecode/runtime/doctor-contracts'
+import { installationDoctor } from '@notrecode/runtime-contracts/doctor'
 import { cliRuntimeLayer } from '../src/profile.ts'
 import { scratch } from './harness.ts'
 

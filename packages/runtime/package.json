@@ -10,7 +10,6 @@
     "./builtin-kit": "./src/builtin-kit.ts",
     "./config-file": "./src/config-file.ts",
     "./config-resolve": "./src/config-resolve.ts",
-    "./doctor-contracts": "./src/doctor-contracts.ts",
     "./hosted": "./src/hosted.ts",
     "./not-installed": "./src/not-installed.ts",
     "./plugin-api": "./src/plugin-api.ts",

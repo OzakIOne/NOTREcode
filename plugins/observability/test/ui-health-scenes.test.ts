@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 import { assert, describe, it } from '@effect/vitest'
-import { healthList } from '@notrecode/observability/health'
-import { installationDoctor } from '@notrecode/runtime/doctor-contracts'
+import { healthList } from '../src/health-contracts.ts'
+import { installationDoctor } from '@notrecode/runtime-contracts/doctor'
 import { Effect, Exit, Option, Schema } from 'effect'
-import scenes from '../../../plugins/observability/ui/scenes.ts'
+import scenes from '../ui/scenes.ts'
 import { SceneIndex } from '../../../tooling/ui-scenes/discovery.ts'
 import { SceneKernel } from '../../../tooling/ui-scenes/kernel.ts'
-import { HealthMessage } from '../src/web/views/islands/health-component.ts'
+import { HealthMessage } from '../src/ui/health.ts'
 
 /**
  * The scene tooling against the real Health island: the declaration answers exactly the operations the island's Commands

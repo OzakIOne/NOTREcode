@@ -2,10 +2,10 @@
 import { HtmlLocator, HtmlScene } from '@effect/ui/html/testing'
 import { Locator, Story } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
-import { HealthEntry } from '@notrecode/observability/health'
-import { DoctorReport } from '@notrecode/runtime/doctor-contracts'
+import { HealthEntry } from '../src/health-contracts.ts'
+import { DoctorReport } from '@notrecode/runtime-contracts/doctor'
 import { Effect, Schema } from 'effect'
-import { CopyHint, HealthMessage, HealthNoDeps, LoadHealth, RunDoctor } from '../src/web/views/islands/health-component.ts'
+import { CopyHint, HealthMessage, HealthNoDeps, LoadHealth, RunDoctor } from '../src/ui/health.ts'
 
 /**
  * Health's actions (golden rule 11: every surface names the one next step): a hint that names a command makes that

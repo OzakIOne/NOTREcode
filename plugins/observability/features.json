@@ -38,6 +38,11 @@
           "test": "reportHealth turns a swallowed failure into an entry, and never fails without a kernel or the plugin"
         },
         {
+          "kind": "unit",
+          "file": "plugins/observability/test/ui-health-instances.effect.test.ts",
+          "test": "folding a row and running the doctor in one leaves the other untouched"
+        },
+        {
           "kind": "cli",
           "recording": "apps/cli/artifacts/health-list.txt"
         },

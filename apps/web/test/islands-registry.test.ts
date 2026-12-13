@@ -107,7 +107,7 @@ describe('islands registry', () => {
   it('lists only views the core answers: a plugin’s view is its plugin’s own panel kind or Settings section', () => {
     assert.deepStrictEqual(
       islands.map(each => each.id),
-      ['health', 'discover'],
+      ['discover'],
     )
   })
 
@@ -146,7 +146,6 @@ describe('islands registry', () => {
     const registry = shellRegistry()
     assert.strictEqual(registry.kind('discover')?.title, 'Discover')
     assert.strictEqual(registry.kind('discover')?.multiple, false, 'a view without params opens once')
-    assert.isUndefined(registry.kind('health'), 'a Settings island is a tab, not a kind')
   })
 
   it('loads an island’s component on its first draw, not when the shell names it', () => {

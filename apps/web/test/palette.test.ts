@@ -282,19 +282,7 @@ describe('command palette rows', () => {
     const settings = rowsOf({ query: 'sett', context })
     assert.deepStrictEqual(
       settings.map(row => row.key),
-      [
-        'action:settings.open',
-        'action:settings.section:setup',
-        'action:island.health',
-        'action:settings.section:general',
-        'action:settings.section:plugins',
-        'action:settings.tab',
-      ],
-    )
-    // A registered Settings island is listed for a query naming it, and never at rest: the strip has enough tabs.
-    assert.include(
-      rowsOf({ query: 'health', context }).map(row => row.key),
-      'action:island.health',
+      ['action:settings.open', 'action:settings.section:setup', 'action:settings.section:general', 'action:settings.section:plugins', 'action:settings.tab'],
     )
     assert.deepStrictEqual(rowsOf({ query: 'dark', context }).map(row => row.key)[0], 'action:theme.choose:dark')
   })
@@ -314,7 +302,6 @@ describe('command palette rows', () => {
       ['marketplace', 'Settings: Plugins'],
       ['install', 'Settings: Plugins'],
       ['general', 'Settings: General'],
-      ['health', 'Settings: Health'],
       ['backup', 'Settings: Backup'],
       ['members', 'Settings: Members'],
       ['invite', 'Settings: Members'],
