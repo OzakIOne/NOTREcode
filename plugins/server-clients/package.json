@@ -8,16 +8,21 @@
     ".": "./src/index.ts",
     "./contracts": "./src/contracts.ts",
     "./notification": "./src/notification.ts",
-    "./settings": "./src/settings.ts"
+    "./settings": "./src/settings.ts",
+    "./ui/clients-chip": "./src/ui/clients-chip.ts",
+    "./ui/clients-panel": "./src/ui/clients-panel.ts"
   },
   "dependencies": {
+    "@effect/ui": "catalog:",
+    "@effect/ui-kit": "catalog:",
     "@notrecode/activity": "workspace:*",
-    "@notrecode/docklayout": "workspace:*",
+    "@notrecode/design": "workspace:*",
     "@notrecode/kernel": "workspace:*",
     "@notrecode/mcp": "workspace:*",
     "@notrecode/runtime-contracts": "workspace:*",
     "@notrecode/storage": "workspace:*",
     "@notrecode/transport": "workspace:*",
+    "@notrecode/web-plugin": "workspace:*",
     "effect": "catalog:"
   }
 }

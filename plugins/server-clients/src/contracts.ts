@@ -1,5 +1,6 @@
 import { defineOperation } from '@notrecode/kernel'
-import { ClientInfo, type ConnectionRegistry } from '@notrecode/transport'
+import type { ConnectionRegistry } from '@notrecode/transport'
+import { ClientInfo } from '@notrecode/transport/client'
 import { Context, Schema } from 'effect'
 
 /**
@@ -101,23 +102,27 @@ const ThreadTitles = Schema.Record(Text(200), Schema.String)
 /** The hint a process that runs no server gets instead of an empty list: where to go and what to run. */
 export const notServingHint = 'No server runs in this process; start it with notre serve, then run notre server clients --remote-url <address>'
 
+/** What `server.clients` answers and `server.activity` sends on each change: the chip and the Clients panel draw it. */
+export const ClientsView = Schema.Struct({
+  /** This process runs a server profile and tracks its connections; `false` means the other fields are empty. */
+  serving: Schema.Boolean,
+  hint: Schema.NullOr(Schema.String),
+  clients: Schema.Array(ClientSession),
+  /** Sessions whose address is not loopback. */
+  remote: Count,
+  /** In-flight calls in `turnOperations` (`agent.run`, `runs.start`, `runs.resume`). */
+  activeTurns: Count,
+  threadTitles: ThreadTitles,
+})
+export type ClientsView = typeof ClientsView.Type
+
 export const serverClients = defineOperation({
   id: 'server.clients',
   kind: 'query',
   description:
     'Who is connected to this installation’s server right now: each session’s participant, transport, how it proved who it is, the client it says it is, its address and host, when it opened, how many calls it made and which calls run in flight (with the thread each touches), plus how many are remote, how many agent turns are running and the titles of the threads the caller may read. In this process’s server only: a process that runs no server answers `serving: false` with the command that reaches one. @admin only, read-only.',
   input: Schema.Struct({}),
-  output: Schema.Struct({
-    /** This process runs a server profile and tracks its connections; `false` means the other fields are empty. */
-    serving: Schema.Boolean,
-    hint: Schema.NullOr(Schema.String),
-    clients: Schema.Array(ClientSession),
-    /** Sessions whose address is not loopback. */
-    remote: Count,
-    /** In-flight calls in `turnOperations` (`agent.run`, `runs.start`, `runs.resume`). */
-    activeTurns: Count,
-    threadTitles: ThreadTitles,
-  }),
+  output: ClientsView,
 })
 
 export const serverHistory = defineOperation({
@@ -139,14 +144,7 @@ export const serverActivity = defineOperation({
   description:
     'Follow the connected clients: the current `server.clients` answer first, then one new answer per change (a session opens or closes, a call starts or ends), at most four per second. In this process only, like `server.clients`. @admin only, read-only.',
   input: Schema.Struct({}),
-  output: Schema.Struct({
-    serving: Schema.Boolean,
-    hint: Schema.NullOr(Schema.String),
-    clients: Schema.Array(ClientSession),
-    remote: Count,
-    activeTurns: Count,
-    threadTitles: ThreadTitles,
-  }),
+  output: ClientsView,
   onGenerationChange: 'restart',
 })
 

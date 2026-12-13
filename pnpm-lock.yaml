@@ -1064,6 +1064,9 @@ importers:
       '@notrecode/self-improve':
         specifier: workspace:*
         version: link:../../plugins/self-improve
+      '@notrecode/server-clients':
+        specifier: workspace:*
+        version: link:../../plugins/server-clients
       '@notrecode/sessions':
         specifier: workspace:*
         version: link:../../plugins/sessions
@@ -7514,12 +7517,18 @@ importers:
 
   plugins/server-clients:
     dependencies:
+      '@effect/ui':
+        specifier: 'catalog:'
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@4d6d7ec(effect@4.1.7)
+      '@effect/ui-kit':
+        specifier: 'catalog:'
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@4d6d7ec(@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@4d6d7ec(effect@4.1.7))(effect@4.1.7)
       '@notrecode/activity':
         specifier: workspace:*
         version: link:../activity
-      '@notrecode/docklayout':
+      '@notrecode/design':
         specifier: workspace:*
-        version: link:../../packages/docklayout
+        version: link:../../packages/design
       '@notrecode/kernel':
         specifier: workspace:*
         version: link:../../packages/kernel
@@ -7535,6 +7544,9 @@ importers:
       '@notrecode/transport':
         specifier: workspace:*
         version: link:../../packages/transport
+      '@notrecode/web-plugin':
+        specifier: workspace:*
+        version: link:../../packages/web-plugin
       effect:
         specifier: 'catalog:'
         version: 4.1.7
@@ -7544,12 +7556,15 @@ importers:
       '@effect/platform-node':
         specifier: 'catalog:'
         version: 4.1.7(effect@4.1.7)(redis@6.3.1)
+      '@effect/ui':
+        specifier: 'catalog:'
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@4d6d7ec(effect@4.1.7)
+      '@effect/ui-kit':
+        specifier: 'catalog:'
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@4d6d7ec(@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@4d6d7ec(effect@4.1.7))(effect@4.1.7)
       '@notrecode/activity':
         specifier: workspace:*
         version: link:../../activity
-      '@notrecode/docklayout':
-        specifier: workspace:*
-        version: link:../../../packages/docklayout
       '@notrecode/events-bus':
         specifier: workspace:*
         version: link:../../events-bus
@@ -7559,9 +7574,6 @@ importers:
       '@notrecode/kernel':
         specifier: workspace:*
         version: link:../../../packages/kernel
-      '@notrecode/kernel-test':
-        specifier: workspace:*
-        version: link:../../../packages/kernel/test
       '@notrecode/runs':
         specifier: workspace:*
         version: link:../../runs
@@ -7583,12 +7595,12 @@ importers:
       '@notrecode/transport':
         specifier: workspace:*
         version: link:../../../packages/transport
+      '@notrecode/web-plugin':
+        specifier: workspace:*
+        version: link:../../../packages/web-plugin
       effect:
         specifier: 'catalog:'
         version: 4.1.7
-      happy-dom:
-        specifier: 'catalog:'
-        version: 21.0.4
 
   plugins/sessions:
     dependencies:

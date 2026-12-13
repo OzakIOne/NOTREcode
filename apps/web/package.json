@@ -92,6 +92,7 @@
     "@notrecode/runtime-contracts": "workspace:*",
     "@notrecode/secret-sharing": "workspace:*",
     "@notrecode/self-improve": "workspace:*",
+    "@notrecode/server-clients": "workspace:*",
     "@notrecode/sessions": "workspace:*",
     "@notrecode/side-chat": "workspace:*",
     "@notrecode/skills": "workspace:*",

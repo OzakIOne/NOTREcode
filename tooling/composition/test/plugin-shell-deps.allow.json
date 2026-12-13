@@ -8,7 +8,6 @@
     "plugins/config → @notrecode/docklayout",
     "plugins/policies → @notrecode/docklayout",
     "plugins/portals → @notrecode/docklayout",
-    "plugins/project-checks → @notrecode/docklayout",
-    "plugins/server-clients → @notrecode/docklayout"
+    "plugins/project-checks → @notrecode/docklayout"
   ]
 }

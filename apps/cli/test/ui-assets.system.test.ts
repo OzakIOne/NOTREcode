@@ -7,7 +7,7 @@ import { ChildProcess, ChildProcessSpawner } from 'effect/process'
  * A compiled `notre` carries every built-in plugin's `ui/` folder. Before that, a bundle served no plugin UI at all: the
  * plugin root resolves inside the bundle (`$bunfs`), so `ui.module` failed with "the plugin has no ui/ folder" and every
  * panel said "This view could not load". This builds the bundle, copies it outside the checkout, and reads a UI file
- * from it, served by its plugin's own setup (`server-clients`, rooted at `import.meta.url`), so the path that resolved a
+ * from it, served by its plugin's own setup (`agent-loop`, rooted at `import.meta.url`), so the path that resolved a
  * folder on disk answers from the embedded map instead.
  */
 
@@ -54,8 +54,8 @@ describe('the plugin UI in a built bundle', () => {
               { includeStderr: true },
             )
 
-          const chip = yield* read({ plugin: 'server-clients', path: 'ui/clients-chip.js' })
-          const chipSource = yield* fs.readFileString(path.join(project, 'plugins/server-clients/ui/clients-chip.js'))
+          const chip = yield* read({ plugin: 'agent-loop', path: 'ui/turn-footer.js' })
+          const chipSource = yield* fs.readFileString(path.join(project, 'plugins/agent-loop/ui/turn-footer.js'))
           const marker = chipSource.split('\n').find(line => line.startsWith('export default')) ?? 'export default'
           assert.include(chip, marker, 'the bundle answers the plugin file it carries')
           assert.include(chip, '"contentType": "text/javascript"')

@@ -73,13 +73,18 @@
       "proof": [
         {
           "kind": "unit",
-          "file": "plugins/server-clients/test/clients-ui.test.ts",
-          "test": "the chip says \"2 remote clients · 1 turn running\", and its list names each session, opens the thread of a call and the Clients panel"
+          "file": "plugins/server-clients/test/clients-chip.effect.test.ts",
+          "test": "opens a thread from its row and the Clients panel from the foot, closing the list each time"
         },
         {
           "kind": "unit",
-          "file": "plugins/server-clients/test/clients-ui.test.ts",
-          "test": "the panel shows one row per device, live first, folds closed sessions into the count, and two instances expand on their own"
+          "file": "plugins/server-clients/test/clients-panel.effect.test.ts",
+          "test": "lists one row per device, live first, and folds the closed sessions of one phone into a count"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/server-clients/test/clients-panel.effect.test.ts",
+          "test": "two panels expand on their own: one lists the phone’s sessions, the other stays folded"
         },
         {
           "kind": "system",
@@ -112,8 +117,13 @@
         },
         {
           "kind": "unit",
-          "file": "plugins/server-clients/test/clients-ui.test.ts",
-          "test": "Revoke… ends another browser’s login after the alert dialog, and signing this browser out needs its own confirm"
+          "file": "plugins/server-clients/test/clients-panel.effect.test.ts",
+          "test": "signs this browser out only through its own confirm, and never offers to disconnect it"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/server-clients/test/clients-panel.effect.test.ts",
+          "test": "asks in an alert dialog before revoking a paired device, and Cancel revokes nothing"
         },
         {
           "kind": "system",
@@ -151,8 +161,8 @@
         },
         {
           "kind": "unit",
-          "file": "plugins/server-clients/test/clients-ui.test.ts",
-          "test": "the row of this page renames this browser in place: Escape leaves it, Enter keeps the new name on the server"
+          "file": "plugins/server-clients/test/clients-chip.effect.test.ts",
+          "test": "renames the row of this page in place: Escape leaves it, Enter keeps the new name on the server"
         },
         {
           "kind": "system",
