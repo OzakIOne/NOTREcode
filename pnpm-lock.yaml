@@ -2275,6 +2275,12 @@ importers:
       '@notrecode/kernel-test':
         specifier: workspace:*
         version: link:../kernel/test
+      '@notrecode/models':
+        specifier: workspace:*
+        version: link:../../plugins/models
+      '@notrecode/webmcp':
+        specifier: workspace:*
+        version: link:../../plugins/webmcp
       '@playwright/test':
         specifier: 'catalog:'
         version: 1.65.2

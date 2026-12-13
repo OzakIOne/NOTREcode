@@ -2,7 +2,9 @@ import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
 import type { Page } from '@playwright/test'
 import {
+  desktop as desktopView,
   fill,
+  modKey,
   notreCli,
   openSession,
   openSettings,
@@ -10,23 +12,21 @@ import {
   platform,
   press,
   pressKey,
+  scriptedTurns,
   seeAttached,
   seeText,
   seeVisible,
   settingsTab,
   type Viewport,
-} from './dev-session.ts'
+} from '@notrecode/web-testing'
 
-const modKey = globalThis.process?.platform === 'darwin' ? 'Meta' : 'Control'
-
-const desktopView: Viewport = { name: 'desktop', width: 1280, height: 800 }
 const phoneView: Viewport = { name: 'phone', width: 390, height: 844 }
 const viewports: ReadonlyArray<Viewport> = [desktopView, phoneView]
 
 const phone = (viewport: Viewport) => viewport.width < 640
 
 /** Each turn spends 42000 tokens of the 100000 budget: 42 % after the desktop turn, 84 % (alert) after the phone one. */
-const script = JSON.stringify([
+const script = scriptedTurns([
   { text: ['Spent.'], usage: { inputTokens: 40_000, outputTokens: 2_000 } },
   { text: ['Spent.'], usage: { inputTokens: 40_000, outputTokens: 2_000 } },
 ])

@@ -3,7 +3,7 @@ import { invokeOperation } from '@notrecode/kernel-test/child'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Path, Schema, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
-import { fill, openSession, platform, pressKey, seeVisible, type Viewport } from './dev-session.ts'
+import { desktop, fill, modKey, openSession, phone, platform, pressKey, scriptedTurns, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
  * The Best-of panel on the real dev app, at 1280 and 390 px: one task fanned out to three attempts, each in its own JJ
@@ -18,15 +18,10 @@ import { fill, openSession, platform, pressKey, seeVisible, type Viewport } from
  * Screenshots under `apps/web/artifacts/` (desktop and phone) with `NOTRECODE_SCREENSHOTS=1`.
  */
 
-const viewports: ReadonlyArray<Viewport> = [
-  { name: 'desktop', width: 1280, height: 900 },
-  { name: 'phone', width: 390, height: 844, touch: true },
-]
-
-const modKey = globalThis.process?.platform === 'darwin' ? 'Meta' : 'Control'
+const viewports: ReadonlyArray<Viewport> = [{ ...desktop, height: 900 }, phone]
 
 /** Three attempts, each answering the same way: what makes them differ is the workspace and the run they leave. */
-const script = JSON.stringify(Array.from({ length: 8 }, () => ({ text: ['done'] })))
+const script = scriptedTurns(Array.from({ length: 8 }, () => ({ text: ['done'] })))
 
 /** The app's own door, as the page's connection calls it: the fixtures are written through operations, never input. */
 const door = (page: Page) =>

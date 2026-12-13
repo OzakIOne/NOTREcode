@@ -1,8 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect } from 'effect'
-import { DevSession, SessionLayer } from '@notrecode/web-testing'
-import { fill, pressKey, seeAttached, seeVisible, type Viewport } from './dev-session.ts'
+import { DevSession, paletteRow, pressKey, seeAttached, SessionLayer, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
  * Views that scrolled the wrong element (owner round 12, r12-img7 and r12-img9): on a short window a panel's list or a
@@ -10,17 +9,6 @@ import { fill, pressKey, seeAttached, seeVisible, type Viewport } from './dev-se
  */
 const short: Viewport = { name: 'desktop', width: 1280, height: 560, colorScheme: 'light' }
 const phone: Viewport = { name: 'phone', width: 390, height: 640, colorScheme: 'light', touch: true }
-const modKey = globalThis.process?.platform === 'darwin' ? 'Meta' : 'Control'
-
-const runPalette = (page: Page, query: string, value: string) =>
-  Effect.gen(function* () {
-    yield* pressKey(page, `${modKey}+k`)
-    yield* seeVisible(page, '#palette-input', 20_000)
-    yield* fill(page, '#palette-input', query)
-    const row = `#palette-list [data-value="${value}"]`
-    yield* seeVisible(page, row, 20_000)
-    yield* Effect.promise(() => page.locator(row).first().click())
-  })
 
 /** The page itself never scrolls: every overflow belongs to a column inside it. */
 const pageScrolls = (page: Page) => Effect.promise(() => page.evaluate(() => (document.scrollingElement?.scrollHeight ?? 0) - globalThis.innerHeight > 1))
@@ -95,7 +83,7 @@ describe('columns that scroll themselves', () => {
             ['action:rail.organize', 'Organize rail'],
             ['action:panel.open:agent-toolkit', 'Agent toolkit'],
           ] as const) {
-            yield* runPalette(page, title, value)
+            yield* paletteRow({ page, query: title, value })
             yield* seeVisible(page, '[data-wb-group] [data-wb-body] >> nth=0')
             assert.isFalse(yield* pageScrolls(page), `${title}: the page does not scroll`)
           }

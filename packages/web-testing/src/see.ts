@@ -56,3 +56,35 @@ export const waitStep = (options: {
       throw new Error(`${options.step}: not ${state} after ${timeout} ms; page ${await pageState(options.page)}`, { cause: error })
     }
   })
+
+/** Waits for an element holding `text` to be drawn. */
+export const seeText = (page: Page, selector: string, text: string) =>
+  waitStep({ page, step: `see "${text}" in ${selector}`, locator: page.locator(selector, { hasText: text }) })
+
+/** Waits for an element to exist, drawn or not (a state carried only by an attribute and screen-reader text). */
+export const seeAttached = (page: Page, selector: string) =>
+  waitStep({ page, step: `see ${selector} attached`, locator: page.locator(selector), state: 'attached' })
+
+/** Waits for every element `selector` matches to leave the page. */
+export const seeGone = (page: Page, selector: string) => waitStep({ page, step: `see ${selector} gone`, locator: page.locator(selector), state: 'detached' })
+
+/**
+ * Waits for an element to be drawn, visible to the person: an island's host left `hidden` keeps its whole view out of
+ * the layout. Bounded, because a view that never appears must name its selector instead of spending the test's budget.
+ */
+export const seeVisible = (page: Page, selector: string, timeout = 5_000) => Effect.promise(() => page.locator(selector).waitFor({ state: 'visible', timeout }))
+
+/** True once `locator` is attached within `timeout`; a late one answers false instead of failing. */
+export const attachedWithin = (locator: Locator, timeout: number) =>
+  Effect.promise(() =>
+    locator.waitFor({ state: 'attached', timeout }).then(
+      () => true,
+      () => false,
+    ),
+  )
+
+/** How many elements `selector` matches that hold `text`. */
+export const count = (page: Page, selector: string, text: string) => Effect.promise(() => page.locator(selector, { hasText: text }).count())
+
+/** The drawn text of the element `selector` matches. */
+export const text = (page: Page, selector: string) => Effect.promise(() => page.locator(selector).innerText())

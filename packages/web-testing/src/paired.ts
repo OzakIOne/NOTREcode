@@ -1,0 +1,72 @@
+import { pageCallOp, pageToolsOp } from '@notrecode/webmcp/contracts'
+import type { Page } from '@playwright/test'
+import { Effect, Schema } from 'effect'
+import { click, openMenu } from './act.ts'
+import type { Viewport } from './viewports.ts'
+
+/** A caller of one origin: one `POST /invoke/<operation>` per call, the input as its JSON body. */
+export const callerAt = (options: { readonly origin: string; readonly token: string }) => (operation: string, input: Schema.Json) =>
+  Effect.promise(async () => {
+    const response = await fetch(`${options.origin}/invoke/${operation}`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${options.token}`, 'content-type': 'application/json' },
+      body: JSON.stringify(input),
+    })
+    return { ok: response.ok, body: Schema.decodeUnknownSync(Schema.Json)(await response.json()) }
+  })
+
+/** The dev session's own caller: the origin and token its server injected as page metadata. */
+export const pageCaller = (page: Page) =>
+  Effect.promise(async () => {
+    const meta = (name: string) => page.locator(`meta[name="${name}"]`).getAttribute('content')
+    const ws = await meta('notrecode-ws')
+    const token = await meta('notrecode-token')
+    if (ws === null || token === null) throw new Error('Dev session is not authenticated')
+    return callerAt({ origin: ws.replace(/^ws/u, 'http'), token })
+  })
+
+const pairPage = Effect.fn('page pair')(function* (page: Page, viewport: Viewport) {
+  yield* openMenu(page, viewport)
+  // The menu's row puts the phone's menu away as it pairs, as every rail-foot command does.
+  yield* click(page, 'button', 'Pair WebMCP')
+  return yield* Effect.promise(() => page.locator('#webmcp-pairing-id').innerText())
+})
+
+/** `page.tools` / `page.call` on one pairing, through `request`; a refused call answers `isError` with the server's body. */
+export const pairingTools = (request: ReturnType<typeof callerAt>, pairing: string) => {
+  const list = request(pageToolsOp.id, { pairing }).pipe(Effect.map(reply => Schema.decodeUnknownSync(pageToolsOp.output)(reply.body).tools))
+  const call = (tool: string, input: Schema.Json = {}) =>
+    request(pageCallOp.id, { pairing, tool, input }).pipe(
+      Effect.map(reply => {
+        if (!reply.ok) return { isError: true, content: [{ text: JSON.stringify(reply.body) }], structuredContent: undefined }
+        const output = Schema.decodeUnknownSync(pageCallOp.output)(reply.body)
+        return { isError: false, content: [{ text: output.text }], structuredContent: output.structuredContent }
+      }),
+    )
+  return { pairing, call, list, request }
+}
+
+const pairedWith = Effect.fn('page paired tools')(function* (page: Page, viewport: Viewport, caller: Effect.Effect<ReturnType<typeof callerAt>>) {
+  const request = yield* caller
+
+  return pairingTools(request, yield* pairPage(page, viewport))
+})
+
+export const pairedTools = (page: Page, viewport: Viewport) => pairedWith(page, viewport, pageCaller(page))
+
+/**
+ * What a person sees once a plugin generation swap withdrew the tab's pairing: the strip lets the id go and says to pair
+ * again. The rail's Pair WebMCP always shows (a9d546fb5), so pairing again waits on this, not on the button.
+ */
+export const pairingWithdrawn = (page: Page) =>
+  Effect.promise(async () => {
+    await page.getByText('Tab pairing ended with the plugin reload. Pair again to reconnect.').waitFor()
+    await page.locator('#webmcp-pairing-id').waitFor({ state: 'detached' })
+  })
+
+/**
+ * A tab on the served UI, paired with a caller that holds that origin and a token of its own: a served page injects no
+ * `notrecode-ws`/`notrecode-token` meta, so the pairing id comes from the page's strip while the calls go over the origin.
+ */
+export const servedPairedTools = (page: Page, viewport: Viewport, server: { readonly url: string; readonly token: string }) =>
+  pairedWith(page, viewport, Effect.succeed(callerAt({ origin: server.url, token: server.token })))

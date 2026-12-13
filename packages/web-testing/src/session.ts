@@ -7,6 +7,7 @@ import { launchBrowser } from './engine.ts'
 import { stopSupervisorOnClose } from './scratch-supervisor.ts'
 import { writeScreenshotReported } from './screenshot-write.ts'
 import { pageLogs, waitStep } from './see.ts'
+import type { Viewport } from './viewports.ts'
 
 export const platform = NodeServices.layer
 
@@ -155,16 +156,6 @@ const sealedEnv = (home: string) => ({
   ),
   HOME: home,
 })
-
-export interface Viewport {
-  readonly name: string
-  readonly width: number
-  readonly height: number
-  /** The page's `prefers-color-scheme`; omitted means Chromium's default (light). */
-  readonly colorScheme?: 'light' | 'dark'
-  /** A phone's touch screen: touch events and `(hover: none)`, so a tap is not a hover. */
-  readonly touch?: boolean
-}
 
 interface DevServerOptions {
   readonly devArgs?: ReadonlyArray<string>

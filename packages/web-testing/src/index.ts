@@ -1,6 +1,27 @@
+export {
+  centerGroup,
+  click,
+  composerValue,
+  fill,
+  listOption,
+  openMenu,
+  openSettings,
+  openThreads,
+  pickOption,
+  pointAtServer,
+  press,
+  pressKey,
+  settingsTab,
+} from './act.ts'
+export { notreCli } from './cli.ts'
+export { openPanel, paletteRow, runPageCommand } from './commands.ts'
 export { devReady, startDevChild } from './dev-child.ts'
 export { engine, launchBrowser } from './engine.ts'
+export { modKey } from './keys.ts'
+export { callerAt, pageCaller, pairedTools, pairingTools, pairingWithdrawn, servedPairedTools } from './paired.ts'
 export { stopSupervisorOnClose } from './scratch-supervisor.ts'
+export { scriptedTurns } from './scripted.ts'
 export { shootInto, writeScreenshotReported } from './screenshot-write.ts'
-export { waitStep } from './see.ts'
-export { DevSession, devServer, openSession, platform, SessionLayer, type Shoot, type Viewport, webmcpBrowser } from './session.ts'
+export { count, seeAttached, seeGone, seeText, seeVisible, text, waitStep } from './see.ts'
+export { DevSession, devServer, openSession, platform, SessionLayer, type Shoot, webmcpBrowser } from './session.ts'
+export { bothViewports, desktop, phone, type Viewport } from './viewports.ts'
