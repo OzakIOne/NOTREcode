@@ -72,7 +72,7 @@ they build (the council slices below were renumbered from M9–M12 to the decisi
 ## 5. Blind council 2026-12-06 (per-question seats), verified
 
 Q5 (solo and multiplayer): Sol 6.5 (solo 7.5, multiplayer 7, switching 5), Opus 6 (multiplayer 8, solo 5), Flash failed
-(empty). [Research note](../../docs/research/blind-council-2026-12-06.md). New claims only, checked on main `wntxnksu`.
+(empty). New claims only, checked on main `wntxnksu`.
 
 | # | Claim (seat) | Verdict | Evidence |
 | - | ------------ | ------- | -------- |

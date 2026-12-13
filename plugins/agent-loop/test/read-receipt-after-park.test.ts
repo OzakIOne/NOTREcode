@@ -8,7 +8,7 @@ import { agentRun } from '../src/index.ts'
 import { scratch, session } from './harness.ts'
 
 /**
- * B1 of the daily-driver report (docs/research/daily-driver-web-cli-2026-12-08.md): with the default `ask` approvals, an
+ * A daily-driver finding: with the default `ask` approvals, an
  * agent that read a file and then edits it is refused `FileNotRead` (`never-read`) once the edit is approved, because
  * the CLI is one process per command: the turn parks in the first, and `notre runs approve` resumes the run in the second,
  * where the read receipt lived only in the first process's memory. The read then comes back from the run journal, never

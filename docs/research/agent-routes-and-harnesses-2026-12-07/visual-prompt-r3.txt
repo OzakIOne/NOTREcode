@@ -1,8 +1,0 @@
-Read-only: look at the three images only; no edits, builds or tests. Answer in at most 250 words.
-
-Three side-by-side pairs (A | B) of app screens for one need: an inventory of installed developer CLIs, their versions and update state, and what depends on each (signed-in accounts, agent profiles using it), with a way to fix a problem (sign an account in, open a profile).
-- pair3: desktop list. pair4: phone list. pair5: desktop, one tool's details expanded.
-
-Images: <pairs>/r3-pair3.png <pairs>/r3-pair4.png <pairs>/r3-pair5.png
-
-For each pair: score A and B /10 on layout, density, type, states and polish (one overall score each), name the 2 most important things the weaker side should fix, and say which side you would ship for this need. End with one line per pair: "pairN: A=x B=y".

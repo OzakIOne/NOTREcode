@@ -11,26 +11,6 @@
       "mention": "apps/web/src/web/views/markdown-view.ts"
     },
     {
-      "file": "docs/research/base-controls-2026-12-06.md",
-      "mention": "apps/web/artifacts/invite-desktop-01-sheet.png"
-    },
-    {
-      "file": "docs/research/blind-council-2026-12-06.md",
-      "mention": "packages/runtime/src/backup.ts:8-10"
-    },
-    {
-      "file": "docs/research/conformance-2026-12-05.md",
-      "mention": "plugins/timestamps/src/clock.ts:21"
-    },
-    {
-      "file": "docs/research/conformance-2026-12-05.md",
-      "mention": "packages/runtime/src/backup.ts"
-    },
-    {
-      "file": "docs/research/conformance-2026-12-05.md",
-      "mention": "apps/cli/test/config-deprecation.test.ts"
-    },
-    {
       "file": "docs/research/delegation-limits-evals-2026-12-06.md",
       "mention": "plans/core.json"
     },
@@ -41,18 +21,6 @@
     {
       "file": "docs/research/delegation-limits-evals-2026-12-06.md",
       "mention": "plans/depth.json"
-    },
-    {
-      "file": "docs/research/panel-sweep-2026-12-06.md",
-      "mention": "apps/web/artifacts/capture-stamps.json"
-    },
-    {
-      "file": "docs/research/plans-review-2026-12-06.md",
-      "mention": "apps/web/test/theme-painter.test.ts"
-    },
-    {
-      "file": "docs/research/plans-review-2026-12-06.md",
-      "mention": "plugins/themes/test/portable.test.ts"
     }
   ]
 }

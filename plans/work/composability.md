@@ -114,9 +114,7 @@ parallel with the ones above them in the same group.
 Group A runs now (three disjoint workspaces); B after P0 lands its floor; C after P1; D after the r40 design and kit work
 lands, since it reshapes the same shell files (landed 2026-12-06: `tztytswy`, `tyozoysx`, `qnoltkkl`, so D may start).
 
-Superseded as the cross-plan order by the ranked ten in
-[plans-review-2026-12-06](../../docs/research/plans-review-2026-12-06.md#4-next-ten-slices-across-every-plan), which
-adds the other plans of the day.
+Superseded as the cross-plan order by the plans review of 2026-12-06, which added the other plans of the day.
 
 Resume here: nothing built from this plan (checked on main `ruxnxxtu`, 2026-12-06); next P0, R1 and P8 in parallel.
 
@@ -132,8 +130,7 @@ by the 2026-12-06 review. D9 restates §2's D9 in the owner's words; both hold.
 
 ## 6. Blind council 2026-12-06 (per-question seats), verified
 
-A second pass ran one seat set per question on a "Harness X" snapshot ([.agents/skills/blind-council](../../.agents/skills/blind-council/SKILL.md),
-scores in [docs/research/blind-council-2026-12-06.md](../../docs/research/blind-council-2026-12-06.md)). Q1 (shipping too
+A second pass ran one seat set per question on a "Harness X" snapshot ([.agents/skills/blind-council](../../.agents/skills/blind-council/SKILL.md)). Q1 (shipping too
 much, registries): Sol 6.5, Opus 6, Flash failed (preamble only). New claims only; the ones §1 already holds are not
 repeated. Checked on main `wntxnksu` (2026-12-06).
 

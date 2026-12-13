@@ -7,8 +7,7 @@
 
 Upstream: [vercel/geist-font](https://github.com/vercel/geist-font), packaged by [Fontsource](https://fontsource.org).
 Copied unmodified from dshfiles (`plugins/@dshfiles/ui-styles/src/fonts/`), which took them from `files/` in the npm
-tarballs on 2026-11-09, so notrecode and DSH draw the same pair (council 2026-12-06,
-`docs/research/base-controls-2026-12-06.md`):
+tarballs on 2026-11-09, so notrecode and DSH draw the same pair (council 2026-12-06):
 
 ```text
 sha256 19f9c92546aa300c312235e3125af1b81394d8db9a4bc4a425cd5b641d2d54e1  geist-latin-wght-normal.woff2

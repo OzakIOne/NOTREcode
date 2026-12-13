@@ -13,7 +13,7 @@ const namespaceOf = (operationId: string) => operationId.split('.')[0] ?? operat
  * Namespaces several plugins define operations in on purpose, each with the entries allowed to and why. Any other
  * namespace two entries claim (one is named after it, defines operations in it or declares `<namespace>.*`) is a clash:
  * a generic id such as `tools.list` or `messages.send` that a second plugin would also want, so one of them takes its
- * own prefix or a narrower declared one. Names worth a rename are listed in docs/research/backend-without-ui-2026-12-06.md.
+ * own prefix or a narrower declared one. The renames are a row of plans/09-decisions.md.
  */
 const sharedNamespaces: ReadonlyArray<{ readonly namespace: string; readonly entries: ReadonlyArray<string>; readonly reason: string }> = [
   {

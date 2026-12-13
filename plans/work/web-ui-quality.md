@@ -2,7 +2,7 @@
 
 Owner, 2026-12-06: compare the web UI's components, density, dialogs and popovers, typography and polish with Linear,
 Raycast, VS Code, Zed and GitHub. Input: Q6 of the per-question blind council
-([research note](../../docs/research/blind-council-2026-12-06.md)): Sol 6.5, Opus 6, Flash failed (empty). Both seats
+(blind council 2026-12-06): Sol 6.5, Opus 6, Flash failed (empty). Both seats
 read code only; nobody looked at the running app, so every visual claim is ⚠ until the visual council of
 [replicate-best](../../.agents/skills/replicate-best/SKILL.md) judges screenshots. Status tags as in
 [plans/README.md](../README.md). Siblings: [extensibility-gaps §5](extensibility-gaps.md#5-blind-council-2026-12-06-every-hard-wired-shell-piece--its-seam)

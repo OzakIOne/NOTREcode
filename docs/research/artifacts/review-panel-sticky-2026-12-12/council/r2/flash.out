@@ -1,9 +1,0 @@
-A: 6.5/10 overall — layout 7, density 6, type 7, sticky 8, polish 6.
-
-Desktop A keeps the global bar, `M app.ts` header, and file tree in place; the diff remains readable. Mobile A stacks the global summary and file header correctly, but the per-file `+2 −2` diffstat and colored blocks vanish from the header, leaving only the path and right-side actions. The sticky header is white-on-white and lacks a strong boundary; controls feel right-heavy and small.
-
-Copy from B: keep the compact diffstat (count + colored blocks) immediately beside the path, including at 390 px; add a copy-path affordance; group right-side actions (`<>`/file, Viewed, comment, overflow) in one aligned cluster; use B’s bordered, lightly filled header so the sticky edge reads clearly.
-
-Out of scope: app tab/rail/thread list, file-tree contents/filter, diff syntax and line-number styling, Unified/Split, bottom status bar, and binary/renamed file-body messaging.
-
-MEDIAN 7

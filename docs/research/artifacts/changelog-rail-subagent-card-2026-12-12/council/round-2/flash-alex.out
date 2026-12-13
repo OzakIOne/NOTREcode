@@ -1,9 +1,0 @@
-Criteria order: layout/density/type/states/polish; overall is average.
-
-**Pair 1 — A (history + diff): 6/7/6/5/6 = 6/10.** The split pane pushes exact ids/time/work/threads away from the list; saturated multi-select makes state hard to parse. **B (Workstreams): 9/8/8/7/8 = 8/10.** The right-edge day rail, selected day, and in-place detail card preserve list context and expose Revision/Ids/Landed/Work/Threads. Weaker A should copy B’s day jump, inline metadata card, and clearer selected/expanded states. **Ship B.** Outside B’s target: left Threads rail, top tab/search chrome. Outside A’s target: repo/branch/fetch header.
-
-**Pair 2 — C (failed helper): 8/8/8/8/8 = 8/10.** Plain “Asked” and “Why it failed,” red/green status, Retry/Open thread, good density. It should make “how far it got” explicit in the failed row; move tool-call/time evidence there. **D (expanded failed step log): 6/7/7/5/5 = 6/10.** Raw log is scannable but lacks plain-language asked/progress and gives no actionable recovery; error state is just the log. Weaker D should copy C’s summary hierarchy, collapsed failed row, and only working actions. **Ship C.** Outside C’s target: left Threads rail, top tabs, right Context/Where panel, reply composer. Outside D’s target: none material; line-number gutter is within the step.
-
-PAIR1 A 6 B 8  
-PAIR2 C 8 D 6  
-MEDIAN 8

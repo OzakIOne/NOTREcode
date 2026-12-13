@@ -1,8 +1,0 @@
-Read-only: only look at the six images; no edits, builds or commands. Answer in at most 350 words.
-
-Six images, /private/tmp/claude-501/-private-var-folders--p-mx79mqqn6ss8755q205k8-340000gn-T-dsh-claude-cli-bAK5bs/5824bb9a-ed6f-4f60-bc77-83b4eefac540/scratchpad/r51/vc/p1.png … /private/tmp/claude-501/-private-var-folders--p-mx79mqqn6ss8755q205k8-340000gn-T-dsh-claude-cli-bAK5bs/5824bb9a-ed6f-4f60-bc77-83b4eefac540/scratchpad/r51/vc/p6.png. Each shows two screens of a coding-agent workbench side by side, labelled A and B:
-p1 (desktop) and p2 (phone): a directory of agent profiles.
-p3 (desktop) and p4 (phone): picking a model, or a fallback model, grouped by the account that pays for it.
-p5 (desktop) and p6 (phone): picking which agent runs a thread, with details of the highlighted one.
-For each pair, score A and B out of 10 on layout, density, type, states and polish together. Name the one thing the weaker side should copy from the stronger one, and say which side you would ship.
-Finish with one line per pair: "pN: A=x B=y ship=A|B".

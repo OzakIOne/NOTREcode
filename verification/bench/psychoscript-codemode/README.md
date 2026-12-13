@@ -12,5 +12,4 @@ node verification/bench/psychoscript-codemode/main.ts --runs 10
 
 Numbers (Apple M4, Node 24.11.1, psychoscript 0.12.0, load average 26–27, 2026-12-05), median ms: sandbox 171–238 per
 program with or without 10 calls; psychoscript warm 0.4–0.6; psychoscript cold import 233–302 once per process; a fresh
-`node` running psychoscript 229–298. Reading and verdict:
-[docs/research/psychoscript-2026-12-05.md](../../../docs/research/psychoscript-2026-12-05.md).
+`node` running psychoscript 229–298. Verdict: [plans/15-inspiration.md](../../../plans/15-inspiration.md) PS1.

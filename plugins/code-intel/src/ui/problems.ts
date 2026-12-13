@@ -21,7 +21,7 @@ export const problemsUrl = PanelUrl.make({ plugin: 'code-intel', fields: { q: Sc
 
 /**
  * The Problems panel (work order N6; redesigned in owner round 28 after VS Code's Problems panel and Linear's grouped
- * lists, docs/research/panel-audit-2026-12-05.md): the diagnostics `code.diagnostics` reads in the files a thread
+ * lists): the diagnostics `code.diagnostics` reads in the files a thread
  * changed, as VS Code draws them — a count per severity that doubles as its filter, a text filter, one collapsible group
  * per file (name, folder, count) and one line per problem (severity glyph, message, `Ln, Col`), a press on which opens
  * the file at that line through the opener a plugin declares for its path (`PathOpener`, the one a linked path in an

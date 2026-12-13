@@ -1,5 +1,0 @@
-Read-only: only look at the two images; no edits, builds or commands. Answer in at most 200 words.
-
-Two images, /private/tmp/claude-501/-private-var-folders--p-mx79mqqn6ss8755q205k8-340000gn-T-dsh-claude-cli-bAK5bs/5824bb9a-ed6f-4f60-bc77-83b4eefac540/scratchpad/r51/vc/p3.png (desktop) and /private/tmp/claude-501/-private-var-folders--p-mx79mqqn6ss8755q205k8-340000gn-T-dsh-claude-cli-bAK5bs/5824bb9a-ed6f-4f60-bc77-83b4eefac540/scratchpad/r51/vc/p4.png (phone). Each shows two screens of a coding-agent workbench side by side, labelled A and B: picking a model, or a fallback model, among models grouped by the account that pays for each.
-For each pair, score A and B out of 10 on layout, density, type, states and polish together, name the one thing the weaker side should copy, and say which side you would ship.
-Finish with one line per pair: "pN: A=x B=y ship=A|B".

@@ -1,9 +1,0 @@
-Read-only: look at the four images only; no edits, builds or tests. Answer in at most 300 words.
-
-Four side-by-side pairs (A | B) of app screens, each pair one need:
-- pair1 (desktop) and pair2 (phone): choosing which paying accounts may serve an AI model for an agent profile (any account, several, an order, one first then the rest), and seeing which account would serve next.
-- pair3 (desktop) and pair4 (phone): an inventory of installed developer tools/CLIs, their versions and update state, and what depends on each (signed-in accounts, profiles using it).
-
-Images: <pairs>/r2-pair1.png <pairs>/r2-pair2.png <pairs>/r2-pair3.png <pairs>/r2-pair4.png
-
-For each pair: score A and B /10 on layout, density, type, states and polish (one overall score each), name the 2 most important things the weaker side should copy or fix, and say which side you would ship. Be concrete (element, position). End with one line per pair: "pairN: A=x B=y".

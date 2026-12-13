@@ -5,7 +5,7 @@ import { openSession, platform, seeAttached, type Viewport, webmcpBrowser } from
 import { pairedTools } from './paired-page.ts'
 
 /**
- * The panels the round-28 audit redesigned (docs/research/panel-audit-2026-12-05.md), on the real dev app at 1280 and
+ * The panels the round-28 audit redesigned, on the real dev app at 1280 and
  * 390 px: Operations as an API reference (a namespace unfolded, one plan open inline, the frame filling its pane),
  * Running elsewhere grouped by place with a server that does not answer, and Problems bound to a thread or saying there
  * is none in view. `NOTRECODE_SCREENSHOTS=1` writes `apps/web/artifacts/panels-r28/<view>-<viewport>.png`, the pictures

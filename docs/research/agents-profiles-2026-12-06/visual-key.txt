@@ -1,1 +1,0 @@
-key: ours p1=A p2=B p3=B p4=A p5=A p6=B

@@ -54,7 +54,7 @@ the boot-closure test of composability P6.
 
 ## 5. Blind council 2026-12-06 (per-question seats), verified
 
-Q4 (portability): Sol 4, Opus 5.5, Flash 6. [Research note](../../docs/research/blind-council-2026-12-06.md). New claims
+Q4 (portability): Sol 4, Opus 5.5, Flash 6. New claims
 only, checked on main `wntxnksu`.
 
 | # | Claim (seat) | Verdict | Evidence |
@@ -85,7 +85,7 @@ only, checked on main `wntxnksu`.
 
 ## 6. Where a settings change lands (owner question, 2026-12-06)
 
-Facts on main and the council's answers verbatim: [research](../../docs/research/agent-names-and-config-save-2026-12-06.md). Today `config.set` and `plugins.enable` write the installation file unless a scope is named, a profile is never a write target, and the active profile sits above the installation, so editing a key the profile sets is written and silently masked.
+Today `config.set` and `plugins.enable` write the installation file unless a scope is named, a profile is never a write target, and the active profile sits above the installation, so editing a key the profile sets is written and silently masked.
 
 | ID  | Decision | Status |
 | --- | -------- | ------ |

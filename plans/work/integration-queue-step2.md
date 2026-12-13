@@ -12,7 +12,7 @@ of 4 takes 3–6 min).
 One in-repo consumer drains the fleet landing queue, so `landq.sh` + `land-runner.sh` become a shim or disappear.
 Same guarantees as today: one consumer, append-only states, ssh failover, lanes, budgets, fast-forward-only push,
 readable status/cancel/wait on every channel, logs per line. The consumer is `plugins/integration-queue` (the queue
-that already exists), not a second queue plugin — `docs/research/landing-queue-ops-2026-12-08.md:34-53`.
+that already exists), not a second queue plugin.
 
 ## Where the two halves stand
 

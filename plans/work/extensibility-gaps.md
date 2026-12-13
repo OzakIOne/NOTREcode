@@ -58,7 +58,7 @@ slice as composability P8 and themes-v2 T6: build it once, under P8.
 
 ## 5. Blind council 2026-12-06: every hard-wired shell piece → its seam
 
-Q2 of the per-question council ([research note](../../docs/research/blind-council-2026-12-06.md)): Sol 7, Opus 6.5
+Q2 of the per-question council (blind council 2026-12-06): Sol 7, Opus 6.5
 (axes: operations 9, settings 7, web 7, CLI 5, TUI 3), Flash failed. Each row is checked on main `wntxnksu`; ✓ read in the
 code, ⚠ named by a seat and not traced here. "Order" is the build order inside this plan: 1 first. Rows 1–12 waited on the
 r40 design and kit landing (they reshape the same shell files, [web-ui-quality](web-ui-quality.md)); it landed on

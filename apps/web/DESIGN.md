@@ -72,8 +72,7 @@ keeps its geometry (see "Panels").
 ## Type
 
 Interface family Geist, mono Geist Mono for code, ids and counts: DSH's pair, self-hosted (`src/web/fonts`, 29 + 23 KB
-latin variable woff2, Geist preloaded, `font-display: optional` so the text never reflows; council 2026-12-06,
-[docs/research/base-controls-2026-12-06.md](../../docs/research/base-controls-2026-12-06.md)). Other scripts fall back to
+latin variable woff2, Geist preloaded, `font-display: optional` so the text never reflows; council 2026-12-06). Other scripts fall back to
 the system face. Form controls inherit the page's face (preset globals), never the browser's 13.33 px system font.
 
 | Token (`--notre-text-*`) | Size | Use                                              |
@@ -203,7 +202,7 @@ dialog), `control` (none: a bordered control at rest has no shadow). On dark eac
    never width/height/top/left.
 2. Press: a fill or colour shift on `:active`, no transform, as Linear does: every button and `role="button"` lays the
    `bg-active` wash over its own fill, one step darker on a ghost or raised control and a filled one's fill one step
-   deeper; 32 px × 0.98 moved 0.6 px and read as nothing (lead, 2026-12-06, `docs/research/base-controls-2026-12-06.md`).
+   deeper; 32 px × 0.98 moved 0.6 px and read as nothing (lead, 2026-12-06).
    Enter: opacity + 4 px rise from `scale(0.98)`, never `scale(0)`. Exit faster than enter.
 3. No animation on the palette, picker or anything opened by a key. Live state (a running tool, the streaming caret)
    may pulse opacity; nothing else loops.

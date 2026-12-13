@@ -7,8 +7,7 @@ description: Patterns from messaging software (Slack, Zulip, Telegram, Discord, 
 
 A notrecode thread is a chat where the other side is usually an agent that acts. Borrow from messaging apps, but
 translate: what a person needs from an agent thread is to know what needs them, what happened while away, and how to
-say the next thing at the right moment. Evidence, sources and the full translation table:
-[docs/research/chat-patterns-2026-12-05.md](../../../docs/research/chat-patterns-2026-12-05.md).
+say the next thing at the right moment.
 
 ## Rules
 

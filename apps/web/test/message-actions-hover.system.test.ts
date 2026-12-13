@@ -6,7 +6,7 @@ import { fill, openSession, platform, press, seeAttached, seeText } from './dev-
 /**
  * Owner 2026-12-12: since the timeline took dshfiles' rhythm, an earlier message's actions (time, Comment, Copy) hang in
  * a zero-height row; centred on that row, they rose half over the bubble. dshfiles hangs them 6 px under the bubble at its
- * trailing edge (MessageItem.module.css). Pictures: docs/research/artifacts/message-actions-2026-12-12/.
+ * trailing edge (MessageItem.module.css).
  */
 
 const script = JSON.stringify([

@@ -78,7 +78,7 @@ which collided with decisions T9–T11).
 
 ## 5. Blind council 2026-12-06 (per-question seats), verified
 
-Q3 (theming): Sol 4, Opus 5, Flash 6 (web colour theming 8, full custom look 4). [Research note](../../docs/research/blind-council-2026-12-06.md).
+Q3 (theming): Sol 4, Opus 5, Flash 6 (web colour theming 8, full custom look 4).
 New claims only, checked on main `wntxnksu`.
 
 | # | Claim (seat) | Verdict | Evidence |
