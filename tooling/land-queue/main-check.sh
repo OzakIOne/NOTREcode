@@ -70,7 +70,11 @@ while [ -e "$OUT/.pending" ]; do
     continue
   fi
   # The map belongs to the run, not to its reds: installed before they are parsed. Traces from another map are removed.
-  on_lander "O=$(printf %q "$MOUT"); T=\$LANDER_TEST_MAP; mkdir -p \"\$T\" && [ -s \"\$O/dependencies.json\" ] \
+  # Gates fold rows for files the map lacks into it while this run goes (merge-record.ts): a file landed after $sha would
+  # lose its row here and run on every gate again, so the rows recorded after this run started are folded into it first.
+  on_lander "O=$(printf %q "$MOUT"); W=$(printf %q "$MWT"); T=\$LANDER_TEST_MAP; mkdir -p \"\$T\" && [ -s \"\$O/dependencies.json\" ] \
+    && { [ ! -s \"\$T/dependencies.json\" ] || ! grep -q -- --newer \"\$W/tooling/test-select/merge-record.ts\" 2>/dev/null \
+      || (cd \"\$W\" && node tooling/test-select/merge-record.ts --into \"\$O\" --from \"\$T\" --newer) || true; } \
     && for f in dependencies.json results.json; do cp \"\$O/\$f\" \"\$T/\$f.new\" && mv \"\$T/\$f.new\" \"\$T/\$f\"; done \
     && { if [ -s \"\$O/reads.json\" ]; then cp \"\$O/reads.json\" \"\$T/reads.json.new\" && mv \"\$T/reads.json.new\" \"\$T/reads.json\"; else rm -f \"\$T/reads.json\"; fi; } \
     && echo $sha >\"\$T/sha\"" </dev/null || { echo "main-check ${sha:0:12}: test map NOT installed on $LANDER"; continue; }

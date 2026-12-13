@@ -42,3 +42,47 @@ describe('merge-record', () => {
     expect(merged.projects['unit']?.files).toStrictEqual({ 'a.test.ts': { duration: 100 }, 'b.test.ts': { duration: 40 } })
   })
 })
+
+/**
+ * main-check installs a fresh map over the lander's, which holds the rows gates folded in while the full run was going:
+ * a file landed after the fresh run's sha would lose its row and run on every gate again. Only rows stamped after the
+ * fresh run started survive; an older row the fresh map lacks is a file main no longer has.
+ */
+describe('merge-record --newer, a fresh map over the lander map', () => {
+  const fresh = { projects: { unit: { modules: ['a.ts', 'a.test.ts'], files: { 'a.test.ts': { at: 2000, deps: [1, 0] } } } } }
+  const lander = {
+    projects: {
+      unit: {
+        modules: ['a.ts', 'a.test.ts', 'landed.test.ts', 'gone.test.ts'],
+        files: {
+          'a.test.ts': { at: 1000, deps: [1, 0] },
+          'landed.test.ts': { at: 2500, deps: [2, 0] },
+          'gone.test.ts': { at: 900, deps: [3] },
+          'unstamped.test.ts': { deps: [0] },
+        },
+      },
+    },
+  }
+
+  it('keeps nothing when the fresh map has no stamped row: it cannot tell newer rows from stale ones', () => {
+    expect(mergeRecord({ into: map, from: lander, newer: true }).taken).toStrictEqual([])
+  })
+
+  it('keeps the rows gates recorded after the fresh run started, and drops older and unstamped ones', () => {
+    const merged = mergeRecord({ into: fresh, from: lander, newer: true })
+    expect(merged.taken).toStrictEqual(['unit:landed.test.ts'])
+    const unit = merged.record.projects['unit']
+    expect(Object.keys(unit?.files ?? {}).sort()).toStrictEqual(['a.test.ts', 'landed.test.ts'])
+    expect(unit?.files['a.test.ts']).toStrictEqual({ at: 2000, deps: [1, 0] })
+    expect(unit?.files['landed.test.ts']?.deps.map(at => unit.modules[at])).toStrictEqual(['landed.test.ts', 'a.ts'])
+  })
+
+  it('folds the durations of the kept rows only', () => {
+    const merged = mergeResults({
+      into: { projects: { unit: { files: { 'a.test.ts': { duration: 100 } } } } },
+      from: { projects: { unit: { files: { 'a.test.ts': { duration: 9 }, 'landed.test.ts': { duration: 40 }, 'gone.test.ts': { duration: 7 } } } } },
+      only: ['unit:landed.test.ts'],
+    })
+    expect(merged.projects['unit']?.files).toStrictEqual({ 'a.test.ts': { duration: 100 }, 'landed.test.ts': { duration: 40 } })
+  })
+})
