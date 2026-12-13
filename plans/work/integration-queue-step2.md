@@ -136,6 +136,14 @@ which settles `OPEN` 4 above.
 | `land-shard/shard-unit.sh`, `rerun-alone.sh` (597) | `tooling/test-remote` (already shards over the fleet) | `LAND_SHARD_TS=1` | L3 |
 | `main-check.sh`, `retake-main.sh`, `delete-landed.sh`, `orphan-sweep.sh`, `precheck.sh` | post-push hooks of S4; precheck becomes `node --run test:remote -- preflight` | per hook | S4, S7 |
 
+## Land 10x: test selection
+
+Ideas that shrink what a landing gate runs, beyond the recorded selection. Each needs a measurement before it gates.
+
+| Item | Status | What, and the proof it needs |
+| --- | --- | --- |
+| Kill map for listed hubs (`l-mutation-plan`) | `CANDIDATE` | A periodic fleet run of `@mizchi/mutator` (never per landing) writes `kill-map.json` beside `dependencies.json`: per hub function, the test files that kill its mutants and those that cover it. `checks.select` narrows a modified hub to `killers ∪ covering` of the edited functions only when every hunk is inside a mapped function with an unchanged scope hash and no surviving, uncovered or pending mutant; anything else falls back to every recorded loader, and the traces, unrecorded files, child-process tests and the static fan-in guard (`l-fanout-guard`) still add files. Off by default. Measured on `m1-perso` 2026-12-13 (six kernel modules, full unit suite): killing vs loading test files 43 vs 689, 15 vs 1 819, 31 vs 1 820; dry run 636 s, 107 mutants in about an hour, so the first map of a hub is sharded over the fleet and later nights re-run only edited functions. Gates only after `verification/bench/test-select`'s planted regressions show no false-safe with the map on ([15-inspiration](../15-inspiration.md#test-selection-2026-11-29) TS31). |
+
 ## Implementation steps
 
 Resume here: S3b (consumer lease and status in TypeScript). S1 and S3a are built. Paths below are relative to `plugins/integration-queue/` unless qualified. Each row owns only
