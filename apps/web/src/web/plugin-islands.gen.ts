@@ -20,6 +20,7 @@ export const pluginIslands = {
   '@notrecode/annotations/ui/panel': () => import('@notrecode/annotations/ui/panel'),
   '@notrecode/artifacts/ui/deliverables': () => import('@notrecode/artifacts/ui/deliverables'),
   '@notrecode/artifacts/ui/media': () => import('@notrecode/artifacts/ui/media'),
+  '@notrecode/artifacts/ui/render-card': () => import('@notrecode/artifacts/ui/render-card'),
   '@notrecode/backlog/ui/board': () => import('@notrecode/backlog/ui/board'),
   '@notrecode/backlog/ui/ready': () => import('@notrecode/backlog/ui/ready'),
   '@notrecode/backlog/ui/thread-item-chip': () => import('@notrecode/backlog/ui/thread-item-chip'),

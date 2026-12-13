@@ -15,12 +15,8 @@ import { openSession, openThreads, platform, type Viewport, writeScreenshotRepor
  * - the page card draws in an `<iframe sandbox="allow-scripts">`: an opaque origin that cannot read the page it sits in,
  *   whose own inline script runs, and which reaches no network at all (every request off the dev origin is aborted and
  *   counted, and the count is empty when the page card has drawn);
- * - the diagram card draws in a frame sandboxed the same way, and its source is escaped text, never markup.
- *
- * The diagram itself is drawn by the pinned Mermaid ESM build the card document allows (`script-src https://cdn.jsdelivr.net`),
- * so a run with no network — this one — keeps the source and draws no `svg`: the frame's only off-origin request is that
- * build's URL, and nothing else is contacted. plans/17 AD3's "a diagram renders an `svg`" half stays open until the card
- * renders a diagram without the CDN.
+ * - the diagram card draws through the diagrams plugin's `markdown.code:mermaid` slot (pele, bundled), in a frame with
+ *   an empty sandbox, and renders an `svg` with no network at all.
  *
  * `NOTRECODE_SCREENSHOTS=1` writes `plugins/artifacts/artifacts/cards-<viewport>.png`.
  */
@@ -29,9 +25,6 @@ const viewports: ReadonlyArray<Viewport> = [
   { name: 'desktop', width: 1280, height: 900 },
   { name: 'phone', width: 390, height: 844, touch: true },
 ]
-
-/** The Mermaid build `ui/render-card.js` pins; the one off-origin URL a diagram card may ask for. */
-const mermaidBuild = 'https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs'
 
 /** A page whose inline script rewrites its own text: the frame that runs it has `allow-scripts`. */
 const pageSource = '<h1>Release plan</h1><p id="drawn">not drawn</p><script>document.getElementById("drawn").textContent="drawn by the page"</script>'
@@ -93,7 +86,7 @@ const frameOf = (frame: Locator) => Effect.promise(async () => (await frame.elem
 describe('web: HTML and Mermaid artifact cards', () => {
   it.layer(platform, { excludeTestServices: true })(it => {
     it.effect(
-      'a stored page draws in a sandboxed frame with no network, and a stored diagram in one with only the pinned build',
+      'a stored page draws in a sandboxed frame with no network, and a stored diagram renders offline',
       () =>
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem
@@ -173,16 +166,12 @@ describe('web: HTML and Mermaid artifact cards', () => {
             yield* Effect.promise(() => full.waitFor({ state: 'detached', timeout: 10_000 }))
 
             yield* Effect.promise(() => figure('mermaid').waitFor({ timeout: 30_000 }))
-            const diagramFrame = figure('mermaid').locator('iframe')
-            assert.strictEqual(yield* Effect.promise(() => diagramFrame.getAttribute('sandbox')), 'allow-scripts', 'the diagram frame is sandboxed')
+            const diagramFrame = figure('mermaid').locator('[data-slot-item="diagrams.mermaid"] iframe')
+            assert.strictEqual(yield* Effect.promise(() => diagramFrame.getAttribute('sandbox')), '', 'the diagram frame is sandboxed')
             const rendering = yield* frameOf(diagramFrame)
             assert.isNotNull(rendering)
-            const source = rendering.locator('pre.mermaid')
-            assert.include(yield* Effect.promise(() => source.innerText()), 'flowchart LR')
-            assert.include(yield* Effect.promise(() => source.innerHTML()), '--&gt;', 'the source is escaped text, never markup')
-            // Offline, the diagram stays its source: the only thing the frame asks for is the build its CSP names.
-            assert.deepStrictEqual(askedBy(rendering), [mermaidBuild], 'the diagram frame asked for the pinned Mermaid build and nothing else')
-            assert.strictEqual(yield* Effect.promise(() => rendering.locator('svg').count()), 0, 'no network, no diagram')
+            yield* Effect.promise(() => rendering.locator('svg').first().waitFor({ timeout: 15_000 }))
+            assert.deepStrictEqual(askedBy(rendering), [], 'the diagram card reached no network at all')
             assert.isAtMost(yield* Effect.promise(() => page.evaluate(() => document.documentElement.scrollWidth)), viewport.width)
             // One picture per card, each at the top of the timeline's scroll: the caption under it is evidence too.
             for (const [index, kind] of ['html', 'mermaid'].entries()) {
@@ -200,7 +189,7 @@ describe('web: HTML and Mermaid artifact cards', () => {
             }
             yield* Effect.promise(() => page.close())
           }
-          // Each page logs one console line for the build its diagram frame asked for and this run aborted; nothing else.
+          // Neither card asks the network for anything, so no request was aborted and nothing was logged.
           assert.deepStrictEqual(
             pageErrors.filter(message => !message.startsWith('Failed to load resource')),
             [],

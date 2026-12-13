@@ -62,7 +62,7 @@ const toggled = (state, label) => {
 
 // The preview may run scripts, but only in an opaque origin with no network: it cannot reach the page, the kernel or the web.
 // The page's theme tokens are values here, since custom properties do not cross into another document; `:where(body)`
-// keeps the page's own CSS winning. Same policy as the artifacts card's page frame (`plugins/artifacts/ui/render-card.js`).
+// keeps the page's own CSS winning. Same policy as the artifacts card's page frame (`plugins/artifacts/src/ui/sandboxed-page.ts`).
 const themeFallbacks = {
   '--notre-color-bg': 'Canvas',
   '--notre-color-bg-raised': 'Canvas',

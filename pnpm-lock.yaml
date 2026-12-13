@@ -3197,9 +3197,6 @@ importers:
       '@notrecode/design':
         specifier: workspace:*
         version: link:../../packages/design
-      '@notrecode/docklayout':
-        specifier: workspace:*
-        version: link:../../packages/docklayout
       '@notrecode/kernel':
         specifier: workspace:*
         version: link:../../packages/kernel
@@ -3251,6 +3248,9 @@ importers:
       '@notrecode/conformance':
         specifier: workspace:*
         version: link:../../../packages/conformance
+      '@notrecode/docklayout':
+        specifier: workspace:*
+        version: link:../../../packages/docklayout
       '@notrecode/events-bus':
         specifier: workspace:*
         version: link:../../events-bus

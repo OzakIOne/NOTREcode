@@ -4,7 +4,6 @@
     "packages/runtime/ui/secrets.js",
     "plugins/agent-loop/ui/question-card.js",
     "plugins/agent-loop/ui/tool-meta.js",
-    "plugins/agent-loop/ui/turn-footer.js",
-    "plugins/artifacts/ui/render-card.js"
+    "plugins/agent-loop/ui/turn-footer.js"
   ]
 }

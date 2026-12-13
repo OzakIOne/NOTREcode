@@ -3,7 +3,6 @@
   "offenders": [
     "plugins/agent-loop → @notrecode/docklayout",
     "plugins/agent-plan → @notrecode/docklayout",
-    "plugins/artifacts → @notrecode/docklayout",
     "plugins/compositions → @notrecode/docklayout",
     "plugins/config → @notrecode/docklayout",
     "plugins/policies → @notrecode/docklayout",

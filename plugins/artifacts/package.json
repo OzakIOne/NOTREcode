@@ -12,13 +12,13 @@
     "./options": "./src/options.ts",
     "./ui-metadata": "./src/ui-metadata.ts",
     "./ui/deliverables": "./src/ui/deliverables.ts",
-    "./ui/media": "./src/ui/media.ts"
+    "./ui/media": "./src/ui/media.ts",
+    "./ui/render-card": "./src/ui/render-card.ts"
   },
   "dependencies": {
     "@effect/ui": "catalog:",
     "@effect/ui-kit": "catalog:",
     "@notrecode/design": "workspace:*",
-    "@notrecode/docklayout": "workspace:*",
     "@notrecode/kernel": "workspace:*",
     "@notrecode/leftovers": "workspace:*",
     "@notrecode/mcp": "workspace:*",

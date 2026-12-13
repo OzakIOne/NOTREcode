@@ -3,7 +3,8 @@ import { fsReadImage } from '@notrecode/tools-core/contracts'
 import { Effect } from 'effect'
 import { SceneIndex } from '../../../tooling/ui-scenes/discovery.ts'
 import { SceneKernel } from '../../../tooling/ui-scenes/kernel.ts'
-import { artifactsMedia } from '../src/contracts.ts'
+import { messagesList } from '@notrecode/threads/contracts'
+import { artifactsGet, artifactsMedia } from '../src/contracts.ts'
 import scenes from '../ui/scenes.ts'
 
 /** The Media panel's scenes (`plugins/artifacts/ui/scenes.ts`) answer its reads through their Schemas. */
@@ -16,6 +17,9 @@ const kernelFor = (id: string) => {
 describe('the Media panel scenes', () => {
   it('declares the entry states, a phone viewport and the all-threads panel', () => {
     assert.deepStrictEqual(SceneIndex.ids([{ file: 'plugins/artifacts/ui/scenes.ts', scenes }]), [
+      'artifacts-card-diagram',
+      'artifacts-card-page',
+      'artifacts-card-phone',
       'artifacts-empty',
       'artifacts-error',
       'artifacts-loading',
@@ -38,6 +42,25 @@ describe('the Media panel scenes', () => {
       const named = yield* kernel.client.invoke(fsReadImage, { path: 'docs/shots/mobile-nav.png', thread: 't1' })
       assert.strictEqual(named.mediaType, 'image/png')
       assert.deepStrictEqual(kernel.refusedCalls(), [])
+    }),
+  )
+
+  it.effect('the card scenes decode as messages.list and artifacts.get: the tool result names the stored page or diagram', () =>
+    Effect.gen(function* () {
+      for (const [scene, mediaType] of [
+        ['artifacts-card-page', 'text/html'],
+        ['artifacts-card-diagram', 'text/vnd.mermaid'],
+        ['artifacts-card-phone', 'text/html'],
+      ] as const) {
+        const kernel = kernelFor(scene)
+        const page = yield* kernel.client.invoke(messagesList, { thread: 't1', order: 'desc', limit: 200 })
+        const result = page.messages.flatMap(message => message.parts).find(part => part._tag === 'ToolResult')
+        assert.strictEqual(result?._tag, 'ToolResult')
+        const read = yield* kernel.client.invoke(artifactsGet, { id: `sha256:${'c'.repeat(64)}`, include: 'text', maxChars: 200_000 })
+        assert.strictEqual(read.artifact.mediaType, mediaType)
+        assert.isNotNull(read.text)
+        assert.deepStrictEqual(kernel.refusedCalls(), [])
+      }
     }),
   )
 })

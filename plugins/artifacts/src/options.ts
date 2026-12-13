@@ -168,7 +168,7 @@ export const ArtifactsOptions = Schema.Struct({
   }),
   cards: Schema.optionalKey(Schema.Boolean).annotate({
     description:
-      'Draw a stored `text/html` page or `text/vnd.mermaid` diagram as a sandboxed card under its `artifacts.put` tool row in the web timeline. Default true. A diagram loads the pinned Mermaid build from jsDelivr inside the sandbox.',
+      'Draw a stored `text/html` page or `text/vnd.mermaid` diagram as a sandboxed card under its `artifacts.put` tool row in the web timeline. Default true. A diagram draws through the diagrams plugin, and shows its source while that plugin is off.',
     default: true,
   }),
 })

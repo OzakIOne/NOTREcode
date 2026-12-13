@@ -12,11 +12,12 @@ import { Context, Effect, Option, Schema, Stream } from 'effect'
 import { type Artifact, Artifact as ArtifactSchema, artifactsGet, artifactsList } from '../contracts.ts'
 import { isTextual } from '../sniff.ts'
 import { deliverablesThreadParam } from '../ui-metadata.ts'
+import { sandboxedPage } from './sandboxed-page.ts'
 
 /**
  * The Deliverables panel (`VISION.md` line 118, "a view of deliverables"): one thread's stored files, newest first,
  * paged by the cursor `artifacts.list` returns, and each one previewed one at a time — an image from its read handle,
- * text as it is, a page in the same sandboxed frame the conversation's cards use (`ui/render-card.js`). It reads
+ * text as it is, a page in the same sandboxed frame the conversation's cards use (`sandboxed-page.ts`). It reads
  * `artifacts.list` and `artifacts.get` only: storing a deliverable is the agent's call and deleting one is the person's
  * decision, made in the thread, so this panel offers neither.
  *
@@ -46,15 +47,6 @@ type Page = {
   readonly next: string | null | undefined
   readonly totalBytes: number
 }
-
-/**
- * The content policy of the sandboxed preview frame, and the reason a deliverable is never inlined into the page: it
- * runs on an opaque origin, with no network and no reach into the page, the kernel or the user's cookies.
- * `plugins/artifacts/ui/render-card.js` writes the same document for a card in the conversation.
- */
-const frameDocument = (source: string): string =>
-  `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src data:">` +
-  source
 
 /** What a preview draws: an image, text, a page, or nothing a panel may draw (a video, a PDF, an archive). */
 export const ArtifactPreview = Schema.Struct({
@@ -370,7 +362,7 @@ const previewBody = DeliverablesDef.fragment((h, model: DeliverablesModel, previ
           .attr('aria-label', `${preview.name}, a stored page`)
           // An opaque origin, scripts only: it cannot read the page, the kernel or a cookie, and its document allows no network.
           .attr('sandbox', 'allow-scripts')
-          .attr('srcdoc', frameDocument(preview.text ?? ''))
+          .attr('srcdoc', sandboxedPage(preview.text ?? ''))
           .class(styles.frame)
       )
     case 'text':
