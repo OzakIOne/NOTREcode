@@ -77,7 +77,7 @@ export class LaneGate {
   static command(input: { readonly token: string; readonly host: LaneHost; readonly mode: GateMode; readonly branches: ReadonlyArray<string> }) {
     const list = input.branches.map(branch => `${branch} `).join('')
     const why = `landq-gate:${input.branches.join(',')}`
-    const awake = `$(command -v systemd-inhibit >/dev/null 2>&1 && systemd-inhibit --what=sleep:idle --mode=block true >/dev/null 2>&1 && echo systemd-inhibit --what=sleep:idle --who=maocode-lander --why=${why} --mode=block)`
+    const awake = `$(command -v systemd-inhibit >/dev/null 2>&1 && systemd-inhibit --what=sleep:idle --mode=block true >/dev/null 2>&1 && echo systemd-inhibit --what=sleep:idle --who=notrecode-lander --why=${why} --mode=block)`
     const shard = input.mode === 'full' ? 'LAND_SHARD_ABOVE=0 ' : ''
 
     return `LANDQ_TOKEN=${input.token} LANDER_CONFIG=${input.host.config} ${shard}${awake} ${input.host.command} ${list}`
