@@ -1134,8 +1134,6 @@ interface ThreadPanelInputs<M, RS = never> {
   readonly onboarding: () => View.Content<M, RS> | null
   /** The threads to resume, on a phone's empty page only. */
   readonly landing: () => View.Content<M, RS> | null
-  /** No first-run card on screen: the empty thread's starter tasks may show (VISION §2.13 and §2.14). */
-  readonly showStarters: boolean
   /**
    * One of the panel's regions (`thread-regions.ts`), filled with the panel's own content as core items: the shell
    * settles the slot, so a plugin reorders, extends or replaces any of the three from `ui.contributions`.
@@ -1431,7 +1429,6 @@ const view = <M, RS = never>(h: Html.H<M>, model: ThreadPanelModel, inputs: Thre
                             'core:notices': () =>
                               ThreadViewPart.view(h, model.threadView, {
                                 part: 'notices',
-                                showStarters: inputs.showStarters,
                                 panel: inputs.panel,
                                 wrap: toThreadView,
                               }),

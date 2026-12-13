@@ -8,12 +8,16 @@
     ".": "./src/index.ts",
     "./contracts": "./src/contracts.ts",
     "./exposures": "./src/exposures.ts",
-    "./tui/starters": "./src/tui/starters.ts"
+    "./tui/starters": "./src/tui/starters.ts",
+    "./ui/starters": "./src/ui/starters.ts"
   },
   "dependencies": {
+    "@effect/ui": "catalog:",
     "@notrecode/cli-plugin": "workspace:*",
+    "@notrecode/design": "workspace:*",
     "@notrecode/kernel": "workspace:*",
     "@notrecode/runtime-contracts": "workspace:*",
+    "@notrecode/web-plugin": "workspace:*",
     "effect": "catalog:"
   },
   "notrecode": {

@@ -46,9 +46,11 @@ project.
 
 ## Where it shows
 
-The web shell draws the rows above the composer of an empty thread, as a lazy island (`apps/web/src/web/views/starter-tasks.ts`)
-so the page carries neither the operation's contract nor a row until an empty thread exists. It does not draw them while
-the first-run card is on screen: the empty page keeps to one prompt at a time (VISION §2.13). The terminal draws the same
+On the web the plugin contributes a slot item to the composer region (`thread.composer`, between the send notices and the
+card; [src/ui-metadata.ts](src/ui-metadata.ts)), drawn by its island ([src/ui/starters.ts](src/ui/starters.ts)), so the
+page carries neither the operation's contract nor a row until an empty thread exists. The item's `when` keeps it to a new
+thread whose first-run card is gone (`firstRun: done`): the empty page keeps to one prompt at a time (VISION §2.13).
+Picking a row runs `page.composer.type` with its prompt; nothing is sent. The terminal draws the same
 three rows above the composer and takes `Ctrl+1`..`Ctrl+3`, or a click, to fill it. The operation is also a
 `notre starters` command, an MCP tool and a palette action, from the one exposure declaration
 ([src/exposures.ts](src/exposures.ts)).

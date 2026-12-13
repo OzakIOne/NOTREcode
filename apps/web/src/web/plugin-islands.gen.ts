@@ -130,6 +130,7 @@ export const pluginIslands = {
   '@notrecode/side-chat/ui/side-chat': () => import('@notrecode/side-chat/ui/side-chat'),
   '@notrecode/skills/ui/skills': () => import('@notrecode/skills/ui/skills'),
   '@notrecode/spaces/ui/spaces': () => import('@notrecode/spaces/ui/spaces'),
+  '@notrecode/starters/ui/starters': () => import('@notrecode/starters/ui/starters'),
   '@notrecode/task-collab/ui/tasks': () => import('@notrecode/task-collab/ui/tasks'),
   '@notrecode/team/ui/team': () => import('@notrecode/team/ui/team'),
   '@notrecode/terminal/ui/terminal': () => import('@notrecode/terminal/ui/terminal'),

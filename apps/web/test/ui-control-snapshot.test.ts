@@ -110,7 +110,7 @@ describe('the web surface as a snapshot', () => {
     )
   })
 
-  it('lists the starter tasks of the new-thread page, and no thread row, before a thread exists', () => {
+  it('lists no thread row before a thread exists', () => {
     const shell = bootModel()
     const panel = ThreadPanelPart.init().model
     const frame = webUiSnapshot(
@@ -118,7 +118,7 @@ describe('the web surface as a snapshot', () => {
         ...shell,
         currentPanel: 'p1',
         threads: {
-          p1: { ...panel, threadView: { ...panel.threadView, starters: [{ id: 'fix-tests' }] } },
+          p1: panel,
         },
       },
       place,
@@ -126,16 +126,7 @@ describe('the web surface as a snapshot', () => {
     )
     assert.deepEqual(
       frame.items.map(item => `${item.list}:${item.id}`),
-      [
-        'tabs:p1',
-        `${WebItems.starters}:fix-tests`,
-        `${WebItems.folder}:none`,
-        `${WebItems.where}:folder`,
-        `${WebItems.host}:local`,
-        'effort:default',
-        'agent:default',
-        'column:default',
-      ],
+      ['tabs:p1', `${WebItems.folder}:none`, `${WebItems.where}:folder`, `${WebItems.host}:local`, 'effort:default', 'agent:default', 'column:default'],
     )
     assert.equal(frame.composerLength, 0)
   })

@@ -76,8 +76,8 @@ export const slotCatalog: ReadonlyArray<SlotCatalogEntry> = [
   { name: 'thread.body', params: ['threadId'], what: "A thread panel's body, around the timeline." },
   {
     name: 'thread.composer',
-    params: ['threadId', 'reader'],
-    what: 'The composer card; `reader` is `comment` or `view` for a person who may not send, whose line (`core:reader`) an item may replace.',
+    params: ['threadId', 'reader', 'firstRun'],
+    what: 'The composer card; `reader` is `comment` or `view` for a person who may not send, whose line (`core:reader`) an item may replace. `firstRun` (for `when` only, a new thread): `done` once the first-run card handed over, else `open`.',
   },
   { name: 'thread.composer.attachments', params: ['threadId'], what: "The composer card's attachment row, above the draft." },
   { name: 'thread.composer.start', params: ['threadId'], what: "The composer card's control row, before the model chip." },

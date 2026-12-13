@@ -111,7 +111,6 @@ const Host = Html.component({ name: 'SlowImageHost', model: ThreadPanelModel, me
       headerLead: () => null,
       onboarding: () => null,
       landing: () => null,
-      showStarters: false,
       region: (name, core) =>
         h.div.attr('data-ui-region', name).children(Object.entries(core).map(([id, draw]) => h.div.key(id).attr('data-ui-item', id).children(draw()))),
       panel,

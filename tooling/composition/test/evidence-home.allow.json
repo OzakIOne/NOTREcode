@@ -83,7 +83,7 @@
     "plugins/side-chat": 3,
     "plugins/skills": 5,
     "plugins/spaces": 8,
-    "plugins/starters": 5,
+    "plugins/starters": 4,
     "plugins/storage-sqlite": 3,
     "plugins/swarm": 3,
     "plugins/task-collab": 1,

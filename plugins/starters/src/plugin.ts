@@ -1,8 +1,10 @@
 import { contribute, definePlugin, Kernel } from '@notrecode/kernel'
+import { contributeUi } from '@notrecode/runtime-contracts/ui'
 import { Effect, FileSystem, Option, Path, Schema } from 'effect'
 import { startersList } from './contracts.ts'
 import { deriveStarters } from './derive.ts'
 import { readFacts } from './facts.ts'
+import { startersSlot } from './ui-metadata.ts'
 
 /**
  * Three starter tasks for an empty thread (VISION §2.14). The project comes from the installation (`runtime.info`): a
@@ -56,6 +58,7 @@ export const startersPlugin = (dependencies: StartersDependencies = {}) =>
               return { project: root, tasks: deriveStarters(facts), unreadable: facts.unreadable }
             }),
         }),
+        contributeUi({ plugin: 'starters', entries: [startersSlot] }),
       ]
     }),
   })

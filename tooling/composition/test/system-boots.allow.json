@@ -272,7 +272,6 @@
     "apps/web/test/spaces-panel.system.test.ts": 1,
     "apps/web/test/stack-banners.system.test.ts": 1,
     "apps/web/test/stack-row-baseline.system.test.ts": 1,
-    "apps/web/test/starter-tasks.system.test.ts": 1,
     "apps/web/test/statusbar.system.test.ts": 1,
     "apps/web/test/steer-approval.system.test.ts": 1,
     "apps/web/test/subagents-panel.system.test.ts": 1,

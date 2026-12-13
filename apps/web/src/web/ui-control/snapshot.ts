@@ -49,7 +49,6 @@ interface WebThreadTab {
     readonly answering: string
     readonly busy: boolean
     readonly pending: ReadonlyArray<unknown>
-    readonly starters: ReadonlyArray<{ readonly id: string }>
     /** The tool calls the reader opened: each is a `tools` row, selected (`page.timeline.tool.toggle`). */
     readonly expanded: ReadonlyArray<string>
     /** The seq of the page before the oldest loaded message, or null once the thread's first message is loaded. */
@@ -84,7 +83,6 @@ export interface WebPlace {
 export class WebItems {
   static readonly tabs = 'tabs'
   static readonly attachments = 'attachments'
-  static readonly starters = 'starters'
   static readonly approvals = 'approvals'
   static readonly reviews = 'reviews'
   static readonly runs = 'runs'
@@ -162,7 +160,7 @@ const rows = (list: string, ids: ReadonlyArray<string>, selected?: string): Read
 const marked = (list: string, id: string, selected: boolean): UiListItem => ({ id, list, selected })
 
 /**
- * What the focused thread tab shows, as rows: the attached files, the starter tasks of the new-thread page, and the gate
+ * What the focused thread tab shows, as rows: the attached files and the gate
  * waiting on a person. `null` when no thread tab is focused -- the new-thread page's own rows still count.
  */
 const threadRows = (tab: WebThreadTab | undefined): ReadonlyArray<UiListItem> => {
@@ -175,12 +173,6 @@ const threadRows = (tab: WebThreadTab | undefined): ReadonlyArray<UiListItem> =>
       threadView.pending.map((_, index) => String(index)),
     ),
     ...(threadView.gallery === '' ? [] : rows(WebItems.gallery, [threadView.gallery])),
-    ...(threadView.threadId === ''
-      ? rows(
-          WebItems.starters,
-          threadView.starters.map(task => task.id),
-        )
-      : []),
     ...(runControl.pendingApproval === null ? [] : rows(WebItems.approvals, [runControl.pendingApproval.key])),
     ...(review === null || (review.status !== 'pending' && review.status !== 'reviewing') ? [] : rows(WebItems.reviews, [review.id])),
     ...(threadView.busy && runControl.runId !== '' ? rows(WebItems.runs, [runControl.runId]) : []),

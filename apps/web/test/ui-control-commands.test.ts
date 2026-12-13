@@ -170,7 +170,6 @@ describe('the web command catalog', () => {
       'composer.recall',
       'composer.removeattachment',
       'composer.reuse',
-      'composer.starter',
       'composer.type',
       'composer.where',
       // The connection card's Later puts the reload off; Retry now dials again or reloads. Neither sends anything.

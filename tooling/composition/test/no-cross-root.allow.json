@@ -224,6 +224,8 @@
     "plugins/side-chat/ui/scenes.ts → ../../../tooling/ui-scenes/contracts.ts",
     "plugins/skills/test/skills-scenes-ui.test.ts → ../../../tooling/ui-scenes/discovery.ts",
     "plugins/skills/ui/scenes.ts → ../../../tooling/ui-scenes/contracts.ts",
+    "plugins/starters/test/scenes.test.ts → ../../../tooling/ui-scenes/discovery.ts",
+    "plugins/starters/ui/scenes.ts → ../../../tooling/ui-scenes/contracts.ts",
     "plugins/task-collab/ui/scenes.ts → ../../../tooling/ui-scenes/contracts.ts",
     "plugins/team/test/scenes.test.ts → ../../../tooling/ui-scenes/discovery.ts",
     "plugins/team/test/scenes.test.ts → ../../../tooling/ui-scenes/kernel.ts",

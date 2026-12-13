@@ -1322,20 +1322,6 @@ export const shellActions: ReadonlyArray<ShellAction> = [
       query.threadId === '' ? [{ label: 'Add a machine…', keywords: 'pair server remote host runs on notre serve', input: {}, onQuery: true }] : [],
   }),
   action({
-    name: 'composer.starter',
-    webmcpLocal: true,
-    title: 'Choose a starter task',
-    description: 'Selects a visible starter task by id and fills the new thread composer without sending it.',
-    input: Schema.Struct({ id: Schema.String }),
-    run: call => {
-      const thread = currentThread(call.model)
-      if (typeof thread === 'string') return thread
-      if (thread.threadView.threadId !== '') return 'Open a new thread before choosing a starter task.'
-      if (!thread.threadView.starters.some(task => task.id === call.input.id)) return 'That starter task is not available in the focused thread.'
-      return toThreadView(call, [ThreadViewMessage.SelectedStarter({ id: call.input.id })])
-    },
-  }),
-  action({
     name: 'composer.send',
     title: 'Send the message',
     description:
@@ -2750,7 +2736,6 @@ export const paletteless = {
   'overlays.dismiss': 'Escape closes the palette',
   'menu.toggle': 'the app menu is a phone drawer the palette sits over',
   'composer.type': 'the palette has no text of its own; the message box is where typing happens',
-  'composer.starter': 'starter tasks are listed on the empty thread itself',
   'composer.recall': '↑ in the empty message box recalls; the palette lists Reuse your last message',
   'composer.attach': 'the palette has no file contents; it lists Attach files (page.composer.pickFiles)',
   'composer.removeattachment': 'each attached file has its own × button in the tray',

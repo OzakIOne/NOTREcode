@@ -432,9 +432,6 @@ export const makeShellView = (options: ShellViewOptions) => {
         return isCurrent ? onboardingCard(h, model) : h.p.class(settingsNote).children('Type below to start this thread.')
       },
       landing: (): Content | null => (threadId === '' && isCurrent ? landingThreads(h, model) : null),
-      // The first-run card is the empty page's one prompt: while it is on screen the starter tasks wait (VISION §2.13),
-      // and a remote view keeps neither — the starters are what the card hands over to.
-      showStarters: setup !== 'host' && model.onboarding.placed > 0 && !model.onboarding.visible,
       // The panel's three regions: settled by `resolveSlot` over the panel's own items, keyed by tab and thread so two
       // tabs keep their own plugin items' state.
       region: (
@@ -457,7 +454,10 @@ export const makeShellView = (options: ShellViewOptions) => {
                   reader: ThreadAccess.readerOf(threadView.rights),
                   ...threadRegionExtra({ name, runId: threadView.runId }),
                 },
-          when: threadId === '' ? undefined : regionWhen(name),
+          // The first-run card is the empty page's one prompt: while it is on screen the starter tasks wait (VISION §2.13),
+          // and a remote view keeps neither — the starters are what the card hands over to (`firstRun` gates their item).
+          when:
+            threadId === '' ? { firstRun: setup !== 'host' && model.onboarding.placed > 0 && !model.onboarding.visible ? 'done' : 'open' } : regionWhen(name),
           key: `${panel}:${threadId}`,
           core,
           onItemEvent,

@@ -124,7 +124,6 @@ const specs = {
   'composer.type': { affects: [Composer], when: focused },
   'composer.reuse': { affects: [Composer], when: focused },
   'composer.recall': { affects: [Composer], when: focused },
-  'composer.starter': { affects: [Composer], when: listed(WebItems.starters) },
   'composer.send': { affects: [Composer, Attachments, `items.${WebItems.runs}`] },
   'composer.answering.close': { affects: [`items.${WebItems.answering}`], when: listed(WebItems.answering) },
   // "Send now" interrupts the running turn and sends the draft: it needs a run to interrupt and text to send.

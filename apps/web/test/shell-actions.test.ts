@@ -381,23 +381,6 @@ describe('shell actions: one list for the palette and WebMCP', () => {
     }
   })
 
-  it('selects only a visible starter through the same message as a click', async () => {
-    const base = withThread('')
-    const panel = base.threads.p1
-    const model = {
-      ...base,
-      threads: { p1: { ...panel, threadView: { ...panel.threadView, threadId: '', starters: [{ id: 'one', title: 'One', prompt: 'Do one' }] } } },
-    }
-    const { byName, dispatched } = tools(() => model)
-    await byName('page.composer.starter')?.execute({ id: 'one' })
-    assert.deepStrictEqual(dispatched, [
-      ShellMessage.GotThreadsMessage({ key: 'p1', message: ThreadPanelMessage.GotThreadViewMessage({ message: { _tag: 'SelectedStarter', id: 'one' } }) }),
-    ])
-    const refused = await byName('page.composer.starter')?.execute({ id: 'missing' })
-    assert.isTrue(refused?.isError)
-    assert.lengthOf(dispatched, 1)
-  })
-
   it('lets the paired browser type but not submit a draft', async () => {
     const { byName, dispatched } = tools(() => withThread(''))
     await byName('page.composer.type')?.execute({ text: 'hello' })

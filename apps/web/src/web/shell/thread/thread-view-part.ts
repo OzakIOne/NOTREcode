@@ -67,7 +67,6 @@ import { Drafts } from '../../views/draft-store.ts'
 import { readStart, writeStart } from '../../views/start-memory.ts'
 import { AddMachineDraft, CloneDraft, emptyCloneDraft, emptyMachineDraft } from '../../views/add-flow-drafts.ts'
 import { folderPicker } from '@notrecode/web-plugin/folder-picker'
-import { Starters } from '../../views/starters-mount.ts'
 import { RecentThread, remember } from '../../views/recent-threads.ts'
 import type { TimelineEvents } from '../../views/timeline-component.ts'
 import { type TimelineFacts, timelineChannels } from '../../views/timeline-facts.ts'
@@ -166,8 +165,6 @@ const Names = Schema.Record(Schema.String, AuthorProfile)
 const ResolvedProfiles = Schema.Struct({ profiles: Schema.Array(Schema.Struct({ participant: Schema.String, ...AuthorProfile.fields })) })
 const decodeProfiles = Schema.decodeUnknownOption(ResolvedProfiles)
 
-const Starter = Schema.Struct({ id: Schema.String, title: Schema.String, prompt: Schema.String })
-
 const StartMode = Schema.Literals(['folder', 'workspace'])
 const StartVcs = Schema.NullOr(Schema.Literals(['jj', 'git', 'multi']))
 
@@ -219,7 +216,6 @@ export const ThreadViewModel = Schema.Struct({
   sendKey: Schema.String,
   /** ↑ recall (`composer-recall.ts`): the earlier message the draft shows, while it is unedited. */
   recall: ComposerRecall,
-  starters: Schema.Array(Starter),
   /** The running step from `agent.events`: a preview drawn in place until the step's message is posted. */
   live: LiveStep,
   toolStatus: Schema.Record(Schema.String, LiveToolStatus),
@@ -460,8 +456,6 @@ export const ThreadViewMessage = UiSchema.TaggedEnum({
   KeptStart: {},
   /** The thread started on a paired server: the page offers the link that opens it there. */
   StartedElsewhere: { host: Schema.String, threadId: Schema.String, link: Schema.String },
-  ReceivedStarters: { tasks: Schema.Array(Starter) },
-  SelectedStarter: { id: Schema.String },
   /** Nearing the top of a long thread (or page.timeline.earlier): draw the rows the page already holds, or read the page before it. */
   ShowedEarlier: {},
   /**
@@ -2032,10 +2026,6 @@ const update = (model: ThreadViewModel, message: ThreadViewMessage): ThreadViewS
       )
     case 'StartedElsewhere':
       return only({ ...sentFrom(model), busy: false, elsewhere: { host: message.host, threadId: message.threadId, link: message.link } })
-    case 'ReceivedStarters':
-      return only({ ...model, starters: message.tasks })
-    case 'SelectedStarter':
-      return only({ ...model, draft: model.starters.find(task => task.id === message.id)?.prompt ?? model.draft })
     case 'ShowedEarlier': {
       // A page that already holds hidden rows draws them; once none are left, the page before it is read on demand.
       const hidden = windowItems({ items: rowsOf(model), shown: model.shown }).earlier
@@ -2744,7 +2734,6 @@ const emptyModel: ThreadViewModel = {
   sending: null,
   sendKey: '',
   recall: null,
-  starters: [],
   live: idleStep,
   toolStatus: {},
   approvalCallId: '',
@@ -3184,7 +3173,6 @@ const fromTray = (event: typeof ComposerTrayEvents.Type): ThreadViewMessage => {
 }
 
 const noticeStyles = {
-  starters: css.class({ marginBottom: 1 }),
   error: css.class({ marginBottom: 1 }),
   elsewhere: css.class({ marginTop: 0, marginBottom: 1, color: 'fg-muted', fontSize: 'sm' }),
   /** No box of its own: the tray is the attachment row's item, beside a plugin's chip. */
@@ -3196,8 +3184,6 @@ interface ThreadViewInputs<M> {
   readonly part: 'timeline' | 'notices' | 'composer' | 'files' | 'find'
   /** The layout's panel id: the composer's and the timeline's facts channels (`composer-facts.ts`, `timeline-facts.ts`). */
   readonly panel: string
-  /** The shell drew no first-run card: an empty thread may offer its starter tasks (one prompt at a time). */
-  readonly showStarters?: boolean
   readonly userMessagesOnly?: boolean
   readonly wrap: (message: ThreadViewMessage) => M
 }
@@ -3235,9 +3221,8 @@ const guardView = <M>(h: Html.H<M>, model: ThreadViewModel, inputs: ThreadViewIn
   ]
 }
 
-/** Above the card: the empty thread's starter tasks (VISION §2.14) and the last send's error. */
+/** Above the card: the last send's error. */
 const noticesView = <M>(h: Html.H<M>, model: ThreadViewModel, inputs: ThreadViewInputs<M>) => {
-  const starters = inputs.showStarters === true && model.threadId === '' && model.messages.length === 0
   const errorId = scopedId('thread-error')
   return h.div.children(
     ...guardView(h, model, inputs),
@@ -3250,22 +3235,6 @@ const noticesView = <M>(h: Html.H<M>, model: ThreadViewModel, inputs: ThreadView
             .class(noticeStyles.elsewhere)
             .children(`Sent by ${personOf(model, model.sentBy.participant)}`),
         ]),
-    ...(starters
-      ? [
-          h.div
-            .key(`starters:${inputs.panel}`)
-            .class(noticeStyles.starters)
-            .onMount(
-              Starters({}).pipe(
-                Mount.map(out =>
-                  inputs.wrap(
-                    out._tag === 'Received' ? ThreadViewMessage.ReceivedStarters({ tasks: out.tasks }) : ThreadViewMessage.SelectedStarter({ id: out.id }),
-                  ),
-                ),
-              ),
-            ),
-        ]
-      : []),
     ...(model.error === ''
       ? []
       : [

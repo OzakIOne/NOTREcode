@@ -50,7 +50,6 @@
     "apps/web/src/web/views/palette-tool-catalog.ts": 1,
     "apps/web/src/web/views/save-target.ts": 3,
     "apps/web/src/web/views/start-bar-component.ts": 3,
-    "apps/web/src/web/views/starter-tasks.ts": 1,
     "apps/web/src/web/views/thread-context-component.ts": 1,
     "apps/web/src/web/views/waiting-question.ts": 3
   }
