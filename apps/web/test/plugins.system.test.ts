@@ -180,8 +180,9 @@ describe('Settings > Plugins and the first-run screen', () => {
           assert.deepStrictEqual(pageErrors, [], 'no page errors')
         }),
       // One dev process (runtime + SQLite + Vite), one Chromium, and two plugin installs; every wait is a DOM signal, so
-      // this deadline only bounds a hung run.
-      60_000,
+      // this deadline only bounds a hung run. Settings › Plugins is the plugin-manager's island since 5fd093522, which Vite
+      // transforms on first open: measured 40–65 s on the fleet (m1, emi), so 60 s cut healthy runs short.
+      120_000,
     )
 
     it.effect(
@@ -243,8 +244,9 @@ describe('Settings > Plugins and the first-run screen', () => {
           }
           assert.deepStrictEqual(pageErrors, [], 'no page errors')
         }),
-      // One dev process and one Chromium; every wait is a DOM signal, so this deadline only bounds a hung run.
-      60_000,
+      // One dev process and one Chromium; every wait is a DOM signal, so this deadline only bounds a hung run (measured
+      // 30–65 s on the fleet with the plugin-manager island transformed on first open).
+      120_000,
     )
 
     it.effect(
@@ -266,8 +268,9 @@ describe('Settings > Plugins and the first-run screen', () => {
           }
           assert.deepStrictEqual(pageErrors, [], 'no page errors')
         }),
-      // One dev process and one Chromium; every wait is a DOM signal, so this deadline only bounds a hung run.
-      60_000,
+      // One dev process and one Chromium; every wait is a DOM signal, so this deadline only bounds a hung run (measured
+      // 30–65 s on the fleet with the plugin-manager island transformed on first open).
+      120_000,
     )
   })
 })
