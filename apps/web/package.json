@@ -52,6 +52,7 @@
     "@notrecode/drafts": "workspace:*",
     "@notrecode/drop": "workspace:*",
     "@notrecode/evals": "workspace:*",
+    "@notrecode/fleet": "workspace:*",
     "@notrecode/fork-sync": "workspace:*",
     "@notrecode/goals": "workspace:*",
     "@notrecode/host-monitor": "workspace:*",

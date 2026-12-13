@@ -6,7 +6,6 @@
     "plugins/artifacts → @notrecode/docklayout",
     "plugins/compositions → @notrecode/docklayout",
     "plugins/config → @notrecode/docklayout",
-    "plugins/fleet → @notrecode/docklayout",
     "plugins/policies → @notrecode/docklayout",
     "plugins/portals → @notrecode/docklayout",
     "plugins/presence → @notrecode/docklayout",
