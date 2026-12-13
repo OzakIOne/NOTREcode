@@ -47,7 +47,7 @@ const setup = Effect.gen(function* () {
 })
 
 describe('Compositions panel', () => {
-  it.live('the compositions plugin contributes a panel kind, drawn by its own Effect UI island beside its Operations frame', () =>
+  it.live('the compositions plugin contributes two panel kinds, each drawn by its own Effect UI island', () =>
     Effect.gen(function* () {
       const { kernel } = yield* setup
       const entries = yield* kernel.invoke(uiContributions, {})
@@ -55,7 +55,7 @@ describe('Compositions panel', () => {
       assert.deepStrictEqual(
         panels.map(panel => [panel.id, panel.title, panel.multiple ?? true, panel.source._tag, panel.source._tag === 'Island' ? panel.source.module : '']),
         [
-          ['compositions.operations', 'Operations', false, 'Frame', ''],
+          ['compositions.operations', 'Operations', false, 'Island', '@notrecode/compositions/ui/operations'],
           ['compositions', 'Compositions', true, 'Island', '@notrecode/compositions/ui/compositions'],
         ],
       )

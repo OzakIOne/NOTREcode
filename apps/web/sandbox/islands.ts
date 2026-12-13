@@ -311,6 +311,13 @@ const drawn = {
         if (scene === 'task-collab-populated') yield* pressUntilShown(element, { press: '[data-task="k3f9"] button', shows: '[data-task-detail]' })
       }),
   },
+  compositions: {
+    draw: ({ element, client }: SceneDraw) =>
+      Effect.gen(function* () {
+        const module = yield* loading(() => import('@notrecode/compositions/ui/operations'))
+        yield* mountIsland({ component: module.Operations, events: module.OperationsEvents, props: {}, element, layer: kernelLayer(client), onEvent: () => {} })
+      }),
+  },
   skills: {
     draw: ({ element, client }: SceneDraw) =>
       Effect.gen(function* () {

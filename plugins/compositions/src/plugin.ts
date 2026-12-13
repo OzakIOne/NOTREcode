@@ -14,7 +14,6 @@ import {
   Verdict,
 } from '@notrecode/kernel'
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
-import { serveUiFolder } from '@notrecode/docklayout/serve-ui'
 import { exposeTools } from '@notrecode/mcp/contracts'
 import { migrate } from '@notrecode/storage'
 import { Clock, Effect, FileSystem, Option, Path, Semaphore } from 'effect'
@@ -42,7 +41,7 @@ import {
 import { type CompositionDocument, emptyComposition, parseComposition } from './format.ts'
 import { type CompositionLayer, CompositionRules, type CompositionSource, type ResolvedComposition } from './resolve.ts'
 import { makeProposalStore, makeVersionStore, migrations } from './store.ts'
-import { compositionsPanel } from './ui-metadata.ts'
+import { compositionsPanel, operationsPanel } from './ui-metadata.ts'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 
 export interface CompositionsPluginOptions<R = never> {
@@ -109,13 +108,6 @@ const planLines = (path: string) => ({
     { each: 'after.steps', lines: ['  {phase|pad:9}{contribution}  ({placedBy|join:, })'] },
     { each: 'after.skipped', lines: ['  skipped  {contribution}: {why}'] },
   ],
-})
-
-/** The package folder, so `ui.module` serves this plugin's own `ui/` files. */
-const uiRoot = Effect.gen(function* () {
-  const path = yield* Path.Path
-
-  return path.resolve(yield* path.fromFileUrl(new URL('..', import.meta.url)))
 })
 
 const exposures = exposeTools({
@@ -767,26 +759,8 @@ export const compositionsPlugin = <R = never>(options: CompositionsPluginOptions
         // Exposure marks apply only when the mcp plugin (tools.exposed) is loaded.
         contributeEach({ select: operation => operation.id === exposures.operationId, build: () => exposures.spec }),
 
-        // The operations browser as a sandboxed frame: it reads through the same operations, nothing else.
-        yield* serveUiFolder({ plugin: 'compositions', root: yield* uiRoot }),
         // `contributeUi` is `whenLoaded` already, so a kernel without the layout plugin still loads this one.
-        contributeUi({
-          plugin: 'compositions',
-          entries: [
-            {
-              _tag: 'PanelKind',
-              plugin: 'compositions',
-              id: 'compositions.operations',
-              title: 'Operations',
-              description: 'Every operation, what implements it and contributes to it.',
-              icon: 'plan',
-              multiple: false,
-              source: { _tag: 'Frame', path: 'ui/operations.html', url: { view: ['table', 'graph'] } },
-            },
-            // Proposals, their diff and a person's decision: an Effect UI island, loaded when the panel is opened.
-            compositionsPanel,
-          ],
-        }),
+        contributeUi({ plugin: 'compositions', entries: [operationsPanel, compositionsPanel] }),
       ]
     }),
   })

@@ -96,13 +96,9 @@ The Operations panel, opened from the group menu (`page.layout.open`, the agent'
 | ![](../../apps/web/artifacts/compositions-desktop-01-operations.png) | ![](../../apps/web/artifacts/compositions-phone-01-operations.png) |
 | -------------------------------------------------------------------- | ------------------------------------------------------------------ |
 
-The panel's sandboxed frame reads the live registry: `272 operations` listed with each one's kind, winning implementation
-and contribution count, and a click on a row calls `operations.explain` (`agent.children · generation 2 · direct`, winning
-implementation `delegation/threads`). Both calls need a grant the plugin does not serve itself, so
-`packages/runtime/src/compositions-builtin.ts` declares them under `capabilities.access.operations`; `plugins.list`
-reports them as `calls` and the shell grants a frame what its plugin serves plus calls (`PluginUi.grantTable`). Before
-that (2026-11-26, wave 5) the frame loaded and was refused with `operations.list is not granted to this view`. No
-horizontal overflow at 390.
+The panel is an Effect UI island (`src/ui/operations.ts`) that reads the live registry through `operations.list` and,
+when a row opens, `operations.explain`; what it lists and how a plan becomes lanes is `src/operations-view.ts`. Its
+scenes are in `ui/scenes.ts`. The screenshots above predate the island (they show the former sandboxed frame).
 
 ## Open
 

@@ -93,25 +93,15 @@ const shoot = (page: Page, name: string) =>
     yield* Effect.promise(() => page.screenshot({ path: path.join(directory, name), fullPage: true, animations: 'disabled' }))
   })
 
-/**
- * The views a plugin draws, and where its body lands: three sandboxed frames (a document of their own) and Ready work,
- * an island in the page's own tree since 2026-11-30, whose body has no iframe to look into.
- */
-const views = [
-  { kind: 'compositions.operations', title: 'Operations', body: { _tag: 'Frame', text: 'operations' } },
-  { kind: 'backlog.ready', title: 'Ready work', body: { _tag: 'Island', selector: '#backlog-ready', text: 'Nothing ready.' } },
-] as const
+/** The views a plugin draws, and where its body lands: Ready work is an island in the page's own tree since 2026-11-30. */
+const views = [{ kind: 'backlog.ready', title: 'Ready work', body: { _tag: 'Island', selector: '#backlog-ready', text: 'Nothing ready.' } }] as const
 
 /** Opens a panel through the paired tab's `page.layout.open` tool, as an agent would, and waits on the body it draws. */
 const openView = (page: Page, tools: Effect.Success<ReturnType<typeof servedPairedTools>>, view: (typeof views)[number]) =>
   Effect.gen(function* () {
     yield* tools.call('page.layout.open', { kind: view.kind })
     const body = view.body
-    yield* Effect.promise(() =>
-      body._tag === 'Frame'
-        ? page.frameLocator(`iframe[data-wb-frame="${view.title}"]`).locator('body', { hasText: body.text }).waitFor({ timeout: 20_000 })
-        : page.locator(body.selector, { hasText: body.text }).waitFor({ timeout: 20_000 }),
-    )
+    yield* Effect.promise(() => page.locator(body.selector, { hasText: body.text }).waitFor({ timeout: 20_000 }))
   })
 
 const openSettings = (page: Page, viewport: (typeof viewports)[number]) =>

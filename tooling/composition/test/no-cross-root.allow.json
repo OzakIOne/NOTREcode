@@ -151,6 +151,7 @@
     "plugins/comments/test/scenes.test.ts → ../../../tooling/ui-scenes/discovery.ts",
     "plugins/comments/test/scenes.test.ts → ../../../tooling/ui-scenes/kernel.ts",
     "plugins/comments/ui/scenes.ts → ../../../tooling/ui-scenes/contracts.ts",
+    "plugins/compositions/ui/scenes.ts → ../../../tooling/ui-scenes/contracts.ts",
     "plugins/config/test/builtin-descriptions.test.ts → ../../../packages/capability-builtins/src/builtins.ts",
     "plugins/config/test/portable-ui.effect.test.ts → ../../../tooling/ui-scenes/kernel.ts",
     "plugins/config/ui/scenes.ts → ../../../tooling/ui-scenes/contracts.ts",
