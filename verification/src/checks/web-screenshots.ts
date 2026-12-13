@@ -1,6 +1,6 @@
 import { Host } from '@notrecode/host'
 import { Effect, FileSystem, type PlatformError, Path } from 'effect'
-import { compareSwitch } from '../../../apps/web/test/screenshot-write.ts'
+import { compareSwitch } from '@notrecode/web-testing/screenshot-write'
 import { type Check, Checks } from '../check.ts'
 import { Commands } from '../command.ts'
 
@@ -9,7 +9,7 @@ import { Commands } from '../command.ts'
  * they still matched the UI. This check runs that same suite with the same switch over a *copy* of the checkout (a
  * rewrite must never touch the shared working copy, or a person's `git status` becomes the report) and reads the
  * writer's own verdicts: every capture it rewrote names real drift, and `kept` is the only green one
- * (`apps/web/test/screenshot-write.ts` — a rewrite means at least 0.1 % of the pixels changed).
+ * (`packages/web-testing/src/screenshot-write.ts` — a rewrite means at least 0.1 % of the pixels changed).
  *
  * A rewrite is not the only way that run can prove less than it claims: a suite that exits zero after one checkpoint
  * keeps one picture and rewrites none, so "no rewrite" alone read as current. The gate therefore also needs exactly one

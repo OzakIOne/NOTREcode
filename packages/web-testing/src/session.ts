@@ -1,0 +1,315 @@
+import * as NodeServices from '@effect/platform-node/NodeServices'
+import { chromium, type Page } from '@playwright/test'
+import { Console, Context, Effect, Fiber, FileSystem, Layer, Option, Path, Schema, Stream } from 'effect'
+import { checkout } from './checkout.ts'
+import { devReady as Ready, startDevChild } from './dev-child.ts'
+import { launchBrowser } from './engine.ts'
+import { stopSupervisorOnClose } from './scratch-supervisor.ts'
+import { writeScreenshotReported } from './screenshot-write.ts'
+import { pageLogs, waitStep } from './see.ts'
+
+export const platform = NodeServices.layer
+
+const screenshots = globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1'
+
+const layout = Effect.gen(function* () {
+  const path = yield* Path.Path
+  const root = (yield* checkout).web
+  const artifacts = path.join(root, 'artifacts')
+
+  return {
+    root,
+    dev: path.join(root, 'src', 'dev.ts'),
+    artifacts,
+    // The artifacts are committed reference screenshots: a test run must not rewrite them. Refresh them on purpose with
+    // `NOTRECODE_SCREENSHOTS=1 pnpm exec vitest run apps/web/test/web.system.test.ts`.
+    shoot: (page: Page, name: string) =>
+      screenshots
+        ? Effect.gen(function* () {
+            const bytes = yield* Effect.promise(() => page.screenshot({ fullPage: true, animations: 'disabled' }))
+            yield* writeScreenshotReported({ file: path.join(artifacts, name), bytes })
+          })
+        : Effect.void,
+  }
+})
+type Layout = Effect.Success<typeof layout>
+export type Shoot = Layout['shoot']
+
+/**
+ * Each session's own prebundled dependencies, inside its temp directory: two dev servers sharing one cache directory
+ * both optimize a cold cache at once and the second moves the first one's directory away while it still serves from it.
+ * A per-worker directory was not enough: workers on two checkouts or two Vitest runs still met. The temp directory goes
+ * with the session, so nothing is left behind.
+ */
+export const sessionViteCacheDir = (options: { readonly path: Path.Path; readonly scratch: string }) => options.path.resolve(options.scratch, 'vite-cache')
+
+const devTailLines = 40
+
+/**
+ * The real dev entry in a child process, so Vite and the runtime run exactly as `pnpm run dev` runs them. `dev-child.ts`
+ * owns the child: detached, with a finalizer that ends its whole process group however this test ends.
+ */
+const startDev = Effect.fn('dev server start')(function* (options: {
+  readonly paths: Layout
+  readonly home: string
+  readonly scriptFile: string
+  readonly viteCacheDir: string
+  readonly args: ReadonlyArray<string>
+  /** A variable set to `undefined` is removed from the child's environment, as `ChildProcess` does. */
+  readonly env: Readonly<Record<string, string | undefined>>
+}) {
+  // A test that wants no model at all (a live install with no account) passes `NOTRECODE_SCRIPTED_MODEL: undefined`.
+  const { child, pid } = yield* startDevChild({
+    dev: options.paths.dev,
+    cwd: options.paths.root,
+    home: options.home,
+    args: options.args,
+    env: { NOTRECODE_SCRIPTED_MODEL: options.scriptFile, ...options.env, NOTRECODE_OPEN: '0', NOTRECODE_WEB_VITE_CACHE_DIR: options.viteCacheDir },
+  })
+  // The child's last output lines, so a server that dies before READY names its cause in the test's own error.
+  const tail: Array<string> = []
+  const remember = (stream: string) => (text: string) =>
+    Effect.sync(() => {
+      tail.push(`${stream}: ${text}`)
+      if (tail.length > devTailLines) tail.shift()
+    })
+  const stderr = yield* child.stderr.pipe(
+    Stream.decodeText,
+    Stream.splitLines,
+    Stream.runForEach(text => remember('stderr')(text).pipe(Effect.andThen(Console.error(text)))),
+    Effect.forkScoped,
+  )
+  const line = yield* child.stdout.pipe(
+    Stream.decodeText,
+    Stream.splitLines,
+    Stream.tap(remember('stdout')),
+    Stream.filter(candidate => candidate.startsWith('READY ')),
+    Stream.runHead,
+  )
+  if (Option.isNone(line)) {
+    const code = yield* child.exitCode
+    // The pipe closes with the process; a grandchild still holding it must not hang the report.
+    yield* Fiber.join(stderr).pipe(Effect.timeoutOption('5 seconds'))
+    return yield* Effect.die(new Error(`the dev server exited with ${code} before READY; its last output:\n${tail.join('\n')}`))
+  }
+
+  return { ...(yield* Schema.decodeUnknownEffect(Ready)(line.value.slice('READY '.length))), pid }
+})
+
+/**
+ * What points a process at the machine's own data: each official CLI's profile home, notrecode's live home and every
+ * provider key the plugins read. The lander runs with `CODEX_HOME` set and signed-in `~/.claude` and `~/.codex`
+ * (2026-12-05): a dev server that inherits them adopts real accounts (golden rule 18).
+ */
+const liveVariables = [
+  'NOTRECODE_HOME',
+  'NOTRECODE_TOKEN',
+  'DSH_HOME',
+  'CLAUDE_CONFIG_DIR',
+  'CODEX_HOME',
+  'COPILOT_HOME',
+  'VIBE_HOME',
+  'MSB_HOME',
+  'ANTHROPIC_API_KEY',
+  'ANTHROPIC_AUTH_TOKEN',
+  'CLAUDE_CODE_OAUTH_TOKEN',
+  'CLAUDE_TOKEN',
+  'COPILOT_GITHUB_TOKEN',
+  'GH_TOKEN',
+  'GITHUB_TOKEN',
+  'CODEX_API_KEY',
+  'COMMANDCODE_API_KEY',
+  'COMMAND_CODE_API_KEY',
+  'MISTRAL_API_KEY',
+  'OPENAI_API_KEY',
+  'OPENCODE_GO_API_KEY',
+  'MSB_API_KEY',
+  'HCLOUD_TOKEN',
+  'OP_SERVICE_ACCOUNT_TOKEN',
+]
+
+const livePrefixes = ['XDG_', 'NOTRECODE_SECRET_']
+
+/**
+ * The directory holding the browsers Playwright installed (`chromium-NNNN`, `chromium_headless_shell-NNNN`), read from
+ * the Chromium this process launches. Playwright looks for them under `HOME`, which the seal replaces, so a plugin that
+ * starts its own browser (agent-browser's sidecar) would find none; a test never downloads one.
+ */
+const installedBrowsers = (() => {
+  const parts = chromium.executablePath().split(/[\\/]/u)
+  const at = parts.findIndex(part => part.startsWith('chromium-'))
+  return at > 0 ? parts.slice(0, at).join('/') : undefined
+})()
+
+/**
+ * The dev server's environment seal: `HOME` is the session's own scratch directory and every live variable above is
+ * removed. A test reaches an account only by naming its variable in `openSession`'s `env`, which wins over the seal.
+ */
+const sealedEnv = (home: string) => ({
+  PLAYWRIGHT_BROWSERS_PATH: globalThis.process.env.PLAYWRIGHT_BROWSERS_PATH ?? installedBrowsers,
+  ...Object.fromEntries(
+    [...liveVariables, ...Object.keys(globalThis.process.env).filter(name => livePrefixes.some(prefix => name.startsWith(prefix)))].map(name => [
+      name,
+      undefined,
+    ]),
+  ),
+  HOME: home,
+})
+
+export interface Viewport {
+  readonly name: string
+  readonly width: number
+  readonly height: number
+  /** The page's `prefers-color-scheme`; omitted means Chromium's default (light). */
+  readonly colorScheme?: 'light' | 'dark'
+  /** A phone's touch screen: touch events and `(hover: none)`, so a tap is not a hover. */
+  readonly touch?: boolean
+}
+
+interface DevServerOptions {
+  readonly devArgs?: ReadonlyArray<string>
+  readonly env?: Readonly<Record<string, string | undefined>>
+}
+
+/**
+ * The dev process alone, sealed (`sealedEnv`): a fresh installation home, a scripted model script, a scratch `HOME` and
+ * no account of the machine in reach. `scratch` is the session's temp directory, gone with the scope, as is the process.
+ * A test that drives its own browser (no Playwright) starts only this.
+ */
+export const devServer = Effect.fn('dev server session')(function* (script: string, options: DevServerOptions = {}) {
+  const paths = yield* layout
+  const fs = yield* FileSystem.FileSystem
+  const path = yield* Path.Path
+  const scratch = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-web-' })
+  const home = path.join(scratch, 'home')
+  const scriptFile = path.join(scratch, 'turns.json')
+  yield* fs.makeDirectory(home, { recursive: true })
+  yield* stopSupervisorOnClose({ home })
+  yield* fs.writeFileString(scriptFile, script)
+  if (screenshots) yield* fs.makeDirectory(paths.artifacts, { recursive: true })
+  // The suites written against the Settings dialog keep it; a test of the default passes `NOTRECODE_WEB_SETTINGS_OPENS_IN: 'tab'`.
+  // A fresh home's first visit would open `?setup` by itself: the suites drive the shell, and the setup test asks for it.
+  const userHome = path.join(scratch, 'user-home')
+  yield* fs.makeDirectory(userHome, { recursive: true })
+  const env = { ...sealedEnv(userHome), NOTRECODE_WEB_SETTINGS_OPENS_IN: 'overlay', NOTRECODE_WEB_SETUP_OPENS: 'never', ...options.env }
+  const ready = yield* startDev({ paths, home, scriptFile, viteCacheDir: sessionViteCacheDir({ path, scratch }), args: options.devArgs ?? [], env })
+
+  return { ready, paths, home, scratch }
+})
+
+/**
+ * The page's first load from a dev server that has never compiled this tree: Vite transforms the module graph on
+ * demand, so a fresh copy (every session gets its own cache) pays the compile. Measured 17.6 s on the M4 and 32.8–36.8 s
+ * on cachyos while the fleet's gates ran; Playwright's 30 s default sits inside that range, so a correct page read as a
+ * product red (`thread-holds.system.test.ts`, and every web test on that host). The element waits keep their own step
+ * timeout, and a test's own timeout is the outer bound.
+ */
+const navigationTimeout = 60_000
+
+interface SessionOptions extends DevServerOptions {
+  /** Chromium flags; `webmcpBrowser` turns on the WebMCP API (`document.modelContext`). */
+  readonly browserArgs?: ReadonlyArray<string>
+  /**
+   * The folder this browser chose last for a new thread (`start-memory.ts`): the page never takes the server's own
+   * folder, so a session started with `--project <dir>` is a device that last chose `<dir>`. `''` is a fresh device,
+   * whose new threads start as plain chats.
+   */
+  readonly lastFolder?: string
+}
+
+/**
+ * One dev session: the dev process (`devServer`) and the chosen engine (`launchBrowser`) booting concurrently. `open`
+ * gives a page at a viewport, connected; page errors are collected for the test's final assertion. Closing the scope
+ * kills the dev process and the browser.
+ */
+export const openSession = Effect.fn('dev session open')(function* (script: string, options: SessionOptions = {}) {
+  const [{ ready, paths, home }, browser] = yield* Effect.all([devServer(script, options), launchBrowser({ args: options.browserArgs })], {
+    concurrency: 'unbounded',
+  })
+
+  const pageErrors: Array<string> = []
+  const devArgs = options.devArgs ?? []
+  const projectAt = devArgs.indexOf('--project')
+  const lastFolder = options.lastFolder ?? (projectAt === -1 ? '' : (devArgs[projectAt + 1] ?? ''))
+  // Before the page's own scripts: the start bar reads it on its first draw.
+  const remember = (page: Page) =>
+    lastFolder === ''
+      ? Promise.resolve()
+      : page.addInitScript(folder => {
+          // Every frame runs it: a sandboxed plugin frame has no storage to read, and keeps none.
+          try {
+            if (globalThis.localStorage.getItem('notrecode.newThread') === null)
+              globalThis.localStorage.setItem('notrecode.newThread', JSON.stringify({ project: folder, host: '' }))
+          } catch {
+            return
+          }
+        }, lastFolder)
+  /**
+   * One page, connected. `as` opens it as another person: the dev entry lists one server token per participant and
+   * `?as=<participant>` serves that person's token in the page's meta tags, so the second session is a different identity.
+   */
+  const open = (viewport: Viewport, options: { readonly as?: string } = {}) =>
+    Effect.promise(async () => {
+      // Reduced motion settles the drawer and dialog at once, so a screenshot never catches them mid-slide.
+      const page = await browser.newPage({
+        viewport: { width: viewport.width, height: viewport.height },
+        reducedMotion: 'reduce',
+        colorScheme: viewport.colorScheme ?? 'light',
+        hasTouch: viewport.touch ?? false,
+        isMobile: viewport.touch ?? false,
+      })
+      await remember(page)
+      page.on('pageerror', error => pageErrors.push(error.message))
+      page.on('console', message => {
+        if (message.type() === 'error') pageErrors.push(message.text())
+      })
+      const failures: Array<string> = []
+      page.on('requestfailed', request => failures.push(`${request.failure()?.errorText ?? 'failed'} ${request.url()}`))
+      page.on('response', response => {
+        if (response.status() >= 400) failures.push(`${response.status()} ${response.url()}`)
+      })
+      pageLogs.set(page, { errors: pageErrors, failures })
+      await page.goto(options.as === undefined ? ready.url : `${ready.url}/?as=${encodeURIComponent(options.as)}`, { timeout: navigationTimeout })
+      return page
+    }).pipe(Effect.tap(page => waitStep({ page, step: 'the page connects', locator: page.locator('#connection[data-status="connected"]'), state: 'attached' })))
+  /**
+   * A page at a viewport on any path of the dev server, not waiting for a connection (the pairing page has none).
+   * `serviceWorkers: 'block'` keeps the app's offline worker out: a page whose documents a test rewrites through
+   * `page.route` needs it, because Playwright never routes a request the worker answers (playwright#1090).
+   */
+  const openAt = (viewport: Viewport, path: string, options: { readonly serviceWorkers?: 'allow' | 'block' } = {}) =>
+    Effect.promise(async () => {
+      const page = await browser.newPage({
+        viewport: { width: viewport.width, height: viewport.height },
+        reducedMotion: 'reduce',
+        colorScheme: viewport.colorScheme ?? 'light',
+        hasTouch: viewport.touch ?? false,
+        isMobile: viewport.touch ?? false,
+        serviceWorkers: options.serviceWorkers ?? 'allow',
+      })
+      await remember(page)
+      page.on('pageerror', error => pageErrors.push(error.message))
+      await page.goto(`${ready.url}${path}`, { timeout: navigationTimeout })
+      return page
+    })
+  return { paths, open, openAt, pageErrors, home }
+})
+
+type Session = Effect.Success<ReturnType<typeof openSession>>
+
+/** The file's one dev session, as a service: every test of an `it.layer(SessionLayer(…))` block reads the same one. */
+export class DevSession extends Context.Service<DevSession, Session>()('web-testing/DevSession') {}
+
+/**
+ * One dev session per file: `it.layer(SessionLayer({ script }), { excludeTestServices: true, timeout: '90 seconds' })` boots
+ * the dev server and the browser once (the timeout is the boot's, longer than the project's hook default), the tests in
+ * the block share them through `DevSession`, and the layer's scope closes both after the last test.
+ */
+export const SessionLayer = (options: SessionOptions & { readonly script: string }) =>
+  Layer.effect(DevSession, openSession(options.script, options)).pipe(Layer.provideMerge(platform))
+
+/**
+ * Chromium's WebMCP switch (Blink runtime feature `WebMCP`; `chrome://flags/#enable-webmcp-testing` in a desktop
+ * Chrome): the bundled Chromium 159 then has `document.modelContext` with `getTools` and `executeTool`.
+ */
+export const webmcpBrowser = ['--enable-blink-features=WebMCP'] as const

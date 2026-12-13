@@ -4,8 +4,8 @@ import { Effect, FileSystem, Option, Path, Schema, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import { openSession, platform, pointAtServer, seeAttached, seeText, webmcpBrowser, type Viewport } from './dev-session.ts'
 import { pairedTools } from './paired-page.ts'
-import { stopSupervisorOnClose } from './scratch-supervisor.ts'
-import { writeScreenshotReported } from './screenshot-write.ts'
+import { stopSupervisorOnClose } from '@notrecode/web-testing'
+import { writeScreenshotReported } from '@notrecode/web-testing'
 import { setupLeft } from './served-app.ts'
 
 /**

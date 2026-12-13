@@ -20,6 +20,7 @@
     "@notrecode/kernel": "workspace:*",
     "@notrecode/leftovers": "workspace:*",
     "@notrecode/sdk": "workspace:*",
+    "@notrecode/web-testing": "workspace:*",
     "@notrecode/web-tools": "workspace:*",
     "@playwright/test": "catalog:",
     "effect": "catalog:",

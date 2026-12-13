@@ -3,7 +3,7 @@ import { chromium, type Browser, type Page } from '@playwright/test'
 import { Effect, FileSystem, Option, Path, Schema } from 'effect'
 import { platform } from './dev-session.ts'
 import { mintOwnerLink, servedBundle, startServe } from './served-app.ts'
-import { writeScreenshotReported } from './screenshot-write.ts'
+import { writeScreenshotReported } from '@notrecode/web-testing'
 
 /**
  * The "Running elsewhere" panel on the real served route (VISION 7.18): a built CLI bundle serving a scratch home, the

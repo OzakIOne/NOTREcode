@@ -5,7 +5,7 @@ import { Effect, FileSystem, Option, Path, Schema, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import { platform } from './dev-session.ts'
 import { servedBundle, setupLeft } from './served-app.ts'
-import { stopSupervisorOnClose } from './scratch-supervisor.ts'
+import { stopSupervisorOnClose } from '@notrecode/web-testing'
 
 /**
  * Two browsers, one thread, one real `notre serve` (plan invite-collab C8): the owner at 1280 px invites one person named

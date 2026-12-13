@@ -1,4 +1,5 @@
 import { loadSharp } from '@notrecode/artifacts/image'
+import type { Page } from '@playwright/test'
 import { Console, Effect, FileSystem, Path } from 'effect'
 
 /**
@@ -61,23 +62,22 @@ export const verdictFor = async (previous: Uint8Array | undefined, next: Uint8Ar
 }
 
 /** Writes a lossless WebP unless the committed picture is the same within the threshold; reports what it did. */
-export const writeScreenshot = (options: { readonly file: string; readonly bytes: Uint8Array }) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem
-    const path = yield* Path.Path
-    const file = options.file.replace(/\.png$/u, '.webp')
-    const legacy = file.replace(/\.webp$/u, '.png')
-    // A drift check reads the legacy baseline it still has; a refresh always creates the new format.
-    const baseline = globalThis.process?.env[compareSwitch] === '1' && !(yield* fs.exists(file)) ? legacy : file
-    const previous = (yield* fs.exists(baseline)) ? yield* fs.readFile(baseline) : undefined
-    const verdict = yield* Effect.promise(() => verdictFor(previous, options.bytes))
-    if (verdict.keep) return `kept ${path.basename(file)} (${(verdict.ratio ?? 0).toFixed(4)})`
-    const sharp = yield* loadSharp
-    const encoded = yield* Effect.tryPromise(() => sharp(options.bytes).webp({ lossless: true, effort: 6 }).toBuffer())
-    yield* fs.writeFile(file, encoded)
+export const writeScreenshot = Effect.fn('screenshot write')(function* (options: { readonly file: string; readonly bytes: Uint8Array }) {
+  const fs = yield* FileSystem.FileSystem
+  const path = yield* Path.Path
+  const file = options.file.replace(/\.png$/u, '.webp')
+  const legacy = file.replace(/\.webp$/u, '.png')
+  // A drift check reads the legacy baseline it still has; a refresh always creates the new format.
+  const baseline = globalThis.process?.env[compareSwitch] === '1' && !(yield* fs.exists(file)) ? legacy : file
+  const previous = (yield* fs.exists(baseline)) ? yield* fs.readFile(baseline) : undefined
+  const verdict = yield* Effect.promise(() => verdictFor(previous, options.bytes))
+  if (verdict.keep) return `kept ${path.basename(file)} (${(verdict.ratio ?? 0).toFixed(4)})`
+  const sharp = yield* loadSharp
+  const encoded = yield* Effect.tryPromise(() => sharp(options.bytes).webp({ lossless: true, effort: 6 }).toBuffer())
+  yield* fs.writeFile(file, encoded)
 
-    return `rewritten ${path.basename(file)} (${verdict.ratio === null ? verdict.reason : verdict.ratio.toFixed(4)})`
-  })
+  return `rewritten ${path.basename(file)} (${verdict.ratio === null ? verdict.reason : verdict.ratio.toFixed(4)})`
+})
 
 /** Reports the verdict on the console (a recorded run says which captures it kept). */
 export const writeScreenshotReported = (options: { readonly file: string; readonly bytes: Uint8Array }) =>
@@ -85,3 +85,17 @@ export const writeScreenshotReported = (options: { readonly file: string; readon
     Effect.tap(report => Console.log(report)),
     Effect.asVoid,
   )
+
+/**
+ * A writer of full-page screenshots into `directory`, only under `NOTRECODE_SCREENSHOTS=1` (golden rule 9): a normal run
+ * proves the screen and writes nothing. The pointer rests off the content first, so no row shows a hover it was never given.
+ */
+export const shootInto = (options: { readonly directory: string }) => (page: Page, name: string) =>
+  Effect.gen(function* () {
+    if (globalThis.process?.env.NOTRECODE_SCREENSHOTS !== '1') return
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    yield* fs.makeDirectory(options.directory, { recursive: true })
+    const bytes = yield* Effect.promise(() => page.screenshot({ fullPage: true, animations: 'disabled' }))
+    yield* writeScreenshotReported({ file: path.join(options.directory, name), bytes })
+  })

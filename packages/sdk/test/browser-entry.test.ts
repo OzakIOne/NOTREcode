@@ -1,7 +1,8 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { Effect, Path } from 'effect'
-import { assertBrowserSafe, repositoryRootOf } from '@notrecode/kernel-test/browser-safe'
+import { assertBrowserSafe } from '@notrecode/kernel-test/browser-safe'
+import { repositoryRootOf } from '@notrecode/kernel-test/repository-root'
 
 /**
  * `packages/sdk/README.md` says the `@notrecode/sdk/client` entry is browser-safe ("no Node module is imported; the global

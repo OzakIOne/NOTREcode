@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@effect/vitest'
 import { Effect, Path } from 'effect'
-import { platform, sessionViteCacheDir } from './dev-session.ts'
+import { platform, sessionViteCacheDir } from '../src/session.ts'
 
 describe('browser test sessions', () => {
   it.effect('keep their prebundled dependencies inside their own temp directory', () =>

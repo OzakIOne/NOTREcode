@@ -18,7 +18,7 @@ import {
   sceneClock,
   sceneReady,
 } from './scene-captures.ts'
-import { writeScreenshot } from './screenshot-write.ts'
+import { writeScreenshot } from '@notrecode/web-testing/screenshot-write'
 
 /**
  * One capture per scene, named after its stable id (`plans/sandbox.md` §5B; §5, "a capture per plugin, by scene id"): the

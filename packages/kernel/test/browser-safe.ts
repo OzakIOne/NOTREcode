@@ -1,6 +1,7 @@
 import { assert } from '@effect/vitest'
 import { Effect, FileSystem, type PlatformError, Path, Schema } from 'effect'
 import { parseSync, Visitor } from 'oxc-parser'
+import { repositoryRootOf } from './repository-root.ts'
 
 /**
  * Node globals a browser does not have. `process`, `Buffer` and `require` are the ones a Node import brings along.
@@ -58,15 +59,6 @@ export const specifiersOf = (source: string, file: string): ReadonlyArray<string
   visitor.visit(parseSync(file, source).program)
   return specifiers
 }
-
-/** The repository a `<repo>/<group>/<package>/test/<file>.test.ts` suite lives in. */
-export const repositoryRootOf = (importMetaUrl: string): Effect.Effect<string, PlatformError.PlatformError | PlatformError.BadArgument, Path.Path> =>
-  Effect.gen(function* () {
-    const path = yield* Path.Path
-    const file = yield* path.fromFileUrl(new URL(importMetaUrl))
-
-    return path.dirname(path.dirname(path.dirname(path.dirname(file))))
-  })
 
 interface WorkspaceIndex {
   readonly directory: string

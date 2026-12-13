@@ -4,7 +4,7 @@ import { Effect, Exit, FileSystem, Option, Path, Result, Schema, Stream } from '
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import { Scratch, ScratchFailure, type ScratchState } from './instance.ts'
 import { PageMeta, type PageConnection } from './page-meta.ts'
-import { writeScreenshotReported } from '../../../apps/web/test/screenshot-write.ts'
+import { writeScreenshotReported } from '@notrecode/web-testing'
 
 /** What a recorded `notre` call printed; the transcript keeps it verbatim after `$ notre …`. */
 export interface Recording {

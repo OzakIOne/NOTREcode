@@ -98,7 +98,7 @@ behind one exported helper, so verification, the scene suite and the web suites 
 | Site | Change |
 | --- | --- |
 | `apps/web/test/dev-session.ts` (`shoot`), `apps/web/test/scene-captures.ts`, `verification/src/proofs/main.ts`, `verification/src/scratch/drive.ts`, the TUI capture helpers | write WebP through the shared helper; commit only paths a `features.json` names, else `.tmp/captures/<suite>/` |
-| `apps/web/test/screenshot-write.ts` | keep the 0.1%-pixel rule, but decode both sides with sharp instead of its private PNG decoder |
+| `packages/web-testing/src/screenshot-write.ts` | keep the 0.1%-pixel rule, but decode both sides with sharp instead of its private PNG decoder |
 | `tooling/capture-freshness/freshness.ts` | scene path `…-dark.webp`; new rules: every file under `apps/*/artifacts` must be named (features/scene/generated/stamps) or the check fails with the folder, its size and "delete it or name it"; a `.png` capture fails with its retake command |
 | `verification/src/features/check.ts` | drop the `.png`-only `pngSize`, accept `.webp` via `imageSizeOf` (`plugins/artifacts/src/image-size.ts` already parses RIFF/VP8/VP8L/VP8X) |
 | `verification/src/checks/web-screenshots.ts` | inventory extensions follow the writer |

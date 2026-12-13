@@ -17,7 +17,7 @@ import { KernelClient } from '../src/web/kernel-client.ts'
 import { Decide, InboxMessage, Load, NotificationInboxNoDeps } from '@notrecode/inbox/ui/notifications'
 import { Link } from '../sandbox/model.ts'
 import { sandboxViteConfig } from '../sandbox/vite-config.ts'
-import { writeScreenshotReported } from './screenshot-write.ts'
+import { writeScreenshotReported } from '@notrecode/web-testing'
 
 /**
  * The evidence well of a Notifications row (work order G4): the block a row's body scrolls in keeps its evidence reachable

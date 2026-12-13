@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import { webkit, type Browser, type Page } from '@playwright/test'
 import { Console, Effect, FileSystem, Option, Path, Schema, Stream } from 'effect'
-import { devReady, startDevChild } from './dev-child.ts'
+import { devReady, startDevChild } from '@notrecode/web-testing'
 import { fill, platform, seeAttached, seeText, type Viewport, composerValue } from './dev-session.ts'
 
 /**

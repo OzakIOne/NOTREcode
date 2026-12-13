@@ -1,7 +1,7 @@
 import { Cause, Deferred, type Duration, Effect, FileSystem, Option, Path, Queue, Ref, Result, Schedule, Schema, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner, CommandLine } from 'effect/process'
 import { inject } from 'vitest'
-import { stopSupervisorOnClose } from './scratch-supervisor.ts'
+import { stopSupervisorOnClose } from '@notrecode/web-testing'
 // The `servedBundleRun` key `inject` reads: a package that imports this file without the web project (the CLI's serve
 // proofs) typechecks it too.
 import type {} from './served-bundle-global.ts'

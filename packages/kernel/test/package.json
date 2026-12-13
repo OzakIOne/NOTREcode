@@ -8,7 +8,8 @@
     "./database": "./database.ts",
     "./invocation": "./invocation.ts",
     "./child": "./child.ts",
-    "./browser-safe": "./browser-safe.ts"
+    "./browser-safe": "./browser-safe.ts",
+    "./repository-root": "./repository-root.ts"
   },
   "devDependencies": {
     "@effect/platform-node": "catalog:",

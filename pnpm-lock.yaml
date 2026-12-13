@@ -342,80 +342,51 @@ importers:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@24.19.2)(happy-dom@21.0.4)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
 
-  verification/acceptance:
+  apps/chat-bridge-worker:
     dependencies:
-      '@effect/platform-node':
-        specifier: 'catalog:'
-        version: 4.1.7(effect@4.1.7)(redis@6.3.1)
-      '@notrecode/agent-loop':
+      '@notrecode/chat-discord':
         specifier: workspace:*
-        version: link:../../plugins/agent-loop
-      '@notrecode/agent-runtimes':
-        specifier: workspace:*
-        version: link:../../plugins/agent-runtimes
-      '@notrecode/cli':
-        specifier: workspace:*
-        version: link:../../apps/cli
-      '@notrecode/deploy':
-        specifier: workspace:*
-        version: link:../../deploy
-      '@notrecode/federation':
-        specifier: workspace:*
-        version: link:../../plugins/federation
-      '@notrecode/fleet':
-        specifier: workspace:*
-        version: link:../../plugins/fleet
-      '@notrecode/instructions':
-        specifier: workspace:*
-        version: link:../../plugins/instructions
-      '@notrecode/kernel':
-        specifier: workspace:*
-        version: link:../../packages/kernel
-      '@notrecode/memory':
-        specifier: workspace:*
-        version: link:../../plugins/memory
-      '@notrecode/models':
-        specifier: workspace:*
-        version: link:../../plugins/models
-      '@notrecode/observability':
-        specifier: workspace:*
-        version: link:../../plugins/observability
-      '@notrecode/plugin-host':
-        specifier: workspace:*
-        version: link:../../packages/plugin-host
-      '@notrecode/prompt-stash':
-        specifier: workspace:*
-        version: link:../../plugins/prompt-stash
-      '@notrecode/runs':
-        specifier: workspace:*
-        version: link:../../plugins/runs
-      '@notrecode/runtime':
-        specifier: workspace:*
-        version: link:../../packages/runtime
-      '@notrecode/sdk':
-        specifier: workspace:*
-        version: link:../../packages/sdk
-      '@notrecode/storage-sqlite':
-        specifier: workspace:*
-        version: link:../../plugins/storage-sqlite
-      '@notrecode/threads':
-        specifier: workspace:*
-        version: link:../../plugins/threads
-      '@notrecode/tools-core':
-        specifier: workspace:*
-        version: link:../../plugins/tools-core
-      '@notrecode/transport':
-        specifier: workspace:*
-        version: link:../../packages/transport
-      '@notrecode/triggers':
-        specifier: workspace:*
-        version: link:../../plugins/triggers
-      '@notrecode/workspace-jj':
-        specifier: workspace:*
-        version: link:../../plugins/workspace-jj
+        version: link:../../plugins/chat-discord
       effect:
         specifier: 'catalog:'
         version: 4.1.7
+    devDependencies:
+      '@alchemy.run/cloudflare':
+        specifier: 'catalog:'
+        version: 2.0.0-beta.87(@effect/platform-node@4.1.7(effect@4.1.7)(redis@6.3.1))(@effect/sql-libsql@4.1.7(effect@4.1.7))(@types/node@24.19.2)(alchemy@2.0.0-beta.87(@effect/platform-node@4.1.7(effect@4.1.7)(redis@6.3.1))(effect@4.1.7)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.0))(effect@4.1.7)(typescript@7.0.2)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+      '@cloudflare/workers-types':
+        specifier: 'catalog:'
+        version: 5.20261123.1
+      alchemy:
+        specifier: 'catalog:'
+        version: 2.0.0-beta.87(@effect/platform-node@4.1.7(effect@4.1.7)(redis@6.3.1))(effect@4.1.7)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.0)
+      wrangler:
+        specifier: 'catalog:'
+        version: 4.167.0(@cloudflare/workers-types@5.20261123.1)(@types/node@24.19.2)(vitest@5.1.2(@types/node@24.19.2)(happy-dom@21.0.4)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
+
+  apps/chat-bridge-worker/test:
+    devDependencies:
+      '@effect/platform-node':
+        specifier: 'catalog:'
+        version: 4.1.7(effect@4.1.7)(redis@6.3.1)
+      '@effect/vitest':
+        specifier: 'catalog:'
+        version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@24.19.2)(happy-dom@21.0.4)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
+      '@notrecode/chat-bridge':
+        specifier: workspace:*
+        version: link:../../../plugins/chat-bridge
+      '@notrecode/chat-bridge-worker':
+        specifier: workspace:*
+        version: link:..
+      '@notrecode/chat-discord':
+        specifier: workspace:*
+        version: link:../../../plugins/chat-discord
+      effect:
+        specifier: 'catalog:'
+        version: 4.1.7
+      wrangler:
+        specifier: 'catalog:'
+        version: 4.167.0(@cloudflare/workers-types@5.20261123.1)(@types/node@24.19.2)(vitest@5.1.2(@types/node@24.19.2)(happy-dom@21.0.4)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
 
   apps/cli:
     dependencies:
@@ -1178,6 +1149,9 @@ importers:
       '@notrecode/storage-sqlite':
         specifier: workspace:*
         version: link:../../plugins/storage-sqlite
+      '@notrecode/web-testing':
+        specifier: workspace:*
+        version: link:../../packages/web-testing
       '@notrecode/workstream':
         specifier: workspace:*
         version: link:../../plugins/workstream
@@ -1313,36 +1287,6 @@ importers:
         specifier: 'catalog:'
         version: 1.65.2
 
-  verification/evals:
-    dependencies:
-      '@effect/platform-node':
-        specifier: 'catalog:'
-        version: 4.1.7(effect@4.1.7)(redis@6.3.1)
-      '@notrecode/agent-loop':
-        specifier: workspace:*
-        version: link:../../plugins/agent-loop
-      '@notrecode/codemode':
-        specifier: workspace:*
-        version: link:../../plugins/codemode
-      '@notrecode/kernel':
-        specifier: workspace:*
-        version: link:../../packages/kernel
-      '@notrecode/models':
-        specifier: workspace:*
-        version: link:../../plugins/models
-      '@notrecode/runtime':
-        specifier: workspace:*
-        version: link:../../packages/runtime
-      '@notrecode/threads':
-        specifier: workspace:*
-        version: link:../../plugins/threads
-      '@notrecode/tools-core':
-        specifier: workspace:*
-        version: link:../../plugins/tools-core
-      effect:
-        specifier: 'catalog:'
-        version: 4.1.7
-
   packages/agent-runtime-contracts:
     dependencies:
       '@notrecode/kernel':
@@ -1433,52 +1377,6 @@ importers:
       '@effect/platform-node':
         specifier: 'catalog:'
         version: 4.1.7(effect@4.1.7)(redis@6.3.1)
-
-  apps/chat-bridge-worker:
-    dependencies:
-      '@notrecode/chat-discord':
-        specifier: workspace:*
-        version: link:../../plugins/chat-discord
-      effect:
-        specifier: 'catalog:'
-        version: 4.1.7
-    devDependencies:
-      '@alchemy.run/cloudflare':
-        specifier: 'catalog:'
-        version: 2.0.0-beta.87(@effect/platform-node@4.1.7(effect@4.1.7)(redis@6.3.1))(@effect/sql-libsql@4.1.7(effect@4.1.7))(@types/node@24.19.2)(alchemy@2.0.0-beta.87(@effect/platform-node@4.1.7(effect@4.1.7)(redis@6.3.1))(effect@4.1.7)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.0))(effect@4.1.7)(typescript@7.0.2)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
-      '@cloudflare/workers-types':
-        specifier: 'catalog:'
-        version: 5.20261123.1
-      alchemy:
-        specifier: 'catalog:'
-        version: 2.0.0-beta.87(@effect/platform-node@4.1.7(effect@4.1.7)(redis@6.3.1))(effect@4.1.7)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.0)
-      wrangler:
-        specifier: 'catalog:'
-        version: 4.167.0(@cloudflare/workers-types@5.20261123.1)(@types/node@24.19.2)(vitest@5.1.2(@types/node@24.19.2)(happy-dom@21.0.4)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
-
-  apps/chat-bridge-worker/test:
-    devDependencies:
-      '@effect/platform-node':
-        specifier: 'catalog:'
-        version: 4.1.7(effect@4.1.7)(redis@6.3.1)
-      '@effect/vitest':
-        specifier: 'catalog:'
-        version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@24.19.2)(happy-dom@21.0.4)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
-      '@notrecode/chat-bridge':
-        specifier: workspace:*
-        version: link:../../../plugins/chat-bridge
-      '@notrecode/chat-bridge-worker':
-        specifier: workspace:*
-        version: link:..
-      '@notrecode/chat-discord':
-        specifier: workspace:*
-        version: link:../../../plugins/chat-discord
-      effect:
-        specifier: 'catalog:'
-        version: 4.1.7
-      wrangler:
-        specifier: 'catalog:'
-        version: 4.167.0(@cloudflare/workers-types@5.20261123.1)(@types/node@24.19.2)(vitest@5.1.2(@types/node@24.19.2)(happy-dom@21.0.4)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
 
   packages/cli-plugin:
     dependencies:
@@ -2362,6 +2260,31 @@ importers:
       happy-dom:
         specifier: 'catalog:'
         version: 21.0.4
+
+  packages/web-testing:
+    dependencies:
+      '@effect/platform-node':
+        specifier: 'catalog:'
+        version: 4.1.7(effect@4.1.7)(redis@6.3.1)
+      '@notrecode/artifacts':
+        specifier: workspace:*
+        version: link:../../plugins/artifacts
+      '@notrecode/host':
+        specifier: workspace:*
+        version: link:../host
+      '@notrecode/kernel-test':
+        specifier: workspace:*
+        version: link:../kernel/test
+      '@playwright/test':
+        specifier: 'catalog:'
+        version: 1.65.2
+      effect:
+        specifier: 'catalog:'
+        version: 4.1.7
+    devDependencies:
+      '@effect/vitest':
+        specifier: 'catalog:'
+        version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@24.19.2)(happy-dom@21.0.4)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
 
   plugins/acp:
     dependencies:
@@ -9597,6 +9520,9 @@ importers:
       '@notrecode/sdk':
         specifier: workspace:*
         version: link:../packages/sdk
+      '@notrecode/web-testing':
+        specifier: workspace:*
+        version: link:../packages/web-testing
       '@notrecode/web-tools':
         specifier: workspace:*
         version: link:../plugins/web-tools
@@ -9612,6 +9538,111 @@ importers:
       vite:
         specifier: 'catalog:'
         version: 8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)
+
+  verification/acceptance:
+    dependencies:
+      '@effect/platform-node':
+        specifier: 'catalog:'
+        version: 4.1.7(effect@4.1.7)(redis@6.3.1)
+      '@notrecode/agent-loop':
+        specifier: workspace:*
+        version: link:../../plugins/agent-loop
+      '@notrecode/agent-runtimes':
+        specifier: workspace:*
+        version: link:../../plugins/agent-runtimes
+      '@notrecode/cli':
+        specifier: workspace:*
+        version: link:../../apps/cli
+      '@notrecode/deploy':
+        specifier: workspace:*
+        version: link:../../deploy
+      '@notrecode/federation':
+        specifier: workspace:*
+        version: link:../../plugins/federation
+      '@notrecode/fleet':
+        specifier: workspace:*
+        version: link:../../plugins/fleet
+      '@notrecode/instructions':
+        specifier: workspace:*
+        version: link:../../plugins/instructions
+      '@notrecode/kernel':
+        specifier: workspace:*
+        version: link:../../packages/kernel
+      '@notrecode/memory':
+        specifier: workspace:*
+        version: link:../../plugins/memory
+      '@notrecode/models':
+        specifier: workspace:*
+        version: link:../../plugins/models
+      '@notrecode/observability':
+        specifier: workspace:*
+        version: link:../../plugins/observability
+      '@notrecode/plugin-host':
+        specifier: workspace:*
+        version: link:../../packages/plugin-host
+      '@notrecode/prompt-stash':
+        specifier: workspace:*
+        version: link:../../plugins/prompt-stash
+      '@notrecode/runs':
+        specifier: workspace:*
+        version: link:../../plugins/runs
+      '@notrecode/runtime':
+        specifier: workspace:*
+        version: link:../../packages/runtime
+      '@notrecode/sdk':
+        specifier: workspace:*
+        version: link:../../packages/sdk
+      '@notrecode/storage-sqlite':
+        specifier: workspace:*
+        version: link:../../plugins/storage-sqlite
+      '@notrecode/threads':
+        specifier: workspace:*
+        version: link:../../plugins/threads
+      '@notrecode/tools-core':
+        specifier: workspace:*
+        version: link:../../plugins/tools-core
+      '@notrecode/transport':
+        specifier: workspace:*
+        version: link:../../packages/transport
+      '@notrecode/triggers':
+        specifier: workspace:*
+        version: link:../../plugins/triggers
+      '@notrecode/workspace-jj':
+        specifier: workspace:*
+        version: link:../../plugins/workspace-jj
+      effect:
+        specifier: 'catalog:'
+        version: 4.1.7
+
+  verification/evals:
+    dependencies:
+      '@effect/platform-node':
+        specifier: 'catalog:'
+        version: 4.1.7(effect@4.1.7)(redis@6.3.1)
+      '@notrecode/agent-loop':
+        specifier: workspace:*
+        version: link:../../plugins/agent-loop
+      '@notrecode/codemode':
+        specifier: workspace:*
+        version: link:../../plugins/codemode
+      '@notrecode/kernel':
+        specifier: workspace:*
+        version: link:../../packages/kernel
+      '@notrecode/models':
+        specifier: workspace:*
+        version: link:../../plugins/models
+      '@notrecode/runtime':
+        specifier: workspace:*
+        version: link:../../packages/runtime
+      '@notrecode/threads':
+        specifier: workspace:*
+        version: link:../../plugins/threads
+      '@notrecode/tools-core':
+        specifier: workspace:*
+        version: link:../../plugins/tools-core
+      effect:
+        specifier: 'catalog:'
+        version: 4.1.7
 
 packages:
 

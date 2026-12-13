@@ -415,7 +415,7 @@ A capture is evidence, so two runs a minute apart must leave the checkout clean.
    `1m ago`: an age grows a digit as a run slows), every run or thread id becomes the same characters (`bf87168f` →
    `a1b2c3d4`), and the scratch directory reads `<scratch>`. The hover tooltip (wherever the last press left the
    pointer) is hidden from the picture.
-3. **Pixel threshold** (`apps/web/test/screenshot-write.ts`): a picture under 0.1 % changed pixels keeps the committed
+3. **Pixel threshold** (`packages/web-testing/src/screenshot-write.ts`): a picture under 0.1 % changed pixels keeps the committed
    file, which absorbs antialiasing.
 
 Measured 2026-12-06, two `NOTRECODE_SCREENSHOTS=1 node --run proofs:generate -- --only web` runs back to back: on

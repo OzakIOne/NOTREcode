@@ -123,6 +123,7 @@
     "@notrecode/host": "workspace:*",
     "@notrecode/kernel-test": "workspace:*",
     "@notrecode/storage-sqlite": "workspace:*",
+    "@notrecode/web-testing": "workspace:*",
     "@notrecode/workstream": "workspace:*",
     "@playwright/test": "catalog:",
     "happy-dom": "catalog:",

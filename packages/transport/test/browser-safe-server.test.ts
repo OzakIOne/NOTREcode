@@ -1,7 +1,8 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { Effect, FileSystem, Path, Schema } from 'effect'
-import { assertBrowserSafe, repositoryRootOf } from '@notrecode/kernel-test/browser-safe'
+import { assertBrowserSafe } from '@notrecode/kernel-test/browser-safe'
+import { repositoryRootOf } from '@notrecode/kernel-test/repository-root'
 
 /**
  * `@notrecode/transport/server` is the transport entry a page may import: the relay host code that runs in the browser

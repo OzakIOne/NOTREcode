@@ -17,7 +17,7 @@ import { type Browser, type Page, chromium } from '@playwright/test'
 import { Context, Deferred, Effect, Exit, Fiber, FileSystem, Layer, Path, Queue, Stream } from 'effect'
 import { HttpServer, HttpServerRequest, HttpServerResponse } from 'effect/http'
 import { Socket } from 'effect/socket'
-import { writeScreenshotReported } from './screenshot-write.ts'
+import { writeScreenshotReported } from '@notrecode/web-testing'
 
 /**
  * A portal through two installations, in a real browser: the owner installation opens a portal on a dev server's port,

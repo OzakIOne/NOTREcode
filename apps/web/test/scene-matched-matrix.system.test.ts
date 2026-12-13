@@ -4,7 +4,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { Effect, FileSystem, Path } from 'effect'
 import { sandboxIndex, serveSandbox } from '../sandbox/serve.ts'
 import { capturing, capturePicture, captureLink, captureViewport, matrixCells, matrixDirectory, matrixFile, sceneReady } from './scene-captures.ts'
-import { decodeScreenshot, writeScreenshot } from './screenshot-write.ts'
+import { decodeScreenshot, writeScreenshot } from '@notrecode/web-testing/screenshot-write'
 
 /**
  * One scene in every cell it can be shown in — 1280 and 390, light and dark — the phone/desktop theme matrix of

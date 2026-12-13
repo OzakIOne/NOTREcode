@@ -1,7 +1,8 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { Effect, FileSystem, Path } from 'effect'
-import { compareSwitch, decodeScreenshot, verdictFor, writeScreenshot } from './screenshot-write.ts'
+import { checkout } from '../src/checkout.ts'
+import { compareSwitch, decodeScreenshot, verdictFor, writeScreenshot } from '../src/screenshot-write.ts'
 
 const crc = (bytes: Uint8Array): number => {
   let value = 0xffffffff
@@ -89,7 +90,7 @@ describe('the screenshot writer', () => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
-      const bytes = yield* fs.readFile(path.resolve(import.meta.dirname, '..', 'artifacts', 'accounts-desktop-01-detected.png'))
+      const bytes = yield* fs.readFile(path.join((yield* checkout).web, 'artifacts', 'accounts-desktop-01-detected.png'))
       const decoded = yield* Effect.promise(() => decodeScreenshot(bytes))
       assert.isAbove(decoded.width, 1000)
       assert.isAbove(decoded.height, 500)

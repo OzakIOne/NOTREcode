@@ -2,7 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { Effect, FileSystem, Path } from 'effect'
 import { chromium, type Page } from '@playwright/test'
 import { openSettings, platform, seeAttached, seeText, settingsTab, type Viewport } from './dev-session.ts'
-import { writeScreenshotReported } from './screenshot-write.ts'
+import { writeScreenshotReported } from '@notrecode/web-testing'
 import { mintOwnerLink, servedBundle, startServe } from './served-app.ts'
 
 /**

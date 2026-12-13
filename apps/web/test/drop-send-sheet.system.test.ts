@@ -4,7 +4,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { Effect, Path } from 'effect'
 import { serveSandbox } from '../sandbox/serve.ts'
 import { capturePicture, captureLink, captureViewport, capturing, sceneClock } from './scene-captures.ts'
-import { writeScreenshot } from './screenshot-write.ts'
+import { writeScreenshot } from '@notrecode/web-testing/screenshot-write'
 
 /**
  * The Drops panel's send sheet in Chromium, on the `drop-populated` scene (its `drop.targets` fixture): a file dropped on

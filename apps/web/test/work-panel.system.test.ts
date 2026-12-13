@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test'
 import { jj } from '@notrecode/kernel-test/child'
 import { Effect, FileSystem, Path, Schema, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
-import { writeScreenshotReported } from './screenshot-write.ts'
+import { writeScreenshotReported } from '@notrecode/web-testing'
 import { fill, openSession, platform, pressKey, seeAttached, seeText, type Viewport, waitStep } from './dev-session.ts'
 
 /**

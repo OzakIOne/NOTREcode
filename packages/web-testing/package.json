@@ -1,0 +1,22 @@
+{
+  "name": "@notrecode/web-testing",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./screenshot-write": "./src/screenshot-write.ts"
+  },
+  "dependencies": {
+    "@effect/platform-node": "catalog:",
+    "@notrecode/artifacts": "workspace:*",
+    "@notrecode/host": "workspace:*",
+    "@notrecode/kernel-test": "workspace:*",
+    "@playwright/test": "catalog:",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:"
+  }
+}

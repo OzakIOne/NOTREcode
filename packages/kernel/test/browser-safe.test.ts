@@ -1,7 +1,8 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { Cause, Effect, Exit, FileSystem, Path } from 'effect'
-import { assertBrowserSafe, nodeGlobalsOf, repositoryRootOf, specifiersOf } from './browser-safe.ts'
+import { assertBrowserSafe, nodeGlobalsOf, specifiersOf } from './browser-safe.ts'
+import { repositoryRootOf } from './repository-root.ts'
 
 const refusalOf = (exit: Exit.Exit<unknown, unknown>) => (Exit.isFailure(exit) ? Cause.pretty(exit.cause) : '')
 

@@ -5,7 +5,7 @@ import { Config, Console, Effect, FileSystem, Option, Path, Runtime, Schema, Std
 import { builtinOperations } from '../../../apps/cli/src/exposed/builtin-operations.gen.ts'
 import { exposedPlan } from '../../../apps/cli/src/exposed/plan.ts'
 import { captureStyle, installCaptureClock, settledForCapture, steadyCapture } from '../../../apps/web/test/capture-steady.ts'
-import { writeScreenshotReported } from '../../../apps/web/test/screenshot-write.ts'
+import { writeScreenshotReported } from '@notrecode/web-testing'
 import { CaptureFreshness } from '../../../tooling/capture-freshness/freshness.ts'
 import { Features, generatedPath } from '../features/check.ts'
 import { decodeFile, GeneratedEvidence, type UiTarget } from '../features/schema.ts'

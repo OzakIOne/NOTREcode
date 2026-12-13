@@ -142,6 +142,10 @@
   },
   "overrides": [
     {
+      "files": ["packages/web-testing/src/**"],
+      "rules": { "notrecode/no-raw-error-in-effect": "off", "antislop/no-export-bag": "off" }
+    },
+    {
       "files": ["packages/runtime-contracts/src/wall-clock.ts"],
       "rules": { "no-restricted-properties": "off" }
     }
