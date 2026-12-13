@@ -420,14 +420,15 @@ const reservePort: Effect.Effect<number> = Effect.scoped(
  * One real `notre serve` from the run's shared bundle on a scratch home, with the people a multiplayer proof needs and the
  * browser that shows them. The owner and each guest (`guests: ['mate']`) sign in with a token of their own
  * (`secret:OWNER`, `secret:MATE`); the server binds a reserved port behind a public name the browser resolves to
- * loopback, so an invitation link opens. `plugins` adds builtin plugin config, `turns` a scripted model. `call` invokes an
- * operation as a participant (its JSON text, or the test dies with the server's answer), `loginLink` mints that
- * participant's sign-in link, and `open` gives a page in a browser context of its own: two people never share a cookie.
+ * loopback, so an invitation link opens. `plugins` adds builtin plugin config (`enabled: true` turns on one the shipped
+ * profile leaves off), `turns` a scripted model. `call` invokes an operation as a participant (its JSON text, or the test
+ * dies with the server's answer), `loginLink` mints that participant's sign-in link, and `open` gives a page in a browser
+ * context of its own: two people never share a cookie.
  */
 export const servedSession = Effect.fn('served session open')(function* (
   options: {
     readonly guests?: ReadonlyArray<string>
-    readonly plugins?: Readonly<Record<string, { readonly config: object }>>
+    readonly plugins?: Readonly<Record<string, { readonly enabled?: boolean; readonly config: object }>>
     readonly turns?: ReadonlyArray<SerializedTurn>
     readonly browserArgs?: ReadonlyArray<string>
   } = {},

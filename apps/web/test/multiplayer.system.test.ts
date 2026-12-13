@@ -70,8 +70,8 @@ const bootServe = (options: { readonly turns: ReadonlyArray<SerializedTurn>; rea
       guests: options.mate === true ? ['mate'] : [],
       turns: options.turns,
       plugins: {
-        // A one-second heartbeat, so a chip hears a watcher arrive and move within the test's waits.
-        presence: { config: { heartbeatMillis: 1_000 } },
+        // Off in the shipped profile (fdd717fa76f6); a one-second heartbeat, so a chip hears a watcher arrive and move within the test's waits.
+        presence: { enabled: true, config: { heartbeatMillis: 1_000 } },
         'agent-loop': { config: { agents: [{ id: 'default', model: 'scripted/default' }] } },
       },
     })
