@@ -1,7 +1,6 @@
 import * as NodeSocket from '@effect/platform-node/NodeSocket'
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
-import { portalsPanel } from './ui-metadata.ts'
-import { serveUiFolder } from '@notrecode/docklayout/serve-ui'
+import { portalsPanel, portalsStatusItem } from './ui-metadata.ts'
 import { KeyIdentities, loadInstallationIdentity } from '@notrecode/federation'
 import { type KeyIdentity } from '@notrecode/federation/identity'
 import {
@@ -24,7 +23,7 @@ import { RelayCarriers } from '@notrecode/relay/carrier'
 import { PortalChannelRefused, RelayPortals } from '@notrecode/relay/config'
 import { relayStatus } from '@notrecode/relay/contracts'
 import { migrate } from '@notrecode/storage'
-import { Clock, Context, Effect, Layer, Option, Path, PubSub, Schema, Stream } from 'effect'
+import { Clock, Context, Effect, Layer, Option, PubSub, Schema, Stream } from 'effect'
 import { Digest, SecureRandom, Signature } from 'effect/crypto'
 import { FetchHttpClient, HttpClient } from 'effect/http'
 import { Socket } from 'effect/socket'
@@ -108,13 +107,6 @@ const describeError = (error: unknown): string =>
   error instanceof Error
     ? error.message
     : Option.match(Schema.decodeUnknownOption(FailureMessage)(error), { onNone: () => 'the portal stream failed', onSome: each => each.message })
-
-/** The plugin's own `ui/` folder, served through `ui.module` like every plugin's UI (`serveUiFolder`). */
-const uiRoot = Effect.gen(function* () {
-  const path = yield* Path.Path
-
-  return path.resolve(yield* path.fromFileUrl(new URL('..', import.meta.url)))
-})
 
 const storeFailure = (message: string) =>
   new PortalStorageFailure({ message, hint: 'Retry; if it keeps failing, check that the SQLite database file is writable and not locked.' })
@@ -918,24 +910,7 @@ export const portalsPlugin = (options: PortalsPluginOptions = {}) =>
         })
 
       // The status bar's count of this thread's open portals (`statusbar.items`): off with `plugins.builtin.portals.config.panel`.
-      const ui = settings.panel
-        ? [
-            yield* serveUiFolder({ plugin: 'portals', root: yield* uiRoot }),
-            contributeUi({
-              plugin: 'portals',
-              entries: [
-                {
-                  _tag: 'SlotItem',
-                  plugin: 'portals',
-                  slot: 'statusbar.items',
-                  id: 'portals.status',
-                  title: 'Portals',
-                  source: { _tag: 'Module', path: 'ui/portals-status.js' },
-                },
-              ],
-            }),
-          ]
-        : []
+      const ui = settings.panel ? [contributeUi({ plugin: 'portals', entries: [portalsStatusItem] })] : []
 
       return [
         contribute(portalsOpen).impl({ name: 'sqlite-listen', strength: 'default', run: open }),

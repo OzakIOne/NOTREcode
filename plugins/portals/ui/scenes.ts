@@ -61,6 +61,9 @@ const open: PortalListed = {
   status: 'open',
 }
 
+/** A second open portal, so the status chip (`src/ui/status.ts`) reads `2 portals` and its list has two rows. */
+const api: PortalListed = { ...open, id: 'ptl_h5j6k7l8m9n0', port: 8787, process: 'api', title: 'The API preview', expiresAt: captured + 50 * minute }
+
 const portals = (rows: ReadonlyArray<PortalListed>) => ({ ok: true as const, output: rows })
 
 /** No managed process on this installation: the panel offers Share another port from its empty state. */
@@ -122,6 +125,26 @@ export default defineScenes({
       viewport: 'desktop',
       fixtures: [
         { operation: 'portals.list', reply: portals([open, closed, expired]) },
+        { operation: 'processes.list', reply: listening },
+      ],
+    },
+    {
+      id: 'portals-status-populated',
+      label: 'The status bar counts two open portals and leaves the ended ones out',
+      state: 'populated',
+      viewport: 'desktop',
+      fixtures: [
+        { operation: 'portals.list', reply: portals([open, api, closed, expired]) },
+        { operation: 'processes.list', reply: listening },
+      ],
+    },
+    {
+      id: 'portals-status-phone',
+      label: 'The status bar portals chip on a phone',
+      state: 'phone',
+      viewport: 'phone',
+      fixtures: [
+        { operation: 'portals.list', reply: portals([open, api, closed, expired]) },
         { operation: 'processes.list', reply: listening },
       ],
     },

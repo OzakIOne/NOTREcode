@@ -29,6 +29,7 @@ import { PluginNeeds } from '@notrecode/web-plugin/plugin-needs'
 import { PluginNeed } from '@notrecode/runtime-contracts/plugin-needs'
 import { KernelClient } from '@notrecode/web-plugin/client'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
+import { openTab, timeLeft } from './portal-rows.ts'
 
 /**
  * The Portals panel (`plans/portals.md` §2.9): one thread's local ports, each reachable by everyone who may read the
@@ -327,15 +328,6 @@ export class ClosePortal extends Command.Service<ClosePortal>()('portals-island/
   )
 }
 
-/** Opens `url` in a new tab and says whether the browser took it: a pop-up blocker answers null. */
-const openTab = (url: string): boolean => {
-  const opened = globalThis.open?.(url, '_blank')
-  if (opened === null || opened === undefined) return false
-  // The portal's origin must not reach back into the shell through `window.opener`.
-  opened.opener = null
-  return true
-}
-
 /** `portals.ticket`: a single-use gateway URL for a browser, valid for 60 seconds after it is minted. */
 export class MintTicket extends Command.Service<MintTicket>()('portals-island/MintTicket', {
   args: { id: Schema.String },
@@ -478,15 +470,6 @@ const PortalsDef = Html.component({ name: 'Portals', model: PortalsModel, messag
 
 /** `2026-11-26 18:02` in UTC: the same moment in every reader's browser. */
 const moment = (at: number): string => new Date(at).toISOString().slice(0, 16).replace('T', ' ')
-
-/** What a portal has left, in the user's words: `closed` and `expired` are states, not remaining time. */
-const left = (row: PortalRow, now: number): string => {
-  if (row.closedAt !== null) return 'closed'
-  if (row.status === 'expired' || row.expiresAt <= now) return 'expired'
-  const minutes = Math.floor((row.expiresAt - now) / 60_000)
-  const hours = Math.floor(minutes / 60)
-  return hours === 0 ? `${minutes} min left` : `${hours} h ${minutes % 60} min left`
-}
 
 const lifetimeOf = (seconds: string): string => lifetimes.find(lifetime => String(lifetime.seconds) === seconds)?.label ?? '8 h'
 
@@ -673,7 +656,7 @@ const listeningRowView = PortalsDef.fragment((h, model: PortalsModel, entry: Lis
 
 /** What a portal has left as a chip: green while it runs, quiet once closed, amber once it ran out. */
 const leftChip = PortalsDef.fragment((h, model: PortalsModel, row: PortalRow) => {
-  const text = left(row, model.now)
+  const text = timeLeft(row, model.now)
   const tone = row.status === 'open' ? panelClasses.chipSuccess : row.status === 'expired' ? panelClasses.chipWarning : panelClasses.chip
   return h.span
     .attr('data-portal-left', text)

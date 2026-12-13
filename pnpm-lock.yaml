@@ -6684,9 +6684,6 @@ importers:
       '@notrecode/design':
         specifier: workspace:*
         version: link:../../packages/design
-      '@notrecode/docklayout':
-        specifier: workspace:*
-        version: link:../../packages/docklayout
       '@notrecode/federation':
         specifier: workspace:*
         version: link:../federation
@@ -6711,9 +6708,6 @@ importers:
       '@notrecode/storage':
         specifier: workspace:*
         version: link:../../packages/storage
-      '@notrecode/storage-sqlite':
-        specifier: workspace:*
-        version: link:../storage-sqlite
       '@notrecode/transport':
         specifier: workspace:*
         version: link:../../packages/transport
@@ -6730,6 +6724,9 @@ importers:
       '@notrecode/kernel-test':
         specifier: workspace:*
         version: link:../../packages/kernel/test
+      '@notrecode/storage-sqlite':
+        specifier: workspace:*
+        version: link:../storage-sqlite
       '@notrecode/threads':
         specifier: workspace:*
         version: link:../threads
