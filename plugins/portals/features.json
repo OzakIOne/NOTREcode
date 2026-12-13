@@ -78,8 +78,8 @@
         },
         {
           "kind": "unit",
-          "file": "plugins/portals/test/status-ui.test.ts",
-          "test": "counts the thread’s open portals, leaving a closed one out"
+          "file": "plugins/portals/test/status.effect.test.ts",
+          "test": "counts the open portals and draws nothing for a thread with none"
         },
         {
           "kind": "screenshot",

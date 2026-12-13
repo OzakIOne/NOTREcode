@@ -12,3 +12,13 @@ export const portalsPanel = {
   description: 'The ports this thread exposes, and who can open them.',
   source: { _tag: 'Island', module: '@notrecode/portals/ui/portals' },
 } satisfies UiContribution
+
+/** The status bar's count of the focused thread's open portals: nothing for a thread with none. */
+export const portalsStatusItem = {
+  _tag: 'SlotItem',
+  plugin: 'portals',
+  slot: 'statusbar.items',
+  id: 'portals.status',
+  title: 'Portals',
+  source: { _tag: 'Island', module: '@notrecode/portals/ui/status' },
+} satisfies UiContribution
