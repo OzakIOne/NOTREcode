@@ -132,6 +132,47 @@
           "test": "a run with no workspace ships no snapshot: a cwd holding a database and .env never reaches the worker"
         }
       ]
+    },
+    {
+      "id": "hosts-panel",
+      "title": "See, name, weigh, pause, annotate, forget and add the fleet's machines from the web",
+      "summary": "The Fleet panel lists every host the coordinator knows with its status, resources, the threads it works on and its note; a row opens Name, Auto weight, Pause, Note and Forget (previewed first). Add a machine shows the join command with a countdown to the token's lifetime, renews it when it runs out and names a tailnet machine picked from the list. The status bar counts connected and paused hosts and opens the panel.",
+      "surfaces": ["web"],
+      "operations": ["fleet.hosts", "fleet.hostSet", "fleet.hostForget", "fleet.enroll", "fleet.candidates"],
+      "evidence": {
+        "web": {
+          "scenes": ["fleet-hosts-populated", "fleet-hosts-phone", "fleet-hosts-empty", "fleet-hosts-loading", "fleet-hosts-error"],
+          "screenshots": ["plugins/fleet/artifacts/fleet-desktop-01-hosts.png", "plugins/fleet/artifacts/fleet-phone-01-hosts.png"],
+          "recordings": []
+        }
+      },
+      "proof": [
+        {
+          "kind": "scene",
+          "file": "plugins/fleet/test/fleet-ui.effect.test.ts",
+          "test": "lists each host with its status, resources, work and note, and says when none joined"
+        },
+        {
+          "kind": "scene",
+          "file": "plugins/fleet/test/fleet-ui.effect.test.ts",
+          "test": "renames, weighs, pauses, resumes and annotates the open host through fleet.hostSet, then reads the roster again"
+        },
+        {
+          "kind": "scene",
+          "file": "plugins/fleet/test/fleet-ui.effect.test.ts",
+          "test": "shows the join command with a countdown, copies it, names a suggested machine and renews it once it expires"
+        },
+        {
+          "kind": "scene",
+          "file": "plugins/fleet/test/fleet-ui.effect.test.ts",
+          "test": "two instances keep their own open row and join command"
+        },
+        {
+          "kind": "screenshot",
+          "desktop": "plugins/fleet/artifacts/fleet-desktop-01-hosts.png",
+          "phone": "plugins/fleet/artifacts/fleet-phone-01-hosts.png"
+        }
+      ]
     }
   ]
 }

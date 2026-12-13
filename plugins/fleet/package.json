@@ -15,12 +15,15 @@
     "./cli/worker": "./src/cli/worker.ts",
     "./cli/drain": "./src/cli/drain.ts",
     "./tui/fleet": "./src/tui/fleet.ts",
+    "./ui/hosts-panel": "./src/ui/hosts-panel.ts",
+    "./ui/fleet-chip": "./src/ui/fleet-chip.ts",
     "./testing": "./src/testing.ts"
   },
   "dependencies": {
     "@effect/platform-node": "catalog:",
+    "@effect/ui": "catalog:",
     "@notrecode/cli-plugin": "workspace:*",
-    "@notrecode/docklayout": "workspace:*",
+    "@notrecode/design": "workspace:*",
     "@notrecode/host": "workspace:*",
     "@notrecode/keep-awake": "workspace:*",
     "@notrecode/kernel": "workspace:*",
@@ -30,6 +33,7 @@
     "@notrecode/runtime-contracts": "workspace:*",
     "@notrecode/tools-core": "workspace:*",
     "@notrecode/triggers": "workspace:*",
+    "@notrecode/web-plugin": "workspace:*",
     "effect": "catalog:"
   },
   "notrecode": {
