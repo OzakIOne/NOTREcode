@@ -2,7 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { invokeOperation } from '@notrecode/kernel-test/child'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Schema } from 'effect'
-import { fill, openSession, platform, press, pressKey, seeAttached, seeText, seeVisible, type Viewport } from './dev-session.ts'
+import { fill, openSession, platform, press, pressKey, seeAttached, seeText, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
  * The Agents panel (DSH's Agents › Directory) on the real dev app: a person creates an agent, gives it a brief and a

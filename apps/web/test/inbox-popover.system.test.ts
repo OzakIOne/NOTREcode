@@ -1,6 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
-import { click, fill, openSession, platform, press, pressKey, seeText, seeVisible, type Viewport } from './dev-session.ts'
+import { click, fill, openSession, platform, press, pressKey, seeText, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
  * The notification center (owner round 11; Linear's and Notion's inbox popovers): the rail foot's bell opens the inbox in

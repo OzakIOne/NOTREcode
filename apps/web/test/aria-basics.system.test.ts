@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect } from 'effect'
-import { openSession, platform, seeAttached, seeVisible, type Viewport } from './dev-session.ts'
+import { openSession, platform, seeAttached, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
  * Owner round 17 (item 6): an ARIA pass over the main surfaces, as a focused check since no axe-style library is

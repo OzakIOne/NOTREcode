@@ -2,8 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { pageCallOp, PageAccessibilitySnapshot, PageVisibleErrors } from '@notrecode/webmcp/contracts'
 import { Effect, Schema } from 'effect'
 import { AxTree, compareWithPlatform, platformNames } from './ax-tree.ts'
-import { openSession, platform, seeAttached, type Viewport, webmcpBrowser } from './dev-session.ts'
-import { pageCaller, pairedTools } from './paired-page.ts'
+import { openSession, pageCaller, pairedTools, platform, seeAttached, type Viewport, webmcpBrowser } from '@notrecode/web-testing'
 
 const variants: ReadonlyArray<Viewport> = [
   { name: 'desktop', width: 1280, height: 800 },

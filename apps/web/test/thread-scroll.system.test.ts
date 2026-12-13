@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
 import type { Locator } from '@playwright/test'
-import { openSession, platform } from './dev-session.ts'
+import { openSession, platform } from '@notrecode/web-testing'
 
 const viewport = { name: 'desktop', width: 1280, height: 800 }
 const transcript = Array.from({ length: 60 }, (_, index) => `Paragraph ${index + 1}. Reading an earlier reply.`).join('\n\n')

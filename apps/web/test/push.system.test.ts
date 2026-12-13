@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Context, Effect, FileSystem, Layer, Path } from 'effect'
 import { KeyFormat, SecureRandom, Signature } from 'effect/crypto'
-import { openSession, openSettings, platform, seeAttached, seeText, settingsTab, type Viewport } from './dev-session.ts'
+import { openSession, openSettings, platform, seeAttached, seeText, settingsTab, type Viewport } from '@notrecode/web-testing'
 
 const viewports: ReadonlyArray<Viewport> = [
   { name: 'desktop', width: 1280, height: 800 },

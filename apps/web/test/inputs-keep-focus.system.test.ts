@@ -1,8 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect, Schema } from 'effect'
-import { openMenu, openSession, platform, seeAttached, seeVisible, type Viewport, webmcpBrowser } from './dev-session.ts'
-import { pairedTools } from './paired-page.ts'
+import { openMenu, openSession, pairedTools, platform, seeAttached, seeVisible, type Viewport, webmcpBrowser } from '@notrecode/web-testing'
 import { jjIdentity, makeProject, pluginsOffByDefault } from './all-kinds-session.ts'
 
 /**

@@ -2,7 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Path, Schema, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
-import { openSession, platform, seeAttached, seeVisible, type Viewport } from './dev-session.ts'
+import { openSession, platform, seeAttached, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
  * The check results card under a `checks.run` tool row, in the real app: the plugin's own Effect UI island

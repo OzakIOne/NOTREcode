@@ -3,8 +3,7 @@ import * as NodeSocketServer from '@effect/platform-node/NodeSocketServer'
 import { chromium, type Browser, type BrowserContext, type Page } from '@playwright/test'
 import { Effect, FileSystem, Option, Path, Schema, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
-import { platform, type Viewport } from './dev-session.ts'
-import { servedBundle } from './served-app.ts'
+import { platform, servedBundle, type Viewport } from '@notrecode/web-testing'
 
 /**
  * Multiplayer M8 on the real app (plans/work/multiplayer.md §9), and owner round 38's "invite in two clicks": Sam at 1280

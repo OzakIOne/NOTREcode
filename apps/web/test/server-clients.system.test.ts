@@ -3,12 +3,20 @@ import { Host } from '@notrecode/host'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Option, Path, Schema, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
-import { openSession, platform, pointAtServer, seeAttached, seeText, webmcpBrowser, type Viewport } from './dev-session.ts'
-import { pairedTools } from './paired-page.ts'
+import {
+  openSession,
+  pairedTools,
+  platform,
+  pointAtServer,
+  seeAttached,
+  seeText,
+  setupLeft,
+  stopSupervisorOnClose,
+  type Viewport,
+  webmcpBrowser,
+  writeScreenshotReported,
+} from '@notrecode/web-testing'
 import { seePopoverContract } from './popover-contract.ts'
-import { stopSupervisorOnClose } from '@notrecode/web-testing'
-import { writeScreenshotReported } from '@notrecode/web-testing'
-import { setupLeft } from './served-app.ts'
 
 /**
  * The `server-clients` web surface on the real thing: a real `notre serve` process tracks its connections, a real `notre`

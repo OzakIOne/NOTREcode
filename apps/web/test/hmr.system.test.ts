@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem } from 'effect'
-import { fill, openSession, platform, press, seeText, seeVisible, composerValue } from './dev-session.ts'
+import { composerValue, fill, openSession, platform, press, seeText, seeVisible } from '@notrecode/web-testing'
 
 /**
  * Hot reload with state kept (plans/17 W1, `apps/web/README.md` Open 1): with `NOTRECODE_EFFECT_UI_DEVTOOLS=1` the dev

@@ -2,7 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { runChild } from '@notrecode/kernel-test/child'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Path } from 'effect'
-import { fill, openSession, platform, pressKey, seeAttached, seeVisible, type Viewport } from './dev-session.ts'
+import { fill, openSession, platform, pressKey, seeAttached, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
  * The VCS graph on a plain git project (owner round 12: "it should just work with git & no jj"), on the real dev app at

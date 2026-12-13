@@ -3,8 +3,7 @@ import * as NodeSocketServer from '@effect/platform-node/NodeSocketServer'
 import { chromium, type Browser, type BrowserContext, type Page } from '@playwright/test'
 import { Effect, FileSystem, Option, Path, Schema, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
-import { openSession, openSettings, pickOption, platform, settingsTab, type Viewport } from './dev-session.ts'
-import { servedBundle, setupLeft } from './served-app.ts'
+import { openSession, openSettings, pickOption, platform, servedBundle, settingsTab, setupLeft, type Viewport } from '@notrecode/web-testing'
 
 /**
  * Two proofs on the real app (plans/17 MB1 and NF3).

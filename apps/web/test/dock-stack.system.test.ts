@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect } from 'effect'
-import { openSession, platform, seeAttached, seeGone, type Viewport, waitStep } from './dev-session.ts'
+import { openSession, platform, seeAttached, seeGone, type Viewport, waitStep } from '@notrecode/web-testing'
 
 /**
  * A side area stacks two groups (owner round 7, item 1): a main tab dragged with real mouse events onto the lower half

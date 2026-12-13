@@ -1,8 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect, FileSystem, Schema } from 'effect'
 import { Created, jjIdentity, makeProject, panelsOf, stateOf } from './all-kinds-session.ts'
-import { openSession, platform, seeAttached, type Viewport, webmcpBrowser } from './dev-session.ts'
-import { pairedTools } from './paired-page.ts'
+import { openSession, pairedTools, platform, seeAttached, type Viewport, webmcpBrowser } from '@notrecode/web-testing'
 
 /**
  * The panels the round-28 audit redesigned (docs/research/panel-audit-2026-12-05.md), on the real dev app at 1280 and

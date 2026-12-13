@@ -1,6 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect, Option, Schema } from 'effect'
-import { click, openMenu, openSession, pickOption, platform, pressKey, seeAttached, seeGone, seeVisible, type Viewport } from './dev-session.ts'
+import { click, openMenu, openSession, pickOption, platform, pressKey, seeAttached, seeGone, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
  * An attributed done on the board ([plans/17](../../../plans/17-verification-debt.md) AM3): a person publishes a task

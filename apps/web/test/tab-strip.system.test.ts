@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect } from 'effect'
-import { openSession, platform, type Viewport } from './dev-session.ts'
+import { openSession, platform, type Viewport } from '@notrecode/web-testing'
 
 /**
  * A strip's `+` and a tab's menu (owner round 4, items 6 and 12): every strip ends with a `+` right after its last tab,

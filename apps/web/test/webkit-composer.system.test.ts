@@ -1,8 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import { webkit, type Browser, type Page } from '@playwright/test'
 import { Console, Effect, FileSystem, Option, Path, Schema, Stream } from 'effect'
-import { devReady, startDevChild } from '@notrecode/web-testing'
-import { fill, platform, seeAttached, seeText, type Viewport, composerValue } from './dev-session.ts'
+import { composerValue, devReady, fill, platform, seeAttached, seeText, startDevChild, type Viewport } from '@notrecode/web-testing'
 
 /**
  * The composer and the phone drawer on WebKit (plans/17-verification-debt.md W2): Safari is the second engine a person

@@ -2,7 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { runChild } from '@notrecode/kernel-test/child'
 import { Effect, FileSystem, Path, Schema } from 'effect'
 import { openFolds } from './fixtures/folds.ts'
-import { fill, notreCli, openSession, platform, press, seeAttached, seeText, seeVisible, type Viewport } from './dev-session.ts'
+import { fill, notreCli, openSession, platform, press, seeAttached, seeText, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
  * Owner round 13 (R13-I): the new-thread page says where a thread will work, as t3code's run context and DSH's own

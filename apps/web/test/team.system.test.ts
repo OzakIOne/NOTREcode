@@ -2,7 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Path, Schema } from 'effect'
 import { invokeOperation, jj } from '@notrecode/kernel-test/child'
-import { fill, openSession, platform, pressKey, seeAttached, seeText, type Viewport } from './dev-session.ts'
+import { fill, openSession, platform, pressKey, seeAttached, seeText, type Viewport } from '@notrecode/web-testing'
 
 /**
  * The Team panel on the real app (`plans/04-federation-multiplayer.md`, chunk E): a scratch JJ repository with a github remote, a team

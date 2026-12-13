@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import { invokeOperation } from '@notrecode/kernel-test/child'
 import { Effect, Schedule, Schema } from 'effect'
-import { fill, openSession, platform, press, seeText, type Viewport } from './dev-session.ts'
+import { fill, openSession, platform, press, seeText, type Viewport } from '@notrecode/web-testing'
 
 /**
  * DSH's "Since you left": the page reports where the reader read a thread (`threads.see`); a turn that runs while no

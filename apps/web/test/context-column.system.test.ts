@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Path, Schema } from 'effect'
 import { contextColumnKey } from '../src/web/shell/context-column-state.ts'
 import { railOfferedKey } from '../src/web/shell/rail-offers.ts'
-import { openSession, platform, seeAttached, seeText, type Viewport } from './dev-session.ts'
+import { openSession, platform, seeAttached, seeText, type Viewport } from '@notrecode/web-testing'
 
 /**
  * The thread's context column (owner round 39, t3code's and Claude's right-side cards), on the real dev app with real

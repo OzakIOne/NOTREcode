@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Clock, Effect, FileSystem } from 'effect'
-import { fill, notreCli, openSession, platform, press, pressKey, seeAttached, seeText, seeVisible, type Viewport } from './dev-session.ts'
+import { fill, notreCli, openSession, platform, press, pressKey, seeAttached, seeText, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
  * DSH's AI accounts panel (owner round 7, r7-img3): the accounts on the left, the selected one's header and its Models,

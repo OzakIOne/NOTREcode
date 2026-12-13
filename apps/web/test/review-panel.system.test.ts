@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test'
 import { ThreadDiff } from '@notrecode/reviews/thread-diff'
 import { Effect, FileSystem, Path, Schema } from 'effect'
 import { invokeOperation, jj } from '@notrecode/kernel-test/child'
-import { fill, openSession, openThreads, platform, pressKey, seeAttached, seeText, text, type Viewport } from './dev-session.ts'
+import { fill, openSession, openThreads, platform, pressKey, seeAttached, seeText, text, type Viewport } from '@notrecode/web-testing'
 
 /**
  * The Review island on the real app, on a real change set: a scratch JJ repository whose base holds the files a thread

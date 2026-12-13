@@ -1,0 +1,21 @@
+{
+  "name": "@notrecode/webmcp-test",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "devDependencies": {
+    "@effect/ui": "catalog:",
+    "@effect/vitest": "catalog:",
+    "@notrecode/docklayout": "workspace:*",
+    "@notrecode/host": "workspace:*",
+    "@notrecode/kernel": "workspace:*",
+    "@notrecode/kernel-test": "workspace:*",
+    "@notrecode/mcp": "workspace:*",
+    "@notrecode/runtime-contracts": "workspace:*",
+    "@notrecode/web-testing": "workspace:*",
+    "@notrecode/webmcp": "workspace:*",
+    "effect": "catalog:",
+    "happy-dom": "catalog:"
+  }
+}

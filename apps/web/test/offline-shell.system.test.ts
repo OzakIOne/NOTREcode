@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Path } from 'effect'
-import { openSession, platform, type Viewport } from './dev-session.ts'
+import { openSession, platform, type Viewport } from '@notrecode/web-testing'
 
 /**
  * The offline shell: an installed notrecode opens without a network, and holds no secret while it does.

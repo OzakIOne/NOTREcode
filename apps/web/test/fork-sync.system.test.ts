@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect, FileSystem, Path, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
-import { notreCli, openSession, openSettings, platform, seeText, seeVisible, settingsTab, type Viewport } from './dev-session.ts'
+import { notreCli, openSession, openSettings, platform, seeText, seeVisible, settingsTab, type Viewport } from '@notrecode/web-testing'
 
 /**
  * Owner round 26 (item 5): a notrecode fork, first-class. The installation watches a fork whose upstream released v0.2.0

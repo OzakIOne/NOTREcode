@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Path } from 'effect'
 import { ShellRegions } from '../src/web/shell/regions.ts'
 import { ThreadRegions } from '../src/web/shell/thread/thread-regions.ts'
-import { openSession, platform, pressKey, seeText, type Viewport, waitStep } from './dev-session.ts'
+import { openSession, platform, pressKey, seeText, type Viewport, waitStep } from '@notrecode/web-testing'
 
 /**
  * The thread panel's regions on the real page (`plans/work`, U5): a thread tab's header, body and composer are each a

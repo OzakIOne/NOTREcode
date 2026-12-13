@@ -1,6 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
-import { fill, openSession, platform, press, seeText, type Viewport } from './dev-session.ts'
+import { fill, openSession, platform, press, seeText, type Viewport } from '@notrecode/web-testing'
 
 /**
  * DSH's composer row (owner round 5, r5-img7/8): a ⋯ beside the model lists the thread's plugins' actions (Ask a side

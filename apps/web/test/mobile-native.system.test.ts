@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect } from 'effect'
-import { fill, openSession, platform, press, seeVisible, type Viewport } from './dev-session.ts'
+import { fill, openSession, platform, press, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
  * The phone fixes that need a real host to break (plans/17 W13, mobile-native): a touch screen zooms into an input

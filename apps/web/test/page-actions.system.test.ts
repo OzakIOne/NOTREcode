@@ -1,8 +1,18 @@
 import { assert, describe, it } from '@effect/vitest'
 import { pageTools } from '@notrecode/webmcp/driver'
-import { pairedTools } from './paired-page.ts'
+import {
+  composerValue,
+  openSession,
+  openSettings,
+  pairedTools,
+  platform,
+  seeAttached,
+  seeText,
+  settingsTab,
+  type Viewport,
+  webmcpBrowser,
+} from '@notrecode/web-testing'
 import { Effect, Schema } from 'effect'
-import { openSession, openSettings, platform, seeAttached, seeText, settingsTab, type Viewport, webmcpBrowser, composerValue } from './dev-session.ts'
 
 const variants: ReadonlyArray<Viewport> = [
   { name: 'desktop', width: 1280, height: 800 },

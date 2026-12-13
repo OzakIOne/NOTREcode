@@ -2,7 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Path, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
-import { fill, openSession, platform, press, pressKey, seeVisible, text, type Viewport } from './dev-session.ts'
+import { fill, openSession, platform, press, pressKey, seeVisible, text, type Viewport } from '@notrecode/web-testing'
 
 /**
  * The Problems panel on the real dev app, at 1280 and 390 px: a thread writes two files, one with an error and one with a

@@ -7,6 +7,7 @@ import {
   fill,
   openSession,
   openSettings,
+  pairedTools,
   platform,
   press,
   pressKey,
@@ -15,8 +16,7 @@ import {
   settingsTab,
   type Viewport,
   webmcpBrowser,
-} from './dev-session.ts'
-import { pairedTools } from './paired-page.ts'
+} from '@notrecode/web-testing'
 
 /**
  * The workbench in the real app: thread tabs per thread with live titles, a plugin's panel kind opened twice with

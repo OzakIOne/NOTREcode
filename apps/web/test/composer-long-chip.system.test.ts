@@ -1,6 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
-import { openSession, platform, seeAttached, seeText } from './dev-session.ts'
+import { openSession, platform, seeAttached, seeText } from '@notrecode/web-testing'
 
 /**
  * QA rerun 2026-12-12 N3: at 1280 with the context column open, the chip `Codex (existing login) gpt-6.3-astra · Low`

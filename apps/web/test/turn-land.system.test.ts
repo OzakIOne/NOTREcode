@@ -2,7 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { invokeOperation, jj } from '@notrecode/kernel-test/child'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Path, Schema } from 'effect'
-import { fill, openSession, platform, press, seeAttached, seeText, type Viewport, waitStep } from './dev-session.ts'
+import { fill, openSession, platform, press, seeAttached, seeText, type Viewport, waitStep } from '@notrecode/web-testing'
 
 /**
  * VISION 5.18 on the real dev app: a turn that finished with revisions to land ends with dshfiles' turn-end offer, and

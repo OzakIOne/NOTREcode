@@ -1,8 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Host } from '@notrecode/host'
 import { Effect, FileSystem, Option, Path, Schedule } from 'effect'
-import { platform } from './dev-session.ts'
-import { servedBundle, startServe, startServeThroughLauncher } from './served-app.ts'
+import { platform, servedBundle, startServe, startServeThroughLauncher } from '@notrecode/web-testing'
 
 /**
  * A built scratch server dies with the test that launched it. The bundle proofs spawn real `notre serve` processes, and a

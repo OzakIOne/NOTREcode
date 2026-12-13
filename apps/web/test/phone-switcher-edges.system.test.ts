@@ -1,6 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
-import { openSession, platform, seeAttached, type Viewport } from './dev-session.ts'
+import { openSession, platform, seeAttached, type Viewport } from '@notrecode/web-testing'
 
 /**
  * The phone's tab switcher on first load (dogfood 2026-12-04 #12): the rail's views are tabs too, so the strip scrolls

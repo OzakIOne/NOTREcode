@@ -2,9 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { chromium, type Browser, type Page } from '@playwright/test'
 import { Effect, FileSystem, Option, Path, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
-import { servedBundle, setupLeft } from './served-app.ts'
-import { platform, type Viewport } from './dev-session.ts'
-import { servedPairedTools } from './paired-page.ts'
+import { platform, servedBundle, servedPairedTools, setupLeft, type Viewport } from '@notrecode/web-testing'
 
 /**
  * Every plugin panel on the real `notre serve`, from the built bundle in a directory that holds no checkout. The page's

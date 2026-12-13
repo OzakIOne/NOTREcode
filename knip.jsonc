@@ -27,6 +27,9 @@
         "tooling/test-select/main.ts",
         // `node --run burst:plan|precheck|tally` is the burst kit's one command: the skill and the workflow template run it by path.
         "tooling/burst/main.ts",
+        // `node tooling/codemods/web-testing-imports.ts [--write]` moved the web test harness's imports onto its package once;
+        // kept for the branches still carrying the old relative imports.
+        "tooling/codemods/web-testing-imports.ts",
         // `node tooling/vitest/load-sensitive-main.ts <log>…` (verification/README.md) reads saved run logs.
         "tooling/vitest/load-sensitive-main.ts",
         // vitest.config.ts adds `tooling/vitest/trace-reads.ts` to setupFiles only when NOTRECODE_TRACE_READS=1 (main-check's

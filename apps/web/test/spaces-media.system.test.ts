@@ -3,7 +3,7 @@ import { invokeOperation } from '@notrecode/kernel-test/child'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Path, Schema } from 'effect'
 import { Base64 } from 'effect/encoding'
-import { fill, openSession, platform, pressKey, seeAttached, seeVisible, type Viewport } from './dev-session.ts'
+import { fill, openSession, platform, pressKey, seeAttached, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
  * The Spaces panel's media on the real dev app, at 1280 and 390 px (VISION §5.24: the panel used to have no preview and

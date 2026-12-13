@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect, Path } from 'effect'
-import { fill, openSession, platform, press, seeAttached, seeText, seeVisible, type Viewport, composerValue } from './dev-session.ts'
+import { composerValue, fill, openSession, platform, press, seeAttached, seeText, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
  * VISION 4.14 on the real page: typing `@` in a thread's composer opens one ranked list over the field (the project's

@@ -1,7 +1,19 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect } from 'effect'
-import { fill, openSession, openSettings, openThreads, platform, press, pressKey, seeAttached, seeText, seeVisible, type Viewport } from './dev-session.ts'
+import {
+  fill,
+  openSession,
+  openSettings,
+  openThreads,
+  platform,
+  press,
+  pressKey,
+  seeAttached,
+  seeText,
+  seeVisible,
+  type Viewport,
+} from '@notrecode/web-testing'
 
 /**
  * Owner round 11: "border radius too big in many places vs dshfiles: looks AI-generated", then 2026-12-11: "that border

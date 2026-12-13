@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
-import { openSession, openSettings, platform, seeText, seeVisible, settingsTab, type Viewport } from './dev-session.ts'
+import { openSession, openSettings, platform, seeText, seeVisible, settingsTab, type Viewport } from '@notrecode/web-testing'
 
 /**
  * Settings › Models and Settings › MCP servers on the real app: the model catalog a fresh home reads (no account

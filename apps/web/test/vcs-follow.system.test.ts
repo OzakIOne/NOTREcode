@@ -2,7 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { runChild } from '@notrecode/kernel-test/child'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Path } from 'effect'
-import { fill, notreCli, openSession, platform, pressKey, seeAttached, seeText, seeVisible, type Viewport } from './dev-session.ts'
+import { fill, notreCli, openSession, platform, pressKey, seeAttached, seeText, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
  * R13-H (owner 2026-12-04): "if user selected something explicitly then stay on the selected one; otherwise default

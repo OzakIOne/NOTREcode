@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Locator, Page } from '@playwright/test'
 import { Effect } from 'effect'
-import { centerGroup, openSession, platform, type Shoot, type Viewport } from './dev-session.ts'
+import { centerGroup, openSession, platform, type Shoot, type Viewport } from '@notrecode/web-testing'
 
 /**
  * A finger on the dock (plans/17 WB3, WB9): the layout's gesture machine reads pointer events, so a touch press that

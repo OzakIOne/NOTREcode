@@ -2,7 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { invokeOperation } from '@notrecode/kernel-test/child'
 import type { Page } from '@playwright/test'
 import { Effect, Schema } from 'effect'
-import { fill, openSession, platform, pressKey, seeVisible, type Viewport } from './dev-session.ts'
+import { fill, openSession, platform, pressKey, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
  * The Pools panel on the real dev app, at 1280 and 390 px: two participants of one installation share a pool, one offers

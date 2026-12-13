@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect } from 'effect'
-import { fill, notreCli, openMenu, openSession, platform, seeAttached, seeGone, seeVisible, type Viewport } from './dev-session.ts'
+import { fill, notreCli, openMenu, openSession, platform, seeAttached, seeGone, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
  * Settings as DSH's settings page (owner rounds 7 and 12): it opens as a tab by default, its search finds a setting by

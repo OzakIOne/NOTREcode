@@ -3,7 +3,7 @@ import { invokeOperation } from '@notrecode/kernel-test/child'
 import type { Page } from '@playwright/test'
 import { ChildProcess } from 'effect/process'
 import { Effect, FileSystem, Path, Schema } from 'effect'
-import { fill, openSession, platform, pressKey, seeVisible, type Viewport } from './dev-session.ts'
+import { fill, openSession, platform, pressKey, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
  * The Landing queue panel on the real dev app, at 1280 and 390 px: the queue was a set of generated commands with no

@@ -2,7 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect } from 'effect'
 import { invokeOperation } from '@notrecode/kernel-test/child'
-import { fill, openSession, platform, press, seeText, type Viewport, composerValue } from './dev-session.ts'
+import { composerValue, fill, openSession, platform, press, seeText, type Viewport } from '@notrecode/web-testing'
 
 /**
  * Owner round 3, slice C4 (DSH's composer): a thread's unsent draft and its files survive a switch to another thread

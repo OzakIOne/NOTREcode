@@ -1,7 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
-import { fill, openSession, platform, press, seeAttached, seeText, webmcpBrowser } from './dev-session.ts'
-import { pairedTools } from './paired-page.ts'
+import { fill, openSession, pairedTools, platform, press, seeAttached, seeText, webmcpBrowser } from '@notrecode/web-testing'
 
 const viewport = { name: 'desktop', width: 1280, height: 800 }
 const script = JSON.stringify([

@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect } from 'effect'
-import { fill, openSession, openSettings, platform, press, pressKey, seeAttached, seeText, settingsTab, type Viewport } from './dev-session.ts'
+import { fill, openSession, openSettings, platform, press, pressKey, seeAttached, seeText, settingsTab, type Viewport } from '@notrecode/web-testing'
 
 /**
  * The model a thread runs on, and the swap that changed it, on the real app at 1280 and 390 px (owner ask, 2026-11-29

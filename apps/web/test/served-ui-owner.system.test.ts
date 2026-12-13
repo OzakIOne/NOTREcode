@@ -2,8 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { chromium, type Browser, type Page } from '@playwright/test'
 import { Effect, FileSystem, Option, Path, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
-import { servedBundle } from './served-app.ts'
-import { platform } from './dev-session.ts'
+import { platform, servedBundle } from '@notrecode/web-testing'
 
 /**
  * The owner's browser on the real thing: a built CLI bundle, a zero-config `notre serve` (a fresh home, no

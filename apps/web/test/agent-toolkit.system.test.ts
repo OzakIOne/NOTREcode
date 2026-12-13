@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem } from 'effect'
-import { fill, openSession, platform, press, pressKey, seeAttached, seeText, seeVisible, text, type Viewport } from './dev-session.ts'
+import { fill, openSession, platform, press, pressKey, seeAttached, seeText, seeVisible, text, type Viewport } from '@notrecode/web-testing'
 
 /**
  * The Agent toolkit panel on the real dev app, at 1280 and 390 px (DSH's page, owner round 7): the palette opens it on

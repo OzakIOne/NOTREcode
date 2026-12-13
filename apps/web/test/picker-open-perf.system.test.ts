@@ -1,6 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
-import { notreCli, openSession, platform, seeAttached, seeGone, type Viewport } from './dev-session.ts'
+import { notreCli, openSession, platform, seeAttached, seeGone, type Viewport } from '@notrecode/web-testing'
 
 /**
  * Opening the composer's model picker never freezes the page (owner round 13, r13-img4). A Playwright trace of the

@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect, Path } from 'effect'
-import { composerValue, fill, openSession, platform, seeGone, seeText, seeVisible, type Viewport } from './dev-session.ts'
+import { composerValue, fill, openSession, platform, seeGone, seeText, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
  * `/mcp-servers` from the composer (owner round 35 item 7, `docs/research/mcp-servers-composer-2026-12-06.md`): the `+`

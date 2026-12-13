@@ -1,6 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
-import { fill, openSession, platform, press, seeText, type Viewport } from './dev-session.ts'
+import { fill, openSession, platform, press, seeText, type Viewport } from '@notrecode/web-testing'
 
 /**
  * DSH's minimap on the thread's right edge (owner round 3, r3-img14): a mark per turn on a pill, the turn in view marked;

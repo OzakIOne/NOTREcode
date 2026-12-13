@@ -2,9 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { pageCallOp } from '@notrecode/webmcp/contracts'
 import type { Locator, Page } from '@playwright/test'
 import { Effect, Fiber, FileSystem, Path, Schema } from 'effect'
-import { openSession, platform, webmcpBrowser, type Viewport } from './dev-session.ts'
-import { pairedTools } from './paired-page.ts'
-import { writeScreenshotReported } from '@notrecode/web-testing'
+import { openSession, pairedTools, platform, type Viewport, webmcpBrowser, writeScreenshotReported } from '@notrecode/web-testing'
 
 const desktop: Viewport = { name: 'desktop', width: 1280, height: 800 }
 const phone: Viewport = { name: 'phone', width: 390, height: 844, touch: true }

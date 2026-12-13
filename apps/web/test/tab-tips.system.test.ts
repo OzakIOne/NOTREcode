@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect } from 'effect'
-import { openSession, platform, type Viewport } from './dev-session.ts'
+import { openSession, platform, type Viewport } from '@notrecode/web-testing'
 
 /**
  * Owner round 26 (item 2, r26-img1): a tab's tip sat over the strip, shifted onto the neighbouring tabs, and repeated

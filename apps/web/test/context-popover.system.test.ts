@@ -1,6 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect, FileSystem, Path } from 'effect'
-import { fill, openSession, platform, press, seeAttached, seeText, seeVisible, type Viewport, waitStep } from './dev-session.ts'
+import { fill, openSession, platform, press, seeAttached, seeText, seeVisible, type Viewport, waitStep } from '@notrecode/web-testing'
 
 /**
  * The context ring beside Send opens its sheet on `@effect/ui-kit`'s Popover, the page's one popover system (the model

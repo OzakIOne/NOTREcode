@@ -1,7 +1,7 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { describe, expect, it } from '@effect/vitest'
 import { Effect, FileSystem, Path } from 'effect'
-import { servedBundle } from '../../apps/web/test/served-app.ts'
+import { servedBundle } from '@notrecode/web-testing'
 import { fastRowIds, knownBroken, renderReport, rowBroken } from '../src/plugin-off/matrix.ts'
 import { runMatrix } from '../src/plugin-off/run.ts'
 

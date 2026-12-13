@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect } from 'effect'
-import { openSession, platform, pressKey, type Viewport } from './dev-session.ts'
+import { openSession, platform, pressKey, type Viewport } from '@notrecode/web-testing'
 
 /**
  * Zen mode (VISION §10.23): one panel alone, no docks, no tab strips, and the layout untouched behind it, so leaving

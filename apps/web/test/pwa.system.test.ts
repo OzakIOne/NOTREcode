@@ -1,6 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect, Schema } from 'effect'
-import { openSession, platform, type Viewport } from './dev-session.ts'
+import { openSession, platform, type Viewport } from '@notrecode/web-testing'
 
 /**
  * The installable app: the manifest and its icons, the service worker registered and controlling the page, the shell

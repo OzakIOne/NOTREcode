@@ -15,7 +15,7 @@ import {
   settingsTab,
   type Viewport,
   waitStep,
-} from './dev-session.ts'
+} from '@notrecode/web-testing'
 
 /**
  * The registry islands on the real app, on real data: the dev profile composes the same capability built-ins as the CLI

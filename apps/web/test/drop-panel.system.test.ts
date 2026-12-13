@@ -2,7 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { invokeOperation } from '@notrecode/kernel-test/child'
 import type { Page } from '@playwright/test'
 import { Effect, Schema } from 'effect'
-import { fill, openSession, platform, pressKey, seeVisible, type Viewport } from './dev-session.ts'
+import { fill, openSession, platform, pressKey, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
  * The Drops panel on the real dev app, at 1280 and 390 px: two people, one installation. The owner sends a text drop

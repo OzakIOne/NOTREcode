@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect, FileSystem, Path } from 'effect'
 import type { Page } from '@playwright/test'
-import { count, engine, fill, notreCli, openSession, platform, press, seeText, seeVisible, type Viewport } from './dev-session.ts'
+import { count, engine, fill, notreCli, openSession, platform, press, seeText, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
  * AT4 (plans/17): the clipboard tests above paste a synthetic `ClipboardEvent`, so they prove the handler and not the

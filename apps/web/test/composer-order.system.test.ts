@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem } from 'effect'
-import { openSession, platform, pressKey, seeAttached, seeText, type Viewport } from './dev-session.ts'
+import { openSession, platform, pressKey, seeAttached, seeText, type Viewport } from '@notrecode/web-testing'
 
 /**
  * Where the composer sits in the document: first on the new-thread page, so Tab reaches the draft before the first-run

@@ -1,6 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
-import { notreCli, openSession, openSettings, platform, seeAttached, settingsTab, type Viewport } from './dev-session.ts'
+import { notreCli, openSession, openSettings, platform, seeAttached, settingsTab, type Viewport } from '@notrecode/web-testing'
 
 /**
  * Owner round 35 (image 20): Traces was raw "op x" lines under a bare Run id field. On the real app it is a table (kind

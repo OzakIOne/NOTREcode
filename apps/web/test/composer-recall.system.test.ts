@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem } from 'effect'
-import { composerValue, openSession, platform, pressKey, seeAttached, seeText, type Viewport } from './dev-session.ts'
+import { composerValue, openSession, platform, pressKey, seeAttached, seeText, type Viewport } from '@notrecode/web-testing'
 
 /**
  * PP12: ↑ in the empty message box recalls the thread's own earlier messages (DSH's rich-composer prompt recall, a

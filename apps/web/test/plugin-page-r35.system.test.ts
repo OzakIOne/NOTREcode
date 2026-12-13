@@ -1,6 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
-import { openSession, openSettings, platform, seeAttached, settingsTab, type Viewport } from './dev-session.ts'
+import { openSession, openSettings, platform, seeAttached, settingsTab, type Viewport } from '@notrecode/web-testing'
 
 /**
  * Owner round 35 (image 12): Policies' page opened on a facts table and a box of "700 admit contributions" and never said

@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect } from 'effect'
-import { openSession, platform, seeText, type Viewport, waitStep } from './dev-session.ts'
+import { openSession, platform, seeText, type Viewport, waitStep } from '@notrecode/web-testing'
 
 /**
  * Dogfood 2026-12-05 d-web #8: Tab to a thread row's ⋯, Enter, Escape. The menu closed and the focus fell to `body`,

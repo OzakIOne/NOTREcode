@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Path } from 'effect'
-import { fill, notreCli, openSession, platform, pressKey, seeAttached, seeGone, type Viewport, waitStep } from './dev-session.ts'
+import { fill, notreCli, openSession, platform, pressKey, seeAttached, seeGone, type Viewport, waitStep } from '@notrecode/web-testing'
 
 /**
  * Inspect (plugins/inspect) on the real page, shaped like the devtools' picker: with inspect mode on, hovering the

@@ -1,6 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
-import { openSession, platform, seeVisible, type Viewport } from './dev-session.ts'
+import { openSession, platform, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
  * Owner round 17 (item 13, r17-img14): on a short window, a long draft and the rows stacked above the composer (what

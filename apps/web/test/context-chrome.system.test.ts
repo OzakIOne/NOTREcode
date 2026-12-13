@@ -3,7 +3,7 @@ import { invokeOperation, jj } from '@notrecode/kernel-test/child'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Path, Schema } from 'effect'
 import { railOfferedKey } from '../src/web/shell/rail-offers.ts'
-import { openSession, platform, seeAttached, seeText, type Viewport, waitStep } from './dev-session.ts'
+import { openSession, platform, seeAttached, seeText, type Viewport, waitStep } from '@notrecode/web-testing'
 
 /**
  * The chrome around the thread's context column, on the real dev app with a scratch JJ thread that has changes:

@@ -2,7 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { expect, type Page } from '@playwright/test'
 import { Effect, FileSystem, Path } from 'effect'
 import { behindCheckout, git } from './checkout-fixture.ts'
-import { click, notreCli, openMenu, openSession, openThreads, platform, seeText, seeVisible, type Viewport } from './dev-session.ts'
+import { click, notreCli, openMenu, openSession, openThreads, platform, seeText, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
  * Owner round 9 on the real app: the status bar's `Update · N` while the NOTREcode checkout is behind (dshfiles' Update

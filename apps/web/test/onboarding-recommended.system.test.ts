@@ -1,6 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
-import { openSession, platform, seeAttached, type Viewport } from './dev-session.ts'
+import { openSession, platform, seeAttached, type Viewport } from '@notrecode/web-testing'
 
 /**
  * The first run's Recommended plugins step (marketplace-plan D11), on a fresh installation in a real browser at 1280

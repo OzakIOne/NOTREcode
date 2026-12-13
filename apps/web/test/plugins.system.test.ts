@@ -1,6 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect, FileSystem, Path } from 'effect'
-import { click, fill, openSession, openSettings, platform, pressKey, seeAttached, seeText, settingsTab, type Viewport } from './dev-session.ts'
+import { click, fill, openSession, openSettings, platform, pressKey, seeAttached, seeText, settingsTab, type Viewport } from '@notrecode/web-testing'
 
 const viewports: ReadonlyArray<Viewport> = [
   { name: 'desktop', width: 1280, height: 800 },

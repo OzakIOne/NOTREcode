@@ -1,8 +1,19 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem } from 'effect'
-import { fill, openSession, openSettings, platform, press, seeText, seeVisible, settingsTab, webmcpBrowser, type Viewport } from './dev-session.ts'
-import { pairedTools } from './paired-page.ts'
+import {
+  fill,
+  openSession,
+  openSettings,
+  pairedTools,
+  platform,
+  press,
+  seeText,
+  seeVisible,
+  settingsTab,
+  type Viewport,
+  webmcpBrowser,
+} from '@notrecode/web-testing'
 
 /**
  * Owner round 13, the lead's four small answers (R13-K): `web.fontSize` sizes the conversation only, with a live preview

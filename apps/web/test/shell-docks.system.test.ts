@@ -2,7 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import type { Locator, Page } from '@playwright/test'
 import { semanticColors } from '@notrecode/design/tokens'
 import { Effect, FileSystem } from 'effect'
-import { openSession, platform, type Viewport } from './dev-session.ts'
+import { openSession, platform, type Viewport } from '@notrecode/web-testing'
 
 /**
  * The shell as docklayout areas (user feedback 2026-11-25, items 4, 5, 6, 8, 9): an icon rail and a list sidebar on

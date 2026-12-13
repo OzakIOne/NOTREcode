@@ -1,6 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect, FileSystem, Path } from 'effect'
-import { fill, notreCli, openSession, platform, press, seeAttached, seeText, type Viewport } from './dev-session.ts'
+import { fill, notreCli, openSession, platform, press, seeAttached, seeText, type Viewport } from '@notrecode/web-testing'
 
 /**
  * A burst of commands is one row from its first call to its last, in the real app at 1280 and 390 px (owner

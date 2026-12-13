@@ -2,8 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { chromium, type Browser, type Page } from '@playwright/test'
 import { Effect, FileSystem, Option, Path, Schema, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
-import { platform } from './dev-session.ts'
-import { servedBundle, setupLeft } from './served-app.ts'
+import { platform, servedBundle, setupLeft } from '@notrecode/web-testing'
 
 /**
  * "Request access" on the served sign-in page, two browser viewports and a real `notre serve`: the visitor asks, the owner

@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect } from 'effect'
-import { openSession, openSettings, platform, type Viewport } from './dev-session.ts'
+import { openSession, openSettings, platform, type Viewport } from '@notrecode/web-testing'
 
 /**
  * Settings › Plugins on a phone (QA 2026-11-29, mobile web at 390 px, finding 1): the switch that turns a plugin off is

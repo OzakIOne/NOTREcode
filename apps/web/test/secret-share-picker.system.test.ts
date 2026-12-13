@@ -2,11 +2,19 @@ import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Option, Path, Schema, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
-import { openSession, platform, pointAtServer, seeAttached, seeText, webmcpBrowser, type Viewport } from './dev-session.ts'
-import { pairedTools } from './paired-page.ts'
-import { stopSupervisorOnClose } from '@notrecode/web-testing'
-import { writeScreenshotReported } from '@notrecode/web-testing'
-import { setupLeft } from './served-app.ts'
+import {
+  openSession,
+  pairedTools,
+  platform,
+  pointAtServer,
+  seeAttached,
+  seeText,
+  setupLeft,
+  stopSupervisorOnClose,
+  type Viewport,
+  webmcpBrowser,
+  writeScreenshotReported,
+} from '@notrecode/web-testing'
 
 /**
  * The Secrets page's share form on a real `notre serve` that coordinates a fleet: the machine field lists the fleet's

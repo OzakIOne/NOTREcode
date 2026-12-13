@@ -1,6 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
-import { fill, openSession, platform, press, pressKey, seeText, seeVisible, type Viewport } from './dev-session.ts'
+import { fill, openSession, platform, press, pressKey, seeText, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
  * The thread header's model chip (owner round 11, r11-img2): it names the account, the model and the effort, and a press

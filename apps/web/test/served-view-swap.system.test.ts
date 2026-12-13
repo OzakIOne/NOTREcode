@@ -2,8 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { chromium, type Locator, type Page } from '@playwright/test'
 import { Effect, FileSystem, Path, Schema } from 'effect'
 import { ViewManifests } from '../src/view-manifest.ts'
-import { platform } from './dev-session.ts'
-import { buildWeb, runNotre, setupLeft, startOwnedServe } from './served-app.ts'
+import { buildWeb, platform, runNotre, setupLeft, startOwnedServe } from '@notrecode/web-testing'
 
 /**
  * A page open on `notre serve` when a new web build is served (`notre-update` then `notre serve --restart`): a build whose shell

@@ -2,8 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect } from 'effect'
 import { panelsOf, stateOf } from './all-kinds-session.ts'
-import { openSession, platform, seeAttached, type Viewport, webmcpBrowser } from './dev-session.ts'
-import { pairedTools } from './paired-page.ts'
+import { openSession, pairedTools, platform, seeAttached, type Viewport, webmcpBrowser } from '@notrecode/web-testing'
 
 /**
  * A panel keeps its view while it moves between the main area and a sidebar (the layout keeps each body alive instead of

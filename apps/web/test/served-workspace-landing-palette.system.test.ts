@@ -2,8 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { chromium, expect, type Browser, type Page } from '@playwright/test'
 import { Effect, FileSystem, Path, Schema } from 'effect'
 import { ChildProcess } from 'effect/process'
-import { platform } from './dev-session.ts'
-import { mintOwnerLink, servedBundle, startServe } from './served-app.ts'
+import { mintOwnerLink, platform, servedBundle, startServe } from '@notrecode/web-testing'
 
 /**
  * The owner's own page, on a real `notre serve`, taking a thread workspace from nothing to queued: finding 7 of

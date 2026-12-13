@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page, WebSocketRoute } from '@playwright/test'
 import { Effect } from 'effect'
-import { openSession, platform, pressKey, seeAttached, seeVisible, type Viewport, composerValue } from './dev-session.ts'
+import { composerValue, openSession, platform, pressKey, seeAttached, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
  * The shell says what the connection is doing, once, and gives the focus back where the person left it (plan: WW6).

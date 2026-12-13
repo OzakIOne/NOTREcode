@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect } from 'effect'
-import { openSession, openSettings, platform, pressKey, seeVisible, type Viewport, waitStep } from './dev-session.ts'
+import { openSession, openSettings, platform, pressKey, seeVisible, type Viewport, waitStep } from '@notrecode/web-testing'
 
 /**
  * Owner round 28 on the running page, at 1280 and 390 px:

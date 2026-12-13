@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect } from 'effect'
-import { openSession, platform, seeAttached, type Viewport } from './dev-session.ts'
+import { openSession, platform, seeAttached, type Viewport } from '@notrecode/web-testing'
 
 /**
  * The composer's agent and model picker hangs from the composer card its chip sits on (owner round 12, r12-img14): it

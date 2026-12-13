@@ -2,8 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { chromium, type Browser, type BrowserContext, type Page } from '@playwright/test'
 import { Effect, FileSystem, Option, Path, Schema, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
-import { servedBundle, setupLeft } from './served-app.ts'
-import { platform } from './dev-session.ts'
+import { platform, servedBundle, setupLeft } from '@notrecode/web-testing'
 
 /**
  * NF6: a reader on a locked-down network still sees a diagram. Process 1 is the built CLI bundle (`--no-binaries`), run

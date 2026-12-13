@@ -82,6 +82,7 @@
     "@notrecode/events-bus": "workspace:*",
     "@notrecode/kernel-test": "workspace:*",
     "@notrecode/storage-sqlite": "workspace:*",
+    "@notrecode/web-testing": "workspace:*",
     "@playwright/test": "catalog:",
     "rolldown": "catalog:"
   }

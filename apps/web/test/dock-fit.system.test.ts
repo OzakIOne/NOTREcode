@@ -2,8 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Schema } from 'effect'
 import { Created, drawn, jjIdentity, makeProject, panelsOf, pluginsOffByDefault, stateOf } from './all-kinds-session.ts'
-import { openSession, platform, seeAttached, type Viewport, webmcpBrowser } from './dev-session.ts'
-import { pairedTools } from './paired-page.ts'
+import { openSession, pairedTools, platform, seeAttached, type Viewport, webmcpBrowser } from '@notrecode/web-testing'
 
 /**
  * Every launcher view fits every place it can be docked (owner round 13: Agents in the left sidebar drew its empty card

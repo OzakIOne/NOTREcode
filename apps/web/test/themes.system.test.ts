@@ -3,7 +3,7 @@ import { ThemeColors } from '@notrecode/design/theme'
 import { themeCatalog } from '@notrecode/themes'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem } from 'effect'
-import { openMenu, openSession, pickOption, platform, seeAttached, seeGone, seeText, seeVisible, type Viewport } from './dev-session.ts'
+import { openMenu, openSession, pickOption, platform, seeAttached, seeGone, seeText, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
  * Settings › Appearance's theme picker (owner round 20 item 9, dshfiles' Appearance presets and gallery): every built-in

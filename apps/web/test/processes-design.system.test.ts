@@ -2,7 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Path, Schema } from 'effect'
 import { invokeOperation, jj } from '@notrecode/kernel-test/child'
-import { fill, openSession, platform, pressKey, type Viewport } from './dev-session.ts'
+import { fill, openSession, platform, pressKey, type Viewport } from '@notrecode/web-testing'
 
 /**
  * The Processes panel as a calm instrument (`plans/work/ui-parity.md` §4.3): a skeleton until `processes.list` answers,

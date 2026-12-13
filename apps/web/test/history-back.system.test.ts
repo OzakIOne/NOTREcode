@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect } from 'effect'
-import { notreCli, openSession, openThreads, platform, waitStep, type Viewport } from './dev-session.ts'
+import { notreCli, openSession, openThreads, platform, type Viewport, waitStep } from '@notrecode/web-testing'
 
 /**
  * Back draws the place it lands on (owner round 18 #1): the URL and the tab title moved from thread B to thread A, but

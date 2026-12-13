@@ -1,6 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
-import { fill, openSession, openSettings, platform, seeAttached, settingsTab, type Viewport } from './dev-session.ts'
+import { fill, openSession, openSettings, platform, seeAttached, settingsTab, type Viewport } from '@notrecode/web-testing'
 
 /**
  * Owner round 36 (images 10–12) on the real app: General's About sits close under the search with no tall gap; a search

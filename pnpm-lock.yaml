@@ -598,6 +598,9 @@ importers:
       '@notrecode/storage-sqlite':
         specifier: workspace:*
         version: link:../../plugins/storage-sqlite
+      '@notrecode/web-testing':
+        specifier: workspace:*
+        version: link:../../packages/web-testing
       '@playwright/test':
         specifier: 'catalog:'
         version: 1.65.2
@@ -9211,9 +9214,6 @@ importers:
       '@notrecode/design':
         specifier: workspace:*
         version: link:../../packages/design
-      '@notrecode/docklayout':
-        specifier: workspace:*
-        version: link:../../packages/docklayout
       '@notrecode/host':
         specifier: workspace:*
         version: link:../../packages/host
@@ -9232,10 +9232,42 @@ importers:
       effect:
         specifier: 'catalog:'
         version: 4.1.7
+
+  plugins/webmcp/test:
     devDependencies:
+      '@effect/ui':
+        specifier: 'catalog:'
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@4d6d7ec(effect@4.1.7)
+      '@effect/vitest':
+        specifier: 'catalog:'
+        version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@24.19.2)(happy-dom@21.0.4)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
+      '@notrecode/docklayout':
+        specifier: workspace:*
+        version: link:../../../packages/docklayout
+      '@notrecode/host':
+        specifier: workspace:*
+        version: link:../../../packages/host
+      '@notrecode/kernel':
+        specifier: workspace:*
+        version: link:../../../packages/kernel
       '@notrecode/kernel-test':
         specifier: workspace:*
-        version: link:../../packages/kernel/test
+        version: link:../../../packages/kernel/test
+      '@notrecode/mcp':
+        specifier: workspace:*
+        version: link:../../mcp
+      '@notrecode/runtime-contracts':
+        specifier: workspace:*
+        version: link:../../../packages/runtime-contracts
+      '@notrecode/web-testing':
+        specifier: workspace:*
+        version: link:../../../packages/web-testing
+      '@notrecode/webmcp':
+        specifier: workspace:*
+        version: link:..
+      effect:
+        specifier: 'catalog:'
+        version: 4.1.7
       happy-dom:
         specifier: 'catalog:'
         version: 21.0.4

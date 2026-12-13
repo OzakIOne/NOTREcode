@@ -15,7 +15,7 @@ import {
   seeText,
   seeVisible,
   type Viewport,
-} from './dev-session.ts'
+} from '@notrecode/web-testing'
 import { openFolds } from './fixtures/folds.ts'
 
 /**

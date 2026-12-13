@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect, Schema } from 'effect'
-import { fill, openSession, openSettings, platform, seeAttached, seeText, seeVisible, settingsTab, text, type Viewport } from './dev-session.ts'
+import { fill, openSession, openSettings, platform, seeAttached, seeText, seeVisible, settingsTab, text, type Viewport } from '@notrecode/web-testing'
 
 /**
  * Settings › Improve on the real dev process, desktop 1280 and phone 390: the open proposals the self-improve plugin

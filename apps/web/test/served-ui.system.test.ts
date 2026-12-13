@@ -2,9 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { chromium, type Browser, type Page } from '@playwright/test'
 import { Effect, FileSystem, Option, Path, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
-import { servedBundle, setupLeft } from './served-app.ts'
-import { platform } from './dev-session.ts'
-import { writeScreenshotReported } from '@notrecode/web-testing'
+import { platform, servedBundle, setupLeft, writeScreenshotReported } from '@notrecode/web-testing'
 
 /**
  * The served UI on the real thing, two processes plus a browser. Process 1 is the built CLI bundle (`--no-binaries`),

@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect } from 'effect'
-import { fill, openSession, platform, press, seeText, type Viewport } from './dev-session.ts'
+import { fill, openSession, platform, press, seeText, type Viewport } from '@notrecode/web-testing'
 
 /**
  * Switching threads holds the chrome still (owner round 21, item 1): the status bar across the window's bottom, its

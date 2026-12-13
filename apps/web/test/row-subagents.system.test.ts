@@ -1,6 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect, FileSystem, Option, Path, Schema } from 'effect'
-import { fill, notreCli, openSession, platform, press, seeAttached, seeText, seeVisible, type Viewport } from './dev-session.ts'
+import { fill, notreCli, openSession, platform, press, seeAttached, seeText, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
  * A working thread's subagents under its row in the thread list, in the real app at 1280 and 390 px (owner 2026-12-11,

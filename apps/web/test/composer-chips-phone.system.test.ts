@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect } from 'effect'
-import { openSession, platform, seeAttached, seeText, seeVisible, type Viewport } from './dev-session.ts'
+import { openSession, platform, seeAttached, seeText, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
  * Dogfood 2026-12-05 d-phone #11: at 390 px the composer's tools chip read "Al" (its "All tools" cut to two letters).

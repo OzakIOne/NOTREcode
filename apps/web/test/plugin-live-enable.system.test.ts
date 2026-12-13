@@ -2,7 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
-import { fill, openSession, platform, pressKey, seeAttached, waitStep, type Viewport } from './dev-session.ts'
+import { fill, openSession, platform, pressKey, seeAttached, type Viewport, waitStep } from '@notrecode/web-testing'
 
 /**
  * A plugin enabled while a page is open registers its UI without a server restart (daily-driver report 2026-12-08, H2:

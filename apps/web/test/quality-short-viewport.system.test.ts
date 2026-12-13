@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Path } from 'effect'
-import { fill, openSession, platform, press, pressKey, type Viewport, composerValue } from './dev-session.ts'
+import { composerValue, fill, openSession, platform, press, pressKey, type Viewport } from '@notrecode/web-testing'
 
 /**
  * A short viewport (Q88): a phone-shaped Chromium page at 390 × 480, half the 390 × 844 the phone sessions measured

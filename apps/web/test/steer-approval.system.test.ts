@@ -1,6 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
-import { fill, openSession, platform, press, seeAttached, seeText, type Viewport } from './dev-session.ts'
+import { fill, openSession, platform, press, seeAttached, seeText, type Viewport } from '@notrecode/web-testing'
 
 /**
  * A message sent into a run parked on an approval (a steer) splits that run's rows in the timeline. Each part used to

@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect, FileSystem, Path } from 'effect'
 import type { Page } from '@playwright/test'
-import { openSession, platform, type Viewport, composerValue } from './dev-session.ts'
+import { composerValue, openSession, platform, type Viewport } from '@notrecode/web-testing'
 
 /**
  * The empty thread (VISION §2.13 and §2.14): the first-run card is the empty page's one prompt, so no starter task is

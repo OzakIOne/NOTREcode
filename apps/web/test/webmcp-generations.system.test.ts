@@ -1,8 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import { pageToolsOp } from '@notrecode/webmcp/contracts'
 import { Effect, Schema } from 'effect'
-import { openSession, platform, webmcpBrowser, type Viewport } from './dev-session.ts'
-import { pageCaller, pairedTools, pairingWithdrawn } from './paired-page.ts'
+import { openSession, pageCaller, pairedTools, pairingWithdrawn, platform, type Viewport, webmcpBrowser } from '@notrecode/web-testing'
 
 /**
  * WM2 ([plans/17-verification-debt.md](../plans/17-verification-debt.md)): an open page's registered tools follow a hot

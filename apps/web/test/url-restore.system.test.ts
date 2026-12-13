@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect } from 'effect'
-import { listOption, openSession, openSettings, platform, settingsTab, type Viewport } from './dev-session.ts'
+import { listOption, openSession, openSettings, platform, settingsTab, type Viewport } from '@notrecode/web-testing'
 
 /**
  * The address bar is the view: a reload restores the open thread, its panel and the Settings section, and Back/Forward

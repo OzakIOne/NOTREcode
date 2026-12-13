@@ -1,7 +1,7 @@
 import type { Locator } from '@playwright/test'
 import { assert, describe, it } from '@effect/vitest'
 import { Effect, FileSystem } from 'effect'
-import { openSession, openSettings, platform, settingsTab, type Viewport } from './dev-session.ts'
+import { openSession, openSettings, platform, settingsTab, type Viewport } from '@notrecode/web-testing'
 
 /**
  * Owner round 18 #4-5 on the real app: Settings › Secrets is usable under a finger (every button a 44 px target on a

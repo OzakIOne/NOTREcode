@@ -2,7 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { invokeOperation } from '@notrecode/kernel-test/child'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Schema } from 'effect'
-import { fill, openSession, platform, pressKey, seeAttached, seeVisible, type Viewport, waitStep } from './dev-session.ts'
+import { fill, openSession, platform, pressKey, seeAttached, seeVisible, type Viewport, waitStep } from '@notrecode/web-testing'
 
 /**
  * The lead's review of round 33 on the real page, at 1280 and 390 px: the status bar's layout chip names the shown

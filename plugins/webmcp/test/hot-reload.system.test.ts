@@ -1,7 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect, Schema } from 'effect'
-import { openSession, platform, type Viewport, webmcpBrowser } from '../../../apps/web/test/dev-session.ts'
-import { pageCaller, pairedTools, pairingWithdrawn } from '../../../apps/web/test/paired-page.ts'
+import { openSession, pageCaller, pairedTools, pairingWithdrawn, platform, type Viewport, webmcpBrowser } from '@notrecode/web-testing'
 import { polyfillKey, pageToolsOp } from '../src/contracts.ts'
 import { pageTools } from '../src/driver.ts'
 

@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import { expect, type Page } from '@playwright/test'
 import { Effect, FileSystem, Path, Schema } from 'effect'
-import { fill, openSession, platform, seeAttached, text, type Viewport } from './dev-session.ts'
+import { fill, openSession, platform, seeAttached, text, type Viewport } from '@notrecode/web-testing'
 
 /**
  * The generated form of a repeated numeric field, refused before dispatch: a list is the Settings list editor (owner

@@ -3,8 +3,20 @@ import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Path, Schema } from 'effect'
 import { Created, drawn, panelsOf, stateOf } from './all-kinds-session.ts'
 import { lowContrast } from './fixtures/contrast.ts'
-import { composerValue, fill, openSession, platform, press, pressKey, seeAttached, seeText, seeVisible, type Viewport, webmcpBrowser } from './dev-session.ts'
-import { pairedTools } from './paired-page.ts'
+import {
+  composerValue,
+  fill,
+  openSession,
+  pairedTools,
+  platform,
+  press,
+  pressKey,
+  seeAttached,
+  seeText,
+  seeVisible,
+  type Viewport,
+  webmcpBrowser,
+} from '@notrecode/web-testing'
 
 /**
  * The polish round the owner approved on 2026-12-04 (R13-N), one case per item, on the real dev app. Screenshots under

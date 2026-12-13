@@ -2,7 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Path, Schema, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
-import { openSession, openSettings, platform, seeAttached, settingsTab, type Viewport } from './dev-session.ts'
+import { openSession, openSettings, platform, seeAttached, settingsTab, type Viewport } from '@notrecode/web-testing'
 
 /**
  * Settings › Session on the real dev process, desktop 1280 and phone 390: a browser signs in from a link `web.login`

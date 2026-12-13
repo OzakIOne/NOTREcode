@@ -7,7 +7,7 @@ import { Effect, FileSystem, Layer, Path, Schema } from 'effect'
 import * as SecureRandom from 'effect/crypto/SecureRandom'
 import * as Signature from 'effect/crypto/Signature'
 import { HttpServer, HttpServerRequest, HttpServerResponse } from 'effect/http'
-import { fill, openSession, platform, pressKey, seeVisible, type Viewport } from './dev-session.ts'
+import { fill, openSession, platform, pressKey, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
  * Discover with the public plugin catalog (marketplace-plan D7, D12), on the real app: the installation points

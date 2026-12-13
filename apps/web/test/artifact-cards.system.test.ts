@@ -2,8 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { type Frame, type Locator, type Page } from '@playwright/test'
 import { Effect, FileSystem, Path, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
-import { openSession, openThreads, platform, type Viewport } from './dev-session.ts'
-import { writeScreenshotReported } from '@notrecode/web-testing'
+import { openSession, openThreads, platform, type Viewport, writeScreenshotReported } from '@notrecode/web-testing'
 
 /**
  * The page and diagram cards the artifacts plugin draws under an `artifacts.put` tool row, in the real app.

@@ -2,7 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { invokeOperation } from '@notrecode/kernel-test/child'
 import { Effect, FileSystem, Path, Schedule, Schema } from 'effect'
 import type { Page } from '@playwright/test'
-import { fill, openSession, platform, press, seeAttached, seeText, type Viewport } from './dev-session.ts'
+import { fill, openSession, platform, press, seeAttached, seeText, type Viewport } from '@notrecode/web-testing'
 
 /**
  * The catch-up plugin (on by default): a thread with turns that ran while no page showed it opens on the "Since

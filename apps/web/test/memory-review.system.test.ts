@@ -2,7 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { invokeOperation } from '@notrecode/kernel-test/child'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Schema } from 'effect'
-import { openSession, openSettings, platform, seeGone, seeText, settingsTab, type Viewport } from './dev-session.ts'
+import { openSession, openSettings, platform, seeGone, seeText, settingsTab, type Viewport } from '@notrecode/web-testing'
 
 /**
  * Owner ask 2026-12-07 (r66): a memory clean-up never acts on its own. On the real app, Suggest clean-up stores a

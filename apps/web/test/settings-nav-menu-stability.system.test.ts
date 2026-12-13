@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem } from 'effect'
-import { openSession, openSettings, platform, seeVisible, type Viewport } from './dev-session.ts'
+import { openSession, openSettings, platform, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
  * PP2 (owner round 14 image 3): opening a settings row's ⋯ moved the row a few px.

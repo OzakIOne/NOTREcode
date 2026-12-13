@@ -13,7 +13,7 @@ import { threadsPlugin } from '@notrecode/threads'
 import { threadsCreate } from '@notrecode/threads/contracts'
 import { human } from '@notrecode/kernel-test/invocation'
 import { Deferred, Effect, FileSystem, Layer, Path, Stream } from 'effect'
-import { click, fill, openSession, openThreads, platform, seeAttached, seeText, type Viewport } from './dev-session.ts'
+import { click, fill, openSession, openThreads, platform, seeAttached, seeText, type Viewport } from '@notrecode/web-testing'
 
 const owner = human('owner', { correlationId: 'web-relay' })
 

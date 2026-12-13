@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect } from 'effect'
-import { openSession, platform, type Viewport, composerValue } from './dev-session.ts'
+import { composerValue, openSession, platform, type Viewport } from '@notrecode/web-testing'
 
 /**
  * Several New thread tabs at once, each its own draft (task 4, 2026-11-25): opening "New thread" while one is open made a

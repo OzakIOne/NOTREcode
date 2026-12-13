@@ -1,8 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import { chromium, type Page } from '@playwright/test'
 import { Effect, FileSystem, Path } from 'effect'
-import { openMenu, platform, seeAttached, seeVisible, type Viewport } from './dev-session.ts'
-import { servedBundle, startServe } from './served-app.ts'
+import { openMenu, platform, seeAttached, seeVisible, servedBundle, startServe, type Viewport } from '@notrecode/web-testing'
 
 /**
  * notrecode with no sign-in (PP7, owner r14: "usable without signing in anywhere"; 2026-12-04: "no sign-in friction when

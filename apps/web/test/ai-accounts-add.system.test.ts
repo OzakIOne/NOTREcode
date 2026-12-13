@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect, Schema } from 'effect'
-import { fill, notreCli, openSession, platform, pressKey, seeAttached, seeGone, seeText, seeVisible, type Viewport } from './dev-session.ts'
+import { fill, notreCli, openSession, platform, pressKey, seeAttached, seeGone, seeText, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
  * DSH's add-account flow (owner round 12, r12-img11 / r12-img13): the AI accounts panel lists only real accounts; its

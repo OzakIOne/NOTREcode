@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Schema } from 'effect'
-import { fill, notreCli, openSession, platform, pressKey, seeAttached, type Viewport } from './dev-session.ts'
+import { fill, notreCli, openSession, platform, pressKey, seeAttached, type Viewport } from '@notrecode/web-testing'
 
 /**
  * One look for every panel (owner round 9: "revisit them all and unify the UX/UI"): every view the new tab's launcher

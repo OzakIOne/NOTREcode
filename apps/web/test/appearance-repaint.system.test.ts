@@ -1,6 +1,6 @@
 import { describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
-import { openSession, openSettings, platform, seeAttached, settingsTab, type Viewport } from './dev-session.ts'
+import { openSession, openSettings, platform, seeAttached, settingsTab, type Viewport } from '@notrecode/web-testing'
 
 /**
  * Settings › Appearance repaints the page on every pick, not only the first one or two: each card writes `web.theme`,

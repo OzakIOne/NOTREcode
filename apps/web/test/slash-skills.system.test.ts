@@ -1,6 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect, FileSystem, Path } from 'effect'
-import { fill, openSession, platform, press, seeText, type Viewport, composerValue } from './dev-session.ts'
+import { composerValue, fill, openSession, platform, press, seeText, type Viewport } from '@notrecode/web-testing'
 
 /**
  * DSH's slash menu, on the composer card: a draft that starts with `/` (or the card's `+`) lists This thread, Commands and

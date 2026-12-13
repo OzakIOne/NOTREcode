@@ -2,7 +2,7 @@ import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
 import { Host } from '@notrecode/host'
 import { Effect, Exit, Option, Ref, Schedule } from 'effect'
-import { devServer } from './dev-session.ts'
+import { devServer } from '@notrecode/web-testing'
 
 /**
  * A web test that fails after it started the dev entry leaves no child behind (golden rule 13): the scope's finalizer ends

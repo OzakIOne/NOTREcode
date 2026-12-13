@@ -1,6 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect, Path } from 'effect'
-import { openSession, platform, seeAttached, type Viewport } from './dev-session.ts'
+import { openSession, platform, seeAttached, type Viewport } from '@notrecode/web-testing'
 
 const desktop: Viewport = { name: 'desktop', width: 1280, height: 800 }
 

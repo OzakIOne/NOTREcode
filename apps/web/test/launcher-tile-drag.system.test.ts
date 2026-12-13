@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Locator, Page } from '@playwright/test'
 import { Effect } from 'effect'
-import { openSession, platform, type Viewport } from './dev-session.ts'
+import { openSession, platform, type Viewport } from '@notrecode/web-testing'
 
 /**
  * The launcher's "Choose a view" tiles are draggable (owner round 14, PP1): a tile dropped on a layout zone opens that

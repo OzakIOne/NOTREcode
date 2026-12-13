@@ -1,6 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect, FileSystem } from 'effect'
-import { openSession, openSettings, platform, settingsTab, type Viewport } from './dev-session.ts'
+import { openSession, openSettings, platform, settingsTab, type Viewport } from '@notrecode/web-testing'
 
 /**
  * PP3 (owner round 14 image 5): Settings › MCP servers drew its choices as empty selects, its group fields as raw keys

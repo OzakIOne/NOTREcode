@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect } from 'effect'
-import { composerValue, fill, openSession, platform, press, seeAttached, seeText, type Viewport } from './dev-session.ts'
+import { composerValue, fill, openSession, platform, press, seeAttached, seeText, type Viewport } from '@notrecode/web-testing'
 
 /**
  * DSH's image gallery: a sent image's thumbnail opens it at full size; → and ← walk every image the thread holds, in the

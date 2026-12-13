@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import { expect, type Page } from '@playwright/test'
 import { Effect } from 'effect'
-import { openSession, openThreads, platform, seeAttached, seeText, type Viewport } from './dev-session.ts'
+import { openSession, openThreads, platform, seeAttached, seeText, type Viewport } from '@notrecode/web-testing'
 
 /**
  * A toast never sits over a control, and leaves no box behind when there is none. Fixed to the window's corner, the

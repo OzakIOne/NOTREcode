@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Path } from 'effect'
 import { ShellRegions } from '../src/web/shell/regions.ts'
 import { ThreadRegions } from '../src/web/shell/thread/thread-regions.ts'
-import { openSession, platform, seeText, type Viewport, waitStep } from './dev-session.ts'
+import { openSession, platform, seeText, type Viewport, waitStep } from '@notrecode/web-testing'
 
 /**
  * The shell's regions on the real page (`plans/work`, U4): every region the shell draws is a named slot, its built-in

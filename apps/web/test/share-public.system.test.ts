@@ -3,9 +3,7 @@ import * as NodeSocketServer from '@effect/platform-node/NodeSocketServer'
 import { chromium, type Browser, type BrowserContext, type Page } from '@playwright/test'
 import { Effect, FileSystem, Option, Path, Schema, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
-import { platform, type Viewport } from './dev-session.ts'
-import { servedBundle } from './served-app.ts'
-import { stopSupervisorOnClose } from '@notrecode/web-testing'
+import { platform, servedBundle, stopSupervisorOnClose, type Viewport } from '@notrecode/web-testing'
 
 /**
  * Owner, 2026-12-06: "the Share link is a localhost URL; I need a quick way to expose it for my friend". Sam's `notre serve`

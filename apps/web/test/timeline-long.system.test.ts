@@ -1,8 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect, Schema } from 'effect'
-import { notreCli, openSession, platform, seeAttached, seeVisible, type Viewport } from './dev-session.ts'
-import { pairedTools } from './paired-page.ts'
+import { notreCli, openSession, platform, runPageCommand, seeAttached, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
  * A long thread in the browser (owner rounds 10 and 52): 400 messages imported in one call, so the page opens on its last
@@ -214,9 +213,8 @@ describe('web: a long thread', () => {
             const fresh = yield* open(viewport)
             yield* Effect.promise(() => fresh.goto(`${fresh.url().split('?')[0] ?? ''}?thread=${encodeURIComponent(imported.id)}`))
             yield* seeVisible(fresh, `#messages [data-turn="agent"]:has-text("Answer ${turns}:")`, 15_000)
-            const tools = yield* pairedTools(fresh, viewport)
             const third = listed.messages[2]?.id ?? ''
-            yield* tools.call('page.timeline.message.reveal', { messageId: third })
+            yield* runPageCommand({ page: fresh, command: 'page.timeline.message.reveal', input: { messageId: third } })
             yield* seeVisible(fresh, `#messages [data-message-id="${third}"]`, 30_000)
             yield* paths.shoot(fresh, `timeline/jumped-${viewport.name}.png`)
             yield* Effect.promise(() => fresh.close())

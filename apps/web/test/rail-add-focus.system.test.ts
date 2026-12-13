@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect } from 'effect'
-import { openSession, platform, seeVisible, type Viewport } from './dev-session.ts'
+import { openSession, platform, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
  * Dogfood 2026-12-05 d-phone #4: the phone's `+` sheet of views focused its search field, so the software keyboard rose

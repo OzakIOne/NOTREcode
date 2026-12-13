@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect } from 'effect'
-import { openSession, platform } from './dev-session.ts'
+import { openSession, platform } from '@notrecode/web-testing'
 
 /**
  * QA rerun 2026-12-12 N7: the 390 px model chip read `gpt-6.3… · Low`, the model cut while the effort stayed whole. On a

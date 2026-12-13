@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page, WebSocketRoute } from '@playwright/test'
 import { Effect, Fiber } from 'effect'
-import { openSession, platform, seeAttached, seeVisible, type Viewport } from './dev-session.ts'
+import { openSession, platform, seeAttached, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
  * Owner item 6: one dropped connection drew a wall of red, one row per island whose read was in flight ("the thread's

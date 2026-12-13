@@ -3,8 +3,7 @@ import * as NodeSocketServer from '@effect/platform-node/NodeSocketServer'
 import { chromium, type Browser, type BrowserContext, type Page } from '@playwright/test'
 import { Effect, FileSystem, Option, Path, Schema, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
-import { platform, type Viewport } from './dev-session.ts'
-import { servedBundle, setupLeft } from './served-app.ts'
+import { platform, servedBundle, setupLeft, type Viewport } from '@notrecode/web-testing'
 
 /**
  * Multiplayer permission modes on the real app (owner round 38, D48; D39): the sharer keeps full access, as locally, and

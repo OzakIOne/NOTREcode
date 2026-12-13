@@ -2,7 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { jj, runChild } from '@notrecode/kernel-test/child'
 import type { Locator, Page } from '@playwright/test'
 import { Clock, Effect, FileSystem, Path } from 'effect'
-import { fill, openSession, platform, pressKey, seeAttached, seeVisible, type Viewport } from './dev-session.ts'
+import { fill, openSession, platform, pressKey, seeAttached, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
  * The VCS graph on the real dev app, at 1280 and 390 px, over a scratch jj repository shaped like a working

@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect, Schema } from 'effect'
-import { openSession, openSettings, platform, seeAttached, seeText, seeVisible, settingsTab, text, type Viewport } from './dev-session.ts'
+import { openSession, openSettings, platform, seeAttached, seeText, seeVisible, settingsTab, text, type Viewport } from '@notrecode/web-testing'
 
 /**
  * Settings › Triggers on the real dev process, desktop 1280 and phone 390: two triggers created through

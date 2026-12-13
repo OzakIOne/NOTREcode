@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect } from 'effect'
-import { notreCli, openSession, platform, seeVisible } from './dev-session.ts'
+import { notreCli, openSession, platform, seeVisible } from '@notrecode/web-testing'
 
 const viewport = { name: 'desktop', width: 1280, height: 800 }
 

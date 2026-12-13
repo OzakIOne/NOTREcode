@@ -16,7 +16,7 @@ import {
   seeVisible,
   settingsTab,
   type Viewport,
-} from './dev-session.ts'
+} from '@notrecode/web-testing'
 
 const viewports: ReadonlyArray<Viewport> = [
   { name: 'desktop', width: 1280, height: 800 },

@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Path } from 'effect'
-import { engine, openSession, pickOption, platform, seeVisible, type Viewport } from './dev-session.ts'
+import { engine, openSession, pickOption, platform, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
  * The replay page on a phone (plans/17 SR2): the same `?replay=<served archive>` page as

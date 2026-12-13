@@ -2,7 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { invokeOperation } from '@notrecode/kernel-test/child'
 import type { Page } from '@playwright/test'
 import { Effect, Schedule, Schema } from 'effect'
-import { fill, openSession, platform, pressKey, seeVisible, type Viewport, waitStep } from './dev-session.ts'
+import { fill, openSession, platform, pressKey, seeVisible, type Viewport, waitStep } from '@notrecode/web-testing'
 
 /**
  * The terminal panel on the real dev app, at 1280 and 390 px: Open a terminal (palette) opens a login shell for the

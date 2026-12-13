@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import { stackCard, stackIcons, stackRow, stackText } from '@notrecode/web-plugin/stack-card'
 import { Effect } from 'effect'
-import { openSession, platform, type Viewport } from './dev-session.ts'
+import { openSession, platform, type Viewport } from '@notrecode/web-testing'
 
 /**
  * Owner round 38 item 10 (r38-img12): the Working row's bold label, its mono tool line, its timer and Open in Runs sat

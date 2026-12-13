@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect } from 'effect'
-import { openSession, platform, seeAttached, seeText, type Viewport, waitStep } from './dev-session.ts'
+import { openSession, platform, seeAttached, seeText, type Viewport, waitStep } from '@notrecode/web-testing'
 
 /**
  * Dogfood 2026-12-05 web #2 and #3 on the real app, with no model at all (a live install with no account): the model

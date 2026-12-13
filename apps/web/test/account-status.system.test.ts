@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Clock, Effect } from 'effect'
 import type { Page } from '@playwright/test'
-import { fill, notreCli, openSession, platform, press, seeText, type Viewport } from './dev-session.ts'
+import { fill, notreCli, openSession, platform, press, seeText, type Viewport } from '@notrecode/web-testing'
 
 /**
  * DSH's account chips in the status bar: each account's provider mark, short name, a meter for the window that limits

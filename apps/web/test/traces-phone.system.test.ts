@@ -1,6 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect, FileSystem } from 'effect'
-import { fill, notreCli, openSession, openSettings, platform, press, seeAttached, seeText, settingsTab, type Viewport } from './dev-session.ts'
+import { fill, notreCli, openSession, openSettings, platform, press, seeAttached, seeText, settingsTab, type Viewport } from '@notrecode/web-testing'
 
 /**
  * Settings › Traces on a phone: the span tree indents by 8 px per level, keeps every duration flush right, and never

@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect } from 'effect'
-import { openSession, platform, seeAttached, seeGone, seeVisible, type Viewport } from './dev-session.ts'
+import { openSession, platform, seeAttached, seeGone, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
  * Rail polish (owner round 12): a rail icon's × hides it in one click; a ⌘-drag (Ctrl elsewhere) of an icon opens a

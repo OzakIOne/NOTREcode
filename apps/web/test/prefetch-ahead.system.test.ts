@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import { prefetchScreens } from '@notrecode/web-plugin/reach-edge'
 import { Effect, Schema } from 'effect'
-import { notreCli, openSession, platform, seeAttached, seeVisible, type Viewport } from './dev-session.ts'
+import { notreCli, openSession, platform, seeAttached, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
  * Paged lists read their next page well before the reader reaches its end (owner round 21, item 2): one rule,

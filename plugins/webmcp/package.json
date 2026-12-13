@@ -25,17 +25,12 @@
     "@mcp-b/global": "6.2.0",
     "@notrecode/cli-plugin": "workspace:*",
     "@notrecode/design": "workspace:*",
-    "@notrecode/docklayout": "workspace:*",
     "@notrecode/host": "workspace:*",
     "@notrecode/kernel": "workspace:*",
     "@notrecode/mcp": "workspace:*",
     "@notrecode/runtime-contracts": "workspace:*",
     "@notrecode/web-plugin": "workspace:*",
     "effect": "catalog:"
-  },
-  "devDependencies": {
-    "@notrecode/kernel-test": "workspace:*",
-    "happy-dom": "catalog:"
   },
   "notrecode": {
     "id": "webmcp",

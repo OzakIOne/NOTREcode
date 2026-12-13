@@ -2,7 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { invokeOperation } from '@notrecode/kernel-test/child'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Path, Schema } from 'effect'
-import { fill, openSession, platform, press, seeGone, seeText, seeVisible, type Viewport } from './dev-session.ts'
+import { fill, openSession, platform, press, seeGone, seeText, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
  * DSH's stack above the composer on the real dev app (owner round 5): while a turn waits on its tool's approval, the

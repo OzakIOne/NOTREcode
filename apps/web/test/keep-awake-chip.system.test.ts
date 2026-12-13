@@ -2,7 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { invokeOperation } from '@notrecode/kernel-test/child'
 import type { Page } from '@playwright/test'
 import { Effect, Schema } from 'effect'
-import { count, openSession, openThreads, platform, seeAttached, seeText, seeVisible, text, type Viewport } from './dev-session.ts'
+import { count, openSession, openThreads, platform, seeAttached, seeText, seeVisible, text, type Viewport } from '@notrecode/web-testing'
 
 /**
  * The keep-awake status chip on the real app: the plugin holds an OS sleep inhibitor (`keep-awake.mode: on`, applied

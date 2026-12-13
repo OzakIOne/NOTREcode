@@ -5,8 +5,7 @@ import { chromium, type Locator, type Page } from '@playwright/test'
 import { Context, Deferred, Effect, FileSystem, Layer, Option, Path, Ref, Schedule, Schema, Stream } from 'effect'
 import { ChildProcess } from 'effect/process'
 import { Socket } from 'effect/socket'
-import { platform } from './dev-session.ts'
-import { setupLeft, startOwnedServe } from './served-app.ts'
+import { platform, setupLeft, startOwnedServe } from '@notrecode/web-testing'
 
 /**
  * True HMR, server side (plans/work/true-hmr.md S1, S2): a plugin's source edited under a running `notre serve` is live

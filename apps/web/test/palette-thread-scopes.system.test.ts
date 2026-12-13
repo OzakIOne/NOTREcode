@@ -1,6 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect, FileSystem } from 'effect'
-import { openSession, platform, pressKey, seeAttached, type Viewport } from './dev-session.ts'
+import { openSession, platform, pressKey, seeAttached, type Viewport } from '@notrecode/web-testing'
 
 /**
  * The palette's tabs with a thread focused: a scope that needs a thread (Files, `f:`) is on offer, and a second open

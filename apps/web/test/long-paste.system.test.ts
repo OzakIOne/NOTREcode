@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect } from 'effect'
-import { openSession, platform, seeText, type Viewport } from './dev-session.ts'
+import { openSession, platform, seeText, type Viewport } from '@notrecode/web-testing'
 
 /**
  * Dogfood 2026-12-05 d-web #9: 400 lines of log (31 KB, under the 32 KiB byte threshold) went inline and grew the

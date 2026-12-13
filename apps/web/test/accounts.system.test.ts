@@ -1,6 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Clock, Effect, FileSystem, Path, Schema } from 'effect'
-import { notreCli, openSession, openSettings, platform, seeAttached, seeText, settingsTab, type Viewport } from './dev-session.ts'
+import { notreCli, openSession, openSettings, platform, seeAttached, seeText, settingsTab, type Viewport } from '@notrecode/web-testing'
 
 /**
  * Settings › Accounts against the real dev app: a scratch `HOME` holding a `.codex` login, and `codex`/`claude` on

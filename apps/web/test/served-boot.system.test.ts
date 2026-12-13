@@ -1,8 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import { chromium, type Page } from '@playwright/test'
 import { Deferred, Effect, FileSystem, Option, Path, Schema } from 'effect'
-import { platform } from './dev-session.ts'
-import { mintOwnerLink, servedBundle, setupLeft, startServe } from './served-app.ts'
+import { mintOwnerLink, platform, servedBundle, setupLeft, startServe } from '@notrecode/web-testing'
 
 /**
  * The served page's boot on a kept session, on a real `notre serve` from the built bundle. The page used to prove the kept

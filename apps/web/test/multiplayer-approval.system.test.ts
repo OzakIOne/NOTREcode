@@ -3,8 +3,7 @@ import * as NodeSocketServer from '@effect/platform-node/NodeSocketServer'
 import { chromium, type Browser, type BrowserContext, type Page } from '@playwright/test'
 import { Effect, FileSystem, Option, Path, Schema, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
-import { platform, type Viewport } from './dev-session.ts'
-import { servedBundle, setupLeft } from './served-app.ts'
+import { platform, servedBundle, setupLeft, type Viewport } from '@notrecode/web-testing'
 
 /**
  * Multiplayer M5 on the real app (docs/research/multiplayer-web-2026-12-06.md): the phone approval from an invitation to

@@ -3,9 +3,18 @@ import { SqlitePlatform } from '@notrecode/storage-sqlite'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Path, Schema } from 'effect'
 import { SqlClient } from 'effect/sql'
-import { notreCli, openSession, openSettings, platform, seeAttached, seeText, settingsTab, type Viewport } from './dev-session.ts'
-import { pageCaller } from './paired-page.ts'
-import { writeScreenshotReported } from '@notrecode/web-testing'
+import {
+  notreCli,
+  openSession,
+  openSettings,
+  pageCaller,
+  platform,
+  seeAttached,
+  seeText,
+  settingsTab,
+  type Viewport,
+  writeScreenshotReported,
+} from '@notrecode/web-testing'
 
 /**
  * Observe › Usage after dshfiles' Usage page (owner round 28, `docs/research/usage-panel-2026-12-05.md`): Overview,

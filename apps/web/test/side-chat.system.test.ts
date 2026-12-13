@@ -2,7 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect, Schema } from 'effect'
 import { invokeOperation } from '@notrecode/kernel-test/child'
-import { fill, openSession, openThreads, platform, pressKey, seeAttached, seeText, seeVisible, type Viewport } from './dev-session.ts'
+import { fill, openSession, openThreads, platform, pressKey, seeAttached, seeText, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
  * The side chat on the real app: the palette's "Ask in a side chat" opens the panel in the right dock, the thread keeps

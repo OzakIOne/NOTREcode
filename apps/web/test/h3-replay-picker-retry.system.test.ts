@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect, Path } from 'effect'
-import { openSession, platform, seeVisible, type Viewport } from './dev-session.ts'
+import { openSession, platform, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
  * A replay attached to a bug report, opened at `/?replay` with the file picker. A file the browser cannot read — locked,

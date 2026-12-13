@@ -1,6 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
-import { openSession, platform, type Viewport } from './dev-session.ts'
+import { openSession, platform, type Viewport } from '@notrecode/web-testing'
 
 /**
  * A tap on a phone leaves no hover tint (plans/17 WB6): `_hover` is `['@media (hover: hover)', '&:is(:hover, [data-hover])']`

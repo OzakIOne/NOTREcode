@@ -1,8 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import { chromium, type Locator, type Page } from '@playwright/test'
 import { Deferred, Effect, FileSystem, Option, Path, Schema } from 'effect'
-import { platform } from './dev-session.ts'
-import { runNotre, servedBundle, setupLeft, startOwnedServe } from './served-app.ts'
+import { platform, runNotre, servedBundle, setupLeft, startOwnedServe } from '@notrecode/web-testing'
 
 /**
  * A page open on this machine's server stays the same page when `notre serve --restart` hands the port to a new server: no

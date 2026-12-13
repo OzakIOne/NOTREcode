@@ -1,7 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect, FileSystem, Path, Schema } from 'effect'
-import { openSession, platform, seeVisible, type Viewport } from './dev-session.ts'
-import { pageCaller } from './paired-page.ts'
+import { openSession, pageCaller, platform, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
  * The stack above the composer scrolls inside a fifth of the window (owner round 17), but a row waiting on a person —

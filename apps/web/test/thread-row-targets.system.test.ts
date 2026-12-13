@@ -2,7 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { invokeOperation } from '@notrecode/kernel-test/child'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Path, Schema } from 'effect'
-import { openSession, openThreads, platform, seeVisible, type Viewport } from './dev-session.ts'
+import { openSession, openThreads, platform, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
  * A thread row at 390 px (visual council r3, plans/17 FT1): a seat read the row's ✓ and ⋯ as about 24 px, under a thumb's

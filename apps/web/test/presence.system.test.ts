@@ -1,7 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect, Schema } from 'effect'
-import { fill, openSession, platform, press, seeAttached, seeText, type Viewport, waitStep, webmcpBrowser } from './dev-session.ts'
-import { pairedTools } from './paired-page.ts'
+import { fill, openSession, pairedTools, platform, press, seeAttached, seeText, type Viewport, waitStep, webmcpBrowser } from '@notrecode/web-testing'
 
 /**
  * The "watching" chip in the real thread header (`thread.header.actions`, `plugins/presence/ui/watching.js`). Two pages

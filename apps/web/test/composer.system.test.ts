@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect } from 'effect'
-import { fill, openSession, platform, press, seeAttached, seeText } from './dev-session.ts'
+import { fill, openSession, platform, press, seeAttached, seeText } from '@notrecode/web-testing'
 
 // One turn parked on the approval: the run holds the composer busy with an empty draft until the person approves.
 const parking = JSON.stringify([{ text: ['Writing.'], toolCalls: [{ name: 'demo_write', params: { text: 'hello' } }] }, { text: ['Saved.'] }])

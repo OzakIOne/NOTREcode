@@ -1,6 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
-import { fill, openSession, platform, pressKey, seeAttached, seeVisible, text, type Viewport } from './dev-session.ts'
+import { fill, openSession, platform, pressKey, seeAttached, seeVisible, text, type Viewport } from '@notrecode/web-testing'
 
 /**
  * The Evals panel on the real dev app, at 1280 and 390 px: the palette opens the plugin-contributed kind, the panel lists

@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Path } from 'effect'
-import { fill, openSession, openSettings, platform, seeAttached, settingsTab, type Viewport } from './dev-session.ts'
+import { fill, openSession, openSettings, platform, seeAttached, settingsTab, type Viewport } from '@notrecode/web-testing'
 
 /**
  * The Memory and Skills islands keep nothing shareable to themselves: the search over the notes, the search over the

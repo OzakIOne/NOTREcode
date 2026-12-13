@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect } from 'effect'
-import { openSession, openSettings, platform, seeAttached, type Viewport } from './dev-session.ts'
+import { openSession, openSettings, platform, seeAttached, type Viewport } from '@notrecode/web-testing'
 
 /**
  * Settings' section list (`QA web 2026-12-01`, finding 8): a group heading is `aria-hidden` decoration over the rows, so

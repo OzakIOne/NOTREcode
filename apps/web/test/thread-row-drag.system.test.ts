@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect } from 'effect'
-import { centerGroup, fill, openSession, openThreads, platform, press, type Viewport, waitStep } from './dev-session.ts'
+import { centerGroup, fill, openSession, openThreads, platform, press, type Viewport, waitStep } from '@notrecode/web-testing'
 
 /**
  * A thread list row dragged onto the layout opens that thread where it drops, over the drop targets a dragged tab

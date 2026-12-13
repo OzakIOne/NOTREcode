@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect } from 'effect'
-import { fill, notreCli, openSession, platform, pressKey, type Viewport } from './dev-session.ts'
+import { fill, notreCli, openSession, platform, pressKey, type Viewport } from '@notrecode/web-testing'
 
 /**
  * Open another in a tab (owner round 32): a panel's ⋯ menu, its tab menu and the palette open a second instance of the

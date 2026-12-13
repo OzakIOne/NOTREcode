@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Path } from 'effect'
-import { openSession, platform, seeVisible, type Viewport } from './dev-session.ts'
+import { openSession, platform, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
  * The replay page a person opens: `?replay=<a served .notrereplay>` draws the recorded turn in the real thread view, with

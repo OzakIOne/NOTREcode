@@ -2,8 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { chromium, type Page } from '@playwright/test'
 import { Effect, FileSystem, Path, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
-import { platform } from './dev-session.ts'
-import { mintOwnerLink, servedBundle, startServe } from './served-app.ts'
+import { mintOwnerLink, platform, servedBundle, startServe } from '@notrecode/web-testing'
 
 /**
  * A file reference's card offers Show in Finder (owner 2026-12-04: "for now just show in finder"), on the owner's own

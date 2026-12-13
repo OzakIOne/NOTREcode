@@ -3,9 +3,7 @@ import * as NodeSocketServer from '@effect/platform-node/NodeSocketServer'
 import { chromium, type Browser, type BrowserContext, type Page } from '@playwright/test'
 import { Effect, FileSystem, Option, Path, Schema, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
-import { platform } from './dev-session.ts'
-import { servedBundle, setupLeft } from './served-app.ts'
-import { stopSupervisorOnClose } from '@notrecode/web-testing'
+import { platform, servedBundle, setupLeft, stopSupervisorOnClose } from '@notrecode/web-testing'
 
 /**
  * Two browsers, one thread, one real `notre serve` (plan invite-collab C8): the owner at 1280 px invites one person named

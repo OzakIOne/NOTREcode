@@ -3,7 +3,7 @@ import { Mentions } from '@notrecode/runtime-contracts/mention-tokens'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Path } from 'effect'
 import { MentionCompletion } from '../src/web/views/mention-composer.ts'
-import { fill, openSession, platform, press, seeAttached, seeText, type Viewport, composerValue } from './dev-session.ts'
+import { composerValue, fill, openSession, platform, press, seeAttached, seeText, type Viewport } from '@notrecode/web-testing'
 
 /**
  * VISION 4.14 under a slow lookup: a mention read that comes back after the person typed on answers a draft nobody holds.

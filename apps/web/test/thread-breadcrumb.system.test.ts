@@ -1,6 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect, FileSystem, Path } from 'effect'
-import { notreCli, openSession, platform, seeVisible, type Viewport } from './dev-session.ts'
+import { notreCli, openSession, platform, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
  * The thread header's breadcrumb on a sub-thread, in the real app at 1280 and 390 px (owner 2026-12-12): the family list

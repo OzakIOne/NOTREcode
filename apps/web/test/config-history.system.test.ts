@@ -2,7 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { invokeOperation } from '@notrecode/kernel-test/child'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Schema } from 'effect'
-import { openSession, openSettings, platform, seeText, settingsTab, type Viewport } from './dev-session.ts'
+import { openSession, openSettings, platform, seeText, settingsTab, type Viewport } from '@notrecode/web-testing'
 
 /**
  * Owner ask 2026-12-07 (r66): "do we have a history of changes? easy revert would be nice." On the real app, Settings ›

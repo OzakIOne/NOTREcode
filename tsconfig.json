@@ -29,6 +29,7 @@
     "tooling/agents-md",
     "tooling/agent-workspace",
     "tooling/burst",
+    "tooling/codemods",
     "tooling/composition",
     "tooling/fleet-lead",
     "tooling/gate-cache",

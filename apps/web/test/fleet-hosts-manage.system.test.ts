@@ -3,11 +3,19 @@ import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Option, Path, Schema, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import { panelsOf, stateOf } from './all-kinds-session.ts'
-import { openSession, platform, pointAtServer, seeAttached, seeText, webmcpBrowser, type Viewport } from './dev-session.ts'
-import { pairedTools } from './paired-page.ts'
-import { stopSupervisorOnClose } from '@notrecode/web-testing'
-import { writeScreenshotReported } from '@notrecode/web-testing'
-import { setupLeft } from './served-app.ts'
+import {
+  openSession,
+  pairedTools,
+  platform,
+  pointAtServer,
+  seeAttached,
+  seeText,
+  setupLeft,
+  stopSupervisorOnClose,
+  type Viewport,
+  webmcpBrowser,
+  writeScreenshotReported,
+} from '@notrecode/web-testing'
 
 /**
  * Managing the fleet's machines on a real `notre serve` that coordinates a fleet (the r28 fleet gaps): a host renamed in the

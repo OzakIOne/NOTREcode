@@ -1,9 +1,18 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect, FileSystem, Path } from 'effect'
 import { chromium, type Page } from '@playwright/test'
-import { openSettings, platform, seeAttached, seeText, settingsTab, type Viewport } from './dev-session.ts'
-import { writeScreenshotReported } from '@notrecode/web-testing'
-import { mintOwnerLink, servedBundle, startServe } from './served-app.ts'
+import {
+  mintOwnerLink,
+  openSettings,
+  platform,
+  seeAttached,
+  seeText,
+  servedBundle,
+  settingsTab,
+  startServe,
+  type Viewport,
+  writeScreenshotReported,
+} from '@notrecode/web-testing'
 
 /**
  * Settings › Harnesses on a real `notre serve`, signed in as its owner: a scratch `HOME` and `PATH` whose `claude` is a real

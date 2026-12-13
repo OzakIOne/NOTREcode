@@ -3,8 +3,7 @@ import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Schema } from 'effect'
 import { Created, drawn, jjIdentity, makeProject, panelsOf, pluginsOffByDefault, stateOf } from './all-kinds-session.ts'
 import { behindCheckout } from './checkout-fixture.ts'
-import { notreCli, openSession, platform, seeAttached, seeText, type Viewport, webmcpBrowser } from './dev-session.ts'
-import { pairedTools } from './paired-page.ts'
+import { notreCli, openSession, pairedTools, platform, seeAttached, seeText, type Viewport, webmcpBrowser } from '@notrecode/web-testing'
 
 /**
  * Every panel kind the page registers opens, draws something and closes (owner round 9: "Agent messages" opened blank).

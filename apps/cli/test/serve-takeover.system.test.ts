@@ -5,7 +5,7 @@ import { Host } from '@notrecode/host'
 import { connect } from '@notrecode/transport/client'
 import { Deferred, Effect, FileSystem, Option, Path, Ref, Schedule, Schema, type Scope, Stream } from 'effect'
 import { Socket } from 'effect/socket'
-import { Lock, runNotre as notre, servedBundle, startOwnedServe } from '../../web/test/served-app.ts'
+import { Lock, runNotre as notre, servedBundle, startOwnedServe } from '@notrecode/web-testing'
 import { publishDist } from '../dist-swap.ts'
 
 /**

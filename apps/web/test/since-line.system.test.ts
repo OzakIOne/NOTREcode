@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import { invokeOperation } from '@notrecode/kernel-test/child'
 import { Effect, Path, Schedule, Schema } from 'effect'
-import { fill, notreCli, openSession, platform, press, seeText, type Viewport } from './dev-session.ts'
+import { fill, notreCli, openSession, platform, press, seeText, type Viewport } from '@notrecode/web-testing'
 
 /**
  * The "Since you left" line is the thread view's own (Discord's new-messages line, Zulip's "where you land"): with the

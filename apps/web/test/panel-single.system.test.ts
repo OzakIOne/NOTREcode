@@ -2,7 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { invokeOperation } from '@notrecode/kernel-test/child'
 import type { Page } from '@playwright/test'
 import { Effect, Schema } from 'effect'
-import { centerGroup, openSession, platform, type Viewport } from './dev-session.ts'
+import { centerGroup, openSession, platform, type Viewport } from '@notrecode/web-testing'
 
 /**
  * One instance per single-instance kind (VISION §10.22, opening focuses, never crashes): the shell draws Usage

@@ -4,7 +4,7 @@ import type { Thread } from '@notrecode/threads/contracts'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Path, Schema } from 'effect'
 import { ThreadRow } from '@notrecode/threads/ui/thread-list'
-import { listOption, openSession, openThreads, platform, seeAttached, seeText, seeVisible, type Viewport } from './dev-session.ts'
+import { listOption, openSession, openThreads, platform, seeAttached, seeText, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
  * VISION §10.17: two projects whose folder name is the same must still read as two groups. A person with `/work/alpha/web`

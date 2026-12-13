@@ -1,7 +1,20 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect } from 'effect'
-import { click, fill, openMenu, openSession, platform, press, pressKey, seeAttached, seeGone, seeText, settingsTab, type Viewport } from './dev-session.ts'
+import {
+  click,
+  fill,
+  openMenu,
+  openSession,
+  platform,
+  press,
+  pressKey,
+  seeAttached,
+  seeGone,
+  seeText,
+  settingsTab,
+  type Viewport,
+} from '@notrecode/web-testing'
 import { lowContrast } from './fixtures/contrast.ts'
 import { openFolds } from './fixtures/folds.ts'
 import { tappableHeight } from './fixtures/targets.ts'

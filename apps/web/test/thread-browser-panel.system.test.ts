@@ -5,8 +5,7 @@ import type { Page } from '@playwright/test'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import { Effect, FileSystem, Path, Schema, Stream } from 'effect'
 import { HttpServer, HttpServerRequest, HttpServerResponse } from 'effect/http'
-import { openSession, platform, seeVisible, text, type Viewport } from './dev-session.ts'
-import { pairedTools } from './paired-page.ts'
+import { openSession, pairedTools, platform, seeVisible, text, type Viewport } from '@notrecode/web-testing'
 
 /**
  * The thread browser panel on the running app (work order NN5): the existing panel draws the frame a real browser

@@ -4,8 +4,7 @@ import { makeNodeHttpServer } from '@notrecode/transport'
 import type { Page } from '@playwright/test'
 import { Effect, Ref, Schedule, Schema } from 'effect'
 import { HttpServer, HttpServerRequest, HttpServerResponse } from 'effect/http'
-import { openSession, platform, seeVisible, type Viewport } from './dev-session.ts'
-import { pairedTools } from './paired-page.ts'
+import { openSession, pairedTools, platform, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
  * The preview panel on the running app (owner r21 item 9): a dev server stand-in on loopback is opened in the focused

@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect } from 'effect'
-import { openSession, platform, type Viewport, waitStep } from './dev-session.ts'
+import { openSession, platform, type Viewport, waitStep } from '@notrecode/web-testing'
 
 /**
  * A phone's thread header keeps its title and its model chip readable, and a failed turn's line keeps its own space

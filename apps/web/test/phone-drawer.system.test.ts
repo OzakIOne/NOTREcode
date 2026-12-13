@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect } from 'effect'
-import { openSession, platform, type Viewport, composerValue } from './dev-session.ts'
+import { composerValue, openSession, platform, type Viewport } from '@notrecode/web-testing'
 
 /**
  * A phone's menu drawer holds what a phone user looks for there: the threads and a new thread, not only the app's own

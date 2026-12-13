@@ -1,8 +1,7 @@
 import { assert, describe, it, type TestContext } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect, Path, Schema } from 'effect'
-import { fill, openSession, platform, press, seeAttached, seeText, webmcpBrowser, type Viewport } from './dev-session.ts'
-import { pairedTools } from './paired-page.ts'
+import { fill, openSession, pairedTools, platform, press, seeAttached, seeText, type Viewport, webmcpBrowser } from '@notrecode/web-testing'
 
 /**
  * The caret overlay on a real engine (plan invite-collab C7): mounted standalone over a textarea, it draws one labelled

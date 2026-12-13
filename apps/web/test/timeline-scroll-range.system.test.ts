@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect, Schema } from 'effect'
-import { notreCli, openSession, platform, seeVisible, type Viewport } from './dev-session.ts'
+import { notreCli, openSession, platform, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
  * A long thread's scroll range while pages land (owner round 95). Dragging the thumb fast up a thread used to fight back:

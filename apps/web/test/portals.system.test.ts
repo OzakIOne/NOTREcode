@@ -4,7 +4,7 @@ import { Effect, Schema } from 'effect'
 import { HttpServer, HttpServerRequest, HttpServerResponse } from 'effect/http'
 import { invokeOperation } from '@notrecode/kernel-test/child'
 import { makeNodeHttpServer } from '@notrecode/transport'
-import { fill, openSession, openThreads, platform, pressKey, seeAttached, seeText, type Viewport } from './dev-session.ts'
+import { fill, openSession, openThreads, platform, pressKey, seeAttached, seeText, type Viewport } from '@notrecode/web-testing'
 
 /**
  * The Portals panel and the status-bar count on the real app: a thread opens a portal on a listening port through the

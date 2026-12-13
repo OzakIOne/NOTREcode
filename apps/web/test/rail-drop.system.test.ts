@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Locator, Page } from '@playwright/test'
 import { Effect } from 'effect'
-import { openSession, platform, type Viewport } from './dev-session.ts'
+import { openSession, platform, type Viewport } from '@notrecode/web-testing'
 
 /**
  * The rails are drop zones (owner round 21, item 3): a tab, a panel's header or a launcher tile dropped anywhere on the

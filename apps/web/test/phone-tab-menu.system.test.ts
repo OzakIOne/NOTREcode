@@ -1,8 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Path } from 'effect'
-import { notreCli, openSession, openThreads, platform, seeAttached, seeText, type Viewport } from './dev-session.ts'
-import { writeScreenshotReported } from '@notrecode/web-testing'
+import { notreCli, openSession, openThreads, platform, seeAttached, seeText, type Viewport, writeScreenshotReported } from '@notrecode/web-testing'
 
 /**
  * A phone's tab switcher opens a tab's own menu on a long press, as iOS's and Android's tab switchers do (Safari's

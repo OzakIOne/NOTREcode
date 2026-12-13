@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Path, Schema } from 'effect'
 import { ChildProcess } from 'effect/process'
-import { notreCli } from './dev-session.ts'
+import { notreCli } from '@notrecode/web-testing'
 
 /** What the tests that open every panel kind share: the plugins to turn on, a project, and when a body is drawn. */
 

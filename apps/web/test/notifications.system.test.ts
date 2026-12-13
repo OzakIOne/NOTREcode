@@ -1,6 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
-import { count, fill, openSession, openThreads, platform, press, pressKey, seeAttached, seeText, type Viewport } from './dev-session.ts'
+import { count, fill, openSession, openThreads, platform, press, pressKey, seeAttached, seeText, type Viewport } from '@notrecode/web-testing'
 
 const modKey = globalThis.process?.platform === 'darwin' ? 'Meta' : 'Control'
 

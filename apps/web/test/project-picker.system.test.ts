@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect, FileSystem, Path } from 'effect'
 import { openFolds } from './fixtures/folds.ts'
-import { fill, notreCli, openSession, platform, press, seeText, seeVisible, type Viewport } from './dev-session.ts'
+import { fill, notreCli, openSession, platform, press, seeText, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
  * t3code's projects (owner round 12, item 15): Add project browses the server's folders by typed path, the folder joins

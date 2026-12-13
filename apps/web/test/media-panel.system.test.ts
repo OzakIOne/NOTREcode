@@ -2,8 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Path, Schema, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
-import { writeScreenshotReported } from '@notrecode/web-testing'
-import { fill, openSession, platform, pressKey, seeAttached, type Viewport } from './dev-session.ts'
+import { fill, openSession, platform, pressKey, seeAttached, type Viewport, writeScreenshotReported } from '@notrecode/web-testing'
 
 /**
  * The Media panel on the real dev app, at 1280 and 390 px (owner round 43): every picture a thread's messages carry or

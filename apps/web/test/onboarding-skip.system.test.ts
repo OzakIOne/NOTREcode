@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Path, Schema } from 'effect'
-import { openSession, platform, seeAttached, seeText, type Shoot, type Viewport } from './dev-session.ts'
+import { openSession, platform, seeAttached, seeText, type Shoot, type Viewport } from '@notrecode/web-testing'
 
 /**
  * The first-run card's Skip and Offer again, clicked in a real browser on a fresh installation home, wide and at 390 px

@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Path } from 'effect'
-import { centerGroup, fill, openSession, openSettings, pickOption, platform, pressKey, seeVisible, settingsTab, type Viewport } from './dev-session.ts'
+import { centerGroup, fill, openSession, openSettings, pickOption, platform, pressKey, seeVisible, settingsTab, type Viewport } from '@notrecode/web-testing'
 
 /**
  * Settings › Profile's Create form, in the browser (plans/17 UP1, UP2): a person names a profile, says what it starts

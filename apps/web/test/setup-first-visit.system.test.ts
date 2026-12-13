@@ -1,6 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect, FileSystem, Path, Schema } from 'effect'
-import { openSession, platform, seeAttached, seeGone, type Viewport } from './dev-session.ts'
+import { openSession, platform, seeAttached, seeGone, type Viewport } from '@notrecode/web-testing'
 
 /**
  * A brand-new installation (setup not complete, no thread yet) opens the setup page by itself on its first visit, and

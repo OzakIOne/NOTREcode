@@ -2,7 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { invokeOperation } from '@notrecode/kernel-test/child'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Schema } from 'effect'
-import { fill, openSession, openThreads, platform, seeText, type Viewport } from './dev-session.ts'
+import { fill, openSession, openThreads, platform, seeText, type Viewport } from '@notrecode/web-testing'
 
 /**
  * DSH's project picker over the thread list: every project, or one chosen from a list the person can search; the choice

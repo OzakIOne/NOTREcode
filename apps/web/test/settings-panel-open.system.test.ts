@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect } from 'effect'
-import { openMenu, openSession, platform, seeAttached, seeVisible, type Viewport } from './dev-session.ts'
+import { openMenu, openSession, platform, seeAttached, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
  * r85 forms, item 5: a settings section ends with an `Open …` row for a view its plugin declares, read from the

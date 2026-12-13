@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
 import type { Page } from '@playwright/test'
-import { openSession, platform, seeAttached, seeGone, type Viewport } from './dev-session.ts'
+import { openSession, platform, seeAttached, seeGone, type Viewport } from '@notrecode/web-testing'
 
 /**
  * DSH's phone picker: on a 390 px touch screen the composer's agent, model and effort picker is a bottom sheet over a

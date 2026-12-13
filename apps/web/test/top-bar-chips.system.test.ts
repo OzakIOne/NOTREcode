@@ -3,7 +3,7 @@ import { invokeOperation, jj } from '@notrecode/kernel-test/child'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Path, Schema, Schedule } from 'effect'
 import { railOfferedKey } from '../src/web/shell/rail-offers.ts'
-import { fill, openSession, platform, press, seeAttached, seeText, type Viewport, waitStep } from './dev-session.ts'
+import { fill, openSession, platform, press, seeAttached, seeText, type Viewport, waitStep } from '@notrecode/web-testing'
 
 /**
  * DSH's top bar over a working thread (owner round 5, r5-img6), on the real dev app with real data: a scratch JJ project,

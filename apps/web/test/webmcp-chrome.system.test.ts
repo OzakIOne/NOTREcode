@@ -4,9 +4,7 @@ import { Devtools } from '@notrecode/webmcp/devtools'
 import { pageTools } from '@notrecode/webmcp/driver'
 import { Effect, FileSystem, Path, Schema } from 'effect'
 import { AxTree, compareWithPlatform, platformNames } from './ax-tree.ts'
-import { devServer, platform, webmcpBrowser } from './dev-session.ts'
-import { chromeExecutable, launchChrome } from '@notrecode/web-testing'
-import { callerAt, pairingTools } from './paired-page.ts'
+import { callerAt, chromeExecutable, devServer, launchChrome, pairingTools, platform, webmcpBrowser } from '@notrecode/web-testing'
 
 /**
  * WebMCP chunk 3's no-Playwright journey: Chrome started directly (no Playwright launch, no Playwright page), the

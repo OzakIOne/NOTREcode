@@ -1,6 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
-import { fill, openSession, platform, press, seeText } from './dev-session.ts'
+import { fill, openSession, platform, press, seeText } from '@notrecode/web-testing'
 
 /**
  * An agent's reply reads like DSH's (dshfiles `AssistantMarkdown.module.css` and `ui-styles/src/transcript.css`, measured

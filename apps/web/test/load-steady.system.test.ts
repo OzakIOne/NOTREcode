@@ -2,8 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { chromium, type Browser, type Page } from '@playwright/test'
 import { Effect, FileSystem, Path, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
-import { platform } from './dev-session.ts'
-import { mintOwnerLink, servedBundle, startServe } from './served-app.ts'
+import { mintOwnerLink, platform, servedBundle, startServe } from '@notrecode/web-testing'
 
 /**
  * A page refresh paints the app once, in its final theme, and nothing moves after (owner 2026-12-04: "ensure there's no

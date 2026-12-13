@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect } from 'effect'
-import { listOption, openSession, openThreads, platform, seeText, seeVisible, type Viewport } from './dev-session.ts'
+import { listOption, openSession, openThreads, platform, seeText, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
  * The thread list's Archived view on the real app: the filter the sidebar has always offered used to draw nothing,

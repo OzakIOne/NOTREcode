@@ -2,8 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Path, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
-import { writeScreenshotReported } from '@notrecode/web-testing'
-import { fill, openSession, platform, pressKey, seeAttached, seeText, type Viewport } from './dev-session.ts'
+import { fill, openSession, platform, pressKey, seeAttached, seeText, type Viewport, writeScreenshotReported } from '@notrecode/web-testing'
 
 /**
  * The Deliverables panel on the real dev app, at 1280 and 390 px: the stored files, newest first, drawn by a

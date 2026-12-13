@@ -3,7 +3,7 @@ import { jj } from '@notrecode/kernel-test/child'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Path } from 'effect'
 import { Base64 } from 'effect/encoding'
-import { fill, openSession, platform, press, seeAttached, seeVisible, type Viewport } from './dev-session.ts'
+import { fill, openSession, platform, press, seeAttached, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
  * What an answer names, on the real dev app over a scratch jj repository (owner round 5, r5-img1…3): `jj:<change id>` is

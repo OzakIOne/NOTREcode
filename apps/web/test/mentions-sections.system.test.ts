@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Path } from 'effect'
-import { fill, notreCli, openSession, platform, press, seeText, type Viewport, composerValue } from './dev-session.ts'
+import { composerValue, fill, notreCli, openSession, platform, press, seeText, type Viewport } from '@notrecode/web-testing'
 
 /**
  * DSH's `@` list (owner round 3, r3-img16/17): Skills first, then threads, folders and files under one head with the

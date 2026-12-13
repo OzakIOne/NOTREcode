@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect, Path } from 'effect'
-import { fill, openSession, platform, press, seeAttached, seeText } from './dev-session.ts'
+import { fill, openSession, platform, press, seeAttached, seeText } from '@notrecode/web-testing'
 
 /**
  * Owner 2026-12-12: since the timeline took dshfiles' rhythm, an earlier message's actions (time, Comment, Copy) hang in

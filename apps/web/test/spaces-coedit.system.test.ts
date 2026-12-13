@@ -2,7 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { invokeOperation } from '@notrecode/kernel-test/child'
 import type { Page } from '@playwright/test'
 import { Effect, Schema } from 'effect'
-import { fill, openSession, platform, pressKey, seeVisible, text, type Viewport } from './dev-session.ts'
+import { fill, openSession, platform, pressKey, seeVisible, text, type Viewport } from '@notrecode/web-testing'
 
 /**
  * V149's browser proof: two people and an agent edit one space page at once.

@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect } from 'effect'
-import { centerGroup, openSession, platform, pressKey, type Viewport, composerValue } from './dev-session.ts'
+import { centerGroup, composerValue, openSession, platform, pressKey, type Viewport } from '@notrecode/web-testing'
 
 /**
  * Every thread tab is a live thread view with its own state: two tabs side by side on two threads, one parked on an

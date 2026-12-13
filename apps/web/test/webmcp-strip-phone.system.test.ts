@@ -1,7 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
-import { click, openSession, platform, seeAttached, seeVisible, webmcpBrowser, type Viewport } from './dev-session.ts'
-import { pairedTools } from './paired-page.ts'
+import { click, openSession, pairedTools, platform, seeAttached, seeVisible, type Viewport, webmcpBrowser } from '@notrecode/web-testing'
 
 /**
  * The paired strip as Chrome's "being controlled" bar (owner rounds 11 and 13, r11-img9, r13-img5): one quiet line, "An

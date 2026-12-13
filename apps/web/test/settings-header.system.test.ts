@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
 import type { Page } from '@playwright/test'
-import { openSettings, openSession, platform, seeAttached, seeVisible, type Viewport } from './dev-session.ts'
+import { openSession, openSettings, platform, seeAttached, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
  * Settings' header (`QA web 2026-11-29`, findings 1): the dialog's own close button is painted in the panel's corner by

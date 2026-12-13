@@ -2,7 +2,7 @@ import { invokeOperation } from '@notrecode/kernel-test/child'
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect, Schema } from 'effect'
-import { fill, openSession, openSettings, platform, pressKey, settingsTab, type Viewport } from './dev-session.ts'
+import { fill, openSession, openSettings, platform, pressKey, settingsTab, type Viewport } from '@notrecode/web-testing'
 
 /**
  * The Activity panel and Settings › Triggers keep their choices in the address bar (`url-state.ts`): the timeline's

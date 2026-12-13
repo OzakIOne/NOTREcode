@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect } from 'effect'
-import { fill, openSession, platform, pressKey, type Viewport } from './dev-session.ts'
+import { fill, openSession, platform, pressKey, type Viewport } from '@notrecode/web-testing'
 
 /**
  * The Compositions panel on the real dev app, at 1280 and 390 px: a proposal written from the palette lists in the

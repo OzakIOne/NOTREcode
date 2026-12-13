@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect } from 'effect'
-import { openSession, openThreads, platform, seeText, type Viewport } from './dev-session.ts'
+import { openSession, openThreads, platform, seeText, type Viewport } from '@notrecode/web-testing'
 
 /**
  * A row's action panel on the real app (Raycast's ⌘K on a selected item, docs/research/poc-row-action-panel.md): with a

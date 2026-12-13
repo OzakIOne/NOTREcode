@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Path, Schema } from 'effect'
-import { openSession, platform, seeAttached, seeGone, seeText, type Viewport } from './dev-session.ts'
+import { openSession, platform, seeAttached, seeGone, seeText, type Viewport } from '@notrecode/web-testing'
 
 /**
  * A guarded write on a subscription runtime, in a real browser (quality-web-real finding 3): `codex exec` cannot park a

@@ -2,7 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Path } from 'effect'
 import { invokeOperation, jj } from '@notrecode/kernel-test/child'
-import { fill, openSession, platform, pressKey, type Viewport } from './dev-session.ts'
+import { fill, openSession, platform, pressKey, type Viewport } from '@notrecode/web-testing'
 
 /**
  * A view's own actions in the frame round it (owner round 29: a mix of both layouts). The Processes kind declares New

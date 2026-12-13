@@ -2,7 +2,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { invokeOperation } from '@notrecode/kernel-test/child'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Schema } from 'effect'
-import { notreCli, openSession, platform, seeAttached, seeText, type Viewport } from './dev-session.ts'
+import { notreCli, openSession, platform, seeAttached, seeText, type Viewport } from '@notrecode/web-testing'
 
 /**
  * DSH's thread list keeps a subagent's thread under its parent (\"N subagents ⌄\"), groups the ones whose parent is not

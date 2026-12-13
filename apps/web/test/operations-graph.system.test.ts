@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import { chromium, type Page } from '@playwright/test'
 import { Effect, FileSystem, Path } from 'effect'
-import { platform } from './dev-session.ts'
+import { platform } from '@notrecode/web-testing'
 
 /**
  * The Operations frame's Graph view (owner round 30), drawn by the frame's own files in a sandboxed iframe whose host

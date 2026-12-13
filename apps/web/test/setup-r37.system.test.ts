@@ -1,6 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
-import { openMenu, openSession, platform, seeAttached, seeText, seeVisible, type Viewport } from './dev-session.ts'
+import { openMenu, openSession, platform, seeAttached, seeText, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
  * Owner round 37's second pass, on a scratch instance (scripted model, no provider key): the theme cards draw each

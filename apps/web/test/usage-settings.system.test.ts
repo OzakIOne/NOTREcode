@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect } from 'effect'
-import { openSession, openSettings, platform, settingsTab, type Viewport } from './dev-session.ts'
+import { openSession, openSettings, platform, settingsTab, type Viewport } from '@notrecode/web-testing'
 
 /**
  * The usage plugin's view is drawn in two places: its panel kind and its Settings section. Opening Settings while a

@@ -3,8 +3,7 @@ import type { Page } from '@playwright/test'
 import { jj } from '@notrecode/kernel-test/child'
 import { Effect, FileSystem, Path, Schema, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
-import { writeScreenshotReported } from '@notrecode/web-testing'
-import { fill, openSession, platform, pressKey, seeAttached, seeText, type Viewport, waitStep } from './dev-session.ts'
+import { fill, openSession, platform, pressKey, seeAttached, seeText, type Viewport, waitStep, writeScreenshotReported } from '@notrecode/web-testing'
 
 /**
  * The Workstreams panel and the thread's Workstream card on the real dev app, at 1280 and 390 px

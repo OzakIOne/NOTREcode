@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect } from 'effect'
-import { fill, openSession, platform, press, pressKey, seeAttached, seeVisible, text, type Viewport } from './dev-session.ts'
+import { fill, openSession, platform, press, pressKey, seeAttached, seeVisible, text, type Viewport } from '@notrecode/web-testing'
 
 /**
  * Count badges (owner round 9): three turns the review gate holds are three reviews waiting and three inbox notices. The

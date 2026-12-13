@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import type { Page } from '@playwright/test'
 import { Effect } from 'effect'
-import { openSession, openSettings, platform, seeVisible, type Viewport } from './dev-session.ts'
+import { openSession, openSettings, platform, seeVisible, type Viewport } from '@notrecode/web-testing'
 
 /**
  * A settings row's ⋯ menu is the innermost layer Escape closes: the press opens the menu with the focus on its ⋯, so

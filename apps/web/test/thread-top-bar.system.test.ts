@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import { jj } from '@notrecode/kernel-test/child'
 import { Effect, FileSystem, Path } from 'effect'
-import { fill, openSession, platform, press, seeAttached, seeText, type Viewport } from './dev-session.ts'
+import { fill, openSession, platform, press, seeAttached, seeText, type Viewport } from '@notrecode/web-testing'
 
 /**
  * DSH's top bar over the thread (owner round 4, r4-img8): the workspace chip (workspace-jj's header item) names where the
