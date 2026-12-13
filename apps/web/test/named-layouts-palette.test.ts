@@ -20,7 +20,6 @@ const query = (text: string): PaletteQuery => ({
   busy: false,
   runFailed: false,
   pendingApproval: null,
-  pendingReview: null,
   composerOpen: false,
   canSend: false,
   canAttach: false,

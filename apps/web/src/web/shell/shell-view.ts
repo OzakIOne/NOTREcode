@@ -602,7 +602,6 @@ export const makeShellView = (options: ShellViewOptions) => {
     const item = ShellRead.threadOnScreen(model)
     const pending = item?.runControl.pendingApproval ?? null
     const runId = item?.runControl.runId ?? ''
-    const review = item?.reviewCard.review ?? null
     return {
       threadId: item?.threadView.threadId ?? '',
       followedThreadId: ShellRead.currentThreadId(model),
@@ -611,7 +610,6 @@ export const makeShellView = (options: ShellViewOptions) => {
       runFailed: item?.runControl.state === 'failed' && runId !== '',
       replaying: (item?.threadView.scrub ?? null) !== null,
       pendingApproval: pending === null || runId === '' ? null : { runId, approval: pending.key },
-      pendingReview: review?.status === 'pending' ? { reviewId: review.id } : null,
       composerOpen: item !== undefined,
       canSend: item !== undefined && (item.threadView.draft.trim() !== '' || (!item.threadView.busy && item.threadView.pending.length > 0)),
       canAttach: item !== undefined && !item.threadView.busy && item.threadView.pending.length < maxPending,

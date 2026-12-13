@@ -24,7 +24,7 @@ import { bootShell, shellRegistry, until } from './fixtures/shell-root.ts'
 /** The regions, in the panel's own words: each region's built-in items, in the order they are drawn. */
 const regions = {
   'thread.header': ['core:lead', 'core:lead-actions', 'core:title', 'core:actions', 'core:run-state', 'core:replay', 'core:launchers', 'core:trail'],
-  'thread.body': ['core:landing', 'core:onboarding', 'core:timeline', 'core:run-control', 'core:review'],
+  'thread.body': ['core:landing', 'core:onboarding', 'core:timeline', 'core:run-control'],
   'thread.composer': ['core:notices', 'core:composer', 'core:reader'],
   'thread.composer.start': ['core:attach', 'core:plan', 'core:folder'],
   'thread.composer.end': ['core:more', 'core:model', 'core:running', 'core:context', 'core:send'],
@@ -126,7 +126,6 @@ describe('the thread panel’s regions as slots', () => {
       assert.isNotNull(inside(page.element, '', 'thread.body', 'core:onboarding', '#onboarding-island'))
       assert.isNotNull(inside(page.element, '', 'thread.body', 'core:timeline', '[data-timeline-island]'))
       assert.isNotNull(inside(page.element, '', 'thread.body', 'core:run-control', '[data-run-control-island]'))
-      assert.isNotNull(inside(page.element, '', 'thread.body', 'core:review', '[data-review-card-island]'))
       assert.isNotNull(inside(page.element, '', 'thread.composer', 'core:composer', '[data-composer-island]'))
       // The card's control row: two regions inside the card, DSH's start and end groups.
       assert.isNotNull(inside(page.element, '', 'thread.composer.start', 'core:attach', '[data-context-island="plus"]'))

@@ -2,7 +2,6 @@ import { assert, describe, it } from '@effect/vitest'
 import { OperationDenied } from '@notrecode/kernel'
 import { isNotExposed } from '@notrecode/web-plugin/client'
 import { describeError, explainError } from '../src/web/errors.ts'
-import { ReviewCardMessage, ReviewCardPart } from '../src/web/shell/thread/review-card-part.ts'
 import { RunControlMessage, RunControlPart } from '../src/web/shell/thread/run-control-part.ts'
 
 /** A decoded wire error as the transport sends it: a tag, its detail and the recovery hint. */
@@ -120,13 +119,6 @@ describe('a failed answer in the thread', () => {
     const model = RunControlPart.update(RunControlPart.init('run-1'), RunControlMessage.Failed({ message: said.text, tag: said.tag })).model
     assert.strictEqual(model.error, 'run-1 is gone — send a new message, or ⌘K › Traces to see how it ended')
     assert.strictEqual(model.errorTag, 'RunNotFound')
-  })
-
-  it('keeps the words and the wire tag apart, so the review card draws the tag as data', () => {
-    const said = explainError(wire({ _tag: 'BudgetExceeded', message: 'the run spent its budget' }))
-    const model = ReviewCardPart.update(ReviewCardPart.init('t1'), ReviewCardMessage.Failed({ message: said.text, tag: said.tag })).model
-    assert.strictEqual(model.error, 'the run spent its budget — resume it from the budget chip')
-    assert.strictEqual(model.errorTag, 'BudgetExceeded')
   })
 })
 

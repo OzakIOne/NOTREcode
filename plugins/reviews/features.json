@@ -59,6 +59,16 @@
           "test": "request changes posts the text and the line comments; the turn continues with them and lands in a new review; reject ends it"
         },
         {
+          "kind": "unit",
+          "file": "plugins/reviews/test/review-card.effect.test.ts",
+          "test": "the diff, the commands and the decision buttons; Accept calls reviews.accept once"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/reviews/test/review-card.effect.test.ts",
+          "test": "two cards on two threads keep their own drafts and decisions"
+        },
+        {
           "kind": "system",
           "file": "plugins/reviews/test/reviews.system.test.ts",
           "test": "the review shows the workspace diff with line anchors; accepting with integrate lands the work on main"
@@ -90,6 +100,11 @@
           "kind": "unit",
           "file": "plugins/reviews/test/reviews.test.ts",
           "test": "a line comment rides the next message a person sends to the thread"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/reviews/test/review-card.effect.test.ts",
+          "test": "a line number opens a comment; Add comment sends the typed text on that line"
         },
         {
           "kind": "unit",

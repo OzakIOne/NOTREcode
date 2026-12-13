@@ -20,7 +20,6 @@ import { threadHeaderChannels } from '../../views/thread-header-facts.ts'
 import { ComposerBar } from './composer-bar.ts'
 import { ContextShown } from './context-shown.ts'
 import { FitHeader } from './header-fit.ts'
-import { ReviewCardMessage, ReviewCardModel, ReviewCardPart } from './review-card-part.ts'
 import { RunControlMessage, RunControlModel, RunControlPart } from './run-control-part.ts'
 import { ThreadRegions, type ThreadRegionName } from './thread-regions.ts'
 import { type FleetLink, FleetLinks } from './fleet-link.ts'
@@ -47,7 +46,7 @@ const Scrubber = Component.lazy('Scrubber', () => import('../../replay/scrubber.
 const ThreadContext = Component.lazy('ThreadContext', () => import('../../views/thread-context-component.ts').then(module => module.ThreadContext))
 
 /**
- * One live thread as a part of the Effect UI shell (`plans/30-effect-ui.md` §6): its view, run and review, composed in one Model the shell keeps per thread tab (keyed by the layout's panel id), so two tabs on two
+ * One live thread as a part of the Effect UI shell (`plans/30-effect-ui.md` §6): its view and run, composed in one Model the shell keeps per thread tab (keyed by the layout's panel id), so two tabs on two
  * threads stream, run and keep their drafts independently. The children's cross-talk (a started turn resets the run
  * control) stays inside this part; what the panel asks the shell for lands in `outbox` for one update.
  */
@@ -107,7 +106,6 @@ export const ThreadPanelModel = Schema.Struct({
   /** What the last update asked the shell for; the next update clears it. */
   outbox: Schema.NullOr(ThreadPanelOut),
   runControl: RunControlModel,
-  reviewCard: ReviewCardModel,
   threadView: ThreadViewModel,
   /** Where this panel's reader was in the thread; null lets a fresh thread land on its unread line. */
   reading: Schema.NullOr(ReadingPlace),
@@ -132,7 +130,6 @@ export type ThreadPanelModel = typeof ThreadPanelModel.Type
 export const ThreadPanelMessage = UiSchema.TaggedEnum({
   HeaderAsked: { ask: ThreadHeaderAsk },
   GotRunControlMessage: { message: RunControlMessage },
-  GotReviewCardMessage: { message: ReviewCardMessage },
   GotThreadViewMessage: { message: ThreadViewMessage },
   /** A rail mark was pressed: scroll the timeline to that person's message. */
   PressedTurn: { elementId: Schema.String },
@@ -326,7 +323,7 @@ const FollowTail = Mount.makeStream('FollowTail', { args: { reading: Schema.Null
 export type ThreadPanelMessage = typeof ThreadPanelMessage.Type
 
 /** What every thread panel's Commands need: the page's connection. */
-const layer = Layer.mergeAll(ThreadViewPart.layer, RunControlPart.layer, ReviewCardPart.layer, ChangeQueue.layer.pipe(Layer.provide(PageDialog.layer)))
+const layer = Layer.mergeAll(ThreadViewPart.layer, RunControlPart.layer, ChangeQueue.layer.pipe(Layer.provide(PageDialog.layer)))
 
 interface ThreadPanelStep {
   readonly model: ThreadPanelModel
@@ -334,7 +331,6 @@ interface ThreadPanelStep {
 }
 
 const fromRunControl = (message: RunControlMessage) => ThreadPanelMessage.GotRunControlMessage({ message })
-const fromReviewCard = (message: ReviewCardMessage) => ThreadPanelMessage.GotReviewCardMessage({ message })
 const fromThreadView = (message: ThreadViewMessage) => ThreadPanelMessage.GotThreadViewMessage({ message })
 
 const decodeIslandEvent = Schema.decodeUnknownOption(IslandEvents)
@@ -368,7 +364,6 @@ const init = (): ThreadPanelStep => {
     model: {
       outbox: null,
       runControl: RunControlPart.init(''),
-      reviewCard: ReviewCardPart.init(''),
       threadView: opened.model,
       reading: null,
       turnScope: 'all',
@@ -388,7 +383,7 @@ const onThreadViewOut = (model: ThreadPanelModel, out: ThreadViewOut): ThreadPan
     case 'ThreadCreated':
       return { ...model, outbox: { _tag: 'Created', threadId: out.threadId, title: model.threadView.title } }
     case 'StartedRun':
-      return { ...model, runControl: RunControlPart.init(out.runId), reviewCard: ReviewCardPart.forThread(model.reviewCard, model.threadView.threadId) }
+      return { ...model, runControl: RunControlPart.init(out.runId) }
     // A plugin's item in the timeline (a revision chip) opens its panel beside the thread.
     case 'OpenPanel':
       return { ...model, outbox: { _tag: 'OpenPanel', kind: out.kind, params: out.params } }
@@ -434,10 +429,6 @@ const update = (current: ThreadPanelModel, message: ThreadPanelMessage): ThreadP
       // The retried run is the thread's turn again: the composer offers Stop and the working line comes back.
       const resumed = threadViewStepped(next, ThreadViewPart.update(next.threadView, ThreadViewMessage.Retried({ runId: message.message.runId })))
       return { model: resumed.model, commands: [...wrapped(step.commands, fromRunControl), ...resumed.commands] }
-    }
-    case 'GotReviewCardMessage': {
-      const step = ReviewCardPart.update(model.reviewCard, message.message)
-      return { model: { ...model, reviewCard: step.model }, commands: wrapped(step.commands, fromReviewCard) }
     }
     case 'PressedTurn':
       // The rail's own scroll-to-turn, shared with the composer statistics' jump list (`@notrecode/web-plugin/scroll-to-turn`).
@@ -511,7 +502,6 @@ const subscriptions = <M>(
   livePanels: ReadonlyArray<string> = [panel],
 ): ReadonlyArray<Subscription.Subscription<M, KernelClient>> => [
   ...RunControlPart.subscriptions(model.runControl, message => wrap(fromRunControl(message)), `${panel}/`),
-  ...ReviewCardPart.subscriptions(model.reviewCard, message => wrap(fromReviewCard(message)), `${panel}/`),
   ...ThreadViewPart.subscriptions(model.threadView, message => wrap(fromThreadView(message)), panel),
   ...(model.threadView.threadId === ''
     ? []
@@ -548,7 +538,6 @@ export const showThread = (
     ...model,
     threadView: thread.cloning === true && thread.threadId === '' ? { ...opened, adding: { flow: 'clone', source: '', parent: '~' } } : opened,
     runControl: RunControlPart.init(thread.runId),
-    reviewCard: ReviewCardPart.init(thread.threadId),
     reading: null,
     queue: 0,
     dropping: false,
@@ -1510,8 +1499,6 @@ const view = <M, RS = never>(h: Html.H<M>, model: ThreadPanelModel, inputs: Thre
                                     threadId: model.threadView.threadId,
                                     wrap: message => inputs.wrap(fromRunControl(message)),
                                   }),
-                            'core:review': () =>
-                              ReviewCardPart.view(h, model.reviewCard, { panel: inputs.panel, wrap: message => inputs.wrap(fromReviewCard(message)) }),
                           }),
                         ),
                     ),

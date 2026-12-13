@@ -55,7 +55,6 @@ const context: PaletteContext = {
   busy: true,
   runFailed: false,
   pendingApproval: { runId: 'run-1', approval: 'approval-1' },
-  pendingReview: { reviewId: 'r1' },
   composerOpen: true,
   canSend: true,
   canAttach: true,

@@ -1,72 +1,158 @@
-import { Subscription, UiSchema } from '@effect/ui'
+import { Command, Component, Subscription, UiSchema } from '@effect/ui'
 import { Html } from '@effect/ui/html'
-import { type DiffFile, type DiffLine, Review, type ReviewComment } from '@notrecode/reviews/contracts'
-import { Schema, Stream } from 'effect'
-import { classes, inlineError, phoneTargets } from '@notrecode/web-plugin/design'
 import { css } from '@notrecode/design/css'
+import { messagesWatch } from '@notrecode/threads/contracts'
+import { IslandEvents, type IslandModule, IslandParams } from '@notrecode/web-plugin'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
-import { cardTones } from '../ui/card-tones.ts'
-import { adoptDrawn } from './echoes.ts'
-import { Decision, Draft, ReviewCardFacts, reviewCardChannels, Side } from './review-card-facts.ts'
+import { KernelClient } from '@notrecode/web-plugin/client'
+import { classes, inlineError, phoneTargets } from '@notrecode/web-plugin/design'
+import { explainError } from '@notrecode/web-plugin/errors'
+import { Effect, Schema, Stream } from 'effect'
+import {
+  type DiffFile,
+  type DiffLine,
+  Review,
+  type ReviewComment,
+  reviewPartKind,
+  reviewsAccept,
+  reviewsComment,
+  reviewsGet,
+  reviewsList,
+  reviewsReject,
+  reviewsRequestChanges,
+} from '../contracts.ts'
 
 /**
- * The review card as an Effect UI component (`plans/30-effect-ui.md`, 3b.4): the thread's newest review (diff,
- * commands, summary), its line comments and the decision. The thread panel keeps the review, because the page's
- * review commands and the ui-control snapshot read it; it publishes it on the tab's own channel
- * (`review-card-facts.ts`), and the card draws it and reports what the person did. The two text fields keep the
- * person's own typing ahead of the panel's draw (`echoes.ts`).
+ * The review card in a thread's body (`thread.body`, where the run's card ends): the thread's newest review — its diff,
+ * the commands the agent ran, its summary — with line comments and the decision. The card owns its review, its drafts
+ * and its decision state, so two thread tabs on two threads keep their own; the page's `page.reviews.*` commands decide
+ * through the same operations.
  */
 
-const ReviewCardProps = Schema.Struct({
-  /** The layout's panel id: the channel the thread panel publishes this tab's review on. */
-  panel: Schema.String,
-})
+const Side = Schema.Literals(['new', 'old'])
+const Decision = Schema.Literals(['accept', 'changes', 'reject'])
+type Decision = typeof Decision.Type
+const Draft = Schema.Struct({ file: Schema.String, line: Schema.Int, side: Side, text: Schema.String })
+type Draft = typeof Draft.Type
 
 export const ReviewCardMessage = UiSchema.TaggedEnum({
-  Received: { facts: ReviewCardFacts },
+  Loaded: { threadId: Schema.String, review: Schema.NullOr(Review) },
+  Refreshed: {},
   OpenedLine: { file: Schema.String, line: Schema.Int, side: Side },
   TypedComment: { text: Schema.String },
   CancelledComment: {},
   SubmittedComment: {},
+  Commented: { review: Review },
   TypedChanges: { text: Schema.String },
   Decided: { decision: Decision },
+  Answered: { review: Review },
+  Failed: { message: Schema.String, tag: Schema.String },
 })
-
-/** What the card asks the thread panel to do: the same messages its Foldkit card sent. */
-export const ReviewCardEvents = UiSchema.TaggedEnum({
-  OpenedLine: { file: Schema.String, line: Schema.Int, side: Side },
-  TypedComment: { text: Schema.String },
-  CancelledComment: {},
-  SubmittedComment: {},
-  TypedChanges: { text: Schema.String },
-  Decided: { decision: Decision },
-})
+type ReviewCardMessage = typeof ReviewCardMessage.Type
 
 const ReviewCardModel = Schema.Struct({
-  facts: ReviewCardFacts,
-  /** The comment field as the person typed it, and the texts reported but not drawn back yet. */
-  comment: Schema.String,
-  commentEchoes: Schema.Array(Schema.String),
+  threadId: Schema.String,
+  /** The thread's newest review; null until one exists. */
+  review: Schema.NullOr(Review),
+  /** The line comment being written. */
+  draft: Schema.NullOr(Draft),
+  /** What to change, sent with a request for changes or as the reason of a rejection. */
   changes: Schema.String,
-  changesEchoes: Schema.Array(Schema.String),
+  /** A decision or comment is on its way: the actions wait for it. */
+  busy: Schema.Boolean,
+  /** What a failed call said, in the page's words. */
+  error: Schema.String,
+  /** The wire tag behind `error`, drawn as `data-error-tag`; empty when nothing failed. */
+  errorTag: Schema.String,
 })
 type ReviewCardModel = typeof ReviewCardModel.Type
 
-const fromFacts = (facts: typeof ReviewCardFacts.Type): ReviewCardModel => ({
-  facts,
-  comment: facts.draft?.text ?? '',
-  commentEchoes: [],
-  changes: facts.changes,
-  changesEchoes: [],
-})
+const failed = (error: unknown) => {
+  const said = explainError(error)
+  return Effect.succeed(ReviewCardMessage.Failed({ message: said.text, tag: said.tag }))
+}
 
-const received = (model: ReviewCardModel, facts: typeof ReviewCardFacts.Type): ReviewCardModel => {
-  const comment = adoptDrawn({ drawn: facts.draft?.text ?? '', field: model.comment, echoes: model.commentEchoes })
-  const changes = adoptDrawn({ drawn: facts.changes, field: model.changes, echoes: model.changesEchoes })
-  return { facts, comment: comment.field, commentEchoes: comment.echoes, changes: changes.field, changesEchoes: changes.echoes }
+export class LoadReview extends Command.Service<LoadReview>()('review-card/LoadReview', { args: {}, success: ReviewCardMessage, mode: 'switch' }) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* KernelClient
+      const threadId = (yield* IslandParams).threadId ?? ''
+
+      return () =>
+        threadId === ''
+          ? Effect.succeed(ReviewCardMessage.Loaded({ threadId, review: null }))
+          : Effect.flatMap(client.invoke(reviewsList, { threadId, limit: 1 }), ([newest]) =>
+              newest === undefined ? Effect.succeed(null) : client.invoke(reviewsGet, { reviewId: newest.id }),
+            ).pipe(
+              Effect.map(review => ReviewCardMessage.Loaded({ threadId, review })),
+              Effect.catch(failed),
+            )
+    }),
+  )
+}
+
+export class AddReviewComment extends Command.Service<AddReviewComment>()('review-card/AddReviewComment', {
+  args: { reviewId: Schema.String, draft: Draft },
+  success: ReviewCardMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* KernelClient
+
+      return ({ reviewId, draft }) =>
+        Effect.andThen(
+          client.invoke(reviewsComment, { reviewId, file: draft.file, line: draft.line, side: draft.side, body: draft.text }),
+          client.invoke(reviewsGet, { reviewId }),
+        ).pipe(
+          Effect.map(review => ReviewCardMessage.Commented({ review })),
+          Effect.catch(failed),
+        )
+    }),
+  )
+}
+
+export class DecideReview extends Command.Service<DecideReview>()('review-card/DecideReview', {
+  args: { reviewId: Schema.String, decision: Decision, text: Schema.String },
+  success: ReviewCardMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* KernelClient
+
+      return ({ reviewId, decision, text }) => {
+        const said = text.trim()
+        const decided =
+          decision === 'accept'
+            ? client.invoke(reviewsAccept, { reviewId })
+            : decision === 'reject'
+              ? client.invoke(reviewsReject, said === '' ? { reviewId } : { reviewId, reason: said })
+              : client.invoke(reviewsRequestChanges, said === '' ? { reviewId } : { reviewId, text: said })
+        return decided.pipe(
+          Effect.map(review => ReviewCardMessage.Answered({ review })),
+          Effect.catch(failed),
+        )
+      }
+    }),
+  )
 }
 
 const isOpen = (review: Review | null) => review !== null && (review.status === 'pending' || review.status === 'reviewing')
+
+/** Every undelivered line comment goes with a request for changes: one is reason enough to send. */
+const mayRequestChanges = (model: ReviewCardModel) =>
+  model.review !== null && (model.changes.trim() !== '' || model.review.comments.some(comment => !comment.delivered))
+
+/** A message carrying a review card part (in the snapshot or as it arrives) means the thread's newest review moved. */
+const watchCards = (threadId: string) =>
+  Stream.unwrap(KernelClient.use(client => Effect.succeed(client.stream(messagesWatch, { thread: threadId })))).pipe(
+    Stream.filter(event =>
+      (event._tag === 'Snapshot' ? event.messages : [event.message]).some(message =>
+        message.parts.some(part => part._tag === 'Extension' && part.kind === reviewPartKind),
+      ),
+    ),
+    Stream.map(() => ReviewCardMessage.Refreshed()),
+    Stream.catchCause(() => Stream.empty),
+  )
 
 const styles = {
   card: css.class({
@@ -81,6 +167,7 @@ const styles = {
     borderRadius: 'lg',
     backgroundColor: 'bg-raised',
     minWidth: 0,
+    $raw: { boxShadow: 'inset 2px 0 0 var(--notre-color-accent)' },
   }),
   head: css.class({ display: 'flex', alignItems: 'baseline', gap: 1, flexWrap: 'wrap' }),
   title: css.class({ margin: 0, fontSize: 'md', fontWeight: 'medium' }),
@@ -143,33 +230,37 @@ const statusWords = {
   rejected: 'rejected',
 } satisfies Record<Review['status'], string>
 
-const ReviewCardDef = Html.component({
-  name: 'ReviewCard',
-  props: ReviewCardProps,
-  model: ReviewCardModel,
-  message: ReviewCardMessage,
-  events: ReviewCardEvents,
-})
+const Def = Html.component({ name: 'ReviewCard', model: ReviewCardModel, message: ReviewCardMessage, events: IslandEvents })
 
-export const ReviewCard = ReviewCardDef.make({
-  init: $ => $.set(fromFacts(reviewCardChannels.of($.props.panel).current())),
-  subscriptions: $ => [
-    Subscription.make('facts', reviewCardChannels.of($.props.panel).changes.pipe(Stream.map(facts => ReviewCardMessage.Received({ facts })))),
-  ],
+export const ReviewCardNoDeps = Def.make({
+  init: $ => $.set({ threadId: '', review: null, draft: null, changes: '', busy: false, error: '', errorTag: '' }).run(LoadReview.make()),
+  subscriptions: ({ model }) => [model.threadId === '' ? false : Subscription.make('cards', model.threadId, watchCards)],
   update: {
-    Received: ($, { facts }) => $.set(received($.model, facts)),
-    OpenedLine: ($, line) => $.emit(ReviewCardEvents.OpenedLine(line)),
-    TypedComment: ($, { text }) => $.evolve({ comment: text, commentEchoes: [...$.model.commentEchoes, text] }).emit(ReviewCardEvents.TypedComment({ text })),
-    CancelledComment: $ => $.emit(ReviewCardEvents.CancelledComment()),
-    SubmittedComment: $ => $.emit(ReviewCardEvents.SubmittedComment()),
-    TypedChanges: ($, { text }) => $.evolve({ changes: text, changesEchoes: [...$.model.changesEchoes, text] }).emit(ReviewCardEvents.TypedChanges({ text })),
-    Decided: ($, { decision }) => ($.model.facts.busy ? $ : $.emit(ReviewCardEvents.Decided({ decision }))),
+    Loaded: ($, { threadId, review }) =>
+      $.evolve({ threadId, review, error: '', errorTag: '', draft: review?.id === $.model.review?.id ? $.model.draft : null }),
+    Refreshed: $ => $.run(LoadReview.make()),
+    OpenedLine: ($, { file, line, side }) => (isOpen($.model.review) ? $.evolve({ draft: { file, line, side, text: '' } }) : $),
+    TypedComment: ($, { text }) => ($.model.draft === null ? $ : $.evolve({ draft: { ...$.model.draft, text } })),
+    CancelledComment: $ => $.evolve({ draft: null }),
+    SubmittedComment: $ => {
+      const review = $.model.review
+      const draft = $.model.draft
+      if (review === null || draft === null || draft.text.trim() === '' || $.model.busy) return $
+      return $.evolve({ busy: true }).run(AddReviewComment.make({ reviewId: review.id, draft }))
+    },
+    Commented: ($, { review }) => $.evolve({ review, draft: null, busy: false, error: '', errorTag: '' }),
+    TypedChanges: ($, { text }) => $.evolve({ changes: text }),
+    Decided: ($, { decision }) => {
+      const review = $.model.review
+      if (review === null || $.model.busy || (decision === 'changes' && !mayRequestChanges($.model))) return $
+      return $.evolve({ busy: true }).run(DecideReview.make({ reviewId: review.id, decision, text: $.model.changes }))
+    },
+    Answered: ($, { review }) => $.evolve({ review, busy: false, changes: '', draft: null, error: '', errorTag: '' }),
+    Failed: ($, { message, tag }) => $.evolve({ busy: false, error: message, errorTag: tag }),
   },
   view: (h, model) => {
-    const facts = model.facts
-    const id = (base: string) => (facts.scope === '' ? base : `${base}--${facts.scope}`)
-    const review = facts.review
-    if (review === null) return h.div.attr('id', id('review-card-slot'))
+    const review = model.review
+    if (review === null) return h.div.attr('data-review-card', 'none').attr('hidden', '')
     const open = isOpen(review)
     const additions = review.changes.files.reduce((sum, file) => sum + file.additions, 0)
     const deletions = review.changes.files.reduce((sum, file) => sum + file.deletions, 0)
@@ -177,14 +268,14 @@ export const ReviewCard = ReviewCardDef.make({
     const button = (options: {
       readonly label: string
       readonly style: string
-      readonly id?: string
+      readonly part: string
       readonly busy?: boolean
       readonly disabled?: boolean
-      readonly message: typeof ReviewCardMessage.Type
+      readonly message: ReviewCardMessage
     }) =>
       h.button
         .attr('type', 'button')
-        .attr('id', options.id === undefined ? undefined : id(options.id))
+        .attr('data-review-action', options.part)
         .attr('aria-busy', options.busy === true ? 'true' : undefined)
         .disabled(options.busy === true || options.disabled === true)
         .class(options.style)
@@ -205,23 +296,23 @@ export const ReviewCard = ReviewCardDef.make({
           ...(comment.delivered ? [h.span.class(styles.author).children(' · sent')] : []),
         )
 
-    const draftView = (draft: typeof Draft.Type) =>
+    const draftView = (draft: Draft) =>
       h.div.class(styles.comments).children(
         h.textarea
-          .attr('id', id('review-comment-draft'))
+          .attr('data-review-part', 'comment-draft')
           .class(styles.field)
           .attr('aria-label', `Comment on ${draft.file}:${draft.line}`)
           .attr('placeholder', `Comment on ${draft.file}:${draft.line}`)
-          .value(model.comment)
+          .value(draft.text)
           .on('input', ({ value }) => ReviewCardMessage.TypedComment({ text: value })),
         h.div.class(classes(styles.row, phoneTargets)).children(
-          button({ label: 'Cancel', style: buttonClasses.secondarySm, id: 'review-comment-cancel', message: ReviewCardMessage.CancelledComment() }),
+          button({ label: 'Cancel', style: buttonClasses.secondarySm, part: 'comment-cancel', message: ReviewCardMessage.CancelledComment() }),
           button({
             label: 'Add comment',
             style: buttonClasses.primarySm,
-            id: 'review-comment-add',
-            busy: facts.busy,
-            disabled: model.comment.trim() === '',
+            part: 'comment-add',
+            busy: model.busy,
+            disabled: draft.text.trim() === '',
             message: ReviewCardMessage.SubmittedComment(),
           }),
         ),
@@ -231,7 +322,8 @@ export const ReviewCard = ReviewCardDef.make({
       const side = line.kind === 'delete' ? 'old' : 'new'
       const number = side === 'old' ? line.oldLine : line.newLine
       const below = number === null ? [] : commentsAt(file, number, side)
-      const drafting = facts.draft !== null && facts.draft.file === file.path && facts.draft.line === number && facts.draft.side === side
+      const draft = model.draft
+      const drafting = draft !== null && draft.file === file.path && draft.line === number && draft.side === side
       const numberCell =
         number === null
           ? h.span.class(styles.number)
@@ -257,7 +349,7 @@ export const ReviewCard = ReviewCardDef.make({
                 .class(styles.comments)
                 .children(...below.map(commentView)),
             ]),
-        ...(drafting && facts.draft !== null ? [draftView(facts.draft)] : []),
+        ...(drafting && draft !== null ? [draftView(draft)] : []),
       ]
     }
 
@@ -285,19 +377,20 @@ export const ReviewCard = ReviewCardDef.make({
         )
 
     return h.section
-      .attr('id', id('review-card'))
-      .class(classes(styles.card, cardTones.accent))
+      .attr('data-review-card', review.id)
       .attr('data-status', review.status)
-      .attr('aria-labelledby', id('review-title'))
+      .attr('data-error-tag', model.errorTag)
+      .attr('aria-label', `Review · ${review.agent}`)
+      .class(styles.card)
       .children(
         h.div
           .class(styles.head)
           .children(
-            h.h2.attr('id', id('review-title')).class(styles.title).children(`Review · ${review.agent}`),
-            h.span.attr('id', id('review-status')).class(styles.status).children(statusWords[review.status]),
+            h.h2.attr('data-review-part', 'title').class(styles.title).children(`Review · ${review.agent}`),
+            h.span.attr('data-review-part', 'status').class(styles.status).children(statusWords[review.status]),
             h.span.class(styles.stats).children(`${review.changes.files.length} files · +${additions} −${deletions}`),
           ),
-        ...(review.summary === '' ? [] : [h.p.attr('id', id('review-summary')).class(styles.summary).children(review.summary)]),
+        ...(review.summary === '' ? [] : [h.p.attr('data-review-part', 'summary').class(styles.summary).children(review.summary)]),
         ...(review.commands.length === 0
           ? []
           : [
@@ -317,7 +410,7 @@ export const ReviewCard = ReviewCardDef.make({
                 ),
             ]),
         h.div
-          .attr('id', id('review-diff'))
+          .attr('data-review-part', 'diff')
           .class(styles.commands)
           .children(...review.changes.files.map(fileView)),
         ...(review.agentVerdict === null
@@ -326,7 +419,7 @@ export const ReviewCard = ReviewCardDef.make({
         ...(open
           ? [
               h.textarea
-                .attr('id', id('review-changes'))
+                .attr('data-review-part', 'changes')
                 .class(styles.field)
                 .attr('aria-label', 'Changes to request, or why you reject it')
                 .attr('placeholder', 'Changes to request')
@@ -336,23 +429,23 @@ export const ReviewCard = ReviewCardDef.make({
                 button({
                   label: 'Reject',
                   style: buttonClasses.secondarySm,
-                  id: 'review-reject',
-                  busy: facts.busy,
+                  part: 'reject',
+                  busy: model.busy,
                   message: ReviewCardMessage.Decided({ decision: 'reject' }),
                 }),
                 button({
                   label: 'Request changes',
                   style: buttonClasses.secondarySm,
-                  id: 'review-changes-send',
-                  busy: facts.busy,
-                  disabled: model.changes.trim() === '' && review.comments.every(comment => comment.delivered),
+                  part: 'changes',
+                  busy: model.busy,
+                  disabled: !mayRequestChanges(model),
                   message: ReviewCardMessage.Decided({ decision: 'changes' }),
                 }),
                 button({
                   label: 'Accept',
                   style: buttonClasses.primarySm,
-                  id: 'review-accept',
-                  busy: facts.busy,
+                  part: 'accept',
+                  busy: model.busy,
                   message: ReviewCardMessage.Decided({ decision: 'accept' }),
                 }),
               ),
@@ -361,11 +454,15 @@ export const ReviewCard = ReviewCardDef.make({
             ? []
             : [
                 h.p
-                  .attr('id', id('review-decided'))
+                  .attr('data-review-part', 'decided')
                   .class(styles.note)
                   .children(`${statusWords[review.status]} by ${review.decidedBy}${review.note === null ? '' : `: ${review.note}`}`),
               ]),
-        ...(facts.error === '' ? [] : [h.p.attr('id', id('review-error')).class(inlineError).attr('role', 'alert').children(facts.error)]),
+        ...(model.error === '' ? [] : [h.p.attr('data-review-part', 'error').class(inlineError).attr('role', 'alert').children(model.error)]),
       )
   },
 })
+
+export const ReviewCard = ReviewCardNoDeps.pipe(Component.provide([LoadReview.layer, AddReviewComment.layer, DecideReview.layer], { local: true }))
+
+export default { component: ReviewCard, events: IslandEvents } satisfies IslandModule

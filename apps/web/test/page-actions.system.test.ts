@@ -45,7 +45,7 @@ describe('page actions: the palette and WebMCP share one list', () => {
               Effect.tap(call(tool, input), answer => Effect.sync(() => assert.isFalse(answer.isError, `${tool}: ${answer.content[0]?.text ?? ''}`)))
             const names = (yield* list).map(tool => tool.name)
             assert.notInclude(names, 'page.approval.approve')
-            assert.notInclude(names, 'page.review.accept')
+            assert.notInclude(names, 'page.reviews.accept')
 
             // Every action row of the palette, at rest and for a query, is the page tool of the same name.
             const rowNames = (query: string) =>
@@ -79,13 +79,12 @@ describe('page actions: the palette and WebMCP share one list', () => {
             assert.isTrue((yield* call('tools.call', { operation: 'runs.approve', input: { confirm: true } })).isError)
             yield* seeAttached(page, '#approve')
             yield* Effect.promise(() => page.locator('#approve').click())
-            yield* seeAttached(page, '#review-card[data-status="pending"]')
+            yield* seeAttached(page, '[data-review-card][data-status="pending"]')
             yield* shoot('03-review-by-agent')
-            yield* seeText(page, '#review-summary', 'Wrote the notes.')
-            assert.isTrue((yield* call('page.review.reject', { confirm: true })).isError)
+            yield* seeText(page, '[data-review-card] [data-review-part="summary"]', 'Wrote the notes.')
             assert.isTrue((yield* call('reviews.accept', { confirm: true })).isError)
-            yield* Effect.promise(() => page.locator('#review-accept').click())
-            yield* seeText(page, '#review-decided', 'accepted by web-dev')
+            yield* Effect.promise(() => page.locator('[data-review-card] [data-review-action="accept"]').click())
+            yield* seeText(page, '[data-review-card] [data-review-part="decided"]', 'accepted by web-dev')
             yield* shoot('04-accepted-by-agent')
 
             // Two New thread panels side by side: one draws the checklist, the other a line; no duplicate slot crash.

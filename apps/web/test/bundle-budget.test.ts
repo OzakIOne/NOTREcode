@@ -12,7 +12,6 @@ const lazyComponents = [
   'onboarding-component',
   'timeline-component',
   'composer-component',
-  'review-card-component',
   'run-control-component',
   'thread-context-component',
   'turn-rail-component',

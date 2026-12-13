@@ -4,6 +4,7 @@ import { profileSection } from '@notrecode/participants/ui-metadata'
 import type { PaletteScope } from '@notrecode/runtime-contracts/ui'
 import { copyFolderCommand } from '@notrecode/host-open/ui-metadata'
 import { landCommand } from '@notrecode/workspace-jj/ui-metadata'
+import { pluginsSettingsSection } from '@notrecode/plugin-manager/ui-metadata'
 import { pageActions, shellActions } from '../src/web/shell-actions.ts'
 import { pageRegistry } from '../src/web/shell/page-registry.ts'
 import type { PaletteContext } from '../src/web/views/palette.ts'
@@ -38,7 +39,6 @@ const context: PaletteContext = {
   busy: true,
   runFailed: false,
   pendingApproval: { runId: 'run-1', approval: 'approval-1' },
-  pendingReview: null,
   composerOpen: true,
   canSend: false,
   canAttach: false,
@@ -211,7 +211,7 @@ describe('command palette rows', () => {
       remove()
     }
     // A view the core always answers carries no plugin, so the switch never hides it.
-    assert.include(labels('Settings: Health', { pluginsLoaded: true, enabledPlugins: [] }), 'Settings: Health')
+    assert.include(labels('Settings: General', { pluginsLoaded: true, enabledPlugins: [] }), 'Settings: General')
   })
 
   it('lists nothing before the shell actions arrive, and every row runs a declared page action', () => {
@@ -231,25 +231,6 @@ describe('command palette rows', () => {
     assert.notInclude(keys({ canAttach: true }), 'action:composer.pickfiles', 'attaching is listed for a query only')
     assert.include(keys({ canAttach: true }, 'attach'), 'action:composer.pickfiles')
     assert.notInclude(keys({ canAttach: false }, 'attach'), 'action:composer.pickfiles')
-  })
-
-  it('offers the pending review decision, and nothing on a new thread', () => {
-    const rows = rowsOf({
-      query: '',
-      context: { ...context, busy: false, pendingApproval: null, pendingReview: { reviewId: 'review-1' } },
-    })
-    assert.deepStrictEqual(
-      rows.slice(0, 3).map(row => [row.key, row.label, row.action]),
-      [
-        ['action:review.accept', 'Accept review', { _tag: 'Page', name: 'review.accept', input: {} }],
-        ['action:review.requestchanges', 'Request changes', { _tag: 'Page', name: 'review.requestchanges', input: {} }],
-        ['action:review.reject', 'Reject review', { _tag: 'Page', name: 'review.reject', input: { confirm: true } }],
-      ],
-    )
-    assert.deepStrictEqual(
-      rows.slice(-2).map(row => row.key),
-      ['action:theme.choose:page:appearance', 'action:shortcuts.open'],
-    )
   })
 
   it('leaves out approval and interrupt when no run waits on them', () => {
@@ -280,7 +261,7 @@ describe('command palette rows', () => {
     const settings = rowsOf({ query: 'sett', context })
     assert.deepStrictEqual(
       settings.map(row => row.key),
-      ['action:settings.open', 'action:settings.section:setup', 'action:settings.section:general', 'action:settings.section:plugins', 'action:settings.tab'],
+      ['action:settings.open', 'action:settings.section:general', 'action:settings.tab'],
     )
     assert.deepStrictEqual(rowsOf({ query: 'dark', context }).map(row => row.key)[0], 'action:theme.choose:dark')
   })
@@ -290,6 +271,15 @@ describe('command palette rows', () => {
   describe('ranking scenarios', () => {
     const on = { ...context, pluginsLoaded: true, enabledPlugins: ['plugin-manager', 'members', 'ai-accounts', 'usage', 'backup'] }
     const first = (query: string) => rowsOf({ query, context: on }).find(row => row.group !== 'This thread')?.label
+    // Settings › Plugins is the plugin manager's own section now, contributed as its metadata declares it.
+    const registerPlugins = () =>
+      pageRegistry.registerSettingsSection({
+        plugin: pluginsSettingsSection.plugin,
+        id: pluginsSettingsSection.id,
+        title: pluginsSettingsSection.title,
+        group: pluginsSettingsSection.group,
+        keywords: pluginsSettingsSection.keywords,
+      })
     const scenarios: ReadonlyArray<readonly [query: string, label: string]> = [
       ['plugin', 'Settings: Plugins'],
       ['plugins', 'Settings: Plugins'],
@@ -312,6 +302,7 @@ describe('command palette rows', () => {
     for (const [query, label] of scenarios)
       it(`“${query}” puts ${label} first`, () => {
         const removes = [
+          registerPlugins(),
           pageRegistry.registerSettingsSection({ plugin: 'members', id: 'members', title: 'Members', group: 'harness', keywords: 'roles invite' }),
           // The backup plugin's own section, as `plugins/backup` contributes it.
           pageRegistry.registerSettingsSection({
@@ -337,16 +328,21 @@ describe('command palette rows', () => {
         }
       })
 
-    it('lists the shell’s own Settings sections for a query only, never at rest', () => {
-      assert.notInclude(
-        rowsOf({ query: '', context: on }).map(row => row.label),
-        'Settings: Plugins',
-      )
-      assert.deepStrictEqual(rowsOf({ query: 'plugin', context: on }).find(row => row.label === 'Settings: Plugins')?.action, {
-        _tag: 'Page',
-        name: 'settings.section',
-        input: { section: 'plugin:plugins' },
-      })
+    it('lists Settings: Plugins for a query only, never at rest', () => {
+      const remove = registerPlugins()
+      try {
+        assert.notInclude(
+          rowsOf({ query: '', context: on }).map(row => row.label),
+          'Settings: Plugins',
+        )
+        assert.deepStrictEqual(rowsOf({ query: 'plugin', context: on }).find(row => row.label === 'Settings: Plugins')?.action, {
+          _tag: 'Page',
+          name: 'settings.section',
+          input: { section: 'plugin:plugins' },
+        })
+      } finally {
+        remove()
+      }
     })
   })
 

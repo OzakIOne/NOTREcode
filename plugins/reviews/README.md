@@ -86,11 +86,12 @@ viewed once its end scrolls above the lane and keeps it open, so the lines being
 2. `envelopes.test.ts`: scope matching (exclusions, globs, `..`, patches, commands); a call inside the envelope runs without asking and is in `decisions.recent` with `approvedBy: envelope:<id>`, the call outside parks; agents cannot create envelopes; a revoked envelope admits nothing; a plugin overriding `envelopes.invoke` with a hand-built grant still parks.
 3. `diff.test.ts`: modified, deleted, renamed and binary files, line numbers, anchors.
 4. `thread-diff.system.test.ts` (spawns `jj`): a whole change set with a modified, an added, a renamed and a binary file and its totals; a line comment is an annotation draft the next message carries as a quote of that line; a thread without a workspace reports `source: 'none'` and a `note`.
-5. `reviews.system.test.ts` (spawns `jj`): a JJ thread workspace's diff with numbered hunks, anchors refused off the diff, accept with `integrate` advances `main`; and a multi-repo workspace (two repositories) shows both diffs prefixed by repository name, comments on one, and one accept with `integrate` advances both `main`s (`integration.repos`).
+5. `review-card.effect.test.ts`: the thread's review card (`src/ui/review-card.ts`, slot `thread.body`) draws the diff, commands and decision buttons, calls `reviews.accept` / `reviews.requestChanges` / `reviews.reject` and `reviews.comment` once each, says why a decision failed, and two cards on two threads keep their own drafts; `review-scenes.test.ts` checks the scene fixtures against the operations' Schemas.
+6. `reviews.system.test.ts` (spawns `jj`): a JJ thread workspace's diff with numbered hunks, anchors refused off the diff, accept with `integrate` advances `main`; and a multi-repo workspace (two repositories) shows both diffs prefixed by repository name, comments on one, and one accept with `integrate` advances both `main`s (`integration.repos`).
 
 Each claim was checked to fail with its code removed (gate seam, envelope seam, quote check, the kernel's issuer check).
 
-Proof: [apps/cli/artifacts/review.txt](../../apps/cli/artifacts/review.txt) (recorded CLI session), `apps/web/artifacts/{desktop,phone}-review-0{1,2,3}-*.png` (review card: diff, line comment, accepted).
+Proof: [apps/cli/artifacts/review.txt](../../apps/cli/artifacts/review.txt) (recorded CLI session), `apps/web/artifacts/{desktop,phone}-review-0{1,2,3}-*.png` (review card: diff, line comment, accepted; taken while the card lived in the shell, refresh them from the `reviews-card*` scenes).
 
 ## Open
 
@@ -98,4 +99,4 @@ Proof: [apps/cli/artifacts/review.txt](../../apps/cli/artifacts/review.txt) (rec
 2. Announcing (card, inbox, reviewer start) is a fiber of the process that opened the review; if that process dies before the run parks, decide it with `notre review` (the review is listed) or resume the run.
 3. The tool-calls fallback lists touched files without hunks; line comments then anchor to any line of a touched file.
 4. Only the native agent loop calls the gate. A custom run kind can call `reviews.open` and wait the same way; external runtimes (Claude Code, Codex) do not yet.
-5. The web card shows the thread's newest review; there is no global review queue view yet (`notre review list` and `inbox` are the queue). The palette has no review actions.
+5. The web card shows the thread's newest review and reloads when a review card message reaches the thread; a decision made elsewhere (`page.reviews.*`, the CLI) shows on the card at the next such message or reload.

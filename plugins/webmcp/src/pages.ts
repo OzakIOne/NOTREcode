@@ -315,7 +315,7 @@ export const makePageChannel = () => {
       const declared = yield* approvals
       const tools = yield* Effect.filter(answer.tools, tool => {
         if (tool.name.startsWith('page.'))
-          return Effect.succeed((pageReadTools.has(tool.name) ? config.reads : config.pageActions) && !/^page\.(?:approval|review)\./u.test(tool.name))
+          return Effect.succeed((pageReadTools.has(tool.name) ? config.reads : config.pageActions) && !/^page\.(?:approval|reviews?)\./u.test(tool.name))
         if (!config.operations || (control({ operation: tool.name, approvals: declared }) && tool.name !== 'tools.call')) return Effect.succeed(false)
         return checked({ tab, caller: caller.session, channel: pageToolsOp.id, operation: tool.name }).pipe(
           Effect.match({ onSuccess: () => true, onFailure: () => false }),
@@ -339,7 +339,7 @@ export const makePageChannel = () => {
         if (pageReadTools.has(input.tool) && !policy.reads)
           return yield* unavailable('Page reads are off for this tab: set webmcp.reads (plugins.builtin.webmcp.config.reads) and pair again.')
         if (!pageReadTools.has(input.tool) && !policy.pageActions) return yield* unavailable('Page actions are disabled for this tab.')
-        if (/^page\.(?:approval|review)\./u.test(input.tool))
+        if (/^page\.(?:approval|reviews?)\./u.test(input.tool))
           return yield* unavailable('A person must decide the exact pending approval or review using its in-page controls.')
         const answer = yield* send({
           tab,

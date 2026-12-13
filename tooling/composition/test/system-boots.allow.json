@@ -206,7 +206,6 @@
     "apps/web/test/relay-pair.system.test.ts": 1,
     "apps/web/test/replay-phone.system.test.ts": 1,
     "apps/web/test/replay.system.test.ts": 1,
-    "apps/web/test/review-card.system.test.ts": 1,
     "apps/web/test/review-hunk-reveal.system.test.ts": 2,
     "apps/web/test/review-panel.system.test.ts": 3,
     "apps/web/test/route-chip.system.test.ts": 1,

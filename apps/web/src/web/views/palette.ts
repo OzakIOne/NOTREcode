@@ -97,8 +97,6 @@ export const PaletteContext = Schema.Struct({
   /** The thread on screen is in Replay mode: its rows step and leave it instead of opening it. */
   replaying: Schema.optionalKey(Schema.Boolean),
   pendingApproval: Schema.NullOr(Schema.Struct({ runId: Schema.String, approval: Schema.String })),
-  /** The thread's review waiting for a decision. */
-  pendingReview: Schema.NullOr(Schema.Struct({ reviewId: Schema.String })),
   /** Budgets holding runs (paused or refused), with how many. */
   /** A thread tab (or the new-thread page) with its message box is focused. */
   composerOpen: Schema.Boolean,

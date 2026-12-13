@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
 import { assert, describe, it } from '@effect/vitest'
+import { reviewsGet, reviewsList } from '@notrecode/reviews/contracts'
 import { ThreadDiff, reviewsThreadDiff } from '@notrecode/reviews/thread-diff'
 import { fsReadImage } from '@notrecode/tools-core/contracts'
 import { Effect, Exit, Option, Schema } from 'effect'
-import scenes from '../../../plugins/reviews/ui/scenes.ts'
+import scenes from '../ui/scenes.ts'
 import { SceneIndex } from '../../../tooling/ui-scenes/discovery.ts'
 import { SceneKernel } from '../../../tooling/ui-scenes/kernel.ts'
 
@@ -44,9 +45,15 @@ describe('Review scenes', () => {
         'reviews-thread-diff populated desktop',
         'reviews-thread-diff-phone phone phone',
         'reviews-changed-image populated desktop',
+        'reviews-card populated desktop',
+        'reviews-card-phone phone phone',
+        'reviews-card-decided populated desktop',
       ],
     )
     assert.deepStrictEqual(SceneIndex.ids([{ file: 'plugins/reviews/ui/scenes.ts', scenes }]), [
+      'reviews-card',
+      'reviews-card-decided',
+      'reviews-card-phone',
       'reviews-changed-image',
       'reviews-thread-diff',
       'reviews-thread-diff-empty',
@@ -83,6 +90,20 @@ describe('Review scenes', () => {
     const image = answerOf(kernel.client.invoke(fsReadImage, { path: 'assets/logo.png', thread: 'thread-review-scene' }))
     assert.strictEqual(image.mediaType, 'image/png')
     assert.strictEqual(atob(image.base64).slice(1, 4), 'PNG')
+  })
+
+  it('the card scenes answer reviews.list and reviews.get with a pending review and a decided one', () => {
+    const pending = kernelFor('reviews-card')
+    const [newest] = answerOf(pending.client.invoke(reviewsList, { threadId: 'thread-review-scene', limit: 1 }))
+    assert.isDefined(newest)
+    const review = answerOf(pending.client.invoke(reviewsGet, { reviewId: newest.id }))
+    assert.strictEqual(review.status, 'pending')
+    assert.deepStrictEqual(
+      review.comments.map(comment => `${comment.file}:${comment.line} ${comment.delivered ? 'sent' : 'waiting'}`),
+      ['src/app.ts:4 waiting'],
+    )
+    const decided = answerOf(kernelFor('reviews-card-decided').client.invoke(reviewsGet, { reviewId: 'review-scene' }))
+    assert.strictEqual(`${decided.status} by ${decided.decidedBy ?? ''}`, 'accepted by ana')
   })
 
   it('the empty scene says which command creates the workspace instead of drawing an empty diff', () => {

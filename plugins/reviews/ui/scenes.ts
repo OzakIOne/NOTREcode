@@ -302,6 +302,73 @@ const pendingComment = {
   },
 }
 
+/** The review card's review (`reviews.get`): one held run's diff, the test it ran and a line comment not yet sent. */
+const cardReview = {
+  id: 'review-scene',
+  runId: 'run-review-scene',
+  threadId: 'thread-review-scene',
+  agent: 'builder',
+  mode: 'human' as const,
+  status: 'pending' as const,
+  round: 1,
+  createdAt: at,
+  decidedAt: null,
+  decidedBy: null,
+  note: null,
+  summary: 'Retries the read under a budget of three.',
+  changes: {
+    source: 'jj' as const,
+    truncated: false,
+    files: [{ path: 'src/app.ts', oldPath: null, status: 'modified' as const, additions: 3, deletions: 1, binary: false, hunks: appHunks }],
+  },
+  commands: [{ command: 'pnpm test', isTest: true, exitCode: 0 }],
+  comments: [
+    {
+      id: 'card-comment-1',
+      file: 'src/app.ts',
+      line: 4,
+      side: 'new' as const,
+      body: 'Name the budget this retries under.',
+      quote: null,
+      author: 'ana',
+      at,
+      delivered: false,
+    },
+  ],
+  reviewer: null,
+  agentVerdict: null,
+  integration: null,
+}
+
+/** `reviews.list` for the thread, newest first: the card reads the first row's review. */
+const cardList = (status: 'pending' | 'accepted') => ({
+  operation: 'reviews.list',
+  reply: {
+    ok: true as const,
+    output: [
+      {
+        id: 'review-scene',
+        runId: 'run-review-scene',
+        threadId: 'thread-review-scene',
+        agent: 'builder',
+        mode: 'human',
+        status,
+        round: 1,
+        createdAt: at,
+        files: 1,
+        comments: 1,
+      },
+    ],
+  },
+})
+
+const cardGet = (review: typeof cardReview | typeof acceptedReview) => ({
+  operation: 'reviews.get',
+  reply: { ok: true as const, output: review },
+})
+
+const acceptedReview = { ...cardReview, status: 'accepted' as const, decidedBy: 'ana', decidedAt: at }
+
 export default defineScenes({
   plugin: 'reviews',
   scenes: [
@@ -345,6 +412,27 @@ export default defineScenes({
         { operation: 'reviews.threadDiff', reply: { ok: true, output: imageFirst } },
         { operation: 'fs.readImage', reply: { ok: true, output: logo } },
       ],
+    },
+    {
+      id: 'reviews-card',
+      label: 'The review card in a thread: the diff, the test the agent ran, a line comment and the decision',
+      state: 'populated',
+      viewport: 'desktop',
+      fixtures: [cardList('pending'), cardGet(cardReview)],
+    },
+    {
+      id: 'reviews-card-phone',
+      label: 'The same review card at 390 px',
+      state: 'phone',
+      viewport: 'phone',
+      fixtures: [cardList('pending'), cardGet(cardReview)],
+    },
+    {
+      id: 'reviews-card-decided',
+      label: 'A decided review: who accepted it, no decision buttons',
+      state: 'populated',
+      viewport: 'desktop',
+      fixtures: [cardList('accepted'), cardGet(acceptedReview)],
     },
   ],
 })

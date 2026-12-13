@@ -23,7 +23,6 @@ const everything: PaletteQuery = {
   busy: true,
   runFailed: true,
   pendingApproval: { runId: 'run-1', approval: 'a1' },
-  pendingReview: { reviewId: 'r1' },
   composerOpen: true,
   canSend: true,
   canAttach: true,
@@ -359,20 +358,11 @@ describe('shell actions: one list for the palette and WebMCP', () => {
     for (const name of Object.keys(paletteless)) assert.include(names, name, `${name} in paletteless is not an action`)
   })
 
-  it('offers local actions but keeps approvals, reviews and downstream writes in the human UI', () => {
+  it('offers local actions but keeps approvals and downstream writes in the human UI', () => {
     const { list } = tools(() => withThread(''))
     const names = list.map(tool => tool.name)
     assert.includeMembers(names, ['page.composer.type', 'page.layout.open', 'page.thread.open'])
-    for (const name of [
-      'approval.approve',
-      'approval.reject',
-      'review.accept',
-      'review.requestchanges',
-      'review.reject',
-      'composer.send',
-      'run.interrupt',
-      'theme.choose',
-    ]) {
+    for (const name of ['approval.approve', 'approval.reject', 'composer.send', 'run.interrupt', 'theme.choose']) {
       assert.notInclude(names, `page.${name}`)
       assert.isDefined(
         shellActions.find(action => action.name === name),

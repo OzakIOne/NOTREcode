@@ -92,7 +92,7 @@ const coreItem = (slot: ThreadRegionName, id: string, rank: number): ThreadSlotI
 /**
  * The panel's own content, as the items it stands in for. `rank` is the order the panel draws them in: the lead control,
  * the plugins' lead chips, the title, the budget and goal chips, the plugins' actions and the run state in the header; the first-run card and the
- * landing list above the timeline, the run's card, the review and the archive holds; the composer card, whose control row
+ * landing list above the timeline, the run's card; the composer card, whose control row
  * is two regions of its own (attach and plan mode at the start, the model, the context ring and Send at the end).
  */
 export const threadCoreItems: ReadonlyArray<ThreadSlotItem> = [
@@ -112,7 +112,6 @@ export const threadCoreItems: ReadonlyArray<ThreadSlotItem> = [
   coreItem(ThreadRegions.body, 'core:onboarding', 200),
   coreItem(ThreadRegions.body, 'core:timeline', 300),
   coreItem(ThreadRegions.body, 'core:run-control', 400),
-  coreItem(ThreadRegions.body, 'core:review', 500),
   coreItem(ThreadRegions.composer, 'core:notices', 100),
   coreItem(ThreadRegions.composer, 'core:composer', 200),
   // A person who may not send reads one line in the card's place; a plugin may stand in for it (the Comment bar).

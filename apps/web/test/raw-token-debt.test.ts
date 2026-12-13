@@ -446,6 +446,15 @@ const rawTokenDebt: ReadonlyArray<RawEscape> = [
   { file: 'src/web/ui/card-tones.ts', recipe: 'cardTones.accent', property: 'boxShadow', value: 'inset 2px 0 0 var(--notre-color-accent)', count: 1 },
   { file: 'src/web/ui/card-tones.ts', recipe: 'cardTones.danger', property: 'boxShadow', value: 'inset 2px 0 0 var(--notre-color-danger)', count: 1 },
   { file: 'src/web/ui/card-tones.ts', recipe: 'cardTones.success', property: 'boxShadow', value: 'inset 2px 0 0 var(--notre-color-success)', count: 1 },
+  // The timeline review card, moved out of the shell into its plugin: it keeps `cardTones.accent`'s edge, which a plugin
+  // cannot import from the app; an inset shadow draws the 2 px edge without shifting the card's content as a border would.
+  {
+    file: '../../plugins/reviews/src/ui/review-card.ts',
+    recipe: 'styles.card',
+    property: 'boxShadow',
+    value: 'inset 2px 0 0 var(--notre-color-accent)',
+    count: 1,
+  },
   { file: 'src/web/ui/card-tones.ts', recipe: 'cardTones.warning', property: 'boxShadow', value: 'inset 2px 0 0 var(--notre-color-warning)', count: 1 },
   // A QR code's quiet zone is four modules, and a module's whole-pixel size depends on the code (`qr.ts`).
   { file: '../../packages/web-plugin/src/qr.ts', recipe: 'qrClasses.plate', property: 'padding', value: 'var(--qr-quiet)', count: 1 },

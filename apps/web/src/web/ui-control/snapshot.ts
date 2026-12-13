@@ -67,7 +67,6 @@ interface WebThreadTab {
     /** Replay mode, while open: the `replay` row, named by the playhead's marker, selected while it plays. */
     readonly scrub: { readonly at: string; readonly playing: boolean } | null
   }
-  readonly reviewCard: { readonly review: { readonly id: string; readonly status: string } | null }
   readonly runControl: { readonly runId: string; readonly pendingApproval: { readonly key: string } | null }
 }
 
@@ -82,7 +81,6 @@ export class WebItems {
   static readonly tabs = 'tabs'
   static readonly attachments = 'attachments'
   static readonly approvals = 'approvals'
-  static readonly reviews = 'reviews'
   static readonly runs = 'runs'
   /** The Answering chip, present while Send answers a question instead of posting a message. */
   static readonly answering = 'answering'
@@ -161,8 +159,7 @@ const marked = (list: string, id: string, selected: boolean): UiListItem => ({ i
  */
 const threadRows = (tab: WebThreadTab | undefined): ReadonlyArray<UiListItem> => {
   if (tab === undefined) return []
-  const { threadView, reviewCard, runControl, columnWidth } = tab
-  const review = reviewCard.review
+  const { threadView, runControl, columnWidth } = tab
   return [
     ...rows(
       WebItems.attachments,
@@ -170,7 +167,6 @@ const threadRows = (tab: WebThreadTab | undefined): ReadonlyArray<UiListItem> =>
     ),
     ...(threadView.gallery === '' ? [] : rows(WebItems.gallery, [threadView.gallery])),
     ...(runControl.pendingApproval === null ? [] : rows(WebItems.approvals, [runControl.pendingApproval.key])),
-    ...(review === null || (review.status !== 'pending' && review.status !== 'reviewing') ? [] : rows(WebItems.reviews, [review.id])),
     ...(threadView.busy && runControl.runId !== '' ? rows(WebItems.runs, [runControl.runId]) : []),
     ...(threadView.answering === '' ? [] : rows(WebItems.answering, ['answering'])),
     // The tool rows the reader opened: a driver reads a row's expanded state off `selected`, and toggles it by `callId`.

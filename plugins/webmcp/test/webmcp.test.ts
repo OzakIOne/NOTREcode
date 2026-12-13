@@ -288,7 +288,7 @@ describe('current WebMCP authority', () => {
       for (const tool of [
         'page.approval.approve',
         'page.approval.reject',
-        'page.review.accept',
+        'page.reviews.accept',
         'runs.approve',
         'runs.reject',
         'reviews.reject',

@@ -59,7 +59,7 @@ describe('count badges', () => {
             yield* fill(page, '#message-draft:visible', `Write the ${note} notes`)
             yield* press(page, '#message-draft:visible', 'Enter')
             yield* Effect.promise(() => page.locator('#approve:visible').click())
-            yield* seeAttached(page, '#review-card[data-status="pending"]:visible')
+            yield* seeAttached(page, '[data-review-card][data-status="pending"]:visible')
           }
 
           yield* pillText(page, '[data-badge="open-notifications"]', '3')

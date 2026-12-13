@@ -25,7 +25,6 @@ const context: PaletteContext = {
   busy: false,
   runFailed: false,
   pendingApproval: null,
-  pendingReview: null,
   composerOpen: false,
   canSend: false,
   canAttach: false,

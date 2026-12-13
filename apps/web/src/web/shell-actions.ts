@@ -17,7 +17,6 @@ import type { ShellMessage, ShellMessages, ShellModel } from './shell/shell-mode
 import { ShellRead } from './shell/shell-read.ts'
 import { ThreadMark } from './shell/thread-tab-act.ts'
 import { ThemeMessage } from './shell/theme-part.ts'
-import { ReviewCardMessage as ReviewMessage } from './shell/thread/review-card-part.ts'
 import { RunControlMessage } from './shell/thread/run-control-part.ts'
 import { FollowsFocus } from './shell/thread/thread-launchers.ts'
 import { ThreadPanelMessage, type ThreadPanelModel } from './shell/thread/thread-panel-part.ts'
@@ -36,7 +35,7 @@ import { RailFolderIcons } from './shell/rail-folder-icons.ts'
 
 /**
  * The shell's UI actions, declared once: the command palette lists them (its resting rows, the theme and profile rows
- * for a query, the approval, review and composer rows when they apply) and the WebMCP bridge registers each as the
+ * for a query, the approval and composer rows when they apply) and the WebMCP bridge registers each as the
  * tool `page.<name>` (`page-actions.ts` adds the layout's own). Each sends the Messages the matching click or key
  * sends, so the palette, an agent and a test drive the same update. A lazy chunk: the palette fetches it right after
  * boot, the WebMCP glue with its own chunk, so the page's entry pays for neither these Schemas nor these texts.
@@ -216,18 +215,6 @@ const replayTo = (call: ActionCall, event: typeof ScrubberEvents.Type): Readonly
 }
 
 const correlation = (call: ActionCall) => (call.correlationId === '' ? {} : { correlationId: call.correlationId })
-
-const decide = (call: ActionCall, decision: 'accept' | 'changes' | 'reject', text: string | undefined): ReadonlyArray<ShellMessage> | string => {
-  const thread = currentThread(call.model)
-  if (typeof thread === 'string') return thread
-  const review = thread.reviewCard.review
-  if (review === null || (review.status !== 'pending' && review.status !== 'reviewing'))
-    return 'The focused thread has no review waiting for a decision (page.state names the thread; reviews.list lists reviews).'
-  if (decision === 'changes' && (text ?? '').trim() === '' && thread.reviewCard.changes.trim() === '' && review.comments.every(comment => comment.delivered))
-    return 'Say what to change: pass `text`, or write it in the review card first.'
-  const messages = [...(text === undefined ? [] : [ReviewMessage.TypedChanges({ text })]), ReviewMessage.Decided({ decision, ...correlation(call) })]
-  return messages.map(message => call.m.GotThreadsMessage({ key: call.model.currentPanel, message: ThreadPanelMessage.GotReviewCardMessage({ message }) }))
-}
 
 const AttachedFile = Schema.Struct({
   name: Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(256)),
@@ -1115,34 +1102,6 @@ export const shellActions: ReadonlyArray<ShellAction> = [
       return [call.m.PaletteRan({ action: { _tag: 'Reject', runId: thread.runControl.runId, approval: pending.key, ...correlation(call) } })]
     },
     palette: query => (query.pendingApproval === null ? [] : [{ label: 'Reject pending tool call', keywords: 'deny decline', input: empty, contextual: true }]),
-  }),
-  action({
-    name: 'review.accept',
-    title: 'Accept the review',
-    description: "Accepts the focused thread's open review, as the review card's Accept button does (its changes land). Run only when the user asked.",
-    input: noInput,
-    run: call => decide(call, 'accept', undefined),
-    palette: query => (query.pendingReview === null ? [] : [{ label: 'Accept review', keywords: 'approve merge land', input: empty, contextual: true }]),
-  }),
-  action({
-    name: 'review.requestchanges',
-    title: 'Request changes on the review',
-    description:
-      "Sends the focused thread's open review back with `text` (and its undelivered line comments), as the review card's Request changes button does. Run only when the user asked.",
-    input: Schema.Struct({ text: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(8000))) }),
-    run: call => decide(call, 'changes', call.input.text),
-    palette: query => (query.pendingReview === null ? [] : [{ label: 'Request changes', keywords: 'review revise fix', input: empty, contextual: true }]),
-  }),
-  action({
-    name: 'review.reject',
-    title: 'Reject the review',
-    description:
-      "Rejects the focused thread's open review, as the review card's Reject button does: its changes do not land. Destructive: pass `confirm: true`. Run only when the user asked.",
-    input: Schema.Struct({ confirm: Schema.Literal(true), reason: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(2000))) }),
-    destructive: true,
-    run: call => decide(call, 'reject', call.input.reason),
-    palette: query =>
-      query.pendingReview === null ? [] : [{ label: 'Reject review', keywords: 'deny decline discard', input: { confirm: true }, contextual: true }],
   }),
   action({
     name: 'composer.type',

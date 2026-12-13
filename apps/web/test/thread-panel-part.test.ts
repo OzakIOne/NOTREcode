@@ -32,11 +32,10 @@ describe('thread panel part', () => {
     assert.isNull(opened.model.outbox)
   })
 
-  it('a started turn resets the run control to that run and keeps the review of the same thread', () => {
-    const model = { ...parkedRun(onThread('t1', 'Fix login')), reviewCard: { ...onThread('t1', 'x').reviewCard, changes: 'kept' } }
+  it('a started turn resets the run control to that run', () => {
+    const model = parkedRun(onThread('t1', 'Fix login'))
     const next = ThreadPanelPart.update(model, toView(ThreadViewMessage.StartedRun({ runId: 'run-2' })))
     assert.deepStrictEqual(next.model.runControl, RunControlPart.init('run-2'))
-    assert.strictEqual(next.model.reviewCard.changes, 'kept')
     assert.isNull(next.model.outbox, 'a started turn asks the shell for nothing')
   })
 
@@ -62,11 +61,10 @@ describe('thread panel part', () => {
     assert.deepStrictEqual(next.model.runControl, RunControlPart.init('run-3'))
   })
 
-  it('opening another thread resets the run and the review, keeps its model and effort choice, and follows a handoff’s run', () => {
-    const model = { ...parkedRun(onThread('t1', 'Fix login')), reviewCard: { ...onThread('t1', 'x').reviewCard, changes: 'old' } }
+  it('opening another thread resets the run, keeps its model and effort choice, and follows a handoff’s run', () => {
+    const model = parkedRun(onThread('t1', 'Fix login'))
     const other = showThread(model, { threadId: 't2', title: 'Other', choice: { id: 'reviewer', model: 'scripted/alt', effort: 'high' }, runId: 'run-9' })
     assert.deepStrictEqual(other.runControl, RunControlPart.init('run-9'))
-    assert.deepInclude(other.reviewCard, { threadId: 't2', review: null, changes: '' })
     assert.deepInclude(other.threadView, { threadId: 't2', title: 'Other', agent: { id: 'reviewer', model: 'scripted/alt' }, effort: 'high' })
     assert.strictEqual(showThread(model, { threadId: 't3', title: 'Plain', choice: undefined, runId: '' }).threadView.effort, '')
   })

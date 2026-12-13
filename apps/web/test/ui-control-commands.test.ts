@@ -20,7 +20,7 @@ import { bootModel } from './fixtures/shell-root.ts'
 const place = webPlaceOf('http://127.0.0.1:7340/')
 
 /** The shell with one thread tab focused, its message box holding `draft`, a gate parked at `approval`. */
-const frame = (options: { readonly draft?: string; readonly busy?: boolean; readonly approval?: string | null; readonly review?: boolean } = {}) => {
+const frame = (options: { readonly draft?: string; readonly busy?: boolean; readonly approval?: string | null } = {}) => {
   const shell = bootModel()
   const panel = ThreadPanelPart.init().model
   const tab = {
@@ -31,7 +31,6 @@ const frame = (options: { readonly draft?: string; readonly busy?: boolean; read
       runId: options.busy === true || options.approval != null ? 'run-1' : '',
       pendingApproval: options.approval == null ? null : { key: options.approval },
     },
-    reviewCard: options.review === true ? { ...panel.reviewCard, review: { ...panel.reviewCard.review, id: 'r1', status: 'pending' } } : panel.reviewCard,
   }
   return webUiSnapshot({ ...shell, currentPanel: 'p1', threads: { p1: tab } }, place, 1)
 }
@@ -65,16 +64,8 @@ describe('the web command catalog', () => {
         .map(action => action.name)
         .toSorted(),
     )
-    // The decisions a person answers: the approval, the review, the send, the file chooser, the interrupt, the budget.
-    for (const name of [
-      'approval.approve',
-      'approval.reject',
-      'review.accept',
-      'review.requestchanges',
-      'review.reject',
-      'composer.send',
-      'composer.pickfiles',
-    ])
+    // The decisions a person answers: the approval, the send, the file chooser, the interrupt, the budget.
+    for (const name of ['approval.approve', 'approval.reject', 'composer.send', 'composer.pickfiles'])
       assert.equal(byId.get(WebCommands.id(name))?.authority, 'human', name)
     for (const name of ['thread.new', 'thread.open', 'palette.open', 'panel.open', 'composer.type'])
       assert.equal(byId.get(WebCommands.id(name))?.authority, 'any', name)
@@ -88,9 +79,8 @@ describe('the web command catalog', () => {
     assert.isFalse(byId.get(WebCommands.id('composer.removeattachment'))?.allows(idle))
     assert.isTrue(byId.get(WebCommands.id('palette.open'))?.allows(idle))
 
-    const gate = frame({ draft: 'go', busy: true, approval: 'a7', review: true })
-    for (const name of ['approval.approve', 'approval.reject', 'review.accept', 'review.requestchanges', 'review.reject', 'run.interrupt'])
-      assert.isTrue(byId.get(WebCommands.id(name))?.allows(gate), name)
+    const gate = frame({ draft: 'go', busy: true, approval: 'a7' })
+    for (const name of ['approval.approve', 'approval.reject', 'run.interrupt']) assert.isTrue(byId.get(WebCommands.id(name))?.allows(gate), name)
   })
 
   it('sets the focused panel’s turn scope through the typed page command', () => {

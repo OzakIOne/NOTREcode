@@ -80,7 +80,6 @@ describe('hiding a rail view offers Undo', () => {
       busy: false,
       runFailed: false,
       pendingApproval: null,
-      pendingReview: null,
       composerOpen: false,
       canSend: false,
       canAttach: false,

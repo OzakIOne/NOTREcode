@@ -115,6 +115,7 @@ export const pluginIslands = {
   '@notrecode/reviews/ui/diff-stat': () => import('@notrecode/reviews/ui/diff-stat'),
   '@notrecode/reviews/ui/pending': () => import('@notrecode/reviews/ui/pending'),
   '@notrecode/reviews/ui/review': () => import('@notrecode/reviews/ui/review'),
+  '@notrecode/reviews/ui/review-card': () => import('@notrecode/reviews/ui/review-card'),
   '@notrecode/runs/ui/elsewhere': () => import('@notrecode/runs/ui/elsewhere'),
   '@notrecode/runs/ui/runs': () => import('@notrecode/runs/ui/runs'),
   '@notrecode/secret-sharing/ui/secrets': () => import('@notrecode/secret-sharing/ui/secrets'),

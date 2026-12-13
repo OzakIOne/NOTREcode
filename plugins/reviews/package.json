@@ -16,7 +16,8 @@
     "./diff-colors": "./src/ui/diff-colors.ts",
     "./ui/diff-stat": "./src/ui/diff-stat.ts",
     "./ui/pending": "./src/ui/pending.ts",
-    "./ui/review": "./src/ui/review.ts"
+    "./ui/review": "./src/ui/review.ts",
+    "./ui/review-card": "./src/ui/review-card.ts"
   },
   "dependencies": {
     "@effect/ui": "catalog:",
