@@ -25,6 +25,13 @@ find "$cache" -maxdepth 1 -type f -name 'install.????????' -mmin +720 -delete
 if [[ -f "$archive" ]]; then
   printf '[remote] node_modules cache hit (%s)\n' "${lock_hash:0:12}"
   tar -xf "$archive"
+  # The tree was built in an earlier run's folder: point pnpm's workspace state here, or the first pnpm a test spawns
+  # reinstalls the whole tree under the running files (see workspace-state.ts).
+  state=node_modules/.pnpm-workspace-state-v1.json
+  if [[ -f $state ]]; then
+    node tooling/test-remote/workspace-state.ts "$(pwd -P)" <"$state" >"$state.next"
+    mv -- "$state.next" "$state"
+  fi
 else
   printf '[remote] node_modules cache miss (%s)\n' "${lock_hash:0:12}"
   pnpm install --frozen-lockfile --prefer-offline --store-dir "$cache/store"

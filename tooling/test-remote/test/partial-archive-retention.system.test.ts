@@ -94,6 +94,8 @@ const scratchWorkspace = (root: string) =>
     // The keep-awake argv: this machine's host tool is none, so the shard runs directly.
     yield* fs.makeDirectory(path.join(root, 'tooling', 'test-remote'), { recursive: true })
     yield* fs.writeFileString(path.join(root, 'tooling', 'test-remote', 'worker.ts'), '// scratch fixture: a host with no sleep inhibitor\n')
+    // A hit re-roots pnpm's workspace state; workspace-state.system.test.ts covers that step, here it passes through.
+    yield* fs.writeFileString(path.join(root, 'tooling', 'test-remote', 'workspace-state.ts'), 'process.stdin.pipe(process.stdout)\n')
 
     return root
   })
