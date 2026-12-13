@@ -86,7 +86,7 @@
     "plugins/starters": 5,
     "plugins/storage-sqlite": 3,
     "plugins/swarm": 3,
-    "plugins/task-collab": 3,
+    "plugins/task-collab": 1,
     "plugins/team": 13,
     "plugins/terminal": 5,
     "plugins/themes": 12,

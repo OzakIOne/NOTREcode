@@ -1073,6 +1073,9 @@ importers:
       '@notrecode/spaces':
         specifier: workspace:*
         version: link:../../plugins/spaces
+      '@notrecode/task-collab':
+        specifier: workspace:*
+        version: link:../../plugins/task-collab
       '@notrecode/team':
         specifier: workspace:*
         version: link:../../plugins/team
@@ -8159,6 +8162,9 @@ importers:
 
   plugins/task-collab:
     dependencies:
+      '@effect/ui':
+        specifier: 'catalog:'
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@4d6d7ec(effect@4.1.7)
       '@notrecode/agent-loop':
         specifier: workspace:*
         version: link:../agent-loop
@@ -8168,6 +8174,9 @@ importers:
       '@notrecode/cli-plugin':
         specifier: workspace:*
         version: link:../../packages/cli-plugin
+      '@notrecode/design':
+        specifier: workspace:*
+        version: link:../../packages/design
       '@notrecode/federation':
         specifier: workspace:*
         version: link:../federation
@@ -8186,6 +8195,9 @@ importers:
       '@notrecode/threads':
         specifier: workspace:*
         version: link:../threads
+      '@notrecode/web-plugin':
+        specifier: workspace:*
+        version: link:../../packages/web-plugin
       effect:
         specifier: 'catalog:'
         version: 4.1.7
@@ -8195,6 +8207,12 @@ importers:
       '@effect/platform-node':
         specifier: 'catalog:'
         version: 4.1.7(effect@4.1.7)(redis@6.3.1)
+      '@effect/ui':
+        specifier: 'catalog:'
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@4d6d7ec(effect@4.1.7)
+      '@effect/vitest':
+        specifier: 'catalog:'
+        version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@24.19.2)(happy-dom@21.0.4)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
       '@notrecode/agent-loop':
         specifier: workspace:*
         version: link:../../agent-loop

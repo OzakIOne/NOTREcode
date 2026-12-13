@@ -7,7 +7,7 @@
       "summary": "tasks.publish offers a backlog item to a pool with its contribution limit and the way it counts as done; tasks.list and tasks.get show them, tasks.claim takes one, and tasks.contribute adds a contribution. Up to `task-collab.maxContributors` agents may contribute to one task, and tasks.cancel withdraws it.",
       "surfaces": ["web", "cli", "agent"],
       "operations": ["tasks.publish", "tasks.claim", "tasks.contribute", "tasks.list", "tasks.get", "tasks.cancel"],
-      "settings": ["task-collab.maxContributors", "task-collab.doneWhen"],
+      "settings": ["task-collab.maxContributors", "task-collab.leaseMinutes"],
       "proof": [
         {
           "kind": "unit",
@@ -15,11 +15,18 @@
           "test": "two agents claim one task and contribute; a failing verification keeps it open, a passing one completes it with signed receipts"
         },
         {
-          "kind": "screenshot",
-          "desktop": "apps/web/artifacts/served-frames-desktop-task-collab-tasks.png",
-          "phone": "apps/web/artifacts/served-frames-phone-task-collab-tasks.png"
+          "kind": "unit",
+          "file": "plugins/task-collab/test/tasks-panel.effect.test.ts",
+          "test": "two panels keep their own state: a failed read in one and an opened task in the other stay apart"
         },
-        { "kind": "cli", "recording": "apps/cli/artifacts/agents-send-tasks-session.txt" }
+        {
+          "kind": "cli",
+          "recording": "apps/cli/artifacts/agents-send-tasks-session.txt"
+        },
+        {
+          "kind": "debt",
+          "id": "EUI1"
+        }
       ]
     },
     {
@@ -28,7 +35,6 @@
       "summary": "A command's output or a reviewer agent decides whether a contribution counts: tasks.verify runs the verification, a failing one keeps the task open and a passing one completes it, and `doneWhen: verified` (people only) marks the item done where the default leaves it in review.",
       "surfaces": ["agent"],
       "operations": ["tasks.verify"],
-      "settings": ["task-collab.doneWhen"],
       "proof": [
         {
           "kind": "unit",

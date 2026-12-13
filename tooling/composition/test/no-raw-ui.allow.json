@@ -15,8 +15,6 @@
     "plugins/portals/ui/portals-status.js",
     "plugins/presence/ui/watching.js",
     "plugins/server-clients/ui/clients-chip.js",
-    "plugins/server-clients/ui/clients-panel.js",
-    "plugins/task-collab/ui/tasks.html",
-    "plugins/task-collab/ui/tasks.js"
+    "plugins/server-clients/ui/clients-panel.js"
   ]
 }

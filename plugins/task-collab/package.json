@@ -7,18 +7,22 @@
   "exports": {
     ".": "./src/index.ts",
     "./contracts": "./src/contracts.ts",
-    "./tui/tasks": "./src/tui/tasks.ts"
+    "./tui/tasks": "./src/tui/tasks.ts",
+    "./ui/tasks": "./src/ui/tasks.ts"
   },
   "dependencies": {
+    "@effect/ui": "catalog:",
     "@notrecode/agent-loop": "workspace:*",
     "@notrecode/backlog": "workspace:*",
     "@notrecode/cli-plugin": "workspace:*",
+    "@notrecode/design": "workspace:*",
     "@notrecode/federation": "workspace:*",
     "@notrecode/kernel": "workspace:*",
     "@notrecode/mcp": "workspace:*",
     "@notrecode/runtime-contracts": "workspace:*",
     "@notrecode/storage": "workspace:*",
     "@notrecode/threads": "workspace:*",
+    "@notrecode/web-plugin": "workspace:*",
     "effect": "catalog:"
   },
   "notrecode": {

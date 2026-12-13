@@ -303,6 +303,14 @@ const drawn = {
           yield* pressUntilShown(element, { press: '[data-checkpoint="ck_0001"] [data-checkpoint-action="diff"]', shows: '[data-checkpoint-patch]' })
       }),
   },
+  'task-collab': {
+    draw: ({ element, client, scene }: SceneDraw) =>
+      Effect.gen(function* () {
+        const module = yield* loading(() => import('@notrecode/task-collab/ui/tasks'))
+        yield* mountIsland({ component: module.Tasks, events: module.TasksEvents, props: {}, element, layer: kernelLayer(client), onEvent: () => {} })
+        if (scene === 'task-collab-populated') yield* pressUntilShown(element, { press: '[data-task="k3f9"] button', shows: '[data-task-detail]' })
+      }),
+  },
   skills: {
     draw: ({ element, client }: SceneDraw) =>
       Effect.gen(function* () {

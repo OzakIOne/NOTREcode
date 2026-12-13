@@ -98,7 +98,6 @@ const shoot = (page: Page, name: string) =>
  * an island in the page's own tree since 2026-11-30, whose body has no iframe to look into.
  */
 const views = [
-  { kind: 'task-collab.tasks', title: 'Tasks', body: { _tag: 'Frame', text: 'No tasks published.' } },
   { kind: 'compositions.operations', title: 'Operations', body: { _tag: 'Frame', text: 'operations' } },
   { kind: 'backlog.ready', title: 'Ready work', body: { _tag: 'Island', selector: '#backlog-ready', text: 'Nothing ready.' } },
 ] as const
@@ -143,7 +142,7 @@ describe('web: plugin frames on the served UI', () => {
               setupLeft({
                 participant: { id: 'owner', kind: 'human' },
                 // Off by default, and their panels are the frames this test opens.
-                plugins: { builtin: { backlog: { enabled: true }, 'task-collab': { enabled: true } } },
+                plugins: { builtin: { backlog: { enabled: true } } },
                 server: {
                   host: '127.0.0.1',
                   port: 0,

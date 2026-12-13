@@ -95,6 +95,7 @@
     "@notrecode/side-chat": "workspace:*",
     "@notrecode/skills": "workspace:*",
     "@notrecode/spaces": "workspace:*",
+    "@notrecode/task-collab": "workspace:*",
     "@notrecode/team": "workspace:*",
     "@notrecode/terminal": "workspace:*",
     "@notrecode/themes": "workspace:*",

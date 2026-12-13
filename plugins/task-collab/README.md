@@ -38,8 +38,9 @@ or forgets who did (see [the backlog README](../backlog/README.md#lifecycle)).
 answer must contain `VERDICT: PASS`).
 
 One `exposeTools` declaration: agent tools `tasks_*`, MCP tools, `notre tasks publish|list|get|claim|contribute|verify|
-receipts|cancel`, web palette actions, and `@default` client exposure (cancel stays local). The web panel "Tasks" is a
-`contributeUi` `PanelKind` whose sandboxed frame ([ui/tasks.html](ui/tasks.html)) reads `tasks.list` and `tasks.get`.
+receipts|cancel`, web palette actions, and `@default` client exposure (cancel stays local). The web panel "Tasks"
+([src/ui-metadata.ts](src/ui-metadata.ts)) is an Effect UI island ([src/ui/tasks.ts](src/ui/tasks.ts)) that reads
+`tasks.list` and `tasks.get`; its scenes are in [ui/scenes.ts](ui/scenes.ts).
 
 Recorded CLI session: [apps/cli/artifacts/agents-send-tasks-session.txt](../../apps/cli/artifacts/agents-send-tasks-session.txt).
 
@@ -83,7 +84,9 @@ Off by default, like the backlog it needs: `notre plugins enable backlog`, then 
    done directly, or attribute a done to itself.
 3. A reviewer agent (scripted) answers FAIL until a contribution adds the tests, then PASS; the panel is listed in
    `ui.contributions`.
-4. CLI: [apps/cli/test/agent-collab.test.ts](../../apps/cli/test/agent-collab.test.ts).
+4. The Tasks panel ([test/tasks-panel.effect.test.ts](test/tasks-panel.effect.test.ts)): two panels keep their own
+   read, failure and opened row; a stale detail answer leaves the row opened since alone.
+5. CLI: [apps/cli/test/agent-collab.test.ts](../../apps/cli/test/agent-collab.test.ts).
 
 ## Not built
 
@@ -91,4 +94,4 @@ Off by default, like the backlog it needs: `notre plugins enable backlog`, then 
 2. Contributions across installations: receipts are signed by this installation; a peer's contribution would need
    `tasks.contribute` in the federation allowlist and the peer's own signature.
 3. Automatic verification on the last contribution, or a trigger: verifying is an explicit call.
-4. Web panel screenshots (see agent-mail's "Not built" 2).
+4. Web panel screenshots (desktop and phone) from the `tasks-*` scenes.

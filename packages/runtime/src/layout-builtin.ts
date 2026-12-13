@@ -13,7 +13,6 @@ import { pluginPackageRoot } from './package-root.ts'
  */
 const uiPackages = {
   backlog: '@notrecode/backlog',
-  'task-collab': '@notrecode/task-collab',
 } as const
 
 /** A package whose entry cannot be resolved (a bundled CLI without it) has no root: `ui.module` then says so. */

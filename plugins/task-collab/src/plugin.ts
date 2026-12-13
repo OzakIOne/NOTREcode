@@ -29,6 +29,7 @@ import {
   type VerificationResult,
 } from './contracts.ts'
 import { makeStore, type ReceiptRow } from './store.ts'
+import { tasksPanel } from './ui-metadata.ts'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 
 export interface TaskCollabOptions {
@@ -531,22 +532,7 @@ export const taskCollabPlugin = (options: TaskCollabOptions = {}) =>
         }),
         contribute(tasksCancel).impl({ name: 'task-collab', run: cancel }),
         whenLoaded(exposures),
-        // A dockable panel (sandboxed frame): it reads through the same operations, nothing else.
-        contributeUi({
-          plugin: 'task-collab',
-          entries: [
-            {
-              _tag: 'PanelKind',
-              plugin: 'task-collab',
-              id: 'task-collab.tasks',
-              title: 'Tasks',
-              description: 'Backlog items published for other installations.',
-              icon: 'listChecks',
-              multiple: false,
-              source: { _tag: 'Frame', path: 'ui/tasks.html' },
-            },
-          ],
-        }),
+        contributeUi({ plugin: 'task-collab', entries: [tasksPanel] }),
       ]
     }),
   })
