@@ -12,7 +12,11 @@ export const PickerAgent = Schema.Struct({
   isDefault: Schema.Boolean,
   external: Schema.optionalKey(Schema.Boolean),
   available: Schema.optionalKey(Schema.Boolean),
-  modelChoices: Schema.optionalKey(Schema.Array(Schema.Struct({ id: Schema.String, accounts: Schema.Array(Schema.String), available: Schema.Boolean }))),
+  modelChoices: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({ id: Schema.String, accounts: Schema.Array(Schema.String), available: Schema.Boolean, resolves: Schema.optionalKey(Schema.String) }),
+    ),
+  ),
   modelCatalog: Schema.optionalKey(Schema.Struct({ state: Schema.String })),
 })
 export type PickerAgent = typeof PickerAgent.Type
@@ -75,6 +79,8 @@ export interface PickerRow {
   /** The runtime that lists the id (`codex`, `claude-code`…); `''` for a native model. */
   readonly agentId: string
   readonly model: string
+  /** The exact id an alias row stands for today (`claude-opus-5-5` for `opus`); `''` for any other row. */
+  readonly resolves: string
   readonly available: boolean
   /** The provider of a native model; `''` for a CLI's. */
   readonly provider: string
@@ -116,23 +122,34 @@ export class Picker {
     const accounts = new Map(input.accounts.map(account => [account.id, account]))
     const terms = input.query.toLowerCase().split(/\s+/u).filter(Boolean)
     const external = input.agents.filter(agent => agent.external === true && agent.available !== false)
-    const choiceRows = external.flatMap(agent =>
-      (agent.modelChoices ?? []).map((choice): PickerRow => {
-        const payers = choice.accounts.flatMap(id => accounts.get(id) ?? [])
-        return {
-          key: `choice:${agent.id}:${choice.id}`,
-          label: choice.id.startsWith(`${agent.id}/`) ? choice.id.slice(agent.id.length + 1) : choice.id,
-          model: choice.id,
-          agentId: agent.id,
-          provider: '',
-          group: agent.name ?? agent.id,
-          accounts: payers,
-          // An accounts list that could not be read leaves the catalog's own word.
-          available: payers.length === 0 ? choice.available : payers.some(pickable),
-          listModels: false,
-        }
-      }),
-    )
+    const choiceRows = external.flatMap(agent => {
+      const choices = agent.modelChoices ?? []
+      const offered = new Set(choices.map(choice => choice.id))
+      // An alias and the exact id it resolves to are one model: the alias row stands for both (it follows new releases),
+      // and names the id beside it. An alias whose id the CLI did not list stays a plain row.
+      const standsFor = (choice: (typeof choices)[number]) => (choice.resolves !== undefined && offered.has(choice.resolves) ? choice.resolves : '')
+      const covered = new Set(choices.map(standsFor).filter(id => id !== ''))
+      return choices
+        .filter(choice => !covered.has(choice.id))
+        .map((choice): PickerRow => {
+          const payers = choice.accounts.flatMap(id => accounts.get(id) ?? [])
+          const bare = choice.id.startsWith(`${agent.id}/`) ? choice.id.slice(agent.id.length + 1) : choice.id
+          const resolves = standsFor(choice)
+          return {
+            key: `choice:${agent.id}:${choice.id}`,
+            label: resolves === '' ? bare : `${bare} · ${resolves}`,
+            model: choice.id,
+            resolves,
+            agentId: agent.id,
+            provider: '',
+            group: agent.name ?? agent.id,
+            accounts: payers,
+            // An accounts list that could not be read leaves the catalog's own word.
+            available: payers.length === 0 ? choice.available : payers.some(pickable),
+            listModels: false,
+          }
+        })
+    })
     const unread = external.flatMap((agent): ReadonlyArray<PickerRow> =>
       (agent.modelChoices ?? []).length > 0 || agent.modelCatalog?.state !== 'unread'
         ? []
@@ -141,6 +158,7 @@ export class Picker {
               key: `list:${agent.id}`,
               label: 'List models…',
               model: '',
+              resolves: '',
               agentId: agent.id,
               provider: '',
               group: agent.name ?? agent.id,
@@ -158,6 +176,7 @@ export class Picker {
           key: `model:${model.id}`,
           label: model.id.startsWith(`${model.provider}/`) ? model.id.slice(model.provider.length + 1) : model.id,
           model: model.id,
+          resolves: '',
           agentId: '',
           provider: model.provider,
           group: model.provider,
@@ -169,7 +188,7 @@ export class Picker {
     })
     return [...choiceRows, ...unread, ...nativeRows].filter(row => {
       const names = row.accounts.map(account => `${account.name} ${account.id}`).join(' ')
-      const searchable = `${row.model} ${row.provider} ${row.agentId} ${row.group} ${names}`.toLowerCase()
+      const searchable = `${row.model} ${row.resolves} ${row.provider} ${row.agentId} ${row.group} ${names}`.toLowerCase()
       return terms.every(term => searchable.includes(term))
     })
   }
@@ -215,6 +234,12 @@ export class Picker {
     const current = available.findIndex(row => row.key === active)
     const index = current === -1 ? (delta > 0 ? 0 : available.length - 1) : (current + delta + available.length) % available.length
     return available[index]?.key ?? ''
+  }
+
+  /** Whether `model` is this row's: its own id, or the exact id an alias row stands for (a thread pinned to it). */
+  static names(row: PickerRow, model: string): boolean {
+    const ids = row.resolves === '' ? [row.model] : [row.model, row.resolves]
+    return ids.some(id => id === model || Picker.runnableId({ ...row, model: id }) === model)
   }
 
   /**

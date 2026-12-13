@@ -95,3 +95,11 @@ export const maintainedModelIds = {
    */
   vibe: ['mistral-large-4-0', 'mistral-medium-latest', 'zai-glm-5-3', 'zai-glm-5-3-flash', 'deepseek-v4-1-flash-1017'],
 } satisfies Readonly<Record<CliKind, ReadonlyArray<string>>>
+
+/**
+ * The aliases in `maintainedModelIds` and the exact id each resolves to with the same kept list, so a picker shows one
+ * row per model before any read answers. A read the CLI answers brings its own (Claude Code's `resolvedModel`).
+ */
+export const maintainedAliases = {
+  claude: { opus: 'claude-opus-5-5', sonnet: 'claude-sonnet-5-5', haiku: 'claude-haiku-5-5', fable: 'claude-fable-5-2' },
+} satisfies Partial<Readonly<Record<CliKind, Readonly<Record<string, string>>>>>

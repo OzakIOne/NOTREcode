@@ -252,6 +252,14 @@ describe('an account-backed CLI model catalog', () => {
           ['claude-haiku-9', 'discovered'],
           ['claude-opus-8', 'discovered'],
         ])
+        assert.deepStrictEqual(
+          catalog.choices.flatMap(choice => (choice.resolves === undefined ? [] : [[choice.id, choice.resolves]])),
+          [
+            ['opus', 'claude-opus-9'],
+            ['haiku', 'claude-haiku-9'],
+          ],
+          'each alias names the id it resolves to, so a picker lists the model once',
+        )
         assert.strictEqual(catalog.state, 'discovered')
       }),
     20_000,

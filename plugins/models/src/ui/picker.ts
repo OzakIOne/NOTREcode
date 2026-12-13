@@ -642,10 +642,10 @@ const PickerSearch = Html.ref('PickerSearch', 'input')
 const touchScreen = (): boolean => globalThis.matchMedia?.('(hover: none)').matches ?? false
 
 const selectedRow = (row: PickerRow, facts: PickerFacts) =>
-  !row.listModels && (row.model === facts.model || Picker.runnableId(row) === facts.model) && (row.agentId === '' || row.agentId === facts.agent)
+  !row.listModels && Picker.names(row, facts.model) && (row.agentId === '' || row.agentId === facts.agent)
 
 /** Whether a row is what threads with no pick start on (the installation's route). */
-const usedForNew = (row: PickerRow, startRoute: PickedRoute | null) => startRoute !== null && startRoute.model === Picker.runnableId(row)
+const usedForNew = (row: PickerRow, startRoute: PickedRoute | null) => startRoute !== null && Picker.names(row, startRoute.model)
 
 /** The account a row names: one the search names, else the thread's own on its picked model, else the best usable one. */
 const payerOf = (row: PickerRow, facts: PickerFacts, query: string) => Picker.shownAccount(row, selectedRow(row, facts) ? facts.account : '', query)

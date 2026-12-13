@@ -101,6 +101,39 @@ describe('model picker rows', () => {
     )
   })
 
+  it('lists an alias and the exact id it resolves to as one row, which a thread pinned to the id still selects', () => {
+    const claude = {
+      ...cli,
+      id: 'claude-code',
+      modelChoices: [
+        { id: 'opus', source: 'discovered' as const, accounts: ['work'], available: true, resolves: 'claude-opus-5-5' },
+        { id: 'claude-opus-5-5', source: 'discovered' as const, accounts: ['work'], available: true },
+        { id: 'haiku', source: 'discovered' as const, accounts: ['work'], available: true, resolves: 'claude-haiku-5-5' },
+        { id: 'claude-opus-4-8', source: 'discovered' as const, accounts: ['work'], available: true },
+      ],
+    }
+    const rows = Picker.rows({ ...catalog, agents: [agent, claude] }).filter(row => row.agentId === 'claude-code')
+    assert.deepStrictEqual(
+      rows.map(row => [row.label, row.model]),
+      [
+        ['opus · claude-opus-5-5', 'opus'],
+        ['haiku', 'haiku'],
+        ['claude-opus-4-8', 'claude-opus-4-8'],
+      ],
+      'an alias whose id the CLI did not list stays a plain row',
+    )
+    const opus = rows[0]
+    assert(opus !== undefined)
+    assert.isTrue(Picker.names(opus, 'claude-code/claude-opus-5-5'), 'a thread pinned to the exact id sees the alias row selected')
+    assert.isTrue(Picker.names(opus, 'claude-code/opus'))
+    assert.isFalse(Picker.names(opus, 'claude-code/claude-opus-4-8'))
+    assert.deepStrictEqual(
+      Picker.rows({ ...catalog, agents: [agent, claude], query: '5-5' }).map(row => row.model),
+      ['opus'],
+      'searching the exact id finds its alias row',
+    )
+  })
+
   it('keeps a CLI model pickable when the accounts list could not be read', () => {
     const rows = Picker.rows({ ...catalog, accounts: [] })
     assert.deepStrictEqual(

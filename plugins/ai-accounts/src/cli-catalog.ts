@@ -20,6 +20,8 @@ export type CliKind = Exclude<AccountKind, 'api'>
 /** What one profile's CLI offers: the exact ids, and how they were learned. */
 export interface CatalogReading {
   readonly ids: ReadonlyArray<string>
+  /** Each alias among `ids` (`opus`) and the exact id it resolves to today (`claude-opus-5-5`), when the CLI says. */
+  readonly aliases?: Readonly<Record<string, string>> | undefined
   /** `unread`: an account can read it, nobody asked yet (listing models never starts a CLI). */
   readonly state: 'discovered' | 'configured' | 'unread' | 'unavailable'
   /** One line a picker can show: what was read, or why nothing could be. Never a path, a token or a CLI's raw output. */
@@ -97,17 +99,16 @@ const claudeCatalog: CatalogSource = {
     const decoded = decodeClaudeInitialize(line.value)
     if (Option.isNone(decoded))
       return Option.some({ ids: [], state: 'unavailable', detail: 'the CLI answered its model list in a shape this version does not know; update notrecode' })
+    const models = decoded.value.response.response.models.filter(model => model.value !== 'default')
     const ids = dedupe(
-      decoded.value.response.response.models.flatMap(model =>
-        model.value === 'default'
-          ? []
-          : model.resolvedModel === undefined || model.resolvedModel === model.value
-            ? [model.value]
-            : [model.value, model.resolvedModel],
-      ),
+      models.flatMap(model => (model.resolvedModel === undefined || model.resolvedModel === model.value ? [model.value] : [model.value, model.resolvedModel])),
+    )
+    const aliases = Object.fromEntries(
+      models.flatMap(model => (model.resolvedModel === undefined || model.resolvedModel === model.value ? [] : [[model.value, model.resolvedModel] as const])),
     )
     return Option.some({
       ids,
+      aliases,
       state: Array.isReadonlyArrayEmpty(ids) ? 'unavailable' : 'discovered',
       detail: Array.isReadonlyArrayEmpty(ids) ? 'the CLI listed no model for this profile' : `${ids.length} model(s) from the CLI's own catalog`,
     })
@@ -228,6 +229,8 @@ interface CatalogRead {
   readonly environment: ProfileEnvironment
   /** The ids this kind falls back to: the installation's `cli.<kind>.models`, else the plugin's maintained list. */
   readonly configured: ReadonlyArray<string>
+  /** The aliases among `configured` and the ids they resolve to, kept with them. */
+  readonly configuredAliases: Readonly<Record<string, string>>
   readonly runner: CliRunner
   readonly timeout: number
   readonly cwd?: string | undefined
@@ -243,7 +246,7 @@ export const readCatalog = Effect.fn('catalog read')(function* (input: CatalogRe
   const configuredReading = (why: string): CatalogReading =>
     configured.length === 0
       ? { ids: [], state: 'unavailable', detail: why }
-      : { ids: configured, state: 'configured', detail: `${why} Listing the ${configured.length} kept id(s).` }
+      : { ids: configured, aliases: input.configuredAliases, state: 'configured', detail: `${why} Listing the ${configured.length} kept id(s).` }
   if (source === undefined) return configuredReading(catalogUnknown[input.kind])
   const output = yield* (
     input.runner

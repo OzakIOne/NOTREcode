@@ -78,7 +78,7 @@ import {
 import { type AccountCatalog, makeModelCuration } from './model-curation.ts'
 import { carryClaudeTrust } from './claude-trust.ts'
 import { type CatalogReading, type CliKind, codexCachedReading, codexModelsCacheFile, readCatalog } from './cli-catalog.ts'
-import { maintainedModelIds } from './maintained-models.ts'
+import { maintainedAliases, maintainedModelIds } from './maintained-models.ts'
 import { CliRunners } from './cli-runner.ts'
 import { Logins } from './detect.ts'
 import { drivers } from './drivers.ts'
@@ -665,6 +665,7 @@ export const aiAccountsPlugin = (options: AiAccountsOptions = {}) =>
           // Every kind offers the ids this plugin keeps for it before anyone reads its CLI, so a fresh installation always has
           // models to pick; `cli.<kind>.models` replaces the list whole, and either stays `configured` until a read answers.
           configured: override?.models ?? maintainedModelIds[kind],
+          configuredAliases: kind === 'claude' ? maintainedAliases.claude : {},
         }
       }
       const isCliKind = (kind: AccountKind): kind is CliKind => kind !== 'api'
@@ -689,12 +690,17 @@ export const aiAccountsPlugin = (options: AiAccountsOptions = {}) =>
           if (recorded !== undefined && now - recorded.at < catalogTtl) return recorded.reading
           // Listing models never starts a CLI (owner round 37): the last reading, however old, else nothing yet.
           if (!read) {
-            const configured = cliOf(kind).configured
+            const { configured, configuredAliases } = cliOf(kind)
             return (
               recorded?.reading ??
               (configured.length === 0
                 ? { ids: [], state: 'unread', detail: `${kind} models not read yet: AI accounts reads them.` }
-                : { ids: configured, state: 'configured', detail: `${kind} models: the ${configured.length} id(s) AI accounts keeps, until its CLI is read.` })
+                : {
+                    ids: configured,
+                    aliases: configuredAliases,
+                    state: 'configured',
+                    detail: `${kind} models: the ${configured.length} id(s) AI accounts keeps, until its CLI is read.`,
+                  })
             )
           }
           const cli = cliOf(kind)
@@ -703,6 +709,7 @@ export const aiAccountsPlugin = (options: AiAccountsOptions = {}) =>
             binary: cli.binary,
             args: cli.args,
             configured: cli.configured,
+            configuredAliases: cli.configuredAliases,
             environment: accounts.environmentOf(account),
             runner: localRunner,
             timeout: catalogTimeout,
@@ -814,6 +821,9 @@ export const aiAccountsPlugin = (options: AiAccountsOptions = {}) =>
                 position: Math.min(known.position, position),
               })
             })
+          // An alias resolves to what the first reading that names it says: one CLI build per machine answers the same.
+          const resolved = new Map<string, string>()
+          for (const { reading } of read) for (const [alias, id] of Object.entries(reading.aliases ?? {})) if (!resolved.has(alias)) resolved.set(alias, id)
           const states = read.map(entry => entry.reading.state)
           // The furthest any profile's read got: one discovered list wins over configured ids, those over an unread one.
           const state: ExternalModelCatalog['state'] = (['discovered', 'configured', 'unread'] as const).find(each => states.includes(each)) ?? 'unavailable'
@@ -821,7 +831,10 @@ export const aiAccountsPlugin = (options: AiAccountsOptions = {}) =>
           return {
             choices: [...merged]
               .toSorted(([, left], [, right]) => Number(right.favorite) - Number(left.favorite) || left.position - right.position)
-              .map(([id, { source, accounts, available }]) => ({ id, source, accounts, available })),
+              .map(([id, { source, accounts, available }]) => {
+                const resolves = resolved.get(id)
+                return resolves === undefined ? { id, source, accounts, available } : { id, source, accounts, available, resolves }
+              }),
             state,
             detail: details.slice(0, 2).join(' '),
           }

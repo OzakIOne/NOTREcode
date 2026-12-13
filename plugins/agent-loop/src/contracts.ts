@@ -51,6 +51,12 @@ export const AgentModelChoice = Schema.Struct({
   accounts: Schema.Array(Schema.String),
   /** False when no enabled account can serve it right now (every one disabled, signed out, or out of quota). */
   available: Schema.Boolean,
+  /**
+   * Set on an alias (`opus`): the exact id it resolves to today (`claude-opus-5-5`). A picker shows the alias once with
+   * this id beside it instead of listing the same model twice; the exact id stays a choice of its own, so a turn that
+   * names it still runs.
+   */
+  resolves: Schema.optionalKey(Schema.String),
 })
 export type AgentModelChoice = typeof AgentModelChoice.Type
 
