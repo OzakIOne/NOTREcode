@@ -92,14 +92,19 @@
     {
       "id": "operations-panel",
       "title": "The operations panel draws the arrangement of an operation",
-      "summary": "The compositions plugin contributes a layout panel: `ui.module` serves its frame, so a person can open Operations in the app and read the arrangement of an operation, its contributions and its versions. Each plan switches between its phase table and a graph: the phases as columns in call order (stacked on a phone or a narrow panel), a card per contribution, the guards' combine rule, the winner marked, shadowed and skipped ones with their reason; arrow keys move between cards and a card opens its plugin's page. The graph's script loads the first time Graph is picked.",
+      "summary": "The compositions plugin contributes the Operations panel, an Effect UI island loaded when it is opened, so a person can read the live registry by namespace, filter it by kind, Extended or Unresolved and search it, and open the arrangement of one operation. Each plan switches between its phase table and a graph: the phases as columns in call order (stacked in a narrow panel), a card per contribution, the guards' combine rule, the winner marked, shadowed and skipped ones with their reason; a card opens its plugin's page beside the panel. The search, the filters and Table | Graph are the panel's own URL state.",
       "surfaces": ["web"],
       "operations": ["compositions.blocks"],
       "proof": [
         {
           "kind": "unit",
           "file": "plugins/compositions/test/compositions.test.ts",
-          "test": "the panel is a layout contribution and its frame is served by ui.module"
+          "test": "the panel is a layout contribution drawn by the plugin’s own Effect UI island"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/compositions/test/operations.effect.test.ts",
+          "test": "two panels keep their own state: a row opened and a filter picked in one leave the other alone"
         },
         {
           "kind": "screenshot",

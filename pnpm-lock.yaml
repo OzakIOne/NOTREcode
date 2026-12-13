@@ -4168,9 +4168,6 @@ importers:
       '@notrecode/design':
         specifier: workspace:*
         version: link:../../packages/design
-      '@notrecode/docklayout':
-        specifier: workspace:*
-        version: link:../../packages/docklayout
       '@notrecode/kernel':
         specifier: workspace:*
         version: link:../../packages/kernel
@@ -4183,9 +4180,6 @@ importers:
       '@notrecode/storage':
         specifier: workspace:*
         version: link:../../packages/storage
-      '@notrecode/storage-sqlite':
-        specifier: workspace:*
-        version: link:../storage-sqlite
       '@notrecode/web-plugin':
         specifier: workspace:*
         version: link:../../packages/web-plugin
@@ -4199,9 +4193,15 @@ importers:
       '@effect/platform-node':
         specifier: 'catalog:'
         version: 4.1.7(effect@4.1.7)(redis@6.3.1)
+      '@notrecode/docklayout':
+        specifier: workspace:*
+        version: link:../../packages/docklayout
       '@notrecode/kernel-test':
         specifier: workspace:*
         version: link:../../packages/kernel/test
+      '@notrecode/storage-sqlite':
+        specifier: workspace:*
+        version: link:../storage-sqlite
 
   plugins/compute:
     dependencies:

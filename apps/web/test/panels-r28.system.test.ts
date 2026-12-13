@@ -69,10 +69,10 @@ describe('web: the round-28 panels', () => {
 
             // Operations: the threads namespace unfolded and one plan open under its line.
             const operations = yield* openKind('compositions.operations', {})
-            const frame = page.frameLocator(`[data-wb-body="${operations}"] iframe`)
-            yield* Effect.promise(() => frame.locator('[data-namespace="threads"] .group-head').click({ timeout: 30_000 }))
-            yield* Effect.promise(() => frame.locator('[data-operation="threads.create"] .op').click())
-            yield* Effect.promise(() => frame.locator('[data-operation="threads.create"] .plan table').waitFor({ timeout: 30_000 }))
+            const panel = page.locator(`[data-wb-body="${operations}"] #operations-panel`)
+            yield* Effect.promise(() => panel.locator('[data-namespace="threads"] > button').click({ timeout: 30_000 }))
+            yield* Effect.promise(() => panel.locator('[data-operation="threads.create"] > button').click())
+            yield* Effect.promise(() => panel.locator('[data-operation="threads.create"] [data-plan-table]').waitFor({ timeout: 30_000 }))
             yield* paths.shoot(page, `panels-r28/operations-${viewport.name}.png`)
             yield* close(operations)
 

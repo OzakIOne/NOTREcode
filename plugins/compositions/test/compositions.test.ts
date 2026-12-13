@@ -1,6 +1,6 @@
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { assert, describe, it } from '@effect/vitest'
-import { uiContributions, uiModule } from '@notrecode/runtime-contracts/ui'
+import { uiContributions } from '@notrecode/runtime-contracts/ui'
 import { layoutPlugin } from '@notrecode/docklayout/plugin'
 import { contribute, defineOperation, definePlugin, makeKernel, Verdict, withInvocation } from '@notrecode/kernel'
 import { agent as agentCaller } from '@notrecode/kernel-test/invocation'
@@ -145,7 +145,7 @@ describe('operations.configure: configuring an operation is an operation', () =>
 })
 
 describe('operations browser panel', () => {
-  it.live('the panel is a layout contribution and its frame is served by ui.module', () =>
+  it.live('the panel is a layout contribution drawn by the plugin’s own Effect UI island', () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem
       const home = yield* fs.makeTempDirectoryScoped({ prefix: 'compositions-home-' })
@@ -159,16 +159,8 @@ describe('operations browser panel', () => {
         description: 'Every operation, what implements it and contributes to it.',
         icon: 'plan',
         multiple: false,
-        source: { _tag: 'Frame', path: 'ui/operations.html', url: { view: ['table', 'graph'] } },
+        source: { _tag: 'Island', module: '@notrecode/compositions/ui/operations' },
       })
-      const frame = yield* kernel.invoke(uiModule, { plugin: 'compositions', path: 'ui/operations.html' })
-      assert.strictEqual(frame.contentType, 'text/html')
-      // The frame names no operation itself: `operations.js` beside it does, and reads them through the live registry
-      // rather than a list baked into the markup.
-      assert.include(frame.source, 'operations.js', 'the frame loads its script, never a static list')
-      const script = yield* kernel.invoke(uiModule, { plugin: 'compositions', path: 'ui/operations.js' })
-      assert.include(script.source, 'operations.list', 'the frame calls the live registry, not a static list')
-      assert.include(script.source, 'operations.explain')
     }).pipe(Effect.scoped, Effect.provide(services)),
   )
 })

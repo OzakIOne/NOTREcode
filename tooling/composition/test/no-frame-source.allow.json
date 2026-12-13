@@ -1,6 +1,4 @@
 {
   "regenerate": "node tooling/composition/guards.ts --write no-frame-source",
-  "offenders": {
-    "plugins/compositions/src/plugin.ts": 1
-  }
+  "offenders": {}
 }

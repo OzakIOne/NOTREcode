@@ -137,8 +137,6 @@
     "apps/web/test/onboarding-recommended.system.test.ts": 1,
     "apps/web/test/onboarding-skip.system.test.ts": 1,
     "apps/web/test/open-another-tab.system.test.ts": 1,
-    "apps/web/test/operations-graph.system.test.ts": 1,
-    "apps/web/test/operations-view-url.system.test.ts": 1,
     "apps/web/test/packs-panel.system.test.ts": 1,
     "apps/web/test/packs.system.test.ts": 1,
     "apps/web/test/page-actions.system.test.ts": 2,
