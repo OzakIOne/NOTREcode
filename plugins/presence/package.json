@@ -7,16 +7,21 @@
   "exports": {
     ".": "./src/index.ts",
     "./contracts": "./src/contracts.ts",
-    "./settings": "./src/settings.ts"
+    "./settings": "./src/settings.ts",
+    "./ui/watching": "./src/ui/watching.ts"
   },
   "dependencies": {
-    "@notrecode/docklayout": "workspace:*",
+    "@effect/ui": "catalog:",
+    "@effect/ui-kit": "catalog:",
+    "@notrecode/design": "workspace:*",
     "@notrecode/events-bus": "workspace:*",
     "@notrecode/host": "workspace:*",
     "@notrecode/kernel": "workspace:*",
     "@notrecode/mcp": "workspace:*",
+    "@notrecode/participants": "workspace:*",
     "@notrecode/runtime-contracts": "workspace:*",
     "@notrecode/storage": "workspace:*",
+    "@notrecode/web-plugin": "workspace:*",
     "effect": "catalog:"
   }
 }

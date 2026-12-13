@@ -1,10 +1,9 @@
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
-import { serveUiFolder } from '@notrecode/docklayout/serve-ui'
 import { EventBus, type EventBusShape, EventTopic } from '@notrecode/events-bus'
 import { Host } from '@notrecode/host'
 import { contribute, CurrentInvocation, definePlugin, Kernel, type Participant, whenLoaded } from '@notrecode/kernel'
 import { exposeTools } from '@notrecode/mcp/contracts'
-import { Clock, Effect, Option, Path, Ref, Schema, Stream } from 'effect'
+import { Clock, Effect, Option, Ref, Schema, Stream } from 'effect'
 import { SqlClient } from 'effect/sql'
 import {
   type AgentFace,
@@ -25,6 +24,7 @@ import {
 } from './contracts.ts'
 import { PresenceOptions, type PresenceSettings, settingsOf } from './settings.ts'
 import { type LeaseRow, type LeaseStore, makeLeaseStore } from './store.ts'
+import { watchingChip } from './ui-metadata.ts'
 
 /**
  * Presence leases over SQLite. Nothing happens at setup but resolving the bus: the table is created by the first
@@ -183,13 +183,6 @@ const exposures = exposeTools({
       reason: 'subscription: the web follow mode tracks it; presence.list names where each watcher of a thread is as a unary read',
     },
   ],
-})
-
-/** The `ui/` folder next to `src/`, served to the page through `ui.module`. */
-const uiRoot = Effect.gen(function* () {
-  const path = yield* Path.Path
-
-  return path.resolve(yield* path.fromFileUrl(new URL('..', import.meta.url)))
 })
 
 const leaseWatcher = (row: LeaseRow, options: { readonly now: number; readonly staleAfterMillis: number }): Watcher => {
@@ -728,26 +721,7 @@ export const makePresencePlugin = (options: PresenceOptions = {}) =>
       const bus = yield* EventBus
       const presence = makePresence({ settings, store, bus, lastSweep: yield* Ref.make(Number.NEGATIVE_INFINITY) })
 
-      const ui = settings.panel
-        ? [
-            yield* serveUiFolder({ plugin: 'presence', root: yield* uiRoot }),
-            contributeUi({
-              plugin: 'presence',
-              entries: [
-                {
-                  _tag: 'SlotItem',
-                  plugin: 'presence',
-                  slot: 'thread.header.actions',
-                  id: 'presence.watching',
-                  title: 'Watching',
-                  // Drawn, it renews this page's watch: a phone's header keeps it out of the ⋯.
-                  pinned: true,
-                  source: { _tag: 'Module', path: 'ui/watching.js' },
-                },
-              ],
-            }),
-          ]
-        : []
+      const ui = settings.panel ? [contributeUi({ plugin: 'presence', entries: [watchingChip] })] : []
 
       return [
         contribute(presenceWatch).impl({ name: 'sqlite', strength: 'default', run: presence.watch }),
