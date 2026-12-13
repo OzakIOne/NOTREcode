@@ -2,13 +2,8 @@ import * as NodeServices from '@effect/platform-node/NodeServices'
 import { Clock, Effect, FileSystem, Option, Path } from 'effect'
 import type { TestProject } from 'vitest/node'
 import { TestLeaks } from '../../../tooling/test-leaks/leaks.ts'
-
-declare module 'vitest' {
-  interface ProvidedContext {
-    /** The run's directory for the one `notre` bundle the served web proofs share (`servedBundle` in `served-app.ts`). */
-    readonly servedBundleRun: string
-  }
-}
+// The `servedBundleRun` key `provide` writes is declared beside its reader, `servedBundle`.
+import type {} from '@notrecode/web-testing'
 
 const prefix = 'notrecode-served-bundle-'
 const ownedName = /^notrecode-served-bundle-(\d+)-/u

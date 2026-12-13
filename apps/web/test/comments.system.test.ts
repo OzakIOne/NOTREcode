@@ -1,10 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
-import * as NodeSocketServer from '@effect/platform-node/NodeSocketServer'
-import { chromium, type Browser, type BrowserContext, type Page } from '@playwright/test'
-import { Effect, FileSystem, Option, Path, Schema, Stream } from 'effect'
-import { ChildProcess, ChildProcessSpawner } from 'effect/process'
-import { platform, type Viewport } from './dev-session.ts'
-import { servedBundle } from './served-app.ts'
+import { desktop, phone, platform, servedSession, shootInto, type Viewport } from '@notrecode/web-testing'
+import type { Page } from '@playwright/test'
+import { Effect, Path, Schema } from 'effect'
 
 /**
  * Multiplayer M7 on the real app (plans/work/multiplayer.md): people's comments on a message, between two browsers. One
@@ -13,11 +10,6 @@ import { servedBundle } from './served-app.ts'
  * the discussion, and Lee's sheet reads "Resolved by Sam". Lee never gets a composer: a commenter does not send to the agent.
  * `NOTRECODE_SCREENSHOTS=1` writes `apps/web/artifacts/comments/{phone-01-commented,desktop-01-mention,desktop-02-resolved,phone-02-resolved}.png`.
  */
-
-const screenshots = globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1'
-
-const desktop: Viewport = { name: 'desktop', width: 1280, height: 800 }
-const phone: Viewport = { name: 'phone', width: 390, height: 844, touch: true }
 
 /** The page is signed in and live; a miss says what the page drew instead. */
 const connected = (page: Page) =>
@@ -35,69 +27,6 @@ const connected = (page: Page) =>
         )
       }),
   )
-
-/** The invitation link must name the address `notre serve` answers on, and `invites.create` refuses a loopback origin. */
-const tailnetHost = 'mates.tail1234.ts.net'
-const browserArgs = [`--host-resolver-rules=MAP ${tailnetHost} 127.0.0.1`] as const
-
-const reservePort: Effect.Effect<number> = Effect.scoped(
-  NodeSocketServer.make({ host: '127.0.0.1', port: 0 }).pipe(Effect.map(server => (server.address._tag === 'InetAddressV4' ? server.address.port : 0))),
-).pipe(Effect.orDie)
-
-/** `notre serve` from the run's shared bundle (`served-app.ts`); stdout carries its address, stderr is kept for a refusal. */
-const startServe = (options: { readonly bundle: string; readonly home: string; readonly outside: string; readonly env: Readonly<Record<string, string>> }) =>
-  Effect.gen(function* () {
-    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
-    const child = yield* spawner.spawn(
-      ChildProcess.make(globalThis.process.execPath, [options.bundle, 'serve'], {
-        cwd: options.outside,
-        env: {
-          ...options.env,
-          PATH: globalThis.process.env['PATH'] ?? '',
-          HOME: options.home,
-          NOTRECODE_HOME: options.home,
-          NOTRECODE_PROJECT: options.outside,
-          NOTRECODE_OPEN: '0',
-        },
-        extendEnv: false,
-        stdin: 'ignore',
-        stdout: 'pipe',
-        stderr: 'pipe',
-      }),
-    )
-    const said: Array<string> = []
-    yield* child.stderr.pipe(
-      Stream.decodeText,
-      Stream.runForEach(text => Effect.sync(() => said.push(text))),
-      Effect.forkScoped,
-    )
-    const line = yield* child.stdout.pipe(
-      Stream.decodeText,
-      Stream.splitLines,
-      Stream.filter(candidate => candidate.startsWith('http://')),
-      Stream.runHead,
-    )
-    if (Option.isNone(line))
-      return yield* Effect.die(new Error(`notre serve exited ${yield* child.exitCode} before printing its address: ${said.join('').slice(-1500)}`))
-
-    return { child, url: line.value }
-  })
-
-/** One call on the server's HTTP channel as the owner's token: the fixture is prepared without a browser. */
-const callOk = (options: { readonly url: string; readonly token: string; readonly operation: string; readonly body: typeof Schema.Json.Type }) =>
-  Effect.gen(function* () {
-    const response = yield* Effect.tryPromise(() =>
-      fetch(`${options.url}/invoke/${options.operation}`, {
-        method: 'POST',
-        headers: { authorization: `Bearer ${options.token}`, 'content-type': 'application/json' },
-        body: JSON.stringify(options.body),
-      }),
-    )
-    const body = yield* Effect.tryPromise(() => response.text())
-    if (response.status !== 200) return yield* Effect.die(new Error(`${options.operation} answered ${response.status}: ${body}`))
-
-    return body
-  })
 
 const Created = Schema.fromJsonString(Schema.Struct({ id: Schema.String }))
 const MintedLink = Schema.fromJsonString(Schema.Struct({ link: Schema.String }))
@@ -120,82 +49,21 @@ describe('web: people’s comments on a message', () => {
       'a commenter comments with @Sam on her phone; Sam reads the count and the mention, resolves, and she reads Resolved by Sam',
       () =>
         Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem
           const path = yield* Path.Path
-          const scratch = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-comments-system-' })
-          const serveHome = path.join(scratch, 'serve-home')
-          const outside = path.join(scratch, 'outside')
-          for (const directory of [serveHome, outside]) yield* fs.makeDirectory(directory, { recursive: true })
-          const ownerToken = `owner-${crypto.randomUUID()}`
-          const port = yield* reservePort
-          yield* fs.writeFileString(
-            path.join(serveHome, 'config.json'),
-            `${JSON.stringify(
-              {
-                participant: { id: 'owner', kind: 'human' },
-                server: {
-                  host: '127.0.0.1',
-                  port,
-                  tokens: [{ token: 'secret:OWNER', participant: { id: 'owner', kind: 'human' } }],
-                  expose: ['@default', '@ui', '@admin'],
-                },
-                plugins: {
-                  builtin: {
-                    'web-auth': { config: { publicUrl: `http://${tailnetHost}:${String(port)}` } },
-                    inbox: { config: { directory: [{ id: 'owner', kind: 'human', name: 'Sam' }] } },
-                  },
-                },
-              },
-              null,
-              2,
-            )}\n`,
-          )
-          const serve = yield* Effect.acquireRelease(
-            startServe({ bundle: path.join(yield* servedBundle, 'notre.mjs'), home: serveHome, outside, env: { NOTRECODE_SECRET_OWNER: ownerToken } }),
-            ({ child }) => child.kill().pipe(Effect.ignore),
-          )
-          const owner = (operation: string, body: typeof Schema.Json.Type) => callOk({ url: serve.url, token: ownerToken, operation, body })
+          const { call, loginLink, open, pageErrors } = yield* servedSession({
+            plugins: { inbox: { config: { directory: [{ id: 'owner', kind: 'human', name: 'Sam' }] } } },
+          })
+          const owner = (operation: string, body: Schema.Json) => call('owner', operation, body)
 
           yield* owner('participants.set', { name: 'Sam' })
           const title = 'Retries'
           const thread = Schema.decodeUnknownSync(Created)(yield* owner('threads.create', { title })).id
           yield* owner('messages.send', { thread, parts: [{ _tag: 'Text', text: 'Use a queue for the retries, capped at three.' }] })
           const invitation = Schema.decodeUnknownSync(MintedLink)(yield* owner('invites.create', { thread, target: 'person', name: 'Lee', role: 'commenter' }))
-
-          const browser = yield* Effect.acquireRelease(
-            Effect.promise(() => chromium.launch({ args: [...browserArgs] })),
-            (instance: Browser) => Effect.promise(() => instance.close()),
-          )
-          const pageErrors: Array<string> = []
-          const open = (viewport: Viewport, label: string) =>
-            Effect.gen(function* () {
-              const context: BrowserContext = yield* Effect.acquireRelease(
-                Effect.promise(() =>
-                  browser.newContext({
-                    viewport: { width: viewport.width, height: viewport.height },
-                    reducedMotion: 'reduce',
-                    hasTouch: viewport.touch ?? false,
-                    isMobile: viewport.touch ?? false,
-                  }),
-                ),
-                (instance: BrowserContext) => Effect.promise(() => instance.close()),
-              )
-              const page = yield* Effect.promise(() => context.newPage())
-
-              page.on('pageerror', error => pageErrors.push(`${label}: ${error.message}`))
-              page.setDefaultTimeout(60_000)
-              return page
-            })
-          const shoot = (page: Page, name: string) =>
-            Effect.gen(function* () {
-              if (!screenshots) return
-              const directory = path.resolve(import.meta.dirname, '..', 'artifacts', 'comments')
-              yield* fs.makeDirectory(directory, { recursive: true })
-              yield* Effect.promise(() => page.screenshot({ path: path.join(directory, name), animations: 'disabled' }))
-            })
+          const shoot = shootInto({ directory: path.resolve(import.meta.dirname, '..', 'artifacts', 'comments') })
 
           const sam = yield* open(desktop, 'sam desktop')
-          const samLink = Schema.decodeUnknownSync(MintedLink)(yield* owner('web.login', {})).link
+          const samLink = yield* loginLink('owner')
           yield* Effect.promise(() => sam.goto(samLink))
           yield* connected(sam)
           yield* openThread(sam, desktop, title, thread)

@@ -1,10 +1,8 @@
 import { assert, describe, it } from '@effect/vitest'
-import * as NodeSocketServer from '@effect/platform-node/NodeSocketServer'
-import { chromium, type Browser, type BrowserContext, type Page } from '@playwright/test'
-import { Effect, FileSystem, Option, Path, Schema, Stream } from 'effect'
-import { ChildProcess, ChildProcessSpawner } from 'effect/process'
-import { platform, type Viewport } from './dev-session.ts'
-import { servedBundle, setupLeft } from './served-app.ts'
+import { bothViewports, desktop, phone, platform, servedSession, shootInto, type Viewport } from '@notrecode/web-testing'
+import type { SerializedTurn } from '@notrecode/models/settings'
+import type { Page } from '@playwright/test'
+import { Effect, Path, Schema } from 'effect'
 
 /**
  * Multiplayer M1 and M2 on the real app: one real `notre serve` (a scratch home, the run's shared bundle), the owner's
@@ -13,13 +11,6 @@ import { servedBundle, setupLeft } from './served-app.ts'
  * the frame in her colour says so, and a second press on her avatar (or the owner's own key) stops it. Drawn at 1280 and 390 px.
  * `NOTRECODE_SCREENSHOTS=1` writes `apps/web/artifacts/multiplayer-{desktop,phone}-0{1-where,2-following,3-stopped}.png`.
  */
-
-const viewports: ReadonlyArray<Viewport> = [
-  { name: 'desktop', width: 1280, height: 800 },
-  { name: 'phone', width: 390, height: 844, touch: true },
-]
-
-const screenshots = globalThis.process?.env.NOTRECODE_SCREENSHOTS === '1'
 
 /**
  * The page is signed in and live. Bounded, and a miss says what the page drew instead: an unbounded wait here ran into the
@@ -45,98 +36,6 @@ const connected = (page: Page) =>
       }),
   )
 
-/**
- * A loopback port the OS hands out and takes back again: `notre serve` then binds that exact port, so the invitation link
- * (`invites.create` refuses a loopback origin) names the address `notre serve` really answers on.
- */
-const tailnetHost = 'mates.tail1234.ts.net'
-const browserArgs = [`--host-resolver-rules=MAP ${tailnetHost} 127.0.0.1`] as const
-
-const reservePort: Effect.Effect<number> = Effect.scoped(
-  NodeSocketServer.make({ host: '127.0.0.1', port: 0 }).pipe(Effect.map(server => (server.address._tag === 'InetAddressV4' ? server.address.port : 0))),
-).pipe(Effect.orDie)
-
-const spawn = (options: { readonly args: ReadonlyArray<string>; readonly cwd: string; readonly env: Readonly<Record<string, string>> }) =>
-  Effect.gen(function* () {
-    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
-    return yield* spawner.spawn(
-      ChildProcess.make(globalThis.process.execPath, options.args, {
-        cwd: options.cwd,
-        env: { ...options.env },
-        extendEnv: false,
-        stdin: 'ignore',
-        stdout: 'pipe',
-        stderr: 'pipe',
-      }),
-    )
-  })
-
-/**
- * `notre serve` from the run's shared bundle (`served-app.ts`), which carries the page in memory. A source `notre serve`
- * reads `apps/web/dist` once, on the first request, and other system files rebuild that directory in parallel
- * (`emptyOutDir`): a read that met an emptied or half-written dist kept a page with no `index.html` or no scripts for the
- * server's whole life, and the viewer's browser drew nothing. It binds the config's port, so the invitation's origin is
- * the address it answers on; stdout carries its address, and stderr is drained so it never blocks on a pipe.
- */
-const startServe = (options: { readonly bundle: string; readonly home: string; readonly outside: string; readonly env: Readonly<Record<string, string>> }) =>
-  Effect.gen(function* () {
-    const child = yield* spawn({
-      args: [options.bundle, 'serve'],
-      cwd: options.outside,
-      env: {
-        ...options.env,
-        PATH: globalThis.process.env['PATH'] ?? '',
-        HOME: options.home,
-        NOTRECODE_HOME: options.home,
-        NOTRECODE_PROJECT: options.outside,
-        NOTRECODE_OPEN: '0',
-      },
-    })
-    // The server's own words when it refuses to start: a config it rejects names itself here, not as a bare exit code.
-    const said: Array<string> = []
-    yield* child.stderr.pipe(
-      Stream.decodeText,
-      Stream.runForEach(text => Effect.sync(() => said.push(text))),
-      Effect.forkScoped,
-    )
-    const line = yield* child.stdout.pipe(
-      Stream.decodeText,
-      Stream.splitLines,
-      Stream.filter(candidate => candidate.startsWith('http://')),
-      Stream.runHead,
-    )
-    if (Option.isNone(line))
-      return yield* Effect.die(new Error(`notre serve exited ${yield* child.exitCode} before printing its address: ${said.join('').slice(-1500)}`))
-
-    return { child, url: line.value }
-  })
-
-/** One call on the server's HTTP channel, as the token names: the owner prepares the fixture without a browser. */
-const call = (options: { readonly url: string; readonly token: string; readonly operation: string; readonly body: unknown }) =>
-  Effect.map(
-    Effect.gen(function* () {
-      const response = yield* Effect.tryPromise(() =>
-        fetch(`${options.url}/invoke/${options.operation}`, {
-          method: 'POST',
-          headers: { authorization: `Bearer ${options.token}`, 'content-type': 'application/json' },
-          body: JSON.stringify(options.body),
-        }),
-      )
-
-      return { status: response.status, body: yield* Effect.tryPromise(() => response.text()) }
-    }),
-    answered => ({ ...answered, ok: answered.status === 200 }),
-  )
-
-/** A call that must succeed: its JSON text, decoded at the call site with that contract's own Schema. */
-const callOk = (options: { readonly url: string; readonly token: string; readonly operation: string; readonly body: unknown }) =>
-  Effect.gen(function* () {
-    const answered = yield* call(options)
-    if (!answered.ok) return yield* Effect.die(new Error(`${options.operation} answered ${answered.status}: ${answered.body}`))
-
-    return answered.body
-  })
-
 const CreatedThread = Schema.Struct({ id: Schema.String })
 const MintedLink = Schema.Struct({ link: Schema.String })
 
@@ -160,103 +59,25 @@ const openThread = (page: Page, viewport: Viewport, title: string, threadId: str
   })
 
 /**
- * The suite's fixture: one real `notre serve` on a scratch home (an owner token, and a teammate's when asked), a scripted
- * turn, a one-second presence heartbeat, and a browser whose pages it closes. `shoot` writes `apps/web/artifacts/<name>`
- * under `NOTRECODE_SCREENSHOTS=1`.
+ * The suite's fixture: one real `notre serve` on a scratch home (`servedSession`: an owner token, and a teammate's when
+ * asked), a scripted turn and a one-second presence heartbeat. `shoot` writes `apps/web/artifacts/<name>` under
+ * `NOTRECODE_SCREENSHOTS=1`; `call` invokes an operation as one of the people.
  */
-const bootServe = (options: { readonly prefix: string; readonly turns: ReadonlyArray<unknown>; readonly mate?: boolean }) =>
+const bootServe = (options: { readonly turns: ReadonlyArray<SerializedTurn>; readonly mate?: boolean }) =>
   Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
-    const scratch = yield* fs.makeTempDirectoryScoped({ prefix: options.prefix })
-    const serveHome = path.join(scratch, 'serve-home')
-    const outside = path.join(scratch, 'outside')
-    const scriptFile = path.join(scratch, 'turns.json')
-    for (const directory of [serveHome, outside]) yield* fs.makeDirectory(directory, { recursive: true })
-    yield* fs.writeFileString(scriptFile, JSON.stringify(options.turns))
-    const ownerToken = `owner-${crypto.randomUUID()}`
-    const mateToken = `mate-${crypto.randomUUID()}`
-    const port = yield* reservePort
-    const publicUrl = `http://${tailnetHost}:${String(port)}`
-    yield* fs.writeFileString(
-      path.join(serveHome, 'config.json'),
-      `${JSON.stringify(
-        setupLeft({
-          participant: { id: 'owner', kind: 'human' },
-          server: {
-            host: '127.0.0.1',
-            port,
-            tokens: [
-              { token: 'secret:OWNER', participant: { id: 'owner', kind: 'human' } },
-              ...(options.mate === true ? [{ token: 'secret:MATE', participant: { id: 'mate', kind: 'human' } }] : []),
-            ],
-            expose: ['@default', '@ui', '@admin'],
-          },
-          plugins: {
-            builtin: {
-              'web-auth': { config: { publicUrl } },
-              // A one-second heartbeat, so a chip hears a watcher arrive and move within the test's waits.
-              presence: { config: { heartbeatMillis: 1_000 } },
-              'agent-loop': { config: { agents: [{ id: 'default', model: 'scripted/default' }] } },
-            },
-          },
-        }),
-        null,
-        2,
-      )}\n`,
-    )
-    const bundle = path.join(yield* servedBundle, 'notre.mjs')
-    const serve = yield* Effect.acquireRelease(
-      startServe({
-        bundle,
-        home: serveHome,
-        outside,
-        env: { NOTRECODE_SECRET_OWNER: ownerToken, NOTRECODE_SECRET_MATE: mateToken, NOTRECODE_SCRIPTED_MODEL: scriptFile },
-      }),
-      ({ child }) => child.kill().pipe(Effect.ignore),
-    )
-    const browser = yield* Effect.acquireRelease(
-      Effect.promise(() => chromium.launch({ args: [...browserArgs] })),
-      (instance: Browser) => Effect.promise(() => instance.close()),
-    )
+    const session = yield* servedSession({
+      guests: options.mate === true ? ['mate'] : [],
+      turns: options.turns,
+      plugins: {
+        // A one-second heartbeat, so a chip hears a watcher arrive and move within the test's waits.
+        presence: { config: { heartbeatMillis: 1_000 } },
+        'agent-loop': { config: { agents: [{ id: 'default', model: 'scripted/default' }] } },
+      },
+    })
+    const shoot = shootInto({ directory: path.resolve(import.meta.dirname, '..', 'artifacts') })
 
-    const pageErrors: Array<string> = []
-    const shoot = (page: Page, name: string) =>
-      Effect.gen(function* () {
-        if (!screenshots) return
-        const directory = path.resolve(import.meta.dirname, '..', 'artifacts')
-        yield* fs.makeDirectory(directory, { recursive: true })
-        yield* Effect.promise(() => page.screenshot({ path: path.join(directory, name), animations: 'disabled' }))
-      })
-    const open = (viewport: Viewport, label: string) =>
-      Effect.gen(function* () {
-        const context: BrowserContext = yield* Effect.acquireRelease(
-          Effect.promise(() =>
-            browser.newContext({
-              viewport: { width: viewport.width, height: viewport.height },
-              reducedMotion: 'reduce',
-              hasTouch: viewport.touch ?? false,
-              isMobile: viewport.touch ?? false,
-            }),
-          ),
-          (instance: BrowserContext) => Effect.promise(() => instance.close()),
-        )
-        const page = yield* Effect.acquireRelease(
-          Effect.promise(() => context.newPage()),
-          (current: Page) => Effect.promise(() => current.close()),
-        )
-
-        page.on('pageerror', error => pageErrors.push(`${label}: ${error.message}`))
-        page.setDefaultTimeout(60_000)
-        return page
-      })
-    /** A sign-in link for the token's participant. */
-    const loginLink = (token: string) =>
-      Effect.map(
-        callOk({ url: serve.url, token, operation: 'web.login', body: {} }),
-        body => Schema.decodeUnknownSync(Schema.fromJsonString(MintedLink))(body).link,
-      )
-    return { serve, ownerToken, mateToken, pageErrors, shoot, open, loginLink }
+    return { ...session, shoot }
   })
 
 describe('web: multiplayer presence and follow', () => {
@@ -265,31 +86,18 @@ describe('web: multiplayer presence and follow', () => {
       'the owner sees where the viewer reads, follows it, and stops on its own key, at 1280 and 390 px',
       () =>
         Effect.gen(function* () {
-          const { serve, ownerToken, pageErrors, shoot, open } = yield* bootServe({
-            prefix: 'notrecode-multiplayer-',
+          const { call, loginLink, pageErrors, shoot, open } = yield* bootServe({
             turns: [{ text: ['Noted: the pairing plan is in the thread.'] }],
           })
           const title = 'Pairing'
-          const thread = Schema.decodeUnknownSync(Schema.fromJsonString(CreatedThread))(
-            yield* callOk({ url: serve.url, token: ownerToken, operation: 'threads.create', body: { title } }),
-          )
+          const thread = Schema.decodeUnknownSync(Schema.fromJsonString(CreatedThread))(yield* call('owner', 'threads.create', { title }))
           const invitation = Schema.decodeUnknownSync(Schema.fromJsonString(MintedLink))(
-            yield* callOk({
-              url: serve.url,
-              token: ownerToken,
-              operation: 'invites.create',
-              body: { thread: thread.id, role: 'viewer', target: 'person', name: 'Bea' },
-            }),
+            yield* call('owner', 'invites.create', { thread: thread.id, role: 'viewer', target: 'person', name: 'Bea' }),
           )
-          const desktop = viewports[0] ?? { name: 'desktop', width: 1280, height: 800 }
 
           // One message in the thread, so a reader's place is a message.
-          const ownerLink = () =>
-            Effect.map(callOk({ url: serve.url, token: ownerToken, operation: 'web.login', body: {} }), body =>
-              Schema.decodeUnknownSync(Schema.fromJsonString(MintedLink))(body),
-            )
           const first = yield* open(desktop, 'owner desktop')
-          yield* Effect.promise(async () => first.goto((await Effect.runPromise(ownerLink())).link))
+          yield* Effect.promise(async () => first.goto(await Effect.runPromise(loginLink('owner'))))
           yield* connected(first)
           yield* openThread(first, desktop, title, thread.id)
           yield* Effect.promise(() => first.fill('#message-draft', 'Here is the pairing plan'))
@@ -307,10 +115,10 @@ describe('web: multiplayer presence and follow', () => {
           yield* openThread(viewer, desktop, title, thread.id)
           yield* Effect.promise(() => viewer.locator('#messages [data-message-id]').first().waitFor({ state: 'attached', timeout: 30_000 }))
 
-          for (const viewport of viewports) {
+          for (const viewport of bothViewports) {
             const owner = viewport.name === 'desktop' ? first : yield* open(viewport, `owner ${viewport.name}`)
             if (viewport.name !== 'desktop') {
-              yield* Effect.promise(async () => owner.goto((await Effect.runPromise(ownerLink())).link))
+              yield* Effect.promise(async () => owner.goto(await Effect.runPromise(loginLink('owner'))))
               yield* connected(owner)
               yield* openThread(owner, viewport, title, thread.id)
             }
@@ -411,8 +219,7 @@ describe('web: multiplayer presence and follow', () => {
       'a teammate who follows someone replaying sees the same playhead, looks around on their own and rejoins, at 1280 and 390 px',
       () =>
         Effect.gen(function* () {
-          const { serve, ownerToken, mateToken, pageErrors, shoot, open, loginLink } = yield* bootServe({
-            prefix: 'notrecode-replay-',
+          const { call, pageErrors, shoot, open, loginLink } = yield* bootServe({
             turns: [
               {
                 text: ['Renaming the button.'],
@@ -423,14 +230,11 @@ describe('web: multiplayer presence and follow', () => {
             mate: true,
           })
           const title = 'Login copy'
-          const thread = Schema.decodeUnknownSync(Schema.fromJsonString(CreatedThread))(
-            yield* callOk({ url: serve.url, token: ownerToken, operation: 'threads.create', body: { title } }),
-          )
-          yield* call({ url: serve.url, token: ownerToken, operation: 'threads.share', body: { thread: thread.id, with: 'mate' } })
+          const thread = Schema.decodeUnknownSync(Schema.fromJsonString(CreatedThread))(yield* call('owner', 'threads.create', { title }))
+          yield* call('owner', 'threads.share', { thread: thread.id, with: 'mate' })
           // The history to replay: a request, then a turn of the scripted agent that writes a file (approved) and answers.
-          const desktop = viewports[0] ?? { name: 'desktop', width: 1280, height: 800 }
           const presenter = yield* open(desktop, 'presenter')
-          yield* Effect.promise(async () => presenter.goto(await Effect.runPromise(loginLink(ownerToken))))
+          yield* Effect.promise(async () => presenter.goto(await Effect.runPromise(loginLink('owner'))))
           yield* connected(presenter)
           yield* openThread(presenter, desktop, title, thread.id)
           yield* Effect.promise(() => presenter.fill('#message-draft', 'Rename the login button to Log in'))
@@ -444,9 +248,7 @@ describe('web: multiplayer presence and follow', () => {
             }),
           )
           const Replay = Schema.Struct({ markers: Schema.Array(Schema.Struct({ id: Schema.String, kind: Schema.String })) })
-          const markers = Schema.decodeUnknownSync(Schema.fromJsonString(Replay))(
-            yield* callOk({ url: serve.url, token: ownerToken, operation: 'threads.replay', body: { thread: thread.id } }),
-          ).markers
+          const markers = Schema.decodeUnknownSync(Schema.fromJsonString(Replay))(yield* call('owner', 'threads.replay', { thread: thread.id })).markers
           const edit = markers.find(marker => marker.kind === 'edit')?.id ?? ''
           assert.notStrictEqual(edit, '', `the edit is a marker: ${JSON.stringify(markers)}`)
           const at = (page: Page, id: string) => Effect.promise(() => page.locator(`[data-replay-at="${id}"]`).waitFor({ state: 'attached', timeout: 30_000 }))
@@ -483,7 +285,7 @@ describe('web: multiplayer presence and follow', () => {
 
           // The teammate follows the presenter from the watching chip: their replay opens at the same playhead.
           const mate = yield* open(desktop, 'mate')
-          yield* Effect.promise(async () => mate.goto(await Effect.runPromise(loginLink(mateToken))))
+          yield* Effect.promise(async () => mate.goto(await Effect.runPromise(loginLink('mate'))))
           yield* connected(mate)
           yield* openThread(mate, desktop, title, thread.id)
           yield* Effect.promise(() =>
@@ -514,9 +316,8 @@ describe('web: multiplayer presence and follow', () => {
           yield* at(mate, later)
 
           // Phone: the dock takes the message box's place, its controls 44 px.
-          const phone = viewports[1] ?? { name: 'phone', width: 390, height: 844, touch: true }
           const small = yield* open(phone, 'presenter phone')
-          yield* Effect.promise(async () => small.goto(await Effect.runPromise(loginLink(ownerToken))))
+          yield* Effect.promise(async () => small.goto(await Effect.runPromise(loginLink('owner'))))
           yield* connected(small)
           yield* openThread(small, phone, title, thread.id)
           // A phone's header keeps the title its room: Replay waits in the thread's ⋯ (`tab-menu-view.ts`).

@@ -16,7 +16,8 @@
     "@notrecode/models": "workspace:*",
     "@notrecode/webmcp": "workspace:*",
     "@playwright/test": "catalog:",
-    "effect": "catalog:"
+    "effect": "catalog:",
+    "vitest": "catalog:"
   },
   "devDependencies": {
     "@effect/vitest": "catalog:"

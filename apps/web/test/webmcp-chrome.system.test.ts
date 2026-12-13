@@ -5,7 +5,7 @@ import { pageTools } from '@notrecode/webmcp/driver'
 import { Effect, FileSystem, Path, Schema } from 'effect'
 import { AxTree, compareWithPlatform, platformNames } from './ax-tree.ts'
 import { devServer, platform, webmcpBrowser } from './dev-session.ts'
-import { chromeExecutable, launchChrome } from './direct-chrome.ts'
+import { chromeExecutable, launchChrome } from '@notrecode/web-testing'
 import { callerAt, pairingTools } from './paired-page.ts'
 
 /**
