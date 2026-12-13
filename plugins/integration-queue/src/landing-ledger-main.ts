@@ -3,7 +3,8 @@ import * as NodeServices from '@effect/platform-node/NodeServices'
 import { Array, Clock, Config, Console, Effect, FileSystem, Option, Runtime, Schema, Stdio, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import { GuardRules, makeLandingGuard } from './landing-guard.ts'
-import { makeLandingHosts } from './landing-hosts.ts'
+import { choosePass } from './landing-choose.ts'
+import { type LanderHost, makeLandingHosts } from './landing-hosts.ts'
 import { makeLandingLanes } from './landing-lanes.ts'
 import { makeLandingPush } from './landing-push.ts'
 import { LedgerFormat, makeLandingLedger } from './landing-ledger.ts'
@@ -25,6 +26,10 @@ import { makeLandingStatus } from './landing-status.ts'
  *   batch --main SHA --landers "H..." [--lander H] [--exclude FILE --files-host H] [--batch 8] [--scan 16]
  *         [--heavy-changed 150] [--heavy-selected 1000] [--full-re RE] [--files-ttl 600] [--ssh-map "h=alias..."]
  *                                       the next batch (S8a): `full <why>` or `selected`, then `<seq>:<branch>` lines
+ *   choose --landers "H..." --hosts-file F [--drift-file F] [--never "H..."] [--exclude "H..."] [--affinity H]
+ *          [--allow-drift 1] [--require-idle 1] [--seq N --branch B] [--quiet 1] [--log F]
+ *                                       one lander-choice pass (S8b): the lander on line 1 (empty: none), the skip list
+ *                                       on line 2 (`host (why), ` each); skips go to the ledger unless quiet
  *   probe --host H --config C --cmd CMD --ssh ALIAS --local 0|1 [--force 1] [--ttl 600] [--conf F] [--require-push 1]
  *                                       whether a lander can land (S5): the reason, exit 1; nothing, exit 0; cached in
  *                                       <dir>/probe/<host> and <host>.env as the shell's probe_lander
@@ -116,6 +121,49 @@ const numberFlag = (args: ReadonlyArray<string>, name: string, fallback: number)
   const value = Number(flag(args, name))
   return Number.isFinite(value) && value > 0 ? value : fallback
 }
+
+const sshOptions = ['-n', '-o', 'BatchMode=yes', '-o', 'ServerAliveInterval=5', '-o', 'ServerAliveCountMax=3']
+
+/** One command's exit and output, stderr before stdout (a reason printed at exit stays the last line, as `2>&1 | tail -1`). */
+const capture = (program: string, argv: ReadonlyArray<string>) =>
+  Effect.gen(function* () {
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+    const handle = yield* spawner.spawn(ChildProcess.make(program, [...argv], { stdin: 'ignore' }))
+    const [out, err, code] = yield* Effect.all(
+      [Stream.mkString(Stream.decodeText(handle.stdout)), Stream.mkString(Stream.decodeText(handle.stderr)), handle.exitCode],
+      {
+        concurrency: 'unbounded',
+      },
+    )
+
+    return { ok: code === 0, output: `${err.trim()}\n${out.trim()}`.trim() }
+  }).pipe(
+    Effect.scoped,
+    Effect.orElseSucceed(() => ({ ok: false, output: '' })),
+  )
+
+/** The lander probe (S5) over ssh, or bash for a host that runs here; `aliasOf` names each host's ssh alias. */
+const probeHosts = Effect.fnUntraced(function* (directory: string, args: ReadonlyArray<string>, aliasOf: (host: string) => string) {
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+  const provide = <A>(effect: Effect.Effect<A, never, ChildProcessSpawner.ChildProcessSpawner>) =>
+    effect.pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner))
+
+  return yield* makeLandingHosts({
+    directory: `${directory}/probe`,
+    conf: flag(args, 'conf') ?? '',
+    ttlSeconds: numberFlag(args, 'ttl', 600),
+    requirePush: flag(args, 'require-push') === '1',
+    transport: {
+      reachable: target => provide(Effect.map(capture('ssh', ['-o', 'ConnectTimeout=5', ...sshOptions, aliasOf(target.name), 'true']), answer => answer.ok)),
+      run: (target, script) =>
+        provide(
+          target.local
+            ? capture('bash', ['-c', script])
+            : capture('ssh', ['-o', 'ConnectTimeout=8', ...sshOptions, aliasOf(target.name), `bash -lc '${script.replaceAll("'", "'\\''")}'`]),
+        ),
+    },
+  })
+})
 
 const program = Effect.gen(function* () {
   const args = yield* (yield* Stdio.Stdio).args
@@ -258,41 +306,78 @@ const program = Effect.gen(function* () {
     return
   }
 
-  if (command === 'probe') {
+  if (command === 'choose') {
+    const fs = yield* FileSystem.FileSystem
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+    const provide = <A>(effect: Effect.Effect<A, never, ChildProcessSpawner.ChildProcessSpawner>) =>
+      effect.pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner))
+    const tabbed = (file: string | undefined) =>
+      file === undefined
+        ? Effect.succeed<ReadonlyArray<ReadonlyArray<string>>>([])
+        : fs.readFileString(file).pipe(
+            Effect.map(text => Array.filter(text.split('\n'), line => line !== '').map(line => line.split('\t'))),
+            Effect.orElseSucceed((): ReadonlyArray<ReadonlyArray<string>> => []),
+          )
+    // `<host>\t<config>\t<cmd>\t<ssh alias>\t<local 0|1>` per candidate, `<host>\t<reason>` per drifted host.
+    const lines = new Map((yield* tabbed(flag(args, 'hosts-file'))).map(row => [row[0] ?? '', row] as const))
+    const drift = new Map((yield* tabbed(flag(args, 'drift-file'))).map(row => [row[0] ?? '', row.slice(1).join('\t')] as const))
+    const aliasOf = (host: string) => lines.get(host)?.[3] || host
+    const hostOf = (host: string): LanderHost => {
+      const row = lines.get(host) ?? []
+      return { name: host, config: row[1] ?? '', command: row[2] ?? '', local: row[4] === '1' }
+    }
+    const hosts = yield* probeHosts(directory, args, aliasOf)
+    const guard = yield* makeLandingGuard({
+      directory,
+      ledger,
+      limits: { infraMax: 2, excuseMax: 2, excuseTtlSeconds: 7200 },
+      lineFiles: () => Effect.succeed(Option.none()),
+      logFile: flag(args, 'log'),
+    })
+    const seq = Number(flag(args, 'seq'))
+    const branch = flag(args, 'branch') ?? ''
+    const list = (name: string) => (flag(args, name) ?? '').split(' ').filter(host => host !== '')
+    const affinity = flag(args, 'affinity') ?? ''
+    const chosen = yield* choosePass(
+      {
+        landers: list('landers'),
+        never: list('never'),
+        exclude: list('exclude'),
+        affinity: affinity === '' ? Option.none() : Option.some(affinity),
+        allowDrift: flag(args, 'allow-drift') === '1',
+        requireIdle: flag(args, 'require-idle') === '1',
+        quiet: flag(args, 'quiet') === '1' || !Number.isInteger(seq),
+      },
+      {
+        down: host => fs.exists(`${directory}/down/${host}`).pipe(Effect.orElseSucceed(() => false)),
+        drift: host => Option.fromNullishOr(drift.get(host)),
+        busy: host =>
+          provide(
+            Effect.map(
+              capture('ssh', [
+                '-o',
+                'ConnectTimeout=8',
+                ...sshOptions,
+                aliasOf(host),
+                'p=$(cat /tmp/land-git.lock/pid 2>/dev/null); [ -n "$p" ] && kill -0 "$p" 2>/dev/null && echo busy',
+              ]),
+              answer => answer.output.split('\n').at(-1) === 'busy',
+            ),
+          ),
+        canary: host => guard.canaryOk(host, Effect.map(hosts.probe(hostOf(host), true), Option.isNone)).pipe(Effect.orElseSucceed(() => false)),
+        probe: host => hosts.probe(hostOf(host), false),
+        skipped: (host, why) => ledger.append(seq, branch, 'queued', `lander ${host} skipped: ${why}`).pipe(Effect.ignore),
+      },
+    )
+    yield* Console.log(`${Option.getOrElse(chosen.lander, () => '')}\n${chosen.skips.map(skip => `${skip}, `).join('')}`)
+    return
+  }
+
+  if (command === 'probe') {
     const name = flag(args, 'host')
     if (name === undefined)
       return yield* new LedgerUsage({ message: 'usage: probe --host H --config C --cmd CMD --ssh ALIAS --local 0|1 [--force 1]', hint: usageHint })
-    const alias = flag(args, 'ssh') ?? name
-    const sshOptions = ['-n', '-o', 'BatchMode=yes', '-o', 'ServerAliveInterval=5', '-o', 'ServerAliveCountMax=3']
-    const capture = (program: string, argv: ReadonlyArray<string>) =>
-      Effect.gen(function* () {
-        const handle = yield* spawner.spawn(ChildProcess.make(program, [...argv], { stdin: 'ignore' }))
-        const [out, err, code] = yield* Effect.all(
-          [Stream.mkString(Stream.decodeText(handle.stdout)), Stream.mkString(Stream.decodeText(handle.stderr)), handle.exitCode],
-          {
-            concurrency: 'unbounded',
-          },
-        )
-
-        return { ok: code === 0, output: `${err.trim()}\n${out.trim()}`.trim() }
-      }).pipe(
-        Effect.scoped,
-        Effect.orElseSucceed(() => ({ ok: false, output: '' })),
-      )
-    const hosts = yield* makeLandingHosts({
-      directory: `${directory}/probe`,
-      conf: flag(args, 'conf') ?? '',
-      ttlSeconds: numberFlag(args, 'ttl', 600),
-      requirePush: flag(args, 'require-push') === '1',
-      transport: {
-        reachable: () => Effect.map(capture('ssh', ['-o', 'ConnectTimeout=5', ...sshOptions, alias, 'true']), answer => answer.ok),
-        run: (target, script) =>
-          target.local
-            ? capture('bash', ['-c', script])
-            : capture('ssh', ['-o', 'ConnectTimeout=8', ...sshOptions, alias, `bash -lc '${script.replaceAll("'", "'\\''")}'`]),
-      },
-    })
+    const hosts = yield* probeHosts(directory, args, () => flag(args, 'ssh') ?? name)
     const why = yield* hosts.probe(
       { name, config: flag(args, 'config') ?? '', command: flag(args, 'cmd') ?? '', local: flag(args, 'local') === '1' },
       flag(args, 'force') === '1',

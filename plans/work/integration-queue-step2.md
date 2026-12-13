@@ -138,7 +138,7 @@ which settles `OPEN` 4 above.
 
 ## Implementation steps
 
-Resume here: S8b (lander choice, without the `local` last resort). S1, S3a, S3b, S3c, S4, S5 and S8a are built; LANDQ_TS is on in the live
+Resume here: S9 (the consumer run loop and pump). S1, S3a, S3b, S3c, S4, S5, S8a and S8b are built; LANDQ_TS is on in the live
 queue (2026-12-13), and the shell paths it replaced are deleted once it has run a day. Owner rule for every later slice:
 swap behind a flag, prove it, then delete the shell it replaced in one change (no flag, no fallback, no dead code). Paths below are relative to `plugins/integration-queue/` unless qualified. Each row owns only
 its named files and test; write the named failing case first. Internal adapters have no standalone public path or
@@ -155,6 +155,7 @@ files, local repositories and TestClock; never a live queue, deployed host or pr
 | S4 | Publication behind `LANDQ_TS_PUSH=1` | Built (`src/landing-push.ts`, `test/fleet-push.test.ts`) |
 | S5 | Lander probe behind `LANDQ_TS_PROBE=1` (drift stays `deploy-lander.ts`, the mirror is S1) | Built (`src/landing-hosts.ts`, `test/fleet-hosts.test.ts`) |
 | S8a | Batch composition behind `LANDQ_TS_LANES=1` (`local` is no candidate) | Built (`src/landing-lanes.ts`, `test/fleet-lanes.test.ts`) |
+| S8b | Lander choice behind `LANDQ_TS_CHOOSE=1` (the `local` last resort is deleted, not ported) | Built (`src/landing-choose.ts`, `test/fleet-choose.test.ts`) |
 | S2 | Independent adapter | Planned |
 | S5–S8 | Contracts below; no registration | Planned |
 | S9 | S1–S8, deploy/drift parity from lead-tools S5 | Planned |
