@@ -27,8 +27,9 @@ describe('composer cursors in a real browser', () => {
       context =>
         Effect.gen(function* () {
           const path = yield* Path.Path
-          // `/@fs/` serves the probe by absolute path from Vite, as the browser-only modules the page cannot import.
-          const probe = `/@fs${path.join(import.meta.dirname, 'fixtures', 'composer-cursors-probe.ts')}`
+          // `/@fs/` serves the probe by absolute path from Vite, as the browser-only modules the page cannot import. The probe
+          // lives with the overlay in the drafts plugin; this test moves there with the browser session helpers.
+          const probe = `/@fs${path.join(import.meta.dirname, '..', '..', '..', 'plugins', 'drafts', 'test', 'fixtures', 'composer-cursors-probe.ts')}`
           const { openAt } = yield* openComposerSession(context, '[]')
           const page = yield* openAt(desktop, '/')
           yield* seeAttached(page, 'body')

@@ -3,7 +3,7 @@ import { HtmlLocator, HtmlScene } from '@effect/ui/html/testing'
 import { Locator } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
-import { Composer, ComposerEvents, Editor, ComposerMessage, Mentions, SharedDraft, receive } from '../src/web/views/composer-component.ts'
+import { Composer, ComposerEvents, Editor, ComposerMessage, Mentions, receive } from '../src/web/views/composer-component.ts'
 import { ComposerTray, ComposerTrayEvents, ComposerTrayMessage } from '../src/web/views/composer-tray-component.ts'
 import { type ComposerFacts, composerAnswers, composerChannels } from '../src/web/views/composer-facts.ts'
 import { runControlChannels } from '../src/web/views/run-control-facts.ts'
@@ -37,8 +37,6 @@ const opened = (panel: string, seed: Partial<ComposerFacts> = {}) =>
     const s = yield* HtmlScene.make(Composer, { panel })
 
     s.expectMount(Mentions({}))
-    const threadId = seed.threadId ?? 't1'
-    if (threadId !== '') s.expectMount(SharedDraft({ threadId }))
     return s
   })
 

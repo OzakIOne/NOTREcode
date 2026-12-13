@@ -1,5 +1,5 @@
 import { assert, describe, it } from '@effect/vitest'
-import { makePerfectCursor, type Point } from '../src/web/views/perfect-cursor.ts'
+import { makePerfectCursor, type Point } from '../src/ui/perfect-cursor.ts'
 
 /**
  * The spline port of perfect-cursors (`perfect-cursor.ts`) on a clock and a frame queue the test owns: a frame runs only

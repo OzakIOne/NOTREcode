@@ -1,22 +1,21 @@
-import { makeKernelWithBus } from '@notrecode/events-bus/testing'
 // @vitest-environment happy-dom
+import { makeKernelWithBus } from '@notrecode/events-bus/testing'
 import * as NodeServices from '@effect/platform-node/NodeServices'
-import { UiSchema } from '@effect/ui'
 import { assert, describe, it } from '@effect/vitest'
-import { draftsPlugin } from '@notrecode/drafts'
 import { CurrentInvocation, withInvocation, type Invocation, type KernelShape } from '@notrecode/kernel'
 import { SqlitePlatform } from '@notrecode/storage-sqlite'
-import { Effect, FileSystem, Layer, Path, Schema, Stream } from 'effect'
-import { foldCursors, shouldShare, type SharedPresence } from '../src/web/views/composer-cursors.ts'
-import { createCursorOverlay } from '../src/web/views/cursor-overlay.ts'
-import { bindWhenShared } from '../src/web/views/composer-presence.ts'
-import type { SharedComposerClient } from '../src/web/views/shared-composer.ts'
+import { Effect, FileSystem, Layer, Path, Stream } from 'effect'
+import { draftsPlugin } from '../src/plugin.ts'
+import { foldCursors, shouldShare, type SharedPresence } from '../src/ui/composer-cursors.ts'
+import { createCursorOverlay } from '../src/ui/cursor-overlay.ts'
+import { bindWhenShared } from '../src/ui/composer-presence.ts'
+import type { SharedComposerClient } from '../src/ui/shared-composer.ts'
 
 /**
  * The shared composer (plan invite-collab C7): who it binds for, how two editors converge through the drafts CRDT, how
  * each one sees the other's named caret, and how Send clears the field for everyone. Two simulated browsers drive one
- * real kernel and its real drafts plugin over SQLite; the page's own update is simulated by mirroring the `UpdatedDraft`
- * messages back onto the field, which is what the thread view does when it renders `.value(model.draft)`.
+ * real kernel and its real drafts plugin over SQLite; the page's own update is simulated by mirroring the binder's text
+ * reports back onto the field, which is what the composer does when it renders `.value(model.draft)`.
  */
 
 const database = Layer.unwrap(
@@ -27,9 +26,6 @@ const database = Layer.unwrap(
     return SqlitePlatform.node({ filename: path.join(yield* fs.makeTempDirectoryScoped(), 'composer.db') })
   }).pipe(Effect.provide(NodeServices.layer)),
 )
-
-/** The thread view's `Message.UpdatedDraft` variant: the same tag and field, so H1's call site typechecks against it. */
-const H1Message = UiSchema.TaggedEnum({ UpdatedDraft: { value: Schema.String } })
 
 const invocationOf = (id: string): Invocation => ({ participant: { id, kind: 'human' }, scope: {}, correlationId: `corr-${id}` })
 
@@ -242,10 +238,10 @@ describe('the shared composer decides when to bind', () => {
           const rewrites = { alice: transcript(), bob: transcript() }
           alice.field.addEventListener('input', () => drafts.alice.push(alice.field.value))
           bob.field.addEventListener('input', () => drafts.bob.push(bob.field.value))
-          const mirror = (dom: ComposerDom, recorded: Array<string>, rewritten: Array<string>) => (message: { readonly value: string }) => {
-            recorded.push(message.value)
-            rewritten.push(message.value)
-            dom.field.value = message.value
+          const mirror = (dom: ComposerDom, recorded: Array<string>, rewritten: Array<string>) => (value: string) => {
+            recorded.push(value)
+            rewritten.push(value)
+            dom.field.value = value
           }
           yield* Effect.forkScoped(
             bindWhenShared({
@@ -253,8 +249,7 @@ describe('the shared composer decides when to bind', () => {
               threadId: 'thread-1',
               field: alice.field,
               container: alice.container,
-              updated: H1Message.UpdatedDraft,
-              emit: mirror(alice, drafts.alice, rewrites.alice),
+              report: { text: mirror(alice, drafts.alice, rewrites.alice) },
               presenceOf: () => Effect.succeed(twoPeople),
             }),
           )
@@ -264,8 +259,7 @@ describe('the shared composer decides when to bind', () => {
               threadId: 'thread-1',
               field: bob.field,
               container: bob.container,
-              updated: H1Message.UpdatedDraft,
-              emit: mirror(bob, drafts.bob, rewrites.bob),
+              report: { text: mirror(bob, drafts.bob, rewrites.bob) },
               presenceOf: () => Effect.succeed(twoPeople),
             }),
           )
@@ -333,8 +327,7 @@ describe('the shared composer decides when to bind', () => {
               threadId: 'thread-late',
               field: alice.field,
               container: alice.container,
-              updated: H1Message.UpdatedDraft,
-              emit: message => backlog.push(message.value),
+              report: { text: value => void backlog.push(value) },
               presenceOf: () => Effect.succeed(twoPeople),
             }),
           )
@@ -344,9 +337,10 @@ describe('the shared composer decides when to bind', () => {
               threadId: 'thread-late',
               field: bob.field,
               container: bob.container,
-              updated: H1Message.UpdatedDraft,
-              emit: message => {
-                bob.field.value = message.value
+              report: {
+                text: value => {
+                  bob.field.value = value
+                },
               },
               presenceOf: () => Effect.succeed(twoPeople),
             }),

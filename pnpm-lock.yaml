@@ -1139,9 +1139,6 @@ importers:
       effect:
         specifier: 'catalog:'
         version: 4.1.7
-      yjs:
-        specifier: 13.6.33
-        version: 13.6.33
       yumcss:
         specifier: 'catalog:'
         version: 0.1.4(astro@7.3.1(@emnapi/core@1.11.2)(@emnapi/runtime@1.11.3)(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1))(oxc-parser@0.148.0)(react@18.3.1)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
@@ -4709,9 +4706,15 @@ importers:
 
   plugins/drafts:
     dependencies:
+      '@effect/ui':
+        specifier: 'catalog:'
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@4d6d7ec(effect@4.1.7)
       '@notrecode/cli-plugin':
         specifier: workspace:*
         version: link:../../packages/cli-plugin
+      '@notrecode/design':
+        specifier: workspace:*
+        version: link:../../packages/design
       '@notrecode/events-bus':
         specifier: workspace:*
         version: link:../events-bus
@@ -4721,12 +4724,21 @@ importers:
       '@notrecode/mcp':
         specifier: workspace:*
         version: link:../mcp
+      '@notrecode/runtime-contracts':
+        specifier: workspace:*
+        version: link:../../packages/runtime-contracts
       '@notrecode/storage':
         specifier: workspace:*
         version: link:../../packages/storage
       '@notrecode/storage-sqlite':
         specifier: workspace:*
         version: link:../storage-sqlite
+      '@notrecode/transport':
+        specifier: workspace:*
+        version: link:../../packages/transport
+      '@notrecode/web-plugin':
+        specifier: workspace:*
+        version: link:../../packages/web-plugin
       effect:
         specifier: 'catalog:'
         version: 4.1.7
@@ -4737,9 +4749,15 @@ importers:
       '@effect/platform-node':
         specifier: 'catalog:'
         version: 4.1.7(effect@4.1.7)(redis@6.3.1)
+      '@effect/vitest':
+        specifier: 'catalog:'
+        version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@24.19.2)(happy-dom@21.0.4)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
       '@notrecode/kernel-test':
         specifier: workspace:*
         version: link:../../packages/kernel/test
+      happy-dom:
+        specifier: 'catalog:'
+        version: 21.0.4
 
   plugins/drop:
     dependencies:

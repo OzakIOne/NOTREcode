@@ -10,22 +10,29 @@
     "./cli/drafts": "./src/cli/drafts.ts",
     "./document": "./src/document.ts",
     "./settings": "./src/settings.ts",
-    "./text-diff": "./src/text-diff.ts",
-    "./tui/drafts": "./src/tui/drafts.ts"
+    "./tui/drafts": "./src/tui/drafts.ts",
+    "./ui/composer-binder": "./src/ui/composer-binder.ts"
   },
   "dependencies": {
+    "@effect/ui": "catalog:",
     "@notrecode/cli-plugin": "workspace:*",
+    "@notrecode/design": "workspace:*",
     "@notrecode/events-bus": "workspace:*",
     "@notrecode/kernel": "workspace:*",
     "@notrecode/mcp": "workspace:*",
+    "@notrecode/runtime-contracts": "workspace:*",
     "@notrecode/storage": "workspace:*",
     "@notrecode/storage-sqlite": "workspace:*",
+    "@notrecode/transport": "workspace:*",
+    "@notrecode/web-plugin": "workspace:*",
     "effect": "catalog:",
     "yjs": "13.6.33"
   },
   "devDependencies": {
     "@effect/platform-node": "catalog:",
-    "@notrecode/kernel-test": "workspace:*"
+    "@effect/vitest": "catalog:",
+    "@notrecode/kernel-test": "workspace:*",
+    "happy-dom": "catalog:"
   },
   "notrecode": {
     "id": "drafts",

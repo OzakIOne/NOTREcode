@@ -1,5 +1,5 @@
-import type { Caret } from '../../src/web/views/composer-cursors.ts'
-import { createCursorOverlay } from '../../src/web/views/cursor-overlay.ts'
+import type { Caret } from '../../src/ui/composer-cursors.ts'
+import { createCursorOverlay } from '../../src/ui/cursor-overlay.ts'
 
 /**
  * Drives the caret overlay inside a real Chromium page, mounted on a standalone field: the browser test runner is

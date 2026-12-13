@@ -1,13 +1,13 @@
-import { draftMetaName, draftsCursor, draftsUpdate, draftsWatch, draftTextName, draftTitleKey, type DraftSummary } from '@notrecode/drafts/contracts'
-import { textDiff } from '@notrecode/drafts/text-diff'
 import type { TransportClient } from '@notrecode/transport/client'
+import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
+import { describeError } from '@notrecode/web-plugin/errors'
 import { Effect, Result, Schedule, Stream } from 'effect'
 import { Base64 } from 'effect/encoding'
 import * as Y from 'yjs'
-import { describeError } from '../errors.ts'
+import { draftMetaName, draftsCursor, draftsUpdate, draftsWatch, draftTextName, draftTitleKey, type DraftSummary } from '../contracts.ts'
+import { textDiff } from '../text-diff.ts'
 import { cursorIntervalMillis, foldCursors, type Caret, type CursorState } from './composer-cursors.ts'
-import type { DraftField } from './composer-field.ts'
-import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
+import type { DraftField } from './draft-field.ts'
 
 /**
  * One shared draft bound to a text field: a Yjs document fed by `drafts.watch` and fed back with `drafts.update`. This

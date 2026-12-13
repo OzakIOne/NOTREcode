@@ -59,7 +59,7 @@ describe('web bundle budget', () => {
         assert.deepStrictEqual(
           initialModules.filter(
             id =>
-              /\/views\/(palette-tools-body|draft-sync)\.ts$/u.test(id) ||
+              /\/(views\/palette-tools-body|plugins\/drafts\/src\/ui\/draft-sync)\.ts$/u.test(id) ||
               /\/(packages\/runtime-contracts\/src\/(render|schema-fields)|plugins\/(plugin-manager|config|backlog|drafts)\/src\/contracts)\.ts$/u.test(id) ||
               /\/node_modules\/(yjs|lib0)\//u.test(id),
           ),

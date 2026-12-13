@@ -326,7 +326,7 @@ const makePresence = (options: {
    * people in the thread, so the chip and every caret label read the name here instead of showing a credential. The read
    * decorates a lease that already exists: a server without the participants plugin, or a caller that may not read
    * profiles, keeps the raw id on the watcher and drops the origin's owner — the same fallback a caret has without a
-   * profile (`apps/web/src/web/views/cursor-overlay.ts`). Presence itself never fails over a name.
+   * profile (`plugins/drafts/src/ui/cursor-overlay.ts`). Presence itself never fails over a name.
    */
   const withNames = (watchers: ReadonlyArray<Watcher>, people: ReadonlyArray<string>) =>
     Effect.gen(function* () {

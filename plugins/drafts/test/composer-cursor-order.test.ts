@@ -1,5 +1,5 @@
 import { assert, describe, it } from '@effect/vitest'
-import { foldCursors, type CursorState } from '../src/web/views/composer-cursors.ts'
+import { foldCursors, type CursorState } from '../src/ui/composer-cursors.ts'
 
 /**
  * The expiry rule of the shared cursor fold (VISION §6.21, plan invite-collab C7): a caret nobody has moved for 30 s is

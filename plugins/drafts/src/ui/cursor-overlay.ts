@@ -2,13 +2,13 @@ import type { TransportClient } from '@notrecode/transport/client'
 import { Effect, Schema } from 'effect'
 import { css } from '@notrecode/design/css'
 import type { Caret, CursorProfile } from './composer-cursors.ts'
-import type { DraftField } from './composer-field.ts'
+import type { DraftField } from './draft-field.ts'
 import { makePerfectCursor, type PerfectCursor, type PerfectCursorOptions } from './perfect-cursor.ts'
 
 /**
  * The carets of a shared draft, drawn over its field (plan invite-collab C7). The overlay is plain DOM: the composer
- * mounts it on H1's empty `[data-part="composer-cursors"]` div, the draft panel mounts it on its own textarea, and the
- * browser test mounts it standalone on a real field.
+ * binder (`composer-binder.ts`) mounts it on its own `[data-part="composer-cursors"]` div, and a test mounts it
+ * standalone on a real field.
  *
  * A caret's position comes from the field's own layout: a hidden copy of the textarea holds the text before the caret
  * and one marker character, so its font, padding, border and wrapping are the textarea's. The overlay itself is fixed, so

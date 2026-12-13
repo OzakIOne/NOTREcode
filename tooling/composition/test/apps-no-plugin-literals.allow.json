@@ -40,8 +40,6 @@
     "apps/web/src/web/shell/thread/thread-start.ts": 4,
     "apps/web/src/web/shell/thread/thread-view-part.ts": 5,
     "apps/web/src/web/views/approval-preview.ts": 12,
-    "apps/web/src/web/views/composer-presence.ts": 1,
-    "apps/web/src/web/views/cursor-overlay.ts": 1,
     "apps/web/src/web/views/id-picker-component.ts": 3,
     "apps/web/src/web/views/onboarding-component.ts": 1,
     "apps/web/src/web/views/palette-component.ts": 1,

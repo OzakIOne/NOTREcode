@@ -1,9 +1,9 @@
-import { draftsOpen } from '@notrecode/drafts/contracts'
 import type { TransportClient } from '@notrecode/transport/client'
 import { Effect } from 'effect'
+import { draftsOpen } from '../contracts.ts'
 import type { SharedPresence } from './composer-cursors.ts'
 import { bindDraft, newCursorSession } from './draft-sync.ts'
-import type { DraftField } from './composer-field.ts'
+import type { DraftField } from './draft-field.ts'
 
 /**
  * The thread composer, shared (plan invite-collab C7, lead decisions 1 and 3): while one person is in the thread the
@@ -20,19 +20,24 @@ import type { DraftField } from './composer-field.ts'
 /** The transport surface the shared composer needs; a test binds a kernel through the same shape. */
 export type SharedComposerClient = Pick<TransportClient, 'participant' | 'invoke' | 'stream' | 'invokeById'>
 
-export interface BindSharedComposerOptions<Message> {
+/**
+ * What the binder tells the composer that owns the field: the text a remote edit left in it, the draft and revision it
+ * shows (a send claims it, `drafts.claim`; `draftId: ''` once the field is local again), and another person's edit (a
+ * steer right after it asks first).
+ */
+export interface ComposerReports {
+  readonly text: (value: string) => void
+  readonly revision?: ((revision: { readonly draftId: string; readonly seq: number }) => void) | undefined
+  readonly edited?: ((edit: { readonly participant: string; readonly at: number }) => void) | undefined
+}
+
+export interface BindSharedComposerOptions {
   readonly client: SharedComposerClient
   readonly threadId: string
   readonly field: DraftField
-  /** The shell's caret container; found next to the field when omitted. */
+  /** The caret container; found next to the field when omitted. */
   readonly container?: HTMLElement | null | undefined
-  /** The page message that records the field's text (`Message.UpdatedDraft`). */
-  readonly updated: (value: { readonly value: string }) => Message
-  /** The page message that records the draft and the revision the field shows, which a send claims (`drafts.claim`). */
-  readonly revision?: ((revision: { readonly draftId: string; readonly seq: number }) => Message) | undefined
-  /** The page message for another person's edit of the draft (a steer right after it asks first). */
-  readonly edited?: ((edit: { readonly participant: string; readonly at: number }) => Message) | undefined
-  readonly emit: (message: Message) => void
+  readonly report: ComposerReports
   /** The presence answer that bound this field: its watcher names label the carets until profiles arrive. */
   readonly company: SharedPresence
   readonly session?: string | undefined
@@ -43,7 +48,7 @@ export interface BindSharedComposerOptions<Message> {
  * was typed before the second person arrived, then follow it. Never succeeds: it is the page's composer for as long as it
  * is mounted.
  */
-export const bindSharedComposer = <Message>(options: BindSharedComposerOptions<Message>) =>
+export const bindSharedComposer = (options: BindSharedComposerOptions) =>
   Effect.gen(function* () {
     const company = options.company
     const opened = yield* options.client.invoke(draftsOpen, { thread: options.threadId, purpose: 'composer' }).pipe(
@@ -67,13 +72,12 @@ export const bindSharedComposer = <Message>(options: BindSharedComposerOptions<M
       overlay => Effect.sync(() => overlay.destroy()),
     )
 
-    const revision = options.revision
-    const edited = options.edited
+    const report = options.report
     yield* Effect.acquireRelease(Effect.void, () =>
       Effect.sync(() => {
         delete options.field.dataset.shared
         // The field is the page's own again: a send claims nothing.
-        if (revision !== undefined) options.emit(revision({ draftId: '', seq: 0 }))
+        report.revision?.({ draftId: '', seq: 0 })
       }),
     )
     return yield* bindDraft({
@@ -84,10 +88,10 @@ export const bindSharedComposer = <Message>(options: BindSharedComposerOptions<M
       // The composer has no status line of its own: saving, failure and removal change nothing it draws; the revision it
       // reached is what a send claims.
       emit: event => {
-        if (event._tag === 'Synced' && revision !== undefined) options.emit(revision({ draftId: opened.draft.id, seq: event.seq }))
+        if (event._tag === 'Synced') report.revision?.({ draftId: opened.draft.id, seq: event.seq })
       },
-      onRemoteEdit: edited === undefined ? undefined : edit => options.emit(edited(edit)),
-      onText: value => options.emit(options.updated({ value })),
+      onRemoteEdit: report.edited,
+      onText: report.text,
       seed: () => options.field.value,
       // The page knows the field is shared only once the draft's snapshot is in it, so nothing types into a void; the
       // marker leaves with the mount (a thread switch reuses the textarea).

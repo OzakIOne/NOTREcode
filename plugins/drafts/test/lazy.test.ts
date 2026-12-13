@@ -38,7 +38,8 @@ describe('the CRDT loads lazily', () => {
       const fs = yield* FileSystem.FileSystem
       const path = yield* Path.Path
       const root = path.resolve(yield* path.fromFileUrl(new URL('../src/', import.meta.url)))
-      const files = yield* fs.glob('**/*.ts', { root })
+      // `src/ui/` is the browser island, its own lazy chunk the page loads with the composer: only the kernel side counts here.
+      const files = (yield* fs.glob('**/*.ts', { root })).filter(file => !file.startsWith('ui/'))
       const sources = yield* Effect.forEach(files, file => Effect.map(fs.readFileString(path.join(root, file)), text => ({ file, text })))
       const staticImports = sources.flatMap(({ file, text }) =>
         Array.from(text.matchAll(/(?:^|\n)(?<line>import [^\n]*from ['"]yjs['"])/gu), match => ({ file, line: match.groups?.line ?? '' })),

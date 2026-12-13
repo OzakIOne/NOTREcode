@@ -51,6 +51,7 @@ export const pluginIslands = {
   '@notrecode/delegation/ui/turn-subagents': () => import('@notrecode/delegation/ui/turn-subagents'),
   '@notrecode/diagrams/ui/mermaid': () => import('@notrecode/diagrams/ui/mermaid'),
   '@notrecode/disk/ui/panel': () => import('@notrecode/disk/ui/panel'),
+  '@notrecode/drafts/ui/composer-binder': () => import('@notrecode/drafts/ui/composer-binder'),
   '@notrecode/drop/ui/drop': () => import('@notrecode/drop/ui/drop'),
   '@notrecode/evals/ui/evals': () => import('@notrecode/evals/ui/evals'),
   '@notrecode/fleet/ui/fleet-chip': () => import('@notrecode/fleet/ui/fleet-chip'),

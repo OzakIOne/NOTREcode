@@ -2,6 +2,7 @@ import { EventBus, type EventBusShape, EventTopic } from '@notrecode/events-bus'
 import { contribute, CurrentInvocation, definePlugin, whenLoaded } from '@notrecode/kernel'
 import { exposeTools } from '@notrecode/mcp/contracts'
 import { migrate } from '@notrecode/storage'
+import { contributeUi } from '@notrecode/runtime-contracts/ui'
 import { Clock, Effect, Result, Schema, Semaphore, Stream } from 'effect'
 import { SqlClient } from 'effect/sql'
 import type { Doc } from 'yjs'
@@ -26,6 +27,7 @@ import {
 import { defaultsOf, DraftsOptions, type DraftsOptions as DraftsOptionsType } from './settings.ts'
 import { DraftDocuments } from './document.ts'
 import { type DraftBounds, type DraftStore, makeStore, migrations } from './store.ts'
+import { composerBinder } from './ui-metadata.ts'
 
 /**
  * The drafts plugin: shared drafts several people and agents co-edit, with Yjs as the CRDT (adopted, see the README and
@@ -569,6 +571,8 @@ export const makeDraftsPlugin = (options: DraftsOptions = {}) =>
             }),
         }),
         whenLoaded(exposures),
+        // A composer that may not be shared draws no binder: the page never polls presence for it.
+        contributeUi({ plugin: 'drafts', entries: composer === 'off' ? [] : [composerBinder] }),
       ]
     }),
   })

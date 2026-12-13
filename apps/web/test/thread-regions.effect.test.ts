@@ -32,6 +32,7 @@ const regions = {
   'thread.composer.dock': ['core:live', 'core:queue', 'core:context'],
   'thread.composer.working': [],
   'thread.composer.meter': [],
+  'thread.composer.binder': [],
   'thread.start': ['core:project', 'core:where'],
   'thread.rail': ['core:rail'],
   'thread.replay': ['core:scrubber'],
@@ -46,9 +47,10 @@ const names = Object.keys(regions) as ReadonlyArray<Region>
 
 /**
  * Replay mode's dock is drawn only while the thread replays, in the composer's place (`thread-view-replay.test.ts`); the
- * Working line's items only while a turn runs, on its line.
+ * Working line's items only while a turn runs, on its line. The composer binder is no region of the panel: the composer
+ * island draws its plugin items itself, once it knows the thread (`plugins/drafts/test/composer-binder.effect.test.ts`).
  */
-const drawnAlways = names.filter(name => name !== 'thread.replay' && name !== 'thread.composer.working')
+const drawnAlways = names.filter(name => name !== 'thread.replay' && name !== 'thread.composer.working' && name !== 'thread.composer.binder')
 
 /** The panel's regions no fixture touches: their items stay the panel's own, in every tab. */
 const untouched: ReadonlyArray<Region> = drawnAlways.filter(name => name !== 'thread.header')
@@ -217,10 +219,11 @@ describe('the thread panel’s region items as data', () => {
     const summary = (items: ReadonlyArray<{ readonly slot: string; readonly id: string; readonly rank?: number | undefined }>) =>
       items.map(item => `${item.slot} ${item.id} ${String(item.rank)}`).sort()
     // The rank is the order the panel drew them in: lowest first, one core item per step.
-    // The dock leaves 200 to the goals plugin's row (`goals.row`), between the Working row and the reminders.
+    // The dock leaves 200 to the goals plugin's row (`goals.row`) and 300 to the triggers plugin's thread automations
+    // (`triggers.thread-reminders`), between the Working row and the queue.
     // The header leaves 400 to the budgets plugin's chip (`budgets.chip`), between the title and the actions.
     const ranks = new Map([
-      ['thread.composer.dock', [100, 300, 400, 500]],
+      ['thread.composer.dock', [100, 400, 500]],
       // Replay sits between the run state and the trail.
       ['thread.header', [100, 200, 300, 500, 600, 650, 660, 700]],
     ])

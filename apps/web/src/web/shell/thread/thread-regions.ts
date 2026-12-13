@@ -21,6 +21,8 @@ export const ThreadRegions = {
    * a plugin attaches beside them (the annotations' chip).
    */
   composerAttachments: 'thread.composer.attachments',
+  /** Inside the composer's form, after its field: an item that binds the field (the drafts plugin's shared draft). */
+  composerBinder: 'thread.composer.binder',
   /** The composer card's control row, start group: attach, plan mode, the folder chip, then plugin controls (an agent preset). */
   composerStart: 'thread.composer.start',
   /** The composer card's control row, end group: the model and effort picker, the context ring, Send. */

@@ -298,7 +298,7 @@ const pageDependencies = [
   // The terminal panel's emulator (`plugins/terminal`).
   '@notrecode/terminal > @xterm/addon-fit',
   '@notrecode/terminal > @xterm/xterm',
-  'yjs',
+  '@notrecode/drafts > yjs',
   'yumcss/css',
   'yumcss/preset',
 ]

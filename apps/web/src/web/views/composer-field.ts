@@ -12,21 +12,6 @@ export { composerDrafted, composerEditorTag } from '@notrecode/web-plugin/compos
 /** The event ↑, ↓ or Escape sends when it walks the recall (`composer-recall.ts`), its `detail` the step. */
 export const composerRecalled = 'draft-recall'
 
-/**
- * A draft's field as the draft's other readers use it (the drafts store, the shared draft, the other people's carets):
- * a textarea, or this editor, which answers the same calls in the same text offsets.
- */
-export type DraftField = HTMLElement & {
-  value: string
-  readonly selectionStart: number
-  readonly selectionEnd: number
-  readonly selectionDirection: 'forward' | 'backward' | 'none' | null
-  setSelectionRange: (start: number, end: number, direction?: 'forward' | 'backward' | 'none') => void
-  readOnly: boolean
-  /** Where the caret would be drawn at an offset, when the field measures it itself (the composer's editor does). */
-  caretRect?: (index: number) => DOMRect
-}
-
 const isEditor = (node: Element | null): node is ComposerEditor => node !== null && node.localName === composerEditorTag && 'caretRect' in node
 
 /** The composer's field in `root`, once its element is defined. */

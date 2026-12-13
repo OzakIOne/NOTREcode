@@ -2,7 +2,8 @@ import { Component, Mount, Subscription, UiSchema } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import { Effect, Schema, Stream } from 'effect'
 import { classes } from '@notrecode/web-plugin/design'
-import { PluginComposer } from '@notrecode/web-plugin/composer'
+import { PluginComposer, composerRemoteEdit, composerSharedRevision } from '@notrecode/web-plugin/composer'
+import { registryVersions, slotItems } from '@notrecode/web-plugin/slot-items'
 import { css } from '@notrecode/design/css'
 import { iconMasks } from '@notrecode/web-plugin/icons'
 import { ComposerEditor, defineComposerEditor } from './composer-editor.ts'
@@ -45,6 +46,8 @@ export const ComposerMessage = UiSchema.TaggedEnum({
   SubmittedForm: {},
   SharedRevision: { draftId: Schema.String, seq: Schema.Number },
   EditedByOther: { participant: Schema.String, at: Schema.Number },
+  /** A plugin registered or left: the field binder's slot draws again. */
+  RegistryChanged: { version: Schema.Number },
   ClosedAnswering: {},
 })
 export type ComposerMessage = typeof ComposerMessage.Type
@@ -72,22 +75,8 @@ export const Mentions = Mount.makeStream('ComposerMentions', { args: {} }, (elem
   Stream.unwrap(Effect.promise(() => import('./mention-composer.ts')).pipe(Effect.map(widget => widget.compose({ element })))),
 )
 
-/** The shared draft: presence on mount, the CRDT binder only once a second person watches (`composer-presence.ts`). */
-export const SharedDraft = Mount.makeStream('ComposerSharedDraft', { args: { threadId: Schema.String } }, (element: Element, { threadId }) =>
-  Stream.unwrap(
-    Effect.promise(() => import('./composer-presence.ts')).pipe(
-      Effect.map(gate =>
-        gate.compose<ComposerMessage>({
-          element,
-          threadId,
-          updated: ({ value }) => ComposerMessage.Typed({ value }),
-          revision: revision => ComposerMessage.SharedRevision(revision),
-          edited: edit => ComposerMessage.EditedByOther(edit),
-        }),
-      ),
-    ),
-  ),
-)
+/** `ThreadRegions.composerBinder`, spelled here so the field never imports the shell's region table. */
+const composerBinderSlot = 'thread.composer.binder'
 
 defineComposerEditor()
 
@@ -99,6 +88,8 @@ export const Editor = Html.customElement({
     [ComposerEditor.drafted]: Schema.Struct({ value: Schema.String }),
     [ComposerEditor.recalled]: Schema.Struct({ step: RecallStep }),
     [ComposerEditor.openedImage]: Schema.Struct({ imageRef: Schema.String }),
+    [composerSharedRevision]: Schema.Struct({ draftId: Schema.String, seq: Schema.Number }),
+    [composerRemoteEdit]: Schema.Struct({ participant: Schema.String, at: Schema.Number }),
   },
 })
 
@@ -195,6 +186,8 @@ const ComposerModel = Schema.Struct({
   run: RunControlFacts,
   /** The question whose Answering chip was closed (`composerAnswers`). */
   dismissed: Schema.String,
+  /** The plugin registry's version: a binder that registers after the first frame draws on its change. */
+  registry: Schema.Number,
   panel: Schema.String,
 })
 type ComposerModel = typeof ComposerModel.Type
@@ -249,6 +242,7 @@ export const Composer = ComposerDef.make({
       echoes: [],
       run: runControlChannels.of(panel).current(),
       dismissed: composerAnswers.of(panel).current().dismissed,
+      registry: 0,
       panel,
     })
   },
@@ -259,11 +253,13 @@ export const Composer = ComposerDef.make({
       'answer',
       composerAnswers.of($.props.panel).changes.pipe(Stream.map(answer => ComposerMessage.ReceivedAnswer({ dismissed: answer.dismissed }))),
     ),
+    Subscription.make('registry', registryVersions.pipe(Stream.map(version => ComposerMessage.RegistryChanged({ version })))),
   ],
   update: {
     Received: ($, { facts }) => $.set({ ...$.model, ...receive($.model, facts) }),
     ReceivedRun: ($, { run }) => $.evolve({ run }),
     ReceivedAnswer: ($, { dismissed }) => $.evolve({ dismissed }),
+    RegistryChanged: ($, { version }) => $.evolve({ registry: version }),
     Typed: ($, { value }) => $.evolve({ draft: value, echoes: [...$.model.echoes, value] }).emit(ComposerEvents.Typed({ value })),
     Recalled: ($, { step }) => $.emit(ComposerEvents.Recalled({ step })),
     OpenedImage: ($, { imageRef }) => $.emit(ComposerEvents.OpenedImage({ imageRef })),
@@ -349,6 +345,8 @@ export const Composer = ComposerDef.make({
             .on(ComposerEditor.drafted, ({ value }) => ComposerMessage.Typed({ value }))
             .on(ComposerEditor.recalled, ({ step }) => ComposerMessage.Recalled({ step }))
             .on(ComposerEditor.openedImage, ({ imageRef }) => ComposerMessage.OpenedImage({ imageRef }))
+            .on(composerSharedRevision, revision => ComposerMessage.SharedRevision(revision))
+            .on(composerRemoteEdit, edit => ComposerMessage.EditedByOther(edit))
             .on(
               'keydown',
               ({ key, shift, alt, meta, ctrl, composing }) => {
@@ -365,17 +363,11 @@ export const Composer = ComposerDef.make({
               },
               { preventDefault: true },
             ),
-          // Keyed by thread: the mount starts when a thread opens and restarts when another one shows, and its element is
-          // the caret overlay's container (the shared-draft binder draws the other people's carets there).
+          // A field binder (the drafts plugin's shared draft) draws inside the form, keyed by thread: another thread is
+          // another item; it reports through the field's events (`@notrecode/web-plugin/composer`).
           ...(facts.threadId === ''
             ? []
-            : [
-                h.div
-                  .key(facts.threadId)
-                  .attr('data-part', 'composer-cursors')
-                  .attr('aria-hidden', 'true')
-                  .onMount(SharedDraft({ threadId: facts.threadId })),
-              ]),
+            : slotItems(h, { slot: composerBinderSlot, params: { threadId: facts.threadId }, key: `composer-binder:${facts.threadId}` })),
         ),
     )
   },

@@ -1,4 +1,4 @@
-import type { DraftEvent } from '@notrecode/drafts/contracts'
+import type { DraftEvent } from '../contracts.ts'
 
 /**
  * When a thread's composer is shared, and where the other people's carets are (plan invite-collab C7).

@@ -22,6 +22,16 @@ export const composerEditorTag = 'notre-composer-editor'
 /** The event every edit of the field sends, its `detail` the draft: `{ value }`. */
 export const composerDrafted = 'draft-input'
 
+/**
+ * What a field binder (an item of the `thread.composer.binder` slot, such as the drafts plugin's shared draft) tells the
+ * thread composer, each sent on the field: a remote edit's text is `composerDrafted`; the shared draft and the revision
+ * the field shows, which a send claims, is this one (`{ draftId, seq }`, `draftId: ''` once the field is local again).
+ */
+export const composerSharedRevision = 'draft-shared-revision'
+
+/** Another person's edit reached the field's shared draft: `{ participant, at }` (a steer right after it asks first). */
+export const composerRemoteEdit = 'draft-remote-edit'
+
 /** What the page lends: the completion for one host element, and the `+` that opens a host's list of everything. */
 export interface ComposerLoan {
   readonly complete: (host: Element) => Stream.Stream<never, never, KernelClient>
