@@ -138,7 +138,7 @@ which settles `OPEN` 4 above.
 
 ## Implementation steps
 
-Resume here: S9b (the run loop: lanes, reaping, second-lane admission, stop rule), then the S9 pump. S1, S3a, S3b, S3c, S4, S5, S6a, S6b, S8a and S8b are built; LANDQ_TS is on in the live
+Resume here: once every flag has run clean, bind the S9b consumer's ports to the TS modules directly and delete `landq.sh`'s bash bodies, its `__hook` entry and the flags (the live queue becomes a thin launcher), then the S9 pump. S1, S3a, S3b, S3c, S4, S5, S6a, S6b, S8a, S8b and S9b are built; LANDQ_TS is on in the live
 queue (2026-12-13), and the shell paths it replaced are deleted once it has run a day. Owner rule for every later slice:
 swap behind a flag, prove it, then delete the shell it replaced in one change (no flag, no fallback, no dead code). Paths below are relative to `plugins/integration-queue/` unless qualified. Each row owns only
 its named files and test; write the named failing case first. Internal adapters have no standalone public path or
@@ -158,6 +158,7 @@ files, local repositories and TestClock; never a live queue, deployed host or pr
 | S8b | Lander choice behind `LANDQ_TS_CHOOSE=1` (the `local` last resort is deleted, not ported) | Built (`src/landing-choose.ts`, `test/fleet-choose.test.ts`) |
 | S6a | Verdict recording behind `LANDQ_TS_VERDICTS=1` (`record_verdicts`, `host_failed`, `timed_out`) | Built (`src/landing-verdicts.ts`, `test/fleet-verdicts.test.ts`) |
 | S6b | One batch on one lane behind `LANDQ_TS_LANE=1` (`lane_land`: gate, FULL upgrade, deadline, host failure, push, re-gate) | Built (`src/landing-lane.ts`, `test/fleet-lane.test.ts`) |
+| S9b | The consumer behind `LANDQ_TS_RUN=1` (`run`: lease, heartbeat, take-over requeue, reaping, first lane, second-lane admission, stop rule); each host step runs its shell function through `landq.sh __hook` until the bodies go | Built (`src/landing-consumer.ts`, `test/fleet-consumer.test.ts`) |
 | S2 | Independent adapter | Planned |
 | S5–S8 | Contracts below; no registration | Planned |
 | S9 | S1–S8, deploy/drift parity from lead-tools S5 | Planned |

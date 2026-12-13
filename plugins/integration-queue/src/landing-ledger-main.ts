@@ -4,6 +4,7 @@ import { Array, Clock, Config, Console, Effect, FileSystem, Option, Runtime, Sch
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import { GuardRules, makeLandingGuard } from './landing-guard.ts'
 import { choosePass } from './landing-choose.ts'
+import { makeLandingConsumer } from './landing-consumer.ts'
 import { type LanderHost, makeLandingHosts } from './landing-hosts.ts'
 import { makeLandingLane } from './landing-lane.ts'
 import { makeLandingLanes } from './landing-lanes.ts'
@@ -49,6 +50,9 @@ import { makeLandingVerdicts } from './landing-verdicts.ts'
  *                                       one batch on one lane (S6b, lane_land); prints `TRAILER <file>` where the shell's
  *                                       post-record steps (hooks, mirror) should run on that output copy
  *                                       a host failure: requeued twice then refused; a timeout requeues alone once
+ *   run --hook landq.sh --pid P --host H --landers "H..." [--lanes 2] [--lane-min-pending 1] [--lane-try 30] [--poll 5]
+ *       [--hb-every 60] [--log F]       the consumer (S9b): the lease and the loop; each host-facing step runs the shell
+ *                                       function of the same name through `landq.sh __hook <lander> <function> …`
  *   guard expire --main SHA             the guarded requeue (S3c): infra requeues or refuses; excuse exits 0 when the
  *                                       refusal is excused and 1 when it stands; `CMD <branch>` prints the line's files
  *                                       (non-zero: unknown, the excuse fails closed); [--infra-max 2] [--excuse-max 2]
@@ -131,6 +135,12 @@ const filesOf = (command: string, branch: string) =>
 const numberFlag = (args: ReadonlyArray<string>, name: string, fallback: number) => {
   const value = Number(flag(args, name))
   return Number.isFinite(value) && value > 0 ? value : fallback
+}
+
+/** A count or a period where 0 means "every time" (`LANDQ_LANE_TRY=0`), unlike `numberFlag`'s positive settings. */
+const countFlag = (args: ReadonlyArray<string>, name: string, fallback: number) => {
+  const value = Number(flag(args, name))
+  return flag(args, name) !== undefined && Number.isFinite(value) && value >= 0 ? value : fallback
 }
 
 const sshOptions = ['-n', '-o', 'BatchMode=yes', '-o', 'ServerAliveInterval=5', '-o', 'ServerAliveCountMax=3']
@@ -580,6 +590,97 @@ const program = Effect.gen(function* () {
       over: flag(args, 'over') ?? '',
       lander: flag(args, 'lander') ?? '',
     })
+    return
+  }
+
+  if (command === 'run') {
+    const hook = flag(args, 'hook')
+    const pid = flag(args, 'pid')
+    if (hook === undefined || pid === undefined) {
+      return yield* new LedgerUsage({ message: 'usage: run --hook landq.sh --pid P --host H --landers "H..." …', hint: usageHint })
+    }
+    const fs = yield* FileSystem.FileSystem
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+    const provide = <A, E, R>(effect: Effect.Effect<A, E, R>) => effect.pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner))
+    // One shell function, its stdout and whether it exited 0; `lander` is the shell's `$LANDER` while it runs.
+    const call = (lander: string, name: string, ...argv: ReadonlyArray<string>) =>
+      provide(
+        Effect.gen(function* () {
+          const handle = yield* spawner.spawn(ChildProcess.make('bash', [hook, '__hook', lander, name, ...argv], { stdin: 'ignore', stderr: 'inherit' }))
+          const text = yield* Stream.mkString(Stream.decodeText(handle.stdout))
+
+          return { ok: (yield* handle.exitCode) === 0, text: text.trim() }
+        }).pipe(
+          Effect.scoped,
+          Effect.orElseSucceed(() => ({ ok: false, text: '' })),
+        ),
+      )
+    // A step whose output is the consumer log's (a lane's gate, the mirror sync): it goes where the consumer's goes.
+    const pass = (lander: string, name: string, ...argv: ReadonlyArray<string>) =>
+      provide(
+        Effect.gen(function* () {
+          const handle = yield* spawner.spawn(
+            ChildProcess.make('bash', [hook, '__hook', lander, name, ...argv], { stdin: 'ignore', stdout: 'inherit', stderr: 'inherit' }),
+          )
+          yield* handle.exitCode
+        }).pipe(Effect.scoped, Effect.ignore),
+      )
+    const some = (answer: { readonly ok: boolean; readonly text: string }) =>
+      answer.ok && answer.text !== '' ? Option.some(answer.text) : Option.none<string>()
+    const logFile = flag(args, 'log') ?? `${directory}/land-queue.log`
+    const consumer = yield* makeLandingConsumer({
+      directory,
+      ledger,
+      landers: (flag(args, 'landers') ?? '').split(' ').filter(host => host !== ''),
+      lanes: numberFlag(args, 'lanes', 2),
+      laneMinPending: countFlag(args, 'lane-min-pending', 1),
+      laneTrySeconds: countFlag(args, 'lane-try', 30),
+      pollMillis: numberFlag(args, 'poll', 5) * 1000,
+      heartbeatSeconds: numberFlag(args, 'hb-every', 60),
+      pid,
+      hostname: flag(args, 'host') ?? 'localhost',
+      ports: {
+        next: (lander, exclude) =>
+          Effect.map(
+            call(
+              Option.getOrElse(lander, () => ''),
+              'next_batch_filtered',
+              Option.match(exclude, { onNone: () => '', onSome: value => value.file }),
+              Option.match(exclude, { onNone: () => '', onSome: value => value.host }),
+            ),
+            answer => answer.text,
+          ),
+        queued: Effect.map(call('', 'queued_lines'), answer => Array.filter(answer.text.split('\n'), line => line !== '')),
+        chooseFirst: (seq, branch, affinity) =>
+          Effect.map(
+            call(
+              '',
+              '__choose1',
+              String(seq),
+              branch,
+              Option.getOrElse(affinity, () => ''),
+            ),
+            answer =>
+              Option.map(some(answer), text => {
+                const [lander = '', driftOk = '0'] = text.split('\n').at(-1)?.split('\t') ?? []
+                return { lander, driftOk: driftOk === '1' }
+              }),
+          ),
+        chooseSecond: (seq, branch, exclude) =>
+          Effect.map(call('', '__choose2', String(seq), branch, exclude), answer => Option.map(some(answer), text => text.split('\n').at(-1) ?? '')),
+        lane: (lane, lander, mode, lines) => pass(lander, 'lane_land', String(lane), lander, mode, ...lines.map(line => `${String(line.seq)}:${line.branch}`)),
+        syncTo: lander => pass(lander, 'sync_state_to', lander),
+        lineFiles: (host, branch) => Effect.map(call('', 'line_files', host, branch), answer => (answer.ok ? Option.some(answer.text) : Option.none())),
+        probeBad: host => Effect.map(call('', 'probe_bad', host), answer => answer.ok),
+        ownerAlive: () => Effect.map(call('', 'owner_alive'), answer => answer.ok),
+        importLegacy: pass('', 'import_legacy'),
+        expire: pass('', 'guard_expire'),
+        affinity: branch => Effect.map(call('', 'affinity_host', branch), some),
+        log: text => fs.writeFileString(logFile, `${text}\n`, { flag: 'a' }).pipe(Effect.ignore),
+      },
+    })
+    const holder = yield* consumer.run()
+    if (Option.isSome(holder)) yield* Console.log(`landq: consumer already running (${holder.value})`)
     return
   }
 
