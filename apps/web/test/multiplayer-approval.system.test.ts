@@ -7,7 +7,7 @@ import { platform, type Viewport } from './dev-session.ts'
 import { servedBundle, setupLeft } from './served-app.ts'
 
 /**
- * Multiplayer M5 on the real app (docs/research/multiplayer-web-2026-12-06.md): the phone approval from an invitation to
+ * Multiplayer M5 on the real app (research/multiplayer-web-2026-12-06.md): the phone approval from an invitation to
  * everyone's receipt. One real `notre serve`, the owner's page at 1280 px and a member invitation's page (named Bea, allowed
  * to approve) at 390 px on one thread whose run parks on a write. Bea approves on her phone; both pages then read
  * "Approved by Bea" where the buttons were, and the owner never pressed anything.

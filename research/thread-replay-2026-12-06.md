@@ -84,7 +84,7 @@ Disagreements and how they were settled:
 | Phone                  | The dock takes the composer's place (the composer is inert in replay): rail with a 44 px hit area, then one row of 44 px controls                 |
 | One player             | The `.notrereplay` page and the thread mode draw the same scrubber; the tape's waypoints are its markers                                          |
 
-Deferred (in [plans/31-deferred.md](../../plans/31-deferred.md)): fork at a marker; per-actor lanes; followers
+Deferred (in [plans/31-deferred.md](../plans/31-deferred.md)): fork at a marker; per-actor lanes; followers
 playing in sync (presence carries committed seeks, not play state and rate); merging new events while replaying;
 the workspace tree at the playhead (checkpoints are per turn, not per edit).
 

@@ -86,7 +86,7 @@ describe('resolverFor', () => {
   it('resolves plans and docs Markdown and the stamps file, nothing else', () => {
     assert.strictEqual(Option.getOrUndefined(MergeTool.resolverFor('plans/31-deferred.md')), MergeTool.unionAdditions)
     assert.strictEqual(Option.getOrUndefined(MergeTool.resolverFor('plans/work/open-work-2026-12-07.md')), MergeTool.unionAdditions)
-    assert.strictEqual(Option.getOrUndefined(MergeTool.resolverFor('docs/research/files-panel-2026-12-07.md')), MergeTool.unionAdditions)
+    assert.strictEqual(Option.getOrUndefined(MergeTool.resolverFor('research/files-panel-2026-12-07.md')), MergeTool.unionAdditions)
     assert.strictEqual(Option.getOrUndefined(MergeTool.resolverFor('apps/web/artifacts/capture-stamps.json')), MergeTool.mergeStamps)
     for (const path of ['README.md', 'apps/web/README.md', 'plans/31-deferred.ts', 'apps/web/artifacts/capture-stamps/scene-a.json'])
       assert.isTrue(Option.isNone(MergeTool.resolverFor(path)), path)

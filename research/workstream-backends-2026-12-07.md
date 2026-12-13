@@ -4,7 +4,7 @@ Owner, 2026-12-07: "could we have several at once, e.g. .md AND Linear, so agent
 and: when are changelog lines decided (`workstream.changelog` folds landed `Work-Done` trailers filtered to audience
 `user`), and is that as good as the `changelog` skill? Asked as a neutral need (`ask-rephrased`), then a two-round
 council through the official CLIs, read-only, answers verbatim below: Claude Opus 5.5 (Claude A account), GPT 6.2 Sol
-(Codex), DeepSeek 4.1 Flash (OpenCode Go). Decision rows: [plans/work/work-hierarchy.md](../../plans/work/work-hierarchy.md) §2.
+(Codex), DeepSeek 4.1 Flash (OpenCode Go). Decision rows: [plans/work/work-hierarchy.md](../plans/work/work-hierarchy.md) §2.
 
 ## What exists (main 74756e87)
 

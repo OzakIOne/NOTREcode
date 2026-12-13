@@ -52,7 +52,7 @@ jj -R <repo> workspace add --name <agent> --revision main@origin <repo-parent>/a
    number it prints; the landing script sets the budget from the build on the integrated tree.
 9. A failing test that the known-reds file lists (`known-reds.txt`, plan-and-delegate §11) is main's red, not yours:
    name it in the report and move on.
-10. Never edit `docs/research/README.md` (generated: start your note with a `# ` heading and run `node --run regen`) or a
+10. Never edit `research/README.md` (generated: start your note with a `# ` heading and run `node --run regen`) or a
     capture stamp by hand (the capture runners write `apps/web/artifacts/capture-stamps/`).
 
 ## Report

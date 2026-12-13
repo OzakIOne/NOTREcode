@@ -39,7 +39,7 @@ import { DiscoverSteps } from './discover-panel.ts'
 import { render } from './discover-render.ts'
 
 /**
- * Discover, the marketplace (owner round 28 item 5; docs/research/marketplace-2026-12-05.md): search first and the
+ * Discover, the marketplace (owner round 28 item 5; research/marketplace-2026-12-05.md): search first and the
  * categories under it (Raycast Store), a card per plugin with its pitch and a one-click switch (VS Code's Install on
  * the row), and a page per plugin with its screenshots, what it adds (VS Code's Feature Contributions, from
  * `plugins.anatomy`), its features, use cases and setup steps. Every read is an operation — `plugins.catalog`, which the

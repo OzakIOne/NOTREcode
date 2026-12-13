@@ -17,11 +17,11 @@ import { Scrub, ScrubberEvents } from './scrub.ts'
  * reports what a person asked for, so a key, a palette row, WebMCP and a follower move it the same way.
  *
  * References: rrweb's player (skip inactive, drawn here as a band), YouTube's chapter ticks and 44 px phone rail,
- * Perfetto's zoom around a point and its Fit, NLE `,` / `.` stepping (docs/research/thread-replay-2026-12-06.md). On a
+ * Perfetto's zoom around a point and its Fit, NLE `,` / `.` stepping (research/thread-replay-2026-12-06.md). On a
  * phone a thread replay's transport is one row of icons with the time and the step count (YouTube's and the iOS player's
  * `0:48 / 6:44`), and skip idle, speed, zoom, Who and File wait in a bottom sheet of settings rows behind one button:
  * YouTube's sheet with its drag handle and its checked picker list, iOS Settings' switch and value rows
- * (docs/research/r46-replay-phone-2026-12-06.md).
+ * (research/r46-replay-phone-2026-12-06.md).
  */
 
 const replaySpeeds = [0.5, 1, 2, 4] as const

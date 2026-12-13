@@ -36,7 +36,7 @@ import { TextKit } from '@notrecode/runtime-contracts/text'
  * A first read the server refuses (a paired phone with no grant) is not an error the person caused: like GitHub's and
  * Tailscale's "ask an admin" states it is the panel's own empty shape — what it cannot read, why, the command its owner
  * runs as a block with Copy, and Check again — never a red line under a button that cannot work
- * (docs/research/panels-b14-2026-12-06.md).
+ * (research/panels-b14-2026-12-06.md).
  */
 
 const stateLabels = {

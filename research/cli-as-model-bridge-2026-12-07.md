@@ -196,5 +196,5 @@ passes the kill test above. What would drop it: a `cache_read` share under 70 % 
 
 ## Decision row
 
-Recorded in [plans/work/agent-profiles-and-evals.md](../../plans/work/agent-profiles-and-evals.md) §7 (`CANDIDATE`), the
+Recorded in [plans/work/agent-profiles-and-evals.md](../plans/work/agent-profiles-and-evals.md) §7 (`CANDIDATE`), the
 plan whose §3 already owns the runtimes. It restates and narrows rank 12 of the daily-driver note.

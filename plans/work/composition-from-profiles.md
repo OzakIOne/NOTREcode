@@ -392,7 +392,7 @@ startup no slower than today is a hard gate, sizes are a target. Owner S11 (2026
 one binary, so packs, the pack load plan, `plugins sync` and the release split (C3–C6) are `REJECTED`
 ([31-deferred](../31-deferred.md#composition-manifests-and-the-loader-tables)). C0b's size breakdown is in
 [binary-size.md](../../apps/cli/bench/binary-size.md). The research and council answers stay in
-[cli-core-split-2026-12-06](../../docs/research/cli-core-split-2026-12-06.md).
+[cli-core-split-2026-12-06](../../research/cli-core-split-2026-12-06.md).
 
 The plugin index of §2.2 is what "a small core that loads the plugins a profile names" becomes without packs: the
 release still carries every first-party plugin, the profile decides which ones load.

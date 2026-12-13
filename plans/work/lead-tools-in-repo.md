@@ -33,7 +33,7 @@ names a machine or a personal path"), accounts from the installation's `ai-accou
 | `briefs/00-rules.md` | helper rules 1–32: workspaces, jj, remote batches, accounts, cleanup | `AGENTS.md`, `.agents/skills/plan-and-delegate` (+ `references/landing-checklist.md`), `verify-notrecode` | split: general rules → `AGENTS.md`/skills; accounts and this fleet's names → stay in `briefs/` |
 | `queue.md`, `recap-*.md` | lead's queue log; work recaps | `.agents/skills/work-recap`, `plugins/workstream` (`workstream.board`) | recaps → skill output following the `changelog` skill; the queue log stays personal |
 | `daily-driver-checklist-*.md`, `qs-*.md` | audits of main; quality-session reports | `.agents/skills/quality-session`, `verification/quality/` | `verification/quality/<date>-<surface>.md`, rows that need fixing → `plans/17-verification-debt.md` |
-| `answers-*.md`, `council/` | council and outside-read answers | `ask-council`, `blind-council`, `docs/research/` | the answers worth keeping → `docs/research/<topic>-<date>.md`; the rest stays personal |
+| `answers-*.md`, `council/` | council and outside-read answers | `ask-council`, `blind-council`, `research/` | the answers worth keeping → `research/<topic>-<date>.md`; the rest stays personal |
 | `incidents/` | postmortems of stuck runs | `plans/17-verification-debt.md`, no incidents home | `docs/incidents/<date>-<slug>.md`, one template; `AGENTS.md` says where a postmortem goes |
 | `executors.txt`, `executor-common.txt` | thread ids of executor threads; brief header | `plugins/delegation`, `plugins/workstream`, skill `plan-and-delegate/references/executor-brief.md` | skill/brief template; the id list stays personal |
 

@@ -3,7 +3,7 @@
 Owner round 28, item 5: "a real marketplace: feature list + screenshots per plugin, discover, preview, quick install;
 polish `notre setup` like Linear; a publishing story (GitHub, npm, custom registries, R2, atproto)". What the best
 software does, what notrecode does today, and what to copy. Decisions live in
-[plans/work/marketplace-plan.md](../../plans/work/marketplace-plan.md). Anything marked _(recall)_ was remembered, not
+[plans/work/marketplace-plan.md](../plans/work/marketplace-plan.md). Anything marked _(recall)_ was remembered, not
 re-read today (golden rule 19).
 
 ## 1. Store pages

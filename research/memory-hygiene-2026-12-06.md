@@ -2,7 +2,7 @@
 
 Owner ask (2026-12-06): a "dump" pass that moves what belongs in the code (AGENTS.md, docs, skills, tests) out of a
 project's memory, a "purify" pass over personal and feedback notes, and an easy DSH → notrecode transfer of memory and
-threads with an agent cherry-picking. The plan this feeds is [plans/work/memory-hygiene.md](../../plans/work/memory-hygiene.md),
+threads with an agent cherry-picking. The plan this feeds is [plans/work/memory-hygiene.md](../plans/work/memory-hygiene.md),
 which also maps what exists (notrecode memory, sessions import, the DSH store schema read read-only, dshfiles memory).
 
 ## References

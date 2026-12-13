@@ -2,7 +2,7 @@
 
 Status: `DECIDED` 2026-12-06 for the rows in §2 (owner ask 2026-12-06; council of three providers converged at 8/10
 each after three rounds). Nothing is built yet. Research and the answers verbatim:
-[docs/research/memory-hygiene-2026-12-06.md](../../docs/research/memory-hygiene-2026-12-06.md).
+[research/memory-hygiene-2026-12-06.md](../../research/memory-hygiene-2026-12-06.md).
 
 Owner: "a 'dump' of a project's memory: look at all memories of a project and extract everything that should live in
 the code instead (AGENTS.md, docs, skills, tests) and put it there; and a 'purify' action: an agent goes over
@@ -42,7 +42,7 @@ Plus: transfer DSH memory and threads to notrecode easily, cherry-picking memory
 | MH16 | Nothing a proposal applies deletes: archive sets `archived_at`; rewrite, shorten and merge write a new note that `replaces` the old ones and archive them with the reason | DECIDED   | Owner: "no memory is ever truly deleted"; Notion history, Gmail archive                                                                   |
 | MH17 | `memory.archive` / `memory.unarchive` (named for the owner's "unarchivable"; MH1's `memory.restore`), archived notes leave search and the digest, `memory.list { status }` and `memory.search { includeArchived }` find them; the web panel and the TUI archive instead of Forget, `memory.forget` stays the CLI/MCP hard delete with `confirm: true` (privacy) | DECIDED   | Owner ask; Gmail archive with Undo, no dialog (ux-patterns U1)                                                                              |
 | MH18 | `memory.clean` is the first pass: deterministic, no model (replaced notes and older exact copies → archive, two notes of one scope and kind sharing ≥ 55% of their words → merge, a note over 400 bytes → its leading sentences); a note already in a pending item is not proposed twice | DECIDED   | Free, reviewable start; purify's model pass and distill (MH4, MH6) propose through `memory.propose`                                        |
-| MH19 | Settings › Memory has three tabs, Notes, Archived and Review (with the pending count), in its URL state (`p.memory.view`); Review draws each item as a removed and an added line with Apply / Skip, and the card head has Apply all N / Skip all | DECIDED   | GitHub suggested changes, Linear triage count; visual council in docs/research/memory-review-2026-12-07.md                                 |
+| MH19 | Settings › Memory has three tabs, Notes, Archived and Review (with the pending count), in its URL state (`p.memory.view`); Review draws each item as a removed and an added line with Apply / Skip, and the card head has Apply all N / Skip all | DECIDED   | GitHub suggested changes, Linear triage count; visual council in research/memory-review-2026-12-07.md                                 |
 
 ## 3. Operations (every channel, from one declaration)
 

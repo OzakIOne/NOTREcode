@@ -156,9 +156,9 @@ describe('AGENTS.md checks', () => {
       const root = yield* fs.makeTempDirectoryScoped()
       const write = (file: string, text: string) =>
         Effect.flatMap(fs.makeDirectory(path.dirname(path.join(root, file)), { recursive: true }), () => fs.writeFileString(path.join(root, file), text))
-      const file = 'docs/research/note.md'
+      const file = 'docs/guide/note.md'
       yield* write('.gitignore', 'docs/reference/\n')
-      yield* write('docs/research/sibling.md', '# Sibling\n')
+      yield* write('docs/guide/sibling.md', '# Sibling\n')
       yield* write(file, '# Note\n\nSee [sibling](sibling.md), [gone](gone.md), [builder](/builder/), [config](../reference/config.md).\n')
 
       const docs = yield* checkLinks({ root, files: [file], ignoredTargets: 'skip' })
@@ -248,8 +248,8 @@ describe('AGENTS.md checks', () => {
         Effect.flatMap(fs.makeDirectory(path.dirname(path.join(root, file)), { recursive: true }), () => fs.writeFileString(path.join(root, file), text))
       yield* write('package.json', '{}')
       yield* write('plans/here.md', '# Here\n')
-      const old = 'docs/research/old-2026-12-05.md'
-      const today = 'docs/research/today-2026-12-08.md'
+      const old = 'research/old-2026-12-05.md'
+      const today = 'research/today-2026-12-08.md'
       yield* write(old, '# Old\n\nIt cited `plans/gone.md`.\n')
       yield* write(today, '# Today\n\nIt cites `plans/gone.md`.\n')
       yield* write('plans/a.md', '# Plan\n\nSee `plans/gone.md`.\n')
@@ -273,7 +273,7 @@ describe('AGENTS.md checks', () => {
           { file: today, reason: 'invalid-baseline' },
           { file: 'plans/a.md', reason: 'invalid-baseline' },
         ],
-        'only a docs/research note dated before since keeps a stale mention as history',
+        'only a research note dated before since keeps a stale mention as history',
       )
       assert.deepStrictEqual(
         check.baselined.map(entry => entry.file),
@@ -361,7 +361,7 @@ describe('AGENTS.md checks', () => {
   // A VISION entry marked ○ or ◐ names what is missing (AGENTS.md plans rule 2): the same walk reads the catalog every
   // agent reads first, next to the links and backticked paths that point into it.
   it.effect(
-    'every relative link in AGENTS.md, PRINCIPLES.md, apps/web/DESIGN.md, live plans, .agents/skills/**/*.md and docs/**/*.md resolves, anchors included',
+    'every relative link in AGENTS.md, PRINCIPLES.md, apps/web/DESIGN.md, live plans, .agents/skills/**/*.md, docs/**/*.md and research/**/*.md resolve, anchors included',
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem
@@ -396,8 +396,8 @@ describe('AGENTS.md checks', () => {
           'A plan was renamed or retired, or a linked file was dropped: point the link at the file that now holds the content, or remove the sentence when the target is gone. A link into a gitignored path (verification/results/, node_modules/) is machine-local: cite it as code text instead.',
         )
         // `docs/` is a corpus of its own: it links to the site's routes and to pages `docs:build` generates, so those
-        // two are skipped there and its research notes are held to the same rule as a plan.
-        const docs = (yield* fs.glob('docs/**/*.md', { root })).toSorted()
+        // two are skipped there; the research notes (`research/`) are walked with it and held to the same rule as a plan.
+        const docs = [...(yield* fs.glob('docs/**/*.md', { root })), ...(yield* fs.glob('research/**/*.md', { root }))].toSorted()
         const docsCheck = yield* checkLinks({ root, files: docs, ignoredTargets: 'skip' })
         assert.isAtLeast(docsCheck.files, 150, 'the docs walk must read the research notes, the guides and the start pages')
         assert.isAtLeast(docsCheck.links, 150, 'the docs walk must read the links, not only the file names')
@@ -407,7 +407,7 @@ describe('AGENTS.md checks', () => {
           'A research note was renamed or retired, or a linked file was dropped: point the link at the file that now holds the content, or drop the link and keep the sentence as code text when the target is gone.',
         )
         // The stale-path walk is the same corpus as the link walk, on purpose: one system reads the text once, and a
-        // mention of a file that moved is the sibling of a link to it. The baseline may only hold a docs/research note
+        // mention of a file that moved is the sibling of a link to it. The baseline may only hold a research note
         // dated before its `since` (see tooling/agents-md/baseline.json); anything else is real staleness to fix.
         const baseline = Schema.decodeUnknownSync(
           Schema.fromJsonString(
@@ -423,7 +423,7 @@ describe('AGENTS.md checks', () => {
         assert.deepStrictEqual(
           mentions.stale,
           [],
-          'A backticked repo path or `node --run <script>` points at something gone: point it at the current path, or delete the mention when the file or script no longer exists. Only a docs/research note dated before baseline.json `since` may record a stale path as history.',
+          'A backticked repo path or `node --run <script>` points at something gone: point it at the current path, or delete the mention when the file or script no longer exists. Only a research note dated before baseline.json `since` may record a stale path as history.',
         )
         assert.deepStrictEqual(
           mentions.unusedBaseline,

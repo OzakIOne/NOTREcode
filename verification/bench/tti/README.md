@@ -338,4 +338,4 @@ the composer, a second on 4G. A 4× CPU profile of a warm phone load showed the 
 browser's parse and style work (~300 ms) with no single hot function, and the cold load fetched the composer's chunks
 in eight to ten `import()` waves. Not met yet: a 4× phone over Wi-Fi is ~1.0 s warm and ~1.3 s cold under this load,
 and 4G cold is bandwidth-bound (410–480 kB gz before the composer). The next costs, in order, are in
-`docs/research/web-tti-cursors-2026-12-06.md`.
+`research/web-tti-cursors-2026-12-06.md`.

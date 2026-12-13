@@ -130,7 +130,7 @@ export const generated: ReadonlyArray<Generated> = [
     // The research index: one row per note from its first heading and dated file name, so no helper edits a shared table.
     name: 'research-index',
     paths: [researchIndexFile],
-    inputs: ['docs/research/*.md'],
+    inputs: ['research/*.md'],
     regenerate: root => ['node', 'tooling/regen/research-index.ts', root],
     verify: root => ['node', 'tooling/regen/research-index.ts', root, '--check'],
   },

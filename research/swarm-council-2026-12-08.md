@@ -1,6 +1,6 @@
 # Swarm plan: council round 1 (2026-12-08)
 
-Council on [plans/work/swarm.md](../../plans/work/swarm.md), one round, three seats run from the shell per brief 18/29:
+Council on [plans/work/swarm.md](../plans/work/swarm.md), one round, three seats run from the shell per brief 18/29:
 DeepSeek 4.1 Flash `opencode-go-mathias` and `opencode-go-alex` through `lead-tools/briefs/flash-seat.sh`, and
 `gpt-6.2-sol` through `codex exec -m gpt-6.2-sol -s read-only`. Each seat received the plan verbatim and the same four
 questions. Answers are kept verbatim below, before the findings and the amendments they produced, so a later reader can

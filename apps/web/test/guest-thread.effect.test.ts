@@ -15,7 +15,7 @@ import { RunControl } from '../src/web/views/run-control-component.ts'
 import { type RunControlFacts, runControlChannels } from '../src/web/views/run-control-facts.ts'
 
 /**
- * Multiplayer M4, a guest's thread (docs/research/multiplayer-web-2026-12-06.md): the page offers only what the person
+ * Multiplayer M4, a guest's thread (research/multiplayer-web-2026-12-06.md): the page offers only what the person
  * may do. A viewer's page reads its invitation's rights, so it is never handed an Approve the server refuses, and a read
  * its credential may not make draws nothing instead of a red "not exposed" line.
  */

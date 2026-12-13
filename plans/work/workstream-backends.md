@@ -2,7 +2,7 @@
 
 Mechanical plan for the tracker adapters [work-hierarchy.md](work-hierarchy.md) WH28 decided (owner, 2026-12-07:
 "several at once, e.g. .md AND Linear"). Research and council:
-[docs/research/workstream-backends-2026-12-07.md](../../docs/research/workstream-backends-2026-12-07.md). B1 is built and
+[research/workstream-backends-2026-12-07.md](../../research/workstream-backends-2026-12-07.md). B1 is built and
 queued for the lander (`l-ws-backend-b1`), B2 and B3 are built, and B4–B9 wait on the sync engine (below) and on the
 decisions, every one of which is now answered at the end of this plan. The lead parked it on 2026-12-07 after the keeper
 landed.

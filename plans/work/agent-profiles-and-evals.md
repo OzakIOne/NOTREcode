@@ -152,7 +152,7 @@ best-of-N batch per case with the matrix as its candidate list, plus isolated ho
 | A `role-maker` role (a button on every role, itself included) that tunes a role's tools, skills, MCP servers, instructions, model and effort from its eval results. | CANDIDATE |
 | The CLI-as-model bridge (dshfiles' shape: `claude -p --tools ''` with the harness's loop and its tools over a bridge MCP server) | CANDIDATE |
 
-Narrowed by two seats over two rounds ([docs/research/cli-as-model-bridge-2026-12-07.md](../../docs/research/cli-as-model-bridge-2026-12-07.md)): t3code is *not* the bridge —
+Narrowed by two seats over two rounds ([research/cli-as-model-bridge-2026-12-07.md](../../research/cli-as-model-bridge-2026-12-07.md)): t3code is *not* the bridge —
 it runs the CLI as the agent through the Claude Agent SDK and the Codex app-server — and dshfiles is the only bridge in
 our references. Both seats say the useful half is the **MCP bridge inside agent mode** (which the runtimes already have,
 ranks 1, 2 and 5 of the daily-driver note), not a second loop: `claude -p` is still an agent loop, so `--tools ''` buys

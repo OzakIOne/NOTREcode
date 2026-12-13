@@ -11,7 +11,7 @@ list, not from the code.
 
 ## 1. Pick
 
-1. Start from written research (`docs/research/*`), not from a blank page. Each idea names where it was seen and
+1. Start from written research (`research/*`), not from a blank page. Each idea names where it was seen and
    what nobody does yet.
 2. Pick 4: 2 safe and high-value, 2 creative. Skip anything already built or queued; check the plans first.
 3. Each one must fit one helper in a few hours, as a plugin or a contribution with a visible UI.
@@ -22,7 +22,7 @@ list, not from the code.
    operations on every channel, typed page commands, phone 390 px, works when other plugins are off.
 2. At least one test that proves the core behaviour, written first.
 3. Screenshots at 1280 and 390 px under `apps/web/artifacts/poc-<date>/<slug>/`, looked at, not just taken.
-4. `docs/research/poc-<slug>.md`: what it does, screenshots, what worked, what did not, every attempt tried and
+4. `research/poc-<slug>.md`: what it does, screenshots, what worked, what did not, every attempt tried and
    dropped (one line each, with why), open questions, and a verdict: keep, iterate or drop.
 5. Honest scope: say what the PoC does not do. A data source it only approximates is named as such.
 

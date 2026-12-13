@@ -1,8 +1,8 @@
 # Beyond the watchtower: ideas from software nobody benchmarks a harness against (2026-12-05)
 
 Question (owner round 20, item 5): which software that is **not** on the watchtower list
-([plugins/watchtower](../../plugins/watchtower/README.md)), not in [plans/15-inspiration.md](../../plans/15-inspiration.md)
-or [COMPARISON.md](../../COMPARISON.md), and not a mainstream UX darling (Linear, Figma, Notion, Raycast, Arc…) has an
+([plugins/watchtower](../plugins/watchtower/README.md)), not in [plans/15-inspiration.md](../plans/15-inspiration.md)
+or [COMPARISON.md](../COMPARISON.md), and not a mainstream UX darling (Linear, Figma, Notion, Raycast, Arc…) has an
 idea worth stealing for a plugin-first multi-agent harness?
 
 Method. Candidates came from live programming, notebooks, durable-execution dashboards, automation tools,
@@ -53,7 +53,7 @@ refused in a production profile. For agent work this is the cheapest way to iter
 re-paying tokens or hitting live systems.
 
 notrecode today: `runs.retry` replays a failed run, `runs.skip` replaces one pending activity, and `runs.replay` exists
-([plugins/runs](../../plugins/runs/README.md)); a fork-from-step with edited input and dev-only pinned outputs are not
+([plugins/runs](../plugins/runs/README.md)); a fork-from-step with edited input and dev-only pinned outputs are not
 listed there.
 
 ### 3. "What changed this, and why" from the changed thing — Home Assistant activity and traces
@@ -101,7 +101,7 @@ Steal. A `failures` view over operation failures and failed runs: fingerprint by
 hash)` with rule contributions to regroup; breadcrumbs are the last N spans of the same correlation id; the suspect is
 the plugin version hash or jj revision that first produced the fingerprint, and the owner is that revision's or plugin's
 owner (golden rule 13). It gives self-improve and the steward one deduplicated queue instead of raw traces. notrecode
-today: [plugins/self-improve](../../plugins/self-improve/README.md) records friction signals; grouping by fingerprint with
+today: [plugins/self-improve](../plugins/self-improve/README.md) records friction signals; grouping by fingerprint with
 a suspect revision `⚠`.
 
 ### 6. "What is different about the bad ones" — Honeycomb BubbleUp
@@ -139,7 +139,7 @@ after one plays, in order or at random ([launching clips](https://www.ableton.co
 Steal. A session grid for multi-agent work: rows are tasks, columns are agents/models/presets, each cell a run you can
 launch, stop or relaunch; a scene launches a whole row (best-of-N across columns); a follow action says what happens
 after a cell finishes (review it, launch the next row, stop the siblings). "Record into arrangement" squashes the chosen
-cell of each row into the linear jj history. notrecode today: [plugins/best-of](../../plugins/best-of/README.md) and
+cell of each row into the linear jj history. notrecode today: [plugins/best-of](../plugins/best-of/README.md) and
 workflows exist; a launch grid with follow actions and a commit-the-takes step `⚠`.
 
 ## Also worth taking (ranked 9–20)
@@ -178,4 +178,4 @@ layer, (2) `runs.fork` in `plugins/runs` plus a dev-only `pins` plugin, (3) caus
 and near-miss records in `triggers`, (4) a palette part generated from op Schemas, (5) and (6) query operations over
 stored spans in `observability`/`self-improve`, (7) a `scaffold` operation in `plugin-manager`, (8) a grid view over
 `best-of` and `workflows`. Promoting any of them needs a `CANDIDATE` row in
-[plans/15-inspiration.md](../../plans/15-inspiration.md) first.
+[plans/15-inspiration.md](../plans/15-inspiration.md) first.

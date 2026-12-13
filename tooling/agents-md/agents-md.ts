@@ -10,7 +10,7 @@ import { makeIgnoreCheck } from './gitignore.ts'
  * a research note outlives the plan it cites. The same walk also checks a backticked repo path or `node --run <script>`
  * mention: a path whose directory still exists but whose file does not (ratchet's W103) was renamed or deleted, and a
  * script `package.json` does not define cannot run. A path from another checkout names its project in the same span
- * (`t3code docs/x.md`), so it is prose rather than this repository's path. Only a `docs/research/` note dated before the
+ * (`t3code docs/x.md`), so it is prose rather than this repository's path. Only a `research/` note dated before the
  * baseline's `since` may
  * be baselined: it records what was true the day it was written. Every other missing mention is real staleness, fixed by
  * pointing it at the current path or deleting it. Adapted from the dshfiles AGENTS.md "Skills" section (same author,
@@ -63,7 +63,7 @@ export interface VisionProblem {
 }
 
 /**
- * What a stale mention must satisfy to be accepted as history: it sits in a `docs/research/` note whose date is before
+ * What a stale mention must satisfy to be accepted as history: it sits in a `research/` note whose date is before
  * `since`. A note records what was true the day it was written, so a path it cited may be gone today; the check reports
  * the span outside such a note, and a baseline entry for anything else is refused (`invalid-baseline`).
  */
@@ -148,7 +148,7 @@ export const lessonChecks = {
   },
   'agents-md:links': {
     command: 'node --run test:unit -- tooling/agents-md/test/agents-md.test.ts',
-    detail: 'every relative link in AGENTS.md, PRINCIPLES.md, apps/web/DESIGN.md, the skills, the live plans and docs/ resolves',
+    detail: 'every relative link in AGENTS.md, PRINCIPLES.md, apps/web/DESIGN.md, the skills, the live plans, docs/ and research/ resolves',
   },
   'agents-md:mentions': {
     command: 'node --run test:unit -- tooling/agents-md/test/agents-md.test.ts',
@@ -597,7 +597,7 @@ interface UnusedBaseline {
  * Checks every backticked repo path and `node --run <script>` mention of `files` against the repository: a path whose
  * directory still exists but whose file does not was renamed or deleted (a directory that is gone is a proposal, not a
  * stale path), and a script `package.json` does not define cannot run. `baseline` accepts a finding only when it sits in
- * a `docs/research/` note dated before its `since`; any other baselined finding is reported as `invalid-baseline`, and a
+ * a `research/` note dated before its `since`; any other baselined finding is reported as `invalid-baseline`, and a
  * baseline entry with no finding left is reported too, so the file only ever shrinks. A gitignored target is generated or
  * machine-local (it regenerates from a source that is in the tree), so it is skipped rather than reported.
  */
@@ -614,7 +614,7 @@ export const checkMentions = Effect.fn('agents-md check mentions')(function* (in
   const noteDate = (file: string) => /-(\d{4}-\d{2}-\d{2})/u.exec(file)?.[1]
   const historical = (file: string) => {
     const date = noteDate(file)
-    return file.startsWith('docs/research/') && date !== undefined && input.baseline !== undefined && date < input.baseline.since
+    return file.startsWith('research/') && date !== undefined && input.baseline !== undefined && date < input.baseline.since
   }
   const baselined = new Map<string, MentionBaseline['stalePaths'][number]>()
   const key = (file: string, mention: string) => `${file}\u0000${mention}`
@@ -642,7 +642,7 @@ export const checkMentions = Effect.fn('agents-md check mentions')(function* (in
       // `.notrecode/` is a project's runtime home, and `.claude/` and `.codex/` are the other harnesses' homes in a person's
       // project: their files are written by a person, not shipped, even when a checkout has a local one.
       if (/^\.(?:notrecode|claude|codex)\//u.test(mention.target)) continue
-      // Only a path under a directory the repository still has is a repo path: `docs/research/ideas/x.ts` names a
+      // Only a path under a directory the repository still has is a repo path: `research/ideas/x.ts` names a
       // proposal, and no moved file can be inferred from a directory that never existed.
       const top = yield* fs.stat(path.join(input.root, mention.target.split('/')[0] ?? '')).pipe(Effect.option)
       if (Option.isNone(top) || top.value.type !== 'Directory') continue

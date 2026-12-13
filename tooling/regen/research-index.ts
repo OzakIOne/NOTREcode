@@ -3,11 +3,11 @@ import * as NodeServices from '@effect/platform-node/NodeServices'
 import { Effect, FileSystem, Path, Schema, Stdio } from 'effect'
 
 /**
- * docs/research/README.md, generated: one row per note from its first heading and the date its file name ends with,
+ * research/README.md, generated: one row per note from its first heading and the date its file name ends with,
  * newest first. It was a hand-kept table every research helper edited, so parallel lines conflicted in it at every
  * landing; a note now indexes itself by being written.
  */
-export const researchIndexFile = 'docs/research/README.md'
+export const researchIndexFile = 'research/README.md'
 
 class ResearchIndexStale extends Schema.TaggedError<ResearchIndexStale>()('ResearchIndexStale', { message: Schema.String, hint: Schema.String }) {}
 
@@ -30,7 +30,7 @@ const intro = [
   '',
   'Long-form research notes: what other software does, with sources, and what it means for notrecode. A note is evidence,',
   'not a decision: decisions go to a status-tagged row in `plans/*.md`, adopt / adapt / reject verdicts to',
-  '[plans/15-inspiration.md](../../plans/15-inspiration.md), and reusable rules to `.agents/skills/`. Name a note',
+  '[plans/15-inspiration.md](../plans/15-inspiration.md), and reusable rules to `.agents/skills/`. Name a note',
   '`<topic>-<yyyy-mm-dd>.md` and start it with a `# ` heading that says the question it answers; sources are cited as',
   'links, fetched pages are quoted as data.',
   '',
@@ -41,8 +41,8 @@ const intro = [
 const outro = [
   '',
   'The distilled checklist agents apply while building UI is the `ux-patterns` skill',
-  '([.agents/skills/ux-patterns/SKILL.md](../../.agents/skills/ux-patterns/SKILL.md)); the multiplayer research feeds',
-  '[plans/work/multiplayer.md](../../plans/work/multiplayer.md).',
+  '([.agents/skills/ux-patterns/SKILL.md](../.agents/skills/ux-patterns/SKILL.md)); the multiplayer research feeds',
+  '[plans/work/multiplayer.md](../plans/work/multiplayer.md).',
   '',
 ]
 
@@ -66,7 +66,7 @@ const render = (notes: ReadonlyArray<Note>) => {
 const build = Effect.fn('research index build')(function* (root: string) {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
-  const dir = path.join(root, 'docs/research')
+  const dir = path.join(root, 'research')
   const files = (yield* fs.readDirectory(dir)).filter(file => file.endsWith('.md') && file !== 'README.md')
   const notes = yield* Effect.forEach(files, file => Effect.map(fs.readFileString(path.join(dir, file)), text => ({ file, text })))
 

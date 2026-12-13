@@ -134,7 +134,7 @@ const mergeStamps = (sides: Sides): Option.Option<string> => {
 /** The resolver for a repository path; none for any path a person has to resolve. */
 const resolverFor = (path: string): Option.Option<(sides: Sides) => Option.Option<string>> => {
   if (path === 'apps/web/artifacts/capture-stamps.json') return Option.some(mergeStamps)
-  if (/^(plans|docs)\/.+\.md$/.test(path)) return Option.some(unionAdditions)
+  if (/^(plans|docs|research)\/.+\.md$/.test(path)) return Option.some(unionAdditions)
   return Option.none()
 }
 

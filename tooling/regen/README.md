@@ -32,7 +32,7 @@ land tool restores from `main` before rebasing a stack, and what a lint or a tes
 | `packages/sdk`     | `packages/sdk/src/generated/operations.ts`                 | `tools.list` (`packages/sdk/src/bin/sdk-gen.ts`)        |
 | `docs/reference`   | `docs/reference/commands.md`, `config.md`, `operations.md` | the registry (`node docs/src/main.ts reference`)        |
 | `cli-alias-levels` | `apps/cli/src/command-aliases.gen.ts`                      | the declared commands (`tooling/regen/alias-levels.ts`) |
-| `research-index`   | `docs/research/README.md`                                  | each note's first heading and dated file name           |
+| `research-index`   | `research/README.md`                                       | each note's first heading and dated file name           |
 
 The order matters: the lockfile first, then the SDK, then the docs (the docs boot the CLI).
 

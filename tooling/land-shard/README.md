@@ -91,7 +91,7 @@ the previous version beside it as `<script>.bak-shard`.
 
 The same change made a conflict in the research index, the scene index, a `*.gen.json`, a `generated/` file or a capture
 stamp count as generated in a batch (take the incoming side, regenerate once): every line regenerates
-`docs/research/README.md`, so two lines in one batch always conflicted there. `test/land-git-batch-stub.sh [<land-git.sh>]`
+`research/README.md`, so two lines in one batch always conflicted there. `test/land-git-batch-stub.sh [<land-git.sh>]`
 stages two such lines through the lander's own `stage` in a scratch repository (5/5 on the new script, 0/5 on
 `land-git.sh.bak-shard`, which refuses the second line as CONFLICTS).
 

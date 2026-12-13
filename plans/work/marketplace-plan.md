@@ -1,6 +1,6 @@
 # Marketplace, onboarding and publishing
 
-Owner round 28 item 5. Research: [docs/research/marketplace-2026-12-05.md](../../docs/research/marketplace-2026-12-05.md).
+Owner round 28 item 5. Research: [research/marketplace-2026-12-05.md](../../research/marketplace-2026-12-05.md).
 Status tags as in [plans/README.md](../README.md). Rows marked `OPEN` wait for the notrecode lead.
 
 ## Decisions

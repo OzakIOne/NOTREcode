@@ -70,13 +70,13 @@ describe('the generated list', () => {
       'docs/reference/commands.md',
       'docs/reference/config.md',
       'docs/reference/operations.md',
-      'docs/research/README.md',
       'packages/runtime/src/builtin-entries.gen.ts',
       'packages/runtime/src/plugin-loaders.gen.ts',
       'packages/sdk/src/generated/operations.ts',
       'plugins/plugin-manager/src/marketplace.gen.json',
       'plugins/ui-kit/src/kit-sources.gen.ts',
       'pnpm-lock.yaml',
+      'research/README.md',
     ])
   })
 

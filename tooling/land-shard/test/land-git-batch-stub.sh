@@ -12,7 +12,7 @@ check() { if eval "$2"; then echo "ok   $1"; pass=$((pass + 1)); else echo "FAIL
 export HOME=$S GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 git init -q --bare "$S/origin.git"
 git init -q -b main "$S/seed" && cd "$S/seed" || exit 1
-mkdir -p apps/web/src plugins/a plugins/b docs/research plans tooling/land-line; echo "# Research" >docs/research/README.md
+mkdir -p apps/web/src plugins/a plugins/b research plans tooling/land-line; echo "# Research" >research/README.md
 printf '# Deferred\n\n| id | what |\n| -- | ---- |\n' >plans/31-deferred.md
 cat >tooling/land-line/merge-tool.ts <<'JS'
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -26,7 +26,7 @@ echo a >plugins/a/x.ts; echo b >plugins/b/x.ts
 git add -A && git commit -qm base && git remote add origin "$S/origin.git" && git push -q origin main
 for b in a b; do
   git checkout -q -b "$b" main
-  echo "$b changed" >"plugins/$b/x.ts"; echo "- note $b" >>docs/research/README.md
+  echo "$b changed" >"plugins/$b/x.ts"; echo "- note $b" >>research/README.md
   printf '| d3%s | row added by %s |\n' "$b" "$b" >>plans/31-deferred.md; git commit -qam "feat: $b"
   n=$([ "$b" = a ] && echo 120_000 || echo 110_000)
   sed -i.bak "s/entryGzipBytes: 100_000/entryGzipBytes: $n/" apps/web/src/bundle-size.ts && rm -f apps/web/src/bundle-size.ts.bak

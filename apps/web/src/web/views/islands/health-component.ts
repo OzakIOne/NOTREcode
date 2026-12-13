@@ -20,7 +20,7 @@ import { buttonClasses } from '@notrecode/web-plugin/button-classes'
  * failed usage records, inbox observers and deliveries, trace exports — and what `installation.doctor` finds. An Effect
  * UI island (`effect-ui/island.ts`) opened as a Settings tab.
  *
- * It replicates Sentry's issue stream and GitHub's checks list (docs/research/panels-b14-2026-12-06.md): one row per
+ * It replicates Sentry's issue stream and GitHub's checks list (research/panels-b14-2026-12-06.md): one row per
  * failure titled by what broke, its source in mono and how often and how lately it happened under it, a state chip at
  * the end; a failing row opens on its hint, the command that fixes it as a block to copy, its last error and Dismiss, a
  * recovered row folds until pressed. The page's two actions (Re-check, Run doctor) sit once at the top, and the doctor's

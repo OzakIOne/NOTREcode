@@ -1,6 +1,6 @@
 # The section's `Open …` row: where it does not appear yet (r85, 2026-12-08)
 
-`docs/research/settings-forms-2026-12-07.md` § "Item 5" holds the design and what landed: a settings section whose plugin
+`research/settings-forms-2026-12-07.md` § "Item 5" holds the design and what landed: a settings section whose plugin
 declares a view that opens alone ends with one `Open <view> →` row, read from the panel kinds the layout registered. This
 note is the remainder: the sections that show no row, why, and the cheapest fix for each.
 

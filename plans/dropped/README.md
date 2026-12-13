@@ -7,7 +7,7 @@ decision, recorded in the plan that owns the topic; then its row here goes.
 Not here on purpose: the architectural anti-goals in [09-decisions.md](../09-decisions.md#rejected) (constraints every
 change keeps), adopt / adapt / reject verdicts on other projects in [15-inspiration.md](../15-inspiration.md) and
 [25-dshfiles-dx-review.md](../25-dshfiles-dx-review.md), measured verdicts in their evidence docs
-([20-build.md](../20-build.md)), and the dropped attempts a PoC records in its own `docs/research/poc-*.md`.
+([20-build.md](../20-build.md)), and the dropped attempts a PoC records in its own `research/poc-*.md`.
 
 1. [architecture.md](architecture.md): kernel, runtime, storage and boot ideas.
 2. [web-and-ui.md](web-and-ui.md): web shell, thread view and WebMCP ideas.

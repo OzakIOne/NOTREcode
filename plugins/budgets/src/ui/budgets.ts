@@ -43,7 +43,7 @@ type DraftField = typeof DraftField.Type
  * and `budgets.resume`. It reads and writes through the page's connection, and tells the header chip when a write moved
  * what it shows (`SpendChanges`, page-local).
  *
- * It replicates GitHub's Budgets and alerts page and Vercel's spend management (docs/research/panels-b14-2026-12-06.md):
+ * It replicates GitHub's Budgets and alerts page and Vercel's spend management (research/panels-b14-2026-12-06.md):
  * one row per budget named by what it counts and over what window, the id in mono under it, the spend as a bar with
  * "$5.20 of $5.00 this month" and the percent as a chip; "New budget" is the page's one primary and opens the form, which
  * asks for the limit in the metric's own unit (dollars, not micro-dollars) and names the budget itself unless told.

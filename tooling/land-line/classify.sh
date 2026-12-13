@@ -13,7 +13,7 @@ case " $budgets " in *" $f "*) echo main; exit 0 ;; esac
 case $f in
   *.png | *.webp | apps/web/artifacts/capture-stamps/*) echo main ;;
   apps/cli/artifacts/render-parity/* | apps/tui/test/__screens__/*) echo line ;;
-  .agents/skills/verify-notrecode/references/feature-map.md | tooling/ui-scenes/index.json | docs/research/README.md | *.gen.ts | *.gen.json | */generated/*) echo main-regen ;;
+  .agents/skills/verify-notrecode/references/feature-map.md | tooling/ui-scenes/index.json | research/README.md | *.gen.ts | *.gen.json | */generated/*) echo main-regen ;;
   apps/web/artifacts/capture-stamps.json) [ -d apps/web/artifacts/capture-stamps ] && echo unhandled || echo merge ;;
   plans/*.md | docs/*.md | .agents/skills/*.md) echo merge ;;
   *) echo unhandled ;;

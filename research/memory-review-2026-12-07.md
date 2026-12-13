@@ -3,7 +3,7 @@
 Owner ask (2026-12-07, r66): memory actions (purge, clean, distill, purify) "should not act directly after clicking; they
 should suggest changes in a UI where the user reviews them (memory dropped / changed / rephrased / shortened…) so no
 mistakes happen, and no memory is ever truly deleted — archive it (no longer used, still findable, unarchivable)". The
-plan rows are in [plans/work/memory-hygiene.md](../../plans/work/memory-hygiene.md) (MH15–MH19).
+plan rows are in [plans/work/memory-hygiene.md](../plans/work/memory-hygiene.md) (MH15–MH19).
 
 ## References
 

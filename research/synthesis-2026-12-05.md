@@ -3,8 +3,8 @@
 Owner round 20, items 6, 7 and 8, plus the PoC shortlist. Inputs: the four research notes of the same day
 ([ux-patterns](ux-patterns-2026-12-05.md), [inspiring-ui](inspiring-ui-2026-12-05.md),
 chat-patterns, [beyond-watchtower](beyond-watchtower-2026-12-05.md)), the multiplayer plan
-(`plans/work/multiplayer.md`), the watchtower catalog ([catalog.ts](../../plugins/watchtower/src/catalog.ts)) and its
-generated [COMPARISON.md](../../COMPARISON.md), [plans/09-decisions.md](../../plans/09-decisions.md), and the lead's
+(`plans/work/multiplayer.md`), the watchtower catalog ([catalog.ts](../plugins/watchtower/src/catalog.ts)) and its
+generated [COMPARISON.md](../COMPARISON.md), [plans/09-decisions.md](../plans/09-decisions.md), and the lead's
 decisions in `plans/work/web-thread-ux.md`, `dsh-gap-2026-12-04.md` and `additions-2026-12-04.md`.
 
 Certainty: a claim about another product comes from the research notes or a curated watchtower cell; "nobody" means
@@ -54,8 +54,8 @@ done state you can trust (O3), undo (O4), and a price before the click (O5).
 ## 8. Implicit golden rules
 
 Rules the code and the decision records already follow without a written rule. Each has its evidence; the four marked
-**added** are now golden rules 16–19 in [AGENTS.md](../../AGENTS.md) and corollaries in
-[PRINCIPLES.md](../../PRINCIPLES.md). The others are debatable or too narrow and stay here as proposals.
+**added** are now golden rules 16–19 in [AGENTS.md](../AGENTS.md) and corollaries in
+[PRINCIPLES.md](../PRINCIPLES.md). The others are debatable or too narrow and stay here as proposals.
 
 | #   | Proposed wording                                                                                                                                                                                                                                             | Evidence                                                                                                                                                                                                                                                                                                                                  | Status                                                                                          |
 | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |

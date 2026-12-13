@@ -6,7 +6,7 @@ description: Checklist of proven interaction patterns from Linear, Superhuman, R
 # UX patterns
 
 Golden rule 9 of plugin writing says "borrow good UX before inventing it". This is the borrowed set, distilled from
-[docs/research/ux-patterns-2026-12-05.md](../../../docs/research/ux-patterns-2026-12-05.md) (sources there). Read
+[research/ux-patterns-2026-12-05.md](../../../research/ux-patterns-2026-12-05.md) (sources there). Read
 [apps/web/DESIGN.md](../../../apps/web/DESIGN.md) first: it owns the visual language (tokens, radii, density, motion);
 this skill owns behaviour.
 

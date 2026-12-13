@@ -89,7 +89,7 @@ done
    artefact such as "`plans/` missing" or "screenshots absent"), ⚠ not traced. Record main's numbers, not the seat's.
 3. Fold confirmed claims into the matching `plans/*.md` as a claims table, decisions and failing-first slices; never
    promote a seat's proposal past `PREFERRED` without the owner.
-4. Write `docs/research/blind-council-<date>.md` (indexed): question × seat scores with confidence, failed seats,
+4. Write `research/blind-council-<date>.md` (indexed): question × seat scores with confidence, failed seats,
    what verification confirmed and discarded, where each question was folded.
 
 ## Red flags

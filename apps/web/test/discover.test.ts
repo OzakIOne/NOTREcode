@@ -23,7 +23,7 @@ import {
 import { IslandEvents } from '../src/web/effect-ui/island.ts'
 
 /**
- * Discover as the marketplace (owner round 28 item 5; docs/research/marketplace-2026-12-05.md): every plugin
+ * Discover as the marketplace (owner round 28 item 5; research/marketplace-2026-12-05.md): every plugin
  * `plugins.catalog` answers is a card with its pitch, its features and a one-click switch; search and categories narrow
  * the grid; a plugin's page shows its screenshots, what it adds (`plugins.anatomy`) and what turning it off takes
  * (`plugins.impact`). Each read is settled with the answer its operation gives, so the panel is tested as the shell

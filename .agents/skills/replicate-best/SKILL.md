@@ -25,7 +25,7 @@ had skipped this step; the work that landed first time had done it.
 
 ## 2. Study precisely
 
-Write `docs/research/<topic>-<date>.md`, starting with a `# ` heading that names the question (`node --run regen` indexes it in `docs/research/README.md`; never edit that table):
+Write `research/<topic>-<date>.md`, starting with a `# ` heading that names the question (`node --run regen` indexes it in `research/README.md`; never edit that table):
 
 1. For each reference: the screen's anatomy (regions, hierarchy), measurements (row height, paddings, radii, type
    sizes), states (empty, loading, error, huge, narrow, phone), interactions (keys, hover, drag, undo), and what

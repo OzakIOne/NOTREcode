@@ -13,8 +13,8 @@ main `190c0f28` on 2026-12-08, updated after S5 on cachyos. Related: [plans-as-s
 [best-of](../../plugins/best-of/README.md), [agent-loop prompt cache](../../plugins/agent-loop/README.md#cache-and-the-frozen-prefix).
 
 Council round 1 (2026-12-08, two Flash seats and Sol run from the shell) read this plan and its findings are folded in
-below; the verbatim answers and a findings table are in [swarm-council-2026-12-08](../../docs/research/swarm-council-2026-12-08.md).
-The item-attachment question (§7) also has an outside read: [swarm-work-items-2026-12-08](../../docs/research/swarm-work-items-2026-12-08.md).
+below; the verbatim answers and a findings table are in [swarm-council-2026-12-08](../../research/swarm-council-2026-12-08.md).
+The item-attachment question (§7) also has an outside read: [swarm-work-items-2026-12-08](../../research/swarm-work-items-2026-12-08.md).
 Round 2 is the Opus council seat and the owner's rule-15 addition (§9): its findings verbatim, then the amendments they
 produced (D11, D12, the S2 cache threshold, the S3 acceptance test, the one-layer gate and the short-tool-list arm).
 
@@ -329,7 +329,7 @@ answers "the swarm plugin is installed, but its commands are not loaded". Declar
 **Answer: no — the swarm is an execution shape, and the work item is the unit; attach by id, never add a node kind.**
 That is option A below. Two Flash seats answered a neutral description of the need (no notrecode names or repository
 context) and a light replicate-best covered GitHub, Linear, Devin, Factory and Cursor; their verbatim answers and the
-sources are in [swarm-work-items-2026-12-08](../../docs/research/swarm-work-items-2026-12-08.md). All of them converged on
+sources are in [swarm-work-items-2026-12-08](../../research/swarm-work-items-2026-12-08.md). All of them converged on
 one shape: item first, runs attached many-to-many with a role, the item view a derived rollup, evidence instead of a typed
 status, and a person closes.
 

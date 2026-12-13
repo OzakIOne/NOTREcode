@@ -14,7 +14,7 @@ cd "$(dirname "$C")/../.." || exit 1
 check apps/web/artifacts/capture-stamps.json unhandled
 check apps/cli/artifacts/render-parity/foo.txt line
 check apps/tui/test/__screens__/flow-awake-80x24.txt line
-check docs/research/README.md main-regen
+check research/README.md main-regen
 check tooling/ui-scenes/index.json main-regen
 check packages/sdk/src/generated/operations.ts main-regen
 check apps/cli/src/exposed/builtin-operations.gen.ts main-regen

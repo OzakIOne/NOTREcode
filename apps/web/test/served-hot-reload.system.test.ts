@@ -768,7 +768,7 @@ describe('notre serve: a plugin edit is live in the running server', () => {
       240_000,
     )
 
-    // Breaker caveat (plans/work/true-hmr.md, round 3 #3) and the real-server A/B (docs/research/hmr-memory-2026-12-08.md
+    // Breaker caveat (plans/work/true-hmr.md, round 3 #3) and the real-server A/B (research/hmr-memory-2026-12-08.md
     // §4): RSS swings by hundreds of MB with no trend while the heap stays flat, so an RSS bound chained fresh boots for
     // nothing. The bound counts the heap; RSS is only a ceiling. Here the launcher keeps 48 MB of Buffer (outside the JS
     // heap) per import: RSS climbs past a 40 MB bound, the heap does not.

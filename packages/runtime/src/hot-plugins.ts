@@ -49,7 +49,7 @@ export interface HotBuiltinsOptions {
   /**
    * How many megabytes this server's JS heap may hold over its baseline, through `heapWindow` settled reloads in a row,
    * before it hands the address to a fresh one on the same code (`onCoreEdit`). The heap is what a reload can leak: post-GC
-   * heap stays flat across saves on the real path (docs/research/hmr-memory-2026-12-08.md §4) while RSS swings by
+   * heap stays flat across saves on the real path (research/hmr-memory-2026-12-08.md §4) while RSS swings by
    * hundreds of MB with no trend. The baseline is the lowest heap of the `heapWindow` reloads after the first one (which
    * builds the module graph and its transform cache), and the lowest of the last `heapWindow` is what counts, so one
    * reload caught before a GC never trips it. Default 64; 0 turns it off. `NOTRECODE_HOT_MEMORY_BOUND_MB` overrides it.
