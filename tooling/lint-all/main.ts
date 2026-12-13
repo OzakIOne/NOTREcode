@@ -14,7 +14,7 @@ import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 
 const steps: ReadonlyArray<LintStep> = [
   // Every rule is error or off (rule-severity.test.ts), so a finding of any kind fails; --deny-warnings is the backstop.
-  { name: 'oxlint', command: ['node_modules/.bin/oxlint', '--deny-warnings'] },
+  { name: 'oxlint', command: ['node_modules/.bin/oxlint', '--deny-warnings'], mustReadFiles: true },
   { name: 'cycles', command: ['node', '--run', 'lint:cycles'] },
   { name: 'unused', command: ['node', '--run', 'lint:unused'] },
   { name: 'boundaries', command: ['node', '--run', 'lint:boundaries'] },
@@ -25,6 +25,11 @@ const steps: ReadonlyArray<LintStep> = [
 export interface LintStep {
   readonly name: string
   readonly command: ReadonlyArray<string>
+  /**
+   * The step is red when its tool says it read no file. oxlint obeys every .gitignore above the checkout, also outside a
+   * git repository, so a checkout under an ignored folder (a home .gitignore listing `/.cache`) lints nothing and passes.
+   */
+  readonly mustReadFiles?: boolean
 }
 
 export interface StepOutcome {
@@ -33,6 +38,22 @@ export interface StepOutcome {
   readonly millis: number
   readonly stdout: string
   readonly stderr: string
+  readonly filesRead?: number
+}
+
+const noFilesRead =
+  'lint read no files: an ignore file above the checkout hides it (oxlint obeys every parent .gitignore, also outside a git repository). Move the checkout out from under that folder, or remove the pattern that covers it.'
+
+/** The file count of oxlint's last line, `Finished in 9s on 6612 files with 512 rules using 10 threads.` */
+const filesReadIn = (output: string): number | undefined => {
+  const match = /\bon (\d+) files?\b/u.exec(output)
+  return match?.[1] === undefined ? undefined : Number(match[1])
+}
+
+const checkFilesRead = (outcome: StepOutcome): StepOutcome => {
+  const filesRead = filesReadIn(`${outcome.stdout}\n${outcome.stderr}`)
+  if (filesRead !== 0) return { ...outcome, filesRead }
+  return { ...outcome, filesRead, code: outcome.code === 0 ? 1 : outcome.code, stderr: [noFilesRead, outcome.stderr].filter(text => text !== '').join('\n') }
 }
 
 const runStep = (step: LintStep) =>
@@ -47,7 +68,9 @@ const runStep = (step: LintStep) =>
         { concurrency: 'unbounded' },
       )
 
-      return { name: step.name, code: Number(code), millis: (yield* Clock.currentTimeMillis) - started, stdout, stderr } satisfies StepOutcome
+      const outcome = { name: step.name, code: Number(code), millis: (yield* Clock.currentTimeMillis) - started, stdout, stderr } satisfies StepOutcome
+
+      return step.mustReadFiles === true ? checkFilesRead(outcome) : outcome
     }),
   )
 
@@ -58,8 +81,9 @@ const runAll = (input: { readonly steps: ReadonlyArray<LintStep>; readonly concu
 /** The last line of the run: `lint: 2 of 6 steps red: oxlint, unused`, or the all-green count. */
 const summaryLine = (outcomes: ReadonlyArray<StepOutcome>): string => {
   const red = outcomes.filter(outcome => outcome.code !== 0).map(outcome => outcome.name)
+  const counts = outcomes.flatMap(outcome => (outcome.filesRead === undefined ? [] : [`; ${outcome.name} read ${outcome.filesRead} files`])).join('')
   return Array.isReadonlyArrayEmpty(red)
-    ? `lint: all ${outcomes.length} steps green`
+    ? `lint: all ${outcomes.length} steps green${counts}`
     : `lint: ${red.length} of ${outcomes.length} steps red: ${red.join(', ')}. Each red step's own findings are above; fix them all before landing.`
 }
 

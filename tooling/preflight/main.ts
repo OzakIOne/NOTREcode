@@ -48,11 +48,17 @@ const excerpt = (output: string): string => {
   return [...lines.slice(0, 15), `… ${lines.length - 40} lines …`, ...lines.slice(-25)].join('\n')
 }
 
+/** A step's own last line when it sums itself up as `<name>: …` (`lint: all 6 steps green; oxlint read 6612 files`). */
+const ownSummary = (outcome: StepOutcome): string => {
+  const last = outcome.stdout.trimEnd().split('\n').at(-1) ?? ''
+  return outcome.code === 0 && last.startsWith(`${outcome.name}: `) ? ` (${last})` : ''
+}
+
 const report = (outcomes: ReadonlyArray<StepOutcome>): ReadonlyArray<string> => {
   const verdict = judge(outcomes)
   const lines = outcomes.map(outcome => {
     const state = outcome.code === 0 ? 'ok  ' : verdict.repaired.includes(outcome.name) ? 'fix ' : 'red '
-    return `${state}${outcome.name} ${seconds(outcome.millis)}`
+    return `${state}${outcome.name} ${seconds(outcome.millis)}${ownSummary(outcome)}`
   })
   const failing = Array.isReadonlyArrayEmpty(verdict.failing)
     ? 'preflight: green'

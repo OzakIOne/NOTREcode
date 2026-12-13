@@ -10,7 +10,14 @@ import { bootstrap, bootstrapInput } from '../bootstrap.ts'
  * script's stdin in a queue, so closing it is the sender going away — no sleep, each step waits on the line before it.
  */
 
-const stubNode = ['#!/bin/sh', 'echo started', 'if [ "$STUB_WORKER" = drain ]; then exit 0; fi', 'exec tail -f /dev/null', ''].join('\n')
+const stubNode = [
+  '#!/bin/sh',
+  'while [ $# -gt 0 ]; do if [ "$1" = --home ]; then echo "home=$2"; fi; shift; done',
+  'echo started',
+  'if [ "$STUB_WORKER" = drain ]; then exit 0; fi',
+  'exec tail -f /dev/null',
+  '',
+].join('\n')
 
 const runBootstrap = (input: { readonly mode: 'run' | 'drain'; readonly closeStdin: boolean }) =>
   Effect.gen(function* () {
@@ -24,29 +31,36 @@ const runBootstrap = (input: { readonly mode: 'run' | 'drain'; readonly closeStd
     yield* fs.writeFileString(path.join(bin, 'pnpm'), '#!/bin/sh\nexit 0\n')
     yield* fs.chmod(path.join(bin, 'node'), 0o755)
     yield* fs.chmod(path.join(bin, 'pnpm'), 0o755)
-    const cache = path.join(root, 'cache')
+    const home = path.join(root, 'home')
     const searchPath = yield* Config.String('PATH')
 
     const stdin = yield* Queue.unbounded<Uint8Array, Cause.Done>()
     for (const chunk of bootstrapInput({ token: 'scratch-token', source: new TextEncoder().encode('// the worker bundle\n') })) yield* Queue.offer(stdin, chunk)
     const script = yield* spawner.spawn(
       ChildProcess.make('bash', ['-c', bootstrap({ port: '1', workerId: 'scratch' })], {
-        env: { HOME: path.join(root, 'home'), XDG_CACHE_HOME: cache, PATH: `${bin}:${searchPath}`, STUB_WORKER: input.mode },
+        env: {
+          HOME: home,
+          XDG_CACHE_HOME: path.join(home, '.cache'),
+          XDG_STATE_HOME: path.join(home, '.local', 'state'),
+          PATH: `${bin}:${searchPath}`,
+          STUB_WORKER: input.mode,
+        },
         extendEnv: true,
         stdin: Stream.fromQueue(stdin),
       }),
     )
-    yield* script.stdout.pipe(
+    const greeting = yield* script.stdout.pipe(
       Stream.decodeText,
       Stream.splitLines,
-      Stream.filter(line => line === 'started'),
-      Stream.runHead,
+      Stream.takeUntil(line => line === 'started'),
+      Stream.runCollect,
     )
+    const workerHome = greeting.find(line => line.startsWith('home='))?.slice('home='.length) ?? ''
     if (input.closeStdin) yield* Queue.end(stdin)
     const exitCode = Number(yield* script.exitCode)
-    const runs = yield* fs.readDirectory(path.join(cache, 'notrecode', 'test-remote', 'runs'))
+    const runs = yield* fs.readDirectory(path.join(home, '.notrecode-test-remote', 'runs'))
 
-    return { exitCode, runs }
+    return { exitCode, runs, workerHome: path.relative(home, workerHome) }
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer))
 
 describe('the worker bootstrap', () => {
@@ -63,6 +77,15 @@ describe('the worker bootstrap', () => {
       const ended = yield* runBootstrap({ mode: 'drain', closeStdin: false })
       assert.strictEqual(ended.exitCode, 0)
       assert.deepEqual(ended.runs, [])
+    }),
+  )
+
+  // oxlint obeys every .gitignore above the checkout, also outside a git repository, and a home .gitignore commonly lists
+  // `/.cache` and `*.local`: a checkout under either lints no file at all (2026-12-13, one fleet host).
+  it.live('runs the worker in a folder of its own under the home, outside ~/.cache and ~/.local', () =>
+    Effect.gen(function* () {
+      const ended = yield* runBootstrap({ mode: 'drain', closeStdin: false })
+      assert.match(ended.workerHome, /^\.notrecode-test-remote\/runs\/run\.[A-Za-z0-9]{8}$/u)
     }),
   )
 })

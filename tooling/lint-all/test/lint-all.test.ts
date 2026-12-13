@@ -31,6 +31,38 @@ it.effect('a red step does not hide the steps after it', () =>
   }).pipe(Effect.provide(NodeServices.layer)),
 )
 
+/**
+ * oxlint obeys every .gitignore above the checkout, also outside a git repository: on a fleet host whose home .gitignore
+ * listed `/.cache`, the preflight's lint step read no file under `~/.cache/…/runs` and proved nothing (2026-12-13).
+ */
+const oxlintSays = (code: number, summary: string) => ['node', '-e', `console.log(${JSON.stringify(summary)}); process.exit(${code})`]
+
+it.effect('a lint step that read no file is red and names the ignore file above the checkout', () =>
+  Effect.gen(function* () {
+    const [outcome] = yield* LintAll.runAll({
+      steps: [{ name: 'oxlint', command: oxlintSays(0, 'Finished in 1ms on 0 files using 10 threads.'), mustReadFiles: true }],
+      concurrency: 1,
+    })
+    expect(outcome?.code).toBe(1)
+    expect(outcome?.stderr).toMatch(/^lint read no files: an ignore file above the checkout hides it/mu)
+  }).pipe(Effect.provide(NodeServices.layer)),
+)
+
+it.effect('a lint step that read files keeps its own exit code and says how many', () =>
+  Effect.gen(function* () {
+    const outcomes = yield* LintAll.runAll({
+      steps: [{ name: 'oxlint', command: oxlintSays(0, 'Finished in 9s on 6612 files with 512 rules using 10 threads.'), mustReadFiles: true }],
+      concurrency: 1,
+    })
+    expect(outcomes.map(outcome => [outcome.code, outcome.stderr])).toEqual([[0, '']])
+    expect(LintAll.summaryLine(outcomes)).toBe('lint: all 1 steps green; oxlint read 6612 files')
+  }).pipe(Effect.provide(NodeServices.layer)),
+)
+
+it('the oxlint step must read files', () => {
+  expect(LintAll.steps.find(step => step.name === 'oxlint')?.mustReadFiles).toBe(true)
+})
+
 it('an all-green run says so', () => {
   expect(LintAll.summaryLine([{ name: 'ratchet', code: 0, millis: 1, stdout: '', stderr: '' }])).toBe('lint: all 1 steps green')
 })

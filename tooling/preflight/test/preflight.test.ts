@@ -31,6 +31,15 @@ describe('the preflight verdict', () => {
     ])
   })
 
+  it('shows a green step its own summary line, so a lint that read files says how many', () => {
+    const lint = { ...outcome('lint', 0), stdout: 'Finished in 9s on 6612 files.\nlint: all 6 steps green; oxlint read 6612 files\n' }
+    expect(Preflight.report([lint, outcome('fmt', 0)])).toEqual([
+      'ok  lint 1.0 s (lint: all 6 steps green; oxlint read 6612 files)',
+      'ok  fmt 1.0 s',
+      'preflight: green',
+    ])
+  })
+
   it('runs the gate static steps', () => {
     expect(Preflight.steps.map(step => step.name)).toEqual(['typecheck', 'lint', 'fmt', 'regen', 'map', 'features'])
   })

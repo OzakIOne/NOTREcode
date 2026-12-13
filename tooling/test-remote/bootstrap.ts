@@ -21,7 +21,9 @@ export const bootstrap = (input: { readonly port: string; readonly workerId: str
     'case "$bytes" in "" | *[!0-9]*) echo "test:remote sent no worker size" >&2; exit 1;; esac',
     // On disk, not in /tmp: a tmpfs /tmp is memory, and the snapshot plus node_modules is gigabytes of it on the host
     // that runs out of memory first. A run killed before its trap leaves its folder; the next run takes the stale ones.
-    'runs="${XDG_CACHE_HOME:-$HOME/.cache}/notrecode/test-remote/runs"',
+    // Not under ~/.cache or ~/.local either: oxlint obeys every .gitignore above the checkout, also outside a git
+    // repository, and a home .gitignore commonly lists `/.cache` or `*.local` (2026-12-13: lint read 0 files on a host).
+    'runs="$HOME/.notrecode-test-remote/runs"',
     'mkdir -p -- "$runs"',
     `find "$runs" -mindepth 1 -maxdepth 1 -type d -name 'run.????????' -mmin +720 -exec rm -rf -- {} +`,
     'home=$(mktemp -d "$runs/run.XXXXXXXX")',

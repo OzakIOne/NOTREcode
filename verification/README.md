@@ -49,7 +49,7 @@ typecheck. `--typecheck` runs `node tooling/typecheck/main.ts --all` on the work
 shards. Each worker host takes at most `slots` runs at once (`"slots": 2` per worker in `.notrecode/test-workers.json`,
 default 2), whichever machine sent them; the next run waits for a free slot. When no worker is configured, none answers
 or none takes the job, a `unit` or `typecheck` run says why and runs here instead. The worker keeps each run under
-`${XDG_CACHE_HOME:-$HOME/.cache}/notrecode/test-remote/runs`, removes it when the run ends, stops its worker when the sending machine goes away (a crash or a dropped link closes
+`$HOME/.notrecode-test-remote/runs` (not under `~/.cache` or `~/.local`: oxlint obeys every `.gitignore` above the checkout, and a home `.gitignore` often lists those), removes it when the run ends, stops its worker when the sending machine goes away (a crash or a dropped link closes
 the SSH stdin it holds open), and the next run removes any a
 crash left behind for more than 12 hours.
 
