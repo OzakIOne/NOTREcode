@@ -306,8 +306,8 @@
         },
         {
           "kind": "unit",
-          "file": "apps/web/test/agent-loop-cards.effect.test.ts",
-          "test": "a row the timeline says ended never shows the running read another row cached before it ended"
+          "file": "plugins/agent-loop/test/tool-meta.effect.test.ts",
+          "test": "a row the timeline says ended never shows the running read cached before it ended: it reads again at once"
         },
         {
           "kind": "cli",

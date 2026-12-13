@@ -18,6 +18,7 @@ import { PanelUrl } from '@notrecode/web-plugin/url-state'
 import { Effect, Schema, Stream } from 'effect'
 import { QuestionNames, QuestionState } from '../question-board.ts'
 import { QuestionBoard as QuestionBoardSchema, type QuestionRow, questionsAnswer, questionsBoard } from '../question-contracts.ts'
+import { QuestionAnswer } from './question-answer.ts'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 
 /**
@@ -25,7 +26,7 @@ import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
  * answered", one list. Questions read "Asked you" and the work items the workstream contributes "You asked"; three tabs
  * (Open, Answered, History) are the filter and the settled groups fold to one counted line at the end, as GitHub folds a
  * pull request's resolved conversations, and one direction menu keeps the bar on one row on a phone. An open row answers
- * in place through `questions.answer` — the same command the timeline card and the CLI call, never a second composer. A
+ * in place through `QuestionAnswer.form` — the composer the timeline card draws, sending what the CLI sends. A
  * proposed chat reply gets one press: "Use this reply".
  *
  * Borrowed from GitHub's review threads (unresolved first, a resolved thread folds to a counted chevron) and Linear's
@@ -173,9 +174,7 @@ export const answerRow = (
   client: (typeof KernelClient)['Service'],
   row: { readonly id: string; readonly selected: ReadonlyArray<string>; readonly custom: string },
 ) => {
-  const text = row.custom.trim()
-  const input = text === '' ? { id: questionIdOf(row.id), selected: row.selected } : { id: questionIdOf(row.id), selected: row.selected, custom: text }
-  return client.invoke(questionsAnswer, input).pipe(
+  return client.invoke(questionsAnswer, QuestionAnswer.inputOf({ id: questionIdOf(row.id), draft: row })).pipe(
     Effect.match({
       onSuccess: () => QuestionsMessage.Answered({ id: row.id }),
       onFailure: error => QuestionsMessage.Failed({ message: describeError(error) }),
@@ -500,9 +499,6 @@ const styles = {
   // The open row's body starts on the question's text edge, past the 16 px mark column.
   // The open row's box starts 17 px in (the gutter and its hairline), so 27 px more is the questions' 44 px text edge.
   body: css.class({ display: 'flex', flexDirection: 'column', gap: 0.5, paddingInlineStart: '27px', paddingInlineEnd: '12px', paddingBottom: 1.5 }),
-  answerArea: css.class({ display: 'flex', flexDirection: 'column', gap: 1 }),
-  /** The radios, one 32 px row each on a pointer (44 on touch), with no gap: a list, not separate buttons. */
-  choices: css.class({ display: 'flex', flexDirection: 'column', gap: 0 }),
   answeredBy: css.class({ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', margin: 0, fontSize: '2xs', color: 'fg-muted' }),
   /** The answer, set off by a quote rule (GitHub's blockquote), not an arrow: the strongest line of a settled row. */
   quote: css.class({
@@ -531,121 +527,6 @@ const styles = {
     cursor: 'pointer',
     _hover: { textDecorationLine: 'underline' },
     _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent', outlineOffset: '2px' },
-  }),
-  choice: css.class({
-    display: 'flex',
-    alignItems: 'flex-start',
-    gap: 1.5,
-    width: '100%',
-    minHeight: '32px',
-    // The ring starts on the question's text edge: the row reaches back over its own 8 px padding and hairline.
-    marginInlineStart: '-9px',
-    paddingInline: 1,
-    paddingBlock: 0.5,
-    textAlign: 'left',
-    font: 'inherit',
-    fontSize: 'sm',
-    color: 'inherit',
-    cursor: 'pointer',
-    borderRadius: 'sm',
-    borderWidth: '1px',
-    borderStyle: 'solid',
-    borderColor: 'transparent',
-    backgroundColor: 'transparent',
-    _hover: { backgroundColor: 'bg-hover' },
-    '&[aria-pressed="true"]': { borderColor: 'accent', backgroundColor: 'bg-raised' },
-    _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent' },
-    phone: { minHeight: '44px' },
-  }),
-  /** A radio row: a ring, filled with the accent once picked, so the one-of-two decision reads as a choice. */
-  choiceDot: css.class({
-    flex: 'none',
-    display: 'inline-flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    width: '14px',
-    height: '14px',
-    marginTop: 0.25,
-    borderWidth: '1.5px',
-    borderStyle: 'solid',
-    borderColor: 'border-strong',
-    borderRadius: 'full',
-  }),
-  choiceDotOn: css.class({ borderWidth: '5px', borderColor: 'accent' }),
-  choiceBody: css.class({ display: 'flex', flexDirection: 'column', gap: 0.25, minWidth: 0 }),
-  choiceLabel: css.class({ fontSize: 'sm', color: 'fg' }),
-  choiceText: css.class({ fontSize: '2xs', color: 'fg-muted' }),
-  proposal: css.class({
-    display: 'flex',
-    flexDirection: 'column',
-    alignItems: 'flex-start',
-    gap: 1,
-    padding: 1,
-    borderWidth: '1px',
-    borderStyle: 'solid',
-    borderColor: 'border',
-    borderRadius: 'sm',
-    backgroundColor: 'bg-muted',
-  }),
-  proposalText: css.class({ margin: 0, fontSize: 'sm', color: 'fg', overflowWrap: 'anywhere' }),
-  input: css.class({
-    boxSizing: 'border-box',
-    width: '100%',
-    minHeight: '44px',
-    padding: 1,
-    borderWidth: '1px',
-    borderStyle: 'solid',
-    borderColor: 'border',
-    borderRadius: 'sm',
-    backgroundColor: 'bg',
-    color: 'fg',
-    font: 'inherit',
-    fontSize: 'sm',
-    _placeholder: { color: 'fg-subtle', fontSize: 'sm' },
-    _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent', outlineOffset: '-1px' },
-    // The draft grows with its words; a corner grip is one more control on a row that already has two.
-    resize: 'none',
-    phone: { fontSize: 'field', _placeholder: { fontSize: 'field' } },
-  }),
-  // Answer and Skip share one right-aligned line, 28-32 px on a pointer and 44 on touch.
-  actions: css.class({ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 1, minHeight: '28px', phone: { minHeight: '44px' } }),
-  action: css.class({
-    minHeight: '28px',
-    minWidth: '28px',
-    paddingInline: 1.5,
-    borderRadius: 'sm',
-    borderWidth: '1px',
-    borderStyle: 'solid',
-    borderColor: 'border',
-    backgroundColor: 'transparent',
-    color: 'fg',
-    font: 'inherit',
-    fontSize: 'xs',
-    cursor: 'pointer',
-    _hover: { backgroundColor: 'bg-hover' },
-    '&[disabled]': { opacity: 0.5, cursor: 'default' },
-    _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent' },
-    phone: { minHeight: '44px', minWidth: '44px', fontSize: 'sm' },
-  }),
-  primary: css.class({
-    minHeight: '28px',
-    minWidth: '28px',
-    paddingInline: 1.5,
-    borderRadius: 'sm',
-    borderWidth: '1px',
-    borderStyle: 'solid',
-    // Filled accent once there is something to send: the one primary action of the open row.
-    borderColor: 'accent',
-    backgroundColor: 'accent',
-    color: 'accent-fg',
-    font: 'inherit',
-    fontSize: 'xs',
-    cursor: 'pointer',
-    _hover: { opacity: 0.9 },
-    // Nothing to send yet: a muted fill and muted ink, clearly off, never a faded accent that still reads as a press.
-    '&[disabled]': { borderColor: 'border', backgroundColor: 'bg-muted', color: 'fg-subtle', cursor: 'default', _hover: { opacity: 1 } },
-    '&:focus-visible': { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'accent' },
-    phone: { minHeight: '44px', minWidth: '44px', fontSize: 'sm' },
   }),
   notice: css.class({ fontSize: '2xs', color: 'fg-muted' }),
   /** The list's last line: how many rows it showed and what the other tabs hold, so a short tab ends instead of trailing off. */
@@ -705,11 +586,10 @@ const QuestionsDef = Html.component({ name: 'Questions', model: QuestionsModel, 
 
 const draftOf = (model: QuestionsModel, id: string): Draft => model.drafts[id] ?? { selected: [], custom: '' }
 
-const toggled = (row: QuestionRow, draft: Draft, label: string): Draft => {
-  const on = draft.selected.includes(label)
-  const selected = on ? draft.selected.filter(each => each !== label) : row.multiSelect ? [...draft.selected, label] : [label]
-  return { ...draft, selected }
-}
+const toggled = (row: QuestionRow, draft: Draft, label: string): Draft => ({
+  ...draft,
+  selected: QuestionAnswer.toggled({ selected: draft.selected, multiSelect: row.multiSelect, label }),
+})
 
 /**
  * The words that end a row's meta line, and the one tone they read in: who answered an answered row ("You answered"), the
@@ -870,7 +750,7 @@ export const QuestionsNoDeps = QuestionsDef.make({
     Answer: ($, { id }) => {
       const draft = draftOf($.model, id)
       // A disabled Answer says why and does nothing: nothing chosen, nothing typed.
-      if (draft.selected.length === 0 && draft.custom.trim() === '') return $
+      if (!QuestionAnswer.ready(draft)) return $
       return $.run(AnswerQuestion.make({ id, selected: draft.selected, custom: draft.custom }))
     },
     Skip: ($, { id }) => $.run(AnswerQuestion.make({ id, selected: [], custom: '' })),
@@ -926,10 +806,7 @@ export const QuestionsNoDeps = QuestionsDef.make({
     const rowView = (row: QuestionRow, section: string) => {
       const expanded = model.open.includes(row.id)
       const draft = draftOf(model, row.id)
-      const canSubmit = draft.selected.length > 0 || draft.custom.trim() !== ''
       const state = stateOf(row, model.board?.viewer ?? '')
-      const proposal =
-        row.proposal === null ? null : [...row.proposal.selected, ...(row.proposal.custom === null ? [] : [`“${row.proposal.custom}”`])].join(', ')
       const answerable = row.source === 'question' && row.status === 'open'
       const stated = statedBy(section, state.text)
       const fresh = isNew(row)
@@ -1026,73 +903,20 @@ export const QuestionsNoDeps = QuestionsDef.make({
                       ),
                     ),
                 answerable &&
-                  h.div
-                    .class(styles.answerArea)
-                    .attr('data-question-answer', row.id)
-                    .children(
-                      h.div
-                        .class(styles.choices)
-                        .attr('role', 'group')
-                        .attr('aria-label', 'Choices')
-                        .children(
-                          ...row.options.map(option =>
-                            h.button
-                              .key(option.label)
-                              .attr('type', 'button')
-                              .attr('aria-pressed', draft.selected.includes(option.label) ? 'true' : 'false')
-                              .attr('data-question-choice', option.label)
-                              .class(styles.choice)
-                              .on('click', () => QuestionsMessage.Choice({ id: row.id, label: option.label }))
-                              .children(
-                                h.span
-                                  .class(draft.selected.includes(option.label) ? `${styles.choiceDot} ${styles.choiceDotOn}` : styles.choiceDot)
-                                  .attr('aria-hidden', 'true'),
-                                h.span
-                                  .class(styles.choiceBody)
-                                  .children(
-                                    h.span.class(styles.choiceLabel).children(option.label),
-                                    ...(option.description === null ? [] : [h.span.class(styles.choiceText).children(option.description)]),
-                                  ),
-                              ),
-                          ),
-                        ),
-                      proposal !== null &&
-                        h.div.class(styles.proposal).children(
-                          h.p.class(styles.proposalText).children(proposal),
-                          h.button
-                            .attr('type', 'button')
-                            .class(styles.primary)
-                            .attr('data-question-use-reply', row.proposal?.messageId ?? '')
-                            .on('click', () => QuestionsMessage.UseReply({ id: row.id, messageId: row.proposal?.messageId ?? '' }))
-                            .children('Use this reply'),
-                        ),
-                      ...(row.allowCustom
-                        ? [
-                            h.textarea
-                              .attr('aria-label', 'Your answer')
-                              .attr('rows', '2')
-                              .attr('placeholder', row.options.length === 0 ? 'Your answer' : 'Or type your own answer')
-                              .class(styles.input)
-                              .value(draft.custom)
-                              .on('input', ({ value }) => QuestionsMessage.Typed({ id: row.id, text: value })),
-                          ]
-                        : []),
-                      h.div.class(styles.actions).children(
-                        h.button
-                          .attr('type', 'button')
-                          .class(styles.primary)
-                          .attr('disabled', canSubmit ? undefined : '')
-                          .attr('data-question-submit', row.id)
-                          .on('click', () => QuestionsMessage.Answer({ id: row.id }))
-                          .children('Answer'),
-                        h.button
-                          .attr('type', 'button')
-                          .attr('data-question-skip', row.id)
-                          .class(styles.action)
-                          .on('click', () => QuestionsMessage.Skip({ id: row.id }))
-                          .children('Skip'),
-                      ),
-                    ),
+                  QuestionAnswer.form(h, {
+                    id: row.id,
+                    options: row.options.map(option => ({ label: option.label, description: option.description, preview: null })),
+                    multiSelect: row.multiSelect,
+                    allowCustom: row.allowCustom,
+                    draft,
+                    proposal: row.proposal === null ? null : { messageId: row.proposal.messageId, text: QuestionAnswer.wordsOf(row.proposal) },
+                    busy: false,
+                    onChoice: label => QuestionsMessage.Choice({ id: row.id, label }),
+                    onTyped: text => QuestionsMessage.Typed({ id: row.id, text }),
+                    onUseReply: messageId => QuestionsMessage.UseReply({ id: row.id, messageId }),
+                    answer: QuestionsMessage.Answer({ id: row.id }),
+                    skip: QuestionsMessage.Skip({ id: row.id }),
+                  }),
               )
             : [],
         )
@@ -1114,7 +938,7 @@ export const QuestionsNoDeps = QuestionsDef.make({
             filtered &&
               h.button
                 .attr('type', 'button')
-                .class(styles.action)
+                .class(QuestionAnswer.actionClass)
                 .attr('data-questions-clear', '')
                 .on('click', () => QuestionsMessage.Cleared())
                 .children('Clear filters'),

@@ -1,4 +1,5 @@
 import { contribute, Kernel, whenLoaded } from '@notrecode/kernel'
+import { contributeUi } from '@notrecode/runtime-contracts/ui'
 import { exposeTools } from '@notrecode/mcp/contracts'
 import { modelsInvoke } from '@notrecode/models/contracts'
 import { runsList, runsTimeline, type RunSummary, type TimelineEntry, RunStates } from '@notrecode/runs/contracts'
@@ -17,6 +18,7 @@ import {
   turnsTiming,
 } from './turn-summary-contracts.ts'
 import { TextKit } from '@notrecode/runtime-contracts/text'
+import { toolTimingMeta, turnFooter } from './ui-metadata.ts'
 
 const migrations: ReadonlyArray<Migration> = [
   {
@@ -179,7 +181,8 @@ const exposures = exposeTools({
 /**
  * `turns.summary` and `turns.timing` over the thread's messages and the run journal. Part of the agent loop
  * (`turnSummary` in its config): it reads the step stamps and journal names the loop writes. Needs the `SqlClient`; it
- * reads threads, runs and, with `model` set, models. Its web views are contributed separately by the loaded web shell.
+ * reads threads, runs and, with `model` set, models. Its web views are the `turnFooter` and `toolTimingMeta` islands,
+ * each switched off by `footer: false` / `toolTiming: false`.
  */
 export const turnSummaryContributions = (options: TurnSummaryOptions = {}) =>
   Effect.gen(function* () {
@@ -286,6 +289,11 @@ export const turnSummaryContributions = (options: TurnSummaryOptions = {}) =>
       contribute(turnsSummary).impl({ name: 'messages', strength: 'default', run: summary }),
       contribute(turnsTiming).impl({ name: 'journal', strength: 'default', run: timing }),
       whenLoaded(exposures),
+      contributeUi({
+        plugin: 'agent-loop',
+        part: 'turn-summary',
+        entries: [...(settings.footer === false ? [] : [turnFooter]), ...(settings.toolTiming === false ? [] : [toolTimingMeta])],
+      }),
     ]
   })
 

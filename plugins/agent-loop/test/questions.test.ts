@@ -27,7 +27,6 @@ import {
 } from '../src/question-contracts.ts'
 import { questionNotificationKinds } from '../src/notification.ts'
 import { questionContributions } from '../src/questions.ts'
-import { viewsPlugin } from '../src/web-views.ts'
 
 const exposureBase = definePlugin({
   id: 'exposure-base',
@@ -54,7 +53,6 @@ const agentIn = (thread: string, runId = 'run-1'): Invocation =>
 
 const withQuestions = <A, E>(options: QuestionsOptions, body: (kernel: KernelShape) => Effect.Effect<A, E, Scope.Scope | SqlClient.SqlClient>) =>
   Effect.gen(function* () {
-    // `viewsPlugin` is the web shell's side of the loop: it serves the timeline card from the plugin's `ui/` folder.
     const kernel = yield* makeKernelWithBus([
       exposureBase,
       layoutPlugin(),
@@ -63,7 +61,6 @@ const withQuestions = <A, E>(options: QuestionsOptions, body: (kernel: KernelSha
       // The kinds this writer publishes, registered by the center that stores them.
       makeInboxPlugin({ notificationKinds: [...questionNotificationKinds] }),
       questionsUnderTest(options),
-      viewsPlugin(NodeServices.layer),
     ])
     return yield* body(kernel)
   }).pipe(Effect.provide(database), Effect.scoped, Effect.provide(NodeServices.layer))
@@ -235,13 +232,13 @@ describe('questions (ask the user)', () => {
     ),
   )
 
-  it.live('the card under the questions.ask tool row is an Effect UI module (drawn in apps/web/test/agent-loop-cards.effect.test.ts)', () =>
+  it.live('the card under the questions.ask tool row is an Effect UI island (drawn in test/question-card.effect.test.ts)', () =>
     withQuestions({}, kernel =>
       Effect.gen(function* () {
         const entries = yield* kernel.invoke(uiContributions, { slot: 'timeline.card:questions.ask' })
         assert.deepStrictEqual(
           entries.map(entry => [entry.id, 'source' in entry ? entry.source : null]),
-          [['questions.card', { _tag: 'Module', path: 'ui/question-card.js' }]],
+          [['questions.card', { _tag: 'Island', module: '@notrecode/agent-loop/ui/question-card' }]],
         )
       }),
     ),

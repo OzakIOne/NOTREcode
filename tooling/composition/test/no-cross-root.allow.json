@@ -133,6 +133,8 @@
     "plugins/activity/test/activity-scenes-ui.test.ts → ../../../tooling/ui-scenes/discovery.ts",
     "plugins/activity/ui/scenes.ts → ../../../tooling/ui-scenes/contracts.ts",
     "plugins/agent-browser/ui/scenes.ts → ../../../tooling/ui-scenes/contracts.ts",
+    "plugins/agent-loop/test/timeline-scenes.test.ts → ../../../tooling/ui-scenes/discovery.ts",
+    "plugins/agent-loop/ui/scenes.ts → ../../../tooling/ui-scenes/contracts.ts",
     "plugins/agent-mail/ui/scenes.ts → ../../../tooling/ui-scenes/contracts.ts",
     "plugins/ai-accounts/ui/scenes.ts → ../../../tooling/ui-scenes/contracts.ts",
     "plugins/artifacts/test/scenes.test.ts → ../../../tooling/ui-scenes/discovery.ts",

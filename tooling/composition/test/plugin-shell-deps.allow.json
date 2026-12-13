@@ -1,7 +1,6 @@
 {
   "regenerate": "node tooling/composition/guards.ts --write plugin-shell-deps",
   "offenders": [
-    "plugins/agent-loop → @notrecode/docklayout",
     "plugins/agent-plan → @notrecode/docklayout",
     "plugins/compositions → @notrecode/docklayout",
     "plugins/config → @notrecode/docklayout",
