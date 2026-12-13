@@ -5,6 +5,7 @@ import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import { GuardRules, makeLandingGuard } from './landing-guard.ts'
 import { choosePass } from './landing-choose.ts'
 import { type LanderHost, makeLandingHosts } from './landing-hosts.ts'
+import { makeLandingLane } from './landing-lane.ts'
 import { makeLandingLanes } from './landing-lanes.ts'
 import { makeLandingPush } from './landing-push.ts'
 import { LedgerFormat, makeLandingLedger } from './landing-ledger.ts'
@@ -42,6 +43,11 @@ import { makeLandingVerdicts } from './landing-verdicts.ts'
  *   verdicts --out F [--push-why W] [--over W] [--lander H] [--guard 1 --main SHA …guard flags] <seq:branch>...
  *                                       the ledger decision for each line of a lander output (S6a, record_verdicts)
  *   host-failed --seq N --branch B --why W [--guard 1 …]
+ *   lane --lane L --lander H --mode selected|full --config C --cmd CMD --ssh A --local 0|1 --pid P [--max-selected s]
+ *        [--max-full s] [--max-batch-full s] [--poll s] [--grace s] [--repo D --origin URL] [--fleet D]
+ *        [--delete-landed F] [--push-wait s] [--guard 1 …] <seq:branch>...
+ *                                       one batch on one lane (S6b, lane_land); prints `TRAILER <file>` where the shell's
+ *                                       post-record steps (hooks, mirror) should run on that output copy
  *                                       a host failure: requeued twice then refused; a timeout requeues alone once
  *   guard expire --main SHA             the guarded requeue (S3c): infra requeues or refuses; excuse exits 0 when the
  *                                       refusal is excused and 1 when it stands; `CMD <branch>` prints the line's files
@@ -484,6 +490,67 @@ const program = Effect.gen(function* () {
     const now = Math.floor((yield* Clock.currentTimeMillis) / 1000)
     const host = LedgerFormat.refusedOn(yield* ledger.rows, branch, now, numberFlag(args, 'ttl', 172_800))
     if (Option.isSome(host)) yield* Console.log(host.value)
+    return
+  }
+
+  if (command === 'lane') {
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+    const provide = <A, E, R>(effect: Effect.Effect<A, E, R>) => effect.pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner))
+    const lines = batchLines(rest)
+    const name = flag(args, 'lander') ?? ''
+    const mode = flag(args, 'mode')
+    if (name === '' || (mode !== 'selected' && mode !== 'full') || Array.isReadonlyArrayEmpty(lines)) {
+      return yield* new LedgerUsage({
+        message: 'usage: lane --lane L --lander H --mode selected|full --config C --cmd CMD --ssh A --local 0|1 --pid P … <seq:branch>...',
+        hint: usageHint,
+      })
+    }
+    const local = flag(args, 'local') === '1'
+    const alias = flag(args, 'ssh') ?? name
+    const origin = flag(args, 'origin') ?? ''
+    const fleet = flag(args, 'fleet') ?? directory
+    const deleteScript = flag(args, 'delete-landed') ?? ''
+    const guard = flag(args, 'guard') === '1' ? Option.some(yield* guardFrom(directory, ledger, args)) : Option.none()
+    const pusher = yield* makeLandingPush({
+      directory,
+      repo: flag(args, 'repo') ?? `${directory}/git`,
+      origin: origin === '' ? Option.none() : Option.some(origin),
+      lane: numberFlag(args, 'lane', 1),
+      consumerPid: flag(args, 'pid') ?? '',
+      alive: pid => provide(succeeds('kill', ['-0', pid])),
+      pushWaitSeconds: numberFlag(args, 'push-wait', 120),
+    }).pipe(provide)
+    const lane = yield* makeLandingLane({
+      directory,
+      ledger,
+      pusher,
+      verdicts: makeLandingVerdicts({ ledger, guard, main: flag(args, 'main') ?? '' }),
+      lane: numberFlag(args, 'lane', 1),
+      host: { name, config: flag(args, 'config') ?? '', command: flag(args, 'cmd') ?? '', ssh: alias, local },
+      limits: {
+        selected: numberFlag(args, 'max-selected', 900),
+        full: numberFlag(args, 'max-full', 1200),
+        batchFull: numberFlag(args, 'max-batch-full', 1200),
+        pollSeconds: numberFlag(args, 'poll', 30),
+        graceSeconds: numberFlag(args, 'grace', 60),
+      },
+      run: script =>
+        provide(
+          Effect.map(local ? capture('bash', ['-c', script]) : capture('ssh', ['-o', 'ConnectTimeout=8', ...sshOptions, alias, script]), answer => answer.ok),
+        ),
+      remote: clone => (local ? clone : `${alias}:${clone}`),
+      appendRemote: (file, text) =>
+        provide(
+          capture('bash', ['-c', 'printf "%s" "$1" | ssh -o ConnectTimeout=8 -o BatchMode=yes "$2" "cat >> \'$3\'"', 'landq-records', text, alias, file]),
+        ).pipe(Effect.asVoid),
+      logFile: `${fleet}/land-queue.log`,
+      deleteLanded:
+        deleteScript === ''
+          ? Option.none()
+          : Option.some({ script: deleteScript, repo: flag(args, 'repo') ?? `${directory}/git`, log: `${fleet}/delete-landed.log` }),
+    }).pipe(provide)
+    const trailer = yield* lane.land(mode, lines)
+    if (Option.isSome(trailer)) yield* Console.log(`TRAILER ${trailer.value}`)
     return
   }
 
