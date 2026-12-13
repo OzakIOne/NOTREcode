@@ -1,0 +1,212 @@
+{
+  "ai-accounts-empty-harnesses": {
+    "refused": 0,
+    "small": 0,
+    "overflow": 131,
+    "noRing": 0
+  },
+  "ai-accounts-phone-accounts": {
+    "refused": 0,
+    "small": 1,
+    "overflow": 0,
+    "noRing": 0
+  },
+  "ai-accounts-populated-accounts": {
+    "refused": 0,
+    "small": 1,
+    "overflow": 0,
+    "noRing": 0
+  },
+  "budgets-phone-new": {
+    "refused": 0,
+    "small": 0,
+    "overflow": 0,
+    "noRing": 1
+  },
+  "comments-bar": {
+    "refused": 0,
+    "small": 0,
+    "overflow": 0,
+    "noRing": 1
+  },
+  "comments-bar-phone": {
+    "refused": 0,
+    "small": 0,
+    "overflow": 0,
+    "noRing": 1
+  },
+  "comments-empty": {
+    "refused": 0,
+    "small": 2,
+    "overflow": 0,
+    "noRing": 1
+  },
+  "comments-phone": {
+    "refused": 0,
+    "small": 6,
+    "overflow": 0,
+    "noRing": 1
+  },
+  "comments-populated": {
+    "refused": 0,
+    "small": 6,
+    "overflow": 0,
+    "noRing": 1
+  },
+  "health-meter-phone": {
+    "refused": 0,
+    "small": 2,
+    "overflow": 0,
+    "noRing": 0
+  },
+  "health-meter-populated": {
+    "refused": 0,
+    "small": 2,
+    "overflow": 0,
+    "noRing": 0
+  },
+  "health-meter-stats": {
+    "refused": 0,
+    "small": 2,
+    "overflow": 0,
+    "noRing": 0
+  },
+  "health-meter-tokens": {
+    "refused": 0,
+    "small": 2,
+    "overflow": 0,
+    "noRing": 0
+  },
+  "leftovers-panel": {
+    "refused": 0,
+    "small": 10,
+    "overflow": 0,
+    "noRing": 0
+  },
+  "leftovers-panel-phone": {
+    "refused": 0,
+    "small": 10,
+    "overflow": 0,
+    "noRing": 0
+  },
+  "notification-routing-phone": {
+    "refused": 0,
+    "small": 22,
+    "overflow": 0,
+    "noRing": 0
+  },
+  "notification-routing-populated": {
+    "refused": 0,
+    "small": 22,
+    "overflow": 0,
+    "noRing": 0
+  },
+  "plugin-manager-update-empty": {
+    "refused": 0,
+    "small": 1,
+    "overflow": 0,
+    "noRing": 0
+  },
+  "plugin-manager-update-error": {
+    "refused": 0,
+    "small": 2,
+    "overflow": 0,
+    "noRing": 0
+  },
+  "plugin-manager-update-loading": {
+    "refused": 0,
+    "small": 1,
+    "overflow": 0,
+    "noRing": 0
+  },
+  "plugin-manager-update-phone": {
+    "refused": 0,
+    "small": 6,
+    "overflow": 0,
+    "noRing": 0
+  },
+  "plugin-manager-update-populated": {
+    "refused": 0,
+    "small": 6,
+    "overflow": 0,
+    "noRing": 0
+  },
+  "processes-phone": {
+    "refused": 0,
+    "small": 8,
+    "overflow": 0,
+    "noRing": 0
+  },
+  "processes-populated": {
+    "refused": 0,
+    "small": 8,
+    "overflow": 0,
+    "noRing": 0
+  },
+  "reviews-changed-image": {
+    "refused": 0,
+    "small": 8,
+    "overflow": 0,
+    "noRing": 0
+  },
+  "reviews-thread-diff": {
+    "refused": 0,
+    "small": 8,
+    "overflow": 0,
+    "noRing": 0
+  },
+  "reviews-thread-diff-phone": {
+    "refused": 0,
+    "small": 8,
+    "overflow": 0,
+    "noRing": 0
+  },
+  "secret-sharing-phone": {
+    "refused": 0,
+    "small": 3,
+    "overflow": 0,
+    "noRing": 0
+  },
+  "secret-sharing-populated": {
+    "refused": 0,
+    "small": 3,
+    "overflow": 0,
+    "noRing": 0
+  },
+  "tools-core-files-markdown": {
+    "refused": 0,
+    "small": 2,
+    "overflow": 0,
+    "noRing": 0
+  },
+  "tools-core-files-markdown-phone": {
+    "refused": 0,
+    "small": 2,
+    "overflow": 0,
+    "noRing": 0
+  },
+  "tools-core-files-phone": {
+    "refused": 0,
+    "small": 17,
+    "overflow": 0,
+    "noRing": 0
+  },
+  "tools-core-files-populated": {
+    "refused": 0,
+    "small": 17,
+    "overflow": 0,
+    "noRing": 0
+  },
+  "ui-kit-phone": {
+    "refused": 1,
+    "small": 0,
+    "overflow": 0,
+    "noRing": 0
+  },
+  "ui-kit-populated-button": {
+    "refused": 1,
+    "small": 0,
+    "overflow": 0,
+    "noRing": 0
+  }
+}

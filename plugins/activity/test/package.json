@@ -8,6 +8,7 @@
     "@effect/vitest": "catalog:",
     "@notrecode/activity": "workspace:*",
     "@notrecode/kernel": "workspace:*",
+    "@notrecode/web-testing": "workspace:*",
     "effect": "catalog:",
     "happy-dom": "catalog:"
   }

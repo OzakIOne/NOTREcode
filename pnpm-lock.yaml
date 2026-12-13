@@ -2266,6 +2266,9 @@ importers:
       '@effect/platform-node':
         specifier: 'catalog:'
         version: 4.1.7(effect@4.1.7)(redis@6.3.1)
+      '@effect/ui':
+        specifier: 'catalog:'
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@4d6d7ec(effect@4.1.7)
       '@notrecode/artifacts':
         specifier: workspace:*
         version: link:../../plugins/artifacts
@@ -2278,6 +2281,9 @@ importers:
       '@notrecode/models':
         specifier: workspace:*
         version: link:../../plugins/models
+      '@notrecode/web-plugin':
+        specifier: workspace:*
+        version: link:../web-plugin
       '@notrecode/webmcp':
         specifier: workspace:*
         version: link:../../plugins/webmcp
@@ -2364,6 +2370,9 @@ importers:
       '@notrecode/kernel':
         specifier: workspace:*
         version: link:../../../packages/kernel
+      '@notrecode/web-testing':
+        specifier: workspace:*
+        version: link:../../../packages/web-testing
       effect:
         specifier: 'catalog:'
         version: 4.1.7
@@ -3954,6 +3963,9 @@ importers:
       '@notrecode/kernel-test':
         specifier: workspace:*
         version: link:../../packages/kernel/test
+      '@notrecode/web-testing':
+        specifier: workspace:*
+        version: link:../../packages/web-testing
       happy-dom:
         specifier: 'catalog:'
         version: 21.0.4
@@ -7750,6 +7762,9 @@ importers:
       '@notrecode/skills':
         specifier: workspace:*
         version: link:..
+      '@notrecode/web-testing':
+        specifier: workspace:*
+        version: link:../../../packages/web-testing
       happy-dom:
         specifier: 'catalog:'
         version: 21.0.4

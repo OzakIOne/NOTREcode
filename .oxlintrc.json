@@ -143,7 +143,7 @@
   "overrides": [
     {
       "files": ["packages/web-testing/src/**"],
-      "rules": { "notrecode/no-raw-error-in-effect": "off", "antislop/no-export-bag": "off" }
+      "rules": { "notrecode/no-raw-error-in-effect": "off", "antislop/no-export-bag": "off", "effect-antislop/no-domain-effect-run": "off" }
     },
     {
       "files": ["packages/runtime-contracts/src/wall-clock.ts"],

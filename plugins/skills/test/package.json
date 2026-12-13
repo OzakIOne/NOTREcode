@@ -8,6 +8,7 @@
     "@effect/platform-node": "catalog:",
     "@notrecode/runtime": "workspace:*",
     "@notrecode/skills": "workspace:*",
+    "@notrecode/web-testing": "workspace:*",
     "happy-dom": "catalog:"
   }
 }

@@ -1,14 +1,13 @@
 // @vitest-environment happy-dom
-import { Component } from '@effect/ui'
 import { HtmlLocator, HtmlScene } from '@effect/ui/html/testing'
 import { Locator } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
 import { ActivityEntry, activityList, KindReport } from '../src/contracts.ts'
-import { Effect, Exit, Layer, Option, Schema } from 'effect'
+import { failureOf, mountIsland, sceneKernelFor } from '@notrecode/web-testing/scene'
+import { Effect, Schema } from 'effect'
 import scenes from '../ui/scenes.ts'
 import { SceneIndex } from '../../../tooling/ui-scenes/discovery.ts'
 import { SceneKernel } from '../../../tooling/ui-scenes/kernel.ts'
-import { KernelClient } from '@notrecode/web-plugin/client'
 import { ActivityMessage, ActivityNoDeps, activityUrl, LoadActivity } from '../src/ui/activity.ts'
 
 /**
@@ -21,23 +20,12 @@ import { ActivityMessage, ActivityNoDeps, activityUrl, LoadActivity } from '../s
  * the row a person can dig into; a scene answers only the read it declares.
  */
 
-/** The scenes the reads use, as the declaration holds them. */
-const fixtureScene = (id: string) => {
-  const found = scenes.scenes.find(each => each.id === id)
-  assert.isDefined(found, `scene ${id} is declared`)
-  return found
-}
-
-const kernelFor = (id: string) => Effect.runSync(SceneKernel.make({ scene: id, fixtures: fixtureScene(id).fixtures }))
+const kernelFor = (id: string) => sceneKernelFor({ scenes, id })
 
 /** The panel as the viewer mounts it: the real island, reading the scene's fake kernel as the page's connection. */
-const activityOn = (kernel: SceneKernel) =>
-  ActivityNoDeps.pipe(Component.provide([LoadActivity.layer, Layer.succeed(KernelClient, KernelClient.of(kernel.client))]))
+const activityOn = (kernel: SceneKernel) => mountIsland({ component: ActivityNoDeps, layers: [LoadActivity.layer], kernel })
 
 const listInput: typeof activityList.input.Type = { limit: 100 }
-
-/** The failure a faked call ended with, whatever kind of failure it is: the kernel resolves it, the scene refuses it. */
-const failureOf = <A, E>(effect: Effect.Effect<A, E>): E => Option.getOrThrow(Exit.findErrorOption(Effect.runSync(Effect.exit(effect))))
 
 /** What a scene answers `activity.list` with, decoded through the operation's own Schema. */
 const timelineOf = (scene: string) =>
