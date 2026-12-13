@@ -8,7 +8,6 @@ import {
   notreCli,
   openSession,
   openSettings,
-  pickOption,
   platform,
   press,
   pressKey,
@@ -42,6 +41,8 @@ describe('web: budgets', () => {
           yield* notreCli(home, ['config', 'set', 'web.settingsOpensIn', 'overlay'])
           // Settings › Budgets is listed only while the plugin is on (N1): Settings › Plugins or the CLI turns it on.
           yield* notreCli(home, ['plugins', 'enable', 'budgets'])
+          // Presence is off in the shipped profile (fdd717fa76f6); the phone header's settled state waits on its chip.
+          yield* notreCli(home, ['plugins', 'enable', 'presence'])
           for (const viewport of viewports) {
             const page = yield* open(viewport)
             const shoot = (name: string) => paths.shoot(page, `budgets-${viewport.name}-${name}.png`)
@@ -57,13 +58,15 @@ describe('web: budgets', () => {
               yield* seeText(page, '[data-budgets-empty]', 'No budgets')
               yield* Effect.promise(() => page.locator('[data-budgets-empty] button').click())
               yield* seeAttached(page, '#budget-form')
-              yield* fill(page, '#budget-id', 'web-tokens')
-              yield* pickOption(page, 'budget-scope', 'installation')
-              yield* pickOption(page, 'budget-metric', 'tokens')
-              yield* pickOption(page, 'budget-window', 'day')
+              // The form is three segmented questions and the amount; the name waits behind its toggle (aac76a00296a).
+              for (const choice of ['scope-installation', 'metric-tokens', 'window-day'])
+                yield* Effect.promise(() => page.locator(`#budget-form [data-choice="${choice}"]`).click())
               yield* fill(page, '#budget-limit', '100000')
+              yield* Effect.promise(() => page.locator('#budget-name-toggle').click())
+              yield* fill(page, '#budget-name', 'web-tokens')
+              yield* seeText(page, '#budget-sentence', '100,000 tokens')
               yield* Effect.promise(() => page.locator('#budget-save').click())
-              yield* seeText(page, '#budgets-list', '0 tokens of 100,000 tokens today')
+              yield* seeText(page, '#budgets-list [data-budget="web-tokens"]', '100,000 tokens')
               yield* press(page, '#budgets', 'Escape')
             }
 
@@ -146,6 +149,8 @@ describe('web: budgets', () => {
           ]
           const { paths, open, pageErrors, home } = yield* openSession(JSON.stringify(parked))
           yield* notreCli(home, ['plugins', 'enable', 'budgets'])
+          // Presence is off in the shipped profile (fdd717fa76f6): the parked run's "2 watching" chip is one of the four.
+          yield* notreCli(home, ['plugins', 'enable', 'presence'])
           yield* notreCli(home, ['budgets', 'set', 'web-tokens', '--scope', 'installation', '--metric', 'tokens', '--window', 'day', '--limit', '100000'])
           const page = yield* open(phoneView)
           yield* fill(page, '#message-draft', 'Write a note and wait for my answer')
