@@ -36,8 +36,8 @@
         },
         {
           "kind": "unit",
-          "file": "plugins/presence/test/watching-ui.test.ts",
-          "test": "an agent is named by its agent and wears its glyph in its tone, never \"Agent\" or \"AG\" (D47)"
+          "file": "plugins/presence/test/watching.effect.test.ts",
+          "test": "the list names each watcher and where it runs; a row follows, the followed row stops"
         },
         {
           "kind": "cli",
@@ -75,13 +75,13 @@
       "proof": [
         {
           "kind": "unit",
-          "file": "plugins/presence/test/watching-ui.test.ts",
-          "test": "heartbeats presence.watch for its thread and shows the count the answer gives"
+          "file": "plugins/presence/test/watching.effect.test.ts",
+          "test": "heartbeats at once, then again after the interval the answer names"
         },
         {
           "kind": "unit",
-          "file": "plugins/presence/test/watching-ui.test.ts",
-          "test": "leaves when the tab is hidden and watches again when it is shown"
+          "file": "plugins/presence/test/watching.effect.test.ts",
+          "test": "a hidden tab leaves and stops following changes; shown again it watches at once"
         },
         {
           "kind": "screenshot",
@@ -134,8 +134,8 @@
         },
         {
           "kind": "unit",
-          "file": "plugins/presence/test/watching-ui.test.ts",
-          "test": "a person is a circle with initials, an agent a 6 px square that says what it is doing (council round 40)"
+          "file": "plugins/presence/test/watching.effect.test.ts",
+          "test": "past three people the stack shows three faces and +N inside the same button; an agent is a square"
         },
         {
           "kind": "system",

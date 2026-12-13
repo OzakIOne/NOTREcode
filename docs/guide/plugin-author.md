@@ -185,7 +185,7 @@ export default definePlugin({
      a subscription followed on the page's own stream channel (resumed across reconnects, shared with identical
      followers), each element as JSON. Follow it from the component's
      `subscriptions` (`api.ui.Subscription.make('changes', api.stream(...).pipe(api.Stream.mapEffect(decode), …))`) and
-     decode each element with your Schema; `plugins/presence/ui/watching.js` follows `presence.changed` this way. A page
+     decode each element with your Schema; `plugins/presence/src/ui/watching.ts` follows `presence.changed` this way. A page
      that cannot stream fails it with `StreamUnavailable`.
    - `api.dialog.confirm({ title, body, confirmLabel, tone })` and `api.dialog.ask(request)`: a question a person answers
      in the page's one dialog, asked in your plugin's name (the page sets `plugin`; a module cannot ask as another). It
@@ -245,7 +245,7 @@ export default definePlugin({
    }
    ```
 
-A body that reads data writes the read as a Command, as `plugins/presence/ui/watching.js` does: `class Load extends
+A body that reads data writes the read as a Command, as `plugins/presence/src/ui/watching.ts` does: `class Load extends
 api.ui.Command.Service()('scratchpad/Load', { args: {}, success: Message }) {}`, a `Load.toLayer(...)` whose function
 calls `api.invoke` or `api.params`, and `Component.provide([…])` on the component the factory returns.
 

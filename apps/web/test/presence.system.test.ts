@@ -3,7 +3,7 @@ import { Effect, Schema } from 'effect'
 import { fill, notreCli, openSession, pairedTools, platform, press, seeAttached, seeText, type Viewport, waitStep, webmcpBrowser } from '@notrecode/web-testing'
 
 /**
- * The "watching" chip in the real thread header (`thread.header.actions`, `plugins/presence/ui/watching.js`). Two pages
+ * The "watching" chip in the real thread header (`thread.header.actions`, `plugins/presence/src/ui/watching.ts`). Two pages
  * of the local user are one person, so both stay `alone` (the chip hides the viewer's own participant across every tab
  * of theirs). A second watcher is an active agent run: a turn parked on the demo tool's approval is listed with
  * `includeRuns`, so both pages show `2 watching`, the chip's list names the `agent`, and the chip clears on both within

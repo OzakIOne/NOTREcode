@@ -115,6 +115,16 @@ export const PresenceView = Schema.Struct({
 })
 export type PresenceView = typeof PresenceView.Type
 
+/** A heartbeat's answer: the view, whether it started a lease, and the caller's own lease. */
+export const WatchAnswer = Schema.Struct({
+  ...PresenceView.fields,
+  /** True when this heartbeat started a lease (first one, or after the previous one expired). */
+  joined: Schema.Boolean,
+  /** The caller's own lease, so a client can leave it out or mark it. */
+  self: Schema.Struct({ participant: Schema.String, session: Schema.String }),
+})
+export type WatchAnswer = typeof WatchAnswer.Type
+
 export class PresenceDenied extends Schema.TaggedError<PresenceDenied>()('PresenceDenied', {
   thread: Schema.String,
   reason: Schema.String,
@@ -153,13 +163,7 @@ export const presenceWatch = defineOperation({
       }),
     ),
   }),
-  output: Schema.Struct({
-    ...PresenceView.fields,
-    /** True when this heartbeat started a lease (first one, or after the previous one expired). */
-    joined: Schema.Boolean,
-    /** The caller's own lease, so a client can leave it out or mark it. */
-    self: Schema.Struct({ participant: Schema.String, session: Schema.String }),
-  }),
+  output: WatchAnswer,
   error: PresenceError,
 })
 

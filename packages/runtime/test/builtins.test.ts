@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import { inboxCounts, inboxList, notificationsSend } from '@notrecode/inbox/contracts'
 import { pushPublicKey } from '@notrecode/inbox/web-push'
-import { uiContributions, uiModule } from '@notrecode/runtime-contracts/ui'
+import { uiContributions } from '@notrecode/runtime-contracts/ui'
 import { contribute, defineOperation, definePlugin, Kernel } from '@notrecode/kernel'
 import { runsStart } from '@notrecode/runs'
 import { threadsCreate } from '@notrecode/threads/contracts'
@@ -198,19 +198,16 @@ describe('built-in plugins', () => {
   )
 
   it.live(
-    "serves a built-in plugin's ui/ folder through ui.module, and contributes the leftovers settings section",
+    'contributes the leftovers settings section',
     () =>
       Effect.gen(function* () {
         const dirs = yield* scratch
-        yield* dirs.writeJson(dirs.installationFile, { plugins: { builtin: { leftovers: { enabled: true }, presence: { enabled: true } } } })
+        yield* dirs.writeJson(dirs.installationFile, { plugins: { builtin: { leftovers: { enabled: true } } } })
         yield* session({
           home: dirs.home,
           profile: { project: dirs.project, pluginLoad: 'off' },
           use: Effect.gen(function* () {
             const kernel = yield* Kernel
-            const served = yield* kernel.invoke(uiModule, { plugin: 'presence', path: 'ui/watching.js' })
-            assert.strictEqual(served.contentType, 'text/javascript')
-            assert.include(served.source, 'presence.watch')
             const entries = (yield* kernel.invoke(uiContributions, {})).filter(entry => entry._tag === 'SettingsSection')
             assert.include(
               entries.map(entry => entry.id),

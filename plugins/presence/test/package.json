@@ -6,6 +6,9 @@
   "type": "module",
   "devDependencies": {
     "@effect/platform-node": "catalog:",
+    "@effect/ui": "catalog:",
+    "@effect/ui-kit": "catalog:",
+    "@effect/vitest": "catalog:",
     "@notrecode/docklayout": "workspace:*",
     "@notrecode/events-bus": "workspace:*",
     "@notrecode/host": "workspace:*",
@@ -18,7 +21,7 @@
     "@notrecode/runtime-contracts": "workspace:*",
     "@notrecode/storage-sqlite": "workspace:*",
     "@notrecode/threads": "workspace:*",
-    "effect": "catalog:",
-    "happy-dom": "catalog:"
+    "@notrecode/web-plugin": "workspace:*",
+    "effect": "catalog:"
   }
 }

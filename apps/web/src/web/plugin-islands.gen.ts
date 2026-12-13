@@ -94,6 +94,7 @@ export const pluginIslands = {
   '@notrecode/policies/ui/policies': () => import('@notrecode/policies/ui/policies'),
   '@notrecode/pools/ui/pools': () => import('@notrecode/pools/ui/pools'),
   '@notrecode/portals/ui/portals': () => import('@notrecode/portals/ui/portals'),
+  '@notrecode/presence/ui/watching': () => import('@notrecode/presence/ui/watching'),
   '@notrecode/processes/ui/ports': () => import('@notrecode/processes/ui/ports'),
   '@notrecode/processes/ui/preview': () => import('@notrecode/processes/ui/preview'),
   '@notrecode/processes/ui/process-rows': () => import('@notrecode/processes/ui/process-rows'),
