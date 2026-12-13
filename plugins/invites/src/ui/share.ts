@@ -194,14 +194,17 @@ const providerLabel = { 'tailscale-funnel': 'Tailscale Funnel', cloudflared: 'Cl
 /**
  * The public origin and the tunnel, read together: copy actions remember the origin (`PageAddress`), so a link copied on
  * `127.0.0.1` names the address a friend can open. A tunnel plugin that is off, or a refused read, offers no Make reachable.
+ * Both are other plugins' reads, so they go by id: a refused contract read tells the page Share has nothing to show this
+ * person and takes it out of the header (`reportingNotExposed`), and the tunnel is off in the shipped profile.
  */
-const reachOf = Effect.fn('share reach read')(function* (client: KernelClient['Service']) {
-  const origin = yield* client.invoke(webPublicOrigin, {}).pipe(
+export const reachOf = Effect.fn('share reach read')(function* (client: KernelClient['Service']) {
+  const origin = yield* client.invokeById(webPublicOrigin.id, {}).pipe(
+    Effect.flatMap(Schema.decodeUnknownEffect(webPublicOrigin.output)),
     Effect.map(answer => answer.origin),
     Effect.orElseSucceed(() => null),
   )
   PageAddress.remember(origin)
-  const status = yield* client.invoke(tunnelStatus, {}).pipe(Effect.option)
+  const status = yield* client.invokeById(tunnelStatus.id, {}).pipe(Effect.flatMap(Schema.decodeUnknownEffect(tunnelStatus.output)), Effect.option)
   if (status._tag === 'None') {
     const none: Reach = { ...unreachable, origin }
     return none
