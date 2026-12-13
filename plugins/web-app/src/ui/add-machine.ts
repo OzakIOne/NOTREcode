@@ -10,31 +10,13 @@ import { classes, inlineError, phoneTargets } from '@notrecode/web-plugin/design
 import { describeError } from '@notrecode/web-plugin/errors'
 import { iconMasks } from '@notrecode/web-plugin/icons'
 import { Effect, Schema } from 'effect'
-import { AddMachineDraft, emptyMachineDraft } from './add-flow-drafts.ts'
+import { AddMachineDraft, emptyMachineDraft } from './add-machine-draft.ts'
 
 /**
- * Add a machine… (owner round 21, r21-img3), from the Runs on menu or `page.composer.machine.add`: t3code's Add environment
- * (MIT, `AddEnvironmentDialog.tsx`: a host and a pairing code, a pasted pairing URL fills both) as a guided pairing —
- * paste the address or the one-use link `notre web login` printed, test the connection (`servers.check`, nothing spent),
- * name it, then pair (`servers.add`). The token stays on this server; the page only ever sees the name and the address.
- * Machines a plugin knows (`servers.suggest`, a tailnet's computers when tailscale is on) are rows above the address:
- * picking one fills the address and the name and tests it, as the VS Code Tailscale explorer lists machines (name, OS,
- * online) and t3code's Add environment fills the host on pick, at Raycast's list-row density.
- *
- * Owner round 35 #1 rebuilt it list first, as VS Code Remote-SSH opens on its recent hosts and Tailscale's admin on its
- * machines: Your machines (the ones `web.servers` already pairs, each with a live dot from `servers.check`, a press
- * picks it), then the tailnet's others, then Add by address, tested the moment an address is pasted, with each check
- * on its own line and the other machine's `notre web login` one copy away.
- *
- * Owner round 37 #7 ("the modal with a backdrop feels like a confirm"): it hangs from the Runs on chip in the container
- * the composer's MCP servers popover uses (the kit's Popover against an anchor, a header with ✕, a footer with the one
- * action; a bottom sheet on a phone), with no dimmed page behind it on a desktop and no Cancel. A press outside, Escape or
- * ✕ closes it and hands the page what was typed (`Closed.draft`), which the next open restores; only pairing clears it.
- * A refusal reads under the fields it is about, with its next step.
- *
- * The add-flow council (Sol, Flash) refined it: a Back arrow returns to Runs on with the draft (Linear's in-menu
- * sub-page), and Connect hands the pairing to the page (`Connecting`), which runs it in the background while the person
- * keeps typing and shows it on the Runs on chip; a refusal comes back here (`error`) under the fields.
+ * Add a machine…, hung from the Runs on chip: the machines already paired (`web.servers`, a live dot from
+ * `servers.check`), then the ones a plugin suggests (`servers.suggest`), then an address or pairing link tested before
+ * anything is spent. Pairing (`servers.add`) is the page's: Connect hands it over (`Connecting`) and the token never
+ * reaches the page. Closing hands back what was typed (`Closed.draft`) so the next open restores it.
  */
 
 const Checked = Schema.Struct({ url: Schema.String, code: Schema.Boolean, name: Schema.String })

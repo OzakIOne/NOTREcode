@@ -37,7 +37,7 @@ import { scopedId } from '../../id-scope.ts'
 import { KernelClient } from '../../kernel-client.ts'
 import { Intent } from '@notrecode/web-plugin/client'
 import { HostCall } from '@notrecode/web-plugin/host-call'
-import { FleetCatalog, FleetLink, FleetLinks } from './fleet-link.ts'
+import { FleetCatalog, FleetLink, FleetLinks } from '@notrecode/web-app/fleet-link'
 import { ThreadRow } from '@notrecode/threads/thread-row'
 import { ThreadAccess, ThreadRights } from './thread-rights.ts'
 import { pageRegistry } from '../page-registry.ts'
@@ -65,7 +65,8 @@ import { DraftCaret, DraftSelection, ImageDraft } from '../../views/image-draft.
 import { ComposerRecall, PromptRecall, RecallStep } from '../../views/composer-recall.ts'
 import { Drafts } from '../../views/draft-store.ts'
 import { readStart, writeStart } from '../../views/start-memory.ts'
-import { AddMachineDraft, CloneDraft, emptyCloneDraft, emptyMachineDraft } from '../../views/add-flow-drafts.ts'
+import { AddMachineDraft, emptyMachineDraft } from '@notrecode/web-app/add-machine-draft'
+import { CloneDraft, emptyCloneDraft } from '../../views/clone-draft.ts'
 import { folderPicker } from '@notrecode/web-plugin/folder-picker'
 import { RecentThread, remember } from '../../views/recent-threads.ts'
 import type { TimelineEvents } from '../../views/timeline-component.ts'
@@ -399,7 +400,7 @@ export const ThreadViewModel = Schema.Struct({
   hostMenuOpened: Schema.Number,
   /** What this page's person may do on the thread (`thread-rights.ts`); null offers every action. */
   rights: ThreadRights,
-  /** The link to the machine a paired server's thread lives on (`fleet-link.ts`); null for a thread of this server. */
+  /** The link to the machine a paired server's thread lives on (`@notrecode/web-app/fleet-link`); null for a thread of this server. */
   fleetLink: Schema.NullOr(FleetLink),
   /**
    * Replay mode (`replay/thread-replay.ts`): the thread as it was at a playhead, read-only, with the scrubber in the

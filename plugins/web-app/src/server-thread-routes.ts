@@ -22,7 +22,7 @@ import { encodedOperation } from '@notrecode/transport/client'
 import { Duration, Effect, Exit, Option, Schedule, Schema, Stream } from 'effect'
 import { webServerTurns } from './contracts.ts'
 import type { ServerLinks } from './server-links.ts'
-import { ServerThreadIds } from './server-threads.ts'
+import { ServerThreadIds } from './server-thread-ids.ts'
 
 /** Fields that name a thread or a run of the server that answered; payload fields pass through as that server wrote them. */
 const idKeys = new Set(['thread', 'threadId', 'parent', 'runId', 'parentRunId'])

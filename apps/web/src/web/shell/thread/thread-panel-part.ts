@@ -22,7 +22,7 @@ import { ContextShown } from './context-shown.ts'
 import { FitHeader } from './header-fit.ts'
 import { RunControlMessage, RunControlModel, RunControlPart } from './run-control-part.ts'
 import { ThreadRegions, type ThreadRegionName } from './thread-regions.ts'
-import { type FleetLink, FleetLinks } from './fleet-link.ts'
+import { type FleetLink, FleetLinks } from '@notrecode/web-app/fleet-link'
 import { ThreadAccess } from './thread-rights.ts'
 import { PageUrl } from '../../url-state.ts'
 import { TurnScope, turnUrl } from './turn-scope.ts'
@@ -40,7 +40,7 @@ const ProjectPicker = Component.lazy('ProjectPicker', () => import('@notrecode/t
 const StartBar = Component.lazy('StartBar', () => import('../../views/start-bar-component.ts').then(module => module.StartBar))
 // The add flows load with their first open: the page's own chunk stays the picker and the start bar.
 const CloneDialog = Component.lazy('CloneDialog', () => import('@notrecode/workspace-jj/clone-dialog').then(module => module.CloneDialog))
-const AddMachineDialog = Component.lazy('AddMachineDialog', () => import('../../views/add-machine-dialog.ts').then(module => module.AddMachineDialog))
+const AddMachineDialog = Component.lazy('AddMachineDialog', () => import('@notrecode/web-app/add-machine').then(module => module.AddMachineDialog))
 const TurnRail = Component.lazy('TurnRail', () => import('../../views/turn-rail-component.ts').then(module => module.TurnRail))
 const Scrubber = Component.lazy('Scrubber', () => import('../../replay/scrubber.ts').then(module => module.Scrubber))
 const ThreadContext = Component.lazy('ThreadContext', () => import('../../views/thread-context-component.ts').then(module => module.ThreadContext))

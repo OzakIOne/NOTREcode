@@ -9101,9 +9101,15 @@ importers:
       '@effect/ui':
         specifier: 'catalog:'
         version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@4d6d7ec(effect@4.1.7)
+      '@effect/ui-kit':
+        specifier: 'catalog:'
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui-kit@4d6d7ec(@effect/ui@https://pkg.pr.new/Effect-TS/ui/@effect/ui@4d6d7ec(effect@4.1.7))(effect@4.1.7)
       '@notrecode/agent-loop':
         specifier: workspace:*
         version: link:../agent-loop
+      '@notrecode/ai-accounts':
+        specifier: workspace:*
+        version: link:../ai-accounts
       '@notrecode/cli-plugin':
         specifier: workspace:*
         version: link:../../packages/cli-plugin
@@ -9122,6 +9128,9 @@ importers:
       '@notrecode/members':
         specifier: workspace:*
         version: link:../members
+      '@notrecode/models':
+        specifier: workspace:*
+        version: link:../models
       '@notrecode/observability':
         specifier: workspace:*
         version: link:../observability

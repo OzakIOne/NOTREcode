@@ -2,15 +2,15 @@ import { agentsList } from '@notrecode/agent-loop/contracts'
 import { accountsList } from '@notrecode/ai-accounts/contracts'
 import { modelsList } from '@notrecode/models/contracts'
 import { TextKit } from '@notrecode/runtime-contracts/text'
-import { ThreadRow } from '@notrecode/threads/thread-row'
 import { KernelClient } from '@notrecode/web-plugin/client'
 import { Clock, Effect, Option, Schedule, Schema, Stream } from 'effect'
+import { ServerThreadIds } from '../server-thread-ids.ts'
 
 /**
- * How the link to the machine an open fleet thread (`server:<name>/<id>`) lives on stands, from web-app's `web.servers`:
- * read while such a thread is open, so the composer's place can say the machine is off instead of a send that fails.
+ * How the link to the machine an open fleet thread (`server:<name>/<id>`) lives on stands, from `web.servers`: read
+ * while such a thread is open, so the composer's place can say the machine is off instead of a send that fails.
+ * `readAt`: when the page read it, so the age it draws moves on with each read.
  */
-/** `readAt`: when the page read it, so the age it draws moves on with each read. */
 export const FleetLink = Schema.Struct({ host: Schema.String, status: Schema.String, lastSeenAt: Schema.NullOr(Schema.Number), readAt: Schema.Number })
 export type FleetLink = typeof FleetLink.Type
 
@@ -26,8 +26,8 @@ const every = Schedule.spaced('5 seconds')
 
 /** The link of `threadId`'s machine, then every change; nothing for a thread of this server or a server without web-app. */
 const watch = (threadId: string): Stream.Stream<FleetLink | null, never, KernelClient> => {
-  const host = ThreadRow.hostOf(threadId)
-  if (host === '') return Stream.empty
+  const host = ServerThreadIds.parse(threadId)?.server
+  if (host === undefined) return Stream.empty
   const read = KernelClient.use(client => client.invokeById('web.servers', {}, { readOnly: true })).pipe(
     Effect.flatMap(decodeServers),
     Effect.flatMap(answer =>

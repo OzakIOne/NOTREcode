@@ -240,13 +240,13 @@
         },
         {
           "kind": "unit",
-          "file": "apps/web/test/add-machine-dialog.effect.test.ts",
+          "file": "plugins/web-app/test/add-machine.effect.test.ts",
           "test": "a pasted pairing link is tested, named after its host and paired without asking for a code"
         },
         {
           "kind": "screenshot",
-          "desktop": "apps/web/artifacts/r21-add-machine-dialog-desktop.png",
-          "phone": "apps/web/artifacts/r21-add-machine-dialog-phone.png"
+          "desktop": "plugins/web-app/artifacts/r21-add-machine-dialog-desktop.png",
+          "phone": "plugins/web-app/artifacts/r21-add-machine-dialog-phone.png"
         },
         {
           "kind": "cli",
@@ -254,8 +254,13 @@
         },
         {
           "kind": "unit",
-          "file": "apps/web/test/add-machine-dialog.effect.test.ts",
+          "file": "plugins/web-app/test/add-machine.effect.test.ts",
           "test": "pressing a tailnet row fills address and name and tests the connection"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/web-app/test/add-machine.effect.test.ts",
+          "test": "two open instances keep their own address, checks and error"
         },
         {
           "kind": "screenshot",

@@ -7,23 +7,9 @@ import { Clock, Duration, Effect, Exit, Option, Schema, Stream } from 'effect'
 import { encodedOperation } from '@notrecode/transport/client'
 import type { ServerLinks } from './server-links.ts'
 import type { LastKnown, ServerRowsStore } from './server-rows-store.ts'
+import { ServerThreadIds } from './server-thread-ids.ts'
 
-const prefix = 'server:'
-
-/**
- * `server:<name>/<id>`: a thread (or run) a paired server holds, as this server lists and routes it. The name is the
- * pairing's own (`web-app.servers`), so the id reads as where the thread lives and never collides with a local id.
- */
-export class ServerThreadIds {
-  static readonly of = (server: string, id: string): string => `${prefix}${server}/${id}`
-
-  static readonly parse = (value: string): { readonly server: string; readonly id: string } | undefined => {
-    if (!value.startsWith(prefix)) return undefined
-    const slash = value.indexOf('/', prefix.length)
-    if (slash <= prefix.length || slash === value.length - 1) return undefined
-    return { server: value.slice(prefix.length, slash), id: value.slice(slash + 1) }
-  }
-}
+const prefix = ServerThreadIds.prefix
 
 const defaultPageSize = 50
 

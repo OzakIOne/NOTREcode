@@ -1,25 +1,38 @@
 import { Story } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
 import { Effect } from 'effect'
-import {
-  AddMachineDialogNoDeps,
-  AddMachineEvents,
-  AddMachineMessage,
-  CopyCommand,
-  ListPaired,
-  Probe,
-  Suggest,
-  Test,
-} from '../src/web/views/add-machine-dialog.ts'
+import { AddMachineDialogNoDeps, AddMachineEvents, AddMachineMessage, CopyCommand, ListPaired, Probe, Suggest, Test } from '../src/ui/add-machine.ts'
 
 /**
- * Add a machine… as data (`views/add-machine-dialog.ts`): the address is tested first (`servers.check`, nothing spent),
+ * Add a machine… as data (`src/ui/add-machine.ts`): the address is tested first (`servers.check`, nothing spent),
  * the test names the pairing, a bare address asks for the one-time code, and pairing (`servers.add`) hands the page the
- * machine's name. The operations themselves are `plugins/web-app/test/servers-pairing.test.ts`.
+ * machine's name. The operations themselves are `servers-pairing.test.ts`.
  */
 describe('Add a machine…', () => {
   const blank = { address: '', code: '', name: '' }
   const link = 'http://box.tail1234.ts.net:7340/#login=abcdefghijklmnopqrstu'
+
+  it.effect('two open instances keep their own address, checks and error', () =>
+    Effect.gen(function* () {
+      const first = yield* Story.make(AddMachineDialogNoDeps, { id: 'machine-a', anchor: 'start-host', draft: blank, error: '' })
+      const second = yield* Story.make(AddMachineDialogNoDeps, { id: 'machine-b', anchor: 'start-host', draft: blank, error: '' })
+      first.resolve(Suggest, AddMachineMessage.Suggested({ machines: [], notes: [] }))
+      first.resolve(ListPaired, AddMachineMessage.Listed({ servers: [] }))
+      second.resolve(Suggest, AddMachineMessage.Suggested({ machines: [], notes: [] }))
+      second.resolve(ListPaired, AddMachineMessage.Listed({ servers: [] }))
+      first.send(AddMachineMessage.TypedAddress({ value: link }))
+      first.send(AddMachineMessage.PressedTest()).expectExact(Test.make({ url: link }))
+      first.resolve(Test, AddMachineMessage.Tested({ result: { url: 'http://box.tail1234.ts.net:7340', code: true, name: 'box' }, error: '' }))
+      second.send(AddMachineMessage.PressedTest()).expectNone()
+      assert.deepStrictEqual({ address: first.model.address, name: first.model.name, error: first.model.error }, { address: link, name: 'box', error: '' })
+      assert.deepStrictEqual(
+        { address: second.model.address, name: second.model.name, checked: second.model.checked },
+        { address: '', name: '', checked: null },
+        'the second popover kept its own empty draft',
+      )
+      assert.include(second.model.error, 'Paste the address')
+    }),
+  )
 
   it.effect('a pasted pairing link is tested, named after its host and paired without asking for a code', () =>
     Effect.gen(function* () {
