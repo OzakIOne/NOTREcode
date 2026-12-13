@@ -66,7 +66,6 @@
     "apps/web/src/web/views/attachments.ts": 1,
     "apps/web/src/web/views/config-component.ts": 4,
     "apps/web/src/web/views/context-column-component.ts": 1,
-    "apps/web/src/web/views/discover-component.ts": 2,
     "apps/web/src/web/views/draft-sync.ts": 2,
     "apps/web/src/web/views/live-work-component.ts": 2,
     "apps/web/src/web/views/mention-chips.ts": 1,

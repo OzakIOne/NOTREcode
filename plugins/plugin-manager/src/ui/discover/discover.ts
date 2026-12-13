@@ -1,6 +1,6 @@
 import { Command, Component, Subscription, UiSchema, type View } from '@effect/ui'
 import { Html } from '@effect/ui/html'
-import { CatalogView } from '@notrecode/discover-ui/view'
+import { CatalogView } from './view.ts'
 import {
   ChangeResult,
   MarketEntry,
@@ -18,8 +18,8 @@ import {
   pluginsEnable,
   pluginsImpact,
   pluginsInstall,
-} from '@notrecode/plugin-manager/contracts'
-import { matchesMarketQuery } from '@notrecode/plugin-manager/market-match'
+} from '../../contracts.ts'
+import { matchesMarketQuery } from '../../market-match.ts'
 import { PluginTag, pluginTagTitles } from '@notrecode/runtime-contracts/plugin-tag'
 import { iconMasks, isMask } from '@notrecode/web-plugin/icons'
 import { InlineMarkdown } from '@notrecode/web-plugin/markdown'
@@ -29,14 +29,13 @@ import { PanelUrl } from '@notrecode/web-plugin/url-state'
 import { Array, Effect, Option, Schema, Stream } from 'effect'
 import { srOnly } from '@notrecode/web-plugin/design'
 import { css } from '@notrecode/design/css'
-import { IslandEvents, IslandParams } from '../effect-ui/island.ts'
-import { describeError } from '../errors.ts'
-import { KernelClient } from '../kernel-client.ts'
-import { DiscoverGroup, DiscoverLayout, PageUrl } from '../url-state.ts'
+import { IslandEvents, type IslandModule, IslandParams } from '@notrecode/web-plugin'
+import { describeError } from '@notrecode/web-plugin/errors'
+import { KernelClient } from '@notrecode/web-plugin/client'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
-import { toastClasses } from '../ui/toast-classes.ts'
-import { DiscoverSteps } from './discover-panel.ts'
-import { render } from './discover-render.ts'
+import { shotGallery } from './shot-gallery.ts'
+import { DiscoverSteps } from './steps.ts'
+import { render } from './render.ts'
 
 /**
  * Discover, the marketplace (owner round 28 item 5; research/marketplace-2026-12-05.md): search first and the
@@ -47,31 +46,35 @@ import { render } from './discover-render.ts'
  * `plugins.enable`/`plugins.disable`; turning one off first says what goes with it (`plugins.impact`).
  */
 
-/** The thread's image gallery, loaded with the first screenshot opened: full screen, ← →, a strip, Escape. */
-export const DiscoverGallery = Component.lazy('ImageGallery', () => import('./image-gallery-component.ts').then(module => module.ImageGallery))
+/** Discover's layout: cards in a grid (the App Store's, Steam's), or one row each (VS Code's Extensions list). */
+const DiscoverLayout = Schema.Literals(['grid', 'list'])
 
-/** What the section tells the shell: the one upward event an island has (`effect-ui/island.ts`). */
-export const events = IslandEvents
+/** What Discover groups its plugins by: nothing, their category, or their state (VS Code's Installed / Disabled). */
+const DiscoverGroup = Schema.Literals(['none', 'category', 'state'])
 
 /** How large the grid draws its cards: Notion's gallery Card size and Raycast's grid `itemSize`, three steps. */
 const CardSize = Schema.Literals(['small', 'medium', 'large'])
 type CardSize = typeof CardSize.Type
 
 /**
- * This panel's own view state: the card size and the filter column's checkboxes (`p.discover.<panel>.categories`,
- * `.states`, `.sources`, `.badges`). Two Discover panels keep their own, as plugin rule 7 asks, and a link carries
- * them; the page-wide search stays in `PageUrl`, since it is the same question wherever it is typed.
+ * This panel's own view state (`p.discover.<panel>.<field>`): the plugin whose page is open, the search, the layout,
+ * the grouping, the card size and the filter column's checkboxes. Two Discover panels keep their own, as plugin rule 7
+ * asks, and a link carries them.
  */
 export const discoverUrl = PanelUrl.make({
   plugin: 'discover',
   fields: {
+    plugin: Schema.String,
+    q: Schema.String,
+    layout: DiscoverLayout,
+    group: DiscoverGroup,
     size: CardSize,
     categories: PanelUrl.list,
     states: PanelUrl.list,
     sources: PanelUrl.list,
     badges: PanelUrl.list,
   },
-  defaults: { size: 'medium', categories: [], states: [], sources: [], badges: [] },
+  defaults: { plugin: '', q: '', layout: 'grid', group: 'none', size: 'medium', categories: [], states: [], sources: [], badges: [] },
 })
 
 /** How many screenshot pairs a plugin's page reads: the strip shows these, the rest stay on the docs page. */
@@ -104,8 +107,15 @@ export const DiscoverMessage = UiSchema.TaggedEnum({
   /** Display pressed (Linear's Display): the menu holding the view, the size, the grouping and, on a phone, the filters. */
   DisplayToggled: {},
   DisplayClosed: {},
-  /** The panel's own URL state, read as it opens and on Back or Forward: its size and its filter boxes. */
-  FiltersByUrl: {
+  /**
+   * The panel's own URL state, read as it opens and on Back or Forward: the plugin page, the search, the layout, the
+   * grouping, the size and the filter boxes.
+   */
+  ReadUrl: {
+    plugin: Schema.String,
+    q: Schema.String,
+    layout: DiscoverLayout,
+    group: DiscoverGroup,
     size: CardSize,
     categories: Schema.Array(Schema.String),
     states: Schema.Array(Schema.String),
@@ -115,8 +125,6 @@ export const DiscoverMessage = UiSchema.TaggedEnum({
   Selected: { id: Schema.String },
   /** Back to the list from a plugin's page. */
   Closed: {},
-  /** The address bar moved (Back or Forward): the plugin page, the search, and the layout and grouping it names now. */
-  OpenedByUrl: { id: Schema.String, query: Schema.String, layout: Schema.String, group: Schema.String },
   AnatomyLoaded: { id: Schema.String, anatomy: PluginAnatomy },
   ImpactLoaded: { id: Schema.String, impact: PluginImpact },
   /** A detail read refused: the page still stands, the section says why. */
@@ -645,6 +653,30 @@ const styles = {
   sheetHead: css.class({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', minHeight: '44px', fontWeight: 'semibold' }),
   sheetBody: css.class({ minWidth: 0, flex: '1 1 auto', overflowY: 'auto', overscrollBehavior: 'contain' }),
   sheetFoot: css.class({ display: 'flex', justifyContent: 'flex-end', paddingTop: 1 }),
+  // The page's undo toast (VS Code's notifications, Linear's undo), in the window's bottom corner.
+  toast: css.class({
+    position: 'fixed',
+    right: '16px',
+    bottom: '16px',
+    zIndex: 60,
+    display: 'flex',
+    alignItems: 'center',
+    gap: 2,
+    maxWidth: 'calc(100vw - 16px)',
+    paddingBlock: 1,
+    paddingInline: 1.5,
+    borderWidth: '1px',
+    borderStyle: 'solid',
+    borderColor: 'border',
+    borderRadius: 'lg',
+    backgroundColor: 'bg-raised',
+    boxShadow: 'popover',
+    color: 'fg',
+    fontSize: 'sm',
+    animation: 'rise 160ms var(--notre-ease-out) both',
+    phone: { left: '8px', bottom: '8px' },
+  }),
+  toastMessage: css.class({ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }),
   toastAdds: css.class({ marginInlineStart: '8px', color: 'fg-muted' }),
   row: css.class({ position: 'relative' }),
   // One switch width down the list, so Enable and Disable line up (Steam's price column).
@@ -1769,23 +1801,11 @@ const detailView = (h: Html.H<DiscoverMessage>, entry: MarketEntry, model: Disco
       technicalView(h, entry, anatomy),
       model.detailError !== '' && h.p.attrs({ id: 'discover-detail-error', role: 'alert' }).class(panelClasses.note).children(model.detailError),
       !(model.gallery === null || files.length === 0) &&
-        DiscoverGallery(h, {
-          key: 'discover-gallery',
-          props: {
-            images: files.map(file => ({ uri: file, name: shotName(file), src: model.shots[file]?.src ?? '', place: null })),
-            index: Math.min(model.gallery, files.length - 1),
-            menu: null,
-          },
-          onEmit: event => {
-            switch (event._tag) {
-              case 'Closed':
-                return DiscoverMessage.GalleryClosed()
-              case 'Stepped':
-                return DiscoverMessage.GalleryStepped({ delta: event.delta })
-              default:
-                return undefined
-            }
-          },
+        shotGallery(h, {
+          shots: files.map(file => ({ file, name: shotName(file), src: model.shots[file]?.src ?? '' })),
+          index: Math.min(model.gallery, files.length - 1),
+          step: delta => DiscoverMessage.GalleryStepped({ delta }),
+          close: DiscoverMessage.GalleryClosed(),
         }),
     )
 }
@@ -1852,9 +1872,9 @@ const toastView = (h: Html.H<DiscoverMessage>, toast: DiscoverModel['toast']) =>
     : h.div
         .attr('id', 'discover-toast')
         .attr('role', 'status')
-        .class(toastClasses.toast)
+        .class(styles.toast)
         .children(
-          h.span.class(toastClasses.message).children(h.strong.children(toast.text), toast.adds !== '' && h.span.class(styles.toastAdds).children(toast.adds)),
+          h.span.class(styles.toastMessage).children(h.strong.children(toast.text), toast.adds !== '' && h.span.class(styles.toastAdds).children(toast.adds)),
           toast.undo !== null &&
             h.button
               .attr('type', 'button')
@@ -1927,7 +1947,7 @@ const settled = <R, L>($: Component.Step<DiscoverModel, DiscoverMessage, typeof 
   })
 }
 
-const DiscoverDef = Html.component({ name: 'Discover', model: DiscoverModel, message: DiscoverMessage, events })
+const DiscoverDef = Html.component({ name: 'Discover', model: DiscoverModel, message: DiscoverMessage, events: IslandEvents })
 
 const groupOf = (value: string): DiscoverModel['group'] => (value === 'category' || value === 'state' ? value : 'none')
 
@@ -1940,15 +1960,16 @@ export const DiscoverNoDeps = DiscoverDef.make({
       steps: [],
       stepsLoaded: false,
       stepsError: '',
-      query: PageUrl.read().discoverQ,
-      // The filter boxes come from this panel's URL state, read a Command later (`discoverUrl.load`).
+      // The search, the layout, the open plugin and the filter boxes come from this panel's URL state, read a Command later
+      // (`discoverUrl.load`).
+      query: '',
       categories: [],
       states: [],
       sources: [],
       badges: [],
       filters: false,
-      layout: PageUrl.read().discoverView,
-      group: PageUrl.read().discoverGroup,
+      layout: 'grid',
+      group: 'none',
       size: 'medium',
       display: false,
       catalogs: [],
@@ -1956,7 +1977,7 @@ export const DiscoverNoDeps = DiscoverDef.make({
       sourceError: '',
       sourceBusy: false,
       grant: null,
-      selected: PageUrl.read().discover === '' ? null : PageUrl.read().discover,
+      selected: null,
       anatomy: null,
       impact: null,
       detailError: '',
@@ -1970,7 +1991,7 @@ export const DiscoverNoDeps = DiscoverDef.make({
     }).run(
       LoadCatalog.make({ refresh: false }),
       LoadSteps.make(),
-      discoverUrl.load(values => DiscoverMessage.FiltersByUrl(values)),
+      discoverUrl.load(values => DiscoverMessage.ReadUrl(values)),
     ),
   update: {
     CatalogLoaded: ($, { entries, sources, select }) => {
@@ -1993,10 +2014,7 @@ export const DiscoverNoDeps = DiscoverDef.make({
     LoadedSteps: ($, { steps }) => $.evolve({ steps, stepsLoaded: true, stepsError: '' }),
     StepsFailed: ($, { message }) => $.evolve({ stepsLoaded: true, stepsError: message }),
     // The search is a link's to share: each keystroke refines the entry it is on.
-    Searched: ($, { query }) => {
-      PageUrl.write({ discoverQ: query === '' ? null : query })
-      return withThumbs($.evolve({ query }))
-    },
+    Searched: ($, { query }) => withThumbs($.evolve({ query }).run(discoverUrl.save({ q: query }))),
     // A box: the value joins its facet or leaves it, and the whole set is this panel's own URL state (rule 7).
     FilterPicked: ($, { facet, value }) => {
       if (!isFilterFacet(facet)) return $
@@ -2007,20 +2025,16 @@ export const DiscoverNoDeps = DiscoverDef.make({
     },
     FiltersCleared: $ => {
       const empty = { categories: [], states: [], sources: [], badges: [] } satisfies FilterValues
-      PageUrl.write({ discoverQ: null })
-      return withThumbs($.evolve({ ...empty, query: '' }).run(discoverUrl.save(empty)))
+      return withThumbs($.evolve({ ...empty, query: '' }).run(discoverUrl.save({ ...empty, q: '' })))
     },
     FiltersOpened: ($, { open }) => $.evolve({ filters: open }),
-    FiltersByUrl: ($, { size, categories, states, sources, badges }) => withThumbs($.evolve({ size, categories, states, sources, badges })),
     LayoutPicked: ($, { layout }) => {
       const picked = layout === 'list' ? 'list' : 'grid'
-      PageUrl.write({ discoverView: picked === 'grid' ? null : picked })
-      return withThumbs($.evolve({ layout: picked }))
+      return withThumbs($.evolve({ layout: picked }).run(discoverUrl.save({ layout: picked })))
     },
     GroupPicked: ($, { group }) => {
       const picked = groupOf(group)
-      PageUrl.write({ discoverGroup: picked === 'none' ? null : picked })
-      return $.evolve({ group: picked })
+      return $.evolve({ group: picked }).run(discoverUrl.save({ group: picked }))
     },
     SizePicked: ($, { size }) => {
       const picked = sizeOf(size)
@@ -2029,9 +2043,9 @@ export const DiscoverNoDeps = DiscoverDef.make({
     DisplayToggled: $ => $.evolve({ display: !$.model.display }),
     DisplayClosed: $ => $.evolve({ display: false }),
     Selected: ($, { id }) => {
-      PageUrl.write({ discover: id }, 'push')
       toTop()
       return $.evolve({ selected: id, gallery: null, notice: null, anatomy: null, impact: null, detailError: '' }).run(
+        discoverUrl.save({ plugin: id }, 'push'),
         ...openReads(
           $.model.entries.find(entry => entry.id === id),
           $.model.shots,
@@ -2039,12 +2053,12 @@ export const DiscoverNoDeps = DiscoverDef.make({
       )
     },
     Closed: $ => {
-      PageUrl.write({ discover: null }, 'push')
       toTop()
-      return withThumbs($.evolve({ selected: null, gallery: null, notice: null }))
+      return withThumbs($.evolve({ selected: null, gallery: null, notice: null }).run(discoverUrl.save({ plugin: '' }, 'push')))
     },
-    OpenedByUrl: ($, { id, query, layout, group }) => {
-      const filtered = $.evolve({ query, layout: layout === 'list' ? 'list' : 'grid', group: groupOf(group) })
+    // The panel's URL state as it opens, or as Back and Forward left it: the open plugin's page is a place a link names.
+    ReadUrl: ($, { plugin: id, q, layout, group, size, categories, states, sources, badges }) => {
+      const filtered = $.evolve({ query: q, layout, group, size, categories, states, sources, badges })
       if (id === ($.model.selected ?? '')) return withThumbs(filtered)
       const next = filtered.evolve({ selected: id === '' ? null : id, gallery: null, notice: null, anatomy: null, impact: null, detailError: '' })
       return id === ''
@@ -2073,9 +2087,10 @@ export const DiscoverNoDeps = DiscoverDef.make({
       }).run(LoadCatalog.make({ refresh: false }), LoadSteps.make())
       // A plugin turned on that still needs setup opens on its page, where its Setup steps are: never a dead end.
       if (!enable || undo || entry === undefined || entry.onboarding === 0 || id === $.model.selected) return next
-      PageUrl.write({ discover: id }, 'push')
       toTop()
-      return next.evolve({ selected: id, gallery: null, anatomy: null, impact: null, detailError: '' }).run(...openReads(entry, $.model.shots))
+      return next
+        .evolve({ selected: id, gallery: null, anatomy: null, impact: null, detailError: '' })
+        .run(discoverUrl.save({ plugin: id }, 'push'), ...openReads(entry, $.model.shots))
     },
     SetUpPressed: ($, { key }) => $.emit(IslandEvents.RunCommand({ command: 'settings.section', input: { section: 'general', query: key } })),
     ShotOpened: ($, { index }) => $.evolve({ gallery: index }),
@@ -2090,9 +2105,10 @@ export const DiscoverNoDeps = DiscoverDef.make({
       const picked = isPluginTag(facet)
         ? ({ categories: [facet], states: [], sources: [], badges: [] } satisfies FilterValues)
         : ({ categories: [], states: [], sources: [], badges: [facet] } satisfies FilterValues)
-      PageUrl.write({ discover: null, discoverQ: null }, 'push')
       toTop()
-      return withThumbs($.evolve({ selected: null, gallery: null, notice: null, query: '', ...picked }).run(discoverUrl.save(picked)))
+      return withThumbs(
+        $.evolve({ selected: null, gallery: null, notice: null, query: '', ...picked }).run(discoverUrl.save({ ...picked, plugin: '', q: '' }, 'push')),
+      )
     },
     ToastExpired: ($, { id }) => ($.model.toast?.id === id ? $.evolve({ toast: null }) : $),
     FailedWrite: ($, { message }) => $.evolve({ pending: null, settling: null, grant: null, notice: { tone: 'error', message } }),
@@ -2108,33 +2124,9 @@ export const DiscoverNoDeps = DiscoverDef.make({
     SourcesWritten: $ => $.evolve({ sourceBusy: false, sourceDraft: '' }).run(LoadCatalog.make({ refresh: false })),
     SourceFailed: ($, { message }) => $.evolve({ sourceBusy: false, sourceError: message }),
   },
-  subscriptions: () => [
-    // The open plugin's page is a place a link can name, so Back and Forward are that choice again. Read once more as it
-    // starts: a tab shown again draws this view before the page puts its parameters back, and that word may come first.
-    Subscription.make(
-      'discoverFilters',
-      discoverUrl.changes.pipe(
-        Stream.map(values =>
-          DiscoverMessage.FiltersByUrl({
-            size: values.size,
-            categories: values.categories,
-            states: values.states,
-            sources: values.sources,
-            badges: values.badges,
-          }),
-        ),
-      ),
-    ),
-    Subscription.make(
-      'discoverUrl',
-      Stream.merge(Stream.make(undefined), PageUrl.changes).pipe(
-        Stream.map(() => {
-          const url = PageUrl.read()
-          return DiscoverMessage.OpenedByUrl({ id: url.discover, query: url.discoverQ, layout: url.discoverView, group: url.discoverGroup })
-        }),
-      ),
-    ),
-  ],
+  // The open plugin's page is a place a link can name, so Back and Forward are that choice again; a tab shown again
+  // hears its parameters put back the same way.
+  subscriptions: () => [Subscription.make('discoverUrl', discoverUrl.changes.pipe(Stream.map(values => DiscoverMessage.ReadUrl(values))))],
   view: (h, model) =>
     h.section
       .attr('id', 'discover')
@@ -2156,7 +2148,7 @@ export const DiscoverNoDeps = DiscoverDef.make({
 })
 
 /** Discover on Effect UI: its Commands read and switch through the page's connection, provided by the island. */
-export const component = DiscoverNoDeps.pipe(
+const Discover = DiscoverNoDeps.pipe(
   Component.provide(
     [
       LoadCatalog.layer,
@@ -2173,3 +2165,5 @@ export const component = DiscoverNoDeps.pipe(
     { local: true },
   ),
 )
+
+export default { component: Discover, events: IslandEvents } satisfies IslandModule

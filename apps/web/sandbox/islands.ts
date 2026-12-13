@@ -430,10 +430,22 @@ const drawn = {
         })
       }),
   },
-  // The plugin manager's Update NOTREcode panel: its plugins and packs islands have no scene yet.
+  // The plugin manager's Update NOTREcode panel and its Discover panel (`plugin-manager-discover-*` scenes).
   'plugin-manager': {
-    draw: ({ element, client }: SceneDraw) =>
+    draw: ({ element, client, scene }: SceneDraw) =>
       Effect.gen(function* () {
+        if (scene.startsWith('plugin-manager-discover')) {
+          const discover = yield* loading(() => import('@notrecode/plugin-manager/ui/discover'))
+          yield* mountIsland({
+            component: discover.default.component,
+            events: discover.default.events,
+            props: {},
+            element,
+            layer: kernelLayer(client),
+            onEvent: () => {},
+          })
+          return
+        }
         const module = yield* loading(() => import('@notrecode/plugin-manager/ui/update'))
         yield* mountIsland({
           component: module.UpdateNotrecode,

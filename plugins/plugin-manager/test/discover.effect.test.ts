@@ -2,10 +2,10 @@
 import { HtmlLocator, HtmlScene } from '@effect/ui/html/testing'
 import { Locator } from '@effect/ui/testing'
 import { afterEach, assert, describe, it } from '@effect/vitest'
-import type { MarketEntry, PluginAnatomy } from '@notrecode/plugin-manager/contracts'
+import { IslandEvents } from '@notrecode/web-plugin'
 import { Effect } from 'effect'
+import type { MarketEntry, PluginAnatomy } from '../src/contracts.ts'
 import {
-  DiscoverGallery,
   DiscoverMessage,
   DiscoverNoDeps,
   InstallFromIndex,
@@ -19,8 +19,7 @@ import {
   ExpireToast,
   Toggle,
   WriteSource,
-} from '../src/web/views/discover-component.ts'
-import { IslandEvents } from '../src/web/effect-ui/island.ts'
+} from '../src/ui/discover/discover.ts'
 
 /**
  * Discover as the marketplace (owner round 28 item 5; research/marketplace-2026-12-05.md): every plugin
@@ -137,11 +136,13 @@ describe('Discover marketplace', () => {
         .resolve(LoadSteps, DiscoverMessage.LoadedSteps({ steps: [] }))
         .resolve(LoadShot, thumb)
         .type(Locator.attr('id', 'discover-search'), 'review gate')
+        .resolve(discoverUrl.writing, undefined)
         .expect(card('backlog'))
         .toExist()
         .expect(card('goals'))
         .toBeAbsent()
         .type(Locator.attr('id', 'discover-search'), '')
+        .resolve(discoverUrl.writing, undefined)
         .click(Locator.attr('data-filter-option', 'agents'))
         .resolve(discoverUrl.writing, undefined)
         .expect(card('goals'))
@@ -155,6 +156,7 @@ describe('Discover marketplace', () => {
         .expect(card('goals'))
         .toBeAbsent()
         .type(Locator.attr('id', 'discover-search'), 'zzz')
+        .resolve(discoverUrl.writing, undefined)
         .expect(Locator.attr('data-discover-empty', ''))
         .toExist()
         .click(HtmlLocator.role('button', { name: 'Clear filters' }))
@@ -262,6 +264,7 @@ describe('Discover marketplace', () => {
         .resolve(LoadSteps, DiscoverMessage.LoadedSteps({ steps: [] }))
         .keepPending(LoadShot)
         .click(Locator.attr('id', 'discover-open-backlog'))
+        .resolve(discoverUrl.writing, undefined)
         .expect(Locator.attr('data-view', 'detail'))
         .toExist()
         .expect(Locator.attr('data-shot', backlogShot))
@@ -287,11 +290,18 @@ describe('Discover marketplace', () => {
         .toExist()
         .expect(Locator.inside(Locator.attr('id', 'discover-detail'), Locator.attr('open')))
         .toBeAbsent()
-        // A screenshot opens the gallery full screen (the thread's image gallery, a lazy child): its ← and Close reach the page.
+        // A screenshot opens the gallery full screen: ← walks back to the desktop shot, and Close shuts it.
         .click(Locator.attr('data-shot-open', backlogPhone))
-        .childEmit(DiscoverGallery, 'discover-gallery', { _tag: 'Stepped', delta: -1 })
-        .childEmit(DiscoverGallery, 'discover-gallery', { _tag: 'Closed' })
+        .expect(Locator.attr('data-gallery-image', backlogPhone))
+        .toExist()
+        .click(Locator.attr('aria-label', 'Previous screenshot'))
+        .expect(Locator.attr('data-gallery-image', backlogShot))
+        .toExist()
+        .click(Locator.attr('id', 'image-gallery-close'))
+        .expect(Locator.attr('data-gallery-image'))
+        .toBeAbsent()
         .click(Locator.attr('id', 'discover-back'))
+        .resolve(discoverUrl.writing, undefined)
         .expect(Locator.attr('id', 'discover-plugins'))
         .toExist()
     }),
@@ -312,9 +322,11 @@ describe('Discover marketplace', () => {
           .toExist()
           .click(Locator.attr('id', 'discover-display-toggle'))
           .click(Locator.attr('data-discover-layout', 'list'))
+          .resolve(discoverUrl.writing, undefined)
           .expect(Locator.inside(card('goals'), Locator.attr('data-plugin-tile')))
           .toHaveText('')
           .click(Locator.attr('id', 'discover-open-backlog'))
+          .resolve(discoverUrl.writing, undefined)
           .expect(Locator.inside(Locator.attr('data-panel-header'), Locator.attr('id', 'discover-back')))
           .toExist()
           .expect(Locator.inside(Locator.inside(Locator.attr('id', 'discover-detail'), Locator.attr('data-plugin-tile')), Locator.attr('data-plugin-glyph')))
@@ -349,6 +361,7 @@ describe('Discover marketplace', () => {
         .resolve(LoadSteps, DiscoverMessage.LoadedSteps({ steps: [] }))
         .resolve(LoadShot, thumb)
         .click(Locator.attr('id', 'discover-open-threads'))
+        .resolve(discoverUrl.writing, undefined)
         .resolve(LoadAnatomy, DiscoverMessage.AnatomyLoaded({ id: 'threads', anatomy: { ...anatomy, id: 'threads' } }))
         .resolve(LoadImpact, DiscoverMessage.ImpactLoaded({ id: 'threads', impact: { id: 'threads', core: true, turnsOff: [], degrades: [], ui: [] } }))
         .click(Locator.attr('data-facet', 'core'))
@@ -359,8 +372,9 @@ describe('Discover marketplace', () => {
         .resolve(discoverUrl.writing, undefined)
         .expect(Locator.attr('data-filter-option', 'core'))
         .toBeChecked(true)
-      // The plugin's page closed on the way back to the grid.
-      assert.notInclude(globalThis.location.search, 'discover=threads')
+        // The plugin's page closed on the way back to the grid.
+        .expect(Locator.attr('data-view', 'detail'))
+        .toBeAbsent()
     }),
   )
 
@@ -371,6 +385,7 @@ describe('Discover marketplace', () => {
         .resolve(LoadSteps, DiscoverMessage.LoadedSteps({ steps: [] }))
         .resolve(LoadShot, thumb)
         .click(Locator.attr('id', 'discover-open-goals'))
+        .resolve(discoverUrl.writing, undefined)
         .expectHas(LoadImpact)
         .resolve(LoadAnatomy, DiscoverMessage.AnatomyLoaded({ id: 'goals', anatomy: { ...anatomy, id: 'goals', ui: [], cli: [] } }))
         .resolve(
@@ -391,9 +406,10 @@ describe('Discover marketplace', () => {
           .resolve(LoadCatalog, DiscoverMessage.CatalogLoaded({ entries: catalog }))
           .resolve(LoadSteps, DiscoverMessage.LoadedSteps({ steps: [] }))
           .resolve(LoadShot, thumb)
-      first.type(Locator.attr('id', 'discover-search'), 'kanban')
+      first.type(Locator.attr('id', 'discover-search'), 'kanban').resolve(discoverUrl.writing, undefined)
       second
         .click(Locator.attr('id', 'discover-open-goals'))
+        .resolve(discoverUrl.writing, undefined)
         .resolve(LoadAnatomy, DiscoverMessage.AnatomyLoaded({ id: 'goals', anatomy: { ...anatomy, id: 'goals' } }))
         .resolve(LoadImpact, DiscoverMessage.ImpactLoaded({ id: 'goals', impact: { id: 'goals', core: false, turnsOff: [], degrades: [], ui: [] } }))
       first.expect(card('goals')).toBeAbsent()
@@ -409,6 +425,7 @@ describe('Discover marketplace', () => {
       s.resolve(LoadCatalog, DiscoverMessage.CatalogLoaded({ entries: catalog }))
         .resolve(LoadShot, thumb)
         .click(Locator.attr('id', 'discover-open-goals'))
+        .resolve(discoverUrl.writing, undefined)
         .resolve(LoadAnatomy, DiscoverMessage.AnatomyLoaded({ id: 'goals', anatomy: { ...anatomy, id: 'goals' } }))
         .resolve(LoadImpact, DiscoverMessage.ImpactLoaded({ id: 'goals', impact: { id: 'goals', core: false, turnsOff: [], degrades: [], ui: [] } }))
         .expect(Locator.attr('id', 'discover-steps'))
@@ -447,6 +464,7 @@ describe('Discover marketplace', () => {
         .resolve(LoadSteps, DiscoverMessage.LoadedSteps({ steps: [] }))
         .click(HtmlLocator.role('button', { name: 'Enable Relay' }))
         .resolve(Toggle, DiscoverMessage.Toggled({ id: 'relay', result: changed('relay'), enable: true, adds: [], undo: false }))
+        .resolve(discoverUrl.writing, undefined)
         .expect(Locator.attr('id', 'discover-detail'))
         .toExist()
         .resolve(LoadAnatomy, DiscoverMessage.AnatomyLoaded({ id: 'relay', anatomy: { ...anatomy, id: 'relay' } }))
@@ -679,9 +697,8 @@ describe('Discover marketplace', () => {
   it.effect('card size: Small, Medium or Large, kept in the panel’s own URL state, two panels keep their own (owner r69)', () =>
     Effect.gen(function* () {
       assert.strictEqual(discoverUrl.nameOf({ instance: 'p3', name: 'size' }), 'p.discover.p3.size')
-      const none = { categories: [], states: [], sources: [], badges: [] }
-      assert.deepStrictEqual(discoverUrl.decode({ instance: 'p4', search: '?p.discover.p3.size=large' }), { size: 'medium', ...none })
-      assert.deepStrictEqual(discoverUrl.decode({ instance: 'p3', search: '?p.discover.p3.size=large' }), { size: 'large', ...none })
+      assert.deepStrictEqual(discoverUrl.decode({ instance: 'p4', search: '?p.discover.p3.size=large' }), discoverUrl.defaults)
+      assert.deepStrictEqual(discoverUrl.decode({ instance: 'p3', search: '?p.discover.p3.size=large' }), { ...discoverUrl.defaults, size: 'large' })
       const first = yield* scene()
       const second = yield* scene()
       for (const s of [first, second])
@@ -701,7 +718,7 @@ describe('Discover marketplace', () => {
       // A link that names a size opens on it.
       const linked = yield* HtmlScene.make(DiscoverNoDeps, {})
       linked
-        .resolve(discoverUrl.reading, { size: 'small', categories: [], states: [], sources: [], badges: [] })
+        .resolve(discoverUrl.reading, { ...discoverUrl.defaults, size: 'small' })
         .resolve(LoadCatalog, DiscoverMessage.CatalogLoaded({ entries: catalog }))
         .resolve(LoadSteps, DiscoverMessage.LoadedSteps({ steps: [] }))
         .expect(Locator.attr('data-size', 'small'))
@@ -774,9 +791,9 @@ describe('Discover marketplace', () => {
   )
   it.effect('a list row leads with the card’s screenshot, small; groups split the plugins by state or category (owner round 34 item 4, r69)', () =>
     Effect.gen(function* () {
-      globalThis.history.replaceState(null, '', '/?discoverView=list')
-      const s = yield* scene()
-      s.resolve(LoadCatalog, DiscoverMessage.CatalogLoaded({ entries: catalog }))
+      const s = yield* HtmlScene.make(DiscoverNoDeps, {})
+      s.resolve(discoverUrl.reading, { ...discoverUrl.defaults, layout: 'list' })
+        .resolve(LoadCatalog, DiscoverMessage.CatalogLoaded({ entries: catalog }))
         .resolve(LoadSteps, DiscoverMessage.LoadedSteps({ steps: [] }))
         // A list opened from a link reads the same screenshot the grid would.
         .expectExact(LoadShot.make({ id: 'backlog', file: backlogShot }))
@@ -791,9 +808,9 @@ describe('Discover marketplace', () => {
         .expect(Locator.inside(card('goals'), Locator.attr('data-plugin-tile')))
         .toHaveText('')
       // Grouped, as a link names it: by state, then by category.
-      globalThis.history.replaceState(null, '', '/?discoverView=list&discoverGroup=state')
-      const byState = yield* scene()
+      const byState = yield* HtmlScene.make(DiscoverNoDeps, {})
       byState
+        .resolve(discoverUrl.reading, { ...discoverUrl.defaults, layout: 'list', group: 'state' })
         .resolve(LoadCatalog, DiscoverMessage.CatalogLoaded({ entries: catalog }))
         .resolve(LoadSteps, DiscoverMessage.LoadedSteps({ steps: [] }))
         .resolve(LoadShot, thumb)
@@ -803,9 +820,9 @@ describe('Discover marketplace', () => {
         .toExist()
         .expect(Locator.inside(Locator.attr('data-group', 'on'), Locator.tag('h3')))
         .toHaveText('Enabled2')
-      globalThis.history.replaceState(null, '', '/?discoverGroup=category')
-      const byCategory = yield* scene()
+      const byCategory = yield* HtmlScene.make(DiscoverNoDeps, {})
       byCategory
+        .resolve(discoverUrl.reading, { ...discoverUrl.defaults, group: 'category' })
         .resolve(LoadCatalog, DiscoverMessage.CatalogLoaded({ entries: catalog }))
         .resolve(LoadSteps, DiscoverMessage.LoadedSteps({ steps: [] }))
         .resolve(LoadShot, thumb)

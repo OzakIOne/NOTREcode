@@ -25,7 +25,7 @@ describe('the typed URL state', () => {
   it('decodes every parameter it owns, and the new-thread page from an empty search', () => {
     assert.deepStrictEqual(PageUrl.decode(''), PageUrl.initial)
     assert.deepStrictEqual(
-      PageUrl.decode('?thread=t1&panel=p2&view=usage&settings=island:health&discover=goals&pluginsQ=git&plugin=goals'),
+      PageUrl.decode('?thread=t1&panel=p2&view=usage&settings=island:health&pluginsQ=git&plugin=goals'),
       // Spelled from the defaults, so a new parameter states its own case here instead of failing this one.
       {
         ...PageUrl.initial,
@@ -33,7 +33,6 @@ describe('the typed URL state', () => {
         panel: 'p2',
         view: 'usage',
         settings: 'island:health',
-        discover: 'goals',
         pluginsQ: 'git',
         plugin: 'goals',
       },

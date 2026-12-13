@@ -46,7 +46,6 @@
     "@notrecode/delegation": "workspace:*",
     "@notrecode/design": "workspace:*",
     "@notrecode/diagrams": "workspace:*",
-    "@notrecode/discover-ui": "workspace:*",
     "@notrecode/disk": "workspace:*",
     "@notrecode/docklayout": "workspace:*",
     "@notrecode/drafts": "workspace:*",

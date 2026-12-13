@@ -44,7 +44,6 @@
     "apps/web/src/web/views/approval-preview.ts": 12,
     "apps/web/src/web/views/composer-presence.ts": 1,
     "apps/web/src/web/views/cursor-overlay.ts": 1,
-    "apps/web/src/web/views/discover-component.ts": 1,
     "apps/web/src/web/views/id-picker-component.ts": 3,
     "apps/web/src/web/views/onboarding-component.ts": 1,
     "apps/web/src/web/views/palette-component.ts": 1,

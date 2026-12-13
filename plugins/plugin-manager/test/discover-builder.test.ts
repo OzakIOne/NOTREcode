@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@effect/vitest'
-import { ProfileBuilder } from '../src/builder.ts'
-import { catalog } from './fixtures.ts'
+import { ProfileBuilder } from '../src/ui/discover/builder.ts'
+import { catalog } from './fixtures/discover-catalog.ts'
 
 describe('the builder model', () => {
   it('round trips its state through the URL fragment', () => {

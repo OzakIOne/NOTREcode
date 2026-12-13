@@ -171,19 +171,19 @@ describe('web: Discover', () => {
             // A row leads with the card's screenshot (owner r69), not a grey box with the name.
             yield* seeVisible(page, '#discover-plugins [data-plugin-tile] img >> nth=0')
             const url = yield* Effect.promise(() => page.evaluate(() => globalThis.location.search))
-            assert.include(url, 'discoverView=list')
-            assert.include(url, 'discoverGroup=state')
+            assert.match(url, /p\.discover\.p\d+\.layout=list/u, "the layout is this panel's own URL state")
+            assert.match(url, /p\.discover\.p\d+\.group=state/u, "the grouping is this panel's own URL state")
             yield* shoot('05-list-grouped')
 
             // Another tab and back (owner round 34 item 6): the filters the address bar gets back are the ones shown.
             if (viewport.name === 'desktop') {
               yield* click(page, '[data-filter-option="collaboration"]')
               yield* Effect.promise(() => page.locator('[data-wb-tab]', { hasText: 'New thread' }).first().click())
-              // The page's own Discover parameters follow the active view and leave the address bar; the panel's own
-              // filter stays with the panel, which is still in the dock (`p.discover.<panel>.categories`, plugin rule 7).
-              yield* Effect.promise(() => page.waitForFunction(() => !globalThis.location.search.includes('discoverView')))
+              // Every Discover parameter is the panel's own (`p.discover.<panel>.*`, plugin rule 7): it stays with the panel,
+              // which is still in the dock.
               const elsewhere = yield* Effect.promise(() => page.evaluate(() => globalThis.location.search))
               assert.include(elsewhere, 'categories', "the Discover panel's own filter rides along with the panel")
+              assert.match(elsewhere, /p\.discover\.p\d+\.layout=list/u, "the Discover panel's own layout rides along with the panel")
               yield* Effect.promise(() => page.locator('[data-wb-tab]', { hasText: 'Discover' }).first().click())
               yield* seeVisible(page, '[data-filter-option="collaboration"]:checked')
               yield* click(page, '#discover-display-toggle')

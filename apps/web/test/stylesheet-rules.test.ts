@@ -10,7 +10,7 @@ import { Effect, FileSystem, Path } from 'effect'
  */
 
 /** What the stylesheet extractor scans (`scannedSources` in src/vite-config.ts), from the repository root. */
-const sourceRoots = ['apps/web/src', 'packages/discover-ui/src', 'packages/docklayout/src', 'packages/design/src', 'packages/web-plugin/src']
+const sourceRoots = ['apps/web/src', 'packages/docklayout/src', 'packages/design/src', 'packages/web-plugin/src']
 
 /** The text without its comments, which name the rules they keep (`&::after:is(:hover)`) without being one. */
 const withoutComments = (text: string) => text.replace(/\/\*[\s\S]*?\*\//gu, comment => comment.replace(/[^\n]/gu, '')).replace(/^[ \t]*\/\/.*$/gmu, '')

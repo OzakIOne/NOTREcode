@@ -1,4 +1,4 @@
-import type { CatalogData, CatalogPlugin, CatalogSetting } from '../src/catalog.ts'
+import type { CatalogData, CatalogPlugin, CatalogSetting } from '../../src/ui/discover/catalog.ts'
 
 /** A setting the builder may edit: one of each control, and a secret it must leave alone. */
 const setting = (key: string, control: CatalogSetting['control'], extra: Partial<CatalogSetting> = {}): CatalogSetting => ({

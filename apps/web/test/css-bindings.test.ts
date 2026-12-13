@@ -56,14 +56,7 @@ export { other }`
         root => fs.exists(path.join(repository, root)),
       )
       const offenders: Array<string> = []
-      for (const root of [
-        'apps/web/src',
-        'packages/design/src',
-        'packages/docklayout/src',
-        'packages/discover-ui/src',
-        'packages/web-plugin/src',
-        ...islands,
-      ]) {
+      for (const root of ['apps/web/src', 'packages/design/src', 'packages/docklayout/src', 'packages/web-plugin/src', ...islands]) {
         const files = yield* fs.readDirectory(path.join(repository, root), { recursive: true })
         for (const relative of files) {
           if (!/\.[cm]?[jt]sx?$/u.test(relative)) continue

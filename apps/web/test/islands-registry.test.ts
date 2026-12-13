@@ -13,7 +13,7 @@ import { IslandHostMessage } from '../src/web/shell/chrome-parts.ts'
 import { islandChild } from '../src/web/shell/children.ts'
 import { ShellMessage } from '../src/web/shell/shell-model.ts'
 import { ThreadPanelPart } from '../src/web/shell/thread/thread-panel-part.ts'
-import { bootModel, shellRegistry, shellUpdate } from './fixtures/shell-root.ts'
+import { bootModel, shellUpdate } from './fixtures/shell-root.ts'
 
 /**
  * The registry every web view lands in (plans/work/ui-parity.md W0): one entry gives a palette row, a panel kind and a host
@@ -107,7 +107,7 @@ describe('islands registry', () => {
   it('lists only views the core answers: a plugin’s view is its plugin’s own panel kind or Settings section', () => {
     assert.deepStrictEqual(
       islands.map(each => each.id),
-      ['discover'],
+      [],
     )
   })
 
@@ -140,12 +140,6 @@ describe('islands registry', () => {
     } finally {
       remove()
     }
-  })
-
-  it('registers a panel kind per panel island: one without params opens once, a settings one none', () => {
-    const registry = shellRegistry()
-    assert.strictEqual(registry.kind('discover')?.title, 'Discover')
-    assert.strictEqual(registry.kind('discover')?.multiple, false, 'a view without params opens once')
   })
 
   it('loads an island’s component on its first draw, not when the shell names it', () => {

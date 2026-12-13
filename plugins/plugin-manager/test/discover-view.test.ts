@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@effect/vitest'
-import type { DiscoverEntry } from '../src/catalog.ts'
-import { CatalogView, type ViewChild, type ViewElement } from '../src/view.ts'
-import { catalog } from './fixtures.ts'
+import type { DiscoverEntry } from '../src/ui/discover/catalog.ts'
+import { CatalogView, type ViewChild, type ViewElement } from '../src/ui/discover/view.ts'
+import { catalog } from './fixtures/discover-catalog.ts'
 
 const entry = (extra: Partial<DiscoverEntry> = {}): DiscoverEntry => ({
   id: 'goals',

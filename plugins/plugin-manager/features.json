@@ -508,12 +508,12 @@
         },
         {
           "kind": "unit",
-          "file": "apps/web/test/discover.test.ts",
+          "file": "plugins/plugin-manager/test/discover.effect.test.ts",
           "test": "a card enables a plugin in one click and keeps saying Enabling\u2026 until the catalog shows it enabled, then a toast names what it added with Undo (owner round 34 item 5, round 36)"
         },
         {
           "kind": "unit",
-          "file": "apps/web/test/discover.test.ts",
+          "file": "plugins/plugin-manager/test/discover.effect.test.ts",
           "test": "a plugin page reads like a store page: summary, screenshot strip, key features, the long parts folded (owner round 34 item 1)"
         },
         {
@@ -532,8 +532,8 @@
         },
         {
           "kind": "unit",
-          "file": "apps/web/test/url-state-views.test.ts",
-          "test": "Discover's search rides the page URL and its filter boxes this panel's own, and a reload puts them back"
+          "file": "plugins/plugin-manager/test/discover-url.effect.test.ts",
+          "test": "the search and the filter boxes, Back to an earlier search, and a reload putting both back"
         },
         {
           "kind": "system",
@@ -574,12 +574,12 @@
         },
         {
           "kind": "unit",
-          "file": "apps/web/test/discover.test.ts",
+          "file": "plugins/plugin-manager/test/discover.effect.test.ts",
           "test": "a plugin from the public catalog shows its signature verdict and installs from its source, asking for what it needs"
         },
         {
           "kind": "unit",
-          "file": "apps/web/test/discover.test.ts",
+          "file": "plugins/plugin-manager/test/discover.effect.test.ts",
           "test": "an index that did not answer says so above the grid and fetches again on Refresh"
         },
         {
@@ -630,7 +630,7 @@
         },
         {
           "kind": "unit",
-          "file": "apps/web/test/discover.test.ts",
+          "file": "plugins/plugin-manager/test/discover.effect.test.ts",
           "test": "with two catalogs a card names its catalog, and the Catalogs group removes and adds a source"
         },
         {

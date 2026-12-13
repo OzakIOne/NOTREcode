@@ -186,6 +186,7 @@ const sourceDirectories: ReadonlyArray<string> = [
   '../../plugins/members/src/ui',
   '../../plugins/memory/src/ui',
   '../../plugins/models/src/ui',
+  '../../plugins/plugin-manager/src/ui',
   '../../plugins/portals/src/ui',
   '../../plugins/reviews/src/ui',
   '../../plugins/self-improve/src/ui',
@@ -388,7 +389,7 @@ const rawTokenDebt: ReadonlyArray<RawEscape> = [
   // Discover's filter sheet is a phone sheet on the home bar: its last group keeps clear of it (no token spells an
   // env() inset, and the spacing scale is numeric).
   {
-    file: 'src/web/views/discover-component.ts',
+    file: '../../plugins/plugin-manager/src/ui/discover/discover.ts',
     recipe: 'styles.sheet',
     property: 'paddingBottom',
     value: 'max(12px, env(safe-area-inset-bottom))',

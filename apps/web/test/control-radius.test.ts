@@ -11,7 +11,7 @@ import { Effect, FileSystem, Path } from 'effect'
  */
 
 /** Where views live, from the repository root: the web app, plugin islands and modules, the kit and the dock. */
-const viewRoots = ['apps/web/src/web', 'packages/web-plugin/src', 'packages/docklayout/src/ui', 'packages/discover-ui/src']
+const viewRoots = ['apps/web/src/web', 'packages/web-plugin/src', 'packages/docklayout/src/ui']
 
 /** A round that is DSH's own and drawn on purpose: the composer card's controls, as DSH draws them. */
 const exempt: ReadonlyArray<{ readonly file: string; readonly reason: string }> = []

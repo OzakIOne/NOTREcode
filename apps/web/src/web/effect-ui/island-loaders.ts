@@ -11,16 +11,12 @@ import type { KernelClient } from '../kernel-client.ts'
 /** One island's module, as every entry declares it: the component and its events, side by side. */
 type IslandLoad = () => Promise<IslandModule<IslandEvents, KernelClient | IslandParams>>
 
-/** Every registered island's specifier, by the entry's `id`. Vite turns each `import()` into that island's own chunk. */
-const loaders = {
-  discover: () => import('../views/discover-component.ts'),
-} as const satisfies Readonly<Record<string, IslandLoad>>
-
-/** The island ids this table can load: the registry's `id` values (`effect-ui/islands.ts`). */
-export type IslandId = keyof typeof loaders
-
-const isIslandId = (id: string): id is IslandId => Object.hasOwn(loaders, id)
+/**
+ * Every registered island's specifier, by the entry's `id`. Vite turns each `import()` into that island's own chunk. The
+ * core registers none now: every view is a plugin's (`plugin-islands.gen.ts`), and the table stays for a served build swap.
+ */
+const loaders = new Map<string, IslandLoad>()
 
 /** One island's module, by its registry id; an id this build has no island for refuses (a newer page asked an older table). */
 export const loadIsland = (id: string): Promise<IslandModule<IslandEvents, KernelClient | IslandParams>> =>
-  isIslandId(id) ? loaders[id]() : Promise.reject(new Error(`this build has no island ${id}`))
+  loaders.get(id)?.() ?? Promise.reject(new Error(`this build has no island ${id}`))

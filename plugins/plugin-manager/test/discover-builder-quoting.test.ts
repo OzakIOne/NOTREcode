@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@effect/vitest'
-import { ProfileBuilder } from '../src/builder.ts'
-import { catalog } from './fixtures.ts'
+import { ProfileBuilder } from '../src/ui/discover/builder.ts'
+import { catalog } from './fixtures/discover-catalog.ts'
 
 /** The fixture catalog plus one ordinary text setting: the secret `goals.token` stays secret. */
 const withAuthor = () => {

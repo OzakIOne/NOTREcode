@@ -2,7 +2,7 @@ import { describe, expect, it } from '@effect/vitest'
 import { ProfileBuilder } from '../src/profile-builder.ts'
 
 /**
- * The docs page keeps its own import path while the model moves to @notrecode/discover-ui: this pins that the page still
+ * The docs page keeps its own import path while the model lives in @notrecode/plugin-manager: this pins that the page still
  * builds the same three exports from the shared model, and that no secret reaches a document a reader can copy.
  */
 describe('the docs profile builder', () => {

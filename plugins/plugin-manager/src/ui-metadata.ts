@@ -16,6 +16,24 @@ export const packsPanel = {
 } satisfies UiContribution
 
 /**
+ * Discover, the marketplace (Raycast Store, VS Code's Extensions): every plugin `plugins.catalog` lists, with its pitch,
+ * screenshots and one switch. `plugin` opens it on one plugin's page (the Agent toolkit's owner links); two panels keep
+ * their own search, filters and open plugin in the URL (rule 7).
+ */
+export const discoverPanel = {
+  _tag: 'PanelKind',
+  plugin: 'plugin-manager',
+  id: 'discover',
+  title: 'Discover',
+  description: 'Every plugin this installation has and every plugin its catalogs list, to read about and switch on.',
+  icon: 'search',
+  multiple: true,
+  params: ['plugin'],
+  keywords: 'discover marketplace store plugins catalog install enable',
+  source: { _tag: 'Island', module: '@notrecode/plugin-manager/ui/discover' },
+} satisfies UiContribution
+
+/**
  * The What's new panel (Discover G): the change notes of the plugins this installation runs, read through
  * `plugins.whatsNew`, marked read through `plugins.whatsNewAck`. It is a second kind rather than a tab of the packs panel:
  * a person opens it to read news, not to install anything, and it keeps its own presentation state (rule 7).

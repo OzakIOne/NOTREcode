@@ -1,11 +1,16 @@
 import { defineScenes } from '../../../tooling/ui-scenes/contracts.ts'
-import type { InstallationVersion, UpdateStatus } from '../src/contracts.ts'
+import type { InstallationVersion, MarketEntry, UpdateStatus } from '../src/contracts.ts'
 
 /**
  * The Update NOTREcode panel's scenes (`plugins/plugin-manager/src/ui/update.ts`): a checkout that is up to date, the first
  * read in flight, a checkout the panel cannot read, and one behind its remote with the revisions it would take, on a
  * desktop and on a phone. A scene answers `installation.version` and `installation.updates`, so the viewer and the
- * capture runner draw the real panel. The plugin's other islands (plugins, packs) have no scene yet.
+ * capture runner draw the real panel.
+ *
+ * Discover's scenes (`plugins/plugin-manager/src/ui/discover/discover.ts`, ids `plugin-manager-discover-*`): an empty
+ * catalog, the first read in flight, a catalog the panel cannot read, and three plugins on a desktop and on a phone. They
+ * answer `plugins.catalog` and `onboarding.status`; no entry carries a screenshot, so no `plugins.asset` read is made.
+ * The plugins and packs islands have no scene yet.
  */
 
 const version: InstallationVersion = {
@@ -54,6 +59,48 @@ const behind: UpdateStatus = {
 }
 
 const answered = <A>(output: A) => ({ ok: true as const, output })
+
+const market = (id: string, extra: Partial<MarketEntry>): MarketEntry => ({
+  id,
+  name: id.charAt(0).toUpperCase() + id.slice(1),
+  description: `${id} for this installation`,
+  kind: 'builtin',
+  status: 'enabled',
+  version: '0.3.0',
+  source: 'builtin',
+  area: 'general',
+  tags: [],
+  icon: null,
+  core: false,
+  onboarding: 0,
+  pitch: null,
+  useCases: [],
+  features: [],
+  screenshots: [],
+  install: null,
+  signature: null,
+  signer: null,
+  listedBy: null,
+  recommended: false,
+  updatedAt: null,
+  ...extra,
+})
+
+const catalog = {
+  entries: [
+    market('backlog', {
+      status: 'disabled',
+      tags: ['collaboration', 'agents'],
+      pitch: 'A kanban board shared by people and agents.',
+      features: [{ id: 'board', title: 'The board', summary: 'Columns of items you move with the keyboard.', surfaces: ['web', 'cli'] }],
+    }),
+    market('goals', { tags: ['agents'], pitch: 'Keep a goal in view while you work.' }),
+    market('threads', { core: true, tags: ['collaboration'] }),
+  ],
+  sources: [],
+}
+
+const noSteps = { operation: 'onboarding.status', reply: answered({ complete: true, steps: [] }) }
 
 export default defineScenes({
   plugin: 'plugin-manager',
@@ -107,6 +154,41 @@ export default defineScenes({
         { operation: 'installation.version', reply: answered(version) },
         { operation: 'installation.updates', reply: answered(behind) },
       ],
+    },
+    {
+      id: 'plugin-manager-discover-empty',
+      label: 'Discover with nothing to list',
+      state: 'empty',
+      viewport: 'desktop',
+      fixtures: [{ operation: 'plugins.catalog', reply: answered({ entries: [], sources: [] }) }, noSteps],
+    },
+    {
+      id: 'plugin-manager-discover-loading',
+      label: 'Discover reading the plugins',
+      state: 'loading',
+      viewport: 'desktop',
+      fixtures: [noSteps],
+    },
+    {
+      id: 'plugin-manager-discover-error',
+      label: 'Discover when the catalog cannot be read',
+      state: 'error',
+      viewport: 'desktop',
+      fixtures: [{ operation: 'plugins.catalog', reply: { ok: false, error: 'plugins.catalog is not served by this installation' } }, noSteps],
+    },
+    {
+      id: 'plugin-manager-discover-populated',
+      label: 'Discover with three plugins',
+      state: 'populated',
+      viewport: 'desktop',
+      fixtures: [{ operation: 'plugins.catalog', reply: answered(catalog) }, noSteps],
+    },
+    {
+      id: 'plugin-manager-discover-phone',
+      label: 'Discover with three plugins, on a phone',
+      state: 'phone',
+      viewport: 'phone',
+      fixtures: [{ operation: 'plugins.catalog', reply: answered(catalog) }, noSteps],
     },
   ],
 })

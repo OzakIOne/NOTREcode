@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@effect/vitest'
-import type { JsonValue } from '../src/catalog.ts'
-import { decodeProjection, entryOf } from '../src/catalog.ts'
+import type { JsonValue } from '../src/ui/discover/catalog.ts'
+import { decodeProjection, entryOf } from '../src/ui/discover/catalog.ts'
 
 const projection = (extra: { readonly version?: number; readonly entries?: ReadonlyArray<JsonValue> } = {}) => ({
   version: 1,

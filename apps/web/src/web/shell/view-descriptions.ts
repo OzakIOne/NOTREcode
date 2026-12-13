@@ -10,6 +10,5 @@ export const viewDescriptions = new Map(
     traces: 'Spans of turns, tool calls and operations, newest first.',
     threads: 'Every thread, searchable and grouped.',
     settings: 'This installation, its plugins and accounts.',
-    discover: 'Installations and peers this one can reach.',
   }),
 )

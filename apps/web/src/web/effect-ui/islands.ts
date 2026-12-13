@@ -1,17 +1,5 @@
-import { iconMasks } from '@notrecode/web-plugin/icons'
 import type { IslandEvents, IslandModule, IslandParams } from './island.ts'
-import type { IslandId } from './island-loaders.ts'
 import type { KernelClient } from '../kernel-client.ts'
-import { ViewTables } from '../view-tables.ts'
-
-/**
- * One island's load: the specifier table (`effect-ui/island-loaders.ts`) is a chunk of its own, fetched with the first
- * island a page opens, so the page carries each entry's id, label, icon and place but none of the `import()`s.
- */
-const islandLoader = (id: IslandId) => (): Promise<IslandModule<IslandEvents, KernelClient | IslandParams>> => {
-  ViewTables.drewIsland(id)
-  return ViewTables.islands().then(table => table.loadIsland(id))
-}
 
 /**
  * The core's own web views the shell opens by id (the Effect UI components `effect-ui/island-loaders.ts` loads): a view
@@ -35,13 +23,4 @@ export interface IslandEntry {
  * registers its panel kind (`ShellLayout.registerKinds`), the palette lists its row (`islandActions`), and the shell root
  * mounts it with its panel's params (`shell/children.ts`).
  */
-export const islands: ReadonlyArray<IslandEntry> = [
-  {
-    id: 'discover',
-    label: 'Discover',
-    icon: iconMasks.search,
-    place: 'panel',
-    // The catalog is one per installation, so the panel needs no param; two panels still keep their own selected plugin.
-    load: islandLoader('discover'),
-  },
-]
+export const islands: ReadonlyArray<IslandEntry> = []

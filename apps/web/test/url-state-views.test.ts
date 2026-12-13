@@ -8,7 +8,6 @@ import { Effect } from 'effect'
 import { LoadThreadsPage, ReadClock, SearchThreads, ThreadListMessage, ThreadListNoDeps } from '@notrecode/threads/ui/thread-list'
 import { foldDashboard } from '@notrecode/observability'
 import { LoadDashboard, ReadInstance, UsageMessage, UsageNoDeps, UsageUrl, usageUrl } from '@notrecode/observability/ui/usage'
-import { DiscoverMessage, DiscoverNoDeps, discoverUrl, LoadCatalog, LoadSteps } from '../src/web/views/discover-component.ts'
 import { LoadPluginDetail, LoadPlugins, PluginManagerMessage, PluginManagerNoDeps } from '../src/web/views/plugin-manager-component.ts'
 import { PageUrl } from '../src/web/url-state.ts'
 import { LoadTraces, OpenTrace, TracesMessage, TracesNoDeps, tracesUrl } from '@notrecode/observability/ui/traces'
@@ -104,89 +103,6 @@ describe('a view writes the choice it owns to the URL', () => {
       assert.strictEqual(page.model.filters.group, 'model')
       assert.strictEqual(page.model.filters.range, '30d')
       page.resolve(LoadDashboard, loaded(page.model.dashboardKey))
-    }),
-  )
-
-  it.effect('the plugin page Discover has open, and Back closing it again', () =>
-    Effect.gen(function* () {
-      const panel = yield* Story.make(DiscoverNoDeps, {})
-      panel
-        .resolve(discoverUrl.reading, discoverUrl.defaults)
-        .resolve(LoadCatalog, DiscoverMessage.CatalogLoaded({ entries: [] }))
-        .resolve(LoadSteps, DiscoverMessage.LoadedSteps({ steps: [] }))
-      panel.send(DiscoverMessage.Selected({ id: 'goals' }))
-      assert.include(search(), 'discover=goals')
-
-      // Back: the address bar names the list again, and the panel follows it without another click.
-      globalThis.history.replaceState(null, '', '/')
-      panel.send(DiscoverMessage.OpenedByUrl({ id: '', query: '', layout: 'grid', group: 'none' }))
-      assert.isNull(panel.model.selected)
-
-      // A reload boots on the URL: the plugin page it names is open without a click.
-      globalThis.history.replaceState(null, '', '/?discover=backlog')
-      const reloaded = yield* Story.make(DiscoverNoDeps, {})
-      reloaded
-        .resolve(discoverUrl.reading, discoverUrl.defaults)
-        .resolve(LoadCatalog, DiscoverMessage.CatalogLoaded({ entries: [] }))
-        .resolve(LoadSteps, DiscoverMessage.LoadedSteps({ steps: [] }))
-      assert.strictEqual(reloaded.model.selected, 'backlog')
-    }),
-  )
-
-  it.effect("Discover's search rides the page URL and its filter boxes this panel's own, and a reload puts them back", () =>
-    Effect.gen(function* () {
-      const panel = yield* Story.make(DiscoverNoDeps, {})
-      panel
-        .resolve(discoverUrl.reading, discoverUrl.defaults)
-        .resolve(LoadCatalog, DiscoverMessage.CatalogLoaded({ entries: [] }))
-        .resolve(LoadSteps, DiscoverMessage.LoadedSteps({ steps: [] }))
-      panel.send(DiscoverMessage.Searched({ query: 'linear' }))
-      assert.include(search(), 'discoverQ=linear')
-      // A category box and a state box: the panel writes them under its own names (rule 7).
-      // The boxes are this panel's own state; the address bar carries them (proven in the browser test).
-      panel.send(DiscoverMessage.FilterPicked({ facet: 'categories', value: 'integrations' }))
-      panel.resolve(discoverUrl.writing.make({ texts: { categories: 'integrations' }, mode: 'replace' }), undefined)
-      panel.send(DiscoverMessage.FilterPicked({ facet: 'states', value: 'available' }))
-      panel.resolve(discoverUrl.writing.make({ texts: { states: 'available' }, mode: 'replace' }), undefined)
-      assert.deepInclude(panel.model, { categories: ['integrations'], states: ['available'] })
-
-      // Back: the address bar names an earlier search, and the panel follows it without another keystroke.
-      globalThis.history.replaceState(null, '', '/?discoverQ=git')
-      panel.send(DiscoverMessage.OpenedByUrl({ id: '', query: 'git', layout: 'grid', group: 'none' }))
-      assert.deepInclude(panel.model, { query: 'git' })
-
-      // A reload boots on both: the page's search and the panel's boxes.
-      globalThis.history.replaceState(null, '', '/?discoverQ=review&p.discover.categories=agents&p.discover.states=off')
-      const reloaded = yield* Story.make(DiscoverNoDeps, {})
-      reloaded
-        .resolve(discoverUrl.reading, { ...discoverUrl.defaults, categories: ['agents'], states: ['off'] })
-        .resolve(LoadCatalog, DiscoverMessage.CatalogLoaded({ entries: [] }))
-        .resolve(LoadSteps, DiscoverMessage.LoadedSteps({ steps: [] }))
-      assert.deepInclude(reloaded.model, { query: 'review', categories: ['agents'], states: ['off'] })
-    }),
-  )
-
-  it.effect("Discover's layout and grouping ride the URL, and a reload puts them back (owner round 34 item 4)", () =>
-    Effect.gen(function* () {
-      const panel = yield* Story.make(DiscoverNoDeps, {})
-      panel
-        .resolve(discoverUrl.reading, discoverUrl.defaults)
-        .resolve(LoadCatalog, DiscoverMessage.CatalogLoaded({ entries: [] }))
-        .resolve(LoadSteps, DiscoverMessage.LoadedSteps({ steps: [] }))
-      panel.send(DiscoverMessage.LayoutPicked({ layout: 'list' }))
-      panel.send(DiscoverMessage.GroupPicked({ group: 'state' }))
-      assert.include(search(), 'discoverView=list')
-      assert.include(search(), 'discoverGroup=state')
-      panel.send(DiscoverMessage.LayoutPicked({ layout: 'grid' }))
-      assert.notInclude(search(), 'discoverView=', 'the default layout is no parameter')
-
-      globalThis.history.replaceState(null, '', '/?discoverView=list&discoverGroup=category')
-      const reloaded = yield* Story.make(DiscoverNoDeps, {})
-      reloaded
-        .resolve(discoverUrl.reading, discoverUrl.defaults)
-        .resolve(LoadCatalog, DiscoverMessage.CatalogLoaded({ entries: [] }))
-        .resolve(LoadSteps, DiscoverMessage.LoadedSteps({ steps: [] }))
-      assert.deepInclude(reloaded.model, { layout: 'list', group: 'category' })
     }),
   )
 

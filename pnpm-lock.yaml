@@ -926,9 +926,6 @@ importers:
       '@notrecode/diagrams':
         specifier: workspace:*
         version: link:../../plugins/diagrams
-      '@notrecode/discover-ui':
-        specifier: workspace:*
-        version: link:../../packages/discover-ui
       '@notrecode/disk':
         specifier: workspace:*
         version: link:../../plugins/disk
@@ -1258,9 +1255,6 @@ importers:
       '@notrecode/conformance':
         specifier: workspace:*
         version: link:../packages/conformance
-      '@notrecode/discover-ui':
-        specifier: workspace:*
-        version: link:../packages/discover-ui
       '@notrecode/docklayout':
         specifier: workspace:*
         version: link:../packages/docklayout
@@ -1482,22 +1476,6 @@ importers:
       effect:
         specifier: 'catalog:'
         version: 4.1.7
-
-  packages/discover-ui:
-    dependencies:
-      '@notrecode/design':
-        specifier: workspace:*
-        version: link:../design
-      effect:
-        specifier: 'catalog:'
-        version: 4.1.7
-    devDependencies:
-      '@effect/vitest':
-        specifier: 'catalog:'
-        version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@24.19.2)(happy-dom@21.0.4)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
-      '@types/node':
-        specifier: 'catalog:'
-        version: 24.19.2
 
   packages/docklayout:
     dependencies:

@@ -14,7 +14,6 @@
     "@astrojs/starlight": "0.42.0",
     "@effect/platform-node": "catalog:",
     "@notrecode/conformance": "workspace:*",
-    "@notrecode/discover-ui": "workspace:*",
     "@notrecode/docklayout": "workspace:*",
     "@notrecode/host": "workspace:*",
     "@notrecode/kernel": "workspace:*",

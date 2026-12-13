@@ -34,7 +34,7 @@ Median of our side: **8.25** (8, 8, 8.5, 8.5) — above the bar. No round 2.
 
 ## What landed
 
-`apps/web/src/web/views/discover-component.ts` draws the column (categories, state, source, badges, a count by each box) on the right; each box joins or leaves its facet, and the set is the panel's own URL state (`p.discover.<panel>.categories`, `.states`, `.sources`, `.badges`), so two Discover panels filter independently. A phone draws the same groups in a sheet behind the toolbar's Filters button. Cards and rows carry `v<version>` and `Updated <day>`.
+`plugins/plugin-manager/src/ui/discover/discover.ts` draws the column (categories, state, source, badges, a count by each box) on the right; each box joins or leaves its facet, and the set is the panel's own URL state (`p.discover.<panel>.categories`, `.states`, `.sources`, `.badges`), so two Discover panels filter independently. A phone draws the same groups in a sheet behind the toolbar's Filters button. Cards and rows carry `v<version>` and `Updated <day>`.
 
 Captures: `apps/web/artifacts/r75-ui/sheet-filters-1280.png`, `sheet-filters-390.png` (main | after | reference), plus `filters-1280.png`, `filters-two-1280.png`, `filters-390-sheet.png`, `filters-390.png`.
 

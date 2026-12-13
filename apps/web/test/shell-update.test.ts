@@ -485,19 +485,19 @@ describe('a view shown again reads what the address bar gets back', () => {
   it.effect('the stash putting Discover’s filters back is a URL change its view hears, as it hears Back (owner round 34 item 6)', () =>
     Effect.gen(function* () {
       fresh()
-      globalThis.history.replaceState(null, '', '/?panel=p1&view=discover&discoverQ=collaboration&discoverView=list')
+      globalThis.history.replaceState(null, '', '/?panel=p1&view=discover&p.discover.q=collaboration&p.discover.layout=list')
       const write = makePlaceWriter()
       const owners = ['discover', 'settings']
       const discover = { thread: '', panel: 'p1', view: 'discover', settings: '' }
       write(discover, '', { owners, showing: ['discover'] })
       write({ thread: 'tA', panel: 'p2', view: 'thread', settings: '' }, '', { owners, showing: [] })
-      assert.notInclude(search(), 'discoverQ=collaboration', 'a hidden view’s needle leaves the address bar')
+      assert.notInclude(search(), 'p.discover.q=collaboration', 'a hidden view’s needle leaves the address bar')
       let heard = 0
       yield* Effect.forkScoped(Stream.runForEach(PageUrl.changes, () => Effect.sync(() => heard++)))
       yield* Effect.yieldNow
       write(discover, '', { owners, showing: ['discover'] })
       yield* Effect.yieldNow
-      assert.include(search(), 'discoverQ=collaboration&discoverView=list')
+      assert.include(search(), 'p.discover.q=collaboration&p.discover.layout=list')
       assert.strictEqual(heard, 1, 'the view that was drawn before the filters came back reads them now')
       write(discover, '', { owners, showing: ['discover'] })
       yield* Effect.yieldNow

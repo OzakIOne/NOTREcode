@@ -286,14 +286,14 @@ describe('the copy a pane shows the person', () => {
   })
 
   it('counts a finding added on top of a surface, so a new one can never pass as measured debt', () => {
-    const surfaces = ['src/web/views/discover-component.ts']
+    const surfaces = ['src/web/views/thread-list.ts']
     const before = `h.h2.class(settingsNote).children('Notifications')`
     const after = `h.h2.class(settingsNote).children('Notifications'), h.p.children('Host not found')`
     assert.deepStrictEqual(copyDebtOf([{ path: surfaces[0] ?? '', text: before }], surfaces), {
-      'src/web/views/discover-component.ts': { 'host-server': 0, 'internal-scaffolding': 0, 'all-caps': 0, 'raw-error': 0 },
+      'src/web/views/thread-list.ts': { 'host-server': 0, 'internal-scaffolding': 0, 'all-caps': 0, 'raw-error': 0 },
     })
     assert.deepStrictEqual(copyDebtOf([{ path: surfaces[0] ?? '', text: after }], surfaces), {
-      'src/web/views/discover-component.ts': { 'host-server': 1, 'internal-scaffolding': 0, 'all-caps': 0, 'raw-error': 0 },
+      'src/web/views/thread-list.ts': { 'host-server': 1, 'internal-scaffolding': 0, 'all-caps': 0, 'raw-error': 0 },
     })
   })
 

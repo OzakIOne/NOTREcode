@@ -91,6 +91,7 @@ export const pluginIslands = {
   '@notrecode/observability/ui/usage': () => import('@notrecode/observability/ui/usage'),
   '@notrecode/participants/ui/profile': () => import('@notrecode/participants/ui/profile'),
   '@notrecode/plans/ui/plans': () => import('@notrecode/plans/ui/plans'),
+  '@notrecode/plugin-manager/ui/discover': () => import('@notrecode/plugin-manager/ui/discover'),
   '@notrecode/plugin-manager/ui/packs': () => import('@notrecode/plugin-manager/ui/packs'),
   '@notrecode/plugin-manager/ui/plugin': () => import('@notrecode/plugin-manager/ui/plugin'),
   '@notrecode/plugin-manager/ui/update': () => import('@notrecode/plugin-manager/ui/update'),

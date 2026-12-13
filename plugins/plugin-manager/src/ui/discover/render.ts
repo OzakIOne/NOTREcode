@@ -1,9 +1,9 @@
 import type { View } from '@effect/ui'
 import type { Html } from '@effect/ui/html'
-import type { ViewChild, ViewElement } from '@notrecode/discover-ui/view'
+import type { ViewChild, ViewElement } from './view.ts'
 
 /**
- * The shared catalog view tree (`@notrecode/discover-ui/view`) drawn as Effect UI: cards, a detail page's sections, a
+ * The shared catalog view tree (`./view.ts`) drawn as Effect UI: cards, a detail page's sections, a
  * guided-step list and a notice were written DOM-free so the docs site and this panel both read them; the panel maps
  * that same tree here instead of writing a second presentation of the catalog. A string child is always text, so catalog
  * prose never becomes markup (`view.ts` has no markup entry point either).

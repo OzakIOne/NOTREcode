@@ -9,7 +9,7 @@ import { Effect, FileSystem, Path } from 'effect'
  * This reads every view the web app draws, its plugins' islands and modules and the shared kit.
  */
 
-const viewRoots = ['apps/web/src/web', 'packages/web-plugin/src', 'packages/docklayout/src/ui', 'packages/discover-ui/src']
+const viewRoots = ['apps/web/src/web', 'packages/web-plugin/src', 'packages/docklayout/src/ui']
 
 /** An identity mark's initials are a letter, not a label: they stay capitals. */
 const exempt: ReadonlyArray<{ readonly file: string; readonly className: string; readonly reason: string }> = [
