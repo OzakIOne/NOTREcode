@@ -223,8 +223,6 @@
     "plugins/runs/ui/scenes.ts → ../../../tooling/ui-scenes/contracts.ts",
     "plugins/secret-sharing/test/secrets-scenes-ui.test.ts → ../../../tooling/ui-scenes/kernel.ts",
     "plugins/secret-sharing/ui/scenes.ts → ../../../tooling/ui-scenes/contracts.ts",
-    "plugins/server-clients/test/clients-ui.test.ts → ../../../apps/web/test/fixtures/appeared.ts",
-    "plugins/server-clients/test/clients-ui.test.ts → ../../../apps/web/test/fixtures/plugin-slots.ts",
     "plugins/server-clients/ui/scenes.ts → ../../../tooling/ui-scenes/contracts.ts",
     "plugins/sessions/test/scenes.test.ts → ../../../tooling/ui-scenes/discovery.ts",
     "plugins/sessions/test/scenes.test.ts → ../../../tooling/ui-scenes/kernel.ts",

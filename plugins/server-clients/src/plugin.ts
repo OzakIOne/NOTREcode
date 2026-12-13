@@ -1,9 +1,8 @@
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
-import { serveUiFolder } from '@notrecode/docklayout/serve-ui'
 import { contribute, CurrentInvocation, definePlugin, Kernel, KernelHandle, type KernelHandleShape, whenLoaded } from '@notrecode/kernel'
 import { exposeTools } from '@notrecode/mcp/contracts'
 import type { ConnectionRegistry, SessionRecord } from '@notrecode/transport'
-import { Clock, Duration, Effect, Option, Path, Queue, Ref, Schema, Stream } from 'effect'
+import { Clock, Duration, Effect, Option, Queue, Ref, Schema, Stream } from 'effect'
 import { SqlClient } from 'effect/sql'
 import { sessionActivity } from './activity.ts'
 import {
@@ -23,6 +22,7 @@ import {
 import { publishNewRemoteClient } from './notification.ts'
 import { ServerClientsOptions, type ServerClientsSettings, settingsOf } from './settings.ts'
 import { makeSessionStore, type SessionStore, type StoredSession } from './store.ts'
+import { clientsChip, clientsPanel } from './ui-metadata.ts'
 
 /**
  * The server's connected clients: the transport reports every session it opens and closes (chunk A's
@@ -43,13 +43,6 @@ const pruneEveryMillis = 3_600_000
 const millisPerDay = 86_400_000
 
 const OwnerInfo = Schema.decodeUnknownOption(Schema.Struct({ participant: Schema.Struct({ id: Schema.String }) }))
-
-/** The `ui/` folder next to `src/`, served to the page through `ui.module`. */
-const uiRoot = Effect.gen(function* () {
-  const path = yield* Path.Path
-
-  return path.resolve(yield* path.fromFileUrl(new URL('..', import.meta.url)))
-})
 
 /** Names a session gave itself (`clients.rename`), by `keyOf`: what each live session shows instead of its client's. */
 type Names = ReadonlyMap<string, string>
@@ -590,36 +583,7 @@ export const makeServerClientsPlugin = (options: ServerClientsOptions = {}) =>
       const registry = yield* Effect.serviceOption(ServerConnections)
       // The chip is the phone's read of the same answer (a panel needs the layout); both hide themselves when the
       // caller lacks @admin or this process serves no server, so the status bar never shows an error.
-      const ui = settings.panel
-        ? [
-            yield* serveUiFolder({ plugin: 'server-clients', root: yield* uiRoot }),
-            contributeUi({
-              plugin: 'server-clients',
-              entries: [
-                {
-                  _tag: 'SlotItem',
-                  plugin: 'server-clients',
-                  slot: 'statusbar.items',
-                  id: 'server-clients.remote',
-                  title: 'Connected clients',
-                  source: { _tag: 'Module', path: 'ui/clients-chip.js' },
-                },
-                {
-                  _tag: 'PanelKind',
-                  plugin: 'server-clients',
-                  id: 'server-clients.clients',
-                  title: 'Clients',
-                  description: 'Who is connected to this server, and what each runs.',
-                  icon: 'users',
-                  multiple: true,
-                  // A machine this installation never met: the unread inbox notices the server already sends the owner.
-                  badge: { operation: 'inbox.list', input: { kind: 'server-clients.new', limit: 100 }, field: 'items', watch: 'inbox.watch', tone: 'accent' },
-                  source: { _tag: 'Module', path: 'ui/clients-panel.js' },
-                },
-              ],
-            }),
-          ]
-        : []
+      const ui = settings.panel ? [contributeUi({ plugin: 'server-clients', entries: [clientsChip, clientsPanel] })] : []
       const handle = yield* KernelHandle
       const sql = yield* SqlClient.SqlClient
       const store = yield* makeSessionStore(sql)

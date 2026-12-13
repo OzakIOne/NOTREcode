@@ -61,7 +61,7 @@ turns it into `verification/bench/web-boot`.
 8. Slow reads on the boot path: `installation.updates` 250–1 930 ms (`plugins/plugin-manager/src/ui/update-chip.ts`),
    `processes.count` 100–430 ms, `threads.facts` 130–500 ms. They do not gate the first frame but hold a server fiber
    each and compete with the reads that do.
-9. `server.clients` every ~3 s while the page is open (`plugins/server-clients/ui/clients-chip`), visible or not.
+9. `server.clients` every ~3 s while the page is open (`plugins/server-clients/src/ui/clients-chip.ts`), visible or not.
 10. `docklayout.set` writes the layout after boot and after each open even when nothing the user did changed it.
 
 ### Opening a thread

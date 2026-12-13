@@ -178,7 +178,7 @@ export default definePlugin({
      work that calls the kernel.
    - `api.kit.Popover` (`@effect/ui-kit`'s): a list that opens from a chip is this Popover, the
      page's one popover: a press outside or Escape closes it and the focus goes back to the chip
-     (`plugins/server-clients/ui/clients-chip.js`).
+     (`plugins/server-clients/src/ui/clients-chip.ts`).
    - `api.Schema`, `api.Effect`, `api.Option`, `api.invoke(operationId, input)`, `api.toast(...)`: the page's own Effect, so a call is
      the same kernel call as any client's, checked and granted the same way.
    - `api.stream(operationId, input)` and `api.Stream` (`map`, `filter`, `mapEffect`, `catch`, `unwrap`, `make`, `empty`):
