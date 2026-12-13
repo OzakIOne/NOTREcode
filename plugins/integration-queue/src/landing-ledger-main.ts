@@ -9,6 +9,7 @@ import { makeLandingLanes } from './landing-lanes.ts'
 import { makeLandingPush } from './landing-push.ts'
 import { LedgerFormat, makeLandingLedger } from './landing-ledger.ts'
 import { makeLandingStatus } from './landing-status.ts'
+import { makeLandingVerdicts } from './landing-verdicts.ts'
 
 /**
  * `node plugins/integration-queue/src/landing-ledger-main.ts --dir <landq state dir> <command>` — the landing queue's intake commands in
@@ -38,6 +39,10 @@ import { makeLandingStatus } from './landing-status.ts'
  *                                       verify --out F --token T --remote URL [--repo D --origin URL] writes F.pushed,
  *                                       prints why and exits 0 all pushed, 1 some not, 2 nothing to push
  *   affinity --branch B [--ttl s]       the lander whose gate last refused B for its own reds (R5b), or nothing
+ *   verdicts --out F [--push-why W] [--over W] [--lander H] [--guard 1 --main SHA …guard flags] <seq:branch>...
+ *                                       the ledger decision for each line of a lander output (S6a, record_verdicts)
+ *   host-failed --seq N --branch B --why W [--guard 1 …]
+ *                                       a host failure: requeued twice then refused; a timeout requeues alone once
  *   guard expire --main SHA             the guarded requeue (S3c): infra requeues or refuses; excuse exits 0 when the
  *                                       refusal is excused and 1 when it stands; `CMD <branch>` prints the line's files
  *                                       (non-zero: unknown, the excuse fails closed); [--infra-max 2] [--excuse-max 2]
@@ -164,6 +169,36 @@ const probeHosts = Effect.fnUntraced(function* (directory: string, args: Readonl
     },
   })
 })
+
+/** The guarded requeue (S3c) from the `guard` flags: the caps, the canary log and the command that prints a line's files. */
+const guardFrom = Effect.fnUntraced(function* (directory: string, ledger: Effect.Success<ReturnType<typeof makeLandingLedger>>, args: ReadonlyArray<string>) {
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
+  const filesCommand = flag(args, 'files-cmd')
+
+  return yield* makeLandingGuard({
+    directory,
+    ledger,
+    limits: {
+      infraMax: numberFlag(args, 'infra-max', 2),
+      excuseMax: numberFlag(args, 'excuse-max', 2),
+      excuseTtlSeconds: numberFlag(args, 'excuse-ttl', 7200),
+    },
+    lineFiles: branch =>
+      filesCommand === undefined
+        ? Effect.succeed(Option.none())
+        : filesOf(filesCommand, branch).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner)),
+    logFile: flag(args, 'log'),
+  })
+})
+
+/** `<seq>:<branch>` arguments, the batch order the shell passes. */
+const batchLines = (items: ReadonlyArray<string>) =>
+  Array.flatMap(items, item => {
+    const at = item.indexOf(':')
+    const seq = Number(item.slice(0, at))
+
+    return at > 0 && Number.isInteger(seq) ? [{ seq, branch: item.slice(at + 1) }] : []
+  })
 
 const program = Effect.gen(function* () {
   const args = yield* (yield* Stdio.Stdio).args
@@ -452,24 +487,38 @@ const program = Effect.gen(function* () {
     return
   }
 
-  if (command === 'guard') {
-    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
-    const main = flag(args, 'main') ?? ''
-    const filesCommand = flag(args, 'files-cmd')
-    const guard = yield* makeLandingGuard({
-      directory,
-      ledger,
-      limits: {
-        infraMax: numberFlag(args, 'infra-max', 2),
-        excuseMax: numberFlag(args, 'excuse-max', 2),
-        excuseTtlSeconds: numberFlag(args, 'excuse-ttl', 7200),
-      },
-      lineFiles: branch =>
-        filesCommand === undefined
-          ? Effect.succeed(Option.none())
-          : filesOf(filesCommand, branch).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner)),
-      logFile: flag(args, 'log'),
+  if (command === 'verdicts' || command === 'host-failed') {
+    const guard = flag(args, 'guard') === '1' ? Option.some(yield* guardFrom(directory, ledger, args)) : Option.none()
+    const verdicts = makeLandingVerdicts({ ledger, guard, main: flag(args, 'main') ?? '' })
+    if (command === 'host-failed') {
+      const seq = Number(flag(args, 'seq'))
+      const branch = flag(args, 'branch') ?? ''
+      if (!Number.isInteger(seq) || branch === '') return yield* new LedgerUsage({ message: 'usage: host-failed --seq N --branch B --why W', hint: usageHint })
+      yield* verdicts.hostFailed(seq, branch, flag(args, 'why') ?? '')
+      return
+    }
+    const out = flag(args, 'out')
+    const lines = batchLines(rest)
+    if (out === undefined || Array.isReadonlyArrayEmpty(lines)) {
+      return yield* new LedgerUsage({
+        message: 'usage: verdicts --out F [--push-why W] [--over W] [--lander H] [--guard 1 …] <seq:branch>...',
+        hint: usageHint,
+      })
+    }
+    const fs = yield* FileSystem.FileSystem
+    yield* verdicts.record({
+      output: yield* fs.readFileString(out).pipe(Effect.orElseSucceed(() => '')),
+      lines,
+      pushWhy: flag(args, 'push-why') ?? '',
+      over: flag(args, 'over') ?? '',
+      lander: flag(args, 'lander') ?? '',
     })
+    return
+  }
+
+  if (command === 'guard') {
+    const main = flag(args, 'main') ?? ''
+    const guard = yield* guardFrom(directory, ledger, args)
     const action = rest[0]
     const seq = Number(flag(args, 'seq'))
     const branch = flag(args, 'branch') ?? ''

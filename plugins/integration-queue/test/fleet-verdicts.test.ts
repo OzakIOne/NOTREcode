@@ -1,0 +1,129 @@
+import * as NodeServices from '@effect/platform-node/NodeServices'
+import { assert, describe, it } from '@effect/vitest'
+import { Array, Effect, FileSystem, Option, type Path, type Scope } from 'effect'
+import { TestClock } from 'effect/testing'
+import { makeLandingGuard } from '../src/landing-guard.ts'
+import { makeLandingLedger } from '../src/landing-ledger.ts'
+import { makeLandingVerdicts, tooBig, VerdictRules } from '../src/landing-verdicts.ts'
+
+/**
+ * Verdict recording in TypeScript makes `landq.sh record_verdicts`' decisions (integration-queue-step2 S6a), on a
+ * scratch ledger under a fixed clock: one decision per batch line from its last VERDICT line.
+ */
+const main = 'aaaaaaaaaaaa'
+
+const fixture = (guarded: boolean) =>
+  Effect.gen(function* () {
+    yield* TestClock.setTime(Date.parse('2026-12-13T12:00:00'))
+    const fs = yield* FileSystem.FileSystem
+    const directory = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-fleet-verdicts-' })
+    const ledger = yield* makeLandingLedger({ directory })
+    const guard = guarded
+      ? Option.some(
+          yield* makeLandingGuard({
+            directory,
+            ledger,
+            limits: { infraMax: 2, excuseMax: 2, excuseTtlSeconds: 7200 },
+            lineFiles: () => Effect.succeed(Option.none()),
+          }),
+        )
+      : Option.none()
+    const verdicts = makeLandingVerdicts({ ledger, guard, main })
+    const events = (seq: number) => Effect.map(ledger.rows, rows => Array.filter(rows, row => row.seq === seq).map(row => `${row.state} ${row.detail}`))
+
+    return { ledger, verdicts, events }
+  })
+
+const run = <A, E>(effect: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path | Scope.Scope>) =>
+  effect.pipe(Effect.scoped, Effect.provide(NodeServices.layer))
+
+const lines = [
+  { seq: 1, branch: 'l-a' },
+  { seq: 2, branch: 'l-b' },
+  { seq: 3, branch: 'l-c' },
+  { seq: 4, branch: 'l-d' },
+]
+
+describe('fleet verdicts', () => {
+  it('reads the last verdict of a branch: awk kind, cut detail, 300 characters', () => {
+    const output = `VERDICT agent-imp-l-a NOT_PUSHED old\nVERDICT agent-imp-l-ab PUSHED x\nVERDICT agent-imp-l-a  READY 1  2 ${'z'.repeat(400)}\n`
+    const verdict = VerdictRules.of(output, 'l-a')
+    assert.strictEqual(verdict.kind, 'READY')
+    assert.isTrue(verdict.detail.startsWith('READY 1  2 z'))
+    assert.strictEqual(verdict.detail.length, 300)
+    assert.deepStrictEqual(VerdictRules.of(output, 'l-x'), { kind: '', detail: '' })
+  })
+
+  it.effect('records pushed, already on main, a refusal and a READY whose push failed, in batch order', () =>
+    run(
+      Effect.gen(function* () {
+        const { ledger, verdicts, events } = yield* fixture(false)
+        const output = [
+          'VERDICT agent-imp-l-a PUSHED abc123 gate 2m',
+          'VERDICT agent-imp-l-b NO_TIP',
+          'VERDICT agent-imp-l-c NOT_PUSHED agent-imp-l-c gate=tests first=reds',
+          'VERDICT agent-imp-l-d READY def456 gate 3m',
+        ].join('\n')
+        yield* verdicts.record({ output, lines, pushWhy: 'main-moved', over: '', lander: 'host-a' })
+        assert.deepStrictEqual(yield* events(1), ['pushed abc123 gate 2m'])
+        assert.deepStrictEqual(yield* events(2), ['pushed already on main'])
+        assert.deepStrictEqual(yield* events(3), ['refused NOT_PUSHED agent-imp-l-c gate=tests first=reds'])
+        assert.deepStrictEqual(yield* events(4), ['queued verified commit not pushed: main-moved; re-gating'])
+        assert.deepStrictEqual(
+          (yield* ledger.rows).map(row => row.seq),
+          [1, 2, 3, 4],
+        )
+      }),
+    ),
+  )
+
+  it.effect('sends a READY with no push and a missing verdict through the guard, which requeues them as infrastructure', () =>
+    run(
+      Effect.gen(function* () {
+        const { verdicts, events } = yield* fixture(true)
+        yield* verdicts.record({ output: 'VERDICT agent-imp-l-a READY abc\n', lines: lines.slice(0, 2), pushWhy: '', over: '', lander: 'host-a' })
+        assert.deepStrictEqual(yield* events(1), [`queued infra-requeue 1/2: READY from the lander with no push on host-a key=l-a@${main}`])
+        assert.deepStrictEqual(yield* events(2), [`queued infra-requeue 1/2: no verdict from the lander on host-a key=l-b@${main}`])
+      }),
+    ),
+  )
+
+  it.effect('with the guard off, infrastructure refuses at once and no refusal is excused', () =>
+    run(
+      Effect.gen(function* () {
+        const { verdicts, events } = yield* fixture(false)
+        yield* verdicts.record({ output: 'VERDICT agent-imp-l-b CONFLICTS a.ts\n', lines: lines.slice(0, 2), pushWhy: '', over: '', lander: 'host-a' })
+        assert.deepStrictEqual(yield* events(1), ['refused no verdict from the lander'])
+        assert.deepStrictEqual(yield* events(2), ['refused CONFLICTS a.ts'])
+      }),
+    ),
+  )
+
+  it.effect('requeues a host failure twice, then refuses it; a budget kill requeues alone once, then refuses as too big', () =>
+    run(
+      Effect.gen(function* () {
+        const { verdicts, events } = yield* fixture(false)
+        const failed = verdicts.record({ output: 'VERDICT agent-imp-l-a HOST_FAILED ssh 255\n', lines: lines.slice(0, 1), pushWhy: '', over: '', lander: 'h' })
+        yield* failed
+        yield* failed
+        yield* failed
+        assert.deepStrictEqual(yield* events(1), [
+          'host-failed ssh 255',
+          'queued requeued after a host failure',
+          'host-failed ssh 255',
+          'queued requeued after a host failure',
+          'refused host failed three times: ssh 255',
+        ])
+        const over = 'gate over its 900 s budget (selected), after landing what it had'
+        yield* verdicts.record({ output: '', lines: lines.slice(1, 2), pushWhy: '', over, lander: 'h' })
+        yield* verdicts.hostFailed(2, 'l-b', over)
+        assert.deepStrictEqual(yield* events(2), [
+          `host-failed ${over}`,
+          'queued requeued alone after a timeout',
+          `host-failed ${over}`,
+          `refused ${tooBig} (${over}, twice)`,
+        ])
+      }),
+    ),
+  )
+})
