@@ -18,9 +18,10 @@ export const isNotExposed = (error: unknown): boolean =>
  * a retry after a lost answer acts once (owner 2026-12-11). `of` names an intent by what it acts on — the run and the
  * approval a card answers, the preview a land confirms — so every press of the same confirm sends the same key with no
  * state to keep; `fresh` is for a form whose intent has no such name (adding an account, creating an invite): make it
- * when the form opens, keep it across a retry, and make a new one once the write succeeded.
+ * when the form opens, keep it across a retry, and make a new one once the write succeeded. It reads `getRandomValues`:
+ * a page on plain HTTP over the LAN or a tailnet is not a secure context and has no `randomUUID`, so a send there threw.
  */
 export class Intent {
   static readonly of = (...parts: ReadonlyArray<string>) => parts.join(':').slice(0, 128)
-  static readonly fresh = () => globalThis.crypto.randomUUID()
+  static readonly fresh = () => Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('')
 }
