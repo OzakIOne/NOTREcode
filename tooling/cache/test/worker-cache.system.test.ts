@@ -73,7 +73,39 @@ const command = (input: {
     }),
   )
 
-const git = (cwd: string, args: ReadonlyArray<string>) => command({ command: 'git', args, cwd })
+/** A Git command that must succeed: a fixture step that failed would otherwise surface as a puzzling later assertion. */
+const git = (cwd: string, args: ReadonlyArray<string>) =>
+  Effect.flatMap(command({ command: 'git', args, cwd }), ran =>
+    ran.code === 0 ? Effect.succeed(ran) : Effect.fail(new Error(`git ${args.join(' ')} exited ${String(ran.code)}: ${ran.stderr}`)),
+  )
+
+interface Source {
+  /** A scratch Git directory holding one commit of this checkout's files. */
+  readonly gitDir: string
+  readonly head: string
+}
+
+/**
+ * This checkout's files, committed into a scratch Git directory every worktree below comes from. The checkout itself is
+ * not always a Git work tree — a fleet shard runs an export, a jj workspace holds no `.git` — and a worker refuses
+ * anything else, so the fixture makes the one commit it needs instead of borrowing the checkout's history.
+ */
+const committedSource = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem
+  const path = yield* Path.Path
+  const gitDir = path.join(yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-worker-source-' }), 'git')
+  const inSource = (args: ReadonlyArray<string>) => git(repository, [`--git-dir=${gitDir}`, `--work-tree=${repository}`, ...args])
+  yield* git(repository, [`--git-dir=${gitDir}`, 'init', '-q'])
+  // Thousands of loose objects start a detached `gc --auto` on the next commit, which writes packs while the scope
+  // removes this directory.
+  yield* git(repository, [`--git-dir=${gitDir}`, 'config', 'gc.auto', '0'])
+  yield* git(repository, [`--git-dir=${gitDir}`, 'config', 'maintenance.auto', 'false'])
+  // `.gitignore` names `node_modules/`, a directory pattern a symlinked installation does not match.
+  yield* inSource(['add', '-A', '--', '.', ':(exclude,glob)**/node_modules'])
+  yield* inSource(['-c', 'user.email=worker@notrecode', '-c', 'user.name=worker', 'commit', '-qm', 'the checkout under test'])
+
+  return { gitDir, head: (yield* inSource(['rev-parse', 'HEAD'])).stdout.trim() } satisfies Source
+})
 
 /**
  * Every installed `node_modules` this checkout has, symlinked into the worktree: resolution starts at the importing
@@ -151,26 +183,25 @@ export interface Reviewed {
   readonly sha: string
 }
 
-/** A worktree of this repository at one revision, with this checkout's installed tree linked into it. */
-const worktree = (revision: string) =>
+/** A worktree of the committed source at one revision, with this checkout's installed tree linked into it. */
+const worktree = (input: { readonly source: Source; readonly revision: string }) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
     const root = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-worker-' })
-    yield* git(repository, ['worktree', 'add', '--detach', root, revision])
-    yield* Effect.addFinalizer(() =>
-      git(repository, ['worktree', 'remove', '--force', root]).pipe(Effect.andThen(git(repository, ['worktree', 'prune'])), Effect.ignore),
-    )
+    const inSource = (args: ReadonlyArray<string>) => git(repository, [`--git-dir=${input.source.gitDir}`, ...args])
+    yield* inSource(['worktree', 'add', '--detach', root, input.revision])
+    yield* Effect.addFinalizer(() => inSource(['worktree', 'remove', '--force', root]).pipe(Effect.andThen(inSource(['worktree', 'prune'])), Effect.ignore))
     yield* mirrorInstalled({ root })
 
     return root
   })
 
 /** A reviewed pin: the worktree, the files the review covers, and the commit a launcher names. */
-const review = (input: { readonly base: string; readonly files: Readonly<Record<string, string>>; readonly name: string }) =>
+const review = (input: { readonly source: Source; readonly files: Readonly<Record<string, string>>; readonly name: string }) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
     const path = yield* Path.Path
-    const root = yield* worktree(input.base)
+    const root = yield* worktree({ source: input.source, revision: input.source.head })
     for (const [file, text] of Object.entries(input.files)) {
       yield* fs.makeDirectory(path.dirname(path.join(root, file)), { recursive: true })
       yield* fs.writeFileString(path.join(root, file), text)
@@ -181,7 +212,8 @@ const review = (input: { readonly base: string; readonly files: Readonly<Record<
     return { root, sha: (yield* git(root, ['rev-parse', 'HEAD'])).stdout.trim() } satisfies Reviewed
   })
 
-const checkoutAt = (sha: string) => Effect.map(worktree(sha), root => ({ root, sha }) satisfies Reviewed)
+const checkoutAt = (input: { readonly source: Source; readonly sha: string }) =>
+  Effect.map(worktree({ source: input.source, revision: input.sha }), root => ({ root, sha: input.sha }) satisfies Reviewed)
 
 interface MachineKey {
   readonly name: string
@@ -324,20 +356,21 @@ describe('a worker holding a reviewed checkout', () => {
         Effect.gen(function* () {
           const path = yield* Path.Path
           const fs = yield* FileSystem.FileSystem
-          const head = (yield* git(repository, ['rev-parse', 'HEAD'])).stdout.trim()
+          const source = yield* committedSource
+          const checkout = yield* checkoutAt({ source, sha: source.head })
           // The menu is fixed, so anything else is a usage error: no argv reaches a task.
-          const unknown = yield* command({ command: 'node', args: [worker, head, 'deploy'], cwd: repository })
+          const unknown = yield* command({ command: 'node', args: [worker, source.head, 'deploy'], cwd: checkout.root })
           assert.strictEqual(unknown.code, 8, `an unknown task is a usage error:\n${unknown.stdout}\n${unknown.stderr}`)
           assert.include(unknown.stderr, 'unknown task deploy')
           assert.include(unknown.stderr, 'typecheck', 'the refusal names the menu')
-          const stale = yield* command({ command: 'node', args: [worker, 'f'.repeat(40), 'typecheck'], cwd: repository })
+          const stale = yield* command({ command: 'node', args: [worker, 'f'.repeat(40), 'typecheck'], cwd: checkout.root })
           assert.strictEqual(stale.code, 8, 'a SHA this checkout is not at is refused before anything runs')
           assert.include(stale.stderr, 'f'.repeat(40))
           // A dirty tree is refused on a fixture, where the fixture gate's marker proves no process started.
           const home = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-vibe-linux-d-' })
           const key = yield* machineKey({ name: 'vibe-linux-d', home })
           const reviewed = yield* review({
-            base: head,
+            source,
             name: 'a reviewed pin',
             files: { 'vitest.config.ts': projectOf(lane), [lane]: passingLane, 'src/a.ts': 'export const a = 1\n' },
           })
@@ -405,8 +438,9 @@ describe('a worker holding a reviewed checkout', () => {
             const keyA = yield* machineKey({ name: 'vibe-linux-a', home: homeA })
             const keyB = yield* machineKey({ name: 'vibe-linux-b', home: homeB })
             const enrolled = [keyA, keyB].map(machine => ({ name: machine.name, publicKey: machine.publicKey }))
+            const source = yield* committedSource
             const reviewed = yield* review({
-              base: (yield* git(repository, ['rev-parse', 'HEAD'])).stdout.trim(),
+              source,
               name: 'the reviewed pin',
               files: {
                 'vitest.config.ts': projectOf(lane),
@@ -416,7 +450,7 @@ describe('a worker holding a reviewed checkout', () => {
               },
             })
             const alpha = yield* machineOf({ reviewed, key: keyA, home: homeA })
-            const beta = yield* machineOf({ reviewed: yield* checkoutAt(reviewed.sha), key: keyB, home: homeB })
+            const beta = yield* machineOf({ reviewed: yield* checkoutAt({ source, sha: reviewed.sha }), key: keyB, home: homeB })
             const trusted: TrustedKeys = { keys: enrolled }
             // One marker outside both trees: it counts the gate processes that ran, whoever's checkout asked for them.
             const marker = alpha.marker
@@ -460,7 +494,7 @@ describe('a worker holding a reviewed checkout', () => {
             const earned = yield* workerRun({ root: moved.root, sha: moved.sha, task: 'typecheck', gates, cache: landContext(moved) })
             assert.strictEqual(earned.detail, 'earned', 'a new pin has no pass for its tree')
             assert.strictEqual(yield* runsOf(marker), 3, 'the moved tree ran the check itself: nobody held its pass')
-            const third = yield* checkoutAt(moved.sha)
+            const third = yield* checkoutAt({ source, sha: moved.sha })
             const named = yield* workerRun({
               root: third.root,
               sha: moved.sha,
@@ -518,8 +552,9 @@ describe('a worker holding a reviewed checkout', () => {
             const enrolled = [keyA, keyB].map(machine => ({ name: machine.name, publicKey: machine.publicKey }))
             // The committed trust list is what `openCache` reads, so the review covers it: the two scratch keys are in
             // the tree a land or a worker would key, exactly as enrolment by a commit makes them.
+            const source = yield* committedSource
             const reviewed = yield* review({
-              base: (yield* git(repository, ['rev-parse', 'HEAD'])).stdout.trim(),
+              source,
               name: 'a reviewed pin',
               files: {
                 'vitest.config.ts': projectOf(lane),
@@ -529,7 +564,7 @@ describe('a worker holding a reviewed checkout', () => {
               },
             })
             const alpha = yield* machineOf({ reviewed, key: keyA, home: homeA })
-            const beta = yield* machineOf({ reviewed: yield* checkoutAt(reviewed.sha), key: keyB, home: homeB })
+            const beta = yield* machineOf({ reviewed: yield* checkoutAt({ source, sha: reviewed.sha }), key: keyB, home: homeB })
             const run = (machine: Machine) =>
               command({
                 command: 'node',
@@ -566,8 +601,9 @@ describe('a unit run nothing proved', () => {
           const fs = yield* FileSystem.FileSystem
           const home = yield* fs.makeTempDirectoryScoped({ prefix: 'notrecode-vibe-linux-u-' })
           const key = yield* machineKey({ name: 'vibe-linux-u', home })
+          const source = yield* committedSource
           const reviewed = yield* review({
-            base: (yield* git(repository, ['rev-parse', 'HEAD'])).stdout.trim(),
+            source,
             name: 'an unhandled error',
             files: { 'vitest.config.ts': projectOf(lane), [lane]: unprovenLane },
           })

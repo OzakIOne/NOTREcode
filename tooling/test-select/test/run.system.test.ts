@@ -268,7 +268,7 @@ describe('node --run test:select', () => {
         // as "nothing to run".
         expect(yield* selected).toStrictEqual({ _tag: 'Full', reason: 'added', paths: ['notes and data.csv'] })
         yield* fs.remove(fixture.path('notes and data.csv'))
-        expect(yield* selected, 'the tree the base commits').toStrictEqual({ _tag: 'Selected', files: [], recorded: 0, unrecorded: [] })
+        expect(yield* selected, 'the tree the base commits').toStrictEqual({ _tag: 'Selected', files: [], recorded: 0, unrecorded: [], why: {} })
       }).pipe(
         // The cases share one checkout: a failed assertion must not leave the addition for the next case to answer.
         Effect.ensuring(
@@ -297,6 +297,7 @@ describe('node --run test:select', () => {
           recorded: 2,
           unrecorded: [],
           added: ['table-readers'],
+          why: { 'apps/cli/test/w1.test.ts': ['table-reader'], 'plugins/fleet/test/fleet.test.ts': ['imports plugins/fleet/src/cli/fleet.ts'] },
         })
       }).pipe(
         // The change is put back whether or not the answer was the one expected: the cases share one checkout, and a
@@ -330,14 +331,26 @@ describe('node --run test:select', () => {
         // `g.ts` is committed and imported by nothing: the recorded map has no edge to it yet.
         expect([...(yield* loadedBy('a.test.ts'))], 'the record before the run').not.toContain('g.ts')
         yield* fixture.write('a.test.ts', markedTest(['g']))
-        expect(yield* selected).toStrictEqual({ _tag: 'Selected', files: ['a.test.ts'], recorded: 1, unrecorded: [] })
+        expect(yield* selected).toStrictEqual({
+          _tag: 'Selected',
+          files: ['a.test.ts'],
+          recorded: 1,
+          unrecorded: [],
+          why: { 'a.test.ts': ['changed a.test.ts'] },
+        })
         const answer = yield* fixture.entry(['--run'])
         expect(answer.code, `the selected run: ${answer.stdout}${answer.stderr}`).toBe(0)
         expect(yield* fs.exists(fixture.marker), 'the selected file ran').toBe(true)
         // The run recorded the edge, and the change did not move: recording never changes the revision the change is read
         // against, so the same diff still names the same file.
         expect([...(yield* loadedBy('a.test.ts'))], 'the record after the run').toContain('g.ts')
-        expect(yield* selected).toStrictEqual({ _tag: 'Selected', files: ['a.test.ts'], recorded: 1, unrecorded: [] })
+        expect(yield* selected).toStrictEqual({
+          _tag: 'Selected',
+          files: ['a.test.ts'],
+          recorded: 1,
+          unrecorded: [],
+          why: { 'a.test.ts': ['changed a.test.ts'] },
+        })
       }).pipe(Effect.provide(NodeServices.layer)),
     180_000,
   )
