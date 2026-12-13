@@ -473,7 +473,7 @@ export const ClientsPanelNoDeps = ClientsPanelDef.make({
           .attr('aria-expanded', open ? 'true' : 'false')
           .attr('data-device-toggle', device.key)
           .on('click', ClientsPanelMessage.Toggled({ device: device.key }))
-          .class(buttonClasses.ghostXs)
+          .class(buttonClasses.ghostSm)
           .children(`${open ? '▾' : '▸'} ${count}`),
         open &&
           h.ul
