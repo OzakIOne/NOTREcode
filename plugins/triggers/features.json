@@ -162,6 +162,26 @@
       ]
     },
     {
+      "id": "thread-automations",
+      "title": "A thread shows what is armed to wake it",
+      "summary": "Above the composer, the thread's armed triggers with how often each fired, Run now, Cancel and + Remind (30 minutes, 2 hours, tomorrow). A thread with nothing armed shows nothing.",
+      "surfaces": ["web"],
+      "operations": ["triggers.list", "triggers.fire", "triggers.disable", "wake.me"],
+      "settings": [],
+      "proof": [
+        {
+          "kind": "unit",
+          "file": "plugins/triggers/test/thread-reminders.effect.test.ts",
+          "test": "lists the thread’s armed automations, runs one now, cancels one, and arms another reminder"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/triggers/test/thread-reminders.effect.test.ts",
+          "test": "two instances keep their own thread and their own open picker"
+        }
+      ]
+    },
+    {
       "id": "webhooks",
       "title": "An HTTP delivery fires a trigger",
       "summary": "`POST /hooks/<id>` verifies the HMAC with the trigger's `secret:ALIAS`, refuses a stale timestamp and a replayed delivery, then fires. The GitHub preset verifies `X-Hub-Signature-256` and filters by event name.",

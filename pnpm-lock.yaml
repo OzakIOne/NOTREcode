@@ -8857,6 +8857,9 @@ importers:
       '@notrecode/triggers':
         specifier: workspace:*
         version: link:..
+      '@notrecode/web-plugin':
+        specifier: workspace:*
+        version: link:../../../packages/web-plugin
       happy-dom:
         specifier: 'catalog:'
         version: 21.0.4

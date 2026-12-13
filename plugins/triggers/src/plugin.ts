@@ -42,7 +42,7 @@ import { eventSource, pluginSource, processSource, runSource, threadSource } fro
 import { cronSource, timerSource } from './sources/time.ts'
 import { makeStore, migrations, type StoredTrigger } from './store.ts'
 import { type Json, Template } from './template.ts'
-import { remindCommand, triggersSettingsSection } from './ui-metadata.ts'
+import { remindCommand, threadRemindersItem, triggersSettingsSection } from './ui-metadata.ts'
 import { expandWake } from './wake.ts'
 import { macLayer, verifyDelivery, WebhookConfig } from './webhook.ts'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
@@ -702,7 +702,7 @@ export const triggersPlugin = (options: TriggersOptions = {}) => {
         // The activity kind: contributed only when the activity plugin is in the generation too.
         ...triggerActivity,
         // The page's "Remind me" rows and command: the shell lists them only while this plugin is on.
-        contributeUi({ plugin: 'triggers', entries: [remindCommand, triggersSettingsSection] }),
+        contributeUi({ plugin: 'triggers', entries: [remindCommand, threadRemindersItem, triggersSettingsSection] }),
         // Exposure marks apply only when the mcp plugin (tools.exposed) is loaded.
         ...[
           exposeTools({

@@ -27,7 +27,7 @@ export const ThreadRegions = {
   composerEnd: 'thread.composer.end',
   /**
    * DSH's stack above the composer card, top to bottom (owner round 5): the Working row with the jobs and subagents still
-   * working, the goal, the thread's reminders, then the queue on the card; the plan's steps are a plugin's item.
+   * working, the goal, the triggers plugin's automations (300), then the queue on the card; the plan's steps are a plugin's item.
    */
   composerDock: 'thread.composer.dock',
   /**
@@ -129,7 +129,6 @@ export const threadCoreItems: ReadonlyArray<ThreadSlotItem> = [
   coreItem(ThreadRegions.composerEnd, 'core:context', 400),
   coreItem(ThreadRegions.composerEnd, 'core:send', 500),
   coreItem(ThreadRegions.composerDock, 'core:live', 100),
-  coreItem(ThreadRegions.composerDock, 'core:reminders', 300),
   coreItem(ThreadRegions.composerDock, 'core:queue', 400),
   // A narrow pane's one line of the context column, right above the card (DeepSeek Flash's round 2 status strip).
   coreItem(ThreadRegions.composerDock, 'core:context', 500),

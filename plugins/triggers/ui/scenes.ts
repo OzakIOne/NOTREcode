@@ -70,6 +70,12 @@ const listed = [
   }),
 ]
 
+/** What `triggers.list { threadId, enabled: true }` answers for one thread's automations above its composer. */
+const armed = [
+  trigger({ id: 'trg-remind', name: 'remind me', type: 'timer', summary: 'in 30 minutes', enabled: true, fires: 0, lastFiredAt: null, file: null }),
+  trigger({ id: 'trg-hourly', name: 'hourly check', type: 'timer', summary: 'every 60 minutes', enabled: true, fires: 3, lastFiredAt: justNow, file: null }),
+].map(armedTrigger => ({ ...armedTrigger, action: { _tag: 'Wake' as const, threadId: 't1' } }))
+
 /** The terminal pairs itself on connect, so every scene answers that lease too, with a fixed id. */
 const lease = {
   ok: true as const,
@@ -120,6 +126,27 @@ export default defineScenes({
         { operation: 'triggers.list', reply: { ok: true, output: listed } },
         { operation: 'tui.pair', reply: lease },
       ],
+    },
+    {
+      id: 'triggers-reminders-populated',
+      label: "The thread's automations above its composer: a reminder in 30 minutes and an hourly one that fired three times",
+      state: 'populated',
+      viewport: 'desktop',
+      fixtures: [{ operation: 'triggers.list', reply: { ok: true, output: armed } }],
+    },
+    {
+      id: 'triggers-reminders-error',
+      label: "The thread's automations could not be read",
+      state: 'error',
+      viewport: 'desktop',
+      fixtures: [{ operation: 'triggers.list', reply: { ok: false, error: 'TriggersStorageFailure: database is locked — check the SQLite file' } }],
+    },
+    {
+      id: 'triggers-reminders-phone',
+      label: "The thread's automations on a phone",
+      state: 'phone',
+      viewport: 'phone',
+      fixtures: [{ operation: 'triggers.list', reply: { ok: true, output: armed } }],
     },
   ],
 })

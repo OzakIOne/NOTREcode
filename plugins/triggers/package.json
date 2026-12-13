@@ -9,6 +9,7 @@
     "./contracts": "./src/contracts.ts",
     "./cli/triggers": "./src/cli/triggers.ts",
     "./tui/triggers": "./src/tui/triggers.ts",
+    "./ui/thread-reminders": "./src/ui/thread-reminders.ts",
     "./ui/triggers": "./src/ui/triggers.ts"
   },
   "dependencies": {

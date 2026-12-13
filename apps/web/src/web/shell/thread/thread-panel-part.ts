@@ -13,7 +13,6 @@ import { buttonClasses } from '@notrecode/web-plugin/button-classes'
 import { scopedId } from '../../id-scope.ts'
 import { TimelineRead } from '../../timeline.ts'
 import { KernelClient } from '../../kernel-client.ts'
-import { describeError } from '../../errors.ts'
 import { Pending, PickedFile } from '../../views/attachments.ts'
 import { QueueChange } from '../../views/queue-change.ts'
 import { PageDialog } from '@notrecode/web-plugin/dialog'
@@ -34,7 +33,6 @@ import { openThread, pendingCall, type ThreadViewOut, ThreadViewMessage, ThreadV
 
 /** Loaded with the first panel that draws it, as the islands were: the page's entry carries none of them. */
 const Queue = Component.lazy('Queue', () => import('../../views/queue-component.ts').then(module => module.Queue))
-const Reminders = Component.lazy('Reminders', () => import('../../views/reminders-component.ts').then(module => module.Reminders))
 const LiveWork = Component.lazy('LiveWork', () => import('../../views/live-work-component.ts').then(module => module.LiveWork))
 const ComposerMore = Component.lazy('ComposerMore', () => import('../../views/composer-more-component.ts').then(module => module.ComposerMore))
 const RunningTool = Component.lazy('RunningTool', () => import('../../views/running-tool-component.ts').then(module => module.RunningTool))
@@ -119,8 +117,6 @@ export const ThreadPanelModel = Schema.Struct({
    * panel keeps its own, and a new panel starts from the last one chosen (`localStorage`).
    */
   columnWidth: Schema.NullOr(Schema.Number),
-  /** Reminders this panel set: each one reads the thread's reminders part again. */
-  reminders: Schema.Number,
   /** Queue changes this panel made: each one reads the dock's queue again. */
   queue: Schema.Number,
   /** A file drag is over this panel: its drop mask says where the files go. */
@@ -155,10 +151,6 @@ export const ThreadPanelMessage = UiSchema.TaggedEnum({
   ResizedColumn: { width: Schema.NullOr(Schema.Number) },
   /** The width is kept for the next panel (`RememberColumn`). */
   RememberedColumn: {},
-  /** "Remind me in 30 minutes" (`page.thread.remind`): wake this thread after `after`. */
-  Remind: { after: Schema.Literals(['30m', '2h', '1d']) },
-  /** The reminder was set, or why not. */
-  Reminded: { error: Schema.String },
   /** A dock row opens the panel it summarises. */
   OpenedPanel: { kind: Schema.String, params: Schema.Record(Schema.String, Schema.String) },
   /** A queued message's row (or `page.thread.queue`): move, delete, steer with, run next or edit it. */
@@ -181,25 +173,6 @@ export const ThreadPanelMessage = UiSchema.TaggedEnum({
  * Scrolls one of the timeline's messages into view: the rail's binding. The message's element id is the timeline's own
  * (`msg-<id>`, scoped per tab), so the command needs nothing but that id.
  */
-/** Arms a wake-up for the thread (`wake.me` on a timer): the reminders part reads it back. */
-class SetReminder extends Command.Service<SetReminder>()('SetReminder', {
-  args: { threadId: Schema.String, after: Schema.Literals(['30m', '2h', '1d']) },
-  success: ThreadPanelMessage,
-}) {
-  static readonly layer = this.toLayer(
-    Effect.gen(function* () {
-      const client = yield* KernelClient
-
-      return ({ threadId, after }) =>
-        Effect.promise(() => import('@notrecode/triggers/contracts')).pipe(
-          Effect.flatMap(({ wakeMe }) => client.invoke(wakeMe, { threadId, on: 'timer', target: after })),
-          Effect.map(() => ThreadPanelMessage.Reminded({ error: '' })),
-          Effect.catch(error => Effect.succeed(ThreadPanelMessage.Reminded({ error: describeError(error) }))),
-        )
-    }),
-  )
-}
-
 /**
  * Runs one queued message's change (`QueueChange`) through `agent.queue.*` (`queue-change-run.ts`): the queue
  * contract and the code that calls it load with the first change, as they do with the first queue.
@@ -353,13 +326,7 @@ const FollowTail = Mount.makeStream('FollowTail', { args: { reading: Schema.Null
 export type ThreadPanelMessage = typeof ThreadPanelMessage.Type
 
 /** What every thread panel's Commands need: the page's connection. */
-const layer = Layer.mergeAll(
-  ThreadViewPart.layer,
-  RunControlPart.layer,
-  ReviewCardPart.layer,
-  SetReminder.layer,
-  ChangeQueue.layer.pipe(Layer.provide(PageDialog.layer)),
-)
+const layer = Layer.mergeAll(ThreadViewPart.layer, RunControlPart.layer, ReviewCardPart.layer, ChangeQueue.layer.pipe(Layer.provide(PageDialog.layer)))
 
 interface ThreadPanelStep {
   readonly model: ThreadPanelModel
@@ -405,7 +372,6 @@ const init = (): ThreadPanelStep => {
       threadView: opened.model,
       reading: null,
       turnScope: 'all',
-      reminders: 0,
       queue: 0,
       dropping: false,
       columnWidth: readColumnWidth(),
@@ -491,15 +457,6 @@ const update = (current: ThreadPanelModel, message: ThreadPanelMessage): ThreadP
         model: message.threadId === model.threadView.threadId ? { ...model, reading: message.place } : model,
         commands: [],
       }
-    case 'Remind':
-      return model.threadView.threadId === ''
-        ? { model, commands: [] }
-        : { model, commands: [SetReminder.make({ threadId: model.threadView.threadId, after: message.after })] }
-    // A refused reminder says why where the composer says a failed send's reason, with its recovery in the words.
-    case 'Reminded':
-      return message.error === ''
-        ? { model: { ...model, reminders: model.reminders + 1 }, commands: [] }
-        : { model: { ...model, threadView: { ...model.threadView, error: `The reminder was not set: ${message.error}`, errorTag: '' } }, commands: [] }
     case 'OpenedPanel':
       return { model: { ...model, outbox: { _tag: 'OpenPanel', kind: message.kind, params: message.params } }, commands: [] }
     case 'ChangedQueue':
@@ -593,7 +550,6 @@ export const showThread = (
     runControl: RunControlPart.init(thread.runId),
     reviewCard: ReviewCardPart.init(thread.threadId),
     reading: null,
-    reminders: 0,
     queue: 0,
     dropping: false,
     columnWidth: readColumnWidth(),
@@ -1334,7 +1290,7 @@ const view = <M, RS = never>(h: Html.H<M>, model: ThreadPanelModel, inputs: Thre
                             .attr('data-part', 'composer-dock')
                             .children(
                               inputs.region(ThreadRegions.composerDock, {
-                                // DSH's stack, top to bottom: what the turn does now, the reminders, then the queue on the card; the goals plugin's
+                                // DSH's stack, top to bottom: what the turn does now, the triggers plugin's automations (`triggers.reminders`), then the queue on the card; the goals plugin's
                                 // row sits between them (`goals.row`, rank 200).
                                 'core:live': () =>
                                   model.threadView.threadId === ''
@@ -1363,16 +1319,6 @@ const view = <M, RS = never>(h: Html.H<M>, model: ThreadPanelModel, inputs: Thre
                                               .attr('data-part', 'working-items')
                                               .children(inputs.region(ThreadRegions.composerWorking, {})),
                                         ),
-                                'core:reminders': () =>
-                                  model.threadView.threadId === '' || !ThreadAccess.may(model.threadView.rights, 'queue')
-                                    ? null
-                                    : h.div.key(`reminders:${inputs.panel}:${model.threadView.threadId}:${model.reminders}`).children(
-                                        Reminders(h, {
-                                          key: `reminders:${inputs.panel}:${model.threadView.threadId}:${model.reminders}`,
-                                          props: { threadId: model.threadView.threadId, version: model.reminders },
-                                          onEmit: event => inputs.wrap(ThreadPanelMessage.Remind({ after: event.after })),
-                                        }),
-                                      ),
                                 // Queued messages: read again when this page queued or changed one, and when the turn starts or ends (the
                                 // turn's end sends the first one). The part stays mounted, so a read never blanks the rows.
                                 'core:queue': () => {

@@ -27,6 +27,20 @@ export const remindCommand = {
   ],
 } satisfies UiContribution
 
+/**
+ * The thread's automations in the stack above the composer (DSH's thread automations): under the goal (200), above the
+ * queue (400). A thread with nothing armed draws nothing.
+ */
+export const threadRemindersItem = {
+  _tag: 'SlotItem',
+  plugin: 'triggers',
+  slot: 'thread.composer.dock',
+  id: 'triggers.reminders',
+  rank: 300,
+  title: 'Automations',
+  source: { _tag: 'Island', module: '@notrecode/triggers/ui/thread-reminders' },
+} satisfies UiContribution
+
 /** Settings › Triggers: every trigger this installation has, not one thread's, with each one's history. Listed while triggers is on. */
 export const triggersSettingsSection = {
   _tag: 'SettingsSection',
