@@ -6,7 +6,7 @@ import { Effect, Option, Schema } from 'effect'
 import { classes } from '@notrecode/web-plugin/design'
 import { css } from '@notrecode/design/css'
 import { KernelClient } from '../kernel-client.ts'
-import type { SourceItem } from './setting-shape.ts'
+import type { SourceItem } from '@notrecode/web-plugin/settings-form/shape'
 
 /**
  * The picker a setting annotated `x-kind` draws, as a child of the settings form (`setting-controls.ts`): a model or an

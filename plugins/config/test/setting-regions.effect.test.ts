@@ -4,8 +4,8 @@ import { Locator } from '@effect/ui/testing'
 import { assert, describe, it } from '@effect/vitest'
 import type { EffectiveSetting, SettingInfo } from '@notrecode/config/contracts'
 import { Effect, Schema } from 'effect'
-import { SettingShape } from '../src/web/views/setting-shape.ts'
-import { ConfigMessage, ConfigNoDeps, LoadConfig, SetConfigValue } from '../src/web/views/config-component.ts'
+import { SettingShape } from '@notrecode/web-plugin/settings-form/shape'
+import { ConfigMessage, ConfigNoDeps, LoadConfig, SetConfigValue } from '../src/ui/settings-form.ts'
 
 /**
  * Settings › General › Page regions after the r85 forms round (owner: a record keyed by region id, each region three token

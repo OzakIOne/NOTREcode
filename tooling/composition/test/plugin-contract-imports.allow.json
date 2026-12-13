@@ -98,6 +98,7 @@
     "plugins/compute-microvm/src/scripts.ts → @notrecode/compute/shell",
     "plugins/compute-ssh/src/plugin.ts → @notrecode/compute/adapter",
     "plugins/compute-ssh/src/plugin.ts → @notrecode/compute/shell",
+    "plugins/config/src/ui/settings-form.ts → @notrecode/plugin-manager/plugin-versions",
     "plugins/compute-ssh/src/plugin.ts → @notrecode/compute/ssh",
     "plugins/compute/src/plugin.ts → @notrecode/runs",
     "plugins/decide/src/contracts.ts → @notrecode/models",

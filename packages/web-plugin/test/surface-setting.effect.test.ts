@@ -2,7 +2,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import { settingSourceKey } from '@notrecode/runtime-contracts/settings'
 import { Schema } from 'effect'
-import { SettingShape } from '../src/web/views/setting-shape.ts'
+import { SettingShape } from '../src/settings-form/shape.ts'
 
 /**
  * The tool surface (`mcp.surface`, `webmcp.surface`): its `core` and `flatClients` lists name what the installation

@@ -15053,6 +15053,351 @@
     "file": "plugins/plugin-manager/ui/scenes.ts",
     "scenes": [
       {
+        "id": "plugin-manager-plugins-empty",
+        "label": "No plugin loaded yet",
+        "state": "empty",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "plugins.list",
+            "reply": {
+              "ok": true,
+              "output": []
+            }
+          },
+          {
+            "operation": "profiles.list",
+            "reply": {
+              "ok": true,
+              "output": {
+                "active": null
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "plugin-manager-plugins-loading",
+        "label": "Reading the plugins",
+        "state": "loading",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "profiles.list",
+            "reply": {
+              "ok": true,
+              "output": {
+                "active": null
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "plugin-manager-plugins-error",
+        "label": "A list the page cannot read",
+        "state": "error",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "plugins.list",
+            "reply": {
+              "ok": false,
+              "error": "Disconnected"
+            }
+          },
+          {
+            "operation": "profiles.list",
+            "reply": {
+              "ok": true,
+              "output": {
+                "active": null
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "plugin-manager-plugins-populated",
+        "label": "Five plugins under three headings",
+        "state": "populated",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "plugins.list",
+            "reply": {
+              "ok": true,
+              "output": [
+                {
+                  "description": "Conversations with agents, one per task.",
+                  "kind": "builtin",
+                  "status": "enabled",
+                  "version": "0.3.0",
+                  "source": "builtin",
+                  "exposes": [],
+                  "calls": [],
+                  "permissions": [],
+                  "missing": [],
+                  "placement": "local",
+                  "configurable": false,
+                  "area": "general",
+                  "icon": null,
+                  "screenshots": 0,
+                  "core": true,
+                  "hosts": [],
+                  "tags": ["collaboration"],
+                  "onboarding": 0,
+                  "diagnostics": [],
+                  "id": "threads",
+                  "name": "Threads"
+                },
+                {
+                  "description": "What needs you, across threads.",
+                  "kind": "builtin",
+                  "status": "disabled",
+                  "version": "0.3.0",
+                  "source": "builtin",
+                  "exposes": [],
+                  "calls": [],
+                  "permissions": [],
+                  "missing": [],
+                  "placement": "local",
+                  "configurable": true,
+                  "area": "general",
+                  "icon": null,
+                  "screenshots": 0,
+                  "core": false,
+                  "hosts": [],
+                  "tags": ["collaboration"],
+                  "onboarding": 0,
+                  "diagnostics": [],
+                  "id": "inbox",
+                  "name": "Inbox"
+                },
+                {
+                  "description": "Tokens and spend per model and thread.",
+                  "kind": "builtin",
+                  "status": "enabled",
+                  "version": "0.3.0",
+                  "source": "builtin",
+                  "exposes": [],
+                  "calls": [],
+                  "permissions": [],
+                  "missing": [],
+                  "placement": "local",
+                  "configurable": false,
+                  "area": "data",
+                  "icon": null,
+                  "screenshots": 0,
+                  "core": false,
+                  "hosts": [],
+                  "tags": ["observability"],
+                  "onboarding": 0,
+                  "diagnostics": [],
+                  "id": "usage",
+                  "name": "Usage"
+                },
+                {
+                  "description": "Spend limits per window.",
+                  "kind": "builtin",
+                  "status": "failed",
+                  "version": "0.3.0",
+                  "source": "builtin",
+                  "exposes": [],
+                  "calls": [],
+                  "permissions": [],
+                  "missing": [],
+                  "placement": "local",
+                  "configurable": false,
+                  "area": "advanced",
+                  "icon": null,
+                  "screenshots": 0,
+                  "core": false,
+                  "hosts": [],
+                  "tags": ["observability"],
+                  "onboarding": 0,
+                  "diagnostics": ["budgets is enabled but serves nothing"],
+                  "id": "budgets",
+                  "name": "Budgets"
+                },
+                {
+                  "description": "Greets people.",
+                  "kind": "installed",
+                  "status": "enabled",
+                  "version": "1.0.0",
+                  "source": "/home/pat/greeter",
+                  "exposes": [],
+                  "calls": [],
+                  "permissions": [],
+                  "missing": [],
+                  "placement": "local",
+                  "configurable": false,
+                  "area": null,
+                  "icon": null,
+                  "screenshots": 0,
+                  "core": false,
+                  "hosts": [],
+                  "tags": [],
+                  "onboarding": 0,
+                  "diagnostics": [],
+                  "id": "greeter",
+                  "name": "Greeter"
+                }
+              ]
+            }
+          },
+          {
+            "operation": "profiles.list",
+            "reply": {
+              "ok": true,
+              "output": {
+                "active": null
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "plugin-manager-plugins-phone",
+        "label": "Five plugins under three headings, on a phone",
+        "state": "phone",
+        "viewport": "phone",
+        "fixtures": [
+          {
+            "operation": "plugins.list",
+            "reply": {
+              "ok": true,
+              "output": [
+                {
+                  "description": "Conversations with agents, one per task.",
+                  "kind": "builtin",
+                  "status": "enabled",
+                  "version": "0.3.0",
+                  "source": "builtin",
+                  "exposes": [],
+                  "calls": [],
+                  "permissions": [],
+                  "missing": [],
+                  "placement": "local",
+                  "configurable": false,
+                  "area": "general",
+                  "icon": null,
+                  "screenshots": 0,
+                  "core": true,
+                  "hosts": [],
+                  "tags": ["collaboration"],
+                  "onboarding": 0,
+                  "diagnostics": [],
+                  "id": "threads",
+                  "name": "Threads"
+                },
+                {
+                  "description": "What needs you, across threads.",
+                  "kind": "builtin",
+                  "status": "disabled",
+                  "version": "0.3.0",
+                  "source": "builtin",
+                  "exposes": [],
+                  "calls": [],
+                  "permissions": [],
+                  "missing": [],
+                  "placement": "local",
+                  "configurable": true,
+                  "area": "general",
+                  "icon": null,
+                  "screenshots": 0,
+                  "core": false,
+                  "hosts": [],
+                  "tags": ["collaboration"],
+                  "onboarding": 0,
+                  "diagnostics": [],
+                  "id": "inbox",
+                  "name": "Inbox"
+                },
+                {
+                  "description": "Tokens and spend per model and thread.",
+                  "kind": "builtin",
+                  "status": "enabled",
+                  "version": "0.3.0",
+                  "source": "builtin",
+                  "exposes": [],
+                  "calls": [],
+                  "permissions": [],
+                  "missing": [],
+                  "placement": "local",
+                  "configurable": false,
+                  "area": "data",
+                  "icon": null,
+                  "screenshots": 0,
+                  "core": false,
+                  "hosts": [],
+                  "tags": ["observability"],
+                  "onboarding": 0,
+                  "diagnostics": [],
+                  "id": "usage",
+                  "name": "Usage"
+                },
+                {
+                  "description": "Spend limits per window.",
+                  "kind": "builtin",
+                  "status": "failed",
+                  "version": "0.3.0",
+                  "source": "builtin",
+                  "exposes": [],
+                  "calls": [],
+                  "permissions": [],
+                  "missing": [],
+                  "placement": "local",
+                  "configurable": false,
+                  "area": "advanced",
+                  "icon": null,
+                  "screenshots": 0,
+                  "core": false,
+                  "hosts": [],
+                  "tags": ["observability"],
+                  "onboarding": 0,
+                  "diagnostics": ["budgets is enabled but serves nothing"],
+                  "id": "budgets",
+                  "name": "Budgets"
+                },
+                {
+                  "description": "Greets people.",
+                  "kind": "installed",
+                  "status": "enabled",
+                  "version": "1.0.0",
+                  "source": "/home/pat/greeter",
+                  "exposes": [],
+                  "calls": [],
+                  "permissions": [],
+                  "missing": [],
+                  "placement": "local",
+                  "configurable": false,
+                  "area": null,
+                  "icon": null,
+                  "screenshots": 0,
+                  "core": false,
+                  "hosts": [],
+                  "tags": [],
+                  "onboarding": 0,
+                  "diagnostics": [],
+                  "id": "greeter",
+                  "name": "Greeter"
+                }
+              ]
+            }
+          },
+          {
+            "operation": "profiles.list",
+            "reply": {
+              "ok": true,
+              "output": {
+                "active": null
+              }
+            }
+          }
+        ]
+      },
+      {
         "id": "plugin-manager-update-empty",
         "label": "Up to date with its remote",
         "state": "empty",
@@ -15295,6 +15640,293 @@
                 "blocked": null,
                 "commands": ["cd /home/pat/notrecode", "git fetch origin main", "git merge --ff-only origin/main", "pnpm install", "notre serve"],
                 "unavailable": null
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "plugin-manager-discover-empty",
+        "label": "Discover with nothing to list",
+        "state": "empty",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "plugins.catalog",
+            "reply": {
+              "ok": true,
+              "output": {
+                "entries": [],
+                "sources": []
+              }
+            }
+          },
+          {
+            "operation": "onboarding.status",
+            "reply": {
+              "ok": true,
+              "output": {
+                "complete": true,
+                "steps": []
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "plugin-manager-discover-loading",
+        "label": "Discover reading the plugins",
+        "state": "loading",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "onboarding.status",
+            "reply": {
+              "ok": true,
+              "output": {
+                "complete": true,
+                "steps": []
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "plugin-manager-discover-error",
+        "label": "Discover when the catalog cannot be read",
+        "state": "error",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "plugins.catalog",
+            "reply": {
+              "ok": false,
+              "error": "plugins.catalog is not served by this installation"
+            }
+          },
+          {
+            "operation": "onboarding.status",
+            "reply": {
+              "ok": true,
+              "output": {
+                "complete": true,
+                "steps": []
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "plugin-manager-discover-populated",
+        "label": "Discover with three plugins",
+        "state": "populated",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "plugins.catalog",
+            "reply": {
+              "ok": true,
+              "output": {
+                "entries": [
+                  {
+                    "id": "backlog",
+                    "name": "Backlog",
+                    "description": "backlog for this installation",
+                    "kind": "builtin",
+                    "status": "disabled",
+                    "version": "0.3.0",
+                    "source": "builtin",
+                    "area": "general",
+                    "tags": ["collaboration", "agents"],
+                    "icon": null,
+                    "core": false,
+                    "onboarding": 0,
+                    "pitch": "A kanban board shared by people and agents.",
+                    "useCases": [],
+                    "features": [
+                      {
+                        "id": "board",
+                        "title": "The board",
+                        "summary": "Columns of items you move with the keyboard.",
+                        "surfaces": ["web", "cli"]
+                      }
+                    ],
+                    "screenshots": [],
+                    "install": null,
+                    "signature": null,
+                    "signer": null,
+                    "listedBy": null,
+                    "recommended": false,
+                    "updatedAt": null
+                  },
+                  {
+                    "id": "goals",
+                    "name": "Goals",
+                    "description": "goals for this installation",
+                    "kind": "builtin",
+                    "status": "enabled",
+                    "version": "0.3.0",
+                    "source": "builtin",
+                    "area": "general",
+                    "tags": ["agents"],
+                    "icon": null,
+                    "core": false,
+                    "onboarding": 0,
+                    "pitch": "Keep a goal in view while you work.",
+                    "useCases": [],
+                    "features": [],
+                    "screenshots": [],
+                    "install": null,
+                    "signature": null,
+                    "signer": null,
+                    "listedBy": null,
+                    "recommended": false,
+                    "updatedAt": null
+                  },
+                  {
+                    "id": "threads",
+                    "name": "Threads",
+                    "description": "threads for this installation",
+                    "kind": "builtin",
+                    "status": "enabled",
+                    "version": "0.3.0",
+                    "source": "builtin",
+                    "area": "general",
+                    "tags": ["collaboration"],
+                    "icon": null,
+                    "core": true,
+                    "onboarding": 0,
+                    "pitch": null,
+                    "useCases": [],
+                    "features": [],
+                    "screenshots": [],
+                    "install": null,
+                    "signature": null,
+                    "signer": null,
+                    "listedBy": null,
+                    "recommended": false,
+                    "updatedAt": null
+                  }
+                ],
+                "sources": []
+              }
+            }
+          },
+          {
+            "operation": "onboarding.status",
+            "reply": {
+              "ok": true,
+              "output": {
+                "complete": true,
+                "steps": []
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "plugin-manager-discover-phone",
+        "label": "Discover with three plugins, on a phone",
+        "state": "phone",
+        "viewport": "phone",
+        "fixtures": [
+          {
+            "operation": "plugins.catalog",
+            "reply": {
+              "ok": true,
+              "output": {
+                "entries": [
+                  {
+                    "id": "backlog",
+                    "name": "Backlog",
+                    "description": "backlog for this installation",
+                    "kind": "builtin",
+                    "status": "disabled",
+                    "version": "0.3.0",
+                    "source": "builtin",
+                    "area": "general",
+                    "tags": ["collaboration", "agents"],
+                    "icon": null,
+                    "core": false,
+                    "onboarding": 0,
+                    "pitch": "A kanban board shared by people and agents.",
+                    "useCases": [],
+                    "features": [
+                      {
+                        "id": "board",
+                        "title": "The board",
+                        "summary": "Columns of items you move with the keyboard.",
+                        "surfaces": ["web", "cli"]
+                      }
+                    ],
+                    "screenshots": [],
+                    "install": null,
+                    "signature": null,
+                    "signer": null,
+                    "listedBy": null,
+                    "recommended": false,
+                    "updatedAt": null
+                  },
+                  {
+                    "id": "goals",
+                    "name": "Goals",
+                    "description": "goals for this installation",
+                    "kind": "builtin",
+                    "status": "enabled",
+                    "version": "0.3.0",
+                    "source": "builtin",
+                    "area": "general",
+                    "tags": ["agents"],
+                    "icon": null,
+                    "core": false,
+                    "onboarding": 0,
+                    "pitch": "Keep a goal in view while you work.",
+                    "useCases": [],
+                    "features": [],
+                    "screenshots": [],
+                    "install": null,
+                    "signature": null,
+                    "signer": null,
+                    "listedBy": null,
+                    "recommended": false,
+                    "updatedAt": null
+                  },
+                  {
+                    "id": "threads",
+                    "name": "Threads",
+                    "description": "threads for this installation",
+                    "kind": "builtin",
+                    "status": "enabled",
+                    "version": "0.3.0",
+                    "source": "builtin",
+                    "area": "general",
+                    "tags": ["collaboration"],
+                    "icon": null,
+                    "core": true,
+                    "onboarding": 0,
+                    "pitch": null,
+                    "useCases": [],
+                    "features": [],
+                    "screenshots": [],
+                    "install": null,
+                    "signature": null,
+                    "signer": null,
+                    "listedBy": null,
+                    "recommended": false,
+                    "updatedAt": null
+                  }
+                ],
+                "sources": []
+              }
+            }
+          },
+          {
+            "operation": "onboarding.status",
+            "reply": {
+              "ok": true,
+              "output": {
+                "complete": true,
+                "steps": []
               }
             }
           }
@@ -19104,6 +19736,501 @@
             }
           }
         ]
+      },
+      {
+        "id": "reviews-card",
+        "label": "The review card in a thread: the diff, the test the agent ran, a line comment and the decision",
+        "state": "populated",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "reviews.list",
+            "reply": {
+              "ok": true,
+              "output": [
+                {
+                  "id": "review-scene",
+                  "runId": "run-review-scene",
+                  "threadId": "thread-review-scene",
+                  "agent": "builder",
+                  "mode": "human",
+                  "status": "pending",
+                  "round": 1,
+                  "createdAt": 1766000000000,
+                  "files": 1,
+                  "comments": 1
+                }
+              ]
+            }
+          },
+          {
+            "operation": "reviews.get",
+            "reply": {
+              "ok": true,
+              "output": {
+                "id": "review-scene",
+                "runId": "run-review-scene",
+                "threadId": "thread-review-scene",
+                "agent": "builder",
+                "mode": "human",
+                "status": "pending",
+                "round": 1,
+                "createdAt": 1766000000000,
+                "decidedAt": null,
+                "decidedBy": null,
+                "note": null,
+                "summary": "Retries the read under a budget of three.",
+                "changes": {
+                  "source": "jj",
+                  "truncated": false,
+                  "files": [
+                    {
+                      "path": "src/app.ts",
+                      "oldPath": null,
+                      "status": "modified",
+                      "additions": 3,
+                      "deletions": 1,
+                      "binary": false,
+                      "hunks": [
+                        {
+                          "header": "@@ -1,4 +1,5 @@",
+                          "oldStart": 1,
+                          "oldLines": 4,
+                          "newStart": 1,
+                          "newLines": 5,
+                          "lines": [
+                            {
+                              "kind": "context",
+                              "text": "import { Effect } from 'effect'",
+                              "oldLine": 1,
+                              "newLine": 1
+                            },
+                            {
+                              "kind": "context",
+                              "text": "import { read } from './read.ts'",
+                              "oldLine": 2,
+                              "newLine": 2
+                            },
+                            {
+                              "kind": "delete",
+                              "text": "const answer = read()",
+                              "oldLine": 3,
+                              "newLine": null
+                            },
+                            {
+                              "kind": "add",
+                              "text": "const answer = read()",
+                              "oldLine": null,
+                              "newLine": 3
+                            },
+                            {
+                              "kind": "add",
+                              "text": "const retry = Effect.retry(answer)",
+                              "oldLine": null,
+                              "newLine": 4
+                            },
+                            {
+                              "kind": "context",
+                              "text": "",
+                              "oldLine": 4,
+                              "newLine": 5
+                            }
+                          ]
+                        },
+                        {
+                          "header": "@@ -38,3 +39,4 @@",
+                          "oldStart": 38,
+                          "oldLines": 3,
+                          "newStart": 39,
+                          "newLines": 4,
+                          "lines": [
+                            {
+                              "kind": "context",
+                              "text": "export const run = () => {",
+                              "oldLine": 38,
+                              "newLine": 39
+                            },
+                            {
+                              "kind": "add",
+                              "text": "  const budget = 3",
+                              "oldLine": null,
+                              "newLine": 40
+                            },
+                            {
+                              "kind": "context",
+                              "text": "  return budget",
+                              "oldLine": 39,
+                              "newLine": 41
+                            },
+                            {
+                              "kind": "context",
+                              "text": "}",
+                              "oldLine": 40,
+                              "newLine": 42
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "commands": [
+                  {
+                    "command": "pnpm test",
+                    "isTest": true,
+                    "exitCode": 0
+                  }
+                ],
+                "comments": [
+                  {
+                    "id": "card-comment-1",
+                    "file": "src/app.ts",
+                    "line": 4,
+                    "side": "new",
+                    "body": "Name the budget this retries under.",
+                    "quote": null,
+                    "author": "ana",
+                    "at": 1766000000000,
+                    "delivered": false
+                  }
+                ],
+                "reviewer": null,
+                "agentVerdict": null,
+                "integration": null
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "reviews-card-phone",
+        "label": "The same review card at 390 px",
+        "state": "phone",
+        "viewport": "phone",
+        "fixtures": [
+          {
+            "operation": "reviews.list",
+            "reply": {
+              "ok": true,
+              "output": [
+                {
+                  "id": "review-scene",
+                  "runId": "run-review-scene",
+                  "threadId": "thread-review-scene",
+                  "agent": "builder",
+                  "mode": "human",
+                  "status": "pending",
+                  "round": 1,
+                  "createdAt": 1766000000000,
+                  "files": 1,
+                  "comments": 1
+                }
+              ]
+            }
+          },
+          {
+            "operation": "reviews.get",
+            "reply": {
+              "ok": true,
+              "output": {
+                "id": "review-scene",
+                "runId": "run-review-scene",
+                "threadId": "thread-review-scene",
+                "agent": "builder",
+                "mode": "human",
+                "status": "pending",
+                "round": 1,
+                "createdAt": 1766000000000,
+                "decidedAt": null,
+                "decidedBy": null,
+                "note": null,
+                "summary": "Retries the read under a budget of three.",
+                "changes": {
+                  "source": "jj",
+                  "truncated": false,
+                  "files": [
+                    {
+                      "path": "src/app.ts",
+                      "oldPath": null,
+                      "status": "modified",
+                      "additions": 3,
+                      "deletions": 1,
+                      "binary": false,
+                      "hunks": [
+                        {
+                          "header": "@@ -1,4 +1,5 @@",
+                          "oldStart": 1,
+                          "oldLines": 4,
+                          "newStart": 1,
+                          "newLines": 5,
+                          "lines": [
+                            {
+                              "kind": "context",
+                              "text": "import { Effect } from 'effect'",
+                              "oldLine": 1,
+                              "newLine": 1
+                            },
+                            {
+                              "kind": "context",
+                              "text": "import { read } from './read.ts'",
+                              "oldLine": 2,
+                              "newLine": 2
+                            },
+                            {
+                              "kind": "delete",
+                              "text": "const answer = read()",
+                              "oldLine": 3,
+                              "newLine": null
+                            },
+                            {
+                              "kind": "add",
+                              "text": "const answer = read()",
+                              "oldLine": null,
+                              "newLine": 3
+                            },
+                            {
+                              "kind": "add",
+                              "text": "const retry = Effect.retry(answer)",
+                              "oldLine": null,
+                              "newLine": 4
+                            },
+                            {
+                              "kind": "context",
+                              "text": "",
+                              "oldLine": 4,
+                              "newLine": 5
+                            }
+                          ]
+                        },
+                        {
+                          "header": "@@ -38,3 +39,4 @@",
+                          "oldStart": 38,
+                          "oldLines": 3,
+                          "newStart": 39,
+                          "newLines": 4,
+                          "lines": [
+                            {
+                              "kind": "context",
+                              "text": "export const run = () => {",
+                              "oldLine": 38,
+                              "newLine": 39
+                            },
+                            {
+                              "kind": "add",
+                              "text": "  const budget = 3",
+                              "oldLine": null,
+                              "newLine": 40
+                            },
+                            {
+                              "kind": "context",
+                              "text": "  return budget",
+                              "oldLine": 39,
+                              "newLine": 41
+                            },
+                            {
+                              "kind": "context",
+                              "text": "}",
+                              "oldLine": 40,
+                              "newLine": 42
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "commands": [
+                  {
+                    "command": "pnpm test",
+                    "isTest": true,
+                    "exitCode": 0
+                  }
+                ],
+                "comments": [
+                  {
+                    "id": "card-comment-1",
+                    "file": "src/app.ts",
+                    "line": 4,
+                    "side": "new",
+                    "body": "Name the budget this retries under.",
+                    "quote": null,
+                    "author": "ana",
+                    "at": 1766000000000,
+                    "delivered": false
+                  }
+                ],
+                "reviewer": null,
+                "agentVerdict": null,
+                "integration": null
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "reviews-card-decided",
+        "label": "A decided review: who accepted it, no decision buttons",
+        "state": "populated",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "reviews.list",
+            "reply": {
+              "ok": true,
+              "output": [
+                {
+                  "id": "review-scene",
+                  "runId": "run-review-scene",
+                  "threadId": "thread-review-scene",
+                  "agent": "builder",
+                  "mode": "human",
+                  "status": "accepted",
+                  "round": 1,
+                  "createdAt": 1766000000000,
+                  "files": 1,
+                  "comments": 1
+                }
+              ]
+            }
+          },
+          {
+            "operation": "reviews.get",
+            "reply": {
+              "ok": true,
+              "output": {
+                "id": "review-scene",
+                "runId": "run-review-scene",
+                "threadId": "thread-review-scene",
+                "agent": "builder",
+                "mode": "human",
+                "status": "accepted",
+                "round": 1,
+                "createdAt": 1766000000000,
+                "decidedAt": 1766000000000,
+                "decidedBy": "ana",
+                "note": null,
+                "summary": "Retries the read under a budget of three.",
+                "changes": {
+                  "source": "jj",
+                  "truncated": false,
+                  "files": [
+                    {
+                      "path": "src/app.ts",
+                      "oldPath": null,
+                      "status": "modified",
+                      "additions": 3,
+                      "deletions": 1,
+                      "binary": false,
+                      "hunks": [
+                        {
+                          "header": "@@ -1,4 +1,5 @@",
+                          "oldStart": 1,
+                          "oldLines": 4,
+                          "newStart": 1,
+                          "newLines": 5,
+                          "lines": [
+                            {
+                              "kind": "context",
+                              "text": "import { Effect } from 'effect'",
+                              "oldLine": 1,
+                              "newLine": 1
+                            },
+                            {
+                              "kind": "context",
+                              "text": "import { read } from './read.ts'",
+                              "oldLine": 2,
+                              "newLine": 2
+                            },
+                            {
+                              "kind": "delete",
+                              "text": "const answer = read()",
+                              "oldLine": 3,
+                              "newLine": null
+                            },
+                            {
+                              "kind": "add",
+                              "text": "const answer = read()",
+                              "oldLine": null,
+                              "newLine": 3
+                            },
+                            {
+                              "kind": "add",
+                              "text": "const retry = Effect.retry(answer)",
+                              "oldLine": null,
+                              "newLine": 4
+                            },
+                            {
+                              "kind": "context",
+                              "text": "",
+                              "oldLine": 4,
+                              "newLine": 5
+                            }
+                          ]
+                        },
+                        {
+                          "header": "@@ -38,3 +39,4 @@",
+                          "oldStart": 38,
+                          "oldLines": 3,
+                          "newStart": 39,
+                          "newLines": 4,
+                          "lines": [
+                            {
+                              "kind": "context",
+                              "text": "export const run = () => {",
+                              "oldLine": 38,
+                              "newLine": 39
+                            },
+                            {
+                              "kind": "add",
+                              "text": "  const budget = 3",
+                              "oldLine": null,
+                              "newLine": 40
+                            },
+                            {
+                              "kind": "context",
+                              "text": "  return budget",
+                              "oldLine": 39,
+                              "newLine": 41
+                            },
+                            {
+                              "kind": "context",
+                              "text": "}",
+                              "oldLine": 40,
+                              "newLine": 42
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                "commands": [
+                  {
+                    "command": "pnpm test",
+                    "isTest": true,
+                    "exitCode": 0
+                  }
+                ],
+                "comments": [
+                  {
+                    "id": "card-comment-1",
+                    "file": "src/app.ts",
+                    "line": 4,
+                    "side": "new",
+                    "body": "Name the budget this retries under.",
+                    "quote": null,
+                    "author": "ana",
+                    "at": 1766000000000,
+                    "delivered": false
+                  }
+                ],
+                "reviewer": null,
+                "agentVerdict": null,
+                "integration": null
+              }
+            }
+          }
+        ]
       }
     ]
   },
@@ -21031,6 +22158,129 @@
     ]
   },
   {
+    "plugin": "starters",
+    "file": "plugins/starters/ui/scenes.ts",
+    "scenes": [
+      {
+        "id": "starters-empty",
+        "label": "An installation without a project offers no task",
+        "state": "empty",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "starters.list",
+            "reply": {
+              "ok": true,
+              "output": {
+                "project": null,
+                "tasks": [],
+                "unreadable": 0
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "starters-loading",
+        "label": "The tasks are still being read",
+        "state": "loading",
+        "viewport": "desktop",
+        "fixtures": []
+      },
+      {
+        "id": "starters-error",
+        "label": "The project could not be read: the composer stays alone",
+        "state": "error",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "starters.list",
+            "reply": {
+              "ok": false,
+              "error": "StartersProjectNotFound"
+            }
+          }
+        ]
+      },
+      {
+        "id": "starters-populated",
+        "label": "Three tasks from the project's scripts, TODOs and README",
+        "state": "populated",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "starters.list",
+            "reply": {
+              "ok": true,
+              "output": {
+                "project": "/dev/widget",
+                "tasks": [
+                  {
+                    "id": "run-tests",
+                    "title": "Run the test suite and fix what fails",
+                    "prompt": "Run `pnpm test` and fix the first failure.",
+                    "source": "scripts"
+                  },
+                  {
+                    "id": "todo-src/queue.ts:2",
+                    "title": "Fix the TODO in src/queue.ts:2",
+                    "prompt": "src/queue.ts:2 says: queue drains twice on restart. Fix it and add a test.",
+                    "source": "todos"
+                  },
+                  {
+                    "id": "explain-project",
+                    "title": "Explain this project: Widget",
+                    "prompt": "Read the README and explain how Widget is built.",
+                    "source": "readme"
+                  }
+                ],
+                "unreadable": 0
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "starters-phone",
+        "label": "The same tasks on a phone",
+        "state": "phone",
+        "viewport": "phone",
+        "fixtures": [
+          {
+            "operation": "starters.list",
+            "reply": {
+              "ok": true,
+              "output": {
+                "project": "/dev/widget",
+                "tasks": [
+                  {
+                    "id": "run-tests",
+                    "title": "Run the test suite and fix what fails",
+                    "prompt": "Run `pnpm test` and fix the first failure.",
+                    "source": "scripts"
+                  },
+                  {
+                    "id": "todo-src/queue.ts:2",
+                    "title": "Fix the TODO in src/queue.ts:2",
+                    "prompt": "src/queue.ts:2 says: queue drains twice on restart. Fix it and add a test.",
+                    "source": "todos"
+                  },
+                  {
+                    "id": "explain-project",
+                    "title": "Explain this project: Widget",
+                    "prompt": "Read the README and explain how Widget is built.",
+                    "source": "readme"
+                  }
+                ],
+                "unreadable": 0
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
     "plugin": "task-collab",
     "file": "plugins/task-collab/ui/scenes.ts",
     "scenes": [
@@ -22334,6 +23584,117 @@
                     "source": "prompt",
                     "since": 1796472000000,
                     "events": ["turn", "question", "goal"]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "plugin": "threads",
+    "file": "plugins/threads/ui/scenes.ts",
+    "scenes": [
+      {
+        "id": "threads-holds-empty",
+        "label": "No plugin holds the thread",
+        "state": "empty",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "threads.archiveHolds",
+            "reply": {
+              "ok": true,
+              "output": {
+                "holds": []
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "threads-holds-loading",
+        "label": "Reading the thread's archive holds",
+        "state": "loading",
+        "viewport": "desktop",
+        "fixtures": []
+      },
+      {
+        "id": "threads-holds-error",
+        "label": "The read failed",
+        "state": "error",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "threads.archiveHolds",
+            "reply": {
+              "ok": false,
+              "error": "ThreadsStorageFailure: database is locked — check the SQLite file"
+            }
+          }
+        ]
+      },
+      {
+        "id": "threads-holds-populated",
+        "label": "Three plugins hold the thread: an open goal, a failed turn, unlanded revisions",
+        "state": "populated",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "threads.archiveHolds",
+            "reply": {
+              "ok": true,
+              "output": {
+                "holds": [
+                  {
+                    "by": "goals",
+                    "reason": "An open goal: Ship the release notes (round 2 of 5).",
+                    "hint": "Finish or close the goal: notre goals close <id>."
+                  },
+                  {
+                    "by": "agent-loop",
+                    "reason": "The last turn failed: the model provider timed out.",
+                    "hint": "Retry the turn, or archive the thread by hand."
+                  },
+                  {
+                    "by": "workspace-jj",
+                    "reason": "Two revisions are not landed: feat(holds): a panel per thread, and its test.",
+                    "hint": "Land them, or abandon them with jj abandon."
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "threads-holds-phone",
+        "label": "The thread's archive holds on a phone",
+        "state": "phone",
+        "viewport": "phone",
+        "fixtures": [
+          {
+            "operation": "threads.archiveHolds",
+            "reply": {
+              "ok": true,
+              "output": {
+                "holds": [
+                  {
+                    "by": "goals",
+                    "reason": "An open goal: Ship the release notes (round 2 of 5).",
+                    "hint": "Finish or close the goal: notre goals close <id>."
+                  },
+                  {
+                    "by": "agent-loop",
+                    "reason": "The last turn failed: the model provider timed out.",
+                    "hint": "Retry the turn, or archive the thread by hand."
+                  },
+                  {
+                    "by": "workspace-jj",
+                    "reason": "Two revisions are not landed: feat(holds): a panel per thread, and its test.",
+                    "hint": "Land them, or abandon them with jj abandon."
                   }
                 ]
               }
@@ -23803,6 +25164,165 @@
                 "expiresAt": 1764000300000,
                 "participant": "owner"
               }
+            }
+          }
+        ]
+      },
+      {
+        "id": "triggers-reminders-populated",
+        "label": "The thread's automations above its composer: a reminder in 30 minutes and an hourly one that fired three times",
+        "state": "populated",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "triggers.list",
+            "reply": {
+              "ok": true,
+              "output": [
+                {
+                  "id": "trg-remind",
+                  "name": "remind me",
+                  "source": {
+                    "type": "timer",
+                    "config": {}
+                  },
+                  "where": [],
+                  "action": {
+                    "_tag": "Wake",
+                    "threadId": "t1"
+                  },
+                  "dedupKey": null,
+                  "rateLimit": {
+                    "max": 30,
+                    "perSeconds": 3600
+                  },
+                  "once": false,
+                  "enabled": true,
+                  "origin": "api",
+                  "file": null,
+                  "createdBy": "local",
+                  "createdAt": 1764000000000,
+                  "updatedAt": 1764000000000,
+                  "summary": "in 30 minutes",
+                  "fires": 0,
+                  "lastFiredAt": null
+                },
+                {
+                  "id": "trg-hourly",
+                  "name": "hourly check",
+                  "source": {
+                    "type": "timer",
+                    "config": {}
+                  },
+                  "where": [],
+                  "action": {
+                    "_tag": "Wake",
+                    "threadId": "t1"
+                  },
+                  "dedupKey": null,
+                  "rateLimit": {
+                    "max": 30,
+                    "perSeconds": 3600
+                  },
+                  "once": false,
+                  "enabled": true,
+                  "origin": "api",
+                  "file": null,
+                  "createdBy": "local",
+                  "createdAt": 1764000000000,
+                  "updatedAt": 1764000000000,
+                  "summary": "every 60 minutes",
+                  "fires": 3,
+                  "lastFiredAt": 4000000000000
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "id": "triggers-reminders-error",
+        "label": "The thread's automations could not be read",
+        "state": "error",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "triggers.list",
+            "reply": {
+              "ok": false,
+              "error": "TriggersStorageFailure: database is locked — check the SQLite file"
+            }
+          }
+        ]
+      },
+      {
+        "id": "triggers-reminders-phone",
+        "label": "The thread's automations on a phone",
+        "state": "phone",
+        "viewport": "phone",
+        "fixtures": [
+          {
+            "operation": "triggers.list",
+            "reply": {
+              "ok": true,
+              "output": [
+                {
+                  "id": "trg-remind",
+                  "name": "remind me",
+                  "source": {
+                    "type": "timer",
+                    "config": {}
+                  },
+                  "where": [],
+                  "action": {
+                    "_tag": "Wake",
+                    "threadId": "t1"
+                  },
+                  "dedupKey": null,
+                  "rateLimit": {
+                    "max": 30,
+                    "perSeconds": 3600
+                  },
+                  "once": false,
+                  "enabled": true,
+                  "origin": "api",
+                  "file": null,
+                  "createdBy": "local",
+                  "createdAt": 1764000000000,
+                  "updatedAt": 1764000000000,
+                  "summary": "in 30 minutes",
+                  "fires": 0,
+                  "lastFiredAt": null
+                },
+                {
+                  "id": "trg-hourly",
+                  "name": "hourly check",
+                  "source": {
+                    "type": "timer",
+                    "config": {}
+                  },
+                  "where": [],
+                  "action": {
+                    "_tag": "Wake",
+                    "threadId": "t1"
+                  },
+                  "dedupKey": null,
+                  "rateLimit": {
+                    "max": 30,
+                    "perSeconds": 3600
+                  },
+                  "once": false,
+                  "enabled": true,
+                  "origin": "api",
+                  "file": null,
+                  "createdBy": "local",
+                  "createdAt": 1764000000000,
+                  "updatedAt": 1764000000000,
+                  "summary": "every 60 minutes",
+                  "fires": 3,
+                  "lastFiredAt": 4000000000000
+                }
+              ]
             }
           }
         ]

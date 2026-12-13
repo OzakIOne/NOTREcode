@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { assert, describe, it } from '@effect/vitest'
-import { ThemeCardView } from '../src/web/views/theme-card-view.ts'
+import { ThemeCardView } from '../src/ui/theme-card-view.ts'
 
 /**
  * Owner r70 council: at the default Settings width the theme picker drew 7 cards and a lone 8th under them. For each

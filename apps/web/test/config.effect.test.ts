@@ -1,4 +1,4 @@
-import { fieldId } from '../src/web/views/setting-controls.ts'
+import { fieldId } from '@notrecode/web-plugin/settings-form/controls'
 import { SelectField, SelectFieldEvents } from '@notrecode/web-plugin/select-field'
 // @vitest-environment happy-dom
 import { Html } from '@effect/ui/html'
@@ -31,9 +31,9 @@ import {
   outsideRows,
   SetConfigValue,
   UnsetConfigValue,
-} from '../src/web/views/config-component.ts'
+} from '@notrecode/config/settings-form'
 import { WebTheme } from '../src/web/theme.ts'
-import { ThemeCards } from '../src/web/views/theme-cards.ts'
+import { ThemeCards } from '@notrecode/themes/theme-cards'
 import { themeCatalog } from '@notrecode/themes'
 
 /** The JSON Schema `config.schema` sends for an Effect Schema (the registry uses `toJsonSchemaDocument(...).schema`). */

@@ -6,7 +6,7 @@ import { pagePanels } from '@notrecode/web-plugin/page-panels'
 import { pageApprovalViews } from '@notrecode/web-plugin/approval-views'
 import { pageCodeBlockActions } from '@notrecode/web-plugin/code-block-actions'
 import { pagePathOpeners } from '@notrecode/web-plugin/path-openers'
-import { pageOperations, pageSlots, pageTurns, type SlotSource } from '@notrecode/web-plugin/page-sources'
+import { pageOperations, pageSlots, pageThemeDecorations, pageTurns, type SlotSource } from '@notrecode/web-plugin/page-sources'
 import { Effect, Stream, Struct } from 'effect'
 import { registerSettingPickers } from './setting-pickers.ts'
 import { ShellLayout, shellKinds, type ShellRegistry } from './shell-layout.ts'
@@ -80,3 +80,6 @@ pageApprovalViews.provide({ views: pageRegistry.approvalViews, subscribe: pageRe
 
 // The turns a plugin's thread list follows, read from `agent.events` only once a view subscribes.
 pageTurns.provide(() => Stream.unwrap(Effect.promise(() => import('./turn-steps.ts')).pipe(Effect.map(module => module.turnSteps))))
+
+// The theme cards' previews read the generated decorations table, which only the shell carries.
+pageThemeDecorations.provide(() => import('../theme-decorations.gen.ts').then(module => module.themeDecorations))

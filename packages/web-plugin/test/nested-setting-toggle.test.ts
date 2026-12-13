@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@effect/vitest'
 import { Schema } from 'effect'
-import { SettingShape } from '../src/web/views/setting-shape.ts'
+import { SettingShape } from '../src/settings-form/shape.ts'
 
 const { applyAt, of: shapeOf } = SettingShape
 

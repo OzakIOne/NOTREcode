@@ -71,6 +71,13 @@
       "surfaces": ["web"],
       "operations": ["browser.status", "browser.snapshot", "browser.screenshot", "browser.close"],
       "vision": ["3.18", "16.12"],
+      "evidence": {
+        "web": {
+          "scenes": ["agent-browser-populated", "agent-browser-phone", "agent-browser-empty", "agent-browser-loading", "agent-browser-error"],
+          "screenshots": ["apps/web/artifacts/scene-agent-browser-populated-1280-dark.png", "apps/web/artifacts/scene-agent-browser-phone-390-dark.png"],
+          "recordings": []
+        }
+      },
       "proof": [
         {
           "kind": "unit",

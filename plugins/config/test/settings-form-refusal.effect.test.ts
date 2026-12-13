@@ -6,8 +6,8 @@ import { ConfigStores, makeConfigService, SettingsCatalog, withConfigBuiltin } f
 import type { EffectiveSetting, PluginSettings } from '@notrecode/config/contracts'
 import { builtinPlugins } from '@notrecode/runtime'
 import { Effect } from 'effect'
-import { describeError } from '../src/web/errors.ts'
-import { ConfigMessage, ConfigNoDeps, LoadConfig, LoadSource, SetConfigValue } from '../src/web/views/config-component.ts'
+import { describeError } from '@notrecode/web-plugin/errors'
+import { ConfigMessage, ConfigNoDeps, LoadConfig, LoadSource, SetConfigValue } from '../src/ui/settings-form.ts'
 
 /**
  * Settings › General read the way a person reads it: a group heading says what the plugin is, and a value the runtime

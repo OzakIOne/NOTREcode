@@ -10,31 +10,30 @@ import { SettingsFormProps } from '@notrecode/web-plugin/settings-form'
 import { registryVersions } from '@notrecode/web-plugin/slot-items'
 import { classes, inlineError, settingsNote, settingsPanel } from '@notrecode/web-plugin/design'
 import { css } from '@notrecode/design/css'
-import { describeError } from '../errors.ts'
-import { KernelClient } from '../kernel-client.ts'
+import { describeError } from '@notrecode/web-plugin/errors'
+import { KernelClient } from '@notrecode/web-plugin/client'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
-import { SettingsGroups } from '../settings-groups.ts'
-import { descriptionNodes, fieldId, shapeControl } from './setting-controls.ts'
-import { type Shape, SettingShape, type SourceItem } from './setting-shape.ts'
+import { settingLabel } from '@notrecode/web-plugin/settings-form/labels'
+import { descriptionNodes, fieldId, shapeControl } from '@notrecode/web-plugin/settings-form/controls'
+import { type Shape, SettingShape, type SourceItem } from '@notrecode/web-plugin/settings-form/shape'
 import { SettingSource } from '@notrecode/runtime-contracts/settings'
 import { TextKit } from '@notrecode/runtime-contracts/text'
 import { type UiContribution, uiContributions } from '@notrecode/runtime-contracts/ui'
 import { pluginsList } from '@notrecode/plugin-manager/contracts'
-import { ThemeCardView } from './theme-card-view.ts'
-import { ThemeCard, ThemeCards } from './theme-cards.ts'
-import { ThemePicker } from './theme-picker.ts'
-import { FrameRate } from '../theme.ts'
+import { ThemeCardView } from '@notrecode/themes/theme-card-view'
+import { ThemeCard, ThemeCards } from '@notrecode/themes/theme-cards'
+import { FrameRate, ThemePicker } from '@notrecode/themes/theme-picker'
 import { SelectField } from '@notrecode/web-plugin/select-field'
 import { ProfileTarget, SaveTarget, SaveTargets } from './save-target.ts'
 
 const { applyAt, invalidText, isWide, omitIn, parseText, problemOf, at: shapeAt, of: shapeOf } = SettingShape
 
 /**
- * Settings' settings forms as an Effect UI island (`effect-ui/island.ts`): one plugin's settings (`plugin`), or every
+ * Settings' settings forms as an Effect UI island: one plugin's settings (`plugin`), or every
  * plugin's (General and the search results), each from its Schema with what differs from the defaults and a Reset,
  * over `config.schema`, `config.get`, `config.set` and `config.unset`; exporting and importing the whole setup is the
- * config plugin's own Settings section (`@notrecode/config/ui/portable`). Settings' list owns the search and the Modified filter and hands them in; it reads and writes through
- * the page's connection (`plans/30-effect-ui.md`, phase 1).
+ * config plugin's own Settings section (`@notrecode/config/ui/portable`). Settings' list owns the search and the
+ * Modified filter and hands them in; it reads and writes through the page's connection (`plans/30-effect-ui.md`, phase 1).
  */
 const ThemeChoice = {
   mode: Schema.optionalKey(Schema.Literals(['system', 'light', 'dark'])),
@@ -885,7 +884,7 @@ const matches = (props: SettingsFormProps, setting: EffectiveSetting, info: Sett
   if (props.modifiedOnly && !setting.modified) return false
   if (props.omit?.includes(setting.key) === true) return false
   const nested = info === undefined || props.query === '' ? [] : nestedWords(shapeFor(info))
-  const haystack = [SettingsGroups.labelOf(setting.key), setting.key, setting.plugin, setting.description, ...nested].join(' ').toLowerCase()
+  const haystack = [settingLabel(setting.key), setting.key, setting.plugin, setting.description, ...nested].join(' ').toLowerCase()
   return props.query
     .toLowerCase()
     .split(/\s+/)
@@ -930,7 +929,7 @@ const rowView = ConfigDef.fragment((h, model: ConfigModel, info: SettingInfo, se
           .class(styles.label)
           .attr('for', fieldId(info.key))
           .attr('data-tip', info.key)
-          .children(label ?? SettingsGroups.labelOf(info.key)),
+          .children(label ?? settingLabel(info.key)),
         // A setting drawn as cards (Page regions) carries its description in the card head, not as a paragraph beside it:
         // the arrange surface belongs with its rows (council round 1).
         info.description === '' || shape.kind === 'record'
@@ -1255,7 +1254,7 @@ const generalView = ConfigDef.fragment((h, model: ConfigModel, byKey: ReadonlyMa
   const locked = lockedSwitches(model.plugins)
   const more = model.settings
     .filter(setting => setting.plugin === generalPlugin && !named.has(setting.key) && !locked.has(setting.key))
-    .map(setting => ({ key: setting.key, label: SettingsGroups.labelOf(setting.key) }))
+    .map(setting => ({ key: setting.key, label: settingLabel(setting.key) }))
   const topics = more.length === 0 ? generalTopics : [...generalTopics, { title: 'More', keys: more }]
   return topics.flatMap(topic => {
     const rows = topic.keys.flatMap(entry => {

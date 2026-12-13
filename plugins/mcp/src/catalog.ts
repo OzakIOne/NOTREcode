@@ -1,14 +1,7 @@
 import { type AnyOperation, isUnaryOperation, Kernel } from '@notrecode/kernel'
+import { TextKit } from '@notrecode/runtime-contracts/text'
 import { Context, Effect, Option, Schema } from 'effect'
-import {
-  type Exposure,
-  type ResourceDescriptor,
-  type ToolDescriptor,
-  type ToolExposure,
-  toolDisplayName,
-  toolsExposed,
-  type ToolsListInput,
-} from './contracts.ts'
+import { type Exposure, type ResourceDescriptor, type ToolDescriptor, type ToolExposure, toolsExposed, type ToolsListInput } from './contracts.ts'
 
 /**
  * What the harness offers out of the box: reads of its own state, starting a thread and posting to it (what a remote
@@ -215,7 +208,7 @@ export const listTools = (input: ToolsListInput) =>
       // Each tool carries a title: the exposure's, else its description's first sentence, so Settings lists a name.
       tools: selected.entries.map(entry => {
         const described = describeTool(entry.operation, entry.exposure, describes)
-        return described.title === undefined ? { ...described, title: toolDisplayName(entry.operation.description ?? entry.operation.id) } : described
+        return described.title === undefined ? { ...described, title: TextKit.toolName(entry.operation.description ?? entry.operation.id) } : described
       }),
       resources: selected.resources,
     }

@@ -19,6 +19,11 @@
           "test": "the search finds a section by its words or by a setting’s label, key or description"
         },
         {
+          "kind": "unit",
+          "file": "plugins/config/test/settings-form.effect.test.ts",
+          "test": "two forms of one plugin keep their own state: a write from one leaves the other as it was"
+        },
+        {
           "kind": "screenshot",
           "desktop": "apps/web/artifacts/settings/settings-desktop-01-general.png",
           "phone": "apps/web/artifacts/settings/settings-phone-01-list.png"

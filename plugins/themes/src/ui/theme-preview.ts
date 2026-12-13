@@ -1,3 +1,4 @@
+import { pageThemeDecorations } from '@notrecode/web-plugin/page-sources'
 import { isThemeDecoration } from '@notrecode/web-plugin/theme-decoration'
 
 /**
@@ -63,8 +64,9 @@ class ThemePreview extends HTMLElement {
     if (key === this.#drawn || wanted.module === '') return
     this.#clear()
     this.#drawn = key
-    import('../theme-decorations.gen.ts')
-      .then(({ themeDecorations }) => Object.entries(themeDecorations).find(([specifier]) => specifier === wanted.module)?.[1]())
+    pageThemeDecorations
+      .load()
+      .then(themeDecorations => Object.entries(themeDecorations).find(([specifier]) => specifier === wanted.module)?.[1]())
       .then(loaded => {
         if (loaded === undefined || this.#drawn !== key || !this.isConnected || !isThemeDecoration(loaded.default)) return
         this.#stop = loaded.default.decorate({ host: this, name: wanted.name, scheme: wanted.scheme, moving: false, frameRate: 0 })

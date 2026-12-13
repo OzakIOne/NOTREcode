@@ -10,7 +10,7 @@ import type { IslandEntry } from '../effect-ui/islands.ts'
  * (`test/bundle-budget.test.ts`).
  */
 
-const loadConfig = () => import('../views/config-component.ts').then(module => module.Config)
+const loadConfig = () => import('@notrecode/config/settings-form').then(module => module.Config)
 export const ConfigChild = Component.lazy('Config', loadConfig)
 // Settings' one renderer, for a plugin's view that shows a plugin's settings (the plugin panel's Settings tab).
 pageSettingsForm.provide(loadConfig)

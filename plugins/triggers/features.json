@@ -78,9 +78,9 @@
     {
       "id": "wake-me",
       "title": "Wake me when…",
-      "summary": "`wake.me` is the one-liner: a timer, a PR merge, a script's next line or a webhook, with the message and agent the thread's next turn uses. It survives a restart, since the deadline is computed from when the trigger was created, and the web header's menu builds the same triggers.",
+      "summary": "`wake.me` is the one-liner: a timer, a PR merge, a script's next line or a webhook, with the message and agent the thread's next turn uses. It survives a restart, since the deadline is computed from when the trigger was created, and the web header's menu builds the same triggers. Above the composer, the triggers plugin's dock item lists the thread's armed triggers with how often each fired, Run now, Cancel and + Remind (30 minutes, 2 hours, tomorrow); a thread with nothing armed shows nothing.",
       "surfaces": ["web", "cli", "agent", "mcp"],
-      "operations": ["wake.me"],
+      "operations": ["wake.me", "triggers.list", "triggers.fire", "triggers.disable"],
       "proof": [
         {
           "kind": "unit",
@@ -91,6 +91,16 @@
           "kind": "unit",
           "file": "plugins/triggers/test/wake.test.ts",
           "test": "expands every `wake … on …` form into one trigger spec"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/triggers/test/thread-reminders.effect.test.ts",
+          "test": "lists the thread’s armed automations, runs one now, cancels one, and arms another reminder"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/triggers/test/thread-reminders.effect.test.ts",
+          "test": "two instances keep their own thread and their own open picker"
         },
         {
           "kind": "cli",
@@ -158,26 +168,6 @@
           "kind": "unit",
           "file": "plugins/triggers/test/where-steps.test.ts",
           "test": "a failing step says which one failed and that earlier steps already ran"
-        }
-      ]
-    },
-    {
-      "id": "thread-automations",
-      "title": "A thread shows what is armed to wake it",
-      "summary": "Above the composer, the thread's armed triggers with how often each fired, Run now, Cancel and + Remind (30 minutes, 2 hours, tomorrow). A thread with nothing armed shows nothing.",
-      "surfaces": ["web"],
-      "operations": ["triggers.list", "triggers.fire", "triggers.disable", "wake.me"],
-      "settings": [],
-      "proof": [
-        {
-          "kind": "unit",
-          "file": "plugins/triggers/test/thread-reminders.effect.test.ts",
-          "test": "lists the thread’s armed automations, runs one now, cancels one, and arms another reminder"
-        },
-        {
-          "kind": "unit",
-          "file": "plugins/triggers/test/thread-reminders.effect.test.ts",
-          "test": "two instances keep their own thread and their own open picker"
         }
       ]
     },

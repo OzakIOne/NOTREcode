@@ -1,6 +1,6 @@
 import { assert, describe, it } from '@effect/vitest'
 import { themeCatalog } from '@notrecode/themes'
-import { ThemeCards } from '../src/web/views/theme-cards.ts'
+import { ThemeCards } from '../src/ui/theme-cards.ts'
 
 /**
  * Owner round 37: Koi Mosaic and Koi Pond read the same as swatches. A card now names the theme's own scene per scheme,

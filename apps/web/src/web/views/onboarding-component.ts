@@ -26,8 +26,8 @@ import { modeLabels, PageTheme, themeModes } from '../theme.ts'
 import { PageUrl } from '../url-state.ts'
 import { SetupFirstVisit } from '../setup-first-visit.ts'
 import { type SetupScreen, SetupScreens } from './setup-screens.ts'
-import { ThemeCardView } from './theme-card-view.ts'
-import { ThemeCard, ThemeCards } from './theme-cards.ts'
+import { ThemeCardView } from '@notrecode/themes/theme-card-view'
+import { ThemeCard, ThemeCards } from '@notrecode/themes/theme-cards'
 
 const CloneDialog = Component.lazy('CloneDialog', () => import('@notrecode/workspace-jj/clone-dialog').then(module => module.CloneDialog))
 

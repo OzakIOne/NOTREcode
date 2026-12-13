@@ -1,10 +1,5 @@
 import { css } from '@notrecode/design/css'
 
-/**
- * The styles of one setting control, shared by both settings forms: the Foldkit one (`setting-fields.ts`) and the Effect
- * UI island's (`setting-controls.ts`). Framework-free, so neither form pulls the other's runtime into its chunk.
- */
-
 const fieldBase = {
   boxSizing: 'border-box',
   width: '100%',

@@ -9,13 +9,13 @@ token lists of raw item ids (`host-monitor.cpu`): Hidden, Order, Shown. Design a
 One card per region, titled for a person with its technical id as the caption, and the region's items split into two
 zones:
 
-| Before                                            | Now                                                                                | Reference                              |
-| ------------------------------------------------- | ---------------------------------------------------------------------------------- | -------------------------------------- |
+| Before                                              | Now                                                                                  | Reference                                                    |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------ |
 | A row per region id, its three lists as token boxes | A card per region: `Status bar` / `statusbar.items`, the items under their own names | iOS Control Center (Included / More), Android quick settings |
-| Raw ids in every list                             | `Memory host-monitor.memory`, the id quiet beside the name                         | VS Code status bar menu                |
-| Three lists per region, no way to see the region  | `Shown (6)` in draw order, then `Available`, one `Hide` / `Add` per item            | iOS Control Center's +/−              |
-| Only a mouse could reorder                        | Drag a shown item (a mouse) or Alt+↑/↓ on its row (a keyboard); Hide/Add by click  | VS Code, Linear's list rows            |
-| An id whose plugin is off stayed a dead string    | Kept in its zone, so a plugin turned off loses no preference                        | —                                      |
+| Raw ids in every list                               | `Memory host-monitor.memory`, the id quiet beside the name                           | VS Code status bar menu                                      |
+| Three lists per region, no way to see the region    | `Shown (6)` in draw order, then `Available`, one `Hide` / `Add` per item             | iOS Control Center's +/−                                     |
+| Only a mouse could reorder                          | Drag a shown item (a mouse) or Alt+↑/↓ on its row (a keyboard); Hide/Add by click    | VS Code, Linear's list rows                                  |
+| An id whose plugin is off stayed a dead string      | Kept in its zone, so a plugin turned off loses no preference                         | —                                                            |
 
 ## How the page declares itself
 
@@ -28,7 +28,7 @@ The names are the page's own data, not a settings view's:
 2. That declaration rides on `web.regions`' own schema as the `x-regions` annotation
    (`packages/runtime/src/web-builtin.ts`), and `plugins/config/src/registry.ts` passes `x-regions` through to the form
    beside `x-unit` and `x-source` (the only annotations the registry sends).
-3. `apps/web/src/web/views/setting-shape.ts` reads `x-regions` into the record's shape; `setting-controls.ts` draws a
+3. `packages/web-plugin/src/settings-form/shape.ts` reads `x-regions` into the record's shape; `setting-controls.ts` draws a
    record with regions as cards and every other record as before.
 
 An item a plugin adds later reads by its id until `regions-page.ts` names it: declared as data, generic when
@@ -47,11 +47,11 @@ References: VS Code's Customize Layout docs (<https://code.visualstudio.com/docs
 drag-and-drop GIF's frame 120, saved in `.tmp/refs/`); macOS menu bar settings has no capturable public screenshot.
 Seats: Flash (mathias), Flash (alex), Sol, one scored pair a round (`a` ours, `b` VS Code).
 
-| Round | Seats | Our side, by seat | Median | Changes                                                                 |
-| ----- | ----- | ----------------- | ------ | ----------------------------------------------------------------------- |
-| 1     | 3     | 4.6 · 5.2 · 5.2   | 5      | drop the long description from beside the cards, tighten the card       |
-| 2     | 3     | 5.8 · 6.0 · 5.4   | 6      | the raw `statusbar.items` key leaves the card head (tooltip only)       |
-| 3     | 3     | 6.4 · 5.6 · 6.0   | **6**  | stop at round 3 under the bar: the scores go to the lead                |
+| Round | Seats | Our side, by seat | Median | Changes                                                           |
+| ----- | ----- | ----------------- | ------ | ----------------------------------------------------------------- |
+| 1     | 3     | 4.6 · 5.2 · 5.2   | 5      | drop the long description from beside the cards, tighten the card |
+| 2     | 3     | 5.8 · 6.0 · 5.4   | 6      | the raw `statusbar.items` key leaves the card head (tooltip only) |
+| 3     | 3     | 6.4 · 5.6 · 6.0   | **6**  | stop at round 3 under the bar: the scores go to the lead          |
 
 Every round's remaining ask is the same in all three seats: **reorder by dragging the item where it is drawn** (VS Code's
 arrange in place), where we drag inside the card. That is a design-direction call beyond this slice's scope, recorded

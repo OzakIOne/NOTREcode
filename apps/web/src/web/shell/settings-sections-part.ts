@@ -50,7 +50,11 @@ export const SettingsSectionsMessage = UiSchema.TaggedEnum({
   /** The address bar moved (Back or Forward): these filters are the ones it names now. */
   UrlState: { query: Schema.String, modified: Schema.Boolean, origin: SettingsOrigin },
   Focused: { value: Schema.String },
-  Opened: { value: Schema.String, push: Schema.Boolean },
+  /**
+   * `url`: a request the link carries for the section's own URL state (`p.<plugin>.<field>`), written before the section
+   * reads it, as `page.plugins.disable` asks Settings › Plugins to turn one plugin off through its impact dialog.
+   */
+  Opened: { value: Schema.String, push: Schema.Boolean, url: Schema.optionalKey(Schema.Record(Schema.String, Schema.NullOr(Schema.String))) },
   Back: {},
   FocusSet: {},
   /** The section's `Open …` row: the view it names opens in the layout (`r85 forms`, item 5). */
@@ -148,6 +152,12 @@ const WriteFilters = Command.make(
     ).pipe(Effect.as(Component.noop)),
 )
 
+const WriteSectionUrl = Command.make(
+  'WriteSettingsSectionUrl',
+  { args: { changes: Schema.Record(Schema.String, Schema.NullOr(Schema.String)) } },
+  ({ changes }) => Effect.sync(() => PageUrl.write(changes)).pipe(Effect.as(Component.noop)),
+)
+
 interface SettingsSectionsStep {
   readonly model: SettingsSectionsModel
   readonly commands: ReadonlyArray<Command.Command<SettingsSectionsMessage | LayoutMessage | Component.Noop>>
@@ -193,7 +203,8 @@ const update = (model: SettingsSectionsModel, message: SettingsSectionsMessage):
       // page scrolls to that section there, so the search never disappears from the box (it was cleared here before).
       const opened = { ...model, focused: message.value, pushed: model.pushed || message.push }
       const revealed = SettingsGroups.searching(model) ? [RevealSection.make({ section: message.value })] : []
-      return { model: opened, commands: [...revealed, ...(message.push ? [FocusPanel.make({})] : [])], selected: message.value }
+      const requested = message.url === undefined ? [] : [WriteSectionUrl.make({ changes: message.url })]
+      return { model: opened, commands: [...requested, ...revealed, ...(message.push ? [FocusPanel.make({})] : [])], selected: message.value }
     }
     case 'Back':
       return { model: { ...model, pushed: false }, commands: [] }

@@ -1,3 +1,4 @@
+import { Schema } from 'effect'
 import type { ThemeCard } from './theme-cards.ts'
 
 /**
@@ -8,6 +9,9 @@ import type { ThemeCard } from './theme-cards.ts'
  * test reads (owner round 41: the old picker was a "Theme · Graphite" row over a 5-column grid of large cards, which
  * nobody could scan).
  */
+
+/** The frame caps a moving decoration can draw at, as `web.theme.fps` holds them; none picked, each decoration uses its own. */
+export const FrameRate = Schema.Literals([15, 24, 30, 60])
 
 /** A heading of the picker: `Still` for the themes whose picture stands, `Animated` for the ones that move. */
 interface ThemeGroup {

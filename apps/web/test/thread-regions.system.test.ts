@@ -72,9 +72,15 @@ const conform = (page: Page, { start }: { readonly start: boolean }) =>
     }, start)
     assert.isNotNull(state, start ? 'the new-thread page draws its panel' : 'a thread tab is open')
     if (state === null) return state
-    // Replay mode's dock is drawn only while a thread replays (`thread-view-replay.test.ts`, `multiplayer.system.test.ts`).
+    // Replay mode's dock is drawn only while a thread replays (`thread-view-replay.test.ts`, `multiplayer.system.test.ts`);
+    // the Working line's region only while a turn runs, on its line; the composer binder is no region of the panel (the
+    // composer island draws its plugin items itself, once it knows the thread).
     const expected: ReadonlyArray<string> = Object.values(ThreadRegions).filter(
-      name => (start || name !== ThreadRegions.start) && name !== ThreadRegions.replay,
+      name =>
+        (start || name !== ThreadRegions.start) &&
+        name !== ThreadRegions.replay &&
+        name !== ThreadRegions.composerWorking &&
+        name !== ThreadRegions.composerBinder,
     )
     assert.deepStrictEqual(
       // A phone's new-thread page also holds the shell's landing region (the threads plugin's list): not a thread region.

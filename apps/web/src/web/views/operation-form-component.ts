@@ -9,7 +9,7 @@ import { describeError } from '../errors.ts'
 import { KernelClient } from '../kernel-client.ts'
 import { PickOption, ToolCatalog } from './palette-tool-catalog.ts'
 import { loadedPaletteTools, loadPaletteTools, PaletteTool, ToolForm } from './palette-tools.ts'
-import { descriptionNodes, shapeControl } from './setting-controls.ts'
+import { descriptionNodes, shapeControl } from '@notrecode/web-plugin/settings-form/controls'
 
 /**
  * The palette's operation form for a view outside the palette (`@notrecode/web-plugin/operation-form`): the fields the

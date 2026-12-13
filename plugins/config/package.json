@@ -14,7 +14,9 @@
     "./ui-metadata": "./src/ui-metadata.ts",
     "./ui/history": "./src/ui/history.ts",
     "./ui/portable": "./src/ui/portable.ts",
-    "./ui/profiles": "./src/ui/profiles.ts"
+    "./ui/profiles": "./src/ui/profiles.ts",
+    "./save-target": "./src/ui/save-target.ts",
+    "./settings-form": "./src/ui/settings-form.ts"
   },
   "dependencies": {
     "@effect/ui": "catalog:",
@@ -23,8 +25,10 @@
     "@notrecode/design": "workspace:*",
     "@notrecode/kernel": "workspace:*",
     "@notrecode/mcp": "workspace:*",
+    "@notrecode/plugin-manager": "workspace:*",
     "@notrecode/runtime": "workspace:*",
     "@notrecode/runtime-contracts": "workspace:*",
+    "@notrecode/themes": "workspace:*",
     "@notrecode/web-plugin": "workspace:*",
     "effect": "catalog:"
   },

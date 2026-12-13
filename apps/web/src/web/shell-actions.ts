@@ -1821,7 +1821,15 @@ export const shellActions: ReadonlyArray<ShellAction> = [
     input: Schema.Struct({ id: Schema.String.check(Schema.isNonEmpty()).annotate({ description: 'The plugin id, as `notre plugins list` prints it.' }) }),
     run: call => [
       call.m.OpenedSettings(),
-      call.m.GotSettingsSectionsMessage({ message: SettingsSectionsMessage.Opened({ value: 'plugin:plugins', push: call.model.panels.phone }) }),
+      call.m.GotSettingsSectionsMessage({
+        message: SettingsSectionsMessage.Opened({
+          value: 'plugin:plugins',
+          push: call.model.panels.phone,
+          // The section's own request (`managerUrl`'s `disable`): it reads the plugin's impact, asks when others need it,
+          // turns it off with Undo, and takes the request out of the URL.
+          url: { 'p.plugin-manager.disable': call.input.id },
+        }),
+      }),
     ],
   }),
   action({

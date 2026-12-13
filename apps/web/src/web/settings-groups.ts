@@ -1,5 +1,6 @@
 import { Layouts, type Layout } from '@notrecode/docklayout/tree'
 import { SettingsCategory, settingsCategoryTitles } from '@notrecode/runtime-contracts/settings-category'
+import { settingLabel, withAcronyms } from '@notrecode/web-plugin/settings-form/labels'
 
 /**
  * Settings' section list, as data a unit test pins without a page (DSH's settings shell, VS Code's settings search):
@@ -96,28 +97,6 @@ const genericSections = (
     }))
 }
 
-/** Words a person reads in capitals, whatever casing an id gave them (`mcp` → MCP, `ai accounts` → AI accounts). */
-const acronyms: ReadonlySet<string> = new Set(['ai', 'api', 'cli', 'http', 'id', 'json', 'llm', 'lsp', 'mcp', 'pr', 'ssh', 'tui', 'ui', 'url', 'vcs'])
-
-/** A name built from an id, with its acronyms in capitals (dogfood 2026-12-04 #17: `Mcp`, `Ai accounts enabled`). */
-const withAcronyms = (text: string): string => text.replace(/[A-Za-z]+/gu, word => (acronyms.has(word.toLowerCase()) ? word.toUpperCase() : word))
-
-/**
- * A setting's name as a person reads it, from its key's last part: `webmcp.pageActions` → Page actions. `enabled`
- * names its plugin (`budgets.enabled` → Budgets enabled), since alone it says nothing.
- */
-const labelOf = (key: string): string => {
-  const parts = key.split('.')
-  const last = parts.at(-1) ?? key
-  const named = last === 'enabled' && parts.length > 1 ? `${parts.at(-2) ?? ''} enabled` : last
-  const words = named
-    .replace(/([a-z0-9])([A-Z])/gu, '$1 $2')
-    .replace(/[-_]+/gu, ' ')
-    .trim()
-    .toLowerCase()
-  return words === '' ? key : withAcronyms(`${words.charAt(0).toUpperCase()}${words.slice(1)}`)
-}
-
 /**
  * The plugin whose views a shown section's `Open …` row offers (r85 forms, item 5). A plugin's own section
  * (`plugin:<id>`) names it; the shell's page for a plugin's settings (`config:<plugin>`) draws that plugin's settings, so
@@ -138,7 +117,8 @@ const matches = (section: SettingsSection, filter: SettingsFilter, index: Settin
   return (
     hasEvery(`${section.label} ${section.keywords} ${section.description}`, words) ||
     settings.some(
-      setting => (!filter.modified || index.modified.includes(setting.key)) && hasEvery(`${labelOf(setting.key)} ${setting.key} ${setting.description}`, words),
+      setting =>
+        (!filter.modified || index.modified.includes(setting.key)) && hasEvery(`${settingLabel(setting.key)} ${setting.key} ${setting.description}`, words),
     )
   )
 }
@@ -184,7 +164,7 @@ export class SettingsGroups {
   static readonly counts = counts
   static readonly group = group
   static readonly searching = searching
-  static readonly labelOf = labelOf
+  static readonly labelOf = settingLabel
   static readonly rail = rail
   /** The plugin whose views a shown section's `Open …` row offers. */
   static readonly shownPlugin = shownPlugin

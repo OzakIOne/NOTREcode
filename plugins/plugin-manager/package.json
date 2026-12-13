@@ -48,7 +48,8 @@
   },
   "devDependencies": {
     "@notrecode/agent-loop": "workspace:*",
-    "@notrecode/transport": "workspace:*"
+    "@notrecode/transport": "workspace:*",
+    "happy-dom": "catalog:"
   },
   "notrecode": {
     "id": "plugin-manager",

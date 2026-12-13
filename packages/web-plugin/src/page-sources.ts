@@ -127,6 +127,23 @@ export const pageSettingsForm = {
   },
 }
 
+/** The page's table of theme decoration chunks, by module specifier: what a theme card's preview draws. */
+export type ThemeDecorationsTable = Readonly<Record<string, () => Promise<{ readonly default: unknown }>>>
+
+/**
+ * The theme decorations the page bundles (`theme-decorations.gen.ts`), named by the shell at boot so a plugin's theme
+ * preview draws any plugin's decoration without importing the shell. Outside a page nothing names it: a preview keeps
+ * the card's colours.
+ */
+let themeDecorations = (): Promise<ThemeDecorationsTable> => Promise.resolve({})
+
+export const pageThemeDecorations = {
+  load: () => themeDecorations(),
+  provide: (load: typeof themeDecorations): void => {
+    themeDecorations = load
+  },
+}
+
 /**
  * The palette's operation form (`operation-form.ts`), named by the shell at boot like the settings form: one form for an
  * operation's input wherever a view asks a person for one.

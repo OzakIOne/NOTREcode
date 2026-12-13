@@ -82,7 +82,7 @@ describe('count badges', () => {
 
           // Accepting the open thread's review settles its notice: both counts follow without a reload.
           yield* Effect.promise(() => page.locator('[data-wb-tab]', { hasText: 'Write the gamma notes' }).click())
-          yield* Effect.promise(() => page.locator('#review-accept:visible').first().click())
+          yield* Effect.promise(() => page.locator('[data-review-card] [data-review-action="accept"]:visible').first().click())
           yield* pillText(page, reviewsTab, '2')
           yield* pillText(page, '[data-badge="open-notifications"]', '2')
           assert.strictEqual(yield* text(page, '[data-badge="open-notifications"]'), '2')

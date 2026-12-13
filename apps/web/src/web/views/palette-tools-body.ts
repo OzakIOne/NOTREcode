@@ -13,7 +13,7 @@ import { describeError } from '../errors.ts'
 import { SettingsGroups } from '../settings-groups.ts'
 import { type PickOption, ToolCatalog } from './palette-tool-catalog.ts'
 import type { PaletteTool, ToolForm, ToolResult } from './palette-tools.ts'
-import { type Shape, SettingShape } from './setting-shape.ts'
+import { type Shape, SettingShape } from '@notrecode/web-plugin/settings-form/shape'
 
 /**
  * The generated actions' form and result code, fetched with the palette's first `tools.list` (`palette-tools.ts`):

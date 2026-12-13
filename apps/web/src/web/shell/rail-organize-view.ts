@@ -7,7 +7,7 @@ import { classes, truncate } from '@notrecode/web-plugin/design'
 import { css } from '@notrecode/design/css'
 import { gripGlyph } from '@notrecode/web-plugin/grip'
 import { PaletteCommand, pageCommandId } from '../ui-control/palette-command.ts'
-import { styles as settingStyles } from '../views/setting-styles.ts'
+import { styles as settingStyles } from '@notrecode/web-plugin/settings-form/styles'
 
 /**
  * Organize rail (owner round 11): every view of a sidebar's rail and its folders in one list, as VS Code's activity bar

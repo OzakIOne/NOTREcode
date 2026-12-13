@@ -162,7 +162,7 @@ export const entryStyles = {
     fontFamily: 'mono',
     fontSize: 'sm',
   }),
-  name: css.class({ flex: '0 1 200px', textTransform: 'uppercase' }),
+  name: css.class({ flex: '0 1 200px' }),
   value: css.class({ flex: '1 1 200px' }),
   alert: css.class({ margin: 0, color: 'danger-ink', fontSize: 'sm' }),
   wide: css.class({ flex: '1 1 100%' }),

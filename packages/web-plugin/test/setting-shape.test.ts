@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@effect/vitest'
 import { Option, Schema } from 'effect'
 import { SecretReference } from '@notrecode/runtime-contracts/secret-reference'
-import { SettingShape } from '../src/web/views/setting-shape.ts'
+import { SettingShape } from '../src/settings-form/shape.ts'
 
 const { applyAt, defaultFor, getIn, isWide, issueOf, parseText, problemOf, removeAt, setIn, variantIndex, at: shapeAt, of: shapeOf } = SettingShape
 

@@ -160,6 +160,19 @@ export class TextKit {
     }
     return unit === 0 ? `${scaled} B` : `${scaled.toFixed(1)} ${byteUnits[unit]}`
   }
+
+  /**
+   * A tool's name for a person when its exposure declares none: its description's first sentence, cut to a title's
+   * length (`List threads, newest first.` → `List threads, newest first`). The tool catalogue's titles and the settings
+   * form's chips both read it, so one rule names a tool everywhere it is picked.
+   */
+  static readonly toolName = (text: string): string => {
+    // Already a name (a free-typed client, `gemini-cli`): no sentence to cut, and the id itself is what it is.
+    if (!/\s/u.test(text.trim())) return text.trim()
+    const [first = ''] = text.split(/(?<=[.!?])\s/u)
+    const cut = first.trim().replace(/[.!?]$/u, '')
+    return cut.length <= 80 ? cut : `${cut.slice(0, 77).trimEnd()}…`
+  }
 }
 
 /**

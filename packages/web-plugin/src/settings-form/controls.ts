@@ -1,29 +1,29 @@
 import type { View } from '@effect/ui'
 import type { Html } from '@effect/ui/html'
 import type { SettingSource } from '@notrecode/runtime-contracts/settings'
-import { gripGlyph } from '@notrecode/web-plugin/grip'
+import { gripGlyph } from '../grip.ts'
 import { settingControls } from '@notrecode/runtime-contracts/ui'
-import { pageOperations, pageSlots } from '@notrecode/web-plugin/page-sources'
-import { PanelParts } from '@notrecode/web-plugin/panel'
-import { slotItems } from '@notrecode/web-plugin/slot-items'
-import { SelectField } from '@notrecode/web-plugin/select-field'
+import { TextKit } from '@notrecode/runtime-contracts/text'
+import { pageOperations, pageSlots } from '../page-sources.ts'
+import { PanelParts } from '../panel.ts'
+import { slotItems } from '../slot-items.ts'
+import { SelectField } from '../select-field.ts'
 import { Option, type Schema } from 'effect'
-import { classes } from '@notrecode/web-plugin/design'
-import { SettingsGroups } from '../settings-groups.ts'
-import { fieldId, styles } from './setting-styles.ts'
-import { type Shape, type SourceItem, SettingShape } from './setting-shape.ts'
-import { styles as regionStyles } from './setting-region-styles.ts'
-import { styles as toolPickerStyles } from './setting-tool-picker-styles.ts'
-import { toolDisplayName } from '@notrecode/mcp/contracts'
+import { classes } from '../design.ts'
+import { settingLabel } from './labels.ts'
+import { fieldId, styles } from './styles.ts'
+import { type Shape, type SourceItem, SettingShape } from './shape.ts'
+import { styles as regionStyles } from './region-styles.ts'
+import { styles as toolPickerStyles } from './tool-picker-styles.ts'
 
 const { defaultFor, display, getIn, isWide, listEntries, parseText, recordEntries, removeAt, setIn, variantIndex } = SettingShape
 
 /**
- * One control per setting value, drawn from its Schema's shape (`setting-shape.ts`), for an Effect UI island: a switch
+ * One control per setting value, drawn from its Schema's shape (`shape.ts`), for an Effect UI island: a switch
  * for a boolean, a select for literals and for a union of kinds, a number field with its bounds, a text or `secret:`
  * reference field, a list editor, a record editor, a group of fields for a struct, an on/off switch in front of a value
- * that may be `null`, and JSON only for a shape none of these draws. The same controls and ids as the Foldkit
- * `setting-fields.ts`, so a setting looks and behaves the same in either form.
+ * that may be `null`, and JSON only for a shape none of these draws. Every view that edits a setting or an operation's input draws these,
+ * so a value looks and behaves the same in each.
  */
 
 /** What a control reports: text typed in a field, the value a switch, select, Add or Remove sent, or a field taken back out. */
@@ -118,7 +118,7 @@ const segmentedLimit = { choices: 4, characters: 20 }
 
 /** A literal as a person reads it: its annotation's title, else the value in words (`full-access` → Full access). */
 const optionLabel = (shape: Extract<Shape, { readonly kind: 'enum' }>, option: Schema.Json) =>
-  shape.titles?.[display(option)] ?? (typeof option === 'string' ? SettingsGroups.labelOf(option) : display(option))
+  shape.titles?.[display(option)] ?? (typeof option === 'string' ? settingLabel(option) : display(option))
 
 /** The attributes every text-like field carries: its id, its label, its refusal, its text, and the two events of an edit. */
 const textField = <Msg>(context: FieldContext<Msg>, path: ReadonlyArray<string>, value: string, label: string) => {
@@ -704,7 +704,7 @@ const objectList = <Msg>(
               const at = [...path, String(index)]
               const marker = `${context.key}/${at.join('/')}`
               const title = itemTitle(shape, item)
-              const name = title?.text ?? `${SettingsGroups.labelOf(context.key.split('.').pop() ?? label)} ${index + 1}`
+              const name = title?.text ?? `${settingLabel(context.key.split('.').pop() ?? label)} ${index + 1}`
               const summary = itemSummary(shape.fields, item, title?.field).join(' · ')
               return h.li
                 .key(String(index))
@@ -810,9 +810,9 @@ const pickRow = <Msg>(
           .class(styles.pickFlag)
           .attr('aria-pressed', String(flag.on))
           .attr('data-pick-flag', `${row.item.id}/${flag.name}`)
-          .attr('aria-label', `${SettingsGroups.labelOf(flag.name)} ${row.item.label}`)
+          .attr('aria-label', `${settingLabel(flag.name)} ${row.item.label}`)
           .on('click', () => flag.toggle)
-          .children(SettingsGroups.labelOf(flag.name)),
+          .children(settingLabel(flag.name)),
       ),
       h.button
         .attr('type', 'button')
@@ -951,7 +951,7 @@ const sourceList = <Msg>(
                   .children(
                     // The name the declaration gives it (`threads.list` → its title); the id when nobody named it.
                     // One rule names a tool everywhere: its exposure's title, else its description's first sentence.
-                    h.span.class(toolPickerStyles.chipName).children(named.get(id)?.label === undefined ? toolDisplayName(id) : (named.get(id)?.label ?? id)),
+                    h.span.class(toolPickerStyles.chipName).children(named.get(id)?.label === undefined ? TextKit.toolName(id) : (named.get(id)?.label ?? id)),
                     named.get(id)?.label === undefined || named.get(id)?.label === id
                       ? []
                       : h.span.class(classes(toolPickerStyles.pattern, toolPickerStyles.current)).children(id),
@@ -992,7 +992,7 @@ const sourceList = <Msg>(
                         .class(classes(toolPickerStyles.pick, toolPickerStyles.pickStacked))
                         .on('click', () => context.events.set(path, [...ids, item.id]))
                         .children(
-                          h.span.children(toolDisplayName(item.label)),
+                          h.span.children(TextKit.toolName(item.label)),
                           item.label === item.id ? [] : h.span.class(toolPickerStyles.pickId).children(item.id),
                         ),
                     ),
@@ -1006,7 +1006,7 @@ type ObjectShape = Extract<Shape, { readonly kind: 'object' }>
 type ObjectField = ObjectShape['fields'][number]
 
 /** A field's name for a person: its declared title, else the settings' own label of its key. */
-const fieldTitle = (field: ObjectField) => (field.title === '' ? SettingsGroups.labelOf(field.name) : field.title)
+const fieldTitle = (field: ObjectField) => (field.title === '' ? settingLabel(field.name) : field.title)
 
 /** An optional group of fields (a per-kind override): folded to one line while set, offered by Add override while unset. */
 const isOverride = (field: ObjectField): field is ObjectField & { readonly shape: ObjectShape } =>

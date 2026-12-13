@@ -3,8 +3,9 @@ import { PanelParts } from '@notrecode/web-plugin/panel'
 import { Effect, Option, Schema } from 'effect'
 import { inlineError } from '@notrecode/web-plugin/design'
 import { css } from '@notrecode/design/css'
-import type { KernelClient } from '../kernel-client.ts'
+import type { KernelClient } from '@notrecode/web-plugin/client'
 import { buttonClasses } from '@notrecode/web-plugin/button-classes'
+import { ProfileList } from './profiles.ts'
 
 /**
  * "Saving to", shared by Settings and Plugins (portability R15; VS Code's User / Workspace target, VS Code and Chrome
@@ -20,12 +21,10 @@ const decodeSaveTarget = Schema.decodeUnknownOption(SaveTarget)
 export const ProfileTarget = Schema.Struct({ name: Schema.String, own: Schema.Boolean })
 export type ProfileTarget = typeof ProfileTarget.Type
 
-const ProfilesAnswer = Schema.Struct({ active: Schema.NullOr(Schema.Struct({ name: Schema.String, source: Schema.String })) })
-
 /** `profiles.list`'s active profile; `null` when none applies or the config plugin's profiles are not served. */
 const load = (client: KernelClient['Service']) =>
   client.invokeById('profiles.list', {}, { readOnly: true }).pipe(
-    Effect.flatMap(Schema.decodeUnknownEffect(ProfilesAnswer)),
+    Effect.flatMap(Schema.decodeUnknownEffect(ProfileList)),
     Effect.map((answer): ProfileTarget | null =>
       answer.active === null || answer.active.source === 'missing'
         ? null

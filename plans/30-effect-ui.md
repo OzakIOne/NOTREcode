@@ -243,7 +243,7 @@ exists. Content: the §1 TUI rows (first frame, footprint, runtime requirement) 
 ### Chunk F — second island: Settings › Plugins (landed 2026-11-26)
 
 Files: new `plugins/plugin-manager/src/ui/plugin.ts`,
-new `apps/web/test/plugins.effect.test.ts`,
+new `plugins/plugin-manager/test/manager-ui.effect.test.ts`,
 `apps/web/test/empty-states.scene.test.ts` (plugins case only), `apps/web/artifacts/plugins-island-*.png`.
 
 1. `plugins-component.ts`: Effect UI component over `plugins.history` (a `Command.Service`), `plugins.outcomes` and

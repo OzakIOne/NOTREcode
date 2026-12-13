@@ -16,7 +16,7 @@ import {
   SaveSetupTheme,
   SkipOnboardingStep,
 } from '../src/web/views/onboarding-component.ts'
-import { ThemeCards } from '../src/web/views/theme-cards.ts'
+import { ThemeCards } from '@notrecode/themes/theme-cards'
 
 /**
  * The full-page setup flow (`?setup`, owner round 34 item 12; Raycast's and Linear's first run): the first-run card's

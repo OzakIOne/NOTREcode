@@ -4401,12 +4401,18 @@ importers:
       '@notrecode/mcp':
         specifier: workspace:*
         version: link:../mcp
+      '@notrecode/plugin-manager':
+        specifier: workspace:*
+        version: link:../plugin-manager
       '@notrecode/runtime':
         specifier: workspace:*
         version: link:../../packages/runtime
       '@notrecode/runtime-contracts':
         specifier: workspace:*
         version: link:../../packages/runtime-contracts
+      '@notrecode/themes':
+        specifier: workspace:*
+        version: link:../themes
       '@notrecode/web-plugin':
         specifier: workspace:*
         version: link:../../packages/web-plugin
@@ -6544,6 +6550,9 @@ importers:
       '@notrecode/transport':
         specifier: workspace:*
         version: link:../../packages/transport
+      happy-dom:
+        specifier: 'catalog:'
+        version: 21.0.4
 
   plugins/policies:
     dependencies:
@@ -7995,6 +8004,9 @@ importers:
       effect:
         specifier: 'catalog:'
         version: 4.1.7
+      happy-dom:
+        specifier: 'catalog:'
+        version: 21.0.4
 
   plugins/storage-libsql:
     dependencies:
@@ -8444,6 +8456,12 @@ importers:
 
   plugins/themes:
     dependencies:
+      '@effect/ui':
+        specifier: 'catalog:'
+        version: https://pkg.pr.new/Effect-TS/ui/@effect/ui@4d6d7ec(effect@4.1.7)
+      '@notrecode/design':
+        specifier: workspace:*
+        version: link:../../packages/design
       '@notrecode/kernel':
         specifier: workspace:*
         version: link:../../packages/kernel
@@ -8466,9 +8484,6 @@ importers:
       '@effect/vitest':
         specifier: 'catalog:'
         version: 4.1.7(effect@4.1.7)(vitest@5.1.2(@types/node@24.19.2)(happy-dom@21.0.4)(vite@8.4.1(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
-      '@notrecode/design':
-        specifier: workspace:*
-        version: link:../../packages/design
       '@types/three':
         specifier: 0.170.0
         version: 0.170.0

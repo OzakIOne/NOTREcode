@@ -10,6 +10,7 @@
     "@effect/vitest": "catalog:",
     "@notrecode/starters": "workspace:*",
     "@notrecode/web-plugin": "workspace:*",
-    "effect": "catalog:"
+    "effect": "catalog:",
+    "happy-dom": "catalog:"
   }
 }

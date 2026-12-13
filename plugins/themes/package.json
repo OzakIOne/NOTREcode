@@ -11,9 +11,14 @@
     "./theme/night-sky": "./src/theme/night-sky.ts",
     "./theme/koi-pond": "./src/theme/koi-pond.ts",
     "./theme/glyph-reef": "./src/theme/glyph-reef.ts",
-    "./theme/koi-mosaic": "./src/theme/koi-mosaic.ts"
+    "./theme/koi-mosaic": "./src/theme/koi-mosaic.ts",
+    "./theme-card-view": "./src/ui/theme-card-view.ts",
+    "./theme-cards": "./src/ui/theme-cards.ts",
+    "./theme-picker": "./src/ui/theme-picker.ts"
   },
   "dependencies": {
+    "@effect/ui": "catalog:",
+    "@notrecode/design": "workspace:*",
     "@notrecode/kernel": "workspace:*",
     "@notrecode/runtime-contracts": "workspace:*",
     "@notrecode/web-plugin": "workspace:*",
@@ -23,11 +28,15 @@
   "devDependencies": {
     "@effect/platform-node": "catalog:",
     "@effect/vitest": "catalog:",
-    "@notrecode/design": "workspace:*",
     "@types/three": "0.170.0",
     "happy-dom": "catalog:"
   },
   "notrecode": {
-    "id": "themes"
+    "id": "themes",
+    "extends": [
+      "./theme-card-view",
+      "./theme-cards",
+      "./theme-picker"
+    ]
   }
 }

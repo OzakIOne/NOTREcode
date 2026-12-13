@@ -22,7 +22,7 @@ import { WebKeys } from '../ui-control/key-bindings.ts'
 import { PaletteCommand } from '../ui-control/palette-command.ts'
 import { PickOption, ToolCatalog } from './palette-tool-catalog.ts'
 import { loadedPaletteTools, loadPaletteTools, PaletteTool, ToolForm, ToolResult } from './palette-tools.ts'
-import { descriptionNodes, shapeControl } from './setting-controls.ts'
+import { descriptionNodes, shapeControl } from '@notrecode/web-plugin/settings-form/controls'
 
 /**
  * The command palette's body as an Effect UI component (`plans/30-effect-ui.md`, phase 3): the query, the rows and the

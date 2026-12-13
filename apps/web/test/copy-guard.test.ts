@@ -208,7 +208,6 @@ const copyBaseline = {
   // A setting's example value, not a label: `your-name` is what a person types into the field.
   '../../plugins/config/src/ui/profiles.ts': { ...noDebt(), 'internal-scaffolding': 1 },
   // `ALIAS` names the credential reference a person writes (`secret:ALIAS`) in a placeholder.
-  'src/web/views/setting-controls.ts': { ...noDebt(), 'all-caps': 1 },
 } satisfies Record<string, ReturnType<typeof noDebt>>
 
 /** A surface's measured row, or none: every module without a row must have no debt. */
