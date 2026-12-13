@@ -7,8 +7,8 @@ import type { Plugin } from 'rolldown'
  * panel said "This view could not load". `apps/cli/build.ts` inlines this map as `packages/docklayout/src/embedded-ui.ts`,
  * which `serve-ui.ts` reads before the disk.
  *
- * The key is the served plugin id (`ui.module`'s `plugin`): a package's own name for every plugin but the two whose UI
- * files live in another package (`web-push` in the inbox package, `secrets` in the runtime package).
+ * The key is the served plugin id (`ui.module`'s `plugin`): a package's own name for every plugin but the one whose UI
+ * files live in another package (`web-push` in the inbox package).
  */
 
 export interface UiAssets {
@@ -25,10 +25,7 @@ class UiAssetsFailure extends Schema.TaggedError<UiAssetsFailure>()('UiAssetsFai
 }) {}
 
 /** Plugin ids whose `ui/` folder is not their own package's. */
-const borrowedUi = [
-  { plugin: 'web-push', directory: 'plugins/inbox' },
-  { plugin: 'secrets', directory: 'packages/runtime' },
-] as const
+const borrowedUi = [{ plugin: 'web-push', directory: 'plugins/inbox' }] as const
 
 const PackageJson = Schema.Struct({ name: Schema.optionalKey(Schema.String) })
 

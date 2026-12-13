@@ -1,13 +1,11 @@
 import { callerRootedAtOwner, contribute, CurrentInvocation, definePlugin, Kernel, type KernelShape, Verdict, whenLoaded } from '@notrecode/kernel'
 import { secretBackends, secretsBackendNames, secretsLookup, secretsRemove, secretsReveal, secretsSet } from '@notrecode/runtime-contracts/secret-backends'
 import { exposeTools } from '@notrecode/mcp/contracts'
-import { secretReferenceFormat } from '@notrecode/runtime-contracts/secret-reference'
-import { Effect, Option, Path, Schema } from 'effect'
+import { Effect, Option, Schema } from 'effect'
 import { RuntimeConfig } from './config.ts'
 import { ConfigStore, type ConfigStoreShape, type ConfigTarget } from './config-store.ts'
 import { LiveConfig } from './live-config.ts'
 import { PluginControl } from './plugin-control.ts'
-import { loadPluginEffect } from './plugin-load.ts'
 import { type SecretActivity, makeSecretActivity } from './secret-activity.ts'
 import {
   SecretCheckOnly,
@@ -288,46 +286,17 @@ const exposures = exposeTools({
   ],
 })
 
-/** Settings › Secrets: the browser over `secrets.list`, served as a page module the runtime provides. */
-const settingsSection = {
-  _tag: 'SettingsSection',
-  plugin: 'secrets',
-  id: 'secrets.settings',
-  title: 'Secrets',
-  group: 'harness',
-  category: 'models',
-  keywords: 'api keys env variables credentials',
-  icon: 'key',
-  source: { _tag: 'Module', path: 'ui/secrets.js' },
-} as const
-
 /**
- * Every `secret:ALIAS` field of any plugin's settings (Schema format `secret-ref`) draws with this picker: Set or Missing,
- * pick an alias, or store a new one. With this plugin off the field falls back to the form's own control for the format
- * (a plain `secret:` box).
- */
-const settingControl = {
-  _tag: 'SettingControl',
-  plugin: 'secrets',
-  id: 'secrets.reference',
-  kind: secretReferenceFormat,
-  title: 'Secret',
-  // The section's own module: handed a `setting`, it draws the same list as a picker.
-  source: { _tag: 'Module', path: 'ui/secrets.js' },
-} as const
-
-/**
- * The browser over every `secret:ALIAS` the installation references: its variable, whether the variable is set on the
- * server, and where the alias is written. Values never leave the server, not even their length, so the answer is safe
- * for a client, a log or an export. Plugins that store references outside the configuration append theirs through the
- * `secrets.references` finalize seam.
+ * The list behind Settings › Secrets (secret-stores draws it): every `secret:ALIAS` the installation references, its
+ * variable, whether the variable is set on the server, and where the alias is written. Values never leave the server,
+ * not even their length, so the answer is safe for a client, a log or an export. Plugins that store references outside
+ * the configuration append theirs through the `secrets.references` finalize seam.
  */
 export const secretsPlugin = definePlugin({
   id: 'secrets',
   version: '0.1.0',
   operations: [secretsReferences, secretsList, secretsUsed, secretsReveal],
   setup: Effect.gen(function* () {
-    const path = yield* Path.Path
     const control = yield* PluginControl
     // The contributions run inside any caller's fiber; these services are the setup's, resolved once.
     const services = yield* Effect.context<RuntimeConfig | ConfigStore | LiveConfig | Secrets>()
@@ -346,20 +315,9 @@ export const secretsPlugin = definePlugin({
       whenLoaded(contribute(secretsSet).finalize({ name: 'activity', map: output => Effect.as(activity.stored(output.alias), output) })),
       whenLoaded(contribute(secretsRemove).finalize({ name: 'activity', map: output => Effect.as(activity.removed(output.alias), output) })),
     ]
-    // `tools.exposed` belongs to the mcp built-in and the slot to the layout plugin: marking either without it would
-    // target an operation this generation lacks.
+    // `tools.exposed` belongs to the mcp built-in: marking it without mcp would target an operation this generation lacks.
     const active = (yield* control.active).builtin
-    const exposed = active.includes('mcp') ? [exposures] : []
-    if (!active.includes('docklayout')) return [...contributions, ...exposed]
-    const { contributeUi } = yield* loadPluginEffect('@notrecode/runtime-contracts/ui', () => import('@notrecode/runtime-contracts/ui'))
-    const { serveUiFolder } = yield* loadPluginEffect('@notrecode/docklayout/serve-ui', () => import('@notrecode/docklayout/serve-ui'))
-    const root = path.resolve(yield* path.fromFileUrl(new URL('..', import.meta.url)))
 
-    return [
-      ...contributions,
-      ...exposed,
-      yield* serveUiFolder({ plugin: 'secrets', root }),
-      contributeUi({ plugin: 'secrets', entries: [settingsSection, settingControl] }),
-    ]
+    return [...contributions, ...(active.includes('mcp') ? [exposures] : [])]
   }),
 })

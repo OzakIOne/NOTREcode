@@ -150,6 +150,50 @@
           "test": "an unreadable one makes secrets.remove fail closed instead of reporting nothing stored"
         }
       ]
+    },
+    {
+      "id": "settings-secrets",
+      "title": "Settings › Secrets, and a picker for every secret field",
+      "summary": "Settings › Secrets lists every alias with its state, store, scopes, where it is used and when, filtered by machine, project folder, scope and text; a value is revealed for 15 s or copied without being drawn, replaced, or removed after a confirmation. Every `secret:ALIAS` setting draws a picker that picks an alias, takes it out, or stores a new key and picks it.",
+      "surfaces": ["web"],
+      "operations": ["secrets.list", "secrets.reveal", "secrets.set", "secrets.remove"],
+      "evidence": {
+        "web": {
+          "scenes": ["secret-stores-populated", "secret-stores-phone", "secret-stores-empty", "secret-stores-loading", "secret-stores-error"],
+          "screenshots": [
+            "plugins/secret-stores/artifacts/settings-secrets-desktop-01-table.png",
+            "plugins/secret-stores/artifacts/settings-secrets-phone-01-table.png"
+          ],
+          "recordings": []
+        }
+      },
+      "proof": [
+        {
+          "kind": "unit",
+          "file": "plugins/secret-stores/test/secrets.effect.test.ts",
+          "test": "two sections keep their own filter, scope and sort"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/secret-stores/test/secrets.effect.test.ts",
+          "test": "scene: Reveal shows the value until its timer hides it; the next reveal waits for the first"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/secret-stores/test/secrets.effect.test.ts",
+          "test": "scene: Remove asks first, Keep changes nothing, and Remove it reads the list again"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/secret-stores/test/secret-picker.effect.test.ts",
+          "test": "scene: New secret… is named after the setting, stores once, picks it, and the value leaves the control"
+        },
+        {
+          "kind": "screenshot",
+          "desktop": "plugins/secret-stores/artifacts/settings-secrets-desktop-01-table.png",
+          "phone": "plugins/secret-stores/artifacts/settings-secrets-phone-01-table.png"
+        }
+      ]
     }
   ]
 }
