@@ -4,6 +4,7 @@ import { Effect, FileSystem, Path, Schema } from 'effect'
 import { Created, drawn, panelsOf, stateOf } from './all-kinds-session.ts'
 import { lowContrast } from './fixtures/contrast.ts'
 import {
+  clearApprovalsChoice,
   composerValue,
   fill,
   openSession,
@@ -73,7 +74,8 @@ const cutTabs = (page: Page) =>
 
 /**
  * A sticky header painted another surface than the box it sticks in: in light the page and a dialog are one tone, so a
- * header that paints `bg` inside a raised dialog only shows in dark, as a darker band across the dialog.
+ * header that paints `bg` inside a raised dialog only shows in dark, as a darker band across the dialog. A box framed on
+ * all four sides (the theme picker's preview pane) is a card meant to stand apart, not a band.
  */
 const stickyBands = (page: Page, scope: string) =>
   Effect.promise(() =>
@@ -90,6 +92,8 @@ const stickyBands = (page: Page, scope: string) =>
         if (style.position !== 'sticky' || element.getBoundingClientRect().height === 0) return []
         const own = style.backgroundColor
         if (own === 'rgba(0, 0, 0, 0)' || own === 'transparent') return []
+        const framed = [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth].every(width => width !== '0px')
+        if (framed) return []
         const under = painted(element.parentElement)
         return own === under ? [] : [`<${element.localName}> "${(element.textContent ?? '').trim().slice(0, 30)}" paints ${own} over ${under}`]
       })
@@ -188,7 +192,8 @@ describe('web: R13-N polish', () => {
       'the first-run card: the composer comes first in Tab order, and the card folds to one line once a thread exists',
       () =>
         Effect.gen(function* () {
-          const { paths, open, pageErrors } = yield* openSession(JSON.stringify([{ text: ['Noted.'] }]))
+          const { paths, open, home, pageErrors } = yield* openSession(JSON.stringify([{ text: ['Noted.'] }]))
+          yield* clearApprovalsChoice(home)
           yield* artifacts(paths)
           for (const viewport of [desktop, phone]) {
             const page = yield* open(viewport)

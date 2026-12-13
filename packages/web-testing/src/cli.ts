@@ -42,3 +42,9 @@ export const notreCli = Effect.fn('cli run')(function* (home: string, args: Read
     }),
   )
 })
+
+/**
+ * A dev session's home put back to a first run: the dev config answers `approvals.mode`, so with any model connected
+ * every required setup step reads done and the first-run card hides. A test of that card unsets it, as a new user has.
+ */
+export const clearApprovalsChoice = (home: string) => notreCli(home, ['config', 'unset', 'approvals.mode'])

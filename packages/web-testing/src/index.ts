@@ -13,7 +13,7 @@ export {
   pressKey,
   settingsTab,
 } from './act.ts'
-export { notreCli, stubCli } from './cli.ts'
+export { notreCli, stubCli, clearApprovalsChoice } from './cli.ts'
 export { openPanel, paletteRow, runPageCommand } from './commands.ts'
 export { devReady, startDevChild } from './dev-child.ts'
 export { chromeExecutable, launchChrome } from './direct-chrome.ts'

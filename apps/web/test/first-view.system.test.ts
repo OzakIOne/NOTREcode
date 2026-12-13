@@ -3,7 +3,7 @@ import { AccountView } from '@notrecode/ai-accounts/contracts'
 import type { Page } from '@playwright/test'
 import { Effect, FileSystem, Path, Schema, Stream } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
-import { openSession, platform, seeAttached, seeGone, seeText, type Viewport } from '@notrecode/web-testing'
+import { clearApprovalsChoice, openSession, platform, seeAttached, seeGone, seeText, type Viewport } from '@notrecode/web-testing'
 
 /**
  * The first screen (`plans/onboarding.md`, chunk F): a fresh installation home holding one CLI login, so the first-run
@@ -66,6 +66,8 @@ const pristineInstallation = (name: string) =>
     }
     // A fresh home has no model: the scripted one would connect it and complete the card's required steps.
     const session = yield* openSession('[]', { env: { ...env, NOTRECODE_SCRIPTED_MODEL: undefined } })
+    // Adopting turns the login's runtime on, which connects the model: the unanswered approvals keep the card up after it.
+    yield* clearApprovalsChoice(session.home)
 
     return { ...session, env, loginHome }
   })

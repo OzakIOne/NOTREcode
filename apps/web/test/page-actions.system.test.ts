@@ -1,6 +1,7 @@
 import { assert, describe, it } from '@effect/vitest'
 import { pageTools } from '@notrecode/webmcp/driver'
 import {
+  clearApprovalsChoice,
   composerValue,
   openSession,
   openSettings,
@@ -34,7 +35,9 @@ describe('page actions: the palette and WebMCP share one list', () => {
       'the paired agent types; only the human can submit, approve, and accept the review',
       () =>
         Effect.gen(function* () {
-          const { paths, open, pageErrors } = yield* openSession(script, { browserArgs: webmcpBrowser, devArgs: ['--review-mode', 'human'] })
+          const { paths, open, home, pageErrors } = yield* openSession(script, { browserArgs: webmcpBrowser, devArgs: ['--review-mode', 'human'] })
+          // The checklist below is drawn only while a required step is left.
+          yield* clearApprovalsChoice(home)
           for (const viewport of variants) {
             const page = yield* open(viewport)
             const shoot = (name: string) => paths.shoot(page, `page-actions-${viewport.name}-${name}.png`)
