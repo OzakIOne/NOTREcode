@@ -12,8 +12,14 @@ import { McpConfig } from './settings.ts'
  */
 const withCatalog = <R>(plugin: Plugin<R>): Plugin<R> => ({
   id: plugin.id,
-  version: plugin.version,
-  operations: plugin.operations ?? [],
+  // Read through: the mcp plugin's setup replaces both once its servers connect, and a copy taken here would keep the
+  // static operations only, so every server tool's impl would target an operation the generation rejects.
+  get version() {
+    return plugin.version
+  },
+  get operations() {
+    return plugin.operations ?? []
+  },
   setup: Effect.map(plugin.setup, contributions => [...contributions, whenLoaded(exposeTools({ name: 'mcp-catalog', defaults: true, entries: catalogRows }))]),
 })
 
