@@ -1722,7 +1722,8 @@ export const workspaceContributions = ({
         strength: 'normal',
         run: (input, previous) =>
           Effect.gen(function* () {
-            const thread = (yield* CurrentInvocation).scope.thread
+            const invocation = yield* CurrentInvocation
+            const thread = invocation.scope.thread
             if (thread !== undefined) {
               // Storage failures are defects here: `workspace.root` has no error channel, and silently falling back to the
               // installation root would write this thread's files into the project checkout. For the same reason a
@@ -1731,11 +1732,15 @@ export const workspaceContributions = ({
               const workspace = yield* store.find(thread).pipe(Effect.orDie)
               if (Option.isSome(workspace)) return { root: workspace.value.path }
             }
-            if (Option.isNone(previous))
-              return yield* Effect.die(
-                new WorkspaceRootMissing({ message: 'workspace.root: no workspace for this thread and no installation default is registered' }),
-              )
-            return yield* previous.value(input)
+            if (Option.isSome(previous)) return yield* previous.value(input)
+            // On a server booted with project = null (e.g. from $HOME), tools-core declares workspace.root without
+            // registering an installation-wide default. A thread that names an absolute project folder (propagated into
+            // scope.project by threads' thread-project-root wrapper) still resolves to that folder.
+            const project = invocation.scope.project
+            if (project !== undefined && project.startsWith('/')) return { root: project }
+            return yield* Effect.die(
+              new WorkspaceRootMissing({ message: 'workspace.root: no workspace for this thread and no installation default is registered' }),
+            )
           }),
       }),
     ),

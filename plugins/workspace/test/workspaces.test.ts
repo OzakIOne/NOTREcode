@@ -1,10 +1,14 @@
 import { assert, describe, it } from '@effect/vitest'
+import { makeKernelWithBus } from '@notrecode/events-bus/testing'
 import { withInvocation } from '@notrecode/kernel/invocation'
+import { definePlugin } from '@notrecode/kernel/plugin'
+import { threadsPlugin } from '@notrecode/threads'
 import { fsWrite, workspaceRoot } from '@notrecode/tools-core/contracts'
 import { threadsCreate, threadsList } from '@notrecode/threads/contracts'
-import { Effect, FileSystem, Path } from 'effect'
+import { Cause, Effect, Exit, FileSystem, Path } from 'effect'
 import { SqlClient } from 'effect/sql'
 import { workspacesCreate, workspacesGet, workspacesList, workspacesRemove } from '../src/contracts.ts'
+import { workspacePlugin } from '../src/index.ts'
 import { makeStore } from '../src/store.ts'
 import { asThread, autoWorkspaceKernel, installationRoot, services, workspaceKernel } from './harness.ts'
 
@@ -46,6 +50,33 @@ describe('workspace records', () => {
       if (refused._tag === 'FsFailure') assert.include(refused.hint, 'workspaces.remove')
       assert.deepStrictEqual(yield* kernel.invoke(workspaceRoot, {}).pipe(withInvocation(asThread('t3'))), { root: installationRoot })
       assert.deepStrictEqual(yield* kernel.invoke(workspaceRoot, {}), { root: installationRoot })
+    }).pipe(Effect.provide(services)),
+  )
+
+  it.live("workspace.root answers the thread's project folder even when no installation default is registered", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem
+      const project = yield* fs.makeTempDirectoryScoped()
+      // Matches tools-core on a server booted with project = null (e.g. from $HOME): workspace.root is declared,
+      // but no installation-wide default impl is contributed.
+      const declaredWithoutDefault = definePlugin({
+        id: 'tools-core',
+        version: '1.0.0',
+        operations: [workspaceRoot],
+        setup: Effect.succeed([]),
+      })
+      const kernel = yield* makeKernelWithBus([threadsPlugin, workspacePlugin(), declaredWithoutDefault])
+      const withProject = yield* kernel.invoke(threadsCreate, { title: 'project-thread', project })
+      assert.deepStrictEqual(yield* kernel.invoke(workspaceRoot, {}).pipe(withInvocation(asThread(withProject.id))), { root: project })
+
+      // Without a workspace, a thread project, or an installation default, workspace.root still dies with WorkspaceRootMissing.
+      const withoutProject = yield* kernel.invoke(threadsCreate, { title: 'no-project-thread' })
+      const exit = yield* Effect.exit(kernel.invoke(workspaceRoot, {}).pipe(withInvocation(asThread(withoutProject.id))))
+      assert.isTrue(Exit.isFailure(exit))
+      if (Exit.isFailure(exit)) {
+        const defect = Cause.squash(exit.cause)
+        assert.strictEqual(typeof defect === 'object' && defect !== null && '_tag' in defect ? defect._tag : undefined, 'WorkspaceRootMissing')
+      }
     }).pipe(Effect.provide(services)),
   )
 
