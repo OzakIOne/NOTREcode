@@ -119,12 +119,15 @@ Compositions are data: stored, versioned, diffed and rolled back like code. Form
 
 ### Streams and subscriptions
 
-1. `aroundSubscribe` wraps the lifecycle (auth, reconnect, sharing).
-2. `mapStream` transforms per element with backpressure.
-3. `tapStream` observes.
-4. Subscription decorators supply `{ snapshot, delta }` mappers, or one pure projection applied to both.
-5. Identical subscriptions are multicast (`RcMap` keyed by `(opId, planHash, inputKey)`).
-6. `RpcMiddleware` stays transport-level only; it cannot see stream elements.
+Streams (`stream` and `subscription`) use the same six unified phases as unary operations (`packages/kernel/src/contribution.ts`), with `impl` and `around` operating on `Stream.Stream`:
+
+1. `admit` guards before the stream starts (refusing guards emit `Denied` or `Asked` to observers).
+2. `prepare` transforms the input before `around` and `impl`.
+3. `around` (`wrap(next) → next`) wraps the stream lifecycle (auth, reconnect, retry, sharing).
+4. `impl` (`run(input, previous)`) produces the stream; replacement can delegate to `previous`.
+5. `finalize` (`map(output, input) → output`) transforms per element with backpressure.
+6. `observe` (`tap(event) → void`) sees `Started`, one `Element` per element, then `Completed { elements }` or `Failed`.
+7. Subscriptions declare `onGenerationChange: 'keep' | 'restart'`; snapshot/delta framing and resume tokens live in `packages/transport`, and `RpcMiddleware` stays transport-level only (it cannot see stream elements).
 
 ### Fast path
 

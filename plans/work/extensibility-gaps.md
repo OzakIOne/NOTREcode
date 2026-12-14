@@ -45,11 +45,11 @@ fetch for first-party code (bundled map first).
 
 | Slice | What | Fails first | Depends | State |
 | ----- | ---- | ----------- | ------- | ----- |
-| X4 | Params Schemas in `slotCatalog` | `apps/web/test/slot-catalog.test.ts`: a `SlotItem` on `thread.header.actions` whose island reads an undeclared param fails | — | open |
+| X4 | Params Schemas in `slotCatalog` | `apps/web/test/slot-catalog.test.ts`: a `SlotItem` on `thread.header.actions` whose island reads an undeclared param fails | — | open (new case in existing test) |
 | X3a | `Module` decorations | shared with composability P8 / themes-v2 T6 | — | open |
 | X5 | Third-party fixture plugin and its system test (panel and slot item first) | `verification/test/third-party-parity.system.test.ts` (cachyos) | — | open |
 | X1 | `shell.frame` declaration and replacement | `apps/web/test/shell-frame.test.ts`: a fixture frame adds a region; safe mode ignores it | r40 design (landed 2026-12-06) | open |
-| X2 | TUI region slots | `apps/tui/test/regions.test.ts`: a plugin item replaces the status bar's core item; `verification/bench/tui-frame` unchanged | X4 | open |
+| X2 | TUI region slots | `apps/tui/test/regions.test.ts`: a plugin item replaces the status bar's core item; `verification/bench/tui-frame` unchanged | X4 | open (new case in existing test) |
 | X3b | `Module` TUI screens and CLI handlers | the X5 fixture's screen and command | X5, cli-core-split C3 | open |
 
 Resume here (checked on main `ruxnxxtu`, 2026-12-06): nothing built; X4, X3a and X5 are independent. X3a is the same
@@ -93,5 +93,5 @@ Alias letters cannot be removed, only repointed (`apps/cli/src/command-aliases.t
 | ----- | ---- | ----------- | ------- | ----- |
 | X7 | Rows 2–3: shell panel kinds and settings sections as registrations | `apps/web/test/shell-kinds.test.ts`: disabling the core item for `settings` leaves a "No view" panel, a plugin kind with the same id draws instead | r40 kit (landed) | open |
 | X8 | Rows 4–5: page actions and tab menu rows as contributions | `apps/web/test/tab-menu-slot.test.ts`: a plugin hides `Zen mode` and adds a row | X7 | open |
-| X9 | Rows 14–15: TUI mention providers and core screens in plugins | `apps/tui/test/core-screens.test.ts` list shrinks to 0; a fixture plugin adds a `@ticket:` kind | X2 | open |
-| X10 | Row 18: CLI special cases as declared rows | `apps/cli/test/command-aliases.test.ts`: `op` resolves through the alias table | — | open |
+| X9 | Rows 14–15: TUI mention providers and core screens in plugins | `apps/tui/test/core-screens.test.ts` list shrinks to 0; a fixture plugin adds a `@ticket:` kind | X2 | open (core-screens list not shrunk yet) |
+| X10 | Row 18: CLI special cases as declared rows | `apps/cli/test/command-aliases.test.ts`: `op` resolves through the alias table | — | open (new case in existing test) |

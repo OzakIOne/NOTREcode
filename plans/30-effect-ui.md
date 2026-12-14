@@ -43,8 +43,7 @@ thread view keeps the draft, files and run that `page.composer.*` read, and publ
 timeline and header slot bodies to Effect UI modules (agent-loop, artifacts, project-checks, agent-plan, agent-presets, presence). The
 timeline moved next (`views/timeline-component.ts`, rows on `views/timeline-facts.ts`, Markdown in
 `views/markdown-view.ts`): its slots draw each module's component as a keyed lazy child of the timeline root
-(`effect-ui/slot-items.ts`), never a second root, which would not receive its clicks. The thread panel and phase 4
-(the shell root) follow. Chunk E is done: the TUI decision is recorded in `apps/tui/README.md`
+(`effect-ui/slot-items.ts`), never a second root, which would not receive its clicks. Chunk E is done: the TUI decision is recorded in `apps/tui/README.md`
 §Framework and was verified there on 2026-11-29.
 
 ## 1. Decision and evidence
@@ -59,7 +58,7 @@ What Effect UI is (read from the upstream repository at commit `4d6d7ec`, cloned
    Foldkit successor (ports Foldkit's examples, keeps Foldkit's naming rules, LLMS.md "differs from Foldkit in five
    places"). Authors: tim-smart (Effect core) and devinjameson (Foldkit's author).
 2. Maturity: repository created 2026-11-15, 273 commits, 114 stars, version `0.0.0`, **not on npm**; snapshots only
-   from `https://pkg.pr.new/Effect-TS/ui/@effect/<pkg>@<sha>`. Peer `effect ^4.1.4`: our pinned 4.1.5 works (the PoC's
+   from `https://pkg.pr.new/Effect-TS/ui/@effect/<pkg>@<sha>`. Peer `effect ^4.1.4`: our pinned 4.1.7 works (4.1.5 at planning time; see `pnpm-workspace.yaml` and the PoC's
    typecheck and tests below). Every package of the snapshot is pinned by one sha in `pnpm-workspace.yaml`; an upgrade is
    its own commit with the PoC tests as canary. If the host disappears, vendor the MIT tarballs (documented fallback).
 3. Testing: `Story` (update only, Commands as data, end check fails on unacknowledged effects — stricter than Foldkit's),

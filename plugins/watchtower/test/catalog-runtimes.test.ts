@@ -1,4 +1,5 @@
 import { assert, describe, it } from '@effect/vitest'
+import { commandcodeProtocolId } from '../../agent-runtimes/src/protocol-commandcode.ts'
 import { builtinProtocols } from '../../agent-runtimes/src/protocols.ts'
 import { catalog } from '../src/catalog.ts'
 
@@ -9,8 +10,8 @@ import { catalog } from '../src/catalog.ts'
  * and this test holds it to the adapters `plugins/agent-runtimes/src/protocols.ts` actually registers.
  */
 
-/** Every protocol a boot resolves, plus the app-server runner a profile selects by name beside them. */
-const shipped = new Set([...builtinProtocols.map(protocol => protocol.id), 'codex-app-server'])
+/** Every protocol a boot resolves, plus the app-server runner and keyed runtimes a profile selects by name beside them. */
+const shipped = new Set([...builtinProtocols.map(protocol => protocol.id), 'codex-app-server', commandcodeProtocolId])
 
 const named = (evidence: string): ReadonlyArray<string> => Array.from(evidence.matchAll(/`([^`]+)`/g), match => match[1] ?? '')
 

@@ -93,16 +93,17 @@ and their settings), `approvals` (the approval mode) and `accounts` (the account
 
 ```text
 $ notre profiles diff mine --against web
-mine vs web: 6 setting(s)
+mine vs web: 7 difference(s)
   tracing.enabled = true  [was false · default]
   budgets.enabled = true  [was false · default]
   task-collab.enabled = true  [was false · default]
   prompt-stash.enabled = true  [was false · default]
   policies.enabled = true  [was false · default]
   references.enabled = true  [was false · default]
+  agent-plan.enabled = true  [was false · default]
 ```
 
-Six switches came from `full[plugins]`, and nothing about `full` besides its plugins: it never set an approval mode, so
+Seven switches came from `full[plugins]`, and nothing about `full` besides its plugins: it never set an approval mode, so
 `web`'s `auto-edit` is the one that applies. Read the other way, a bracketed entry narrows everything it reaches: taking
 `plugins` from a profile also takes only `plugins` from what **that** profile composes, so no further approval mode comes
 back in through two levels. `approvals` and `accounts` work the same way (`full[accounts]` keeps its declarations and
@@ -154,7 +155,7 @@ mine applies from now on; `notre profiles use --clear` returns to the defaults.
 4. A profile that changes the approval mode is switched only by a person: an agent can list and read profiles, and
    selecting one is your click or your command.
 
-`notre profiles list` marks the active one with `*` and says how it was chosen (`installation`, `home`, `project`,
+`notre profiles list` marks the active one with `✓` and says how it was chosen (`installation`, `home`, `project`,
 `invocation`):
 
 ```text
@@ -162,7 +163,7 @@ $ notre profiles list
 active: mine (installation, home)
 base: standard	packages/runtime/distribution.json	everything sets over it
   full	builtin	+tracing,budgets,backlog,task-collab,prompt-stash,policies,references,agent-plan	Every first-party plugin that makes sense for one person: tracing, budgets, the
-* mine	home	+tracing,budgets,backlog,task-collab,prompt-stash,policies,references,agent-plan	approvals auto-edit	from full[plugins] + web	Every first-party plugin, my web switches and edits without asking.
+✓ mine	home	+tracing,budgets,backlog,task-collab,prompt-stash,policies,references,agent-plan	approvals auto-edit	from full[plugins] + web	Every first-party plugin, my web switches and edits without asking.
   minimal	builtin	The defaults: only what every installation runs (threads, runs, the inbox, MCP,
   web	home	+backlog	approvals auto-edit	The plugins I keep on while working on the web app, and edits without asking.
 ```
@@ -191,7 +192,7 @@ and the rest of the installation keeps booting on the profile it had.
 
 ## Where to go next
 
-1. [Configuration](../../plugins/config/README.md): the document, the layers, where profiles live, and the eight
+1. [Configuration](../../plugins/config/README.md): the document, the layers, where profiles live, and the nine
    `profiles.*` operations the CLI, the web app, agents and MCP all call.
 2. [The profile builder](/builder/): the same composition in the browser, starting from the defaults or a built-in, with
    the diff and a `notre profiles import` string to copy.

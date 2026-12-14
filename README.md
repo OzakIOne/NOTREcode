@@ -72,8 +72,9 @@ Discover is the in-app store: search, filters by area, a page per plugin with it
 switch to turn it on. `notre plugins add` installs from a folder, git, a tarball, npm or a Claude Code plugin
 marketplace; `notre plugins publish` checks a plugin is ready to share on GitHub.
 
-Not built yet: adding your own registry sources next to the built-in catalog (decided, not started), and installs from
-remote marketplaces are not tested end to end.
+Custom catalog sources can be added next to the built-in catalog (`plugins.catalog.addSource`, from Discover or the CLI),
+and remote marketplace installs are covered by end-to-end tests (`marketplace-remote.system.test.ts`). Not built yet: a
+hosted public plugin directory.
 
 ![Discover: plugin cards with screenshots and an Enable or Disable button, and a filter column by category, state and source](docs/assets/readme-discover.png)
 
@@ -142,7 +143,8 @@ merging edits made offline.
 
 1. **A local-first sync engine.** Live views (threads, runs, the inbox) are snapshot-then-delta streams that resume
    after a dropped connection without duplicates, but the page keeps no local store: it needs the server to load.
-2. **Registry sources and a public plugin directory** (see [Discover plugins](#discover-plugins)).
+2. **A public plugin directory** — custom catalog sources work (`plugins.catalog.addSource`), but there is no hosted
+   public directory yet (see [Discover plugins](#discover-plugins)).
 
 [VISION.md](VISION.md) lists every capability with its status.
 

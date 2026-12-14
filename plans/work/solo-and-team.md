@@ -56,7 +56,7 @@ switch between the two is config editing. Multiplayer features themselves: [mult
 | M2 | `sharing-entry` and lazy switch-on | `apps/web/test/first-share.system.test.ts` (cachyos): `minimal` → press Share → preview names the plugins → apply → share dialog, one generation | M1 | open |
 | M3 | `team` profile, `team` preset removed | `packages/runtime/test/user-profiles.test.ts`: team resolves the multiplayer set and web-auth on | M4 | open |
 | M5 | Indicator and switch on web, TUI, CLI | a web scene (desktop and phone) and `apps/cli/test/profiles-use.test.ts` | M1, M3 | open |
-| M8 | `daily` preset removed | `plugins/plugin-manager/test/presets.test.ts` | — | open |
+| M8 | `daily` preset removed | `plugins/plugin-manager/test/presets.test.ts` | — | open (`daily` still in `preset-document.ts`) |
 
 Resume here (checked on main `ruxnxxtu`, 2026-12-06): nothing built (`composer-presence.ts:36` still polls,
 `preset-document.ts:74` still has `daily`); M7, M4 and M8 are independent and can start now. Slice ids name the decision
@@ -64,10 +64,10 @@ they build (the council slices below were renumbered from M9–M12 to the decisi
 
 ## Owner decisions (2026-12-06)
 
-| #   | Decision                                                                                                                                                                                          | Status    |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
-| M1  | Keep the name `minimal` (more explicit than `solo`): `minimal` becomes the true solo default described in M1 (multiplayer plugins off, switched on at the first share/invite/pair). No `solo` id. | `DECIDED` |
-| M8  | Delete the `daily` preset (duplicate of `essentials`).                                                                                                                                            | `DECIDED` |
+Folded into §2 above:
+
+- **M1** (`DECIDED`): Keep the name `minimal` (more explicit than `solo`): `minimal` becomes the true solo default described in M1 (multiplayer plugins off, switched on at the first share/invite/pair). No `solo` id.
+- **M8** (`DECIDED`): Delete the `daily` preset (duplicate of `essentials`).
 
 ## 5. Blind council 2026-12-06 (per-question seats), verified
 
@@ -96,6 +96,6 @@ Q5 (solo and multiplayer): Sol 6.5 (solo 7.5, multiplayer 7, switching 5), Opus 
 | Slice | What | Fails first | Depends | State |
 | ----- | ---- | ----------- | ------- | ----- |
 | M12 | TUI profile check | `apps/cli/test/thin-tui.test.ts`: `NOTRECODE_PROFILE=team notre tui` stays in-process | — | open |
-| M13 | Private default | `plugins/members/test/policy.test.ts`: a new thread on an organisation installation is visible to its creator only | M3 | open |
+| M13 | Private default | `plugins/members/test/policy.test.ts`: a new thread on an organisation installation is visible to its creator only | M3 | open (`defaultVisibility` still `'shared'` in `plugins/members`) |
 | M14 | Explicit draft publish | `apps/web/test/shared-composer.test.ts`: a second watcher sees an empty draft until "Share draft" | — | open |
-| M11 | Presets with removals | `plugins/plugin-manager/test/presets.test.ts`: applying a preset with `enabled: false` turns the plugin off, undo restores | M8 | open |
+| M11 | Presets with removals | `plugins/plugin-manager/test/presets.test.ts`: applying a preset with `enabled: false` turns the plugin off, undo restores | M8 | ◐ (`offline` preset uses `enabled: false`; preset undo still never disables a plugin) |

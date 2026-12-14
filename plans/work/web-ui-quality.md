@@ -66,12 +66,12 @@ Ranks 1–5 extend that kit; nothing here defines components the kit already own
 
 | Slice | What | Fails first | Depends | State |
 | ----- | ---- | ----------- | ------- | ----- |
-| U1 | Layer and size tokens, focus utilities (Q2–Q4) | `apps/web/test/styles.test.ts`: a raw `zIndex` number fails; the px-literal ratchet fails above 788 | — | open |
+| U1 | Layer and size tokens, focus utilities (Q2–Q4) | `apps/web/test/styles.test.ts`: a raw `zIndex` number fails; the px-literal ratchet fails above 788 | — | open (new guard in existing test) |
 | U2 | Surface primitive; palette and picker migrated (Q1, Q5, rank 7) | `apps/web/test/palette-focus.system.test.ts`: archiving from the palette keeps focus inside it (today: the rail) | r40 kit (landed), U1 | open |
 | U3 | Review split lanes and highlight (Q7) | `plugins/reviews/test/review-split.test.ts`: an added line in split mode sits in the new column | — | open |
-| U4 | Type rules test and fixes (Q6) | `apps/web/test/styles.test.ts`: the uppercase list above fails | — | open |
+| U4 | Type rules test and fixes (Q6) | `apps/web/test/styles.test.ts`: the uppercase list above fails | — | open (new guard in existing test) |
 | U5 | Thread column defaults and composer overflow menu (rank 10) | a web scene at 1280 and 390 px; the visual council median ≥ 8 | U2 | open |
-| U7 | Press as a fill shift (Q9): `packages/design/src/preset.ts:339`, `packages/web-plugin/src/button-classes.ts:18`, `packages/web-plugin/src/panel.ts:450`, `apps/web/src/web/shell/thread/composer-bar.ts:34`, `apps/web/src/web/views/discover-component.ts:385` | `packages/design/test/preset.test.ts`: no `:active` rule sets `transform`; the active button's background differs from its hover | — | open |
+| U7 | Press as a fill shift (Q9): `packages/design/src/preset.ts:339`, `packages/web-plugin/src/button-classes.ts:18`, `packages/web-plugin/src/panel.ts:450`, `apps/web/src/web/shell/thread/composer-bar.ts:34`, `apps/web/src/web/views/discover-component.ts:385` | `packages/design/test/preset.test.ts`: no `:active` rule sets `transform`; the active button's background differs from its hover | — | ◐ (`preset.ts` and `button-classes.ts` use fill shift; `preset.test.ts` guard still missing) |
 | U6 | DESIGN.md:218 corrected (rank 12) | doc only | — | built (2026-12-06 review) |
 
 Resume here (checked on main `ruxnxxtu`, 2026-12-06): U6 built; U1, U3 and U4 are independent; U2 may start (the r40

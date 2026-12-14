@@ -6,7 +6,7 @@ back. Two of those lanes are official provider CLIs: `codex exec --json` (OpenAI
 
 This page is the recipe that qualifies one worker for those two lanes, and the record it must produce.
 [`plugins/agent-runtimes/test/fleet-official-clis.system.test.ts`](../../plugins/agent-runtimes/test/fleet-official-clis.system.test.ts)
-is the executable half: four scripted journeys plus two consent-gated canaries. It proves the wiring — protocol
+is the executable half: five scripted journeys plus two consent-gated canaries. It proves the wiring — protocol
 selection, profile isolation, the setup receipt, the edit hand-back, the resume marker, the usage receipt and the
 publication boundary. It does **not** prove a subscription is healthy, and it never spends a provider turn.
 
@@ -50,7 +50,7 @@ detail (`runs.get`, or `notre runs get <runId>`) and keep them next to the worke
 
 A lane that ran on the wrong host, in another profile, or in the coordinator's own workspace fails these fields instead
 of passing quietly: the markers name the `cwd`, the profile and the receipt path, and the digest covers the content that
-actually arrived. Breaking the worker binding (leasing the account as `host: 'local'`) turns three of the four scripted
+actually arrived. Breaking the worker binding (leasing the account as `host: 'local'`) turns four of the five scripted
 cases red on unchanged production code.
 
 ## The publication boundary
@@ -79,7 +79,7 @@ a test's. Provision the profile per the fleet account rules (one profile per acc
 
 ## What was and was not run
 
-This recipe was executed on `Darwin arm64`, Node `v24.21.0`, with the scripted fixtures: four cases green, two canaries
+This recipe was executed on `Darwin arm64`, Node `v24.21.0`, with the scripted fixtures: five cases green, two canaries
 skipped for lack of consent. The live checks against a real provider — a Codex turn on the macOS worker and a Vibe turn
 on the Linux worker, with the session and usage receipts above — were **not run**: they need the owner's consent plus an
 independently granted Codex device profile and a keyed Vibe profile on the target itself.
