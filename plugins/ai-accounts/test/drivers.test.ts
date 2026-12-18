@@ -230,6 +230,25 @@ describe('quota parsing', () => {
     assert.match(signedOut.unavailable ?? '', /accounts\.login/)
     assert.deepStrictEqual(signedOut.windows, [])
 
+    // OpenCode 2.6 answers `location` as an object: still the same windows.
+    const current = Option.getOrThrow(
+      probe.parse([
+        JSON.stringify({
+          location: { directory: '/repo' },
+          data: { workspace: { id: 'w' }, go: { weekly: { percent: 28, limited: false, resetsAt: 1_797_811_200_000 } }, budgets: [] },
+        }),
+      ]),
+    )
+    assert.deepStrictEqual(current.windows, [
+      { id: 'weekly', label: 'Weekly', kind: 'weekly', usedPercent: 28, resetsAt: 1_797_811_200_000, windowMinutes: 10_080 },
+    ])
+    assert.isNull(current.unavailable)
+
+    // A JSON reply in a shape this driver does not read is not an old OpenCode: no update advice.
+    const unread = Option.getOrThrow(probe.parse([JSON.stringify({ data: { go: { weekly: { percent: 'high' } } } })]))
+    assert.notMatch(unread.unavailable ?? '', /update opencode/)
+    assert.match(unread.unavailable ?? '', /shape notrecode does not read/)
+
     // An OpenCode before the endpoint answers 404: name the minimum version to update to.
     const old = Option.getOrThrow(probe.parse(['opencode: HTTP 404 /api/experimental/usage/limits']))
     assert.match(old.unavailable ?? '', /2\.2\.0/)

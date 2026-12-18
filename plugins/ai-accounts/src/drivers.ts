@@ -391,7 +391,8 @@ const OpencodeUsageWindow = Schema.Struct({
   resetsAt: Schema.optionalKey(Schema.NullOr(Schema.Number)),
 })
 const OpencodeUsageLimits = Schema.Struct({
-  location: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  /** A string before 2.6, `{ directory }` from 2.6 on; nothing here reads it. */
+  location: Schema.optionalKey(Schema.Unknown),
   data: Schema.NullOr(
     Schema.Struct({
       workspace: Schema.optionalKey(Schema.Unknown),
@@ -426,12 +427,15 @@ const opencodeWindow = (
 
 const opencodeQuota = (lines: ReadonlyArray<string>): Option.Option<QuotaReading> => {
   // `opencode api` pretty-prints its reply, so decode the whole stdout rather than one line.
-  const decoded = decodeOpencodeUsage(Option.getOrUndefined(parseJson(lines.join('\n'))))
+  const json = parseJson(lines.join('\n'))
+  const decoded = decodeOpencodeUsage(Option.getOrUndefined(json))
   if (Option.isNone(decoded))
     return Option.some({
       windows: [],
       extraUsage: null,
-      unavailable: `opencode before ${opencodeUsageMinimum} cannot read Go usage limits (the endpoint answers HTTP 404); update opencode, then read the quota again.`,
+      unavailable: Option.isSome(json)
+        ? 'OpenCode answered its usage limits in a shape notrecode does not read; the Go windows stay unknown until notrecode reads it.'
+        : `opencode before ${opencodeUsageMinimum} cannot read Go usage limits (the endpoint answers HTTP 404); update opencode, then read the quota again.`,
     })
   const data = decoded.value.data
   if (data === null)
