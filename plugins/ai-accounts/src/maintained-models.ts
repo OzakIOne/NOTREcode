@@ -91,9 +91,10 @@ export const maintainedModelIds = {
   ],
   /**
    * Vibe's built-in chat models on Mistral's API (https://docs.mistral.ai/vibe/code/cli/configuration, "Providers and
-   * models", read 2026-12-06), plus the one this harness asks for by default (`agent-runtimes`' `vibeDefaultModel`).
+   * models", read 2026-12-06), plus the one this harness asks for by default (`agent-runtimes`' `vibeDefaultModel`), and
+   * Mistral 5 Flash and Nano as Vibe 3.2's own model list names them (2026-12-18), before the docs list them.
    */
-  vibe: ['mistral-large-4-0', 'mistral-medium-latest', 'zai-glm-5-3', 'zai-glm-5-3-flash', 'deepseek-v4-1-flash-1017'],
+  vibe: ['mistral-5-0-flash', 'mistral-5-0-nano', 'mistral-large-4-0', 'mistral-medium-latest', 'zai-glm-5-3', 'zai-glm-5-3-flash', 'deepseek-v4-1-flash-1017'],
 } satisfies Readonly<Record<CliKind, ReadonlyArray<string>>>
 
 /**
