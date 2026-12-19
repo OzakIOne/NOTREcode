@@ -168,8 +168,12 @@ events.publish
 events.recent
 events.watch
 federation.installation.info
+fleet.candidates
 fleet.drain
 fleet.enroll
+fleet.hostForget
+fleet.hostSet
+fleet.hosts
 fleet.run
 fleet.workers
 fs.applyPatch
@@ -412,6 +416,7 @@ sessions.settings.preview
 sessions.show
 sessions.sources
 shell.environment
+shell.guard
 shell.kill
 shell.output
 shell.run
@@ -420,6 +425,7 @@ skills.get
 skills.import
 skills.importable
 skills.list
+skills.loaded
 skills.remove
 spaces.create
 spaces.get

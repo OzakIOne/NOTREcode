@@ -1,4 +1,4 @@
-import { Command, Component, Subscription, UiSchema, type View } from '@effect/ui'
+import { Command, Component, Mount, Subscription, UiSchema, type View } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import { css } from '@notrecode/design/css'
 import { IslandEvents, type IslandModule } from '@notrecode/web-plugin'
@@ -9,8 +9,8 @@ import { describeError } from '@notrecode/web-plugin/errors'
 import { panelClasses, panelIcons, PanelParts } from '@notrecode/web-plugin/panel'
 import { SelectField } from '@notrecode/web-plugin/select-field'
 import { PanelUrl } from '@notrecode/web-plugin/url-state'
-import { visibleTick } from '@notrecode/web-plugin/visibility'
-import { Effect, Schema, Stream } from 'effect'
+import { activeTick } from '@notrecode/web-plugin/visibility'
+import { Effect, Queue, Schema, Stream } from 'effect'
 import {
   HostMetrics,
   HostLimitStatus,
@@ -35,14 +35,17 @@ import { HostFormat } from './format.ts'
  * top — CPU, Memory, Load, Disk and Network, each a current value over its history — then what notrecode causes on the
  * machine, one row per owner, then htop's and Activity Monitor's process table: sortable columns, one filter field, a
  * notrecode / All scope, and End on the rows notrecode owns, asked once on the row as btop does. It polls every two
- * seconds while open and not paused; the history is the server's, so a reopened panel keeps its charts.
+ * seconds while open, drawn and in use (every ten once untouched for 30 s) and not paused; the history is the server's, so a reopened panel keeps its charts.
  *
  * Grafana's instance picker and Netdata's node filter put the machine in the header: this one, the paired hosts
- * (read through `peers.call`) and the fleet workers, which answer no reading and say so, with what they last reported
- * and how to make them readable. The pick is in the URL, so a link opens the machine it names.
+ * (read through `peers.call`) and the fleet workers (read through the fleet coordinator). The pick is in the URL, so a
+ * link opens the machine it names.
  */
 
 const pollEvery = '2 seconds'
+/** The pace once nobody has touched the page for `idleAfter`: the charts still move, at a fifth of the reads. */
+const idlePollEvery = '10 seconds'
+const idleAfter = '30 seconds'
 const rowLimit = 200
 /** Owners listed under "NOTREcode on this machine"; the table's filter reaches the rest. */
 const ownerRows = 20
@@ -58,8 +61,11 @@ const keyOf = (target: HostTarget): string => {
   return workerKey(target.id)
 }
 
-/** What host.metrics takes for a key: nothing for this machine, the resource for a paired host; a worker is never read. */
-const hostOf = (key: string): string | null => (key === '' || key.startsWith('worker:') ? null : key)
+/** The URL key a read carries: null for this machine. */
+const hostOf = (key: string): string | null => (key === '' ? null : key)
+
+/** What host.metrics and host.processes take for a key: nothing for this machine, a paired host's resource, a worker's id. */
+const machineOf = (key: string | null) => (key === null ? {} : key.startsWith('worker:') ? { worker: key.slice('worker:'.length) } : { host: key })
 
 export const HostMessage = UiSchema.TaggedEnum({
   ReadUrl: { host: Schema.String },
@@ -73,6 +79,7 @@ export const HostMessage = UiSchema.TaggedEnum({
   Typed: { value: Schema.String },
   ClickedOwner: { label: Schema.String },
   ClickedPause: {},
+  Drawn: { drawn: Schema.Boolean },
   ClickedEnd: { pid: Schema.Int },
   CancelledEnd: {},
   ConfirmedEnd: { pid: Schema.Int },
@@ -92,16 +99,19 @@ type ViewInput = typeof ViewInput.Type
 const processesAsk = (input: ViewInput) => {
   const ask = { sort: input.sort, query: input.query, limit: rowLimit }
   const scoped = input.scope === null ? ask : { ...ask, scope: input.scope }
-  return input.host === null ? scoped : { ...scoped, host: input.host }
+  return { ...scoped, ...machineOf(input.host) }
 }
 
-/** One reading: the machine and the processes, read together so the table and the tiles never disagree on the moment. */
-const read = (client: KernelClient['Service'], input: ViewInput) =>
+/**
+ * One reading: the machine and the processes, read together so the table and the tiles never disagree on the moment.
+ * `limits: false` leaves the spawn limits out (answered as none), for a poll that already read none configured.
+ */
+const read = (client: KernelClient['Service'], input: ViewInput & { readonly limits: boolean }) =>
   Effect.all(
     [
-      client.invoke(hostMetrics, input.host === null ? {} : { host: input.host }),
+      client.invoke(hostMetrics, machineOf(input.host)),
       client.invoke(hostProcesses, processesAsk(input)),
-      input.host === null ? client.invoke(hostLimits, {}) : Effect.succeed({ limits: [] }),
+      input.host === null && input.limits ? client.invoke(hostLimits, {}) : Effect.succeed({ limits: [] }),
     ],
     { concurrency: 'unbounded' },
   ).pipe(
@@ -121,7 +131,7 @@ export class LoadHost extends Command.Service<LoadHost>()('host-monitor/LoadHost
     Effect.gen(function* () {
       const client = yield* KernelClient
 
-      return (input: ViewInput) => read(client, input)
+      return (input: ViewInput) => read(client, { ...input, limits: true })
     }),
   )
 }
@@ -200,6 +210,8 @@ const HostModel = Schema.Struct({
   sort: ProcessSort,
   query: Schema.String,
   paused: Schema.Boolean,
+  /** False while the panel waits behind a tab or is folded away: its view stays, its poll stops. */
+  drawn: Schema.Boolean,
   /** The pid whose End is being asked about on its row; 0 when none. */
   confirming: Schema.Int,
   busy: Schema.Boolean,
@@ -878,21 +890,8 @@ const ask = (model: HostModel, change: Partial<ViewInput> = {}) =>
 
 const targetOf = (model: HostModel): HostTarget | undefined => model.targets?.find(target => keyOf(target) === model.target)
 
-/** Netdata's offline node: what the machine is, why nothing there answers, what it last said and the one step that fixes it. */
-const unreadableView = HostDef.fragment((h, target: Extract<HostTarget, { readonly _tag: 'Worker' }>) => {
-  const reported = [
-    target.freeDiskBytes === null ? '' : `${HostFormat.bytes(target.freeDiskBytes)} disk free`,
-    target.freeMemoryBytes === null ? '' : `${HostFormat.bytes(target.freeMemoryBytes)} memory free`,
-  ].filter(Boolean)
-  return h.div.attr('data-host-unreadable', target.id).children(
-    PanelParts.empty(h, {
-      icon: panelIcons.search,
-      title: `${target.name} is not readable from here`,
-      text: `${target.connected ? 'Connected fleet worker' : 'Fleet worker, offline'}${reported.length === 0 ? '' : ` · last reported ${reported.join(', ')}`}. It ${target.reason.replace(/^a fleet worker /u, '')}. ${target.hint}`,
-      marker: 'data-host-worker',
-    }),
-  )
-})
+/** The select reads '' as nothing picked, so this machine's URL key '' needs its own option value. */
+const localPick = 'local'
 
 const pickerView = HostDef.fragment((h, model: HostModel) => {
   const targets = model.targets ?? []
@@ -903,16 +902,49 @@ const pickerView = HostDef.fragment((h, model: HostModel) => {
       props: {
         id: 'host-target',
         label: 'Machine',
-        value: model.target,
+        value: model.target === '' ? localPick : model.target,
         options: targets.map(target => ({
-          value: keyOf(target),
-          label: target._tag === 'Worker' ? `${target.name} · fleet worker` : target._tag === 'Paired' ? `${target.name} · paired` : target.name,
+          value: target._tag === 'Local' ? localPick : keyOf(target),
+          label: `${target.name} · ${target._tag === 'Worker' ? 'fleet worker' : target._tag === 'Paired' ? 'paired' : 'this machine'}`,
         })),
       },
-      onEmit: ({ value }) => HostMessage.PickedHost({ value }),
+      onEmit: ({ value }) => HostMessage.PickedHost({ value: value === localPick ? '' : value }),
     }),
   )
 })
+
+/**
+ * The open panel's readings: every 2 s while someone uses the page, every 10 s once nobody has for 30 s, none while the
+ * page is hidden. The spawn limits are read again only while some are configured; opening the panel or any action reads them.
+ */
+export const pollReadings = (model: HostModel) =>
+  activeTick({ every: pollEvery, idleEvery: idlePollEvery, idleAfter }).pipe(
+    Stream.mapEffect(() =>
+      KernelClient.use(client =>
+        read(client, { host: hostOf(model.target), scope: model.scope, sort: model.sort, query: model.query, limits: model.limits.length > 0 }),
+      ),
+    ),
+  )
+
+/** Whether the panel is on screen: a panel behind a tab or folded away has no box, so it stops intersecting. */
+const PanelDrawn = Mount.makeStream('HostPanelDrawn', { args: {} }, (node: Element) =>
+  Stream.callback<boolean>(queue =>
+    Effect.acquireRelease(
+      Effect.sync(() => {
+        if (typeof IntersectionObserver === 'undefined') return undefined
+        const observer = new IntersectionObserver(entries => {
+          const last = entries.at(-1)
+          if (last !== undefined) Queue.offerUnsafe(queue, last.isIntersecting)
+        })
+        observer.observe(node)
+        return observer
+      }),
+      observer => Effect.sync(() => observer?.disconnect()),
+    ).pipe(Effect.andThen(Effect.never)),
+  ),
+)
+
+export const panelDrawn = PanelDrawn({}).pipe(Mount.map(drawn => HostMessage.Drawn({ drawn })))
 
 export const HostNoDeps = HostDef.make({
   init: $ =>
@@ -929,6 +961,7 @@ export const HostNoDeps = HostDef.make({
       sort: 'cpu',
       query: '',
       paused: false,
+      drawn: true,
       confirming: 0,
       busy: false,
     }).run(
@@ -939,16 +972,15 @@ export const HostNoDeps = HostDef.make({
     // The opening read and every Back or Forward: a machine already shown (or already refused) is not read twice.
     ReadUrl: ($, { host }) => {
       if (host === $.model.target && ($.model.metrics !== null || $.model.error !== '')) return $
-      const next = $.evolve({ target: host, metrics: null, processes: [], limits: [], matched: 0, error: '', confirming: 0 })
-      return host.startsWith('worker:') ? next : next.run(ask({ ...$.model, target: host }))
+      return $.evolve({ target: host, metrics: null, processes: [], limits: [], matched: 0, error: '', confirming: 0 }).run(ask({ ...$.model, target: host }))
     },
     TargetsLoaded: ($, { targets }) => $.evolve({ targets }),
     PickedHost: ($, { value }) => {
       if (value === $.model.target) return $
-      const next = $.evolve({ target: value, metrics: null, processes: [], limits: [], matched: 0, error: '', notice: '', confirming: 0 }).run(
+      return $.evolve({ target: value, metrics: null, processes: [], limits: [], matched: 0, error: '', notice: '', confirming: 0 }).run(
         hostUrl.save({ host: value }, 'push'),
+        ask({ ...$.model, target: value }),
       )
-      return value.startsWith('worker:') ? next : next.run(ask({ ...$.model, target: value }))
     },
     Retried: $ => $.evolve({ error: '' }).run(ask($.model)),
     Loaded: ($, { metrics, processes, matched, scope, limits }) => $.evolve({ metrics, processes, limits, matched, scope, error: '' }),
@@ -961,6 +993,7 @@ export const HostNoDeps = HostDef.make({
     Typed: ($, { value }) => $.evolve({ query: value }).run(ask($.model, { query: value })),
     ClickedOwner: ($, { label }) => $.evolve({ query: label, scope: 'notrecode' }).run(ask($.model, { scope: 'notrecode', query: label })),
     ClickedPause: $ => $.evolve({ paused: !$.model.paused }),
+    Drawn: ($, { drawn }) => (drawn === $.model.drawn ? $ : drawn ? $.evolve({ drawn }).run(ask($.model)) : $.evolve({ drawn })),
     ClickedEnd: ($, { pid }) => $.evolve({ confirming: pid, notice: '' }),
     CancelledEnd: $ => $.evolve({ confirming: 0 }),
     ConfirmedEnd: ($, { pid }) => ($.model.busy ? $ : $.evolve({ busy: true }).run(EndProcess.make({ pid }))),
@@ -979,17 +1012,10 @@ export const HostNoDeps = HostDef.make({
   },
   subscriptions: ({ model }) => [
     Subscription.make('hostUrl', hostUrl.changes.pipe(Stream.map(values => HostMessage.ReadUrl(values)))),
-    // A worker answers no reading, and a paired host that did not answer waits for Retry instead of asking every tick.
-    model.paused || model.target.startsWith('worker:') || (model.target !== '' && model.error !== '')
+    // A paired host or a worker that did not answer waits for Retry instead of asking every tick.
+    model.paused || !model.drawn || (model.target !== '' && model.error !== '')
       ? false
-      : Subscription.make('poll', `${model.target}|${model.scope}|${model.sort}|${model.query}`, () =>
-          visibleTick(pollEvery).pipe(
-            Stream.drop(1),
-            Stream.mapEffect(() =>
-              KernelClient.use(client => read(client, { host: hostOf(model.target), scope: model.scope, sort: model.sort, query: model.query })),
-            ),
-          ),
-        ),
+      : Subscription.make('poll', `${model.target}|${model.scope}|${model.sort}|${model.query}`, () => pollReadings(model)),
   ],
   view: (h, model) => {
     const target = targetOf(model)
@@ -998,6 +1024,7 @@ export const HostNoDeps = HostDef.make({
       .attr('id', 'host-panel')
       .attr('data-panel-page', '')
       .attr('aria-busy', String(model.metrics === null && model.error === ''))
+      .onMount(panelDrawn)
       .class(classes(panelClasses.page, phoneTargets))
       .children(
         PanelParts.header(h, {
@@ -1021,29 +1048,30 @@ export const HostNoDeps = HostDef.make({
             : PanelParts.error(h, {
                 message: `${name} is not reachable: ${model.error}`,
                 id: 'host-error',
-                recovery: 'Check that it is online and still shares its host readings (`notre peers list`), or pick This machine.',
+                recovery:
+                  target?._tag === 'Worker'
+                    ? 'Check that the worker is connected (`notre fleet workers`), or pick This machine.'
+                    : 'Check that it is online and still shares its host readings (`notre peers list`), or pick This machine.',
                 action: { label: 'Retry', onPress: HostMessage.Retried() },
               }),
         model.notice === '' ? [] : h.p.attr('id', 'host-notice').attr('role', 'status').class(panelClasses.notice).children(model.notice),
-        target?._tag === 'Worker'
-          ? unreadableView(h, target)
-          : model.metrics === null
-            ? model.error === ''
-              ? PanelParts.loading(h, { label: `Reading ${name}`, rows: 4, marker: 'data-host-loading' })
-              : []
-            : [
-                surplusView(h, model),
-                tilesView(h, model.metrics),
-                model.metrics.unavailable.length === 0
-                  ? null
-                  : h.p
-                      .attr('data-host-unavailable', '')
-                      .class(panelClasses.note)
-                      .children(model.metrics.unavailable.map(entry => `${entry.probe}: ${entry.reason}. ${entry.hint}`).join(' ')),
-                threadsView(h, model.metrics),
-                notrecodeView(h, model.metrics),
-                processesView(h, model),
-              ],
+        model.metrics === null
+          ? model.error === ''
+            ? PanelParts.loading(h, { label: `Reading ${name}`, rows: 4, marker: 'data-host-loading' })
+            : []
+          : [
+              surplusView(h, model),
+              tilesView(h, model.metrics),
+              model.metrics.unavailable.length === 0
+                ? null
+                : h.p
+                    .attr('data-host-unavailable', '')
+                    .class(panelClasses.note)
+                    .children(model.metrics.unavailable.map(entry => `${entry.probe}: ${entry.reason}. ${entry.hint}`).join(' ')),
+              threadsView(h, model.metrics),
+              notrecodeView(h, model.metrics),
+              processesView(h, model),
+            ],
       )
   },
 })

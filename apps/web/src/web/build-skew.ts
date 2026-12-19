@@ -7,8 +7,9 @@ import { Effect, Queue, Stream } from 'effect'
  * (`build-swap.ts`), the way Vite's HMR stops at a module that accepts its update and Linear or Figma ship a client: the
  * stylesheet first (atomic, so the new one only adds rules), then the views that changed, each loaded from the new build
  * before its drawn body goes (make-before-break, `Registry.reload`); the address, the layout and the drafts never move.
- * When the shell changed, or a view cannot load from the new build, nothing is swapped and the page asks for a reload
- * ("Reload to update" in the shell's bar): the person chooses the moment, never a reload under their typing.
+ * When the shell changed, or a view cannot load from the new build, nothing is swapped and the page needs a reload:
+ * with `web.reloadOnUpdate` it reloads at a moment that loses nothing (`reload-moment.ts`), otherwise "Reload to update"
+ * in the shell's bar lets the person choose it.
  */
 
 /** The build this page was served with; a page from a dev server has none and never swaps. */

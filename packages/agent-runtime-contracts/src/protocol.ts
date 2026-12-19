@@ -1,7 +1,9 @@
+import type { Effect } from 'effect'
 import { Option, Schema } from 'effect'
+import type { ChildProcessSpawner } from 'effect/process'
 import type { ExternalEvent } from './events.ts'
 import type { ExternalProtocolId } from './ids.ts'
-import type { ExternalReasoningEffort } from './turn.ts'
+import type { ExternalAgentFailure, ExternalReasoningEffort } from './turn.ts'
 
 /**
  * The MCP server a wrapped CLI is handed for one turn: notrecode itself, as `notre mcp serve` on stdio, so a turn on a
@@ -15,6 +17,11 @@ export const McpGatewayServer = Schema.Struct({
   args: Schema.Array(Schema.String),
   /** Variables the server process needs on top of the CLI's own environment (`NOTRECODE_HOME`). */
   env: Schema.Record(Schema.String, Schema.String),
+  /**
+   * The shell command line a CLI's own shell tool hook runs (`notre agent-runtimes shell-hook` against the same
+   * installation), so a command the CLI runs itself meets the guards `shell.run` applies. Absent when the setting is off.
+   */
+  shellHook: Schema.optionalKey(Schema.String),
 })
 export type McpGatewayServer = typeof McpGatewayServer.Type
 
@@ -227,6 +234,23 @@ export interface ExternalProtocol {
    * `question` wait: its runtime declares the answers that wait offers instead of Approve and Reject.
    */
   readonly asksQuestions?: true
+  /**
+   * Work the CLI needs done in its own home before a turn starts it, run with the turn's binary, environment and gateway
+   * (Codex records its trust in notrecode's shell hook). A failure fails the turn before the CLI starts.
+   */
+  readonly prepareLaunch?: (launch: ExternalLaunch) => Effect.Effect<unknown, ExternalAgentFailure>
+}
+
+/** What a turn starts its CLI with, for `ExternalProtocol.prepareLaunch`. */
+export interface ExternalLaunch {
+  readonly spawner: ChildProcessSpawner.ChildProcessSpawner['Service']
+  readonly binary: string
+  readonly extraArgs: ReadonlyArray<string>
+  readonly gateway: McpGatewayServer | null | undefined
+  readonly cwd: string
+  readonly environment: Readonly<Record<string, string | undefined>>
+  /** Whether `environment` is laid over the server's own environment or is the whole of it. */
+  readonly extendEnv: boolean
 }
 
 /**

@@ -73,7 +73,10 @@ several, fails with that reason and is observed again next interval.
 agent and model of the thread's last turn; a thread with an active turn joins it (the message is read at its next step:
 coalescing, PC3). `StartRun { kind, input }`, `Invoke { operation, input }`, `Signal { event, runId?, data? }` (delivers to
 a run parked in `awaitEvent`), and `Steps { steps }`: the same four actions in order, inside one fire, where a later step
-reads the earlier outputs as `{{steps.<n>.<field>}}` (0-based: `{{steps.0.runId}}`, `{{steps.1.participant}}`). Strings are
+reads the earlier outputs as `{{steps.<n>.<field>}}` (0-based: `{{steps.0.runId}}`, `{{steps.1.participant}}`). To resume a
+turn that stopped or failed (an account spend limit) without posting a message, a timer fires
+`Invoke { operation: "agent.run", input: { threadId, agent, retry: true } }`: with nothing pending, the last turn runs again
+(without `retry`, agent.run refuses with `NothingToRun`). Strings are
 templates: `{{event.summary}}`, `{{event.data.url}}`, `{{trigger.name}}`, `{{steps.<n>.<field>}}`; a string that is
 exactly one placeholder keeps the JSON type. `triggers.create` checks every `{{event.…}}` path against the payload its
 source declares (`triggers.sources`): a path the source's events do not carry is refused with the paths they do, and a

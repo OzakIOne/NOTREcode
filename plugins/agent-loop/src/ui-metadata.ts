@@ -54,7 +54,7 @@ export const questionsCard = {
   },
   rows: {
     list: 'card',
-    label: ['{text}'],
+    label: ['{cardText}'],
     detail: ['{cardDetail}'],
     value: ['{cardValue}'],
     // The answer under "Latest answer" carries the answered glyph instead of a dot.
@@ -73,6 +73,12 @@ export const questionsCard = {
     },
     open: { command: 'page.panel.open', input: { kind: 'questions.questions', params: { thread: '{threadId}', item: '{id}' } } },
   },
+  // What still waits first; what was answered and every question a press away, the panel's own filters in small.
+  tabs: [
+    { value: 'unanswered', label: 'Unanswered', list: 'unanswered' },
+    { value: 'answered', label: 'Answered', list: 'answered' },
+    { value: 'all', label: 'All', list: 'rows' },
+  ],
   actions: [
     {
       id: 'open-questions',
@@ -110,6 +116,20 @@ export const questionTimelineCard = {
   slot: 'timeline.card:questions.ask',
   id: 'questions.card',
   title: 'Question',
+  source: { _tag: 'Island', module: '@notrecode/agent-loop/ui/question-card' },
+} satisfies UiContribution
+
+/**
+ * The thread's waiting questions above the composer, answered there (t3code's pending-input banner, dshfiles' form over
+ * the composer): asks that let the agent work on and ones a subagent passed up. Closest to the composer under the queue.
+ */
+export const questionDockItem = {
+  _tag: 'SlotItem',
+  plugin: 'agent-loop',
+  slot: 'thread.composer.dock',
+  id: 'questions.dock',
+  rank: 450,
+  title: 'Questions',
   source: { _tag: 'Island', module: '@notrecode/agent-loop/ui/question-card' },
 } satisfies UiContribution
 

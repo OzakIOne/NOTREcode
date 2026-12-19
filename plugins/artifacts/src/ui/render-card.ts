@@ -10,7 +10,7 @@ import { describeError } from '@notrecode/web-plugin/errors'
 import { registryVersions, slotItems } from '@notrecode/web-plugin/slot-items'
 import { Effect, Option, Schema, Stream } from 'effect'
 import { artifactsGet } from '../contracts.ts'
-import { sandboxedPage } from '@notrecode/web-plugin/sandboxed-page'
+import { FitFrame, sandboxedPage } from '@notrecode/web-plugin/sandboxed-page'
 
 /**
  * The page and diagram card under an `artifacts.put` tool row (`timeline.card:artifacts.put`), reimplementing
@@ -156,14 +156,14 @@ const RenderCardDef = Html.component({ name: 'ArtifactCard', model: RenderCardMo
 const caption = (card: RenderCard): string => `${card.title}${card.truncated ? ` (shortened to ${maxChars.toLocaleString('en')} characters)` : ''}`
 
 /** The stored page in its sandboxed frame: scripts run on an opaque origin, and its document allows no network. */
-const pageFrame = RenderCardDef.fragment((h, card: RenderCard, full: boolean) =>
-  h.iframe
+const pageFrame = RenderCardDef.fragment((h, card: RenderCard, full: boolean) => {
+  const frame = h.iframe
     .attr('aria-label', card.title)
     .attr('sandbox', 'allow-scripts')
     .attr('referrerpolicy', 'no-referrer')
     .attr('srcdoc', sandboxedPage(card.source))
-    .class(full ? styles.fullFrame : styles.frame),
-)
+  return full ? frame.class(styles.fullFrame) : frame.class(styles.frame).onMount(FitFrame({ label: card.title, min: 48, max: 360 }))
+})
 
 /** The diagram through the diagrams plugin's `markdown.code:mermaid` item, or its source when no plugin draws it. */
 const diagram = RenderCardDef.fragment((h, card: RenderCard, key: string) => {

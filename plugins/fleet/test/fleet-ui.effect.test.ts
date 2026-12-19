@@ -14,6 +14,7 @@ import {
   ListenAndEnroll,
   LoadCandidates,
   LoadHosts,
+  LoadReadings,
   LoadTitles,
   SetHost,
   Tick,
@@ -37,6 +38,20 @@ const inHost = (id: string, locator: Locator.Locator) => Locator.inside(host(id)
 const toggle = (id: string) => inHost(id, Locator.attr('aria-expanded'))
 const join = 'notre worker join ws://100.64.0.7:7341 --token 0f1e2d'
 const untitled = HostsMessage.Titled({ titles: { 't-1': '' } })
+const unread = HostsMessage.Read({ readings: {}, local: null })
+// The populated scene's own `host.metrics` answers, keyed by the worker each one answers for (none: this machine).
+const sceneReadings =
+  populated?.fixtures.flatMap(fixture => {
+    if (fixture.operation !== 'host.metrics' || fixture.reply.ok !== true) return []
+    const worker = Schema.decodeUnknownOption(Schema.Struct({ worker: Schema.String }))(fixture.input)
+    return [{ worker: worker._tag === 'Some' ? worker.value.worker : null, output: fixture.reply.output }]
+  }) ?? []
+const read = Schema.decodeUnknownSync(HostsMessage)({
+  _tag: 'Read',
+  readings: Object.fromEntries(sceneReadings.flatMap(entry => (entry.worker === null ? [] : [[entry.worker, entry.output]]))),
+  local: sceneReadings.find(entry => entry.worker === null)?.output ?? null,
+})
+const meter = (id: string, kind: string) => inHost(id, Locator.inside(Locator.attr('data-fleet-meter', kind), Locator.attr('data-fleet-meter-value')))
 
 describe('fleet: declared as islands', () => {
   it('declares the panel kind and the status bar item as islands of the plugin', () => {
@@ -68,6 +83,7 @@ describe('fleet: the Fleet panel', () => {
         .resolve(LoadHosts, HostsMessage.Seen({ hosts: roster, now: at }))
         .expectHas(LoadTitles.make({ ids: ['t-1'] }))
         .resolve(LoadTitles, HostsMessage.Titled({ titles: { 't-1': 'Shard the web system tests' } }))
+        .resolve(LoadReadings, unread)
         .expect(Locator.attr('data-fleet-count'))
         .toHaveText('3 hosts · 2 connected · 1 paused')
         .expect(inHost('linux-tower', Locator.attr('data-fleet-status')))
@@ -99,11 +115,43 @@ describe('fleet: the Fleet panel', () => {
     }),
   )
 
+  it.effect('reads each connected host and this machine, and draws their CPU, memory, load, disk and slots as meters', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(HostsPanelNoDeps, {})
+      s.resolve(LoadHosts, HostsMessage.Seen({ hosts: roster, now: at }))
+        .resolve(LoadTitles, untitled)
+        .expectHas(LoadReadings.make({ workers: ['linux-tower', 'mac-mini'] }))
+        .expect(Locator.attr('data-fleet-local'))
+        .toBeAbsent()
+        .resolve(LoadReadings, read)
+        .expect(Locator.inside(Locator.attr('data-fleet-local'), Locator.attr('data-fleet-name')))
+        .toHaveText('studio')
+        .expect(Locator.inside(Locator.attr('data-fleet-local'), Locator.attr('data-fleet-meter', 'slots')))
+        .toBeAbsent()
+        .expect(meter('linux-tower', 'cpu'))
+        .toHaveText('93%')
+        .expect(meter('linux-tower', 'load'))
+        .toHaveText('15.10')
+        .expect(meter('linux-tower', 'slots'))
+        .toHaveText('3/4')
+        .expect(meter('mac-mini', 'disk'))
+        .toHaveText('97%')
+        .expect(meter('mac-mini', 'memory'))
+        .toHaveText('56%')
+        // A host that did not answer keeps its roster line; one never connected is never asked.
+        .expect(inHost('wsl-box', Locator.attr('data-fleet-meters')))
+        .toBeAbsent()
+        .resolve(LoadHosts, HostsMessage.Failed({ message: 'stopped' }))
+        .expectNone()
+    }),
+  )
+
   it.effect('renames, weighs, pauses, resumes and annotates the open host through fleet.hostSet, then reads the roster again', () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(HostsPanelNoDeps, {})
       s.resolve(LoadHosts, HostsMessage.Seen({ hosts: roster, now: at }))
         .resolve(LoadTitles, untitled)
+        .resolve(LoadReadings, unread)
         .click(toggle('wsl-box'))
         .expect(Locator.attr('data-fleet-controls', 'wsl-box'))
         .toHaveCount(1)
@@ -131,11 +179,31 @@ describe('fleet: the Fleet panel', () => {
     }),
   )
 
+  it.effect('pauses and resumes a host with one press on its row, without opening it', () =>
+    Effect.gen(function* () {
+      const s = yield* HtmlScene.make(HostsPanelNoDeps, {})
+      s.resolve(LoadHosts, HostsMessage.Seen({ hosts: roster, now: at }))
+        .resolve(LoadTitles, untitled)
+        .resolve(LoadReadings, unread)
+        .expect(Locator.attr('data-fleet-quick-resume', 'wsl-box'))
+        .toBeAbsent()
+        .click(Locator.attr('data-fleet-quick-pause', 'wsl-box'))
+        .resolve(SetHost.make({ input: { host: 'wsl-box', pauseMinutes: 0 } }), HostsMessage.Changed())
+        .expect(Locator.attr('data-fleet-controls', 'wsl-box'))
+        .toBeAbsent()
+        .click(Locator.attr('data-fleet-quick-resume', 'mac-mini'))
+        .resolve(SetHost.make({ input: { host: 'mac-mini', resume: true } }), HostsMessage.Changed())
+        .resolve(LoadHosts, HostsMessage.Failed({ message: 'stopped' }))
+        .expectNone()
+    }),
+  )
+
   it.effect('previews what Forget removes, forgets only once confirmed, and shows the refusal for a connected host', () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(HostsPanelNoDeps, {})
       s.resolve(LoadHosts, HostsMessage.Seen({ hosts: roster, now: at }))
         .resolve(LoadTitles, untitled)
+        .resolve(LoadReadings, unread)
         .click(toggle('wsl-box'))
         .click(Locator.attr('data-fleet-forget', 'wsl-box'))
         .resolve(
@@ -149,6 +217,7 @@ describe('fleet: the Fleet panel', () => {
         .expect(Locator.attr('data-fleet-controls'))
         .toBeAbsent()
         .resolve(LoadHosts, HostsMessage.Seen({ hosts: roster.filter(entry => entry.id !== 'wsl-box'), now: at }))
+        .resolve(LoadReadings, unread)
         .click(toggle('linux-tower'))
         .click(Locator.attr('data-fleet-forget', 'linux-tower'))
         .resolve(ForgetHost, HostsMessage.Failed({ message: 'linux-tower is connected — notre fleet drain linux-tower --confirm' }))
@@ -277,7 +346,10 @@ describe('fleet: the Fleet panel', () => {
     Effect.gen(function* () {
       const one = yield* HtmlScene.make(HostsPanelNoDeps, {})
       const two = yield* HtmlScene.make(HostsPanelNoDeps, {})
-      for (const s of [one, two]) s.resolve(LoadHosts, HostsMessage.Seen({ hosts: roster, now: at })).resolve(LoadTitles, untitled)
+      for (const s of [one, two])
+        s.resolve(LoadHosts, HostsMessage.Seen({ hosts: roster, now: at }))
+          .resolve(LoadTitles, untitled)
+          .resolve(LoadReadings, unread)
       one
         .click(toggle('wsl-box'))
         .type(Locator.attr('data-fleet-note-input', 'wsl-box'), 'draft in one')

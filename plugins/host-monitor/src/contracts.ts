@@ -117,8 +117,13 @@ const HostField = Schema.NonEmptyString.annotate({
   description: 'A paired installation (`notre://<its key>/host/<name>`) to read instead of this machine; it answers through `peers.call`.',
 })
 
+const WorkerField = Schema.NonEmptyString.annotate({
+  description: 'A fleet worker id (`host.targets` lists them) to read instead of this machine; it answers through the fleet coordinator.',
+})
+
 export const HostProcessesInput = Schema.Struct({
   host: Schema.optionalKey(HostField),
+  worker: Schema.optionalKey(WorkerField),
   scope: Schema.optionalKey(ProcessScope).annotate({
     description: '`notrecode` lists only the processes notrecode owns, `all` every process. Default: the `host-monitor.processScope` setting (`notrecode`).',
   }),
@@ -163,8 +168,8 @@ export const hostMetrics = defineOperation({
   id: 'host.metrics',
   kind: 'query',
   description:
-    'The machine notrecode runs on, now and over the last readings: CPU, memory, load against its cores, the home volume and network rates, plus what notrecode causes there (the server, supervised processes, harness CLIs, test runs, workers) and per thread, heaviest first. `host` reads a paired installation instead. Read-only.',
-  input: Schema.Struct({ host: Schema.optionalKey(HostField) }),
+    'The machine notrecode runs on, now and over the last readings: CPU, memory, load against its cores, the home volume and network rates, plus what notrecode causes there (the server, supervised processes, harness CLIs, test runs, workers) and per thread, heaviest first. `host` reads a paired installation instead, `worker` a fleet worker. Read-only.',
+  input: Schema.Struct({ host: Schema.optionalKey(HostField), worker: Schema.optionalKey(WorkerField) }),
   output: HostMetrics,
   error: HostMonitorFailure,
 })
@@ -173,7 +178,7 @@ export const hostProcesses = defineOperation({
   id: 'host.processes',
   kind: 'query',
   description:
-    'The processes of the machine notrecode runs on with their CPU, memory and CPU time, each naming the NOTREcode owner that started it (server, supervisor, a supervised process and its thread, a harness CLI, a test run, a worker) or none for the person’s own. Sort, filter by text, or keep only notrecode’s. Read-only.',
+    'The processes of the machine notrecode runs on with their CPU, memory and CPU time, each naming the NOTREcode owner that started it (server, supervisor, a supervised process and its thread, a harness CLI, a test run, a worker) or none for the person’s own. Sort, filter by text, or keep only notrecode’s. `host` reads a paired installation, `worker` a fleet worker. Read-only.',
   input: HostProcessesInput,
   output: HostProcesses,
   error: HostMonitorFailure,
@@ -221,8 +226,8 @@ export const hostEndSurplus = defineOperation({
 
 /**
  * A machine the Host panel can be pointed at. `Local` is this one; `Paired` an installation whose host readings this one
- * holds a grant for (whether it answers is known only once it is read); `Worker` a fleet worker, which serves runs but
- * boots no kernel, so it answers no host reading: it says what it last reported and how to make it readable.
+ * holds a grant for (whether it answers is known only once it is read); `Worker` a fleet worker, read through the fleet
+ * coordinator while it is connected, with what it last reported for when it is not.
  */
 export const HostTarget = Schema.Union([
   Schema.TaggedStruct('Local', { name: Schema.String }),
@@ -233,8 +238,6 @@ export const HostTarget = Schema.Union([
     connected: Schema.Boolean,
     freeDiskBytes: Schema.NullOr(measured),
     freeMemoryBytes: Schema.NullOr(measured),
-    reason: Schema.String,
-    hint: Schema.String,
   }),
 ])
 export type HostTarget = typeof HostTarget.Type
@@ -243,7 +246,7 @@ export const hostTargets = defineOperation({
   id: 'host.targets',
   kind: 'query',
   description:
-    'The machines host.metrics and host.processes can read: this one, each paired installation whose host readings this installation holds a grant for (pass its `host`), and each fleet worker, listed with why it cannot be read and what it last reported. Read-only.',
+    'The machines host.metrics and host.processes can read: this one, each paired installation whose host readings this installation holds a grant for (pass its `host`), and each fleet worker (pass its `worker` id), with what it last reported. Read-only.',
   input: Schema.Struct({}),
   output: Schema.Struct({ targets: Schema.Array(HostTarget) }),
 })

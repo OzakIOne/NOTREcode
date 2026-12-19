@@ -15,7 +15,9 @@ import {
   Match,
   Option,
   Predicate,
+  PubSub,
   Queue,
+  Record,
   Schedule,
   Schema,
   type Scope,
@@ -69,6 +71,23 @@ export interface RequestOptions {
    * draws what it last read at once while it reads again. Kept for the page's life, the newest 128 calls.
    */
   readonly remember?: boolean
+  /**
+   * A read only: an answer this client got for the same operation and input less than `maxAge` milliseconds ago, and no
+   * write that can change it since, is returned without asking the server, so several views of one page walk it once.
+   * The answer is kept as `remember` keeps it. Absent, the call always asks the server.
+   */
+  readonly maxAge?: number
+  /**
+   * A read with `readOnly` or a query: its answer is reused by every later identical read that also asks to keep, until an
+   * `invalidate` names the operation or a write that declares it. A page nobody changes (a thread's older messages) is
+   * then read once per tab, whatever the number of renders, seeks or views. Kept for the page's life, the newest 128.
+   */
+  readonly keep?: boolean
+  /**
+   * `invokeById` without `readOnly` only: the reads this write can change (`OperationDef.invalidates`), so the reads in
+   * flight for every other operation keep being shared. Absent, the write ends them all.
+   */
+  readonly invalidates?: ReadonlyArray<string>
 }
 
 /** The server ended a stream because its consumer fell behind; the client resubscribes after `cursor`. */
@@ -85,6 +104,25 @@ export interface StreamOptions extends RequestOptions {
    * its own stream once the shared one has sent anything.
    */
   readonly replay?: boolean
+  /**
+   * Keeps the stream open for `duration` after its last reader leaves, so a view mounted again under the same `key` (a
+   * panel's id) reads on from where the last reader stopped, what arrived meanwhile included, with no new request.
+   * Only readers passing the same key share it. Off by default: a stream that holds something for the person (presence
+   * on `messages.watch`) outlives its view while it lingers.
+   */
+  readonly linger?: { readonly key: string; readonly duration: Duration.Input }
+}
+
+/** A guess at what one read answers once a write succeeds: `update` maps its last answer to the expected one. */
+interface Overlay {
+  readonly update: OptimisticPatch['update']
+  settled: boolean
+}
+
+interface OptimisticPatch {
+  readonly operation: string
+  readonly input: Schema.Json
+  readonly update: (answer: Schema.Json | undefined) => Schema.Json | undefined
 }
 
 /** What the client holds unconsumed right now: open streams and the elements queued across them. */
@@ -114,10 +152,30 @@ export interface TransportClient {
    */
   readonly remembered?: (operation: string, input: Schema.Json) => Schema.Json | undefined
   /**
+   * Drops the answers matching these operations (or `prefix.*` patterns) from memory, so the next read of each asks the
+   * server. For a view that knows what changed without a write of its own naming it: a thread's `messages.watch` sent a
+   * new message, so that thread's `messages.list` pages are stale. Nothing else changes: joins in flight stay shared.
+   */
+  readonly invalidate?: (patterns: ReadonlyArray<string>) => Effect.Effect<void>
+  /**
    * Survives reconnects: the client resubscribes with the `cursor` of the last element it received, so an operation
    * that supports resume continues without gaps or duplicates. One that does not restarts from its input.
    */
   readonly stream: <I, O, E>(operation: OperationDef<I, O, E, StreamKind>, input: NoInfer<I>, options?: StreamOptions) => Stream.Stream<O, E | ClientError>
+  /**
+   * What a view shows for one read: the last answer a `remember` call kept, with every pending `optimistic` patch on
+   * top, then every change to it; `undefined` until something answered. Absent on a client that remembers nothing.
+   */
+  readonly watch?: (operation: string, input: Schema.Json) => Stream.Stream<Schema.Json | undefined>
+  /**
+   * Shows `patches` at once in every `watch` of their reads while `write` runs. A failure takes them back; a success
+   * keeps each until its read answers again, so the view never flashes the value from before the write. An answer that
+   * arrives meanwhile is drawn under the patches, never over them.
+   */
+  readonly optimistic?: <A, E, R>(options: {
+    readonly patches: ReadonlyArray<OptimisticPatch>
+    readonly write: Effect.Effect<A, E, R>
+  }) => Effect.Effect<A, E, R>
   /** The server's current kernel generation, then every change. */
   readonly generations: Stream.Stream<GenerationInfo>
   readonly status: Stream.Stream<ConnectionStatus>
@@ -158,6 +216,13 @@ export interface ConnectOptions {
    * reconnects, so `status` reads `reconnecting`. Default: off.
    */
   readonly heartbeat?: { readonly interval: Duration.Input; readonly timeout: Duration.Input }
+  /**
+   * Reads whose answer only a new kernel generation changes (operation ids or `prefix.*`: `ui.contributions`,
+   * `plugins.list`…): every view reads each input once per generation, and again after a reload, a reconnect to another
+   * server, or a write this client sends that can change it. Naming one vouches it is a read, as `readOnly` does for a
+   * call by id.
+   */
+  readonly catalogs?: ReadonlyArray<string>
 }
 
 type RequestFrame = Extract<ClientFrame, { readonly operation: string }>
@@ -207,13 +272,28 @@ interface Shared {
   readonly replayable: number
   readonly listeners: Set<Queue.Queue<unknown, SharedError | Cause.Done>>
   fiber: Fiber.Fiber<void, SharedError> | undefined
+  /** `StreamOptions.linger`: how long the request outlives its last listener. */
+  readonly linger: Duration.Input | undefined
+  /**
+   * What arrived while no listener read, for the next one; `undefined` while one reads. A linger timer stops the request
+   * only while the array it parked is still there.
+   */
+  parked: Array<unknown> | undefined
 }
 
 const shareHistory = 128
+/** Elements a lingering stream holds for the view mounted again; past it the view opens its own. */
+const lingerBacklog = 4096
 /** Answers kept for `remembered`: enough for every view of a page, never the whole session. */
 const rememberedAnswers = 128
 
-const sharingKey = (operation: string, input: Schema.Json) => `${operation}\n${JSON.stringify(input)}`
+// Every object's keys sorted, so two callers that build the same input in another order share a key.
+const sortedKeys = (_key: string, value: Schema.Json) =>
+  Predicate.isObject(value) && !Array.isArray(value) ? Record.fromEntries(Object.entries(value).sort(([left], [right]) => (left < right ? -1 : 1))) : value
+
+const sharingKey = (operation: string, input: Schema.Json) => `${operation}\n${JSON.stringify(input, sortedKeys)}`
+
+const matches = (operation: string, pattern: string) => (pattern.endsWith('.*') ? operation.startsWith(pattern.slice(0, -1)) : operation === pattern)
 
 const defaultReconnect = Schedule.min([Schedule.exponential(Duration.millis(100)), Schedule.spaced(Duration.seconds(5))])
 
@@ -671,13 +751,85 @@ export const connect = Effect.fn('client connect')(function* (
   const queries = new Map<string, Shared>()
   const feeds = new Map<string, Shared>()
   // Map order is insertion order: re-inserting a key on each answer makes the first one the least recently answered.
-  const answers = new Map<string, Schema.Json>()
-  const remember = (key: string, answer: Schema.Json) => {
+  // `at` is when the answer arrived, or -Infinity once a write that can change it ran: still drawn, never reused.
+  // `generation` is the kernel generation a catalog's answer was asked in (`ConnectOptions.catalogs`).
+  const answers = new Map<string, { readonly value: Schema.Json; at: number; readonly generation: GenerationInfo | undefined }>()
+  // The reads a view asked to `keep`: reused until an `invalidate` or a recognition names them.
+  const keptFresh = new Set<string>()
+  // Bumped by every write, so an answer to a read sent before one is kept as stale rather than fresh.
+  let writes = 0
+  // A write's guesses per read, oldest first, drawn over that read's last answer until the write fails or, once it
+  // succeeded (`settled`), until the read answers again.
+  const overlays = new Map<string, Array<Overlay>>()
+  const changed = yield* PubSub.unbounded<string>()
+  const shown = (key: string) => (overlays.get(key) ?? []).reduce<Schema.Json | undefined>((answer, patch) => patch.update(answer), answers.get(key)?.value)
+  const keepOverlays = (key: string, keep: (patch: Overlay) => boolean) => {
+    const kept = (overlays.get(key) ?? []).filter(keep)
+    if (kept.length === 0) overlays.delete(key)
+    else overlays.set(key, kept)
+    PubSub.publishUnsafe(changed, key)
+  }
+  const remember = (key: string, value: Schema.Json, at: number, generation?: GenerationInfo) => {
     answers.delete(key)
-    answers.set(key, answer)
+    answers.set(key, { value, at, generation })
+    // The least recently answered goes first: past the cap, the oldest is the entry after the one just inserted.
     const oldest = answers.size > rememberedAnswers ? answers.keys().next() : undefined
     if (oldest !== undefined && oldest.done !== true) answers.delete(oldest.value)
+    keepOverlays(key, patch => !patch.settled)
   }
+
+  // A read sent after a write must see it, so a write ends the joins it may change: those its `invalidates` names, or all.
+  // A kept answer (`keep`) survives a write that names nothing, because the client cannot know what that write changed:
+  // only an `invalidate` naming its operation, or a declaration naming it, drops a kept answer.
+  const invalidate = (patterns: ReadonlyArray<string> | undefined) => {
+    writes += 1
+    for (const key of queries.keys()) if (named(patterns, key)) queries.delete(key)
+    staleAnswers(patterns)
+  }
+  const named = (patterns: ReadonlyArray<string> | undefined, key: string) =>
+    patterns === undefined || patterns.some(pattern => matches(key.slice(0, key.indexOf('\n')), pattern))
+  const staleAnswers = (patterns: ReadonlyArray<string> | undefined) => {
+    for (const [key, answer] of answers) if (named(patterns, key) && (patterns !== undefined || !keptFresh.has(key))) answer.at = Number.NEGATIVE_INFINITY
+  }
+
+  const catalogs = options.catalogs ?? []
+  const isCatalog = (operation: string) => catalogs.some(pattern => matches(operation, pattern))
+
+  // A read shared with every identical one in flight, or answered from `answers` while younger than `maxAge` (a
+  // catalog: while read in the current generation), or, with `keep`, until an `invalidate` names its operation.
+  const read = (options: {
+    readonly operation: string
+    readonly key: string
+    readonly run: Effect.Effect<unknown, SharedError>
+    readonly maxAge: number | undefined
+    readonly keep: boolean
+  }) =>
+    Effect.gen(function* () {
+      // `setGeneration` keeps the same object while the generation holds, so identity says whether it changed.
+      const catalogIn = isCatalog(options.operation) ? yield* SubscriptionRef.get(generation) : undefined
+      const answered = answers.get(options.key)
+      // Fresh: a read asked to keep (until an `invalidate` or a recognition names it), a catalog's in this generation, or
+      // younger than `maxAge`. A stale answer's `at` is -Infinity, so it is never fresh.
+      const sameGeneration = catalogIn !== undefined && answered?.generation === catalogIn
+      const maxAge = keptFresh.has(options.key) || sameGeneration ? Number.POSITIVE_INFINITY : (options.maxAge ?? 0)
+      if (answered !== undefined && (yield* Clock.currentTimeMillis) - answered.at < maxAge) return answered.value
+      // oxlint-disable-next-line antislop/no-passthrough-variable -- a snapshot: a write during the read bumps `writes`.
+      const writesBefore = writes
+      const received = Option.getOrNull(
+        yield* Stream.runHead(join({ requests: queries, key: options.key, source: Stream.fromEffect(options.run), replay: true, rendezvous: false })),
+      )
+      // The wire carries JSON and a shared read decodes after this, so the answer is one already (`frame.output` above).
+      // SAFETY: a frame's output is the server's own JSON encoding of the result, so the shared answer is `Schema.Json`;
+      // the assertion only names that fact for a call whose contract cannot.
+      const value = received as Schema.Json
+      const answeredAt = writes === writesBefore ? yield* Clock.currentTimeMillis : Number.NEGATIVE_INFINITY
+      // The newest answer of this read stays in memory (a later `keep` draws it at once, `remembered` reads it); only a read
+      // that asked to keep is reused without asking the server again. A read that lost a write cannot come back fresh.
+      if (options.keep) keptFresh.add(options.key)
+      remember(options.key, value, answeredAt, catalogIn)
+
+      return value
+    })
 
   const pump = (requests: Map<string, Shared>, key: string, shared: Shared, source: Stream.Stream<unknown, SharedError>) =>
     source.pipe(
@@ -685,6 +837,10 @@ export const connect = Effect.fn('client connect')(function* (
         Effect.suspend(() => {
           if (shared.history !== undefined && shared.history.push(element) > shared.replayable) {
             shared.history = undefined
+            if (shared.linger === undefined && requests.get(key) === shared) requests.delete(key)
+          }
+          if (shared.parked !== undefined && shared.parked.push(element) > lingerBacklog) {
+            shared.parked.length = 0
             if (requests.get(key) === shared) requests.delete(key)
           }
           return Effect.forEach(Array.from(shared.listeners), listener => Queue.offer(listener, element), { discard: true })
@@ -711,6 +867,7 @@ export const connect = Effect.fn('client connect')(function* (
      * answer is buffered for its `runHead`, whose subscription may end before the pump offers it.
      */
     readonly rendezvous: boolean
+    readonly linger?: Duration.Input | undefined
   }): Stream.Stream<unknown, SharedError> =>
     Stream.unwrap(
       Effect.uninterruptible(
@@ -719,16 +876,34 @@ export const connect = Effect.fn('client connect')(function* (
           const key = options.key
           const listener = yield* Queue.bounded<unknown, SharedError | Cause.Done>(options.rendezvous ? 0 : window)
           const existing = requests.get(key)
-          const shared: Shared = existing ?? { history: [], replayable: options.replay ? shareHistory : 0, listeners: new Set(), fiber: undefined }
-          const missed = Array.from(shared.history ?? [])
+          const shared: Shared = existing ?? {
+            history: [],
+            replayable: options.replay ? shareHistory : 0,
+            listeners: new Set(),
+            fiber: undefined,
+            linger: options.linger,
+            parked: undefined,
+          }
+          const missed = [...(shared.history ?? []), ...(shared.parked ?? [])]
+          shared.parked = undefined
           shared.listeners.add(listener)
+          const stop = Effect.suspend(() => {
+            if (requests.get(key) === shared) requests.delete(key)
+            return shared.fiber === undefined ? Effect.void : Fiber.interrupt(shared.fiber)
+          })
           yield* Effect.addFinalizer(() =>
             Effect.suspend(() => {
               shared.listeners.delete(listener)
               Queue.shutdownUnsafe(listener)
               if (shared.listeners.size > 0 || shared.fiber === undefined) return Effect.void
-              if (requests.get(key) === shared) requests.delete(key)
-              return Fiber.interrupt(shared.fiber)
+              if (shared.linger === undefined || requests.get(key) !== shared) return stop
+              const parked: Array<unknown> = []
+              shared.parked = parked
+              return Effect.sleep(shared.linger).pipe(
+                Effect.andThen(Effect.suspend(() => (shared.parked === parked ? stop : Effect.void))),
+                Effect.forkIn(scope),
+                Effect.asVoid,
+              )
             }),
           )
           if (existing === undefined) {
@@ -752,13 +927,16 @@ export const connect = Effect.fn('client connect')(function* (
         repeatable: operation.kind === 'query' || operation.idempotent === true || operation.idempotencyKey?.(input) !== undefined,
         check: connection => checkContract(connection, operation),
       })
-      // A read sent after a write must see it, so a write ends every join.
-      if (operation.kind !== 'query') queries.clear()
+      if (operation.kind !== 'query') invalidate(operation.invalidates)
       const output =
         operation.kind === 'query' && requestOptions?.correlationId === undefined && requestOptions?.pin === undefined
-          ? yield* Stream.runHead(
-              join({ requests: queries, key: sharingKey(operation.id, encoded), source: Stream.fromEffect(run), replay: true, rendezvous: false }),
-            ).pipe(Effect.map(Option.getOrUndefined))
+          ? yield* read({
+              operation: operation.id,
+              key: sharingKey(operation.id, encoded),
+              run,
+              maxAge: requestOptions?.maxAge,
+              keep: requestOptions?.keep === true,
+            })
           : yield* run
       return yield* Schema.decodeUnknownEffect(Codecs.json(operation.output))(output).pipe(Effect.mapError(invalidValue(operation.id)))
     }).pipe(Effect.catchTag('OperationFailed', failure => operationError(operation, failure, contractsMatch(operation))))
@@ -766,27 +944,60 @@ export const connect = Effect.fn('client connect')(function* (
   // Without a contract the kind is unknown: treated as a write and never shared, unless the caller vouches it is a read.
   const invokeById: TransportClient['invokeById'] = (operation, input, requestOptions) =>
     Effect.suspend(() => {
+      const readOnly = requestOptions?.readOnly === true || isCatalog(operation)
       const run = call({
         operation,
         input,
         options: requestOptions,
-        repeatable: requestOptions?.readOnly === true,
+        repeatable: readOnly,
         check: () => Effect.void,
       })
-      if (requestOptions?.readOnly !== true) queries.clear()
-      if (requestOptions?.readOnly !== true || requestOptions.correlationId !== undefined || requestOptions.pin !== undefined) return run
-      const key = sharingKey(operation, input)
-      const keep = requestOptions.remember === true
-      // The wire carries JSON and this call has no contract to decode with, so the shared answer is one already (`frame.output` above).
-      // SAFETY: a frame's output is the server's own JSON encoding of the result, so the shared answer is `Schema.Json`;
-      // the assertion only names that fact for a call whose contract cannot.
-      return Stream.runHead(join({ requests: queries, key, source: Stream.fromEffect(run), replay: true, rendezvous: false })).pipe(
-        Effect.map(answer => Option.getOrNull(answer) as Schema.Json),
-        Effect.tap(answer => Effect.sync(() => (keep ? remember(key, answer) : undefined))),
-      )
+      if (!readOnly) invalidate(requestOptions?.invalidates)
+      if (!readOnly || requestOptions?.correlationId !== undefined || requestOptions?.pin !== undefined) return run
+      return read({ operation, key: sharingKey(operation, input), run, maxAge: requestOptions?.maxAge, keep: requestOptions?.keep === true })
     })
 
-  const remembered: NonNullable<TransportClient['remembered']> = (operation, input) => answers.get(sharingKey(operation, input))
+  const remembered: NonNullable<TransportClient['remembered']> = (operation, input) => answers.get(sharingKey(operation, input))?.value
+
+  // A view that knows a thread's page changed says so itself: the client cannot see a thread's messages, only the
+  // operations a write names.
+  const invalidateReads: NonNullable<TransportClient['invalidate']> = patterns => Effect.sync(() => staleAnswers(patterns))
+
+  const watch: NonNullable<TransportClient['watch']> = (operation, input) => {
+    const key = sharingKey(operation, input)
+    return Stream.unwrap(
+      Effect.map(PubSub.subscribe(changed), changes =>
+        Stream.concat(Stream.make(key), Stream.fromSubscription(changes)).pipe(
+          Stream.filter(changedKey => changedKey === key),
+          Stream.map(() => shown(key)),
+        ),
+      ),
+    )
+  }
+
+  const optimistic: NonNullable<TransportClient['optimistic']> = options =>
+    Effect.suspend(() => {
+      const placed = options.patches.map(patch => {
+        const key = sharingKey(patch.operation, patch.input)
+        const pending = { update: patch.update, settled: false }
+        overlays.set(key, [...(overlays.get(key) ?? []), pending])
+        PubSub.publishUnsafe(changed, key)
+        return { key, pending }
+      })
+      return options.write.pipe(
+        Effect.onExit(exit =>
+          Effect.sync(() => {
+            for (const { key, pending } of placed) {
+              if (exit._tag === 'Success') {
+                pending.settled = true
+                continue
+              }
+              keepOverlays(key, patch => patch !== pending)
+            }
+          }),
+        ),
+      )
+    })
 
   /** One `Stream` request, resubscribed across reconnects and lags; elements are the server's encoded output. */
   const subscribe = (
@@ -862,9 +1073,13 @@ export const connect = Effect.fn('client connect')(function* (
         const replay = requestOptions?.replay === true
         // A replaying stream and one that does not never share: the key says which.
         const key = `${replay ? 'replay' : 'live'}\n${sharingKey(operation.id, encoded)}`
-        return (shareable ? join({ requests: feeds, key, source, replay, rendezvous: true }) : source).pipe(
-          Stream.mapEffect(output => decodeOutput(output).pipe(Effect.mapError(invalidValue(operation.id)))),
-        )
+        const linger = requestOptions?.linger
+        // A lingering stream is shared only under its own key, never with a stream that does not linger.
+        return (
+          shareable
+            ? join({ requests: feeds, key: linger === undefined ? key : `${linger.key}\n${key}`, source, replay, rendezvous: true, linger: linger?.duration })
+            : source
+        ).pipe(Stream.mapEffect(output => decodeOutput(output).pipe(Effect.mapError(invalidValue(operation.id)))))
       }),
     ).pipe(Stream.catchTag('OperationFailed', failure => Stream.fromEffect(operationError(operation, failure, contractsMatch(operation)))))
 
@@ -873,6 +1088,9 @@ export const connect = Effect.fn('client connect')(function* (
     invoke,
     invokeById,
     remembered,
+    invalidate: invalidateReads,
+    watch,
+    optimistic,
     stream,
     generations: SubscriptionRef.changes(generation).pipe(Stream.filter(Predicate.isNotUndefined)),
     status: SubscriptionRef.changes(status),

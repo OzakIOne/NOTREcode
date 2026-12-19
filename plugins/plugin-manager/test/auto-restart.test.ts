@@ -63,6 +63,34 @@ describe('auto-restart after an update', () => {
     }),
   )
 
+  // Owner 2026-12-19: "restart only when agents aren't working or at most once an hour".
+  it.effect('coalesce restarts at once when nothing drives, otherwise waits for quiet or the deadline', () =>
+    Effect.gen(function* () {
+      const restarts = yield* Ref.make(0)
+      const restart = Ref.update(restarts, n => n + 1)
+      yield* restartWhenIdle({ mode: 'coalesce', driving: Effect.succeed([]), restart, checkEvery: '5 seconds', latestAt: 3_600_000 })
+      assert.strictEqual(yield* Ref.get(restarts), 1, 'idle server: no wait')
+
+      const busy = yield* Effect.forkChild(
+        restartWhenIdle({ mode: 'coalesce', driving: Effect.succeed(['run-1']), restart, checkEvery: '5 seconds', latestAt: 3_600_000 }),
+      )
+      yield* TestClock.adjust('59 minutes')
+      assert.strictEqual(yield* Ref.get(restarts), 1, 'runs drive and the hour is not over')
+      yield* TestClock.adjust('1 minute')
+      yield* Fiber.join(busy)
+      assert.strictEqual(yield* Ref.get(restarts), 2, 'the hour since the last restart is over')
+
+      const unreadable = yield* Effect.forkChild(
+        restartWhenIdle({ mode: 'coalesce', driving: Effect.fail('down'), restart, checkEvery: '5 seconds', latestAt: 7_200_000 }),
+      )
+      yield* TestClock.adjust('30 minutes')
+      assert.strictEqual(yield* Ref.get(restarts), 2, 'an unreadable runs list is busy')
+      yield* TestClock.adjust('30 minutes')
+      yield* Fiber.join(unreadable)
+      assert.strictEqual(yield* Ref.get(restarts), 3)
+    }),
+  )
+
   it.effect('immediately restarts with runs still driving', () =>
     Effect.gen(function* () {
       const restarts = yield* Ref.make(0)

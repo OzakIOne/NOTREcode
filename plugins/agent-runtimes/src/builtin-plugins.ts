@@ -40,6 +40,7 @@ const entryPlugins = (config: AgentRuntimesConfig) => {
   }
   // Warm sessions are Claude Code's alone (one CLI that reads many turns on its stdin).
   const idleLimit = config.claudeIdleMs === undefined ? {} : { claudeIdleMs: config.claudeIdleMs }
+  const cacheWarm = config.claudeCacheWarmMs === undefined ? {} : { claudeCacheWarmMs: config.claudeCacheWarmMs }
   const pinLimit = config.claudeBackgroundPinMs === undefined ? {} : { claudeBackgroundPinMs: config.claudeBackgroundPinMs }
   const warmCap = config.maxWarmIdleSessions === undefined ? {} : { maxWarmIdleSessions: config.maxWarmIdleSessions }
   const compactWindow = config.claudeCompactWindow === undefined ? {} : { claudeCompactWindow: config.claudeCompactWindow }
@@ -51,6 +52,7 @@ const entryPlugins = (config: AgentRuntimesConfig) => {
     claudeNonessentialTraffic: config.claudeNonessentialTraffic,
     ...compactWindow,
     ...idleLimit,
+    ...cacheWarm,
     ...pinLimit,
     ...warmCap,
   }
@@ -77,7 +79,9 @@ const entryPlugins = (config: AgentRuntimesConfig) => {
       setup: Effect.flatMap(runtimeHome, home => {
         const homedSetup = withProtocols.setup.pipe(Effect.provideService(CliLedger, { home }), Effect.provideService(PlainChatRoot, `${home}/chats`))
         // Started the way this server starts `notre` itself: a service manager's `PATH` often holds no `notre`.
-        return gateway && config.mcpGateway ? Effect.flatMap(McpGatewayServers.of(home), mcp => Effect.provideService(homedSetup, McpGateway, mcp)) : homedSetup
+        return gateway && config.mcpGateway
+          ? Effect.flatMap(McpGatewayServers.of(home, { shellHook: config.shellHook }), mcp => Effect.provideService(homedSetup, McpGateway, mcp))
+          : homedSetup
       }),
     })
   }

@@ -1,6 +1,6 @@
 import { agentEventsTopic, type AgentInfo, AgentLoopFailure, AgentNotFound, agentRun, agentsGet, agentsList, NothingToRun } from '@notrecode/agent-loop'
 import { agentQueueAdd } from '@notrecode/agent-loop/queue'
-import { ThreadModelRoute } from '@notrecode/agent-loop/contracts'
+import { nothingToRunHint, ThreadModelRoute } from '@notrecode/agent-loop/contracts'
 import { EventBus } from '@notrecode/events-bus'
 import { Host } from '@notrecode/host'
 import { contribute, Verdict } from '@notrecode/kernel/contribution'
@@ -41,6 +41,7 @@ import { CliLedger, makeCliLedger } from './cli-ledger.ts'
 import { KeeperClient } from './keeper/client.ts'
 import { RunStates } from '@notrecode/runs/contracts'
 import { ClaudeSessions, type WarmTurn } from './claude-session.ts'
+import { claudeCacheLifetimeMs, claudeCacheWarmDefaultMs, makeCliCacheWarmer } from './cli-cache-warm.ts'
 import { agentExternalSessionsUnposted, agentExternalSessionsWake, WarmSpool } from './warm-unposted.ts'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 import { agentRunDomain } from './contributions/agent-run.ts'
@@ -705,6 +706,10 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
                 maxWarmIdle: definition.maxWarmIdleSessions ?? (yield* warmIdleDefault),
               }
             : null,
+        cacheWarm:
+          protocol.id === claudeCodeProtocolId && (definition.claudeCacheWarmMs ?? claudeCacheWarmDefaultMs) > 0
+            ? { warmer: yield* makeCliCacheWarmer(2), lifetimeMs: claudeCacheLifetimeMs, durationMs: definition.claudeCacheWarmMs ?? claudeCacheWarmDefaultMs }
+            : null,
         globalInstructions: definition.globalInstructions ?? true,
         waitForSignIn: definition.waitForSignIn === true,
         quotaSpent: spent => Effect.asVoid(Effect.forkIn(resumeAfterQuota(spent), forkScope)),
@@ -761,6 +766,7 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
           const kernel = yield* Kernel
           const turn = decodeTurnInput((yield* kernel.invoke(runsGet, { runId: latest.runId })).input)
           if (Option.isNone(turn)) return false
+          if (!(yield* ExternalThreadHistory.mayHaveInputPast({ threadId: latest.threadId, through: turn.value.through, agent: definition.id }))) return false
           const messages = yield* ExternalThreadHistory.newest({
             threadId: latest.threadId,
             enough: read => ExternalThreadHistory.reachesFrontier(read, { agent: definition.id }),
@@ -868,7 +874,7 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
               // A fresh session with nothing pending resends the latest input, which may sit anywhere back: that rare ask
               // reads the whole thread. Otherwise the newest messages settle the frontier, the session and its spend.
               const messages =
-                input.freshSession === true
+                input.freshSession === true || input.retry === true
                   ? yield* ExternalThreadHistory.messages(thread.id)
                   : yield* ExternalThreadHistory.newest({
                       threadId: thread.id,
@@ -881,19 +887,16 @@ export const externalAgentPlugin = (options: ExternalAgentDefinition, extra?: { 
                     })
               const frontier = ExternalThreadHistory.lastOwnSeq(messages, definition.id)
               const pendingThrough = ExternalThreadHistory.pendingThrough(messages, { after: frontier, agent: definition.id })
-              // A fresh session asked for with nothing pending sends the latest input again: the reviewed way out of a turn
-              // that failed or whose delivery is uncertain (its message was already read, so nothing else is pending).
+              // A fresh session or a retry asked for with nothing pending sends the latest input again: the reviewed way out
+              // of a turn that failed, stopped or whose delivery is uncertain (its message was already read, so nothing else
+              // is pending). A retry keeps the stored session, so the CLI resumes where it stopped.
               const range =
                 pendingThrough !== null
                   ? { after: frontier, through: pendingThrough }
-                  : input.freshSession === true
+                  : input.freshSession === true || input.retry === true
                     ? ExternalThreadHistory.lastInput(messages, definition.id)
                     : null
-              if (range === null)
-                return yield* new NothingToRun({
-                  thread: thread.id,
-                  hint: 'Post a message with messages.send (or agent.steer), then call agent.run.',
-                })
+              if (range === null) return yield* new NothingToRun({ thread: thread.id, hint: nothingToRunHint })
               const after = range.after
               const through = range.through
               // The thread's own `agent-loop.defaultModel` selects the model when the caller names none, read here at the

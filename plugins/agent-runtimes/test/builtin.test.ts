@@ -16,6 +16,7 @@ describe('the agent-runtimes entry', () => {
       {
         auth: 'oidc',
         mcpGateway: true,
+        shellHook: true,
         globalInstructions: true,
         claudeSessions: true,
         claudeBuiltinSubagents: false,
@@ -31,6 +32,7 @@ describe('the agent-runtimes entry', () => {
       {
         auth: 'cli',
         mcpGateway: true,
+        shellHook: true,
         globalInstructions: true,
         claudeSessions: true,
         claudeBuiltinSubagents: false,
@@ -46,6 +48,7 @@ describe('the agent-runtimes entry', () => {
       {
         auth: 'oidc',
         mcpGateway: false,
+        shellHook: true,
         globalInstructions: true,
         claudeSessions: true,
         claudeBuiltinSubagents: false,
@@ -61,6 +64,7 @@ describe('the agent-runtimes entry', () => {
       {
         auth: 'oidc',
         mcpGateway: true,
+        shellHook: true,
         globalInstructions: false,
         claudeSessions: false,
         claudeBuiltinSubagents: false,
@@ -76,6 +80,7 @@ describe('the agent-runtimes entry', () => {
       {
         auth: 'oidc',
         mcpGateway: true,
+        shellHook: true,
         globalInstructions: true,
         claudeSessions: true,
         claudeBuiltinSubagents: true,

@@ -68,8 +68,8 @@ const WebConfig = Schema.Struct({
   reloadOnUpdate: Schema.optionalKey(
     Schema.Boolean.annotate({
       description:
-        'Reload the page by itself once the server serves a newer build, instead of offering Reload. A reload keeps drafts and the layout, and drops what only the page held (an open menu, a scroll position). Every open page follows a change.',
-      default: false,
+        'Reload the page by itself once the server serves a newer build it cannot swap in place, at a quiet moment: no dialog or menu open and no key typed for a few seconds. A reload keeps drafts and the layout; when the focused field holds text a reload would drop, the page offers Reload instead. Off, the page always offers Reload. Every open page follows a change.',
+      default: true,
     }),
   ),
   maxTabs: Schema.optionalKey(

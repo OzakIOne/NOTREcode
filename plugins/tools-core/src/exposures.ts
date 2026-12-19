@@ -97,4 +97,11 @@ export const entries: ReadonlyArray<Exposure> = [
   { _tag: 'Internal', operation: 'shell.output', reason: 'agent tool: reads a background job shell.run started' },
 
   { _tag: 'Internal', operation: 'shell.kill', reason: 'agent tool: stops a background job shell.run started' },
+
+  {
+    _tag: 'Internal',
+    operation: 'shell.guard',
+    reason:
+      "hook seam: a launched Claude Code or Codex session's shell hook (`notre agent-runtimes shell-hook`) checks each command against shell.run's guards",
+  },
 ]

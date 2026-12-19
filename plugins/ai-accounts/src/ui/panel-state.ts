@@ -40,6 +40,11 @@ export const accountsUrl = PanelUrl.make({ plugin: 'ai-accounts', fields: { q: S
 /** The ⋯ menu open now: whose (`account:<id>`, `header`, `model:<id>`, `bulk`, `list`) and where it was pressed. */
 const OpenMenu = Schema.Struct({ target: Schema.String, x: Schema.Number, y: Schema.Number })
 
+const DropEdge = Schema.Literals(['before', 'after'])
+
+/** Where a dragged row would land: in front of or behind `account`. */
+const DropAt = Schema.Struct({ account: Schema.String, edge: DropEdge })
+
 export const PanelModel = Schema.Struct({
   accounts: Schema.Array(AccountView),
   recovery: Schema.Array(RecoveryEntry),
@@ -63,6 +68,9 @@ export const PanelModel = Schema.Struct({
   nameDraft: Schema.String,
   recoveryOpen: Schema.Boolean,
   menu: Schema.NullOr(OpenMenu),
+  /** The account a row drag carries, or empty. */
+  dragging: Schema.String,
+  dropAt: Schema.NullOr(DropAt),
   /** The budget rules on accounts, as sentences (`budgets.list` and `budgets.status`), read when Usage shows. */
   rules: Schema.Array(AccountRule),
   busy: Schema.Boolean,
@@ -119,6 +127,12 @@ export const PanelMessage = UiSchema.TaggedEnum({
   PressedAddAccount: {},
   ClosedAddAccount: { added: Schema.String },
   PressedMove: { account: Schema.String, direction: Schema.Literals(['earlier', 'later']) },
+  /** A row dropped in front of `before` in its kind, or at its end when `before` is null. */
+  DroppedAccount: { account: Schema.String, before: Schema.NullOr(Schema.String) },
+  DraggedAccount: { account: Schema.String },
+  DraggedOver: { account: Schema.String, edge: DropEdge },
+  DragLeft: { account: Schema.String },
+  DragEnded: {},
 })
 export type PanelMessage = typeof PanelMessage.Type
 
@@ -215,6 +229,7 @@ const AccountWrite = Schema.Union([
   Schema.TaggedStruct('Rename', { account: Schema.String, displayName: Schema.String }),
   Schema.TaggedStruct('ExtraUsage', { account: Schema.String, enabled: Schema.Boolean }),
   Schema.TaggedStruct('Move', { account: Schema.String, direction: Schema.Literals(['earlier', 'later']) }),
+  Schema.TaggedStruct('Place', { account: Schema.String, before: Schema.NullOr(Schema.String) }),
   Schema.TaggedStruct('Check', { account: Schema.String }),
   Schema.TaggedStruct('LiftHold', { account: Schema.String }),
   Schema.TaggedStruct('Adopt', { kind: CliKind }),
@@ -246,6 +261,7 @@ export class WriteAccount extends Command.Service<WriteAccount>()('ai-accounts-p
             )
           },
           Move: write => Effect.as(client.invoke(accountsMove, { account: write.account, direction: write.direction }), ''),
+          Place: write => Effect.as(client.invoke(accountsMove, { account: write.account, before: write.before }), ''),
           Check: write => {
             return Effect.gen(function* () {
               yield* client.invoke(accountsStatus, { account: write.account })

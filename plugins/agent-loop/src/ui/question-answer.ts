@@ -8,7 +8,7 @@ import { classes } from '@notrecode/web-plugin/design'
 import { InlineMarkdown, markdownNodes } from '@notrecode/web-plugin/markdown'
 import { prose } from '@notrecode/web-plugin/markdown-blocks'
 import { Ui } from '@notrecode/web-plugin/parts'
-import { sandboxedPage } from '@notrecode/web-plugin/sandboxed-page'
+import { FitFrame, sandboxedPage } from '@notrecode/web-plugin/sandboxed-page'
 
 /**
  * The one answer composer of a question: its choices as radio or check rows, the agent's proposed reply with one press
@@ -240,6 +240,7 @@ export class QuestionAnswer {
       .attr('srcdoc', sandboxedPage(options.html))
       .attr('data-choice-preview', options.choice ? '' : undefined)
       .class(styles.preview)
+      .onMount(FitFrame({ label: options.label, min: 48, max: options.choice ? 200 : 320 }))
 
   /**
    * A question's or a choice's text split into Markdown and the closed ```html preview fences in it, in order. An unclosed
@@ -367,13 +368,16 @@ export class QuestionAnswer {
                 QuestionAnswer.choiceRow(h, {
                   id: options.id,
                   option,
-                  row: button =>
-                    group
+                  row: button => {
+                    const radio = group
                       .radio({ element: button, value: option.label })
                       .children(
                         group.indicator({ element: h.span.class(classes(choiceMark.radio, styles.mark)), value: option.label, keepMounted: true }),
                         QuestionAnswer.choiceBody(h, option),
-                      ),
+                      )
+                    // The kit radio emits nothing for the value already picked, so the picked choice's own click clears it.
+                    return options.draft.selected[0] === option.label ? radio.on('click', options.onChoice(option.label)) : radio
+                  },
                 }),
               ),
             ),

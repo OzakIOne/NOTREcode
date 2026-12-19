@@ -95,8 +95,10 @@ export const ShellModel = Schema.Struct({
   reconnected: Schema.Boolean,
   /** A newer build is served whose shell this page cannot swap in place (`build-skew.ts`): the bar offers the reload. */
   updateReady: Schema.Boolean,
-  /** `web.reloadOnUpdate`: the page reloads by itself onto a newer build instead of offering the reload (off by default). */
+  /** `web.reloadOnUpdate`: the page reloads by itself onto a newer build instead of offering the reload (on by default). */
   reloadOnUpdate: Schema.Boolean,
+  /** A newer build waits for a quiet moment to reload onto (`reload-moment.ts`): no dialog, no typing under way. */
+  reloadWaiting: Schema.Boolean,
   /** The connection dropped and came back since this page booted: a build offered after that came from a restarted server. */
   restarted: Schema.Boolean,
   /**
@@ -272,6 +274,10 @@ export const ShellMessage = UiSchema.TaggedEnum({
   ReceivedUpdate: {},
   /** `web.reloadOnUpdate`, followed live. */
   ReceivedReloadOnUpdate: { on: Schema.Boolean },
+  /** The waiting reload would lose something the person has, or never found a quiet moment: the card offers it instead. */
+  ReloadNeedsPerson: {},
+  /** The waiting reload found a moment that loses nothing. */
+  QuietMomentCame: {},
   /** The "Back online" moment ended: the card goes away. */
   SettledReconnect: {},
   /** The drop outlasted its grace: the card shows it. */

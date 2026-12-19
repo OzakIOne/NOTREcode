@@ -34,6 +34,30 @@ export const goalRowItem = {
 } satisfies UiContribution
 
 /**
+ * The thread's running goal in its context column (owner, 2026-12-18): what it is trying to do, how far its rounds got
+ * and why it is paused or blocked, folded to one line until read. It shows only while a goal exists, so a profile that
+ * ships goals off never meets an empty card.
+ */
+export const goalCard = {
+  _tag: 'ContextCard',
+  plugin: 'goals',
+  id: 'goal',
+  title: 'Goal',
+  icon: 'target',
+  rank: 310,
+  query: { operation: 'goals.get', input: { threadId: '{threadId}' } },
+  has: { field: 'goal' },
+  // A paused or blocked goal is what a person must look at; the reason is why it stopped.
+  needs: { field: 'goal.reason', reason: ['{goal.phase} · {goal.reason}'] },
+  summary: ['{goal.rounds}/{goal.maxRounds} rounds · {goal.phase}'],
+  facts: [
+    { label: 'Objective', value: ['{goal.objective}'] },
+    { label: 'Evidence', value: ['{goal.evidence}'] },
+    { label: 'Why it stopped', value: ['{goal.reason}'] },
+  ],
+} satisfies UiContribution
+
+/**
  * The open thread's goal on the status line: rounds spent of its budget and its phase, drawn by every client's generic
  * status-item reader. A thread with no goal fills no label, so the chip draws nothing.
  */

@@ -346,7 +346,7 @@ Safari/phones. Starts only if S0's "second tab adds ≤ 10 % bytes" row is still
 
 S0 → S1 → S1b → S1c → S2 (S2 can run in parallel with S1: different files) → S3 → S4 → S5 → S6 (parallel with S4/S5: server
 plugins only) → S7 → S8. Coordinate with the `l-threads-facts` owner (thread `8981d16c`) on `threads.facts`; nothing
-here redoes its grouped facts. Thread `6e9fd9dd` owns the server and stream read path (whole-thread re-reads, `messages.watch` leaks, `runs.list`/`runs.get` polling on the server); this plan owns the client cache (keys, invalidation, shared answers, linger, optimistic overlays in `packages/transport`), and S5/S6 start only after agreeing the split with that thread.
+here redoes its grouped facts. Thread `6e9fd9dd` owns the server and stream read path (whole-thread re-reads, `messages.watch` leaks, `runs.list`/`runs.get` polling on the server); this plan owns the client cache (keys, invalidation, shared answers, linger, optimistic overlays in `packages/transport`), and S5/S6 start only after agreeing the split with that thread. Agreed with `6e9fd9dd` on 2026-12-18: it takes S6, the thread-view page walks in `thread-view-part.ts` (findRead, seekMessage, reachUnread, LoadReplay), moving views from `runs.list`/`runs.get` polling onto `runs.watch` (no need to wait for the cursor contract), the watches that never close, the server-links token re-read, `accounts.list` per model call, and the artifact card's 200-message read; this plan keeps one shared answer per key so N views of a thread pay one walk (measured on serve 16131, client c7: 1513 `messages.list` calls, 693 MB in 5 min; serve RSS 604 → 1131 MB on one 41-call burst).
 
 ## Decisions
 
@@ -366,9 +366,11 @@ here redoes its grouped facts. Thread `6e9fd9dd` owns the server and stream read
 
 | Slice | State |
 | --- | --- |
-| Plan refresh (this file) | landing 2026-12-18 |
-| S0 | next |
-| S1 | after S0 |
+| Plan refresh (this file) | landed 2026-12-18 |
+| S0 | written, red check pending (fleet saturated) |
+| S1 keys + `invalidates` | landing 2026-12-18 |
+| S1 overlays (`optimistic`, `watch`) | written, next |
+| S1 shared page answer, linger, `maxAge` | next after overlays; first by measured cost |
 | S1b–S8, S1c (draft survival) | not started |
 
 Both open questions are answered (Decisions). Next: S0 (failing budget run first), then S1.

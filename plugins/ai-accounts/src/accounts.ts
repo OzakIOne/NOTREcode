@@ -48,7 +48,7 @@ import { AccountNames } from './account-names.ts'
 import { describeIdentity, identityMatches } from './identity.ts'
 
 interface CliOverride {
-  readonly binary: string
+  readonly binary?: string | undefined
   /** Arguments placed before the driver's own (a wrapper script, a fixture). */
   readonly args?: ReadonlyArray<string> | undefined
 }
@@ -539,11 +539,13 @@ export const makeAccounts = (deps: AccountsDeps) => {
           detail: 'no Secrets service is provided; provide envSecrets (or another Secrets layer) at the entry point',
         })
       const resolved = yield* Effect.result(deps.secrets.value.resolve(account.secret))
-      return yield* recorded(
-        resolved._tag === 'Success'
-          ? { state: 'authenticated', method: 'api-key', detail: `${account.secret} resolves` }
-          : { state: 'unauthenticated', method: 'api-key', detail: resolved.failure.message },
-      )
+      if (resolved._tag === 'Failure') return yield* recorded({ state: 'unauthenticated', method: 'api-key', detail: resolved.failure.message })
+      // A resolving secret proves only that a value is stored: the provider's own answer (a refusal, an accepted usage
+      // read) outranks it until accounts.clearRefusal or a new answer replaces it.
+      const previous = (yield* deps.store.state(account.id)).auth
+      if (previous?.providerAnswer !== undefined)
+        return yield* recorded({ state: previous.state, method: previous.method, detail: previous.detail, providerAnswer: previous.providerAnswer })
+      return yield* recorded({ state: 'unverified', method: 'api-key', detail: `${account.secret} resolves; no provider answer has confirmed the key yet` })
     }
     if (account.kind === 'copilot' && account.secret !== null) {
       if (Option.isNone(deps.secrets))
@@ -756,7 +758,7 @@ export const makeAccounts = (deps: AccountsDeps) => {
   const enable = Effect.fn('accounts enable verified')(function* (input: { readonly account: string; readonly verify?: boolean }) {
     if (input.verify === true) {
       const reading = yield* status(input.account)
-      if (reading.state !== 'authenticated')
+      if (reading.state !== 'authenticated' && reading.state !== 'unverified')
         return yield* new InvalidAccount({
           message:
             reading.state === 'unknown'
@@ -811,20 +813,51 @@ export const makeAccounts = (deps: AccountsDeps) => {
     return next
   })
 
-  /** One place earlier or later among the accounts of its kind; the kind's priorities are rewritten 0, 1, 2… */
-  const move = Effect.fn('accounts move')(function* (input: { readonly account: string; readonly direction: 'earlier' | 'later' }) {
+  /** One place earlier or later, or in front of `before` (null: the end), among the accounts of its kind; the kind's priorities are rewritten 0, 1, 2… */
+  const move = Effect.fn('accounts move')(function* (input: {
+    readonly account: string
+    readonly direction?: 'earlier' | 'later'
+    readonly before?: string | null
+  }) {
     const stored = yield* require(input.account)
     const peers = (yield* deps.store.list({ kind: stored.account.kind })).map(entry => entry.account)
     const index = peers.findIndex(peer => peer.id === stored.account.id)
-    const target = input.direction === 'earlier' ? index - 1 : index + 1
-    const ordered = [...peers]
-    if (target >= 0 && target < peers.length) {
-      ordered.splice(index, 1)
-      ordered.splice(target, 0, stored.account)
-    }
+    const rest = peers.filter(peer => peer.id !== stored.account.id)
+    const target = yield* placeOf({ input, index, rest, kind: stored.account.kind })
+    const ordered = target === null ? peers : rest.toSpliced(target, 0, stored.account)
     yield* deps.store.reorder(ordered.map(account => account.id))
 
     return ordered.map((account, priority) => ({ ...account, priority }))
+  })
+
+  /** Where the moved account lands in `rest` (its kind without it); null leaves the order as it is. */
+  const placeOf = Effect.fn('accounts move place')(function* (options: {
+    readonly input: { readonly account: string; readonly direction?: 'earlier' | 'later'; readonly before?: string | null }
+    readonly index: number
+    readonly rest: ReadonlyArray<Account>
+    readonly kind: AccountKind
+  }) {
+    const input = options.input
+    if ((input.direction === undefined) === (input.before === undefined))
+      return yield* new InvalidAccount({
+        message: 'accounts.move takes `direction` or `before`, not both and not neither',
+        hint: 'Pass direction earlier or later, or before another account of the kind (null for the end).',
+      })
+    if (input.direction !== undefined) {
+      const target = input.direction === 'earlier' ? options.index - 1 : options.index + 1
+      return target >= 0 && target <= options.rest.length ? target : null
+    }
+    if (input.before === null || input.before === undefined) return options.rest.length
+    if (input.before === input.account) return null
+    const before = yield* require(input.before)
+    const at = options.rest.findIndex(peer => peer.id === before.account.id)
+    if (at === -1)
+      return yield* new InvalidAccount({
+        message: `${input.before} is a ${before.account.kind} account, not a ${options.kind} one`,
+        hint: 'Accounts move only among the accounts of their kind: name one of those as `before`, or null for the end.',
+      })
+
+    return at
   })
 
   /** The enabled accounts routing skips now, each with what frees it. */
@@ -842,7 +875,10 @@ export const makeAccounts = (deps: AccountsDeps) => {
             state: 'signed-out',
             until: null,
             reason: view.auth.detail,
-            hint: `Sign it in with \`notre accounts login --account ${account.id}\`, then check it with accounts.status.`,
+            hint:
+              view.auth.providerAnswer === 'refused' && account.kind === 'api'
+                ? `Store a new key under ${account.secret ?? 'the account secret'}, then lift the refusal with accounts.clearRefusal.`
+                : `Sign it in with \`notre accounts login --account ${account.id}\`, then check it with accounts.status.`,
           },
         ]
       if (view.quota?.exhausted === true)
@@ -864,6 +900,17 @@ export const makeAccounts = (deps: AccountsDeps) => {
   const clearRefusal = Effect.fn('accounts clear refusal')(function* (input: { readonly account: string }) {
     const stored = yield* require(input.account)
     yield* deps.store.markExhausted(stored.account.id, null, null)
+    const auth = (yield* deps.store.state(stored.account.id)).auth
+    if (auth?.providerAnswer === 'refused') {
+      yield* deps.store.saveAuth({
+        account: stored.account.id,
+        state: 'unknown',
+        method: auth.method,
+        detail: 'the provider refusal was lifted; the next status check reads the credential again',
+        checkedAt: auth.checkedAt,
+      })
+      yield* Effect.ignore(status(stored.account.id))
+    }
 
     return view(stored, yield* deps.store.state(stored.account.id), yield* Clock.currentTimeMillis)
   })
@@ -899,11 +946,15 @@ export const makeAccounts = (deps: AccountsDeps) => {
     const stored = yield* require(input.account)
     const now = yield* Clock.currentTimeMillis
     if (input.refusal === 'auth') {
+      const keyed = driverOf(stored.account) === null
       yield* deps.store.saveAuth({
         account: stored.account.id,
         state: 'unauthenticated',
-        method: null,
-        detail: `refused by the provider: ${input.message}; run accounts.login`,
+        method: keyed ? 'api-key' : null,
+        detail: keyed
+          ? `refused by the provider: ${input.message}; store a new key under ${stored.account.secret ?? 'the account secret'}, then run accounts.clearRefusal`
+          : `refused by the provider: ${input.message}; run accounts.login`,
+        providerAnswer: 'refused',
         checkedAt: now,
       })
     } else {
@@ -1147,7 +1198,8 @@ export const makeAccounts = (deps: AccountsDeps) => {
     // (`accounts.status`), after a provider refused it, or after the long key TTL, instead of a keychain read per account
     // every status TTL.
     const keyed = driverOf(stored.account) === null || (stored.account.kind === 'copilot' && stored.account.secret !== null)
-    const statusTtl = keyed && state.auth?.state === 'authenticated' ? deps.settings.keyStatusTtlMs : deps.settings.statusTtlMs
+    const statusTtl =
+      keyed && (state.auth?.state === 'authenticated' || state.auth?.state === 'unverified') ? deps.settings.keyStatusTtlMs : deps.settings.statusTtlMs
     const statusDue = awaitingSignIn.has(stored.account.id) || stale(state.auth?.checkedAt, statusTtl, now)
     const signedOut = !statusDue && state.auth?.state === 'unauthenticated'
     const driver = driverOf(stored.account)
@@ -1187,18 +1239,20 @@ export const makeAccounts = (deps: AccountsDeps) => {
         noteQuota(id, read)
         if (account.kind === 'vibe') return // Its quota read already checked the profile sign-in.
         if (read._tag === 'Success' && read.success.state === 'known') {
-          if (!due.status) return
           const state = yield* deps.store.state(id)
+          const keyUnconfirmed = account.kind === 'api' && state.auth?.providerAnswer !== 'accepted'
+          if (!due.status && !keyUnconfirmed) return
           yield* deps.store.saveAuth({
             account: id,
             state: 'authenticated',
             method: account.kind === 'api' ? 'api-key' : (state.auth?.method ?? null),
             detail:
-              state.auth?.state === 'authenticated'
-                ? state.auth.detail
-                : account.kind === 'api'
-                  ? `${account.provider} accepted the account key`
+              account.kind === 'api'
+                ? `${account.provider} accepted the account key`
+                : state.auth?.state === 'authenticated'
+                  ? state.auth.detail
                   : 'signed in (its CLI answered a usage read)',
+            ...(account.kind === 'api' ? { providerAnswer: 'accepted' as const } : {}),
             checkedAt: read.success.checkedAt,
           })
           yield* signalSignedIn()

@@ -176,6 +176,8 @@ export const Question = Schema.Struct({
   links: Schema.Array(WorkLink).pipe(Schema.withDecodingDefaultKey(Effect.succeed<ReadonlyArray<WorkLink>>([]))),
   /** Asked with `wait: false`: no call waits on it, so its answer is posted to the asking thread and wakes its agent. */
   detached: Schema.optionalKey(Schema.Boolean),
+  /** Asked by a CLI turn that parks its run on it: the run's approval card answers it, so the timeline card only says it waits. */
+  onRunCard: Schema.optionalKey(Schema.Boolean),
   createdAt: Schema.Int,
   expiresAt: Schema.Int,
 })
@@ -263,6 +265,9 @@ export const questionsAsk = defineOperation({
 export const QuestionStored = Context.Reference<(question: Question) => Effect.Effect<void>>('notrecode/agent-loop/QuestionStored', {
   defaultValue: () => () => Effect.void,
 })
+
+/** True around a `questions.ask` a CLI turn makes while it parks its run on the question (`Question.onRunCard`). */
+export const AskedOnRunCard = Context.Reference<boolean>('notrecode/agent-loop/AskedOnRunCard', { defaultValue: () => false })
 
 export const questionsAnswer = defineOperation({
   id: 'questions.answer',
@@ -495,6 +500,8 @@ export const QuestionRow = Schema.Struct({
   detail: Schema.String,
   /** The card's second line: the answer a settled row was given, or the state of the reader's own ask; '' for none. */
   cardDetail: Schema.String,
+  /** The card's one line: the question's words with its fenced blocks (a preview, code) left to the panel. */
+  cardText: Schema.String,
   /** The card's right column: the age, with who asked in front only when the card's rows have more than one asker. */
   cardValue: Schema.String,
   /** Whose the card row is, as its identity tile reads it: the asker's participant id, or who gave the latest answer. */
@@ -562,6 +569,9 @@ export const QuestionBoard = Schema.Struct({
   viewer: Schema.String,
   rows: Schema.Array(QuestionRow),
   card: Schema.Array(QuestionRow),
+  /** The card's tabs: what nobody answered yet, and what is answered, each in the board's order. */
+  unanswered: Schema.Array(QuestionRow),
+  answered: Schema.Array(QuestionRow),
   counts: QuestionBoardCounts,
   /**
    * `answered` once every question on the board is answered, `''` otherwise: the card's summary reads "answered", with

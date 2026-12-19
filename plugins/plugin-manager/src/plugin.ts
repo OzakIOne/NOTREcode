@@ -5,13 +5,14 @@ import { definePlugin } from '@notrecode/kernel/plugin'
 import { exposeTools } from '@notrecode/runtime-contracts/exposure'
 import { whenLoaded } from '@notrecode/kernel/when-loaded'
 import { KeyIdentities } from '@notrecode/federation/identity'
-import { Context, Duration, Effect, FiberHandle, type FileSystem, Layer, Option, Path, Ref, Schema, Semaphore } from 'effect'
+import { Clock, Context, Duration, Effect, FiberHandle, type FileSystem, Layer, Option, Path, Ref, Schema, Semaphore } from 'effect'
 import { Kernel, KernelHandle } from '@notrecode/kernel/kernel-service'
 import { serveRestart } from '@notrecode/runtime-contracts/serve-restart'
 import {
   type AutoRestart,
   type AutoRestartOn,
   autoRestartOnFor,
+  defaultCoalesceMinutes,
   followLand,
   LandingReading,
   watchLands,
@@ -510,6 +511,7 @@ export const makePluginManagerPlugin = (options: {
     readonly branch?: string | undefined
     readonly autoRestart?: AutoRestart | undefined
     readonly autoRestartOn?: AutoRestartOn | undefined
+    readonly coalesceMinutes?: number | undefined
   }
   readonly catalog: {
     readonly enabled?: boolean | undefined
@@ -551,6 +553,8 @@ export const makePluginManagerPlugin = (options: {
       // A second update while the first still waits for idle replaces that wait: one restart runs the newest build.
       const pendingRestart = yield* FiberHandle.make<void>()
       const autoRestart = options.updates.autoRestart ?? 'idle'
+      // This server's start is its last restart: `coalesce` counts its longest wait from here, not from each land.
+      const restartLatestAt = (yield* Clock.currentTimeMillis) + Duration.toMillis(Duration.minutes(options.updates.coalesceMinutes ?? defaultCoalesceMinutes))
       const scheduleRestart = (applied: UpdateApplied) =>
         Effect.gen(function* () {
           if (autoRestart === 'off' || !restartsAfter(applied)) return
@@ -571,6 +575,7 @@ export const makePluginManagerPlugin = (options: {
               mode: autoRestart,
               driving: runsDriving,
               checkEvery: '5 seconds',
+              latestAt: restartLatestAt,
               restart: kernel.invoke(serveRestart, {}).pipe(
                 Effect.asVoid,
                 Effect.catchCause(cause =>

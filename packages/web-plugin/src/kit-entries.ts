@@ -1,4 +1,5 @@
 import { buttonKit } from './button-classes.kit.ts'
+import { cardTabsKit } from './card-tabs.kit.ts'
 import { checkboxKit } from './checkbox.kit.ts'
 import { choiceMarkKit } from './choice-mark.kit.ts'
 import { columnHandleKit } from './column-handle.kit.ts'
@@ -16,8 +17,11 @@ import { markdownKit } from './markdown.kit.ts'
 import { panelKit } from './panel.kit.ts'
 import { providerIconKit } from './provider-icon.kit.ts'
 import { qrKit } from './qr.kit.ts'
+import { searchFieldKit } from './search-field.kit.ts'
+import { segmentedKit } from './segmented.kit.ts'
 import { selectFieldKit } from './select-field.kit.ts'
 import { stackCardKit } from './stack-card.kit.ts'
+import { statusDotKit } from './status-dot.kit.ts'
 import { switchKit } from './switch.kit.ts'
 import { tabStripKit } from './tab-strip.kit.ts'
 
@@ -26,12 +30,16 @@ export const kitEntries: ReadonlyArray<KitEntry> = [
   buttonKit,
   headerChipKit,
   switchKit,
+  cardTabsKit,
   checkboxKit,
   choiceMarkKit,
   tabStripKit,
+  segmentedKit,
   selectFieldKit,
+  searchFieldKit,
   comboFieldKit,
   countBadgeKit,
+  statusDotKit,
   columnHandleKit,
   iconsKit,
   providerIconKit,

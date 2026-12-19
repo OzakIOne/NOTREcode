@@ -1,12 +1,15 @@
-import { Duration, Effect, Option, Ref, Schedule, Schema } from 'effect'
+import { Clock, Duration, Effect, Option, Ref, Schedule, Schema } from 'effect'
 import type { UpdateApplied, UpdateStatus } from './contracts.ts'
 
 /**
  * What the server does once `installation.update` moved the checkout and built it (owner 2026-12-17): restart onto the
  * new build once no run is driving (`idle`, the default), restart right away (`immediately`: `serve.restart` still hands
  * CLI turns over through their keepers and lets every other run finish its step), or leave the restart to a person.
+ * `coalesce` (owner 2026-12-19: "restart only when agents aren't working or at most once an hour") restarts at once when no
+ * run is driving, and otherwise waits for that or until `updates.coalesceMinutes` (default 60) passed since this server
+ * started, so busy hours of lands cost one restart, not one per land.
  */
-export const AutoRestart = Schema.Literals(['idle', 'immediately', 'off'])
+export const AutoRestart = Schema.Literals(['idle', 'coalesce', 'immediately', 'off'])
 export type AutoRestart = typeof AutoRestart.Type
 
 /**
@@ -77,8 +80,12 @@ export const watchLands = Effect.fn('installation watch lands')(function* <E, R1
 /** An update that moved the checkout and ran every step is worth restarting for; a failed build is not. */
 export const restartsAfter = (applied: UpdateApplied) => applied.problem === null && applied.from !== applied.to
 
+/** How long `coalesce` lets runs hold a built update back, counted from the server's start: its last restart. */
+export const defaultCoalesceMinutes = 60
+
 /**
- * Waits, in `idle` mode, until `driving` answers no run, then runs `restart`. `driving` reads the runs this server holds a
+ * Waits, in `idle` mode, until `driving` answers no run, then runs `restart`; in `coalesce` mode, until no run drives or
+ * the clock reaches `latestAt` (epoch milliseconds), whichever comes first. `driving` reads the runs this server holds a
  * lease on (`runs.driving`); a failed read counts as busy, so a broken read never cuts a turn.
  */
 export const restartWhenIdle = Effect.fn('installation auto-restart')(function* <E, R1, R2>(input: {
@@ -86,11 +93,15 @@ export const restartWhenIdle = Effect.fn('installation auto-restart')(function* 
   readonly driving: Effect.Effect<ReadonlyArray<string>, E, R1>
   readonly restart: Effect.Effect<void, never, R2>
   readonly checkEvery: Duration.Input
+  readonly latestAt?: number | undefined
 }) {
-  if (input.mode === 'idle')
-    yield* input.driving.pipe(
-      Effect.orElseSucceed((): ReadonlyArray<string> => ['unreadable']),
-      Effect.repeat({ schedule: Schedule.spaced(input.checkEvery), until: runs => runs.length === 0 }),
-    )
+  const latestAt = input.mode === 'coalesce' ? (input.latestAt ?? 0) : Number.POSITIVE_INFINITY
+  const quiet = Effect.gen(function* () {
+    if ((yield* Clock.currentTimeMillis) >= latestAt) return true
+    const runs = yield* input.driving.pipe(Effect.orElseSucceed((): ReadonlyArray<string> => ['unreadable']))
+
+    return runs.length === 0
+  })
+  if (input.mode !== 'immediately') yield* quiet.pipe(Effect.repeat({ schedule: Schedule.spaced(input.checkEvery), until: Boolean }))
   yield* input.restart
 })

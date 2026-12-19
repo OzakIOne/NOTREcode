@@ -60,7 +60,21 @@ import { rolldown } from 'rolldown'
 // 80 700 → 81 150 (2026-12-17): the sync-reads line measures 81 021 B gz on emi (Linux) against main@origin acf5c571
 // under 80 700, with no new module in the chunk: runs.watch's threadId, threads.watch's limit and the operation stats'
 // bytes-out fields with their descriptions (80 900), then the transport client's remembered answers (+121).
-const budgetGzipBytes = 81_150
+// 81 150 → 81 650 (2026-12-18): main@origin a788da62 measures 81 116 B gz on this Mac (the lander reads 81 248). The web
+// sync engine's first slices add the transport client's own code, no new module in the chunk: sharing reads by a key with
+// sorted object keys and letting a write name the reads it invalidates (+173), then reusing an answer within a read's
+// `maxAge` (+105), 81 394 here. That code runs on every read the page makes, so no lazy split applies.
+// 81 650 → 81 930 (2026-12-18): optimistic writes and `watch` in the transport client (web sync engine S1 overlays)
+// measure 81 672 B gz on this Mac against 81 394 for the read cache under them (+278, after folding the overlay removal
+// into one helper, -25), no new module in the chunk (PubSub already loads with SubscriptionRef). The lander reads ~130 B
+// more than this Mac, so ~81 800 there. Every view's read runs this code, so no lazy split applies.
+// 81 930 → 82 100 (2026-12-19): main 81 672 B gz on this Mac; catalog reads once per kernel generation 81 732 (+60);
+// stream linger 81 897 (+165, trimmed from +253), ~82 030 on the lander. Linger deletes `kept-streams.ts` from the page and
+// the Cancel and reopen a remounted tab sent for each of its streams; it runs in the shared feeds, so no lazy split applies.
+// 82 100 → 82 200 (2026-12-19): main 82 089 B gz on this Mac; a thread's message pages read once and kept until that
+// thread's events drop them (`keep` + `invalidate`) 82 138 (+49, trimmed from +193 by dropping the unused peek/keep
+// methods). It ends the 1 513 `messages.list` calls / 693 MB in 5 min the live server measured; every view's read runs it.
+const budgetGzipBytes = 82_200
 
 const gzipBytes = (text: string) =>
   Effect.promise(() => new Response(new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer()).pipe(

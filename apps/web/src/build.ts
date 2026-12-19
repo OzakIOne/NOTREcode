@@ -3,10 +3,12 @@ import * as NodeServices from '@effect/platform-node/NodeServices'
 import { Console, Effect, FileSystem, Option, Path, Schema } from 'effect'
 import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import { build } from 'vite'
+import { BuildInputs, inputsFile } from './build-inputs.ts'
 import { hotBuildDefine, webViteConfig } from './vite-config.ts'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 
 const packageDirectory = `${import.meta.dirname}/..`
+const repositoryRoot = `${import.meta.dirname}/../../..`
 
 interface BuiltAsset {
   readonly fileName: string
@@ -125,6 +127,10 @@ class WebWatchUnavailable extends Schema.TaggedError<WebWatchUnavailable>()('Web
 
 const watchWeb = (options: { readonly outDir: string }) =>
   Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem
+    const path = yield* Path.Path
+    // A watch build rewrites the directory in place: the one-shot build's record no longer describes it.
+    yield* fs.remove(path.join(path.resolve(packageDirectory, options.outDir), inputsFile), { force: true }).pipe(Effect.ignore)
     const config = webViteConfig({ root: packageDirectory })
     globalThis.process.env['NODE_ENV'] = 'production'
     const watcher = yield* Effect.promise(() =>
@@ -164,6 +170,26 @@ const watchWeb = (options: { readonly outDir: string }) =>
   }).pipe(Effect.scoped)
 
 /**
+ * The one-shot build, written to `outDir` (relative to the app) and stamped, with the record of what it read. `ifChanged`
+ * first compares that record with the tree and keeps the build when nothing it read changed: an update that touched no web
+ * file restamps the commit and returns in a second instead of rebuilding for ~45 s (`apps/cli/build.ts` asks for it).
+ */
+const buildOnce = Effect.fn('web build once')(function* (options: { readonly outDir: string; readonly ifChanged: boolean }) {
+  const path = yield* Path.Path
+  const root = path.resolve(repositoryRoot)
+  const outDir = path.resolve(packageDirectory, options.outDir)
+  if (options.ifChanged && (yield* BuildInputs.current({ root, outDir }))) {
+    yield* stampSource(options.outDir)
+    return yield* Console.log(`${options.outDir}: web build unchanged, kept`)
+  }
+  const files = yield* buildWeb({ write: true, outDir: options.outDir })
+  const moduleIds = files.flatMap(file => (file.kind === 'chunk' ? file.modules.map(module => module.id) : []))
+  yield* BuildInputs.record({ root, outDir, moduleIds })
+  yield* stampSource(options.outDir)
+  yield* Console.log(files.map(file => `${options.outDir}/${file.fileName} ${file.text.length} B`).join('\n'))
+})
+
+/**
  * `.source-commit` beside the build: the Git commit it was built from, the way `apps/cli/build.ts` stamps the CLI. A server
  * that runs other code names the stale build and the rebuild at boot, instead of a page that keeps answering "was not
  * sent: the server was updated" after every reload (owner 2026-12-14). No Git (a tarball): no stamp, and nothing is said.
@@ -194,11 +220,9 @@ if (import.meta.main) {
     globalThis.process.exitCode = 1
     Console.error('hint: --out-dir needs a directory to build into, e.g. node apps/web/src/build.ts --out-dir /tmp/web-build').pipe(NodeRuntime.runMain)
   } else if (globalThis.process.argv.includes('--watch')) {
-    watchWeb({ outDir: flag.value ?? 'dist' }).pipe(NodeRuntime.runMain)
+    watchWeb({ outDir: flag.value ?? 'dist' }).pipe(Effect.provide(NodeServices.layer), NodeRuntime.runMain)
   } else {
-    buildWeb(flag.value === undefined ? { write: true } : { write: true, outDir: flag.value }).pipe(
-      Effect.tap(() => stampSource(flag.value ?? 'dist')),
-      Effect.flatMap(files => Console.log(files.map(file => `${flag.value ?? 'dist'}/${file.fileName} ${file.text.length} B`).join('\n'))),
+    buildOnce({ outDir: flag.value ?? 'dist', ifChanged: globalThis.process.argv.includes('--if-changed') }).pipe(
       Effect.provide(NodeServices.layer),
       NodeRuntime.runMain,
     )

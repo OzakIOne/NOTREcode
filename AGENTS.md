@@ -132,27 +132,25 @@ Claims about speed or memory need numbers from a command you ran, on named hardw
 Load the matching project skill from `.agents/skills/` before the work it covers (`tooling/agents-md` fails when this list and the directory disagree):
 
 1. `adopt-from-reference` — before planning a new or substantially changed feature, or borrowing from another project: research alternatives, then log adopt / adapt / reject with sources and reasons.
-2. `migrate-dsh-plugin` — porting one DSH or dshfiles plugin onto operations and contributions.
-3. `principles-audit` — auditing a plugin, package or feature against PRINCIPLES.md before it lands.
-4. `self-improve` — a retro over the friction the self-improve plugin recorded.
-5. `ux-patterns`, `unslop`, `emil-design-eng`, `break-ui`, `mobile-native`, `learn-taste` — web UI work, after [apps/web/DESIGN.md](apps/web/DESIGN.md); `ux-patterns` is the borrowed-behaviour checklist (optimistic writes and undo, command menu, keyboard, empty and error states, loading).
-6. `animate`, `review-animations`, `remove-animations`, `animation-performance` — adding, reviewing or removing motion in the web UI.
-7. `verify-notrecode` — proving a change on the running app: one scripted scratch instance (no tokens), CLI and browser evidence, the feature map of existing evidence.
-8. `quality-session` — a real-user QA pass on one surface (CLI, web, TUI, remote) and host (macOS, Linux over ssh or a DSH remote thread, Mac against a Linux server) on a scratch home, written up as a ranked report and the cheapest fixes; before a release, or once enough user-facing changes landed since the last report.
-9. `plan-and-delegate` — large multi-agent work: a read-only planner, cheap executors in their own workspaces, one integrator per parallel batch, the landing checklist and a periodic audit.
-10. `traces-first` — something slow, failing or hanging: read `notre traces list` or `runs.inspect` before editing code; the span names the owner.
-11. `changelog` — when summarizing landed product changes for users, by area.
-12. `work-recap` — when reporting the lead's work status, blockers and remaining core work.
-13. `chat-ux` — designing how a thread reads, how a message is sent, quoted, edited or reacted to, how unread work is triaged and who gets notified; patterns from messaging apps translated to agent threads.
-14. `poc-proposal` — exploring ideas as off-by-default proofs of concept: pick, build with screenshots and a dropped list, judge, harden, promote.
-15. `fleet-machine-change` — changing a tool or service on the fleet hosts through nixfiles, one host at a time, with the land queue idle and a rollback.
-16. `replicate-best` — before building or redesigning any panel, page, dashboard or flow: study the best existing software for that exact need, replicate it, compare side by side.
-17. `ask-rephrased` — validating or improving anything of ours that is weak: describe the need neutrally (never our version), ask agents and the other lead which software solved it best, fold the answers in.
-18. `ask-council` — a multi-model council (Opus, Astra, DeepSeek Flash) as read-only subagents to review or debate code, a design or a decision over rounds.
-19. `blind-council` — an outside read of notrecode: a "Harness X" snapshot with agent files and plans removed, one seat set per question through the official CLIs, answers verbatim, every claim verified on main before acting.
-20. `build-plugin` — adding a built-in plugin, panel, operation or island under `plugins/`: package, server side, island, registration, features, guards, checks and real-app proof, past [docs/guide/plugin-author.md](docs/guide/plugin-author.md).
-21. `afk-thread-supervision` — the user is away and one supervisor thread watches the other threads: inventory, answer or relay questions, validate finished work, land through the remote queue.
-22. `megacook` — an open product, UX, design or default-value decision nobody made, or the owner says "megacook" / "cook it": `ask-rephrased`, then `replicate-best`, then a council, in one chain.
+2. `principles-audit` — auditing a plugin, package or feature against PRINCIPLES.md before it lands.
+3. `self-improve` — a retro over the friction the self-improve plugin recorded.
+4. `ux-patterns`, `unslop`, `emil-design-eng`, `mobile-native` — web UI work, after [apps/web/DESIGN.md](apps/web/DESIGN.md); `ux-patterns` is the borrowed-behaviour checklist (optimistic writes and undo, command menu, keyboard, empty and error states, loading).
+5. `animations` — building, reviewing, speeding up or removing motion in the web UI.
+6. `verify-notrecode` — proving a change on the running app: one scripted scratch instance (no tokens), CLI and browser evidence, the feature map of existing evidence.
+7. `quality-session` — a real-user QA pass on one surface (CLI, web, TUI, remote) and host (macOS, Linux over ssh or a DSH remote thread, Mac against a Linux server) on a scratch home, written up as a ranked report and the cheapest fixes; before a release, or once enough user-facing changes landed since the last report.
+8. `plan-and-delegate` — large multi-agent work: a read-only planner, cheap executors in their own workspaces, one integrator per parallel batch, the landing checklist and a periodic audit.
+9. `traces-first` — something slow, failing or hanging: read `notre traces list` or `runs.inspect` before editing code; the span names the owner.
+10. `changelog` — when summarizing landed product changes for users, by area.
+11. `work-recap` — when reporting the lead's work status, blockers and remaining core work.
+12. `chat-ux` — designing how a thread reads, how a message is sent, quoted, edited or reacted to, how unread work is triaged and who gets notified; patterns from messaging apps translated to agent threads.
+13. `fleet-machine-change` — changing a tool or service on the fleet hosts through nixfiles, one host at a time, with the land queue idle and a rollback.
+14. `replicate-best` — before building or redesigning any panel, page, dashboard or flow: study the best existing software for that exact need, replicate it, compare side by side.
+15. `ask-rephrased` — validating or improving anything of ours that is weak: describe the need neutrally (never our version), ask agents and the other lead which software solved it best, fold the answers in.
+16. `ask-council` — a multi-model council (Opus, Astra, DeepSeek Flash) as read-only subagents to review or debate code, a design or a decision over rounds.
+17. `blind-council` — an outside read of notrecode: a "Harness X" snapshot with agent files and plans removed, one seat set per question through the official CLIs, answers verbatim, every claim verified on main before acting.
+18. `build-plugin` — adding a built-in plugin, panel, operation or island under `plugins/`: package, server side, island, registration, features, guards, checks and real-app proof, past [docs/guide/plugin-author.md](docs/guide/plugin-author.md).
+19. `afk-thread-supervision` — the user is away and one supervisor thread watches the other threads: inventory, answer or relay questions, validate finished work, land through the remote queue.
+20. `megacook` — an open product, UX, design or default-value decision nobody made, or the owner says "megacook" / "cook it": `ask-rephrased`, then `replicate-best`, then a council, in one chain.
 
 Shared skills in `~/.agents/skills/` cover the harness-neutral work: `focused-validation`, `bug-investigation`, `antislop`, `verification-skill`, `complete-plan`, `jj-recover`.
 

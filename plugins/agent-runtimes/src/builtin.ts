@@ -45,6 +45,10 @@ export const AgentRuntimesConfig = Schema.Struct({
     description:
       "The window Claude Code auto-compacts against, in tokens (at least 100000), or 'auto' for the CLI's own (400k on Opus, compacting at ~367k). A smaller window compacts sooner, so each call re-reads fewer cached tokens. Default 200000.",
   }),
+  claudeCacheWarmMs: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))).annotate({
+    description:
+      "How long after a Claude Code turn its idle session's prompt cache is kept warm: at 90% of the cache's hour it resumes the session without saving to it, so the next message reads the cached prompt instead of writing it again at 2× input. 0 turns it off. Default 2 h (two pings, each about a twentieth of one rewrite).",
+  }),
   claudeIdleMs: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThan(0))).annotate({
     description: 'With claudeSessions: how long a warm Claude Code session waits unused before it stops. Default 10 min.',
   }),
@@ -62,6 +66,11 @@ export const AgentRuntimesConfig = Schema.Struct({
   mcpGateway: Schema.Boolean.annotate({
     description:
       "Hand each Claude Code, Codex and OpenCode turn on this machine notrecode's own MCP server (`notre mcp serve`): the exposed operations and the configured MCP servers' tools. Default true.",
+    default: true,
+  }).pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
+  shellHook: Schema.Boolean.annotate({
+    description:
+      "With mcpGateway: run each command a Claude Code or Codex turn on this machine starts with its own shell tool past the guards notrecode's own shell tool has (the local main bookmark stays the landing queue's, the processes plugin's command limits), through a hook handed to that turn only. A command the guards refuse is refused in the CLI with the reason. Codex asks to trust a hook once: notrecode records that trust in the account's Codex config. Default true.",
     default: true,
   }).pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
   globalInstructions: Schema.Boolean.annotate({

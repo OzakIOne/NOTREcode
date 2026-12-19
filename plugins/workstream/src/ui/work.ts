@@ -1,6 +1,6 @@
 import { Command, Component, Mount, Subscription, UiSchema, type View as UiView } from '@effect/ui'
 import { Html, HtmlCommand } from '@effect/ui/html'
-import { Button, MenuTrigger } from '@effect/ui-kit'
+import { Button, Drawer, MenuTrigger } from '@effect/ui-kit'
 import { Menu } from '@notrecode/web-plugin/menu'
 import { AgentTones } from '@notrecode/web-plugin/agent-glyphs'
 import { css } from '@notrecode/design/css'
@@ -42,7 +42,7 @@ import { type BoardRow, BoardStage, BoardView, HistoryEntry, workstreamAsksClose
  *
  * A row opens a docked, full-height sheet at the panel's right (the whole body on a phone or a narrow pane): the stage and
  * owner strip, the description, the questions an item waits on, up to three Related rows of the same plan or file in the
- * same project, the activity, and the plumbing (Source, File, Id, Ledger) folded under Details; an ask closes or declines
+ * same project, the activity, and the plumbing (Source, File, Id, Note) folded under Details; an ask closes or declines
  * in the person's own words.
  * On a focused row or card j/k step and Enter opens; j/k also work outside a text field while no sheet or menu covers the
  * rows, and Escape closes what is open (Linear). An open sheet follows the caret.
@@ -103,6 +103,8 @@ export const WorkMessage = UiSchema.TaggedEnum({
   Collapsed: { stage: BoardStage },
   /** Open or close the phone's Filters sheet. */
   ToggledFilters: {},
+  /** The Filters sheet asked to close: a swipe, Escape or a press on the backdrop. */
+  ClosedFilters: {},
   /** Fold or unfold one of the item sheet's sections (Related, Activity). */
   ToggledSection: { section: SheetSection },
   /** Open or close one board lane's menu, or one list group's `…` menu. */
@@ -621,6 +623,9 @@ const rowFrame = {
   phone: { height: '44px', minHeight: '44px', paddingInlineStart: '12px', paddingInlineEnd: '12px' },
 } as const
 
+/** The changelog's Jump to day where the day rail has no room: a narrow pane or a phone. */
+const dayJumpShown = { display: 'block', position: 'sticky', top: 0, zIndex: 2, backgroundColor: 'bg', paddingBlock: 1 } as const
+
 const styles = {
   /** The page fills its pane: the header and toolbar stay, the list scrolls inside the body. */
   fill: css.class({ height: '100%', minHeight: 0, overflow: 'hidden' }),
@@ -704,6 +709,10 @@ const styles = {
   filtersClosed: css.class({ display: 'contents', phone: { display: 'none' } }),
   needsToggle: css.class({ display: 'inline-flex', alignItems: 'center', gap: 0.75, '&[aria-pressed="true"]': { borderColor: 'accent', color: 'accent-ink' } }),
   filtersSheet: css.class({ gap: 1.5, phone: { paddingTop: 1 } }),
+  /** Only a phone opens the sheet, and a phone's top layer already dims and blurs the page behind it (the preset's rule). */
+  filtersBackdrop: css.class({ position: 'fixed', inset: 0 }),
+  /** The sheet's contents keep the sheet's own column and gap; the box carries the id the Filters buttons control. */
+  filtersContents: css.class({ display: 'contents' }),
   /** The bottom sheet's drag handle (the drawer kit's): it reads as a sheet that goes back down. */
   sheetHandle: css.class({ width: '36px', height: '4px', marginInline: 'auto', borderRadius: 'full', backgroundColor: 'border-strong', flex: 'none' }),
   filtersHead: css.class({
@@ -1556,13 +1565,30 @@ const styles = {
   }),
   actions: css.class({ display: 'flex', flexWrap: 'wrap', gap: 1 }),
   words: css.class({ display: 'flex', flexDirection: 'column', gap: 1 }),
-  changelog: css.class({ display: 'flex', flexDirection: 'column', gap: 4, padding: 3, maxWidth: '80ch', phone: { padding: 1.5 } }),
+  changelog: css.class({
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 4,
+    padding: 3,
+    maxWidth: '80ch',
+    paneCompact: { padding: 1.5, maxWidth: 'none' },
+    phone: { padding: 1.5 },
+  }),
   week: css.class({ display: 'flex', flexDirection: 'column', gap: 1, scrollMarginTop: '4px' }),
   /** The day stays named while its lines scroll under it (GitHub's commit list). */
-  // On a phone it sits under the sticky Jump to day, never behind it.
-  dayHead: css.class({ position: 'sticky', top: 0, zIndex: 1, backgroundColor: 'bg', paddingBlock: 1, marginBlock: 0, phone: { top: '52px' } }),
+  // On a narrow pane or a phone it sits under the sticky Jump to day, never behind it.
+  dayHead: css.class({
+    position: 'sticky',
+    top: 0,
+    zIndex: 1,
+    backgroundColor: 'bg',
+    paddingBlock: 1,
+    marginBlock: 0,
+    paneCompact: { top: '52px' },
+    phone: { top: '52px' },
+  }),
   dayCount: css.class({ color: 'fg-subtle', fontWeight: 'normal', fontVariantNumeric: 'tabular-nums' }),
-  /** The changelog's scroller and its day rail side by side; the rail steps aside on a phone. */
+  /** The changelog's scroller and its day rail side by side; the rail steps aside on a narrow pane or a phone. */
   changelogBody: css.class({ display: 'flex', flex: '1 1 auto', minHeight: 0, minWidth: 0 }),
   dayRail: css.class({
     flex: 'none',
@@ -1572,6 +1598,7 @@ const styles = {
     borderInlineStartWidth: '1px',
     borderInlineStartStyle: 'solid',
     borderInlineStartColor: 'border',
+    paneCompact: { display: 'none' },
     phone: { display: 'none' },
   }),
   dayRailList: css.class({ listStyleType: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 0.25 }),
@@ -1595,8 +1622,7 @@ const styles = {
   dayMarkBar: css.class({ display: 'block', height: '6px', borderRadius: 'full', backgroundColor: 'fg-muted', transition: 'background-color 120ms' }),
   dayRailMonth: css.class({ display: 'block', paddingInline: 1, paddingBlock: 0.5, fontSize: 'xs', fontWeight: 'medium', color: 'fg-muted' }),
   wrap: css.class({ overflowWrap: 'anywhere' }),
-  /** A phone's Jump to day, where the rail has no room. */
-  dayJump: css.class({ display: 'none', phone: { display: 'block', position: 'sticky', top: 0, zIndex: 2, backgroundColor: 'bg', paddingBlock: 1 } }),
+  dayJump: css.class({ display: 'none', paneCompact: dayJumpShown, phone: dayJumpShown }),
   lineToggle: css.class({
     display: 'inline-flex',
     alignItems: 'center',
@@ -1820,9 +1846,9 @@ interface SheetFact {
 }
 
 /**
- * The sheet's properties under the title (Stage · Owner · Age · Source · File · Id · Ledger, council rounds 16, 18). An
+ * The sheet's properties under the title (Stage · Owner · Age · Source · File · Id · Note, council rounds 16, 18). An
  * unknown Owner or Age is left out rather than drawn as a dash. Every value is whole (council round 12): the source is its
- * full title. Raw ledger shorthand (`queue C; no workspace`) is a quiet Ledger property, never a body section.
+ * full title. Raw ledger shorthand (`queue C; no workspace`) is a quiet Note property, never a body section.
  */
 const sheetFacts = (row: BoardRow): ReadonlyArray<SheetFact> => {
   const note = sheetNote(row)
@@ -1834,7 +1860,7 @@ const sheetFacts = (row: BoardRow): ReadonlyArray<SheetFact> => {
     { key: 'source', label: 'Source', value: sourceTitle(row) },
     { key: 'file', label: 'File', value: file, copy: `${row.path}:${String(row.line)}` },
     { key: 'id', label: 'Id', value: row.id, copy: row.id },
-    ...(note !== '' && ledgerNote(note) ? [{ key: 'ledger' as const, label: 'Ledger', value: note }] : []),
+    ...(note !== '' && ledgerNote(note) ? [{ key: 'ledger' as const, label: 'Note', value: note }] : []),
   ]
 }
 
@@ -1889,16 +1915,6 @@ const ownerOf = (row: BoardRow): { readonly name: string; readonly you: boolean 
   return thread === undefined ? null : { name: thread.title, you: false }
 }
 
-/** A tile's two letters: the first letters of the name's first two words (`Wrap lines` reads `WL`), else its first two. */
-const initialsOf = (name: string) => {
-  const words = name
-    .trim()
-    .split(/\s+/u)
-    .filter(word => /^[\p{L}\p{N}]/u.test(word))
-  const letters = words.length >= 2 ? `${words[0]?.[0] ?? ''}${words[1]?.[0] ?? ''}` : (words[0] ?? name.trim()).slice(0, 2)
-  return letters.toUpperCase()
-}
-
 /**
  * The owner's identity tile: the thread's initial on its identity colour, the same tones the agents directory and the
  * mention chips paint (`AgentTones`), hashed from the thread's title so one thread keeps one colour everywhere.
@@ -1908,7 +1924,7 @@ const avatarOf = (h: Html.H<typeof WorkMessage.Type>, name: string) =>
     .attr('aria-hidden', 'true')
     .attr('data-work-avatar', '')
     .class(`${styles.avatar} ${AgentTones.tiles[AgentTones.of({ handle: name, tone: null })] ?? ''}`)
-    .children(initialsOf(name))
+    .children(TextKit.initials(name))
 
 /** The row's owner: `You` as a chip when the row waits on the person, else the thread's identity tile with its name in a tip. */
 const ownerCellOf = (h: Html.H<typeof WorkMessage.Type>, row: BoardRow, marked = true) => {
@@ -1932,18 +1948,17 @@ const ownerCellOf = (h: Html.H<typeof WorkMessage.Type>, row: BoardRow, marked =
 }
 
 /**
- * The row's kind and its own state as one chip (`Question`, `Question · decided`, `Item · ticked, no trailer`): the one state
+ * The row's kind and its own state as one chip (`Ask`, `Ask · decided`, `Item · ticked, no trailer`): the one state
  * language of the list and the board. A plain item says nothing, so its title starts where the chip would.
  */
-/** An ask reads as a row of the Questions panel ("You asked"), so the panel names it a question too. */
 const kindOptions = [
-  { value: 'all', label: 'Items and questions' },
+  { value: 'all', label: 'All' },
   { value: 'item', label: 'Items' },
-  { value: 'ask', label: 'Questions' },
+  { value: 'ask', label: 'Asks' },
 ]
 
 const kindWords = (row: BoardRow, sourced = false) => {
-  const kind = row.kind === 'ask' ? 'Question' : 'Item'
+  const kind = row.kind === 'ask' ? 'Ask' : 'Item'
   const state = statusWord(row)
   // A bare `Ask` beside a source column that already says `Asks` says one fact twice (council round 18).
   if (state === '') return row.kind === 'ask' && !sourced ? kind : ''
@@ -2872,11 +2887,7 @@ const descriptionView = (h: Html.H<typeof WorkMessage.Type>, model: WorkModel, r
   ]
 }
 
-/** An age read as a time past: `2d ago`, or `now`. */
-const agoOf = (model: Pick<WorkModel, 'now'>, at: number) => {
-  const age = ageOf(model, at)
-  return age === 'now' ? age : `${age} ago`
-}
+const agoOf = (model: Pick<WorkModel, 'now'>, at: number) => TextKit.age({ now: model.now, at, style: 'detail' })
 
 /** A quiet line under the strip: when the item last changed, from its newest commit, else since when it waits. */
 const changedLine = (h: Html.H<typeof WorkMessage.Type>, model: WorkModel, row: BoardRow) => {
@@ -3194,9 +3205,9 @@ const detailView = WorkDef.fragment((h, model: WorkModel, row: BoardRow) => {
         h.div.class(styles.peekHead).children(
           h.span
             .attr('data-work-detail-kind', row.kind)
-            .attr('data-tip', row.kind === 'ask' ? 'Question' : 'Item')
+            .attr('data-tip', row.kind === 'ask' ? 'Ask' : 'Item')
             .class(`${row.kind === 'ask' ? iconMasks.at : iconMasks.listChecks} ${styles.kindGlyph}`),
-          h.span.class(srOnly).children(row.kind === 'ask' ? 'Question:' : 'Item:'),
+          h.span.class(srOnly).children(row.kind === 'ask' ? 'Ask:' : 'Item:'),
           h.h2.attr('data-work-detail-title', '').class(styles.peekTitle).children(titleParts(row.title).title),
         ),
         // The key properties under the title on one strip (council round 19): Stage · Owner · Age, each value after its icon.
@@ -3370,7 +3381,7 @@ const detailView = WorkDef.fragment((h, model: WorkModel, row: BoardRow) => {
         // what changed on it (Linear's activity rows, GitHub's event glyphs) and the commits that name it, each with its
         // age; an item with none of these ends at Related (council round 12).
         activityView(h, model, row),
-        // The plumbing last, folded (council round 19): Source, File, Id and Ledger under Details.
+        // The plumbing last, folded (council round 19): Source, File, Id and Note under Details.
         h.section
           .attr('data-work-section', 'details')
           .class(styles.peekSection)
@@ -3582,40 +3593,58 @@ const toolbarView = WorkDef.fragment((h, model: WorkModel) => {
       // round 16); the changelog, which has no Filter field, keeps a Filters button. The filters open in a bottom sheet.
       model.view === 'changelog' ? filtersToggle(`${buttonClasses.secondarySm} ${styles.filtersButton}`, true) : [],
       model.filtersOpen
-        ? h.div
-            .attr('data-work-filters-layer', '')
-            .class(dialogClasses.layer)
-            .children(
-              h.div.attr('aria-hidden', 'true').class(dialogClasses.backdrop).on('click', WorkMessage.ToggledFilters()),
-              h.div
-                .attr('id', domId(model, 'work-filters'))
-                .attr('role', 'dialog')
-                .attr('aria-modal', 'true')
-                .attr('aria-labelledby', domId(model, 'work-filters-title'))
-                .attr('data-work-filters-sheet', 'true')
-                .class(`${dialogClasses.sheet} ${phoneTargets} ${styles.filtersSheet}`)
-                .children(
-                  h.div.attr('aria-hidden', 'true').attr('data-work-sheet-handle', '').class(styles.sheetHandle),
-                  // iOS's sheet head: Reset on the left, the title, Done on the right.
-                  h.div.class(styles.filtersHead).children(
-                    h.button
-                      .attr('type', 'button')
-                      .attr('data-work-filters-reset', '')
-                      .attr('disabled', set === 0 && model.q === '' ? '' : undefined)
-                      .class(buttonClasses.ghostSm)
-                      .on('click', WorkMessage.Picked({ patch: clearedFilters }))
-                      .children('Reset'),
-                    h.h2.attr('id', domId(model, 'work-filters-title')).class(`${dialogClasses.title} ${styles.filtersTitle}`).children('Filters'),
-                    h.button
-                      .attr('type', 'button')
-                      .attr('data-work-filters-done', '')
-                      .class(buttonClasses.ghostSm)
-                      .on('click', WorkMessage.ToggledFilters())
-                      .children('Done'),
+        ? Drawer(h, {
+            key: 'work-filters',
+            props: { open: true, swipeDirection: 'down' },
+            onEmit: { RequestedOpen: () => undefined, RequestedClose: () => WorkMessage.ClosedFilters(), Settled: () => undefined, Snapped: () => undefined },
+            view: drawer =>
+              h.div.attr('data-work-filters-layer', '').children(
+                drawer.portal(h.dialog.attr('role', 'presentation'))?.children(
+                  drawer.backdrop(h.div.class(styles.filtersBackdrop)),
+                  drawer.viewport(h.div.class(dialogClasses.layer)).children(
+                    drawer
+                      .popup(
+                        h.div
+                          .attr('role', 'dialog')
+                          .attr('aria-modal', 'true')
+                          .attr('aria-labelledby', domId(model, 'work-filters-title'))
+                          .attr('data-work-filters-sheet', 'true')
+                          .class(`${dialogClasses.sheet} ${phoneTargets} ${styles.filtersSheet}`),
+                      )
+                      .children(
+                        h.div
+                          .attr('id', domId(model, 'work-filters'))
+                          .class(styles.filtersContents)
+                          .children(
+                            h.div.attr('aria-hidden', 'true').attr('data-work-sheet-handle', '').class(styles.sheetHandle),
+                            // iOS's sheet head: Reset on the left, the title, Done on the right.
+                            h.div.class(styles.filtersHead).children(
+                              h.button
+                                .attr('type', 'button')
+                                .attr('data-work-filters-reset', '')
+                                .attr('disabled', set === 0 && model.q === '' ? '' : undefined)
+                                .class(buttonClasses.ghostSm)
+                                .on('click', WorkMessage.Picked({ patch: clearedFilters }))
+                                .children('Reset'),
+                              h.h2.attr('id', domId(model, 'work-filters-title')).class(`${dialogClasses.title} ${styles.filtersTitle}`).children('Filters'),
+                              h.button
+                                .attr('type', 'button')
+                                .attr('data-work-filters-done', '')
+                                .class(buttonClasses.ghostSm)
+                                .on('click', WorkMessage.ToggledFilters())
+                                .children('Done'),
+                            ),
+                            // A swipe starts from the handle and the head: one from the controls would swallow a press on a select's option.
+                            h.div
+                              .attr('data-swipe-ignore', '')
+                              .class(styles.filtersBody)
+                              .children(...filters(true), ...extras),
+                          ),
+                      ),
                   ),
-                  h.div.class(styles.filtersBody).children(...filters(true), ...extras),
                 ),
-            )
+              ),
+          })
         : h.div
             .attr('id', domId(model, 'work-filters'))
             .attr('data-work-filters-sheet', 'false')
@@ -3808,7 +3837,7 @@ export const WorkNoDeps = WorkDef.make({
       expanded: [],
       collapsed: [],
       filtersOpen: false,
-      // The plumbing (Source, File, Id, Ledger) starts folded under Details (council round 19).
+      // The plumbing (Source, File, Id, Note) starts folded under Details (council round 19).
       foldedSections: ['description', 'details'],
       lanes: [],
       cards: [],
@@ -3883,6 +3912,7 @@ export const WorkNoDeps = WorkDef.make({
         collapsed: $.model.collapsed.includes(stage) ? $.model.collapsed.filter(each => each !== stage) : [...$.model.collapsed, stage],
       }),
     ToggledFilters: $ => $.evolve({ filtersOpen: !$.model.filtersOpen }),
+    ClosedFilters: $ => $.evolve({ filtersOpen: false }),
     ToggledSection: ($, { section }) =>
       $.evolve({
         foldedSections: $.model.foldedSections.includes(section)

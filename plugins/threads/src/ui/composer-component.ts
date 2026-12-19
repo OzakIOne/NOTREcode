@@ -338,6 +338,8 @@ export const Composer = ComposerDef.make({
           Editor(h)
             .attr('id', id('message-draft'))
             .attr('data-part', 'composer-editor')
+            // The draft survives a reload (`draft-store.ts`): a newer build may reload the page while it holds text.
+            .attr('data-draft-kept', '')
             .class(classes(styles.input, PluginComposer.field))
             .attr('aria-label', 'Message')
             .attr('aria-busy', facts.preparing > 0 ? 'true' : 'false')

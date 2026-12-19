@@ -160,6 +160,60 @@ describe('AI accounts panel', () => {
     }),
   )
 
+  // Owner 2026-12-19: in a narrow pane the state folds to a dot so the name keeps the space; the words stay its label.
+  it.effect('scene: a row state keeps its words as its label and tip, for the dot a narrow pane folds it to', () =>
+    Effect.gen(function* () {
+      const off = view('off', { displayName: 'Codex off', enabled: false })
+      const stateOf = (id: string) => Locator.inside(Locator.attr('data-account-row', id), Locator.attr('data-part', 'account-state'))
+      const s = yield* fresh()
+      s.resolve(LoadAccounts, PanelMessage.Loaded({ accounts: [work, off], recovery: [], now: readAt, focus: '' }))
+        .expect(stateOf('off'))
+        .toHaveAttribute('aria-label', 'Off')
+        .expect(stateOf('off'))
+        .toHaveAttribute('data-tip', 'Off')
+        .expect(stateOf('off'))
+        .toHaveAttribute('role', 'img')
+        // A healthy row says nothing, so it draws no dot either.
+        .expect(stateOf('work'))
+        .toHaveAttribute('role', false)
+    }),
+  )
+
+  // Owner 2026-12-19: rows reordered by drag and drop, but nothing said they could and nothing showed where one would land.
+  it.effect('scene: a row shows its grip, dims while dragged and marks the edge it would drop on', () =>
+    Effect.gen(function* () {
+      const rowOf = (id: string) => Locator.attr('data-account-row', id)
+      const s = yield* fresh()
+      s.resolve(LoadAccounts, loaded())
+        .expect(Locator.inside(rowOf('work'), Locator.attr('data-account-grip', 'work')))
+        .toExist()
+        .fire(rowOf('work'), 'dragstart')
+        .expect(rowOf('work'))
+        .toHaveAttribute('data-dragging', '')
+        .fire(rowOf('home'), 'dragover', { x: 10, y: 40, width: 400, height: 48 })
+        .expect(rowOf('home'))
+        .toHaveAttribute('data-drop-edge', 'after')
+        .fire(rowOf('home'), 'dragover', { x: 10, y: 4, width: 400, height: 48 })
+        .expect(rowOf('home'))
+        .toHaveAttribute('data-drop-edge', 'before')
+        // The dragged row never marks itself: it lands where it already is.
+        .fire(rowOf('work'), 'dragover', { x: 10, y: 4, width: 400, height: 48 })
+        .expect(rowOf('home'))
+        .toHaveAttribute('data-drop-edge', 'before')
+        .expect(rowOf('work'))
+        .toHaveAttribute('data-drop-edge', false)
+        .drop(rowOf('home'), { data: { 'application/x-notrecode-account-codex': 'work' }, y: 40, height: 48 })
+        .expectExact(WriteAccount.make({ write: { _tag: 'Place', account: 'work', before: null } }))
+        .expect(rowOf('home'))
+        .toHaveAttribute('data-drop-edge', false)
+        .resolve(WriteAccount, PanelMessage.Changed({ notice: '' }))
+        .resolve(LoadAccounts, loaded())
+        .fire(rowOf('work'), 'dragend', { dropped: true })
+        .expect(rowOf('work'))
+        .toHaveAttribute('data-dragging', false)
+    }),
+  )
+
   it.effect('scene: a row turns its account off in place, through the same account write', () =>
     Effect.gen(function* () {
       const s = yield* fresh()

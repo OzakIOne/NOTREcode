@@ -11,7 +11,7 @@ import type { Registry } from '@notrecode/docklayout/ui/body'
 import { LayoutMessage } from '@notrecode/docklayout/ui/model'
 import { layoutCommands, makeLayoutPart, type SourceDrop } from '@notrecode/docklayout/ui/update'
 import { IslandEvents } from '@notrecode/web-plugin'
-import { Effect, Layer, Match, Option, Record, Schema } from 'effect'
+import { Clock, Effect, Layer, Match, Option, Record, Schedule, Schema } from 'effect'
 import { BuildSkew } from '../build-skew.ts'
 import { promptInstall } from '../install.ts'
 import { KernelClient } from '../kernel-client.ts'
@@ -258,6 +258,29 @@ const OpenThreadPanel = Command.make(
 /** Settings reads its sections when it opens, not at boot: an open always shows fresh values. */
 /** The bar's Reload once the transport gave up (a refused token or protocol): a fresh page dials, or shows sign-in. */
 const ReloadPage = Command.make('ReloadPage', { args: {} }, () => Effect.sync(() => globalThis.location.reload()).pipe(Effect.as(Component.noop)))
+/**
+ * `web.reloadOnUpdate`: looks every second for the moment a reload onto the newer build loses nothing (`reload-moment.ts`);
+ * the update then reloads unless the setting turned off meanwhile. A moment that never comes hands the choice to the card.
+ */
+const ReloadWhenQuiet = Command.make('ReloadWhenQuiet', { args: {} }, () =>
+  Effect.gen(function* () {
+    const { ReloadMoment } = yield* Effect.promise(() => import('../reload-moment.ts'))
+    ReloadMoment.followInput()
+    const startedAt = globalThis.performance.now()
+    const moment = yield* Clock.currentTimeMillis.pipe(
+      Effect.map(wallClockMs => ReloadMoment.decide(ReloadMoment.read({ document: globalThis.document, startedAt, wallClockMs }))),
+      Effect.repeat({ schedule: Schedule.spaced('1 second'), until: each => each !== 'wait' }),
+    )
+
+    return moment === 'ask' ? ShellMessage.ReloadNeedsPerson() : ShellMessage.QuietMomentCame()
+  }),
+)
+const ReloadOntoUpdate = Command.make('ReloadOntoUpdate', { args: {} }, () =>
+  Effect.all([Effect.promise(() => import('../reload-moment.ts')), Clock.currentTimeMillis]).pipe(
+    Effect.map(([module, wallClockMs]) => module.ReloadMoment.reload({ wallClockMs })),
+    Effect.as(Component.noop),
+  ),
+)
 /** Back after a drop: the server may have restarted on a new build, and this page reloads onto it at a quiet moment. */
 const CheckBuild = Command.make('CheckBuild', { args: {} }, () => BuildSkew.afterReconnect.pipe(Effect.as(Component.noop)))
 
@@ -829,9 +852,21 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
       SettledReconnect: (): ShellStep => step({ ...model, reconnected: false }),
       OfflineLasted: (): ShellStep => step({ ...model, offlineShown: model.status !== 'connected' }),
       DismissedUpdate: (): ShellStep => step({ ...model, updateReady: false }),
-      ReceivedUpdate: (): ShellStep => step({ ...model, updateReady: true }, model.reloadOnUpdate ? [ReloadPage.make()] : []),
-      ReceivedReloadOnUpdate: (message): ShellStep =>
-        step({ ...model, reloadOnUpdate: message.on }, message.on && model.updateReady ? [ReloadPage.make()] : []),
+      ReceivedUpdate: (): ShellStep => {
+        if (!model.reloadOnUpdate) return step({ ...model, updateReady: true })
+        if (model.reloadWaiting) return step(model)
+        return step({ ...model, reloadWaiting: true }, [ReloadWhenQuiet.make()])
+      },
+      ReceivedReloadOnUpdate: (message): ShellStep => {
+        if (!message.on && model.reloadWaiting) return step({ ...model, reloadOnUpdate: false, updateReady: true })
+        if (!message.on || !model.updateReady || model.reloadWaiting) return step({ ...model, reloadOnUpdate: message.on })
+        return step({ ...model, reloadOnUpdate: true, updateReady: false, reloadWaiting: true }, [ReloadWhenQuiet.make()])
+      },
+      ReloadNeedsPerson: (): ShellStep => step({ ...model, reloadWaiting: false, updateReady: true }),
+      QuietMomentCame: (): ShellStep => {
+        if (!model.reloadOnUpdate) return step({ ...model, reloadWaiting: false, updateReady: true })
+        return step(model, [ReloadOntoUpdate.make()])
+      },
       UndidRailHide: (): ShellStep => {
         const undo = model.railUndo
         if (undo === null) return step(model)
@@ -1445,7 +1480,8 @@ export const makeShellUpdate = (options: ShellUpdateOptions) => {
       offlineShown: false,
       reconnected: false,
       updateReady: false,
-      reloadOnUpdate: false,
+      reloadOnUpdate: true,
+      reloadWaiting: false,
       restarted: false,
       railUndo: null,
       follow: null,

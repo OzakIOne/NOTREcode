@@ -73,7 +73,7 @@ export const hostMonitorExposureEntries = [
     cli: { path: ['host', 'targets'] },
     render: {
       _tag: 'Text',
-      lines: [{ each: 'targets', lines: ['{_tag|pad:8}{name}[[  {host}]][[  not readable: {reason}]]'] }, 'next: notre host metrics --host <host>'],
+      lines: [{ each: 'targets', lines: ['{_tag|pad:8}{name}[[  {host}]][[  {id}]]'] }, 'next: notre host metrics --host <host> or --worker <id>'],
     },
   },
   {

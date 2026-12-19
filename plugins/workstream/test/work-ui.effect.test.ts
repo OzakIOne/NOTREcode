@@ -224,8 +224,8 @@ describe('Workstreams panel', () => {
       )
       assert.deepStrictEqual(
         WorkRows.kindOptions.map(option => option.label),
-        ['Items and questions', 'Items', 'Questions'],
-        'an ask is a row of the Questions panel (You asked), so the kind filter says Questions as that panel does',
+        ['All', 'Items', 'Asks'],
+        'an ask is a request the owner made, not a question: the kind filter says Asks as the Asks source does',
       )
       assert.deepStrictEqual(
         WorkRows.visible(rows, { ...base, kind: 'ask', project: '/dev/other' }).map(each => each.id),
@@ -531,12 +531,12 @@ describe('Workstreams panel', () => {
         .expect(Locator.attr('data-work-details'))
         .toBeAbsent()
         .click(Locator.attr('data-work-section-toggle', 'details'))
-        // The note drops the title the sheet already shows above it; raw ledger shorthand is a quiet Ledger property in
+        // The note drops the title the sheet already shows above it; raw ledger shorthand is a quiet Note property in
         // the strip, never a body section (council round 18).
         .expect(Locator.inside(Locator.attr('data-work-fact', 'ledger'), Locator.attr('data-work-fact-text')))
         .toHaveText('queue C; in agent-web-ux')
-        .expect(Locator.text('Note'))
-        .toBeAbsent()
+        .expect(Locator.text('queue C; in agent-web-ux'))
+        .toHaveCount(1)
         // The sheet heads with the kind's glyph and the title; the id is a copyable property, not the header.
         .expect(Locator.attr('data-work-detail-kind', 'item'))
         .toExist()
@@ -1232,6 +1232,9 @@ describe('Workstreams panel', () => {
         .expect(Locator.inside(Locator.attr('data-work-filters-sheet', 'true'), Locator.attr('data-work-needs-filter')))
         .toExist()
         .expect(Locator.inside(Locator.attr('data-work-filters-sheet', 'true'), Locator.attr('data-work-sheet-handle')))
+        .toExist()
+        // A swipe starts from the handle, never from the controls, where it would swallow a press on a select's option.
+        .expect(Locator.inside(Locator.attr('data-swipe-ignore'), Locator.attr('data-work-needs-filter')))
         .toExist()
         // The sheet holds filters only (council round 12): the view switch stays in the toolbar, no refresh in it.
         .expect(Locator.inside(Locator.attr('data-work-filters-sheet', 'true'), Locator.attr('data-work-view')))
