@@ -52,7 +52,7 @@ import { goalExposures } from './exposures.ts'
 import { GoalRules } from './rules.ts'
 import { goalTurnsSource, latestTurn } from './source.ts'
 import { makeStore, migrations, type StoredGoal } from './store.ts'
-import { goalBand, goalCard, goalCommands, goalRowItem, goalStatusItem } from './ui-metadata.ts'
+import { goalBand, goalCard, goalCommands, goalCreateCommand, goalCreatePageCommand, goalRowItem, goalStatusItem } from './ui-metadata.ts'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 
 /** The plugin configuration (`plugins.builtin.goals.config`). Every field is optional; the defaults follow DSH. */
@@ -82,11 +82,15 @@ export const GoalsOptions = Schema.Struct({
 export type GoalsOptions = typeof GoalsOptions.Type
 
 /**
- * The plugin's UI (`plans/work/plugin-ui.md` §7, row `goals`): the goal row above the composer, the open thread's goal
- * chip and context card, and its `/goal-*` commands, which the web and the TUI both read. It draws no panel. Guarded by
- * `whenLoaded`, so a kernel without the layout plugin still loads this one.
+ * The plugin's UI (`plans/work/plugin-ui.md` §7, row `goals`): the goal row above the composer, drawn by its own Effect
+ * UI island, the open thread's goal card and chip, the `/goal` and `/goal-*` commands and the page command behind `/goal`,
+ * which the web and the TUI both read. Guarded by `whenLoaded`, so a kernel without the layout plugin still loads this
+ * one.
  */
-const goalsUi = contributeUi({ plugin: 'goals', entries: [goalRowItem, goalBand, goalStatusItem, goalCard, ...goalCommands] })
+const goalsUi = contributeUi({
+  plugin: 'goals',
+  entries: [goalRowItem, goalBand, goalStatusItem, goalCard, goalCreatePageCommand, goalCreateCommand, ...goalCommands],
+})
 
 const activeStates: ReadonlyArray<RunState> = ['queued', 'running', 'waitingApproval', 'waiting', 'paused']
 const triggerPrefix = 'goal-'

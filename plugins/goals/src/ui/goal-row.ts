@@ -1,5 +1,5 @@
 import { Command, Component, Subscription, UiSchema } from '@effect/ui'
-import { Html } from '@effect/ui/html'
+import { Html, HtmlSubscription } from '@effect/ui/html'
 import { css } from '@notrecode/design/css'
 import { IslandEvents, type IslandModule, IslandParams } from '@notrecode/web-plugin'
 import { askPerson } from '@notrecode/web-plugin/ask-person'
@@ -11,8 +11,9 @@ import { compactAge } from '@notrecode/web-plugin/compact-age'
 import { stackBanner, stackCard, stackIcons, stackReadable, stackRow, stackText } from '@notrecode/web-plugin/stack-card'
 import { statusDot } from '@notrecode/web-plugin/status-dot'
 import { StripFold } from '@notrecode/web-plugin/strip-fold'
-import { Clock, Effect, Layer, Schema, Stream } from 'effect'
-import { type Goal, GoalPhase, GoalVerdict, goalsBlock, goalsGet, goalsPause, goalsResume, goalsUpdate, goalsWatch } from '../contracts.ts'
+import { Clock, Effect, Layer, Option, Schema, Stream } from 'effect'
+import { type Goal, GoalPhase, GoalVerdict, goalsBlock, goalsCreate, goalsGet, goalsPause, goalsResume, goalsUpdate, goalsWatch } from '../contracts.ts'
+import { goalCreateEvent } from '../ui-metadata.ts'
 
 /**
  * DSH's Ongoing Goal row in the stack above the composer (owner rounds 6 and 10, r10-img6): the goals plugin's slot item
@@ -25,7 +26,8 @@ import { type Goal, GoalPhase, GoalVerdict, goalsBlock, goalsGet, goalsPause, go
  * Every value is an operation's answer: the row follows `goals.watch` for the slot's thread (no polling), the pencil
  * edits the objective in place (`goals.update`, which a person or the goal’s own agent may run), the trash stops the goal once a person said
  * yes in the page dialog (`goals.block`: a person reverses it with resume), and pause / resume are `goals.pause` /
- * `goals.resume`. A thread with no goal draws nothing.
+ * `goals.resume`. A thread with no goal draws nothing until `/goal` (`page.goals.create`) opens this row's field: the
+ * composer carries no typed objective, so the one field that creates the goal lives here, and Enter runs `goals.create`.
  */
 
 const GoalRowFields = Schema.Struct({
@@ -65,6 +67,8 @@ export const GoalRowMessage = UiSchema.TaggedEnum({
   ToggledWhole: {},
   ReadHistory: { last: Schema.NullOr(LastProgress), evidence: Schema.NullOr(Schema.String) },
   Toggled: {},
+  /** `/goal` heard: a thread with no goal opens its field, so a person can create one from the composer. */
+  StartedCreate: { threadId: Schema.String },
   /** The pencil: the objective becomes a field; Enter saves, Escape leaves it as it was. */
   StartedEdit: {},
   Typed: { value: Schema.String },
@@ -144,6 +148,27 @@ export class EditGoal extends Command.Service<EditGoal>()('goal-row/Edit', {
 
       return ({ id, objective }) =>
         client.invoke(goalsUpdate, { id, objective }).pipe(
+          Effect.map(answered),
+          Effect.catch(error => Effect.succeed(GoalRowMessage.Failed({ message: describeError(error) }))),
+        )
+    }),
+  )
+}
+
+/**
+ * Creates the thread's goal from the row `/goal` opened (`goals.create`): a person's create starts the first round at
+ * once, so the thread picks the objective up without another step.
+ */
+export class CreateGoal extends Command.Service<CreateGoal>()('goal-row/Create', {
+  args: { threadId: Schema.String, objective: Schema.String },
+  success: GoalRowMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* KernelClient
+
+      return ({ threadId, objective }) =>
+        client.invoke(goalsCreate, { threadId, objective }).pipe(
           Effect.map(answered),
           Effect.catch(error => Effect.succeed(GoalRowMessage.Failed({ message: describeError(error) }))),
         )
@@ -281,6 +306,18 @@ const needsPerson = (goal: GoalRowFields): boolean => goal.phase === 'blocked' |
 
 const verdictDots = { met: statusDot.success, unmet: statusDot.warning, unknown: statusDot.unknown } satisfies Record<GoalVerdict['status'], string>
 
+/** What `/goal` sends a thread's row (`page.goals.create`): the thread whose row opens its objective. */
+const CreateHeard = Schema.Struct({ threadId: Schema.String })
+const decodeCreate = Schema.decodeUnknownOption(CreateHeard)
+
+/**
+ * `/goal` opens the field of the row for the thread it names: the composer cannot carry the typed objective itself, so
+ * the create happens where the objective is written. A row for another thread ignores it.
+ */
+const createHeard = HtmlSubscription.onCustomEvent(goalCreateEvent, ({ detail }) =>
+  Option.getOrUndefined(Option.map(decodeCreate(detail), heard => GoalRowMessage.StartedCreate({ threadId: heard.threadId }))),
+)
+
 const Model = Schema.Struct({
   threadId: Schema.String,
   /** The tab that draws the row: two tabs on one thread fold apart. */
@@ -288,7 +325,7 @@ const Model = Schema.Struct({
   goal: Schema.NullOr(GoalRowFields),
   busy: Schema.Boolean,
   error: Schema.String,
-  /** The objective being edited, or null while the row reads. */
+  /** The objective being written (an edit, or the create `/goal` opened), or null while the row reads. */
   draft: Schema.NullOr(Schema.String),
   open: Schema.Boolean,
   /** The expanded objective is shown whole instead of clamped to two lines. */
@@ -305,11 +342,12 @@ export const GoalRowNoDeps = Def.make({
     $.set({ threadId: '', panel: '', goal: null, busy: false, error: '', draft: null, open: false, whole: false, last: null, evidence: null }).run(
       StartGoalRow.make(),
     ),
-  subscriptions: ({ model }) => [model.threadId === '' ? false : Subscription.make('goal', model.threadId, watchGoal)],
+  subscriptions: ({ model }) => [model.threadId === '' ? false : Subscription.make('goal', model.threadId, watchGoal), createHeard],
   update: {
     Started: ($, { threadId, panel }) => $.evolve({ threadId, panel, open: StripFold.mount('goal', [{ panel, thread: threadId }]) }),
     Watched: ($, { goal }) => {
-      const next = $.evolve({ goal, busy: false })
+      const changed = $.model.goal?.id !== goal?.id
+      const next = $.evolve({ goal, busy: false, draft: changed ? null : $.model.draft })
       return goal === null || !$.model.open ? next : next.run(ReadGoalHistory.make({ id: goal.id }))
     },
     Folded: $ => {
@@ -327,12 +365,22 @@ export const GoalRowNoDeps = Def.make({
       if (goal === null || action === null || $.model.busy) return $
       return $.evolve({ busy: true, error: '' }).run(ToggleGoal.make({ id: goal.id, pause: action === 'pause' }))
     },
+    StartedCreate: ($, { threadId }) => {
+      const other = threadId === '' || threadId !== $.model.threadId
+      if (other || $.model.goal !== null || $.model.draft !== null || $.model.busy) return $
+      return $.evolve({ draft: '', error: '' })
+    },
     StartedEdit: $ => ($.model.goal === null || $.model.busy ? $ : $.evolve({ draft: $.model.goal.objective, error: '' })),
     Typed: ($, { value }) => ($.model.draft === null ? $ : $.evolve({ draft: value })),
     Saved: $ => {
       const goal = $.model.goal
       const objective = $.model.draft?.trim() ?? ''
-      if (goal === null || $.model.busy) return $
+      if ($.model.busy) return $
+      // No goal yet: the field `/goal` opened creates one; an empty one closes the row again.
+      if (goal === null)
+        return objective === ''
+          ? $.evolve({ draft: null })
+          : $.evolve({ busy: true, error: '' }).run(CreateGoal.make({ threadId: $.model.threadId, objective }))
       if (objective === '' || objective === goal.objective) return $.evolve({ draft: null })
       return $.evolve({ busy: true, error: '' }).run(EditGoal.make({ id: goal.id, objective }))
     },
@@ -348,10 +396,7 @@ export const GoalRowNoDeps = Def.make({
   },
   view: (h, model) => {
     const goal = model.goal
-    if (goal === null) return h.span.attr('data-goal-row', '').attr('hidden', '')
-    const action = actionOf(goal)
-    const reason = goal.reason === null ? '' : ` — ${goal.reason.code}: ${goal.reason.message}`
-    const editable = goal.phase !== 'complete'
+    if (goal === null && model.draft === null) return h.span.attr('data-goal-row', '').attr('hidden', '')
     const button = (options: { readonly part: string; readonly label: string; readonly icon: string; readonly message: GoalRowMessage }) =>
       h.button
         .attr('type', 'button')
@@ -362,6 +407,42 @@ export const GoalRowNoDeps = Def.make({
         .attr('disabled', model.busy ? '' : undefined)
         .on('click', options.message)
         .children(h.span.class(options.icon).attr('aria-hidden', 'true'))
+    const field = (value: string) =>
+      h.input
+        .class(styles.field)
+        .attr('data-goal-part', 'field')
+        .attr('aria-label', 'Goal objective')
+        .attr('autofocus', '')
+        .value(value)
+        .on('input', ({ value }) => GoalRowMessage.Typed({ value }))
+        .on(
+          'keydown',
+          ({ key, composing }) => {
+            if (composing) return undefined
+            if (key === 'Enter') return GoalRowMessage.Saved()
+            if (key === 'Escape') return GoalRowMessage.CancelledEdit()
+            return undefined
+          },
+          { preventDefault: true },
+        )
+    if (goal === null)
+      return h.div
+        .class(classes(stackCard, stackBanner.card, styles.row))
+        .attr('data-goal-row', 'new')
+        .attr('data-phase', 'none')
+        .children(
+          h.div
+            .class(stackRow.line)
+            .children(
+              h.span.class(stackText).children('New goal'),
+              field(model.draft ?? ''),
+              button({ part: 'create', label: 'Create the goal', icon: stackIcons.check, message: GoalRowMessage.Saved() }),
+            ),
+          model.error !== '' && h.span.class(styles.error).attr('role', 'alert').children(model.error),
+        )
+    const action = actionOf(goal)
+    const reason = goal.reason === null ? '' : ` — ${goal.reason.code}: ${goal.reason.message}`
+    const editable = goal.phase !== 'complete'
     const bodyId = `goal-row-body-${goal.id}`
     const last = model.last === null ? null : `${spoken(model.last.detail === '' ? model.last.kind : model.last.detail)} · ${model.last.age}`
     const age = model.last?.age ?? ''
@@ -398,23 +479,7 @@ export const GoalRowNoDeps = Def.make({
                   .attr('data-goal-part', 'objective')
                   .attrs(stackReadable(`${goal.objective}${reason}`))
                   .children(goal.objective)
-              : h.input
-                  .class(styles.field)
-                  .attr('data-goal-part', 'field')
-                  .attr('aria-label', 'Goal objective')
-                  .attr('autofocus', '')
-                  .value(model.draft)
-                  .on('input', ({ value }) => GoalRowMessage.Typed({ value }))
-                  .on(
-                    'keydown',
-                    ({ key, composing }) => {
-                      if (composing) return undefined
-                      if (key === 'Enter') return GoalRowMessage.Saved()
-                      if (key === 'Escape') return GoalRowMessage.CancelledEdit()
-                      return undefined
-                    },
-                    { preventDefault: true },
-                  ),
+              : field(model.draft),
             model.error !== '' &&
               h.span
                 .class(classes(stackText, styles.error))
@@ -501,9 +566,12 @@ export const GoalRowNoDeps = Def.make({
 
 /** The row on Effect UI: its reads take this instance's thread (`local`), and Stop asks through the page's dialog. */
 export const GoalRow = GoalRowNoDeps.pipe(
-  Component.provide([StartGoalRow.layer, ReadGoalHistory.layer, ToggleGoal.layer, EditGoal.layer, StopGoal.layer.pipe(Layer.provide(PageDialog.layer))], {
-    local: true,
-  }),
+  Component.provide(
+    [StartGoalRow.layer, ReadGoalHistory.layer, ToggleGoal.layer, EditGoal.layer, CreateGoal.layer, StopGoal.layer.pipe(Layer.provide(PageDialog.layer))],
+    {
+      local: true,
+    },
+  ),
 )
 
 export default { component: GoalRow, events: IslandEvents } satisfies IslandModule

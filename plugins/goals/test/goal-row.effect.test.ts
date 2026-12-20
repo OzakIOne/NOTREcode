@@ -7,8 +7,18 @@ import { stackBanner, stackCard } from '@notrecode/web-plugin/stack-card'
 import { statusDot } from '@notrecode/web-plugin/status-dot'
 import { StripFold } from '@notrecode/web-plugin/strip-fold'
 import { Effect } from 'effect'
-import { goalRowItem } from '../src/ui-metadata.ts'
-import goalRowIsland, { EditGoal, GoalRow, GoalRowMessage, GoalRowNoDeps, ReadGoalHistory, StartGoalRow, StopGoal, ToggleGoal } from '../src/ui/goal-row.ts'
+import { goalCreateEvent, goalRowItem } from '../src/ui-metadata.ts'
+import goalRowIsland, {
+  CreateGoal,
+  EditGoal,
+  GoalRow,
+  GoalRowMessage,
+  GoalRowNoDeps,
+  ReadGoalHistory,
+  StartGoalRow,
+  StopGoal,
+  ToggleGoal,
+} from '../src/ui/goal-row.ts'
 
 /**
  * DSH's Ongoing Goal row in the stack above the composer (owner rounds 6 and 10, r10-img6), the goals plugin's slot item:
@@ -79,9 +89,15 @@ describe('the Ongoing Goal row of the composer stack', () => {
   it.effect('draws nothing until the thread has a goal, and watches that thread only once it knows it', () =>
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(GoalRowNoDeps, {})
-      assert.deepStrictEqual([...s.subscriptions], [])
+      // No goal stream before the row knows its thread: only `/goal`'s listener is there, waiting to open the field.
+      assert.deepStrictEqual(
+        [...s.subscriptions].filter(key => key === watched),
+        [],
+      )
       s.resolve(StartGoalRow, GoalRowMessage.Started({ threadId: 't1', panel: 'p1' }))
-      assert.deepStrictEqual([...s.subscriptions], [watched])
+      // Then the thread's goal stream, first, and that one listener beside it.
+      assert.deepStrictEqual([...s.subscriptions].slice(0, 1), [watched])
+      assert.strictEqual([...s.subscriptions].length, 2)
       s.expect(row).toHaveAttribute('hidden')
       s.subscription(watched, GoalRowMessage.Watched({ goal: null }))
       s.expect(action('edit')).toBeAbsent()
@@ -130,6 +146,41 @@ describe('the Ongoing Goal row of the composer stack', () => {
       s.click(part('more'))
       s.expect(part('more')).toHaveText('less')
       s.expect(part('whole')).toHaveAttribute('data-clamped', false)
+    }),
+  )
+
+  it.effect('/goal opens the field on a thread with no goal, and Enter creates one with goals.create', () =>
+    Effect.gen(function* () {
+      const s = yield* started
+      s.expect(row).toHaveAttribute('hidden')
+      // Another thread's `/goal` leaves this row alone.
+      s.fireCustomEvent(goalCreateEvent, { detail: { threadId: 't2' } })
+      s.expect(part('field')).toBeAbsent()
+      s.fireCustomEvent(goalCreateEvent, { detail: { threadId: 't1' } })
+      s.expect(part('field')).toHaveValue('')
+      // Nothing to fold, and no rounds to show, until the goal exists.
+      s.expect(action('fold')).toBeAbsent()
+      s.expect(part('rounds')).toBeAbsent()
+      s.type(part('field'), 'Ship the stack')
+      s.fireCustomEvent(goalCreateEvent, { detail: { threadId: 't1' } })
+      s.expect(part('field')).toHaveValue('Ship the stack')
+      s.keydown(part('field'), 'Enter')
+        .expectHas(CreateGoal.make({ threadId: 't1', objective: 'Ship the stack' }))
+        .resolve(CreateGoal, GoalRowMessage.Answered({ goal: goal({ objective: 'Ship the stack', rounds: 0 }) }))
+      s.expect(row).toHaveText(/Goal.*ongoing.*Ship the stack.*0\/5/u)
+      // A goal exists now: a second `/goal` opens nothing.
+      s.fireCustomEvent(goalCreateEvent, { detail: { threadId: 't1' } })
+      s.expect(part('field')).toBeAbsent()
+    }),
+  )
+
+  it.effect('/goal leaves an empty field closed again', () =>
+    Effect.gen(function* () {
+      const s = yield* started
+      s.fireCustomEvent(goalCreateEvent, { detail: { threadId: 't1' } })
+      s.keydown(part('field'), 'Escape').expect(row).toHaveAttribute('hidden')
+      s.fireCustomEvent(goalCreateEvent, { detail: { threadId: 't1' } })
+      s.keydown(part('field'), 'Enter').expect(row).toHaveAttribute('hidden')
     }),
   )
 
