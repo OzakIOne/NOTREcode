@@ -68,6 +68,7 @@ export const secretServiceBackend = Effect.fn('secret service backend')(function
     kind: 'os',
     order: 10,
     platforms: ['linux'],
+    cacheable: true,
     probe: Effect.gen(function* () {
       if (!hasSessionBus) return { state: 'unsupported' as const, location: `${location}, unreachable: no session bus`, next: noBus }
       // What `resolve` answers for a name nothing on PATH holds is the name itself: not installed, before any start.

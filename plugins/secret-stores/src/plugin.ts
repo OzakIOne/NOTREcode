@@ -22,7 +22,7 @@ import {
 } from '@notrecode/runtime-contracts/secret-backends'
 import { SecretNotFound, secretVariable } from '@notrecode/runtime-contracts/secrets'
 import { contributeUi } from '@notrecode/runtime-contracts/ui'
-import { Config, Effect, Option, Path, Redacted, Result } from 'effect'
+import { Clock, Config, Effect, Option, Path, Redacted, Result } from 'effect'
 import { defaultBackends } from './backends.ts'
 import { entries as catalogRows } from './exposures.ts'
 import { orderBackends, registerSecretStores } from './register.ts'
@@ -38,6 +38,15 @@ export interface SecretStoresPluginOptions {
   readonly backends?: ReadonlyArray<SecretBackend> | undefined
   readonly order?: ReadonlyArray<string> | undefined
   readonly writeTo?: string | undefined
+  /** How long an OS keyring value is reused in memory; 0 (default) reads the store every time. */
+  readonly cacheSeconds?: number | undefined
+}
+
+/** One resolved value remembered for `secret-stores.cacheSeconds`, keyed by alias within this plugin generation. */
+interface CachedValue {
+  readonly value: Redacted.Redacted<string>
+  readonly store: string
+  readonly expiresAt: number
 }
 
 /**
@@ -116,12 +125,26 @@ export const secretStoresPlugin = (options: SecretStoresPluginOptions = {}) =>
       const ordered = orderBackends(backends, order)
       const empty: SecretBackendsReport = { order: [], writeTo: null, backends: [] }
 
+      const cacheSeconds = options.cacheSeconds ?? 0
+      const maxCacheEntries = 64
+
       /** Every backend this plugin owns, with its probe, in lookup order: the doctor reads this, never another plugin's. */
       const probed = Effect.forEach(ordered, backend => Effect.map(backend.probe, probe => ({ backend, probe })))
 
       /** The composed rows: this plugin's stores plus every store another plugin registered, in the report's order. */
       const composed = invoke(secretBackends, {})
       const ownById = new Map(backends.map(backend => [backend.id, backend] as const))
+
+      const cache = new Map<string, CachedValue>()
+      let cacheEpoch = 0
+      const invalidateCache = () => {
+        cache.clear()
+        cacheEpoch += 1
+      }
+      // A mutation bumps the epoch before and after it runs: a read started before it never refills the cache, and no
+      // entry survives the change.
+      const invalidated = <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+        Effect.sync(invalidateCache).pipe(Effect.andThen(effect), Effect.ensuring(Effect.sync(invalidateCache)))
 
       const seamFailure = (row: SecretBackendRow, message: string) =>
         new SecretBackendFailure({
@@ -181,13 +204,50 @@ export const secretStoresPlugin = (options: SecretStoresPluginOptions = {}) =>
           return { value: null, store: null, blocked }
         })
 
-      const lookup = (alias: string) =>
+      const readChain = (alias: string) =>
         Effect.gen(function* () {
           // oxlint-disable-next-line antislop/no-passthrough-variable -- a snapshot: a replace moves `moved` while the walk runs
           const seen = moved
           const found = yield* walk(alias)
 
           return found.value === null && moved !== seen ? yield* walk(alias) : found
+        })
+
+      /**
+       * The chain, optionally remembering a value read from a local cacheable store for `cacheSeconds`. Environment and
+       * home secrets are resolved before this call, so they are never cached; misses and failures are never cached;
+       * only stores that declare themselves `cacheable` (the OS keyrings) are remembered, never remote backends.
+       */
+      const lookup = (alias: string) =>
+        Effect.gen(function* () {
+          if (cacheSeconds > 0) {
+            const hit = cache.get(alias)
+            if (hit !== undefined) {
+              const now = yield* Clock.currentTimeMillis
+              if (hit.expiresAt > now) {
+                yield* Effect.annotateCurrentSpan({ cache: 'hit' })
+                const blocked: Array<BlockedBackend> = []
+                return { value: hit.value, store: hit.store, blocked }
+              }
+              cache.delete(alias)
+            }
+          }
+          // Snapshot the epoch across the read: a set/remove started meanwhile must win over this fill.
+          // oxlint-disable-next-line antislop/no-passthrough-variable -- the snapshot is the point: comparing against a live cacheEpoch would always match
+          const epoch = cacheEpoch
+          const found = yield* readChain(alias)
+          if (cacheSeconds <= 0) return found
+          yield* Effect.annotateCurrentSpan({ cache: 'miss' })
+          if (found.value === null || found.store === null || ownById.get(found.store)?.cacheable !== true) return found
+          const now = yield* Clock.currentTimeMillis
+          if (cacheEpoch !== epoch) return found
+          if (cache.size >= maxCacheEntries) {
+            const oldest = cache.keys().next().value
+            if (oldest !== undefined) cache.delete(oldest)
+          }
+          cache.set(alias, { value: found.value, store: found.store, expiresAt: now + cacheSeconds * 1000 })
+
+          return found
         }).pipe(Effect.withSpan('secret lookup', { attributes: { alias } }))
 
       /** Every alias each readable store holds, first store wins: what a new or existing alias would collide with. */
@@ -370,7 +430,7 @@ export const secretStoresPlugin = (options: SecretStoresPluginOptions = {}) =>
             : targetSet({ alias, value })
 
           return { alias, reference: `secret:${alias}`, store: target.id, location: written.location }
-        }).pipe(Effect.withSpan('secret store'))
+        }).pipe(invalidated, Effect.withSpan('secret store'))
 
       const remove = (input: { readonly alias: string }) =>
         Effect.gen(function* () {
@@ -401,7 +461,7 @@ export const secretStoresPlugin = (options: SecretStoresPluginOptions = {}) =>
           yield* drop(input.alias)
 
           return { alias: input.alias, store: first.id }
-        }).pipe(Effect.withSpan('secret store'))
+        }).pipe(invalidated, Effect.withSpan('secret store'))
 
       /** The doctor's own answer: which store a new key would land in, and whether that is worth a warning. */
       const doctorFinding = Effect.gen(function* () {

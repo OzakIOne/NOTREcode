@@ -46,14 +46,21 @@ ships on by default; `installation.doctor` warns while it is what a new key land
 command. Vault backends (`plugins/secret-vaults`) register themselves when their plugins load, each with its own row.
 
 Values are `Redacted` end to end and never leave the server: not in `secrets.list`, not in a span, not in an error.
-Spans carry the alias and the backend only. A value with a line break is refused, so it never reaches a command line.
+Spans carry the alias, a cache hit or miss and the backend only. A value with a line break is refused, so it never reaches a command line.
+
+`secret-stores.cacheSeconds` is off by default. When it is above 0, a value read from a cacheable local store (the macOS
+keychain, the Linux Secret Service) is reused in memory for that many seconds, at most 64 aliases, keyed by alias inside
+this plugin generation. Environment variables, `<home>/secrets` files, vault CLIs, misses and errors are never cached;
+`secrets.set` and `secrets.remove` drop the cache at once (and an in-flight read started before them cannot refill it); a
+config or plugin reload starts empty. A rotation or removal in another program shows within the window.
 
 The real keychains are opt-in tests (`NOTRECODE_TEST_KEYCHAIN=1`, `NOTRECODE_TEST_SECRET_TOOL=1`): a normal run never writes
 to this person's keychain.
 
 ## Configuration
 
-| Setting                 | Default | What it does                                                                                                  |
-| ----------------------- | ------- | ------------------------------------------------------------------------------------------------------------- |
-| `secret-stores.order`   | `[]`    | Backend ids in lookup order; ids it does not name follow by their own number (keyring 10, vaults 20, file 90) |
-| `secret-stores.writeTo` | `auto`  | Where `secrets.set` writes: a backend id, or `auto` for the first ready writable one                          |
+| Setting                      | Default | What it does                                                                                                  |
+| ---------------------------- | ------- | ------------------------------------------------------------------------------------------------------------- |
+| `secret-stores.order`        | `[]`    | Backend ids in lookup order; ids it does not name follow by their own number (keyring 10, vaults 20, file 90) |
+| `secret-stores.writeTo`      | `auto`  | Where `secrets.set` writes: a backend id, or `auto` for the first ready writable one                          |
+| `secret-stores.cacheSeconds` | `0`     | How long an OS keyring read is reused in memory (0 off; at most 64 aliases, cleared by set/remove and reload) |

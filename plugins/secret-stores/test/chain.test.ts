@@ -15,7 +15,7 @@ import {
   secretsSet,
 } from '@notrecode/runtime-contracts/secret-backends'
 import { layerEnvSecrets, SecretNotFound, Secrets, type SecretsShape } from '@notrecode/runtime-contracts/secrets'
-import { ConfigProvider, Deferred, Effect, Fiber, FileSystem, Layer, Option, Redacted } from 'effect'
+import { ConfigProvider, Deferred, Effect, Fiber, FileSystem, Layer, Option, Redacted, Ref } from 'effect'
 import { TestClock } from 'effect/testing'
 import { fileBackend } from '../src/file.ts'
 import { secretStoresPlugin } from '../src/plugin.ts'
@@ -40,6 +40,7 @@ const session = (options: {
   readonly backends?: ReadonlyArray<SecretBackend>
   readonly order?: ReadonlyArray<string>
   readonly writeTo?: string
+  readonly cacheSeconds?: number
   readonly plugin?: boolean
   /** A store another plugin registers through `registerSecretBackend`, as the vault integrations do. */
   readonly external?: SecretBackend
@@ -58,6 +59,7 @@ const session = (options: {
               backends: options.backends ?? [yield* fileBackend({ home })],
               order: options.order,
               writeTo: options.writeTo,
+              cacheSeconds: options.cacheSeconds,
             }),
           ]),
       ...(external === undefined
@@ -80,6 +82,8 @@ const memoryBackend = (options: {
   /** `refuses`: the store takes no write. `shortens`: it takes the write and keeps only the first 8 characters. */
   readonly writes?: 'refuses' | 'shortens'
   readonly failRemoves?: boolean
+  readonly cacheable?: boolean
+  readonly reads?: Ref.Ref<number>
 }): SecretBackend => {
   const values = new Map(Object.entries(options.values ?? {}))
   const failure = new SecretBackendFailure({
@@ -87,14 +91,20 @@ const memoryBackend = (options: {
     message: 'the store could not be read',
     hint: `Unlock the ${options.id} store and retry.`,
   })
+  const counted = options.reads === undefined ? Effect.void : Ref.update(options.reads, count => count + 1)
   return {
     id: options.id,
     label: options.id,
     kind: 'vault',
     order: options.order,
     platforms: ['darwin', 'linux', 'win32'],
+    cacheable: options.cacheable === true,
     probe: Effect.succeed({ state: 'ready', location: `the ${options.id} store`, next: null }),
-    get: alias => (options.failReads === true ? Effect.fail(failure) : Effect.succeed(Option.map(Option.fromNullishOr(values.get(alias)), Redacted.make))),
+    get: alias =>
+      Effect.andThen(
+        counted,
+        options.failReads === true ? Effect.fail(failure) : Effect.succeed(Option.map(Option.fromNullishOr(values.get(alias)), Redacted.make)),
+      ),
     names: options.failReads === true ? Effect.fail(failure) : Effect.succeed([...values.keys()]),
     set: input =>
       options.failReads === true || options.writes === 'refuses'
@@ -483,6 +493,141 @@ describe('a store another plugin registers', () => {
       assert.strictEqual(failure._tag, 'SecretBackendFailure')
       if (failure._tag !== 'SecretBackendFailure') return
       assert.include(failure.backend, 'external')
+    }),
+  )
+})
+
+describe('the resolved value cache', () => {
+  it.effect('is off by default: every resolution reads the store', () =>
+    Effect.gen(function* () {
+      const reads = yield* Ref.make(0)
+      const backend = memoryBackend({ id: 'os', order: 10, values: { K: sentinel }, cacheable: true, reads })
+      const { secrets } = yield* session({ backends: [backend] })
+      assert.strictEqual(Redacted.value(yield* secrets.resolve('secret:K')), sentinel)
+      assert.strictEqual(Redacted.value(yield* secrets.resolve('secret:K')), sentinel)
+      assert.strictEqual(yield* Ref.get(reads), 2)
+    }),
+  )
+
+  it.effect('reuses a cacheable store value for the window, then reads it again after expiry', () =>
+    Effect.gen(function* () {
+      const reads = yield* Ref.make(0)
+      const backend = memoryBackend({ id: 'os', order: 10, values: { K: sentinel }, cacheable: true, reads })
+      const { secrets } = yield* session({ backends: [backend], cacheSeconds: 60 })
+      assert.strictEqual(Redacted.value(yield* secrets.resolve('secret:K')), sentinel)
+      assert.strictEqual(Redacted.value(yield* secrets.resolve('secret:K')), sentinel)
+      assert.strictEqual(yield* Ref.get(reads), 1, 'the second resolution came from memory')
+      yield* TestClock.adjust('61 seconds')
+      assert.strictEqual(Redacted.value(yield* secrets.resolve('secret:K')), sentinel)
+      assert.strictEqual(yield* Ref.get(reads), 2, 'the expired entry was read again')
+    }),
+  )
+
+  it.effect('does not cache a store that is not marked cacheable', () =>
+    Effect.gen(function* () {
+      const reads = yield* Ref.make(0)
+      const backend = memoryBackend({ id: 'vault', order: 20, values: { K: sentinel }, reads })
+      const { secrets } = yield* session({ backends: [backend], cacheSeconds: 60 })
+      yield* secrets.resolve('secret:K')
+      yield* secrets.resolve('secret:K')
+      assert.strictEqual(yield* Ref.get(reads), 2)
+    }),
+  )
+
+  it.effect('drops the alias when secrets.set or secrets.remove changes it', () =>
+    Effect.gen(function* () {
+      const reads = yield* Ref.make(0)
+      const backend = memoryBackend({ id: 'os', order: 10, values: { K: 'first' }, cacheable: true, reads })
+      const { kernel, secrets } = yield* session({ backends: [backend], cacheSeconds: 60 })
+      assert.strictEqual(Redacted.value(yield* secrets.resolve('secret:K')), 'first')
+      assert.strictEqual(yield* Ref.get(reads), 1)
+      yield* kernel.invoke(secretsSet, { value: Redacted.make('second'), alias: 'K', replace: true })
+      const afterReplace = yield* Ref.get(reads)
+      assert.strictEqual(Redacted.value(yield* secrets.resolve('secret:K')), 'second')
+      assert.strictEqual(yield* Ref.get(reads), afterReplace + 1)
+      yield* kernel.invoke(secretsRemove, { alias: 'K', confirm: true })
+      assert.instanceOf(yield* Effect.flip(secrets.resolve('secret:K')), SecretNotFound)
+      assert.strictEqual(yield* Ref.get(reads), afterReplace + 2, 'the removed value was not served from memory')
+    }),
+  )
+
+  it.effect('a read started before a set does not put the old value back into the cache', () =>
+    Effect.gen(function* () {
+      const started = yield* Deferred.make<void>()
+      const release = yield* Deferred.make<void>()
+      const reads = yield* Ref.make(0)
+      const values = new Map([['K', 'old']])
+      let first = true
+      const backend: SecretBackend = {
+        id: 'os',
+        label: 'os',
+        kind: 'os',
+        order: 10,
+        platforms: ['darwin'],
+        cacheable: true,
+        probe: Effect.succeed({ state: 'ready', location: 'memory', next: null }),
+        get: () =>
+          Effect.gen(function* () {
+            yield* Ref.update(reads, count => count + 1)
+            const read = values.get('K') ?? 'missing'
+            if (first) {
+              first = false
+              yield* Deferred.succeed(started, undefined)
+              yield* Deferred.await(release)
+            }
+
+            return Option.some(Redacted.make(read))
+          }),
+        names: Effect.sync(() => [...values.keys()]),
+        set: input =>
+          Effect.sync(() => {
+            values.set(input.alias, Redacted.value(input.value))
+            return { location: 'memory' }
+          }),
+        remove: alias => Effect.sync(() => values.delete(alias)),
+      }
+      const { kernel, secrets } = yield* session({ backends: [backend], cacheSeconds: 60 })
+      const inFlight = yield* Effect.forkScoped(secrets.resolve('secret:K'))
+      yield* Deferred.await(started)
+      yield* kernel.invoke(secretsSet, { value: Redacted.make('new'), alias: 'K', replace: true })
+      const afterReplace = yield* Ref.get(reads)
+      yield* Deferred.succeed(release, undefined)
+      assert.strictEqual(Redacted.value(yield* Fiber.join(inFlight)), 'old')
+      assert.strictEqual(Redacted.value(yield* secrets.resolve('secret:K')), 'new')
+      assert.strictEqual(yield* Ref.get(reads), afterReplace + 1, 'the stale in-flight read was not cached')
+    }),
+  )
+
+  it.effect('never caches a miss or a failing read', () =>
+    Effect.gen(function* () {
+      const missingReads = yield* Ref.make(0)
+      const missing = memoryBackend({ id: 'missing', order: 10, cacheable: true, reads: missingReads })
+      const absent = yield* session({ backends: [missing], cacheSeconds: 60 })
+      assert.instanceOf(yield* Effect.flip(absent.secrets.resolve('secret:K')), SecretNotFound)
+      assert.instanceOf(yield* Effect.flip(absent.secrets.resolve('secret:K')), SecretNotFound)
+      assert.strictEqual(yield* Ref.get(missingReads), 2)
+
+      const failingReads = yield* Ref.make(0)
+      const failing = memoryBackend({ id: 'failing', order: 10, cacheable: true, failReads: true, reads: failingReads })
+      const broken = yield* session({ backends: [failing], cacheSeconds: 60 })
+      assert.instanceOf(yield* Effect.flip(broken.secrets.resolve('secret:K')), SecretNotFound)
+      assert.instanceOf(yield* Effect.flip(broken.secrets.resolve('secret:K')), SecretNotFound)
+      assert.strictEqual(yield* Ref.get(failingReads), 2)
+    }),
+  )
+
+  it.effect('keeps at most 64 entries, evicting the oldest', () =>
+    Effect.gen(function* () {
+      const reads = yield* Ref.make(0)
+      const values = Object.fromEntries(Array.from({ length: 65 }, (_, index) => [`K${index}`, `value-${index}`]))
+      const backend = memoryBackend({ id: 'os', order: 10, values, cacheable: true, reads })
+      const { secrets } = yield* session({ backends: [backend], cacheSeconds: 60 })
+      for (let index = 0; index < 65; index += 1) yield* secrets.resolve(`secret:K${index}`)
+      assert.strictEqual(yield* Ref.get(reads), 65)
+      yield* secrets.resolve('secret:K0')
+      assert.strictEqual(yield* Ref.get(reads), 66, 'the oldest entry was evicted to make room')
+      yield* secrets.resolve('secret:K2')
+      assert.strictEqual(yield* Ref.get(reads), 66, 'a still-cached entry answered without a read')
     }),
   )
 })

@@ -22,10 +22,10 @@ export const secretStoresBuiltin = {
       permissions: ['fs', 'secrets'] as const,
     },
   },
-  // The decoded config decides the lookup order and where a new key is written (`secret-stores.order`, `secret-stores.writeTo`).
+  // The decoded config decides the lookup order, where a new key is written and how long an OS keyring read is reused.
   load: async (config: SecretStoresOptions) => {
     const { secretStoresPlugin } = await import('./plugin.ts')
-    return [secretStoresPlugin({ order: config.order, writeTo: config.writeTo })]
+    return [secretStoresPlugin({ order: config.order, writeTo: config.writeTo, cacheSeconds: config.cacheSeconds })]
   },
 }
 
