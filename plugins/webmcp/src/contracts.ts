@@ -239,7 +239,7 @@ export const pageToolsOp = defineOperation({
   kind: 'query',
   exposure: ['admin'],
   description:
-    'The tools an open NOTREcode web page registered on `document.modelContext`: its page actions (`page.state`, `page.layout.open`, …) and the exposed operations. Takes the pairing id (`webmcp.pairings` lists yours; omit it when you have one paired tab), and an authenticated session with the same principal, scope and grant. Read-only.',
+    'The tools a paired NOTREcode web page lists over its `webmcp.tab` connection: its page actions (`page.state`, `page.layout.open`, …) and the exposed operations. Takes the pairing id (`webmcp.pairings` lists yours; omit it when you have one paired tab), and an authenticated session with the same principal, scope and grant. Read-only.',
   input: PageChannel,
   output: Schema.Struct({ page: PageTarget, tools: Schema.Array(PageTool) }),
   error: PageUnavailable,
