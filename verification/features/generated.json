@@ -65,13 +65,6 @@
     },
     {
       "kind": "panel",
-      "plugin": "compositions",
-      "id": "compositions.operations",
-      "title": "Operations",
-      "threadView": false
-    },
-    {
-      "kind": "panel",
       "plugin": "artifacts",
       "id": "deliverables",
       "title": "Deliverables",
@@ -100,9 +93,23 @@
     },
     {
       "kind": "panel",
+      "plugin": "config",
+      "id": "history",
+      "title": "History",
+      "threadView": false
+    },
+    {
+      "kind": "panel",
       "plugin": "host-monitor",
       "id": "host",
       "title": "Host",
+      "threadView": false
+    },
+    {
+      "kind": "panel",
+      "plugin": "self-improve",
+      "id": "improve",
+      "title": "Improve",
       "threadView": false
     },
     {
@@ -118,6 +125,13 @@
       "id": "media",
       "title": "Media",
       "threadView": true
+    },
+    {
+      "kind": "panel",
+      "plugin": "memory",
+      "id": "memory",
+      "title": "Memory",
+      "threadView": false
     },
     {
       "kind": "panel",
@@ -145,6 +159,13 @@
       "plugin": "web-auth",
       "id": "pair-phone",
       "title": "Pair a phone",
+      "threadView": false
+    },
+    {
+      "kind": "panel",
+      "plugin": "sessions",
+      "id": "past-sessions",
+      "title": "Past sessions",
       "threadView": false
     },
     {
@@ -191,13 +212,6 @@
     },
     {
       "kind": "panel",
-      "plugin": "runs",
-      "id": "runs",
-      "title": "Runs",
-      "threadView": false
-    },
-    {
-      "kind": "panel",
       "plugin": "server-clients",
       "id": "server-clients.clients",
       "title": "Clients",
@@ -209,6 +223,13 @@
       "id": "side-chat",
       "title": "Side chat",
       "threadView": true
+    },
+    {
+      "kind": "panel",
+      "plugin": "skills",
+      "id": "skills",
+      "title": "Skills",
+      "threadView": false
     },
     {
       "kind": "panel",
@@ -235,7 +256,7 @@
       "kind": "panel",
       "plugin": "workspace",
       "id": "vcs-history",
-      "title": "VCS graph",
+      "title": "VCS",
       "threadView": false
     },
     {
@@ -289,20 +310,6 @@
     },
     {
       "kind": "settings",
-      "plugin": "config",
-      "id": "history",
-      "title": "History",
-      "threadView": false
-    },
-    {
-      "kind": "settings",
-      "plugin": "self-improve",
-      "id": "improve",
-      "title": "Improve",
-      "threadView": false
-    },
-    {
-      "kind": "settings",
       "plugin": "instructions",
       "id": "instructions",
       "title": "Instructions",
@@ -331,13 +338,6 @@
     },
     {
       "kind": "settings",
-      "plugin": "memory",
-      "id": "memory",
-      "title": "Memory",
-      "threadView": false
-    },
-    {
-      "kind": "settings",
       "plugin": "models",
       "id": "models",
       "title": "Models",
@@ -352,9 +352,9 @@
     },
     {
       "kind": "settings",
-      "plugin": "sessions",
-      "id": "past-sessions",
-      "title": "Past sessions",
+      "plugin": "plugin-manager",
+      "id": "plugins",
+      "title": "Plugins",
       "threadView": false
     },
     {
@@ -394,9 +394,9 @@
     },
     {
       "kind": "settings",
-      "plugin": "skills",
-      "id": "skills",
-      "title": "Skills",
+      "plugin": "plugin-manager",
+      "id": "setup",
+      "title": "Setup",
       "threadView": false
     },
     {
@@ -441,17 +441,6 @@
         ],
         "from": [
           "op:messages.send"
-        ]
-      }
-    },
-    "activity/panel": {
-      "web": {
-        "files": [
-          "apps/web/artifacts/generated/panel-activity-desktop.webp",
-          "apps/web/artifacts/generated/panel-activity-phone.webp"
-        ],
-        "from": [
-          "panel:activity"
         ]
       }
     },
@@ -974,13 +963,10 @@
       "web": {
         "files": [
           "apps/web/artifacts/generated/panel-compositions-desktop.webp",
-          "apps/web/artifacts/generated/panel-compositions-phone.webp",
-          "apps/web/artifacts/generated/panel-compositions-operations-desktop.webp",
-          "apps/web/artifacts/generated/panel-compositions-operations-phone.webp"
+          "apps/web/artifacts/generated/panel-compositions-phone.webp"
         ],
         "from": [
-          "panel:compositions",
-          "panel:compositions.operations"
+          "panel:compositions"
         ]
       }
     },
@@ -1004,13 +990,10 @@
       "web": {
         "files": [
           "apps/web/artifacts/generated/panel-compositions-desktop.webp",
-          "apps/web/artifacts/generated/panel-compositions-phone.webp",
-          "apps/web/artifacts/generated/panel-compositions-operations-desktop.webp",
-          "apps/web/artifacts/generated/panel-compositions-operations-phone.webp"
+          "apps/web/artifacts/generated/panel-compositions-phone.webp"
         ],
         "from": [
-          "panel:compositions",
-          "panel:compositions.operations"
+          "panel:compositions"
         ]
       }
     },
@@ -1047,15 +1030,15 @@
     "config/diff-from-defaults": {
       "web": {
         "files": [
-          "apps/web/artifacts/generated/settings-history-desktop.webp",
-          "apps/web/artifacts/generated/settings-history-phone.webp",
+          "apps/web/artifacts/generated/panel-history-desktop.webp",
+          "apps/web/artifacts/generated/panel-history-phone.webp",
           "apps/web/artifacts/generated/settings-portable-desktop.webp",
           "apps/web/artifacts/generated/settings-portable-phone.webp",
           "apps/web/artifacts/generated/settings-profile-desktop.webp",
           "apps/web/artifacts/generated/settings-profile-phone.webp"
         ],
         "from": [
-          "settings:history",
+          "panel:history",
           "settings:portable",
           "settings:profile"
         ]
@@ -1064,15 +1047,15 @@
     "config/history": {
       "web": {
         "files": [
-          "apps/web/artifacts/generated/settings-history-desktop.webp",
-          "apps/web/artifacts/generated/settings-history-phone.webp",
+          "apps/web/artifacts/generated/panel-history-desktop.webp",
+          "apps/web/artifacts/generated/panel-history-phone.webp",
           "apps/web/artifacts/generated/settings-portable-desktop.webp",
           "apps/web/artifacts/generated/settings-portable-phone.webp",
           "apps/web/artifacts/generated/settings-profile-desktop.webp",
           "apps/web/artifacts/generated/settings-profile-phone.webp"
         ],
         "from": [
-          "settings:history",
+          "panel:history",
           "settings:portable",
           "settings:profile"
         ]
@@ -1119,15 +1102,15 @@
     "config/settings-browser": {
       "web": {
         "files": [
-          "apps/web/artifacts/generated/settings-history-desktop.webp",
-          "apps/web/artifacts/generated/settings-history-phone.webp",
+          "apps/web/artifacts/generated/panel-history-desktop.webp",
+          "apps/web/artifacts/generated/panel-history-phone.webp",
           "apps/web/artifacts/generated/settings-portable-desktop.webp",
           "apps/web/artifacts/generated/settings-portable-phone.webp",
           "apps/web/artifacts/generated/settings-profile-desktop.webp",
           "apps/web/artifacts/generated/settings-profile-phone.webp"
         ],
         "from": [
-          "settings:history",
+          "panel:history",
           "settings:portable",
           "settings:profile"
         ]
@@ -1136,15 +1119,15 @@
     "config/settings-shell": {
       "web": {
         "files": [
-          "apps/web/artifacts/generated/settings-history-desktop.webp",
-          "apps/web/artifacts/generated/settings-history-phone.webp",
+          "apps/web/artifacts/generated/panel-history-desktop.webp",
+          "apps/web/artifacts/generated/panel-history-phone.webp",
           "apps/web/artifacts/generated/settings-portable-desktop.webp",
           "apps/web/artifacts/generated/settings-portable-phone.webp",
           "apps/web/artifacts/generated/settings-profile-desktop.webp",
           "apps/web/artifacts/generated/settings-profile-phone.webp"
         ],
         "from": [
-          "settings:history",
+          "panel:history",
           "settings:portable",
           "settings:profile"
         ]
@@ -1163,15 +1146,15 @@
       },
       "web": {
         "files": [
-          "apps/web/artifacts/generated/settings-history-desktop.webp",
-          "apps/web/artifacts/generated/settings-history-phone.webp",
+          "apps/web/artifacts/generated/panel-history-desktop.webp",
+          "apps/web/artifacts/generated/panel-history-phone.webp",
           "apps/web/artifacts/generated/settings-portable-desktop.webp",
           "apps/web/artifacts/generated/settings-portable-phone.webp",
           "apps/web/artifacts/generated/settings-profile-desktop.webp",
           "apps/web/artifacts/generated/settings-profile-phone.webp"
         ],
         "from": [
-          "settings:history",
+          "panel:history",
           "settings:portable",
           "settings:profile"
         ]
@@ -1710,44 +1693,44 @@
     "memory/archive": {
       "web": {
         "files": [
-          "apps/web/artifacts/generated/settings-memory-desktop.webp",
-          "apps/web/artifacts/generated/settings-memory-phone.webp"
+          "apps/web/artifacts/generated/panel-memory-desktop.webp",
+          "apps/web/artifacts/generated/panel-memory-phone.webp"
         ],
         "from": [
-          "settings:memory"
+          "panel:memory"
         ]
       }
     },
     "memory/note": {
       "web": {
         "files": [
-          "apps/web/artifacts/generated/settings-memory-desktop.webp",
-          "apps/web/artifacts/generated/settings-memory-phone.webp"
+          "apps/web/artifacts/generated/panel-memory-desktop.webp",
+          "apps/web/artifacts/generated/panel-memory-phone.webp"
         ],
         "from": [
-          "settings:memory"
+          "panel:memory"
         ]
       }
     },
     "memory/panel": {
       "web": {
         "files": [
-          "apps/web/artifacts/generated/settings-memory-desktop.webp",
-          "apps/web/artifacts/generated/settings-memory-phone.webp"
+          "apps/web/artifacts/generated/panel-memory-desktop.webp",
+          "apps/web/artifacts/generated/panel-memory-phone.webp"
         ],
         "from": [
-          "settings:memory"
+          "panel:memory"
         ]
       }
     },
     "memory/review": {
       "web": {
         "files": [
-          "apps/web/artifacts/generated/settings-memory-desktop.webp",
-          "apps/web/artifacts/generated/settings-memory-phone.webp"
+          "apps/web/artifacts/generated/panel-memory-desktop.webp",
+          "apps/web/artifacts/generated/panel-memory-phone.webp"
         ],
         "from": [
-          "settings:memory"
+          "panel:memory"
         ]
       }
     },
@@ -1935,12 +1918,18 @@
           "apps/web/artifacts/generated/panel-packs-desktop.webp",
           "apps/web/artifacts/generated/panel-packs-phone.webp",
           "apps/web/artifacts/generated/panel-whats-new-desktop.webp",
-          "apps/web/artifacts/generated/panel-whats-new-phone.webp"
+          "apps/web/artifacts/generated/panel-whats-new-phone.webp",
+          "apps/web/artifacts/generated/settings-plugins-desktop.webp",
+          "apps/web/artifacts/generated/settings-plugins-phone.webp",
+          "apps/web/artifacts/generated/settings-setup-desktop.webp",
+          "apps/web/artifacts/generated/settings-setup-phone.webp"
         ],
         "from": [
           "panel:notrecode-update",
           "panel:packs",
-          "panel:whats-new"
+          "panel:whats-new",
+          "settings:plugins",
+          "settings:setup"
         ]
       }
     },
@@ -1964,12 +1953,18 @@
           "apps/web/artifacts/generated/panel-packs-desktop.webp",
           "apps/web/artifacts/generated/panel-packs-phone.webp",
           "apps/web/artifacts/generated/panel-whats-new-desktop.webp",
-          "apps/web/artifacts/generated/panel-whats-new-phone.webp"
+          "apps/web/artifacts/generated/panel-whats-new-phone.webp",
+          "apps/web/artifacts/generated/settings-plugins-desktop.webp",
+          "apps/web/artifacts/generated/settings-plugins-phone.webp",
+          "apps/web/artifacts/generated/settings-setup-desktop.webp",
+          "apps/web/artifacts/generated/settings-setup-phone.webp"
         ],
         "from": [
           "panel:notrecode-update",
           "panel:packs",
-          "panel:whats-new"
+          "panel:whats-new",
+          "settings:plugins",
+          "settings:setup"
         ]
       }
     },
@@ -2013,12 +2008,18 @@
           "apps/web/artifacts/generated/panel-packs-desktop.webp",
           "apps/web/artifacts/generated/panel-packs-phone.webp",
           "apps/web/artifacts/generated/panel-whats-new-desktop.webp",
-          "apps/web/artifacts/generated/panel-whats-new-phone.webp"
+          "apps/web/artifacts/generated/panel-whats-new-phone.webp",
+          "apps/web/artifacts/generated/settings-plugins-desktop.webp",
+          "apps/web/artifacts/generated/settings-plugins-phone.webp",
+          "apps/web/artifacts/generated/settings-setup-desktop.webp",
+          "apps/web/artifacts/generated/settings-setup-phone.webp"
         ],
         "from": [
           "panel:notrecode-update",
           "panel:packs",
-          "panel:whats-new"
+          "panel:whats-new",
+          "settings:plugins",
+          "settings:setup"
         ]
       }
     },
@@ -2030,12 +2031,18 @@
           "apps/web/artifacts/generated/panel-packs-desktop.webp",
           "apps/web/artifacts/generated/panel-packs-phone.webp",
           "apps/web/artifacts/generated/panel-whats-new-desktop.webp",
-          "apps/web/artifacts/generated/panel-whats-new-phone.webp"
+          "apps/web/artifacts/generated/panel-whats-new-phone.webp",
+          "apps/web/artifacts/generated/settings-plugins-desktop.webp",
+          "apps/web/artifacts/generated/settings-plugins-phone.webp",
+          "apps/web/artifacts/generated/settings-setup-desktop.webp",
+          "apps/web/artifacts/generated/settings-setup-phone.webp"
         ],
         "from": [
           "panel:notrecode-update",
           "panel:packs",
-          "panel:whats-new"
+          "panel:whats-new",
+          "settings:plugins",
+          "settings:setup"
         ]
       }
     },
@@ -2057,12 +2064,18 @@
           "apps/web/artifacts/generated/panel-packs-desktop.webp",
           "apps/web/artifacts/generated/panel-packs-phone.webp",
           "apps/web/artifacts/generated/panel-whats-new-desktop.webp",
-          "apps/web/artifacts/generated/panel-whats-new-phone.webp"
+          "apps/web/artifacts/generated/panel-whats-new-phone.webp",
+          "apps/web/artifacts/generated/settings-plugins-desktop.webp",
+          "apps/web/artifacts/generated/settings-plugins-phone.webp",
+          "apps/web/artifacts/generated/settings-setup-desktop.webp",
+          "apps/web/artifacts/generated/settings-setup-phone.webp"
         ],
         "from": [
           "panel:notrecode-update",
           "panel:packs",
-          "panel:whats-new"
+          "panel:whats-new",
+          "settings:plugins",
+          "settings:setup"
         ]
       }
     },
@@ -2092,12 +2105,18 @@
           "apps/web/artifacts/generated/panel-packs-desktop.webp",
           "apps/web/artifacts/generated/panel-packs-phone.webp",
           "apps/web/artifacts/generated/panel-whats-new-desktop.webp",
-          "apps/web/artifacts/generated/panel-whats-new-phone.webp"
+          "apps/web/artifacts/generated/panel-whats-new-phone.webp",
+          "apps/web/artifacts/generated/settings-plugins-desktop.webp",
+          "apps/web/artifacts/generated/settings-plugins-phone.webp",
+          "apps/web/artifacts/generated/settings-setup-desktop.webp",
+          "apps/web/artifacts/generated/settings-setup-phone.webp"
         ],
         "from": [
           "panel:notrecode-update",
           "panel:packs",
-          "panel:whats-new"
+          "panel:whats-new",
+          "settings:plugins",
+          "settings:setup"
         ]
       }
     },
@@ -2121,12 +2140,18 @@
           "apps/web/artifacts/generated/panel-packs-desktop.webp",
           "apps/web/artifacts/generated/panel-packs-phone.webp",
           "apps/web/artifacts/generated/panel-whats-new-desktop.webp",
-          "apps/web/artifacts/generated/panel-whats-new-phone.webp"
+          "apps/web/artifacts/generated/panel-whats-new-phone.webp",
+          "apps/web/artifacts/generated/settings-plugins-desktop.webp",
+          "apps/web/artifacts/generated/settings-plugins-phone.webp",
+          "apps/web/artifacts/generated/settings-setup-desktop.webp",
+          "apps/web/artifacts/generated/settings-setup-phone.webp"
         ],
         "from": [
           "panel:notrecode-update",
           "panel:packs",
-          "panel:whats-new"
+          "panel:whats-new",
+          "settings:plugins",
+          "settings:setup"
         ]
       }
     },
@@ -2138,12 +2163,18 @@
           "apps/web/artifacts/generated/panel-packs-desktop.webp",
           "apps/web/artifacts/generated/panel-packs-phone.webp",
           "apps/web/artifacts/generated/panel-whats-new-desktop.webp",
-          "apps/web/artifacts/generated/panel-whats-new-phone.webp"
+          "apps/web/artifacts/generated/panel-whats-new-phone.webp",
+          "apps/web/artifacts/generated/settings-plugins-desktop.webp",
+          "apps/web/artifacts/generated/settings-plugins-phone.webp",
+          "apps/web/artifacts/generated/settings-setup-desktop.webp",
+          "apps/web/artifacts/generated/settings-setup-phone.webp"
         ],
         "from": [
           "panel:notrecode-update",
           "panel:packs",
-          "panel:whats-new"
+          "panel:whats-new",
+          "settings:plugins",
+          "settings:setup"
         ]
       }
     },
@@ -2155,12 +2186,18 @@
           "apps/web/artifacts/generated/panel-packs-desktop.webp",
           "apps/web/artifacts/generated/panel-packs-phone.webp",
           "apps/web/artifacts/generated/panel-whats-new-desktop.webp",
-          "apps/web/artifacts/generated/panel-whats-new-phone.webp"
+          "apps/web/artifacts/generated/panel-whats-new-phone.webp",
+          "apps/web/artifacts/generated/settings-plugins-desktop.webp",
+          "apps/web/artifacts/generated/settings-plugins-phone.webp",
+          "apps/web/artifacts/generated/settings-setup-desktop.webp",
+          "apps/web/artifacts/generated/settings-setup-phone.webp"
         ],
         "from": [
           "panel:notrecode-update",
           "panel:packs",
-          "panel:whats-new"
+          "panel:whats-new",
+          "settings:plugins",
+          "settings:setup"
         ]
       }
     },
@@ -2306,13 +2343,10 @@
       "web": {
         "files": [
           "apps/web/artifacts/generated/panel-elsewhere-desktop.webp",
-          "apps/web/artifacts/generated/panel-elsewhere-phone.webp",
-          "apps/web/artifacts/generated/panel-runs-desktop.webp",
-          "apps/web/artifacts/generated/panel-runs-phone.webp"
+          "apps/web/artifacts/generated/panel-elsewhere-phone.webp"
         ],
         "from": [
-          "panel:elsewhere",
-          "panel:runs"
+          "panel:elsewhere"
         ]
       }
     },
@@ -2371,11 +2405,11 @@
       },
       "web": {
         "files": [
-          "apps/web/artifacts/generated/settings-improve-desktop.webp",
-          "apps/web/artifacts/generated/settings-improve-phone.webp"
+          "apps/web/artifacts/generated/panel-improve-desktop.webp",
+          "apps/web/artifacts/generated/panel-improve-phone.webp"
         ],
         "from": [
-          "settings:improve"
+          "panel:improve"
         ]
       }
     },
@@ -2447,11 +2481,11 @@
       },
       "web": {
         "files": [
-          "apps/web/artifacts/generated/settings-past-sessions-desktop.webp",
-          "apps/web/artifacts/generated/settings-past-sessions-phone.webp"
+          "apps/web/artifacts/generated/panel-past-sessions-desktop.webp",
+          "apps/web/artifacts/generated/panel-past-sessions-phone.webp"
         ],
         "from": [
-          "settings:past-sessions"
+          "panel:past-sessions"
         ]
       }
     },
@@ -2474,11 +2508,11 @@
       },
       "web": {
         "files": [
-          "apps/web/artifacts/generated/settings-past-sessions-desktop.webp",
-          "apps/web/artifacts/generated/settings-past-sessions-phone.webp"
+          "apps/web/artifacts/generated/panel-past-sessions-desktop.webp",
+          "apps/web/artifacts/generated/panel-past-sessions-phone.webp"
         ],
         "from": [
-          "settings:past-sessions"
+          "panel:past-sessions"
         ]
       }
     },
@@ -2518,11 +2552,11 @@
     "skills/install-and-remove": {
       "web": {
         "files": [
-          "apps/web/artifacts/generated/settings-skills-desktop.webp",
-          "apps/web/artifacts/generated/settings-skills-phone.webp"
+          "apps/web/artifacts/generated/panel-skills-desktop.webp",
+          "apps/web/artifacts/generated/panel-skills-phone.webp"
         ],
         "from": [
-          "settings:skills"
+          "panel:skills"
         ]
       }
     },
@@ -2539,11 +2573,11 @@
       },
       "web": {
         "files": [
-          "apps/web/artifacts/generated/settings-skills-desktop.webp",
-          "apps/web/artifacts/generated/settings-skills-phone.webp"
+          "apps/web/artifacts/generated/panel-skills-desktop.webp",
+          "apps/web/artifacts/generated/panel-skills-phone.webp"
         ],
         "from": [
-          "settings:skills"
+          "panel:skills"
         ]
       }
     },
@@ -2758,22 +2792,6 @@
         ],
         "from": [
           "panel:threads"
-        ]
-      }
-    },
-    "threads/share-and-handoff": {
-      "cli": {
-        "files": [
-          "apps/cli/artifacts/generated/threads.share.txt",
-          "apps/cli/artifacts/generated/threads.unshare.txt",
-          "apps/cli/artifacts/generated/threads.access.txt",
-          "apps/cli/artifacts/generated/threads.handoff.txt"
-        ],
-        "from": [
-          "op:threads.share",
-          "op:threads.unshare",
-          "op:threads.access",
-          "op:threads.handoff"
         ]
       }
     },
