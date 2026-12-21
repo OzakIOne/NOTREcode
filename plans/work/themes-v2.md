@@ -68,7 +68,7 @@ Floor from [composability §3](composability.md#3-performance-gates-todays-numbe
 | T3 | `themes.export/import/diff/fork` in `plugins/themes` | `plugins/themes/test/portable.test.ts`: export → import round trip equal; diff of a fork lists only overridden keys; import of a theme with an unknown parent previews the error | T2 | open |
 | T4 | Scoped live preview in Settings › Appearance (mini scenes; a fork beside its parent); CI captures as the catalog's pictures | `apps/web/test/theme-preview.system.test.ts` (runs on cachyos): picking a theme repaints only the preview container, the page's own theme is unchanged until Apply | T3 | open |
 | T5 | Kit variant references | `packages/web-plugin/test/kit-variants.test.ts`: a theme naming `button: "outline"` gets the kit's outline class; an unknown variant fails decode | kit (landed 2026-12-06) | open |
-| T6 | Third-party decoration from `ui.module` | `apps/web/test/theme-painter.test.ts`: an installed plugin's decoration paints | — | open |
+| T6 | Third-party decoration from `ui.module` | `apps/web/test/theme-painter.test.ts`: an installed plugin's decoration paints | — | landed: `packages/web-plugin/src/theme-painter.ts` reads the decoration with `ui.module`; it still runs on the main thread, which T14/T20 move to a worker |
 | T7 | Profile theme words accept any registered theme id | `apps/web/test/theme.test.ts`: a profile naming a plugin's `koi-pond` picks it (today: falls to default) | — | open |
 | T8 | Looks as packs (theme + layout preset + kit variants) | `plugins/plugin-manager/test/look-pack.test.ts`: apply a look, undo restores all three | T3, portability R2 | open |
 
