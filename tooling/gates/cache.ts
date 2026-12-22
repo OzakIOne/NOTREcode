@@ -1,4 +1,4 @@
-/* oxlint-disable antislop/no-export-bag -- this module is the land's one cache seam: `gates.ts` keys, looks up, records and opens the store, and its test drives those same steps against a fixture store; folding them into a class would only add a level of nesting between a gate and its key. */
+/* oxlint-disable antislop/no-export-bag -- this module is the gates' one cache seam: `gates.ts` keys, looks up, records and opens the store, and its test drives those same steps against a fixture store; folding them into a class would only add a level of nesting between a gate and its key. */
 import { Host } from '@notrecode/host'
 import { Console, Effect, Layer, Option, Path } from 'effect'
 import { Digest, SecureRandom, Signature } from 'effect/crypto'
@@ -9,10 +9,10 @@ import { readSignerFile, readTrustedKeys, signerFileOf, signerOf } from '../cach
 import { type Entry, Stores, TrustedKeys } from '../cache/store.ts'
 import { CacheUrls } from '../cache/urls.ts'
 import type { Task } from '../cache/tasks.ts'
-import type { Gate, GateOutcome } from './gates.ts'
+import type { Gate } from './gates.ts'
 
 /**
- * The land's side of the shared result cache: a gate is turned into a cache task, its key is that task's key, and only a
+ * The gates' side of the shared result cache: a gate is turned into a cache task, its key is that task's key, and only a
  * pass a key in this machine's trust list signed counts. The store is whatever this machine speaks — its own
  * directory, the R2 Worker in `deploy/` or the coordinator `notre serve` hosts — because the wire API is the same
  * Turborepo one (`tooling/cache/store.ts`). A gate never trusts an entry a machine wrote for itself.
@@ -75,16 +75,6 @@ export const passFor = (input: { readonly gate: Gate; readonly tree: Tree; reado
   }).pipe(Effect.provide(dependencies))
 
 /**
- * How much of a finished land the cache carried, as the one clause its summary line adds: `cached n/m gates`. A gate
- * reports `cached <key> from <machine>` only when the store served it instead of the process, so that detail is the
- * marker — `gates.ts` has no field of its own for it. Every gate counts, including the tests, which are never served.
- */
-export const cacheSummary = (outcomes: ReadonlyArray<GateOutcome>) => {
-  const cached = outcomes.filter(outcome => outcome.detail.startsWith('cached ')).length
-  return `cached ${cached}/${outcomes.length} gates`
-}
-
-/**
  * Write a fresh pass back, signed with this machine's key. Without a key nothing is written: a gate counts only a
  * signature, so an unsigned entry would be a write no reader can use.
  */
@@ -117,7 +107,7 @@ export const recordPass = (input: {
 /** The enrolled keys, or `None` with the one line that says why a gate cannot trust anything here. */
 export const readTrusted = (input: { readonly root: string; readonly env: Readonly<Record<string, string | undefined>> }) => {
   const off = (error: { readonly message: string; readonly hint: string }) =>
-    Console.error(`land: result cache off: ${error.message}, so no pass could be trusted; every gate runs. ${error.hint}`).pipe(
+    Console.error(`gates: result cache off: ${error.message}, so no pass could be trusted; every gate runs. ${error.hint}`).pipe(
       Effect.as(Option.none<TrustedKeys>()),
     )
 

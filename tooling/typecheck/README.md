@@ -7,7 +7,7 @@
 ## No local typecheck on the orchestrator
 
 A machine with fleet workers configured (`NOTRECODE_TEST_REMOTE_WORKERS`, `.notrecode/test-workers.json` or
-`$NOTRECODE_HOME/test-workers.json`, the signal `node --run land` and `test:remote` read) hosts the agent threads. On it
+`$NOTRECODE_HOME/test-workers.json`, the signal `test:remote` reads) hosts the agent threads. On it
 **every** typecheck entry refuses before tsrs or tsc starts and prints `node --run test:remote -- typecheck`: the whole
 repository (`--all`), a scoped run (`-- <pkg>`, `--include`, an affected run), `--no-cache` and `typecheck:tsc` all start
 the same multi-GiB checker, so a scoped run there is not cheaper for the threads the machine hosts. CI, a fleet host, a

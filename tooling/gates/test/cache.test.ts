@@ -7,7 +7,7 @@ import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import { type CacheContext } from '../../cache/cache.ts'
 import { readTree } from '../../cache/inputs.ts'
 import { Stores } from '../../cache/store.ts'
-import { cacheSummary, gateKey, gateTask, openCache } from '../cache.ts'
+import { gateKey, gateTask, openCache } from '../cache.ts'
 import { type Gate, Gates } from '../gates.ts'
 
 /**
@@ -250,22 +250,6 @@ describe('a gate declares the repository configuration it reads', () => {
       assert.notInclude(gateRoots(gates, 'typecheck'), '.oxfmtrc.json')
     }),
   )
-
-  it.effect('earns a gate again when the base moved only the configuration it reads', () =>
-    Effect.sync(() => {
-      const gates = declared()
-      const previous = gates.map(gate => ({ name: gate.name, ok: true, millis: 1_000, detail: '' }))
-      const rerun = (movedPath: string) => Gates.reusable({ previous, movedPaths: [movedPath], declared: gates }).rerun
-      // A land that only enables a lint rule or drops a knip ignore must not reuse the lint result it just invalidated.
-      assert.deepStrictEqual(rerun('.oxlintrc.json'), ['lint'])
-      assert.deepStrictEqual(rerun('knip.jsonc'), ['lint'])
-      assert.deepStrictEqual(rerun('.oxfmtrc.json'), ['fmt'])
-      // The manifest, the workspace layout and the Node pin are inputs of every keyed gate, the ratchet of none.
-      for (const file of ['package.json', 'pnpm-workspace.yaml', '.node-version']) {
-        assert.deepStrictEqual(rerun(file), ['typecheck', 'lint', 'fmt', 'regen', 'map', 'features', 'obvious'], file)
-      }
-    }),
-  )
 })
 
 describe('a read-disabled run', () => {
@@ -287,31 +271,5 @@ describe('a read-disabled run', () => {
         }),
       ).pipe(Effect.provide(layer)),
     30_000,
-  )
-})
-
-describe('cacheSummary', () => {
-  it.effect('counts the gates a pass carried against every gate the land ran', () =>
-    Effect.sync(() => {
-      const outcome = (name: string, detail: string) => ({ name, ok: true, millis: 0, detail })
-      const mixed = [
-        outcome('typecheck', 'cached 0123456789ab from vibe-linux'),
-        outcome('lint', 'cached 0123456789ab from wsl-box'),
-        outcome('fmt', ''),
-        outcome('tests', '91/91 tests passed'),
-      ]
-      assert.strictEqual(cacheSummary(mixed), 'cached 2/4 gates')
-      assert.strictEqual(cacheSummary([]), 'cached 0/0 gates', 'a land with no gate still says the cache carried nothing')
-    }),
-  )
-})
-
-describe('--no-cache', () => {
-  it.effect('forces every gate to run, and is off unless the land asks for it', () =>
-    Effect.sync(() => {
-      assert.isTrue(Gates.cacheEnabled([]))
-      assert.isTrue(Gates.cacheEnabled(['agent-q12', 'tooling/land/test/cache.test.ts']))
-      assert.isFalse(Gates.cacheEnabled(['agent-q12', '--no-cache']))
-    }),
   )
 })

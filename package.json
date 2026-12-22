@@ -48,7 +48,6 @@
     "models:snapshot": "node plugins/models/scripts/catalog-snapshot.ts",
     "audit": "node tooling/audit/main.ts",
     "agent:workspace": "node tooling/agent-workspace/main.ts",
-    "land": "node tooling/land/main.ts",
     "fleet": "node tooling/fleet-lead/main.ts",
     "cache": "node tooling/cache/main.ts",
     "audit:self-test": "node tooling/audit/self-test.ts",

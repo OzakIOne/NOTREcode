@@ -1,5 +1,5 @@
 import { Clock, Effect, Option, Schema } from 'effect'
-import { Gates } from '../land/gates.ts'
+import { Gates } from '../gates/gates.ts'
 import { type CacheContext, taskKey } from './cache.ts'
 import { readTree } from './inputs.ts'
 import { Stores } from './store.ts'

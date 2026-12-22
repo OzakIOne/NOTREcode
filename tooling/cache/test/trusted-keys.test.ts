@@ -3,7 +3,7 @@ import { assert, describe, it } from '@effect/vitest'
 import { Effect, FileSystem, Path } from 'effect'
 import { Option } from 'effect'
 import { readTrustedKeys, TrustedKeysInvalid, TrustedKeysMissing, trustedKeysJson, trustedKeysWriteTarget } from '../keys.ts'
-import { readTrusted } from '../../land/cache.ts'
+import { readTrusted } from '../../gates/cache.ts'
 import { type TrustedKeys } from '../store.ts'
 
 /**

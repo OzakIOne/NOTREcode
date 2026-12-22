@@ -1,7 +1,7 @@
 import * as NodeRuntime from '@effect/platform-node/NodeRuntime'
 import * as NodeServices from '@effect/platform-node/NodeServices'
 import { Console, Effect, Option, Path, Schema, Stdio } from 'effect'
-import { Gates } from '../land/gates.ts'
+import { Gates } from '../gates/gates.ts'
 import { budgetFiles, increasesOf, resolveBase } from './ratchet.ts'
 
 /**

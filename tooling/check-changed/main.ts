@@ -18,7 +18,7 @@ import { Orchestrator } from '../test-remote/orchestrator.ts'
  * A machine with fleet workers configured sends the typecheck step to the fleet instead of running it here, and reports
  * its result as that command's: the step is never skipped, so the run is never green for a typecheck it did not run.
  *
- * The full set stays `pnpm run test` and `node --run typecheck:all`, which is what `node --run land` runs before it pushes: a
+ * The full set stays `pnpm run test` and `node --run typecheck:all`, which is what the landing gate runs before it pushes: a
  * change reads this while it is being written, not instead of the gate. One summary line per step (`ok typecheck 3.1 s`,
  * `red lint:changed: <first line>`), and `--json` prints the three outcomes for a script or an agent.
  *

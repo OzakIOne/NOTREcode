@@ -5,7 +5,7 @@ import { allowLocalFrom } from './route.ts'
 /**
  * The machine that sends checks to the fleet is the orchestrator: it hosts the agent threads, so a whole-repository
  * typecheck or lint there competes with every one of them (owner, 2026-12-19: children ran both on the M4 overnight).
- * The signal is the one `node --run land` and `test:remote` already read: a remote worker is configured.
+ * The signal is the one `test:remote` already reads: a remote worker is configured.
  */
 
 /**

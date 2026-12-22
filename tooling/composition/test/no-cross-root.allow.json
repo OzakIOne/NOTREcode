@@ -172,7 +172,6 @@
     "tooling/land-queue/test/select-stub.ts → ../../../plugins/project-checks/src/related.ts",
     "tooling/land-queue/test/select-stub.ts → ../../../plugins/project-checks/src/test-budget.ts",
     "tooling/land-queue/test/select-stub.ts → ../../../plugins/project-checks/src/test-select.ts",
-    "tooling/land/gates.ts → ../../plugins/project-checks/src/test-select.ts",
     "tooling/obvious/test/settings.test.ts → ../../../apps/cli/src/capabilities.ts",
     "tooling/obvious/test/settings.test.ts → ../../../apps/cli/src/profile.ts",
     "tooling/obvious/test/settings.test.ts → ../../../plugins/config/src/registry.ts",

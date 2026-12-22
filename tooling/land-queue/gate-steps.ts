@@ -1,9 +1,9 @@
-import { Gates } from '../land/gates.ts'
+import { Gates } from '../gates/gates.ts'
 import { selectLintable } from '../lint-changed/main.ts'
 
 /**
  * Which static gate steps a batch's changed paths can reach (owner, 2026-12-17: "skip a check the change cannot affect,
- * not only tests"). A static step whose declared paths (`tooling/land/gates.ts`, the table the land tool reuses results
+ * not only tests"). A static step whose declared paths (`tooling/gates/gates.ts`, the table the land tool reuses results
  * by) no changed path touches is skipped. Inside a lint that runs, oxlint reads the changed files and each whole-tree
  * step runs only when a path it reads moved. The typecheck already narrows itself to the changed packages and their
  * dependents (`tooling/typecheck/affected.ts`) and regen to the generators whose inputs moved. The system step's always

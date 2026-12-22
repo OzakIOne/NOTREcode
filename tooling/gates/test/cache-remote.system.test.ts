@@ -7,7 +7,7 @@ import { type CacheContext } from '../../cache/cache.ts'
 import { readTree } from '../../cache/inputs.ts'
 import { enrollKey, generateMachineKey, readSignerFile, signerOf, trustedKeysJson, writeSignerFile } from '../../cache/keys.ts'
 import { type Signer, Stores, TrustedKeys } from '../../cache/store.ts'
-import { cacheSummary, passFor } from '../cache.ts'
+import { passFor } from '../cache.ts'
 import { type Gate, type GateOutcome, Gates } from '../gates.ts'
 
 /**
@@ -19,8 +19,8 @@ import { type Gate, type GateOutcome, Gates } from '../gates.ts'
  * so "B did not run typecheck" is a fact about a process, not a line this tool printed about itself.
  *
  * The contexts are built from `tooling/cache/keys.ts` rather than from `openCache`, because `openCache` reads the
- * machine's own trust list (`.notrecode/` in the checkout or the installation home): a scratch fleet's fixture cannot
- * replace the one a real machine holds. Everything below the key file (signing, lookup, trust, the platform in the key) is the product's own code.
+ * committed `tooling/cache/trusted-keys.json` by a path relative to this checkout: a scratch fleet's fixture cannot
+ * replace it. Everything below the key file (signing, lookup, trust, the platform in the key) is the product's own code.
  */
 
 const layer = Layer.mergeAll(NodeServices.layer, Digest.layerWebCrypto, Signature.layerWebCrypto.pipe(Layer.provide(SecureRandom.layerWebCrypto)))
@@ -141,7 +141,7 @@ describe('a pass another machine earned', () => {
           assert.isFalse(ran.detail.startsWith('cached'), 'the tests are never served from the cache')
           assert.strictEqual(yield* fleet.runsOf('tests'), 2, 'machine B ran the tests itself')
           assert.strictEqual(yield* fleet.runsOf('typecheck'), 1, 'a cached pass skips the process, not just prints a hit')
-          assert.strictEqual(cacheSummary(second), 'cached 3/4 gates')
+          assert.strictEqual(second.filter(outcome => outcome.detail.startsWith('cached ')).length, 3, 'three of the four gates came from the cache')
         }).pipe(Effect.provide(layer)),
       ),
     60_000,
@@ -180,7 +180,7 @@ describe('a pass nobody enrolled', () => {
             'an entry no enrolled key signed is no pass for a land',
           )
           assert.strictEqual(yield* fleet.runsOf('typecheck'), 2, 'machine A ran the gate again')
-          assert.strictEqual(cacheSummary(enrolledLand), 'cached 0/3 gates')
+          assert.strictEqual(enrolledLand.length, 3)
         }).pipe(Effect.provide(layer)),
       ),
     60_000,

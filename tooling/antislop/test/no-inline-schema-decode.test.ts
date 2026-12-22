@@ -2,7 +2,7 @@ import * as NodeServices from '@effect/platform-node/NodeServices'
 import { it } from '@effect/vitest'
 import { Effect, Path, Schema } from 'effect'
 import { expect } from 'vitest'
-import { Gates } from '../../land/gates.ts'
+import { Gates } from '../../gates/gates.ts'
 import { OxlintReport } from '../../oxlint-report/report.ts'
 
 /**

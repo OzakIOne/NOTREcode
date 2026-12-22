@@ -2,7 +2,7 @@ import * as NodeServices from '@effect/platform-node/NodeServices'
 import { it } from '@effect/vitest'
 import { Effect, FileSystem, Path, Schema } from 'effect'
 import { expect } from 'vitest'
-import { Gates } from '../../land/gates.ts'
+import { Gates } from '../../gates/gates.ts'
 import { runProgram } from '../../vitest/run-program.ts'
 import { Check, program } from '../main.ts'
 

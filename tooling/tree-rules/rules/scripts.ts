@@ -22,8 +22,8 @@ const shellSpawn = /(?:^|[;|&(]\s*|\)\s*|=\s*\$\(\s*)(?:command\s+)?jj\s/u
  *
  * JJ pages and colors when it believes stdout is a terminal, and most of these call sites parse what it prints. A pager or
  * an escape sequence would corrupt that, and the parse silently answers wrong. The flags live once per runner, which is
- * why this checks the file that spawns rather than each call site: `makeJj` in `plugins/workspace/src/jj.ts` and
- * `tooling/land/jj.ts` put them in front of every command they run. Tests spawn jj to build their own fixtures.
+ * why this checks the file that spawns rather than each call site: `makeJj` in `plugins/workspace/src/jj.ts`
+ * puts it in front of every command it runs. Tests spawn jj to build their own fixtures.
  *
  * `--ignore-working-copy` is not checked: whether a read needs the working copy is per call site, and its proof is
  * `plugins/workspace/test/jj-reads.system.test.ts` and `plugins/checkpoints/test/jj-adapter.system.test.ts`.

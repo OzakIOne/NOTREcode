@@ -2,7 +2,7 @@ import * as NodeServices from '@effect/platform-node/NodeServices'
 import { it } from '@effect/vitest'
 import { Effect, FileSystem, Path } from 'effect'
 import { expect } from 'vitest'
-import { Gates } from '../../land/gates.ts'
+import { Gates } from '../../gates/gates.ts'
 
 it.live(
   'requires a nonempty trailer on the raising commit even if a later commit lowers the cap',

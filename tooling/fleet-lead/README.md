@@ -17,8 +17,8 @@ table. 2026-12-07: without that allowlist the pass killed the live notre-live se
 (so nothing is copied to `~/fleet/bin`); a launchd agent in nixfiles runs it on the lead. It prints `<host> ok` or
 `<host> FAILED …` and exits 1 when a host failed.
 
-It does **not** land and does **not** start agents. Landing is `node --run land -- <workspace> <tests…>`, which already
-proves each step; starting a session is your own agent command, because a Vibe/Claude/Codex launch line carries flags,
+It does **not** land and does **not** start agents. Landing is `notre landing enqueue`, whose queue gates, pushes and
+proves each line; starting a session is your own agent command, because a Vibe/Claude/Codex launch line carries flags,
 accounts and trust state this tool cannot guess.
 
 ```sh
@@ -67,7 +67,7 @@ orders ──▶ session per order (your agent command, placed with `fleet place
         branch on origin ──▶ `fleet queue add` / `queue list`
              │                    │
              │                    ▼
-             │            `node --run land -- <workspace> <tests…>` per line
+             │            `notre landing enqueue` per line
              │                    │
              ▼                    ▼
    `fleet relay <host> <branch>`   main@origin
@@ -77,12 +77,12 @@ orders ──▶ session per order (your agent command, placed with `fleet place
    workspace. `place` says which host has room, given the live counts you pass in.
 2. **Discovery → queue.** Any branch with new commits above `main@origin` becomes one queue line. A workspace appears at
    most once: a duplicate line is a double land of the same commits, which `queue list` refuses.
-3. **Land.** One line at a time through `node --run land`, which rebases, gates and pushes, and proves the push.
+3. **Land.** Each line through `notre landing enqueue`; the landing queue rebases, gates, pushes and proves the push.
 4. **Repair.** A failed verdict becomes a fix brief; the fixed branch re-enters the queue when its tip moves.
 5. **Relay.** A host whose deploy key is read-only never pushes; `relay` prints the fetch-into-a-staging-ref and
    force-push argv the coordinating machine runs instead.
 
-Disk readings are caller-supplied, not probed: if any readings are supplied, hosts without a reading or with less than 8 GiB free are excluded. If no readings are supplied, placement retains its legacy behavior and does not check disk. Sweep uses caller-supplied millisecond timestamps and liveness, and only returns a decision. The batch-bisection helper is not an operational lander.
+Disk readings are caller-supplied, not probed: if any readings are supplied, hosts without a reading or with less than 8 GiB free are excluded. If no readings are supplied, placement retains its legacy behavior and does not check disk. Sweep uses caller-supplied millisecond timestamps and liveness, and only returns a decision.
 
 ### Quota-gated preview
 

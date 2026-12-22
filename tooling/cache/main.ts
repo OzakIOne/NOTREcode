@@ -148,7 +148,7 @@ const contextOf = Effect.fn('context of')(function* (args: ReadonlyArray<string>
     }),
   ]
   const trustFlag = args.indexOf('--trust')
-  // A gate sets this in its environment, so a command line that never ran through `tooling/land` cannot weaken it.
+  // A gate sets this in its environment, so a command line that never ran through a gate cannot weaken it.
   const signedOnly = environment['NOTRECODE_CACHE_SIGNED_ONLY'] === '1'
   const trust = signedOnly || (trustFlag >= 0 && args[trustFlag + 1] === 'signed') ? 'signed' : 'any'
   const cwd = flag(args, '--root') ?? path.resolve(import.meta.dirname, '../..')
@@ -182,7 +182,7 @@ const taskNamed = (name: string) =>
     Effect.mapError(() => new CacheUsage({ message: `unknown task ${name}`, hint: `Use one of: ${tasks.map(task => task.name).join(', ')}.` })),
   )
 
-/** One JSON line per task, the way `tooling/land` reports its steps. */
+/** One JSON line per task, the way `tooling/gates` reports its steps. */
 type Report =
   | TaskOutcome
   | (VitestOutcome & { readonly task: 'vitest' })
