@@ -744,18 +744,19 @@ export const makeCoordinator = Effect.fn('fleet coordinator start')(function* (o
 
         return token
       })
-      // Welcome before WorkerJoined: a caller that syncs on the join event must never send a frame before the handshake.
+      // Welcome before the session is reachable: a caller that finds it (`processes.list` asks every live worker) or syncs
+      // on WorkerJoined must never send a frame before the handshake, which the worker fails on after its token is spent.
       return yield* Effect.as(
         Effect.andThen(
           replaced,
-          Effect.andThen(
+          Effect.flatMap(rejoinToken, current =>
             Effect.andThen(
-              Effect.sync(() => sessions.set(session.id, session)),
-              sighted(session),
-            ),
-            Effect.flatMap(rejoinToken, current =>
+              connection.send({ _tag: 'Welcome', heartbeatMs: options.heartbeatMs, wireVersion, rejoinToken: current }),
               Effect.andThen(
-                connection.send({ _tag: 'Welcome', heartbeatMs: options.heartbeatMs, wireVersion, rejoinToken: current }),
+                Effect.andThen(
+                  Effect.sync(() => sessions.set(session.id, session)),
+                  sighted(session),
+                ),
                 Effect.sync(() => {
                   denials.delete(session.id)
                   publish({ _tag: 'WorkerJoined', workerId: session.id })
