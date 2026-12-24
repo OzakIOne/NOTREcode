@@ -104,7 +104,8 @@ program.pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, Wo
    from plugin setup, so a hot reload of tools-core keeps running jobs; the runtime scope kills what remains at exit.
    A server that stops or dies loses them. Each job of an agent's thread is written down while it runs, with the process
    that owns it, and the next server on that project tells the thread once which command was lost, whether it may still
-   run and what to do next (`src/lost-jobs.ts`). It never starts one again. Only a server that stays up does this; a
+   run and what to do next (`src/lost-jobs.ts`). The record and the message hold the program's name only, never its
+   arguments or variables, which can hold a secret. It never starts one again. Only a server that stays up does this; a
    one-shot `notre` command wakes no thread.
 6. **Approval is a separate, replaceable plugin.** One `contributeEach` admit guard per covered operation; the mode
    resolves thread → project → default per call from `CurrentInvocation`. Humans are exempt by default (they are the

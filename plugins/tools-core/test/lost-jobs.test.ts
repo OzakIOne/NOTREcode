@@ -12,7 +12,7 @@ import { ChildProcess, ChildProcessSpawner } from 'effect/process'
 import { SqlClient } from 'effect/sql'
 import { WrittenCommand } from '../src/written-command.ts'
 import { shellKill, shellOutput, shellRun } from '../src/contracts.ts'
-import { shortCommand } from '../src/lost-jobs.ts'
+import { commandName, shortCommand } from '../src/lost-jobs.ts'
 import { agentIn, alice, workspace } from './harness.ts'
 
 /** The two operations of other plugins the shell reaches by id: the thread's queue and the run recovery of a boot. */
@@ -118,9 +118,9 @@ describe('a background command the server took along when it stopped', () => {
         const message = yield* Queue.take(home.told)
         assert.strictEqual(message.thread, 't1')
         assert.deepInclude(message.by, { id: 'tools-core', kind: 'automation' })
-        assert.include(message.text, `${job}: ${long}`)
+        assert.include(message.text, `${job}: sleep\n`)
         assert.include(message.text, 'It was stopped together with the server.')
-        assert.include(message.text, 'It was not started again. Check what it left behind first')
+        assert.include(message.text, 'It was not started again. Its full command is in the shell.run call of this thread. Check what it left behind first')
         yield* second.recover
         assert.isTrue(yield* nothingMore(home.told), 'a second pass says nothing')
       }).pipe(Effect.provide(NodeServices.layer)),
@@ -134,9 +134,9 @@ describe('a background command the server took along when it stopped', () => {
         const home = yield* installation
         // The killed server never closes, so its commands go on, as they do after `kill -9`.
         const killed = yield* home.server({ pid: yield* deadPid })
-        yield* killed.start(`${long}; echo one`)
-        yield* killed.start(`${long}; echo two`)
-        yield* killed.start(`${long}; echo other`, agentIn('t2'))
+        const one = yield* killed.start(`${long}; echo one`)
+        const two = yield* killed.start(`${long}; echo two`)
+        const other = yield* killed.start(`${long}; echo other`, agentIn('t2'))
         const pids = (yield* home.rows).map(row => row.pid)
 
         const next = yield* home.server()
@@ -145,12 +145,12 @@ describe('a background command the server took along when it stopped', () => {
         assert.isTrue(yield* nothingMore(home.told))
         const mine = messages.find(message => message.thread === 't1')?.text ?? ''
         assert.include(mine, '2 background commands of this thread')
-        assert.include(mine, 'echo one')
-        assert.include(mine, 'echo two')
-        assert.notInclude(mine, 'echo other')
+        assert.include(mine, `${one}: sleep`)
+        assert.include(mine, `${two}: sleep`)
+        assert.notInclude(mine, other)
         assert.include(mine, `may still be running without the server, as process group ${pids[0]}`)
         assert.include(mine, `kill -- -${pids[1]}`)
-        assert.include(messages.find(message => message.thread === 't2')?.text ?? '', 'echo other')
+        assert.include(messages.find(message => message.thread === 't2')?.text ?? '', `${other}: sleep`)
       }).pipe(Effect.provide(NodeServices.layer)),
     spawning,
   )
@@ -186,7 +186,7 @@ describe('a background command the server took along when it stopped', () => {
         assert.isTrue(yield* nothingMore(home.told))
         home.closed.queue = false
         yield* second.recover
-        assert.include((yield* Queue.take(home.told)).text, long)
+        assert.include((yield* Queue.take(home.told)).text, ': sleep')
       }).pipe(Effect.provide(NodeServices.layer)),
     spawning,
   )
@@ -215,11 +215,49 @@ describe('a background command the server took along when it stopped', () => {
         yield* serving.stop
         yield* (yield* home.server()).recover
         const { text } = yield* Queue.take(home.told)
-        assert.include(text, `${running}: ${long}`)
+        assert.include(text, `${running}: sleep`)
         assert.include(text, 'a background command of this thread')
       }).pipe(Effect.provide(NodeServices.layer)),
     spawning,
   )
+
+  it.live(
+    'neither the record nor the message holds an argument or a variable of the command',
+    () =>
+      Effect.gen(function* () {
+        const home = yield* installation
+        const first = yield* home.server()
+        yield* first.start("TOKEN='hush one' /bin/sh -c 'exec /bin/sleep 60' hush-two; echo hush-three")
+        const kept = JSON.stringify(yield* home.sql`SELECT * FROM background_jobs`)
+        yield* first.stop
+        yield* (yield* home.server()).recover
+        const { text } = yield* Queue.take(home.told)
+        assert.include(text, ': sh\n')
+        assert.notInclude(kept, 'hush')
+        assert.notInclude(text, 'hush')
+      }).pipe(Effect.provide(NodeServices.layer)),
+    spawning,
+  )
+
+  it.each([
+    ['pnpm test --token abc', 'pnpm'],
+    ["cd '/srv/a; b' && export KEY='a b'; ./node_modules/.bin/vitest run", 'vitest'],
+    ['A=1 B="two words" sudo env C=3 docker compose up', 'docker'],
+    ['/bin/sleep 60', 'sleep'],
+    ['cd /srv', 'cd'],
+    [WrittenCommand.withContext([['NOTRE_THREAD_ID', 't1']], 'make all'), 'make'],
+    // Not readable as a plain name: said as such, never guessed from a piece that may be a secret.
+    ['TOKEN=$(cat my secret) deploy', 'a shell command'],
+    ['TOKEN=`cat my secret` deploy', 'a shell command'],
+    ['cd "$(cat my secret)" && deploy', 'cd'],
+    ['"my secret" x', 'a shell command'],
+    ['sudo -u secret deploy', 'a shell command'],
+    ['$SECRET run', 'a shell command'],
+    ['for x in secret; do deploy; done', 'a shell command'],
+    ['', 'a shell command'],
+  ])('%s is named %s', (command, name) => {
+    assert.strictEqual(commandName(command), name)
+  })
 
   it('a message names the command its agent wrote, not the variables every command gets in front', () => {
     const written = "export NODE_ENV='test'; pnpm test"

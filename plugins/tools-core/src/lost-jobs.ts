@@ -67,6 +67,47 @@ export const shortCommand = (command: string) => {
   return written.length <= 200 ? written : `${written.slice(0, 199)}…`
 }
 
+const unnamed = 'a shell command'
+
+/** `NAME=value` in front of a command. A value that runs a command itself is not read: where it ends is not plain. */
+const assignment = /^[A-Za-z_][A-Za-z0-9_]*=(?:'[^']*'|"(?:\\.|[^"\\$`]|\$(?!\())*"|\\.|[^\s'"\\;&|()`])*(?=\s|[;&|]|$)/u
+const word = /^[A-Za-z0-9_./][A-Za-z0-9_.+/@-]*(?=\s|[;&|]|$)/u
+/** The rest of one simple command and the separator behind it, when no part of it runs another command. */
+const toNext = /^(?:'[^']*'|"(?:\\.|[^"\\$`]|\$(?!\())*"|\\.|[^'"\\;&|\n()`])*(?:&&|\|\||[;|&\n])/u
+
+/** They run the command behind them, and these only prepare the shell for the next one. */
+const wrappers = new Set(['sudo', 'command', 'exec', 'env', 'nohup', 'time'])
+const preparing = new Set(['cd', 'export', 'set', 'source', '.'])
+const keywords = new Set(['for', 'while', 'until', 'if', 'case', 'select', 'function'])
+
+/**
+ * The program a command runs, without its arguments or variables, which can hold a secret. Read conservatively: a
+ * command whose program is not a plain word has no name rather than a piece of its text.
+ */
+export const commandName = (command: string): string => {
+  let rest = withoutContext(command).trimStart()
+  while (rest !== '') {
+    const variable = assignment.exec(rest)
+    if (variable !== null) {
+      rest = rest.slice(variable[0].length).replace(/^[\s;&|]+/u, '')
+      continue
+    }
+    const found = word.exec(rest)?.[0]
+    if (found === undefined || keywords.has(found)) return unnamed
+    const name = found.split('/').at(-1) ?? ''
+    if (name === '') return unnamed
+    if (wrappers.has(name)) {
+      rest = rest.slice(found.length).trimStart()
+      continue
+    }
+    if (!preparing.has(name)) return name
+    const next = toNext.exec(rest)
+    if (next === null || rest.slice(next[0].length).trim() === '') return name
+    rest = rest.slice(next[0].length).trimStart()
+  }
+  return unnamed
+}
+
 /** What became of a lost job's processes, as far as this server can tell. */
 type Fate = 'stopped' | 'maybeRunning' | 'gone' | 'unknown'
 
@@ -85,7 +126,7 @@ const lossText = (lost: ReadonlyArray<{ readonly row: Row; readonly fate: Fate }
       ? 'The server stopped while a background command of this thread was running, and its output is lost.'
       : `The server stopped while ${lost.length} background commands of this thread were running, and their output is lost.`,
     ...lost.map(({ row, fate }) => `- ${row.job}: ${row.command}\n  ${fateText(row, fate)}`),
-    `${one ? 'It was' : 'They were'} not started again. Check what ${one ? 'it' : 'they'} left behind first, then start ${one ? 'it' : 'each one'} again with shell.run and background: true if you still need ${one ? 'it' : 'them'}.`,
+    `${one ? 'It was' : 'They were'} not started again. ${one ? 'Its full command is' : 'Their full commands are'} in the shell.run ${one ? 'call' : 'calls'} of this thread. Check what ${one ? 'it' : 'they'} left behind first, then start ${one ? 'it' : 'each one'} again with shell.run and background: true if you still need ${one ? 'it' : 'them'}.`,
   ].join('\n\n')
 }
 
@@ -197,7 +238,7 @@ export const makeLostJobs = Effect.fn('lost jobs')(function* (options: {
         Effect.gen(function* () {
           const participant = yield* Schema.encodeEffect(participantJson)(job.invocation.participant)
           yield* sql`INSERT INTO background_jobs (key, workspace, thread, project, participant, job, ownership, command, pid, owner_pid, owner_started, started_at)
-            VALUES (${job.key}, ${workspace}, ${job.thread}, ${job.invocation.scope.project ?? null}, ${participant}, ${job.id}, ${job.ownership}, ${shortCommand(job.command)}, ${job.pid}, ${host.pid}, ${ownerStarted}, ${job.startedAt})`
+            VALUES (${job.key}, ${workspace}, ${job.thread}, ${job.invocation.scope.project ?? null}, ${participant}, ${job.id}, ${job.ownership}, ${commandName(job.command)}, ${job.pid}, ${host.pid}, ${ownerStarted}, ${job.startedAt})`
         }),
       ),
     /** The job ended and its thread knows, or was told. */
