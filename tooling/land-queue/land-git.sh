@@ -2121,6 +2121,43 @@ keep_deferred() { # keep_deferred <target file> <list> [branch...]: copies the l
     || echo "land-git: WARNING $target not written: $(wc -l <"$list" | tr -d ' ') test file(s) this gate left out will not run after the push"
 }
 
+# When a gate held this host: $STATE/gate-spans.tsv, a `start` row before a gate stages its lines and an `end` row on every
+# way out, joined by the pid (the one in the lock's `pid` file) and the start second. Asked for on 2026-12-24: many gates of
+# that day had no record in gates.jsonl, so the fleet queue's rules could not be replayed against them. A start without an
+# end is a gate that was killed outright. Tabs between the fields, `-` for one that is empty:
+#   start <pid> <from> <host> <rules: land-git.sh's content hash> <load 1, 5 and 15> <land|precheck> <the commit it is stacked on> <lines>
+#   end   <pid> <from> <host> <to> <outcome> <load 1, 5 and 15> <shards from> <shards to> <the shard note, helper hosts included>
+# <outcome> is keep_gate_logs' word, or `empty` (no line was left after staging), `killed` (TERM) or `exited` (anything else).
+SPAN_FROM=""; SPAN_RULES=""; SPAN_ROWS=${LAND_SPAN_ROWS:-20000}
+span_load() { { cut -d' ' -f1-3 /proc/loadavg 2>/dev/null || LC_ALL=C sysctl -n vm.loadavg | tr -d '{}' | awk '{ print $1, $2, $3 }'; } 2>/dev/null; }
+span_row() { # span_row <field>...: one row, never a reason to stop a gate
+  local f row=""
+  for f in "$@"; do f=${f//[$'\t\n']/ }; row="$row${row:+$'\t'}${f:--}"; done
+  printf '%s\n' "$row" >>"$STATE/gate-spans.tsv"
+} 2>/dev/null
+span_start() { # span_start <line>...
+  local file=$STATE/gate-spans.tsv kind=land
+  [ -n "$SPAN_RULES" ] || SPAN_RULES=$(git hash-object "${BASH_SOURCE[0]}" 2>/dev/null | cut -c1-12)
+  [ "${LAND_PRECHECK:-0}" != 1 ] || kind=precheck
+  # A host's own file: the newest half stays once it is over SPAN_ROWS rows, about two months of gates.
+  if [ -f "$file" ] && [ "$(wc -l <"$file")" -gt "$SPAN_ROWS" ]; then tail -n $((SPAN_ROWS / 2)) "$file" >"$file.new" && mv "$file.new" "$file"; fi
+  # pid and start second name one gate: a half that starts in the second its batch's other half did takes the next one.
+  local now; now=$(date +%s)
+  if [ -n "$SPAN_FROM" ] && [ "$now" -le "$SPAN_FROM" ]; then now=$((SPAN_FROM + 1)); fi
+  SPAN_FROM=$now
+  span_row start $$ "$SPAN_FROM" "$(uname -n)" "$SPAN_RULES" "$(span_load)" "$kind" "$STACK" "$*"
+}
+span_end() { # span_end <outcome>: closes the open span; a second call for the same one writes nothing (a caller may be a subshell)
+  local shards="" from="" to="" note=""
+  [ -n "$SPAN_FROM" ] || return 0
+  ! grep -q "^end$(printf '\t')$$$(printf '\t')$SPAN_FROM$(printf '\t')" "$STATE/gate-spans.tsv" 2>/dev/null || return 0
+  # Only this gate's shards: the folder still holds the gate before when this one ended before it had steps.
+  shards=$(awk -F'\t' -v since="$SPAN_FROM" '$1 >= since && $2 == "shards" { a = $1 } $1 >= since && $2 == "shards-end" { b = $1 } END { print a, b }' "${G:-/nonexistent}/phases.tsv" 2>/dev/null)
+  from=${shards%% *}; to=${shards#* }
+  [ -z "$from" ] || note=$(cat "$G/shards/shards.note" "$G/shards/lost.note" 2>/dev/null)
+  span_row end $$ "$SPAN_FROM" "$(uname -n)" "$(date +%s)" "$1" "$(span_load)" "$from" "$to" "$note"
+}
+
 # keep_gate_logs <refused|ready|host|handback|batch> → the folder: every gate's logs and what it chose to run, under
 # LANDER_GATE_LOGS. A refusal keeps its plain `<time>-<line>` name for 7 days; any other verdict is suffixed and kept
 # 24 h. 2026-12-19 (#2044): a pushed gate kept nothing, so "why did it pass" needed a replay instead of a grep.
@@ -2129,6 +2166,7 @@ keep_gate_logs() {
   local a=$LANDER_GATE_LOGS/$(date +%Y%m%d-%H%M%S)-${MEMBERS[0]//\//-} f
   local ended load_end
   ended=$(date +%s); load_end=$(host_load)
+  span_end "$1"
   [ "$1" = refused ] || a=$a-$1
   mkdir -p "$a" || return 0
   gate_steps
@@ -2225,6 +2263,7 @@ stop_steps() { # stop_steps: ends every step this gate started, writes $G/stop.l
 gate_killed() {
   trap - TERM
   trap '' PIPE
+  span_end killed  # first: the steps may take longer to stop than the queue waits before its KILL
   [ -n "${G:-}" ] && [ -d "$G" ] && stop_steps
   if [ -n "${G:-}" ] && [ -d "$G" ] && [ -n "${MEMBERS[0]:-}" ]; then
     if [ -f "$G/tests.cmd" ] && [ ! -f "$G/tests.cut" ] && { [ ! -f "$G/tests.rc" ] || [ -f "$G/tests.untested" ] || [ -f "$G/tests.killed" ]; }; then
@@ -2255,7 +2294,7 @@ enter_gate_slice() {
 }
 
 gate_traps() { # gate_traps <lock dir>
-  trap "rm -rf '$1'" EXIT
+  trap "span_end exited; rm -rf '$1'" EXIT
   trap gate_killed TERM
 }
 
@@ -2309,8 +2348,9 @@ keep_wanted() {
 land() { # land <branch>...
   keep_wanted "$@"
   [ ${#KEPT[@]} = 0 ] && return
+  span_start "${KEPT[@]}"
   stage "${KEPT[@]}"
-  [ ${#MEMBERS[@]} = 0 ] && return
+  [ ${#MEMBERS[@]} = 0 ] && { span_end empty; return; }
   if gates && lines_in_tip; then
     # A green gate with a held line in it lands nothing: its commit carries that line. The others are gated again without it.
     if any_on_hold "${MEMBERS[@]}"; then
