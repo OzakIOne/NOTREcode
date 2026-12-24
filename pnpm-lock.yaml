@@ -12482,6 +12482,9 @@ importers:
       '@notrecode/events-bus':
         specifier: workspace:*
         version: link:../../../packages/events-bus
+      '@notrecode/host':
+        specifier: workspace:*
+        version: link:../../../packages/host
       '@notrecode/inbox':
         specifier: workspace:*
         version: link:../../inbox

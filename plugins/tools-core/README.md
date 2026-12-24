@@ -102,6 +102,10 @@ program.pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, Wo
    `SSH_AUTH_SOCK`. A timeout or kill closes the process scope, which signals the whole process group and waits.
 5. **Background jobs outlive reloads.** The job table and its scope come from `ShellJobs.layer` at the entry point, not
    from plugin setup, so a hot reload of tools-core keeps running jobs; the runtime scope kills what remains at exit.
+   A server that stops or dies loses them. Each job of an agent's thread is written down while it runs, with the process
+   that owns it, and the next server on that project tells the thread once which command was lost, whether it may still
+   run and what to do next (`src/lost-jobs.ts`). It never starts one again. Only a server that stays up does this; a
+   one-shot `notre` command wakes no thread.
 6. **Approval is a separate, replaceable plugin.** One `contributeEach` admit guard per covered operation; the mode
    resolves thread → project → default per call from `CurrentInvocation`. Humans are exempt by default (they are the
    approver); only a human may change a mode, so an agent cannot grant itself `full-access`. Modes: `ask`, `auto-edit`

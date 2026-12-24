@@ -41,6 +41,7 @@ import {
   ShellFailure,
 } from './contracts.ts'
 import type { ToolLimits } from './limits.ts'
+import { type LostJobs, shortCommand } from './lost-jobs.ts'
 import { publishShellOsc } from './notification.ts'
 import { withoutContextVariables } from './context-env.ts'
 import { claimSpawnSlot, releaseSpawnSlot } from './spawn-guard.ts'
@@ -118,7 +119,7 @@ const humanBehind = (participant: Invocation['participant']): string | null => {
  * `execution` names that spawn, so the same command run twice is two notices.
  */
 const notifyTerminal = (input: { readonly command: string; readonly execution: string }) => {
-  const short = input.command.length <= 200 ? input.command : `${input.command.slice(0, 199)}…`
+  const short = shortCommand(input.command)
   let index = 0
   return (found: ReadonlyArray<TerminalNotification>) =>
     Effect.gen(function* () {
@@ -155,6 +156,8 @@ interface Job {
   warning?: string
   readonly warnAfter: number
   readonly id: string
+  /** Names the job across processes, where `id` starts again at `job-1`. */
+  readonly key: string
   /** As its caller wrote it, without what the harness puts around it to run it (`WrittenCommand`). */
   readonly command: string
   /** The thread whose agent started the job; `null` when a person started it outside any thread. */
@@ -174,6 +177,8 @@ interface Job {
   waiting: number
   /** A person stopped the job, which its agent does not know. */
   stoppedByPerson: boolean
+  /** The server closing stopped the job: the next start tells its thread (`lost-jobs.ts`). */
+  stoppedByServer: boolean
   readonly done: Deferred.Deferred<void>
   fiber: Fiber.Fiber<void> | undefined
 }
@@ -239,7 +244,7 @@ const recordJob = Effect.fn('job record')(function* (job: { readonly id: string;
 })
 
 /** Drops the record of a job that exited or was killed: nothing outlives the owner that asked for it. */
-const forgetJob = (id: string) => Kernel.pipe(Effect.flatMap(kernel => ledgerWrite(kernel.invokeEncoded('leftovers.disown', { id }))))
+export const forgetJob = (id: string) => Kernel.pipe(Effect.flatMap(kernel => ledgerWrite(kernel.invokeEncoded('leftovers.disown', { id }))))
 
 /** How a job ended, in the words its thread reads. */
 const endOf = (job: Job): string => {
@@ -258,18 +263,17 @@ const settleJob = Effect.fnUntraced(function* (job: Job) {
 /**
  * Tells the thread whose agent started a job that it ended: one queued message, sent at once on an idle thread and after
  * the running turn otherwise (`agent.queue.add`, called by id: without the agent loop the job is only read with
- * shell.output). Silent when the agent already knows the end, and when the server stopping is what killed the job.
+ * shell.output). Silent when the agent already knows the end, and when the server stopping is what killed the job: the
+ * next server says that one.
  */
 const announceEnd = Effect.fn('job end announce')(function* (job: Job) {
-  yield* Deferred.await(job.done)
   if (job.seen || job.waiting > 0 || (job.status === 'killed' && !job.stoppedByPerson)) return
   const kernel = yield* Kernel
   const invocation = yield* CurrentInvocation
-  const command = job.command.length <= 200 ? job.command : `${job.command.slice(0, 199)}…`
   yield* kernel
     .invokeEncoded('agent.queue.add', {
       threadId: job.thread,
-      text: `Background job ${job.id} ${endOf(job)}: ${command}\n\nRead its output with shell.output (jobId "${job.id}").`,
+      text: `Background job ${job.id} ${endOf(job)}: ${shortCommand(job.command)}\n\nRead its output with shell.output (jobId "${job.id}").`,
       clientId: `shell-job:${job.id}@${job.startedAt}`,
     })
     .pipe(
@@ -339,11 +343,13 @@ export const shellContributions = Effect.fn('shell contributions')(function* (op
   readonly shell: Partial<ShellOptions> | undefined
   /** The commands arrive wrapped by the sandbox. */
   readonly sandboxed: boolean
+  /** Where a server writes down the jobs it runs for agents, so a stop that ends them is told; absent, none is. */
+  readonly lost: LostJobs | undefined
 }) {
   const fs = yield* FileSystem.FileSystem
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner
   const registry = yield* ShellJobs
-  const { resolve, limits } = options
+  const { resolve, limits, lost } = options
   /** `NOTRECODE_SHELL` names a POSIX shell to use instead of the platform default (cmd.exe on Windows): Git Bash there. */
   const namedShell = yield* Config.option(Config.String('NOTRECODE_SHELL')).pipe(Effect.orElseSucceed(() => Option.none<string>()))
   const shell = options.shell?.shell ?? (Option.getOrElse(namedShell, () => '') || true)
@@ -472,6 +478,7 @@ export const shellContributions = Effect.fn('shell contributions')(function* (op
       const invocation = yield* CurrentInvocation
       const job: Job = {
         id: registry.nextId(),
+        key: WallClock.randomId(),
         warnAfter: warningDelay(command, options.shell?.warningMs),
         command,
         thread: invocation.scope.thread ?? null,
@@ -485,6 +492,7 @@ export const shellContributions = Effect.fn('shell contributions')(function* (op
         seen: false,
         waiting: 0,
         stoppedByPerson: false,
+        stoppedByServer: false,
         done: yield* Deferred.make<void>(),
         fiber: undefined,
       }
@@ -516,8 +524,11 @@ export const shellContributions = Effect.fn('shell contributions')(function* (op
             }),
         }),
         Effect.onInterrupt(() =>
-          Effect.sync(() => {
+          Effect.suspend(() => {
             job.status = 'killed'
+            job.stoppedByServer = !job.seen && !job.stoppedByPerson
+
+            return job.stoppedByServer && lost !== undefined ? lost.stopped(job.key) : Effect.void
           }),
         ),
         Effect.ensuring(Effect.all([settleJob(job), forgetJob(ownership)], { discard: true })),
@@ -550,10 +561,26 @@ export const shellContributions = Effect.fn('shell contributions')(function* (op
   /** Keeps a job for shell.output and shell.kill, and tells the thread of the agent that started it when it ends. */
   const keepJob = (start: { readonly job: Job }) =>
     Effect.gen(function* () {
-      registry.jobs.set(start.job.id, start.job)
-      yield* observeJob(start.job, false)
-      const { participant } = yield* CurrentInvocation
-      if (participant.kind === 'agent' && start.job.thread !== null) yield* Effect.forkIn(announceEnd(start.job), registry.scope)
+      const { job } = start
+      const { startedAt } = job
+      registry.jobs.set(job.id, job)
+      yield* observeJob(job, false)
+      const invocation = yield* CurrentInvocation
+      if (invocation.participant.kind !== 'agent' || job.thread === null) return
+      if (lost !== undefined) {
+        const pid = job.pid === undefined ? null : Number(job.pid)
+        const ownership = jobOwnershipId({ id: job.id, startedAt })
+        yield* lost.keep({ key: job.key, id: job.id, ownership, command: job.command, pid, startedAt, thread: job.thread, invocation })
+      }
+      yield* Effect.forkIn(
+        Effect.gen(function* () {
+          yield* Deferred.await(job.done)
+          yield* announceEnd(job)
+          // Dropped only after the thread was told: a server that dies in between leaves the row for the next one.
+          if (lost !== undefined && !job.stoppedByServer) yield* lost.forget(job.key)
+        }),
+        registry.scope,
+      )
     })
 
   /**
@@ -784,5 +811,5 @@ export const shellContributions = Effect.fn('shell contributions')(function* (op
       }),
   })
 
-  return [runShell, readOutput, kill, threadJobs, endThreadJobs]
+  return [runShell, readOutput, kill, threadJobs, endThreadJobs, ...(lost === undefined ? [] : [lost.onRecover])]
 })
