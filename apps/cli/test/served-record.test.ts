@@ -152,6 +152,21 @@ describe('the address file a `notre serve` records', () => {
   )
 
   live(
+    'the record says which terminals the server takes, and nothing about them when it takes none',
+    () =>
+      Effect.gen(function* () {
+        const dirs = yield* scratch
+        const address = { home: dirs.home, url: 'http://127.0.0.1:7340' }
+        const terminals = { project: '/p', envKey: '0123456789abcdef', protocol: { min: 1, max: 2 } }
+        yield* served.record({ ...address, terminals })
+        assert.deepStrictEqual(decode(yield* dirs.fs.readFileString(dirs.recordFile)).terminals, terminals)
+        yield* served.record(address)
+        assert.notProperty(decode(yield* dirs.fs.readFileString(dirs.recordFile)), 'terminals')
+      }),
+    10_000,
+  )
+
+  live(
     'a handover never leaves the path without a record a reader can find',
     () =>
       Effect.gen(function* () {

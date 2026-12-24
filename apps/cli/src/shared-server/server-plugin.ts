@@ -1,21 +1,18 @@
 import { contribute } from '@notrecode/kernel/contribution'
-import { Kernel, type KernelShape } from '@notrecode/kernel/kernel-service'
 import { definePlugin, type Plugin } from '@notrecode/kernel/plugin'
 import { runsHostHeld, runsTakeHeld } from '@notrecode/runtime-contracts/held-runs'
 import { agentExternalHandover, runsHandedOver, runsHandover, runsTakeOver } from '@notrecode/runtime-contracts/run-handover'
 import {
   type ProjectRuntimeInfo,
   SharedServerRefused,
-  serverBind,
-  serverDetach,
   serverDrain,
   serverInfo,
   serverOperations,
   serverReload,
-  serverSession,
   serverUnload,
 } from '@notrecode/runtime-contracts/shared-server'
-import { Effect, Option, Ref, Stream, SubscriptionRef } from 'effect'
+import { Effect, Stream, SubscriptionRef } from 'effect'
+import { terminalSessionContributions } from './session-contributions.ts'
 import type { SessionRegistryShape } from './sessions.ts'
 
 /**
@@ -63,65 +60,18 @@ const internalOperations = new Set([
   agentExternalHandover.id,
 ])
 
-/**
- * Ends the runs a closed terminal started. The agent loop owns the operation, and a daemon booted without that plugin has
- * no turn to interrupt: it is called by id, so a kernel that answers `UnknownOperation` is not a failure worth a line.
- */
-const interrupt = (kernel: KernelShape, runId: string) =>
-  kernel.invokeEncoded('agent.interrupt', { runId }).pipe(
-    Effect.catchTag('ResolutionError', error => (error.kind === 'UnknownOperation' ? Effect.void : Effect.fail(error))),
-    Effect.catchCause(cause =>
-      Effect.logWarning(`shared server: could not interrupt run ${runId} of a closed terminal; stop it with \`notre runs cancel ${runId}\``, cause),
-    ),
-  )
-
 /** Serves every operation a terminal may call, and never the internal ones, whatever another chunk contributes. */
 export const sharedServerExposure = (operation: { readonly id: string }) => !internalOperations.has(operation.id)
 
 export const sharedServerPlugin = (options: { readonly project: string; readonly sessions: SessionRegistryShape; readonly host: SharedServerHost }): Plugin => {
   const { sessions, host } = options
-  /** Ends a session: closes it, then interrupts what it started unless it detached. Never blocks the connection's teardown. */
-  const endSession = (sessionId: string) =>
-    Effect.gen(function* () {
-      const kernel = yield* Kernel
-      const runIds = yield* sessions.close(sessionId)
-      yield* Effect.forEach(runIds, runId => interrupt(kernel, runId), { concurrency: 4, discard: true })
-    })
-  const sessionStream = (input: typeof serverSession.input.Type) =>
-    Stream.unwrap(
-      Effect.gen(function* () {
-        const opened = yield* Ref.make(Option.none<string>())
-
-        const attached = Stream.fromEffect(
-          Effect.gen(function* () {
-            if (SubscriptionRef.getUnsafe(host.draining))
-              return yield* new SharedServerRefused({
-                message: 'the shared server is draining: it takes no new sessions',
-                hint: 'Start a fresh one by running the command again; the draining daemon exits once its last session ends.',
-              })
-            const session = yield* sessions.open(input)
-            yield* Ref.set(opened, Option.some(session.sessionId))
-
-            return { _tag: 'Attached' as const, sessionId: session.sessionId }
-          }),
-        )
-        const draining = SubscriptionRef.changes(host.draining).pipe(
-          Stream.filter(draining => draining),
-          Stream.map(() => ({ _tag: 'Draining' as const })),
-          Stream.take(1),
-        )
-        return Stream.concat(attached, draining).pipe(
-          Stream.ensuring(
-            Effect.gen(function* () {
-              const sessionId = yield* Ref.get(opened)
-              if (Option.isNone(sessionId)) return
-              // The terminal may be reconnecting: give it the grace period to call server.detach before its runs stop.
-              yield* host.afterGrace(endSession(sessionId.value))
-            }),
-          ),
-        )
-      }),
-    )
+  const admit = () =>
+    SubscriptionRef.getUnsafe(host.draining)
+      ? new SharedServerRefused({
+          message: 'the shared server is draining: it takes no new sessions',
+          hint: 'Start a fresh one by running the command again; the draining daemon exits once its last session ends.',
+        })
+      : Effect.succeed({})
   const refusedProject = (project: string) =>
     new SharedServerRefused({
       message: `the shared server does not host ${project}`,
@@ -132,29 +82,13 @@ export const sharedServerPlugin = (options: { readonly project: string; readonly
     version: '1.0.0',
     operations: [...serverOperations],
     setup: Effect.succeed([
-      contribute(serverSession).impl({ name: 'sessions', run: sessionStream }),
-      contribute(serverBind).impl({
-        name: 'sessions',
-        run: input =>
-          Effect.gen(function* () {
-            if (Option.isNone(sessions.get(input.sessionId)))
-              return yield* new SharedServerRefused({
-                message: `no open session ${input.sessionId}`,
-                hint: 'Reopen the terminal: a session ends with its connection.',
-              })
-            yield* sessions.bind({ sessionId: input.sessionId, thread: input.thread, runId: input.runId })
-
-            return {}
-          }),
-      }),
-      contribute(serverDetach).impl({
-        name: 'sessions',
-        run: input =>
-          Effect.gen(function* () {
-            yield* sessions.detach(input.sessionId)
-
-            return {}
-          }),
+      ...terminalSessionContributions({
+        sessions,
+        // A draining daemon still answers the terminals it holds: only a new session is refused.
+        admit: session => (session === undefined ? Effect.succeed({}) : admit()),
+        draining: SubscriptionRef.changes(host.draining).pipe(Stream.filter(draining => draining)),
+        afterGrace: host.afterGrace,
+        keepsRuns: Effect.succeed(false),
       }),
       contribute(serverDrain).impl({ name: 'daemon', run: () => Effect.as(host.drain, {}) }),
       contribute(serverReload).impl({

@@ -1,3 +1,4 @@
+import type { Participant } from '@notrecode/kernel/invocation'
 import { defineOperation, PlainOptIn } from '@notrecode/kernel/operation'
 import { Context, type Option, Schema } from 'effect'
 
@@ -11,8 +12,8 @@ import { Context, type Option, Schema } from 'effect'
  * command, the dev web app, a plugin's own test) reads it as absent and keeps the process environment.
  */
 export interface SharedServerEnvironmentShape {
-  /** The environment of the terminal a thread is bound to, if one bound it. */
-  readonly envFor: (thread: string | undefined) => Option.Option<Readonly<Record<string, string>>>
+  /** The environment of the terminal a thread is bound to, if one bound it and `caller` may have it (a guest's turn may not). */
+  readonly envFor: (thread: string | undefined, caller?: Participant) => Option.Option<Readonly<Record<string, string>>>
   /** The allowlist subset of the session that booted a project, if a session booted it. */
   readonly projectEnv: (project: string | undefined) => Option.Option<Readonly<Record<string, string>>>
 }

@@ -12,6 +12,18 @@ import { sharedServerSlots } from './shared-server/attach.ts'
 import { versionLabel } from './version.ts'
 
 /**
+ * What a terminal compares before it uses this server: its project, the key of its `NOTRECODE_*` values (an HMAC, never the
+ * values: `terminalKey`), and the protocol versions it speaks. Plain integers here: this module is read by commands that
+ * never load the transport.
+ */
+const ServedTerminals = Schema.Struct({
+  project: Schema.String,
+  envKey: Schema.String,
+  protocol: Schema.Struct({ min: Schema.Int, max: Schema.Int }),
+})
+export type ServedTerminals = typeof ServedTerminals.Type
+
+/**
  * The address the running `notre serve` bound, recorded at `<home>/servers/served.json` when it starts. A one-shot
  * `notre web login` reads it: a login link minted from the configured `server.host`/`server.port` alone can point at a port
  * nothing listens on (a `--port 0` server, or another process's `--port`), and printing a link that opens nothing is a
@@ -59,6 +71,8 @@ export const ServedAddress = Schema.Struct({
   startedBy: Schema.optionalKey(Schema.String),
   /** The database file this server has open: a changed `sqlite` setting waits for its restart, so the config can name another. */
   sqlite: Schema.optionalKey(Schema.String),
+  /** Present only while this server takes terminals (`cli.terminalsJoinServer`); without it a terminal treats it as another version. */
+  terminals: Schema.optionalKey(ServedTerminals),
 })
 export type ServedAddress = typeof ServedAddress.Type
 
@@ -123,6 +137,7 @@ const record = (options: {
   readonly sqlite?: string | undefined
   /** How this server was started, for whoever has to start it again (`./last-serve.ts`). */
   readonly start?: ServeStart | undefined
+  readonly terminals?: ServedTerminals | undefined
 }) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem
@@ -149,6 +164,7 @@ const record = (options: {
       ...(options.password === undefined ? {} : { password: options.password }),
       ...(startedBy === undefined ? {} : { startedBy }),
       ...(options.sqlite === undefined ? {} : { sqlite: options.sqlite }),
+      ...(options.terminals === undefined ? {} : { terminals: options.terminals }),
       ...Option.match(Option.fromNullishOr(yield* serviceUnit.current), { onNone: () => ({}), onSome: unit => ({ unit }) }),
     }
     yield* fs.writeFileString(`${file}.${String(host.pid)}.tmp`, JSON.stringify(address), { mode: 0o600 })

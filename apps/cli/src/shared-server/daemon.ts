@@ -14,6 +14,7 @@ import { makeHandOver } from './handover.ts'
 import { makeProjectRuntimes } from './projects.ts'
 import { makeSharedServerRouter, type SharedServerRouterOptions } from './router.ts'
 import type { ServerInfo } from './server-plugin.ts'
+import { sessionGraceMs } from './session-contributions.ts'
 import { homeKey, type ServerFile, type SlotPaths, slotPaths, writeAtomic } from './slot.ts'
 import { makeSessionRegistry } from './sessions.ts'
 
@@ -211,7 +212,7 @@ export interface SharedServerSettings {
 }
 
 /** Defaults from plans/03: idle exit 5 min, project unload 10 min, at most 16 project runtimes. */
-const defaults: SharedServerSettings = { idleMs: 5 * 60_000, projectIdleMs: 10 * 60_000, maxProjects: 16, graceMs: 10_000 }
+const defaults: Omit<SharedServerSettings, 'graceMs'> = { idleMs: 5 * 60_000, projectIdleMs: 10 * 60_000, maxProjects: 16 }
 
 /**
  * What the daemon reads once, at start: `cli.sharedServer*` from `<home>/config.json`, overridden by
@@ -227,7 +228,7 @@ const readSettings = Effect.fn('settings read')(function* (options: { readonly h
     idleMs: millisOf(options.env['NOTRECODE_SHARED_SERVER_IDLE_MS']) ?? minutes(cli?.sharedServerIdleMinutes, defaults.idleMs),
     projectIdleMs: millisOf(options.env['NOTRECODE_SHARED_SERVER_PROJECT_IDLE_MS']) ?? minutes(cli?.sharedServerProjectIdleMinutes, defaults.projectIdleMs),
     maxProjects: cli?.sharedServerMaxProjects ?? defaults.maxProjects,
-    graceMs: millisOf(options.env['NOTRECODE_SHARED_SERVER_GRACE_MS']) ?? defaults.graceMs,
+    graceMs: sessionGraceMs(options.env),
   } satisfies SharedServerSettings
 })
 

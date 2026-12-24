@@ -16,8 +16,10 @@ import {
   ServerBind,
   uiExposure,
 } from '@notrecode/runtime'
+import { readFileSettings } from '@notrecode/runtime-contracts/cli-settings'
+import { SharedServerEnvironment } from '@notrecode/runtime-contracts/shared-server'
 import { webLogin, webOrigins, webRequestAccess } from '@notrecode/web-auth/contracts'
-import { Array, Config, ConfigProvider, Deferred, Effect, Exit, Option, Path, PubSub, Ref, Schedule, Schema, Stdio, Stream } from 'effect'
+import { Array, Config, ConfigProvider, Deferred, Effect, Exit, Option, Path, PubSub, Ref, Schedule, Schema, type Scope, Stdio, Stream } from 'effect'
 import { browserOpen, type BrowserOpener } from '../browser-open.ts'
 import { cliErrors, type CliFailure } from '../errors.ts'
 import { checkoutCommit } from '../checkout-commit.ts'
@@ -413,6 +415,37 @@ const announceRunning = Effect.fn('serve already running')(function* (options: {
 })
 
 /**
+ * The terminal sessions this server serves, `undefined` when it takes none: `cli.terminalsJoinServer` is off (the
+ * default) or unreadable, or this is a `--safe` boot or one with no project. A key that cannot be made never costs the
+ * server: it serves without them and says why.
+ */
+const liveTerminalsOf = Effect.fn('serve live terminals')(function* (options: {
+  readonly home: string
+  readonly project: string | null
+  readonly profile: string | undefined
+  readonly draining: Ref.Ref<boolean>
+  readonly scope: Scope.Scope
+}) {
+  const { project } = options
+  if (project === null) return undefined
+  const on = yield* readFileSettings({ home: options.home }).pipe(
+    Effect.map(read => read.settings.cli?.terminalsJoinServer === true),
+    Effect.orElseSucceed(() => false),
+  )
+  if (!on) return undefined
+  const { makeLiveTerminals } = yield* Effect.promise(() => import('../shared-server/live-terminals.ts'))
+  const env = yield* (yield* Host).env
+  return yield* makeLiveTerminals({ ...options, project, env }).pipe(
+    Effect.catchCause(cause =>
+      Effect.as(
+        Effect.logWarning('notre serve: terminals cannot use this server, so they keep their own background server; check `<home>/servers/key`', cause),
+        undefined,
+      ),
+    ),
+  )
+})
+
+/**
  * Prints the address and stays up, hot-reloading plugin files as `plugins.load` says (default `watch`). Always the runtime's server profile: `server.host` / `server.port` from config, or
  * `--port` through the profile's `server` override, so the exposure list and token resolution have one owner.
  *
@@ -520,7 +553,9 @@ const runServeWith = Effect.fn('serve run')(function* (options: ServeOptions) {
       servingAgain,
     })
     const handoff = Option.isSome(previous) ? serveHandoff.handoffTo({ previous: previous.value, socket }) : undefined
-    return yield* withCliRuntime(
+    const servingScope = yield* Effect.scope
+    const terminals = yield* liveTerminalsOf({ home: prepared.home, project: (yield* served.safeBoot) ? null : cwd, profile, draining, scope: servingScope })
+    const serve = withCliRuntime(
       // Scoped inside the runtime: what this server forks (a recovery pass rides an adopted run to its end) is interrupted
       // while the kernel and the database are still open. In the command's own scope it outlived both (2026-12-23).
       ({ kernel }) =>
@@ -619,6 +654,7 @@ const runServeWith = Effect.fn('serve run')(function* (options: ServeOptions) {
             password: runtime.homePassword,
             sqlite: runtime.config.sqlite,
             start,
+            terminals: terminals?.record,
           })
           // A server that serves answers any restart that failed before it.
           yield* RestartFailures.clear(runtime.config.home).pipe(Effect.ignore)
@@ -660,6 +696,7 @@ const runServeWith = Effect.fn('serve run')(function* (options: ServeOptions) {
                 version: servedVersion,
                 explicitHost: prepared.explicitHost,
                 start,
+                terminals: terminals?.record,
               }),
             ),
           ).pipe(
@@ -677,12 +714,15 @@ const runServeWith = Effect.fn('serve run')(function* (options: ServeOptions) {
         mode: 'server',
         pluginLoad: 'config',
         hot,
-        plugins: [announcer, serveHandoff.drainGate(draining)],
+        plugins: [announcer, serveHandoff.drainGate(draining), ...(terminals === undefined ? [] : [terminals.plugin])],
         handedOver: Ref.get(handedOver),
         hostHeld: yield* heldRuns.host({ home: prepared.home, draining }),
         server: { host: prepared.host, port, handoff, restart, servingAgain: Stream.fromPubSub(servingAgain), hotSince },
       },
-    ).pipe(
+    )
+    // The tools plugin reads the sessions when it is set up: around the whole boot, as the daemon provides its own.
+    const withTerminals = terminals === undefined ? serve : Effect.provideService(serve, SharedServerEnvironment, terminals.environment)
+    return yield* withTerminals.pipe(
       // Rollback: a takeover that failed before it bound the port never stopped the server it displaced, so the
       // home's claim goes back to it instead of leaving the home unlocked under a running server.
       Effect.onExit(exit =>

@@ -571,6 +571,7 @@ describe('live configuration', () => {
       'cli.sharedServerIdleMinutes',
       'cli.sharedServerMaxProjects',
       'cli.sharedServerProjectIdleMinutes',
+      'cli.terminalsJoinServer',
       'dataDir',
       'participant',
       'planCacheCapacity',

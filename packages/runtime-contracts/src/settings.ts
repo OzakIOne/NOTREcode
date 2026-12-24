@@ -79,6 +79,10 @@ export const runtimeSettings: RuntimeSettingTable = {
     apply: 'restart',
     restart: { reason: 'the shared server read it when it started', hint: 'Run `notre server restart`.' },
   },
+  'cli.terminalsJoinServer': {
+    apply: 'restart',
+    restart: { reason: 'the running server read it when it started', hint: 'Run `notre serve --restart`.' },
+  },
   // Read by every `notre` invocation before it parses, so the next command line uses the letters it names.
   'cli.aliases': live,
   // Read by each one-shot query before it boots, so the next read uses it.

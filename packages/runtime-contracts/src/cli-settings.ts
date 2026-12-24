@@ -35,6 +35,11 @@ export const CliFileSettings = Schema.Struct({
    * `attach` joins one that already runs without ever starting it, `off` stays in-process. `NOTRECODE_SHARED_SERVER` wins.
    */
   sharedServer: Schema.optionalKey(Schema.Literals(['off', 'attach', 'auto'])),
+  /**
+   * Whether a running `notre serve` takes terminals of its own project: it then records that project and serves terminal
+   * sessions, each with its own shell variables. Off by default, and no terminal joins it by itself yet.
+   */
+  terminalsJoinServer: Schema.optionalKey(Schema.Boolean),
   /** Minutes without a terminal or a loaded project after which the shared server exits. Default 5. */
   sharedServerIdleMinutes: Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1440 }))),
   /** Minutes a project's runtime stays loaded in the shared server after its last connection. Default 10. */

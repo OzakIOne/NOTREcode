@@ -1,3 +1,4 @@
+import type { Participant } from '@notrecode/kernel/invocation'
 import { Clock, Effect, HashMap, Option, Ref } from 'effect'
 import { daemonEnvironment } from './environment.ts'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
@@ -17,6 +18,11 @@ interface Session {
   /** The terminal's whole environment, allowlist applied there: what a thread bound to it gets for its tools. */
   readonly env: Readonly<Record<string, string>>
   readonly client: SessionClient
+  /**
+   * The participant who opened it, on a server other people reach too: only turns that person started get `env`. Absent
+   * on the daemon, which nobody but this machine's owner reaches.
+   */
+  readonly owner?: string
   readonly openedAt: number
 }
 
@@ -52,6 +58,7 @@ export interface SessionRegistryShape {
     readonly project: string
     readonly env: Readonly<Record<string, string>>
     readonly client: SessionClient
+    readonly owner?: string
   }) => Effect.Effect<Session>
   /**
    * Forgets a session and returns the runs it started that must be interrupted: none when it called `server.detach`, so
@@ -62,13 +69,19 @@ export interface SessionRegistryShape {
   readonly bind: (options: { readonly sessionId: string; readonly thread: string; readonly runId?: string | undefined }) => Effect.Effect<void>
   readonly detach: (sessionId: string) => Effect.Effect<void>
   /** Synchronous on purpose: an operation implementation reads it at call time, without forking. */
-  readonly envFor: (thread: string | undefined) => Option.Option<Readonly<Record<string, string>>>
+  readonly envFor: (thread: string | undefined, caller?: Participant) => Option.Option<Readonly<Record<string, string>>>
   readonly projectEnv: (project: string | undefined) => Option.Option<Readonly<Record<string, string>>>
   /** Open sessions, all of them or those of one project. */
   readonly count: (project?: string) => number
   readonly get: (sessionId: string) => Option.Option<Session>
   /** The runs a session started and has not detached from: what its end interrupts. */
   readonly startedRuns: (sessionId: string) => ReadonlyArray<string>
+}
+
+/** Whether `caller` is `owner`, or acts for them at the end of its `onBehalfOf` chain, with no other installation on the way. */
+const actsFor = (owner: string, caller: Participant | undefined): boolean => {
+  if (caller === undefined || caller.installation !== undefined) return false
+  return caller.onBehalfOf === undefined ? caller.id === owner : actsFor(owner, caller.onBehalfOf)
 }
 
 const empty = (): SessionState => ({ sessions: HashMap.empty(), bindings: HashMap.empty(), projectEnvs: HashMap.empty() })
@@ -124,10 +137,14 @@ export const makeSessionRegistry = Effect.gen(function* () {
         onSome: live => ({ ...current, sessions: HashMap.set(current.sessions, sessionId, { ...live, detached: true }) }),
       }),
     )
-  const envFor: SessionRegistryShape['envFor'] = thread => {
+  const envFor: SessionRegistryShape['envFor'] = (thread, caller) => {
     if (thread === undefined) return Option.none()
     const current = Ref.getUnsafe(state)
-    return Option.flatMap(HashMap.get(current.bindings, thread), sessionId => Option.map(HashMap.get(current.sessions, sessionId), live => live.session.env))
+    return HashMap.get(current.bindings, thread).pipe(
+      Option.flatMap(sessionId => HashMap.get(current.sessions, sessionId)),
+      Option.filter(({ session }) => session.owner === undefined || actsFor(session.owner, caller)),
+      Option.map(live => live.session.env),
+    )
   }
   const projectEnv: SessionRegistryShape['projectEnv'] = project =>
     project === undefined ? Option.none() : HashMap.get(Ref.getUnsafe(state).projectEnvs, project)

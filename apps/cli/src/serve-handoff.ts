@@ -21,7 +21,7 @@ import { Clock, Config, Deferred, Duration, Effect, Fiber, FileSystem, Option, P
 import { ChildProcessSpawner } from 'effect/process'
 import type { OutputShape } from './output.ts'
 import { restartRecord } from './restart-record.ts'
-import { served, type ServeStart } from './served.ts'
+import { served, type ServeStart, type ServedTerminals } from './served.ts'
 import { startSuccessor } from './serve-successor.ts'
 import { serviceUnit } from './serve-unit.ts'
 
@@ -292,6 +292,7 @@ const rollBack = (options: {
   readonly version: string | undefined
   readonly explicitHost: string | undefined
   readonly start: ServeStart
+  readonly terminals: ServedTerminals | undefined
 }) =>
   Effect.gen(function* () {
     const home = options.runtime.config.home
@@ -306,6 +307,7 @@ const rollBack = (options: {
       password: options.runtime.homePassword,
       sqlite: options.runtime.config.sqlite,
       start: options.start,
+      terminals: options.terminals,
     })
     yield* Ref.set(options.draining, false)
     yield* Ref.set(options.handedOver, false)
@@ -341,6 +343,7 @@ const whenHandedOff = (options: {
   readonly version: string | undefined
   readonly explicitHost: string | undefined
   readonly start: ServeStart
+  readonly terminals: ServedTerminals | undefined
 }) =>
   Effect.gen(function* () {
     const host = yield* Host
