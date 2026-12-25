@@ -10,11 +10,14 @@ import { Effect, Schema } from 'effect'
 import { ZenAppNoDeps } from '../src/ui/zen-app.ts'
 import {
   ApproveRun,
+  InspectSymbol,
   LoadActiveRuns,
+  LoadFallbackAccounts,
   LoadProjects,
   LoadThread,
   LoadWaitingReview,
   NavigateFull,
+  ReadExternalFile,
   RejectRun,
   SaveZenPrefs,
   SendPrompt,
@@ -558,6 +561,184 @@ describe('Zen app', () => {
           .expect(Locator.attr('id', 'zen-tab-settings'))
           .toExist()
           .expect(Locator.attr('data-slot-item', 'zen.tab.threads'))
+          .toExist()
+      }),
+    ),
+  )
+
+  it.effect('hides bottom dock while typing and retries with fallback account on quota error', () =>
+    withSlots(
+      baseTabs,
+      Effect.gen(function* () {
+        const s = yield* loadedThread
+        s.expect(Locator.attr('data-zen-dock')).toExist()
+        s.expect(Locator.attr('data-zen-screen', 'thread')).toHaveAttribute('data-zen-dock-hidden', 'false')
+
+        s.focus(Locator.attr('id', 'zen-input'))
+          .expect(Locator.attr('data-zen-dock'))
+          .toBeAbsent()
+          .expect(Locator.attr('data-zen-screen', 'thread'))
+          .toHaveAttribute('data-zen-dock-hidden', 'true')
+
+        s.blur(Locator.attr('id', 'zen-input')).expect(Locator.attr('data-zen-dock')).toExist()
+
+        s.type(Locator.attr('id', 'zen-input'), 'Keep my draft')
+          .click(Locator.attr('id', 'zen-send-btn'))
+          .expectExact(
+            SendPrompt.make({
+              threadId: 't1',
+              text: 'Keep my draft',
+              newThreadProject: '',
+              workspaceMode: 'checkout',
+              branch: '',
+            }),
+          )
+          .resolve(SendPrompt, ZenMessage.Failed({ message: 'Codex 1 quota exhausted' }))
+          .expectExact(LoadFallbackAccounts.make())
+          .resolve(LoadFallbackAccounts, ZenMessage.FallbackAccountsLoaded({ accounts: [{ id: 'claude-work', displayName: 'Claude Work', leftPercent: 36 }] }))
+          .expect(Locator.attr('id', 'zen-quota-banner'))
+          .toExist()
+          .expect(Locator.text('Claude Work has 36% left'))
+          .toExist()
+
+        s.click(Locator.attr('id', 'zen-quota-fallback'))
+          .expectExact(
+            SendPrompt.make({
+              threadId: 't1',
+              text: 'Keep my draft',
+              newThreadProject: '',
+              workspaceMode: 'checkout',
+              branch: '',
+              account: 'claude-work',
+            }),
+          )
+          .resolve(SendPrompt, ZenMessage.PromptStarted({ threadId: 't1', threadTitle: 'Alpha bug', threadProject: '/repo/alpha', runId: 'r2' }))
+          .expectExact(SyncThreadUrl.make({ threadId: 't1' }))
+          .resolve(SyncThreadUrl, ZenMessage.DismissedError())
+          .expect(Locator.attr('id', 'zen-quota-banner'))
+          .toBeAbsent()
+      }),
+    ),
+  )
+
+  it.effect('code reader inspects base-side deleted symbols and jumps to external definitions with back stack', () =>
+    withSlots(
+      [slotEntry('zen.thread.header', 'zen.header.diff', 'Changes viewer', 'HeaderDiff', { icon: 'diff', rank: 100 })],
+      Effect.gen(function* () {
+        const patch = [
+          'diff --git a/src/cart.ts b/src/cart.ts',
+          '--- a/src/cart.ts',
+          '+++ b/src/cart.ts',
+          '@@ -1,2 +1,2 @@',
+          '-const oldTotal = withTax(price)',
+          '+const newTotal = taxOf(price)',
+        ].join('\n')
+
+        const s = yield* loadedThread
+        s.childEmit(
+          slotItemChild('zen.thread.header', 'zen.header.diff', { threadId: 't1', project: '/repo/alpha' }),
+          'zen-hdr:t1:zen.header.diff',
+          IslandEvents.Answered({ value: { _zen: 'diffState', open: true, loading: false, patch, error: null } }),
+        )
+
+        s.click(Locator.attr('data-zen-symbol', 'withTax'))
+          .expectExact(InspectSymbol.make({ threadId: 't1', file: 'src/cart.ts', line: 1, col: 18, name: 'withTax', side: 'base' }))
+          .resolve(
+            InspectSymbol,
+            ZenMessage.SymbolInspectionUpdated({
+              inspection: {
+                name: 'withTax',
+                file: 'src/cart.ts',
+                line: 1,
+                side: 'base',
+                loading: false,
+                hover: 'const withTax: (n: number) => number',
+                note: null,
+                hint: null,
+                definition: { path: 'src/tax.ts', line: 8 },
+                references: [{ path: 'src/cart.ts', line: 1, preview: 'withTax(price)' }],
+                untrustedFork: false,
+              },
+            }),
+          )
+          .expect(Locator.attr('id', 'zen-symbol-card'))
+          .toExist()
+          .expect(Locator.text('read before change'))
+          .toExist()
+
+        s.click(Locator.attr('data-zen-symbol-definition', 'src/tax.ts:8'))
+          .expectExact(ReadExternalFile.make({ project: '/repo/alpha', threadId: 't1', path: 'src/tax.ts', line: 8 }))
+          .resolve(
+            ReadExternalFile,
+            ZenMessage.ExternalFileLoaded({ path: 'src/tax.ts', text: 'export const taxOf = (n: number) => n * 0.1', line: 8, note: null }),
+          )
+          .expect(Locator.attr('data-zen-external-file', 'src/tax.ts'))
+          .toExist()
+          .expect(Locator.attr('id', 'zen-reader-back'))
+          .toHaveText(/Back to src\/cart\.ts:1/u)
+
+        s.click(Locator.attr('id', 'zen-reader-back'))
+          .expect(Locator.attr('data-zen-external-file', 'src/tax.ts'))
+          .toBeAbsent()
+          .expect(Locator.attr('id', 'zen-reader-back'))
+          .toBeAbsent()
+      }),
+    ),
+  )
+
+  it.effect('annotations can be inspected, edited, kept dotted after send, and show the answer', () =>
+    withSlots(
+      baseTabs,
+      Effect.gen(function* () {
+        const s = yield* loadedThread
+        s.subscription(
+          'zen/messages/t1',
+          ZenMessage.MessagesSnapshot({
+            threadId: 't1',
+            messages: [
+              { id: 'm1', seq: 1, role: 'assistant', authorLabel: 'claude', text: 'Tax is added once on its own line.', tools: [], extensions: [], at: 1_000 },
+              { id: 'm2', seq: 2, role: 'assistant', authorLabel: 'claude', text: 'Both done. Tax rate is now shown.', tools: [], extensions: [], at: 2_000 },
+            ],
+          }),
+        )
+
+        s.click(Locator.attr('data-zen-annotate-msg', 'm1'))
+          .type(Locator.attr('id', 'zen-annotate-input'), 'Show rate too')
+          .click(Locator.attr('data-zen-annotate-add'))
+          .expect(Locator.attr('data-zen-msg-annotation'))
+          .toHaveAttribute('data-sent', 'false')
+
+        s.click(Locator.attr('data-zen-msg-annotation'))
+          .expect(Locator.attr('id', 'zen-annotation-detail'))
+          .toExist()
+          .click(Locator.attr('id', 'zen-annotation-edit'))
+          .type(Locator.attr('id', 'zen-annotate-input'), 'Show rate: 8.1%')
+          .click(Locator.attr('data-zen-annotate-add'))
+          .expect(Locator.text('Show rate: 8.1%'))
+          .toExist()
+
+        s.click(Locator.attr('id', 'zen-send-btn'))
+          .expectExact(
+            SendPrompt.make({
+              threadId: 't1',
+              text: '> Tax is added once on its own line.\nShow rate: 8.1%',
+              newThreadProject: '',
+              workspaceMode: 'checkout',
+              branch: '',
+            }),
+          )
+          .resolve(SendPrompt, ZenMessage.PromptStarted({ threadId: 't1', threadTitle: 'Alpha bug', threadProject: '/repo/alpha', runId: 'r3' }))
+          .expectExact(SyncThreadUrl.make({ threadId: 't1' }))
+          .resolve(SyncThreadUrl, ZenMessage.DismissedError())
+          .expect(Locator.attr('data-zen-msg-annotation'))
+          .toHaveAttribute('data-sent', 'true')
+
+        s.click(Locator.attr('data-zen-msg-annotation'))
+          .expect(Locator.attr('id', 'zen-annotation-detail'))
+          .toExist()
+          .expect(Locator.attr('data-zen-annotation-answer'))
+          .toHaveText(/Both done\. Tax rate is now shown\./u)
+          .expect(Locator.attr('id', 'zen-annotation-again'))
           .toExist()
       }),
     ),

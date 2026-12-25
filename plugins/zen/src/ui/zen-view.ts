@@ -414,17 +414,20 @@ const zenThreadView = (h: Html.H<ZenMessageValue>, model: ZenModelValue) => {
             .children(glyph(iconMasks.close)),
         ),
       ),
-      h.div.attr('data-zen-preview-address', '').class(zenStyles.previewAddressBar).children(
-        h.span.class(zenStyles.rowMeta).children(model.previewUrl ?? 'No address yet'),
-        h.button
-          .attr('type', 'button')
-          .attr('id', 'zen-preview-reload')
-          .attr('aria-label', 'Reload preview')
-          .disabled(model.previewUrl === null)
-          .class(zenStyles.iconButton)
-          .on('click', () => ZenMessage.ReloadedPreview())
-          .children(glyph(iconMasks.refresh)),
-      ),
+      h.div
+        .attr('data-zen-preview-address', '')
+        .class(zenStyles.previewAddressBar)
+        .children(
+          h.span.class(zenStyles.rowMeta).children(model.previewUrl ?? 'No address yet'),
+          h.button
+            .attr('type', 'button')
+            .attr('id', 'zen-preview-reload')
+            .attr('aria-label', 'Reload preview')
+            .disabled(model.previewUrl === null)
+            .class(zenStyles.iconButton)
+            .on('click', () => ZenMessage.ReloadedPreview())
+            .children(glyph(iconMasks.refresh)),
+        ),
       ...previewBody(),
     )
 
@@ -738,12 +741,7 @@ const zenThreadView = (h: Html.H<ZenMessageValue>, model: ZenModelValue) => {
         ]
 
   const alternateAccount = model.fallbackAccounts.find(account => account.id !== '')
-  const alternateLabel =
-    alternateAccount === undefined
-      ? ''
-      : alternateAccount.displayName === ''
-        ? alternateAccount.id
-        : alternateAccount.displayName
+  const alternateLabel = alternateAccount === undefined ? '' : alternateAccount.displayName === '' ? alternateAccount.id : alternateAccount.displayName
   const alternateHint =
     alternateAccount !== undefined && alternateAccount.leftPercent !== undefined && alternateAccount.leftPercent !== null
       ? ` ${alternateLabel} has ${String(Math.round(alternateAccount.leftPercent))}% left.`

@@ -161,12 +161,12 @@ const ZenSymbolTarget = Schema.Struct({
   side: Schema.Literals(['head', 'base']),
 })
 
-export const ZenReaderLocation = Schema.Struct({
+const ZenReaderLocation = Schema.Struct({
   file: Schema.String,
   line: Schema.Int,
 })
 
-export const ZenExternalFile = Schema.Struct({
+const ZenExternalFile = Schema.Struct({
   path: Schema.String,
   text: Schema.String,
   line: Schema.Int,

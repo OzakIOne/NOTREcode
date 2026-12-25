@@ -256,23 +256,34 @@ const UsageTabNoDeps = UsageTabDef.make({
 
     const primaryAccount = model.accounts.find(account => account.enabled && !account.exhausted) ?? model.accounts[0]
 
+    const statusBadgeOf = (isPrimary: boolean, exhausted: boolean, almostFull: boolean): string => {
+      if (isPrimary) return 'In use'
+      if (exhausted) return 'Exhausted'
+      if (almostFull) return 'Almost full'
+      return ''
+    }
+
     const accountCard = (account: UsageAccount) => {
       const isPrimary = primaryAccount !== undefined && primaryAccount.id === account.id
       const minLeft = account.windows.reduce((min, win) => Math.min(min, win.leftPercent), 100)
       const almostFull = !account.exhausted && account.windows.length > 0 && minLeft < 20
-      const statusBadge = isPrimary ? 'In use' : account.exhausted ? 'Exhausted' : almostFull ? 'Almost full' : ''
+      const statusBadge = statusBadgeOf(isPrimary, account.exhausted, almostFull)
       return h.article
         .key(account.id)
         .attr('data-zen-account', account.id)
         .class(zenStyles.usageCard)
         .children(
-          h.div.class(zenStyles.usageCardHead).children(
-            h.span.class(zenStyles.usageName).children(account.displayName === '' ? account.id : account.displayName),
-            h.div.class(zenStyles.inlineChipRow).children(
-              statusBadge !== '' && h.span.class(zenStyles.badge).children(statusBadge),
-              h.span.class(zenStyles.usagePlan).children(account.plan ?? account.kind),
+          h.div
+            .class(zenStyles.usageCardHead)
+            .children(
+              h.span.class(zenStyles.usageName).children(account.displayName === '' ? account.id : account.displayName),
+              h.div
+                .class(zenStyles.inlineChipRow)
+                .children(
+                  statusBadge !== '' && h.span.class(zenStyles.badge).children(statusBadge),
+                  h.span.class(zenStyles.usagePlan).children(account.plan ?? account.kind),
+                ),
             ),
-          ),
           ...account.windows.map(quotaRow),
           account.windows.length === 0 &&
             h.p
@@ -293,10 +304,12 @@ const UsageTabNoDeps = UsageTabDef.make({
           .attr('data-zen-quota-hero', primaryAccount.id)
           .class(zenStyles.usageCard)
           .children(
-            h.div.class(zenStyles.usageCardHead).children(
-              h.span.class(zenStyles.usageName).children(`Next turn uses ${name}`),
-              usedPct !== null && h.span.class(zenStyles.summaryValue).children(`${String(usedPct)}%`),
-            ),
+            h.div
+              .class(zenStyles.usageCardHead)
+              .children(
+                h.span.class(zenStyles.usageName).children(`Next turn uses ${name}`),
+                usedPct !== null && h.span.class(zenStyles.summaryValue).children(`${String(usedPct)}%`),
+              ),
             h.p
               .class(zenStyles.detailHint)
               .children(

@@ -28,9 +28,13 @@ import {
   groupThreads,
   initialZenModel,
   isBusyRunState,
+  isQuotaError,
   mergeThreadFacts,
+  nextScrollHidden,
   paceLabel,
+  projectAccentHue,
   projectLabel,
+  shouldHideDock,
   toZenMessageItem,
   upsertMessages,
   ZenMessage,
@@ -679,5 +683,34 @@ describe('zen annotations', () => {
     assert.strictEqual(zenScenes.plugin, 'zen')
     assert.isAbove(zenScenes.scenes.length, 0)
     for (const scene of zenScenes.scenes) assert.strictEqual(scene.viewport, 'phone')
+  })
+
+  it('hides the bottom dock while typing, scrolling down, or in overlays', () => {
+    const idle = { composerFocused: false, scrollHidden: false, diffOpen: false, previewOpen: false, annotateTarget: null }
+    assert.isFalse(shouldHideDock(idle))
+    assert.isTrue(shouldHideDock({ ...idle, composerFocused: true }))
+    assert.isTrue(shouldHideDock({ ...idle, scrollHidden: true }))
+    assert.isTrue(shouldHideDock({ ...idle, diffOpen: true }))
+    assert.isTrue(shouldHideDock({ ...idle, previewOpen: true }))
+    assert.isTrue(shouldHideDock({ ...idle, annotateTarget: { quote: 'q', file: null, line: null, messageId: null } }))
+  })
+
+  it('computes scroll dock visibility with hysteresis', () => {
+    assert.isFalse(nextScrollHidden(0, 4, true))
+    assert.isTrue(nextScrollHidden(20, 40, false))
+    assert.isFalse(nextScrollHidden(40, 20, true))
+    assert.isTrue(nextScrollHidden(40, 45, true))
+    assert.isFalse(nextScrollHidden(40, 45, false))
+  })
+
+  it('derives deterministic per-project accent hues and detects quota errors', () => {
+    assert.strictEqual(projectAccentHue(''), 220)
+    assert.strictEqual(projectAccentHue('__none__'), 220)
+    assert.strictEqual(projectAccentHue('/repo/potager'), projectAccentHue('/repo/potager'))
+    assert.notStrictEqual(projectAccentHue('/repo/potager'), projectAccentHue('/repo/notrecode'))
+    assert.isTrue(isQuotaError('Account quota exceeded'))
+    assert.isTrue(isQuotaError('Rate limit reached'))
+    assert.isFalse(isQuotaError('Network timeout'))
+    assert.isFalse(isQuotaError(null))
   })
 })

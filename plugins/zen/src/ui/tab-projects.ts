@@ -806,19 +806,22 @@ const ProjectsTabNoDeps = ProjectsTabDef.make({
       items: ReadonlyArray<ProjectChild>,
       jump?: { readonly label: string; readonly subtab: ProjectSubtabValue },
     ): ProjectChild =>
-      h.section.key(key).class(zenStyles.section).children(
-        h.div.class(zenStyles.sectionHeadRow).children(
-          h.h2.class(zenStyles.sectionTitle).children(title),
-          jump !== undefined &&
-            h.button
-              .attr('type', 'button')
-              .attr('data-zen-project-jump', jump.subtab)
-              .class(zenStyles.ghostControl)
-              .on('click', () => ProjectsTabMessage.SubtabPicked({ subtab: jump.subtab }))
-              .children(jump.label),
-        ),
-        h.div.class(zenStyles.sectionList).children(...items),
-      )
+      h.section
+        .key(key)
+        .class(zenStyles.section)
+        .children(
+          h.div.class(zenStyles.sectionHeadRow).children(
+            h.h2.class(zenStyles.sectionTitle).children(title),
+            jump !== undefined &&
+              h.button
+                .attr('type', 'button')
+                .attr('data-zen-project-jump', jump.subtab)
+                .class(zenStyles.ghostControl)
+                .on('click', () => ProjectsTabMessage.SubtabPicked({ subtab: jump.subtab }))
+                .children(jump.label),
+          ),
+          h.div.class(zenStyles.sectionList).children(...items),
+        )
 
     const overviewView = (): ReadonlyArray<ProjectChild> => {
       const waitingThreads = projectThreads.filter(thread => thread.state === 'waiting' || thread.waitingOn !== '')
@@ -868,7 +871,9 @@ const ProjectsTabNoDeps = ProjectsTabDef.make({
 
       return [
         ...(needsReviewRows.length > 0 ? [section('needs-review', 'Needs review', needsReviewRows)] : []),
-        ...(workingThreads.length > 0 ? [section('working-now', 'Working now', workingThreads.map(threadRow), { label: 'All threads', subtab: 'threads' })] : []),
+        ...(workingThreads.length > 0
+          ? [section('working-now', 'Working now', workingThreads.map(threadRow), { label: 'All threads', subtab: 'threads' })]
+          : []),
         ...(openPrs.length > 0
           ? [section('open-prs', 'Open pull requests', openPrs.map(prRow), { label: `${String(openPrs.length)} open`, subtab: 'prs' })]
           : []),
@@ -891,52 +896,55 @@ const ProjectsTabNoDeps = ProjectsTabDef.make({
       const selectedPr = model.selectedPrId === null ? undefined : matchingPrs.find(pr => pr.id === model.selectedPrId)
       if (selectedPr !== undefined) {
         return [
-          h.div.key('pr-detail').class(zenStyles.section).children(
-            h.button
-              .attr('type', 'button')
-              .attr('data-zen-project-pr-back', '')
-              .class(zenStyles.ghostControl)
-              .on('click', () => ProjectsTabMessage.PrSelected({ id: null }))
-              .children(glyph(iconMasks.arrowLeft), 'Back to pull requests'),
-            h.div.class(zenStyles.detailSection).children(
-              h.h2.class(zenStyles.detailTitle).children(selectedPr.title),
-              h.span.class(zenStyles.detailMeta).children(prMeta(selectedPr)),
-              h.p.class(zenStyles.detailText).children(selectedPr.summary === '' ? 'No summary yet.' : selectedPr.summary),
-              selectedPr.failingChecks.length > 0 &&
-                h.ul.class(zenStyles.checkList).children(
-                  ...selectedPr.failingChecks.map((check, index) =>
-                    h.li
-                      .key(`${selectedPr.id}-fail-${String(index)}`)
-                      .class(zenStyles.checkItem)
-                      .children(check),
+          h.div
+            .key('pr-detail')
+            .class(zenStyles.section)
+            .children(
+              h.button
+                .attr('type', 'button')
+                .attr('data-zen-project-pr-back', '')
+                .class(zenStyles.ghostControl)
+                .on('click', () => ProjectsTabMessage.PrSelected({ id: null }))
+                .children(glyph(iconMasks.arrowLeft), 'Back to pull requests'),
+              h.div.class(zenStyles.detailSection).children(
+                h.h2.class(zenStyles.detailTitle).children(selectedPr.title),
+                h.span.class(zenStyles.detailMeta).children(prMeta(selectedPr)),
+                h.p.class(zenStyles.detailText).children(selectedPr.summary === '' ? 'No summary yet.' : selectedPr.summary),
+                selectedPr.failingChecks.length > 0 &&
+                  h.ul.class(zenStyles.checkList).children(
+                    ...selectedPr.failingChecks.map((check, index) =>
+                      h.li
+                        .key(`${selectedPr.id}-fail-${String(index)}`)
+                        .class(zenStyles.checkItem)
+                        .children(check),
+                    ),
                   ),
+                h.div.class(zenStyles.approvalActions).children(
+                  h.button
+                    .attr('type', 'button')
+                    .attr('data-zen-project-pr-open', selectedPr.id)
+                    .class(zenStyles.actionPrimary)
+                    .on('click', () =>
+                      ProjectsTabMessage.PrPressed({
+                        threadId: selectedPr.threadId,
+                        repo: selectedPr.repo,
+                        number: selectedPr.number,
+                        title: selectedPr.title,
+                        project: selectedPath,
+                      }),
+                    )
+                    .children(selectedPr.threadId !== '' ? 'Open thread' : 'Work on PR'),
+                  selectedPr.url !== null &&
+                    selectedPr.url !== '' &&
+                    h.a
+                      .attr('href', selectedPr.url)
+                      .attr('target', '_blank')
+                      .attr('rel', 'noopener noreferrer')
+                      .class(zenStyles.detailLink)
+                      .children('Open on GitHub'),
                 ),
-              h.div.class(zenStyles.approvalActions).children(
-                h.button
-                  .attr('type', 'button')
-                  .attr('data-zen-project-pr-open', selectedPr.id)
-                  .class(zenStyles.actionPrimary)
-                  .on('click', () =>
-                    ProjectsTabMessage.PrPressed({
-                      threadId: selectedPr.threadId,
-                      repo: selectedPr.repo,
-                      number: selectedPr.number,
-                      title: selectedPr.title,
-                      project: selectedPath,
-                    }),
-                  )
-                  .children(selectedPr.threadId !== '' ? 'Open thread' : 'Work on PR'),
-                selectedPr.url !== null &&
-                  selectedPr.url !== '' &&
-                  h.a
-                    .attr('href', selectedPr.url)
-                    .attr('target', '_blank')
-                    .attr('rel', 'noopener noreferrer')
-                    .class(zenStyles.detailLink)
-                    .children('Open on GitHub'),
               ),
             ),
-          ),
         ]
       }
       if (matchingPrs.length === 0) return [h.p.class(zenStyles.emptyNote).children('No pull requests for this project.')]

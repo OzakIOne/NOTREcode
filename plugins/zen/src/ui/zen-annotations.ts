@@ -127,27 +127,31 @@ export const renderAnnotationsBar = <Msg>(h: Html.H<Msg>, options: AnnotationsBa
     .children(
       h.div.class(zenStyles.inlineChipRow).children(toggle.children(h.span.attr('aria-hidden', 'true').class(iconMasks.chat), countText)),
       expanded &&
-        h.div.class(zenStyles.detailSection).children(
-          ...draft.map(annotationRow),
-          h.div.class(zenStyles.approvalActions).children(
-            ...(options.onSend === undefined
-              ? []
-              : [
-                  h.button
-                    .attr('type', 'button')
-                    .attr('data-zen-annotation-send', '')
-                    .class(zenStyles.actionPrimary)
-                    .on('click', options.onSend)
-                    .children('Send'),
-                ]),
-            h.button
-              .attr('type', 'button')
-              .attr('data-zen-annotation-delete-all', '')
-              .class(zenStyles.actionDangerGhost)
-              .on('click', options.onDeleteAll)
-              .children('Delete all'),
+        h.div
+          .class(zenStyles.detailSection)
+          .children(
+            ...draft.map(annotationRow),
+            h.div
+              .class(zenStyles.approvalActions)
+              .children(
+                ...(options.onSend === undefined
+                  ? []
+                  : [
+                      h.button
+                        .attr('type', 'button')
+                        .attr('data-zen-annotation-send', '')
+                        .class(zenStyles.actionPrimary)
+                        .on('click', options.onSend)
+                        .children('Send'),
+                    ]),
+                h.button
+                  .attr('type', 'button')
+                  .attr('data-zen-annotation-delete-all', '')
+                  .class(zenStyles.actionDangerGhost)
+                  .on('click', options.onDeleteAll)
+                  .children('Delete all'),
+              ),
           ),
-        ),
     )
 }
 
@@ -170,50 +174,50 @@ export const renderAnnotationSheet = <Msg>(h: Html.H<Msg>, options: AnnotationSh
     .attr('aria-label', 'Your annotation')
     .class(zenStyles.detailSection)
     .children(
-      h.div.class(zenStyles.sectionHeadRow).children(
-        h.span.class(zenStyles.detailLabel).children(annotation.sent ? `Your annotation · ${options.sentLabel}` : 'Your annotation'),
-        h.button
-          .attr('type', 'button')
-          .attr('id', 'zen-annotation-detail-close')
-          .attr('aria-label', 'Close annotation')
-          .class(zenStyles.iconButton)
-          .on('click', options.onClose)
-          .children(h.span.attr('aria-hidden', 'true').class(iconMasks.close)),
-      ),
+      h.div
+        .class(zenStyles.sectionHeadRow)
+        .children(
+          h.span.class(zenStyles.detailLabel).children(annotation.sent ? `Your annotation · ${options.sentLabel}` : 'Your annotation'),
+          h.button
+            .attr('type', 'button')
+            .attr('id', 'zen-annotation-detail-close')
+            .attr('aria-label', 'Close annotation')
+            .class(zenStyles.iconButton)
+            .on('click', options.onClose)
+            .children(h.span.attr('aria-hidden', 'true').class(iconMasks.close)),
+        ),
       h.p.class(zenStyles.detailHint).children(source === '' ? 'Annotation' : source),
       annotation.note.trim() !== '' && h.p.class(zenStyles.detailText).children(annotation.note),
-      annotation.sent && options.answerText !== null && options.answerText.trim() !== ''
-        ? h.div
-            .attr('data-zen-annotation-answer', '')
-            .class(zenStyles.section)
-            .children(h.span.class(zenStyles.detailLabel).children('Answer'), h.p.class(zenStyles.detailHint).children(options.answerText.slice(0, 200)))
-        : null,
+      annotation.sent &&
+        options.answerText !== null &&
+        options.answerText.trim() !== '' &&
+        h.div
+          .attr('data-zen-annotation-answer', '')
+          .class(zenStyles.section)
+          .children(h.span.class(zenStyles.detailLabel).children('Answer'), h.p.class(zenStyles.detailHint).children(options.answerText.slice(0, 200))),
       h.span.class(zenStyles.detailMeta).children(annotation.sent ? 'Already sent' : `Goes with your next message · ${options.indexLabel}`),
-      h.div.class(zenStyles.approvalActions).children(
-        ...(annotation.sent
-          ? [
-              h.button
-                .attr('type', 'button')
-                .attr('id', 'zen-annotation-again')
-                .class(zenStyles.actionPrimary)
-                .on('click', options.onAnnotateAgain)
-                .children('Annotate again'),
-            ]
-          : [
-              h.button
-                .attr('type', 'button')
-                .attr('id', 'zen-annotation-edit')
-                .class(zenStyles.actionSecondary)
-                .on('click', options.onEdit)
-                .children('Edit'),
-              h.button
-                .attr('type', 'button')
-                .attr('id', 'zen-annotation-delete')
-                .class(zenStyles.actionDangerGhost)
-                .on('click', options.onDelete)
-                .children('Delete'),
-            ]),
-      ),
+      h.div
+        .class(zenStyles.approvalActions)
+        .children(
+          ...(annotation.sent
+            ? [
+                h.button
+                  .attr('type', 'button')
+                  .attr('id', 'zen-annotation-again')
+                  .class(zenStyles.actionPrimary)
+                  .on('click', options.onAnnotateAgain)
+                  .children('Annotate again'),
+              ]
+            : [
+                h.button.attr('type', 'button').attr('id', 'zen-annotation-edit').class(zenStyles.actionSecondary).on('click', options.onEdit).children('Edit'),
+                h.button
+                  .attr('type', 'button')
+                  .attr('id', 'zen-annotation-delete')
+                  .class(zenStyles.actionDangerGhost)
+                  .on('click', options.onDelete)
+                  .children('Delete'),
+              ]),
+        ),
     )
 }
 

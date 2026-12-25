@@ -186,7 +186,7 @@ export interface SymbolInspectionState {
   readonly untrustedFork: boolean
 }
 
-export interface ExternalFileView {
+interface ExternalFileView {
   readonly path: string
   readonly text: string
   readonly line: number
@@ -194,7 +194,7 @@ export interface ExternalFileView {
   readonly note: string | null
 }
 
-export interface ReaderBackTarget {
+interface ReaderBackTarget {
   readonly file: string
   readonly line: number
 }
@@ -510,14 +510,12 @@ export const renderCodeReader = <Msg>(h: Html.H<Msg>, options: CodeReaderOptions
   const externalCodeView = (ext: ExternalFileView) => {
     if (ext.loading) return h.div.class(zenStyles.section).children(h.p.class(zenStyles.diffNote).children(`Loading ${ext.path}…`))
     if (ext.note !== null && ext.text === '') return h.div.class(zenStyles.section).children(h.p.class(zenStyles.diffNote).children(ext.note))
-    const lines = ext.text.split(/\r?\n/u).map(
-      (text, idx): ParsedDiffLine => ({
-        oldLine: idx + 1,
-        newLine: idx + 1,
-        kind: 'context',
-        text,
-      }),
-    )
+    const lines = ext.text.split(/\r?\n/u).map((text, idx): ParsedDiffLine => ({
+      oldLine: idx + 1,
+      newLine: idx + 1,
+      kind: 'context',
+      text,
+    }))
     return h.div
       .attr('data-zen-external-file', ext.path)
       .class(zenStyles.diffBody)
@@ -655,7 +653,7 @@ export const renderCodeReader = <Msg>(h: Html.H<Msg>, options: CodeReaderOptions
         .key(entry.decision)
         .attr('type', 'button')
         .attr('data-zen-review-decision', entry.decision)
-        .attr('title', entry.hint)
+        .attr('data-tip', entry.hint)
         .class(entry.className)
         .on('click', () => options.onReviewDecision(entry.decision))
         .children(entry.label)
