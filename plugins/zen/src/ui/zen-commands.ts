@@ -486,7 +486,7 @@ export class SendPrompt extends Command.Service<SendPrompt>()('zen/SendPrompt', 
             )
           }
 
-          const title = text.trim().slice(0, 60) || 'New chat'
+          const title = text.trim().slice(0, 60).trim() || 'New chat'
           const createInput =
             newThreadProject === '__none__' ? { title, folder: 'none' as const } : newThreadProject === '' ? { title } : { title, project: newThreadProject }
           return client.invoke(threadsCreate, createInput).pipe(
@@ -724,9 +724,11 @@ const runsFor = (threadId: string): Stream.Stream<ZenMessageValue, never, Kernel
           Stream.map((entry): ZenMessageValue | null => {
             const event = entry.event
             if (event._tag !== 'Lifecycle') return null
-            return RunStates.isTerminal(event.state)
-              ? ZenMessage.RunCleared()
-              : ZenMessage.RunUpdated({ runId: entry.runId, state: event.state, approval: approvalOf(entry.runId, event.pendingApproval) })
+            if (RunStates.isTerminal(event.state)) {
+              const reason = event.reason ?? ''
+              return event.state === 'failed' && reason !== '' ? ZenMessage.RunFailed({ message: reason }) : ZenMessage.RunCleared()
+            }
+            return ZenMessage.RunUpdated({ runId: entry.runId, state: event.state, approval: approvalOf(entry.runId, event.pendingApproval) })
           }),
           Stream.filter((message): message is ZenMessageValue => message !== null),
           Stream.catch(() => Stream.empty),

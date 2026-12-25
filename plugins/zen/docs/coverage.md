@@ -11,7 +11,14 @@ Source: `astahmer/NOTREcode#135` (`assets/issue-135-zen-mobile-refs` @ `4007d1b3
 | Missing   |      8 |      0 |
 | **Total** | **67** | **67** |
 
-All tappable controls across `plugins/zen` enforce a minimum `44px` touch target at `390px` viewport width.
+All tappable controls across `plugins/zen` enforce a minimum `44x44px` touch target at `390px` viewport width, verified by `plugins/zen/test/zen-phone.system.test.ts`.
+
+### Design adaptations (truthful visual review notes)
+
+- **Bottom dock (`zen.tabs` + FAB)**: Rather than a hard-coded 4-tab bar with a `New` tab (`03-01`–`03-12`), Zen discovers tabs dynamically from `zen.tabs` slot contributions (`Threads`, `Projects`, `PRs`, `Search`, `Usage`, `Settings`, plus `Review` toggleable in Settings) and keeps `+ New` as a dedicated 46x46px floating action button beside the dock pill so third-party plugins can contribute or replace tabs without forking Zen.
+- **Search directory (`05-02`–`05-05`)**: Renders a single-column 44px-row categorized list with descriptions and inline pin toggles rather than an icon-only grid, preserving scannability and 44x44px touch targets on 390px phones.
+- **Text annotations (`07-01`)**: Triggered from the per-message `Annotate` button (which captures the active `window.getSelection()` quote when present, or the message) because mobile browsers do not allow web apps to extend the native OS text-selection callout menu.
+- **Async run failures / Quota full (`02-03`)**: Terminal `failed` run lifecycle events (`runs.watch`) surface `event.reason` via `RunFailed` and trigger `LoadFallbackAccounts` when the reason matches a quota/rate-limit error.
 
 ---
 

@@ -272,6 +272,7 @@ export const ZenMessage = UiSchema.TaggedEnum({
   StreamTurnEnded: { runId: Schema.String },
   RunUpdated: { runId: Schema.String, state: Schema.String, approval: Schema.NullOr(ZenApproval) },
   RunCleared: {},
+  RunFailed: { message: Schema.String },
   PromptStarted: { threadId: Schema.String, threadTitle: Schema.String, threadProject: Schema.NullOr(Schema.String), runId: Schema.String },
   SteerSent: { runId: Schema.String },
   InterruptDone: {},

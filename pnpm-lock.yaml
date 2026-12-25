@@ -11951,6 +11951,9 @@ importers:
       '@notrecode/threads':
         specifier: workspace:*
         version: link:../../threads
+      '@notrecode/web-testing':
+        specifier: workspace:*
+        version: link:../../../packages/web-testing
       '@notrecode/zen':
         specifier: workspace:*
         version: link:..

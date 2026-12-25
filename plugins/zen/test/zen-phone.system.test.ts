@@ -1,7 +1,8 @@
 import { assert, describe, it } from '@effect/vitest'
-import type { Page } from '@playwright/test'
 import { Effect } from 'effect'
 import { openSession, platform, type Viewport, waitStep } from '@notrecode/web-testing'
+
+type Page = Effect.Success<ReturnType<Effect.Success<ReturnType<typeof openSession>>['openAt']>>
 
 const phoneViewport: Viewport = { name: 'zen-phone', width: 390, height: 844, colorScheme: 'dark', touch: true }
 const desktopViewport: Viewport = { name: 'zen-desktop', width: 1280, height: 800, colorScheme: 'light' }
@@ -19,20 +20,12 @@ const measureZenViewport = (page: Page) =>
       const visible = (element: Element) => {
         const bounds = element.getBoundingClientRect()
         const style = getComputedStyle(element)
-        return (
-          bounds.width > 0 &&
-          bounds.height > 0 &&
-          style.visibility !== 'hidden' &&
-          style.display !== 'none' &&
-          Number(style.opacity || '1') > 0
-        )
+        return bounds.width > 0 && bounds.height > 0 && style.visibility !== 'hidden' && style.display !== 'none' && Number(style.opacity || '1') > 0
       }
       for (const element of document.querySelectorAll('button, a[href]')) {
         if (!visible(element)) continue
         const bounds = element.getBoundingClientRect()
-        const label =
-          (element.getAttribute('aria-label') || element.id || (element.textContent ?? '').trim().slice(0, 40)) ||
-          element.tagName
+        const label = element.getAttribute('aria-label') || element.id || (element.textContent ?? '').trim().slice(0, 40) || element.tagName
         targets.push({ label, width: Math.round(bounds.width), height: Math.round(bounds.height) })
       }
       return {
@@ -42,10 +35,7 @@ const measureZenViewport = (page: Page) =>
     }),
   )
 
-const assertTouchAndOverflow = (
-  measured: { readonly overflow: number; readonly targets: ReadonlyArray<TargetBox> },
-  where: string,
-) => {
+const assertTouchAndOverflow = (measured: { readonly overflow: number; readonly targets: ReadonlyArray<TargetBox> }, where: string) => {
   assert.isAtMost(measured.overflow, 0, `${where}: horizontal overflow (${measured.overflow} px)`)
   for (const target of measured.targets) {
     assert.isAtLeast(target.width, 44, `${where}: "${target.label}" width is ${target.width} px (< 44 px)`)
@@ -59,20 +49,14 @@ describe('Zen phone mode', () => {
       'mounts without docklayout, checks every tab and 44px targets, sends a thread, switches to Full, and falls back on desktop',
       () =>
         Effect.gen(function* () {
-          const { openAt, pageErrors } = yield* openSession(
-            JSON.stringify([{ text: ['Zen phone reply from scripted kernel.'] }]),
-          )
+          const { openAt, pageErrors } = yield* openSession(JSON.stringify([{ text: ['Zen phone reply from scripted kernel.'] }]))
 
           const page = yield* openAt(phoneViewport, '/?zen=1')
           yield* waitStep({ page, step: 'Zen mounts', locator: page.locator('[data-zen]') })
           yield* waitStep({ page, step: 'Zen dock tabs render', locator: page.locator('#zen-tab-settings') })
 
           // Docklayout must neither mount nor load as a resource when Zen opens.
-          assert.strictEqual(
-            yield* Effect.promise(() => page.locator('[data-wb-root]').count()),
-            0,
-            'docklayout root is not mounted in Zen mode',
-          )
+          assert.strictEqual(yield* Effect.promise(() => page.locator('[data-wb-root]').count()), 0, 'docklayout root is not mounted in Zen mode')
           const docklayoutResources = yield* Effect.promise(() =>
             page.evaluate(() =>
               performance
@@ -84,18 +68,14 @@ describe('Zen phone mode', () => {
           assert.deepStrictEqual(docklayoutResources, [], 'docklayout is not loaded when opening /?zen=1 on phone')
 
           // Visit every visible dock tab, verifying its view opens, targets >= 44x44 px, and no horizontal overflow.
-          const tabIds = yield* Effect.promise(() =>
-            page.locator('#zen-tabbar button[id]').evaluateAll(nodes => nodes.map(node => node.id)),
-          )
+          const tabIds = yield* Effect.promise(() => page.locator('#zen-tabbar button[id]').evaluateAll(nodes => nodes.map(node => node.id)))
           assert.isAtLeast(tabIds.length, 3, 'Zen dock renders at least 3 tabs')
           for (const tabId of tabIds) {
             yield* Effect.promise(async () => {
               await page.locator(`#${tabId}`).click()
               await page.locator(`#${tabId}[aria-current="true"]`).waitFor({ timeout: 10_000 })
             })
-            const bodyText = yield* Effect.promise(() =>
-              page.locator('[data-zen]').evaluate(node => (node.textContent ?? '').trim().length),
-            )
+            const bodyText = yield* Effect.promise(() => page.locator('[data-zen]').evaluate(node => (node.textContent ?? '').trim().length))
             assert.isAbove(bodyText, 0, `tab ${tabId} renders content`)
             assertTouchAndOverflow(yield* measureZenViewport(page), `Zen tab ${tabId}`)
           }
@@ -127,9 +107,7 @@ describe('Zen phone mode', () => {
           })
           const fullUrl = new URL(page.url())
           assert.strictEqual(fullUrl.searchParams.get('thread'), threadId, 'switching to Full keeps ?thread=')
-          const storedMode = yield* Effect.promise(() =>
-            page.evaluate(() => globalThis.localStorage.getItem('notrecode.ui.mode')),
-          )
+          const storedMode = yield* Effect.promise(() => page.evaluate(() => globalThis.localStorage.getItem('notrecode.ui.mode')))
           assert.strictEqual(storedMode, 'full', 'switching to Full stores per-device mode')
 
           // Desktop viewport opening /?zen=1 falls back to the Full shell.
@@ -139,16 +117,8 @@ describe('Zen phone mode', () => {
             step: 'desktop Full shell loads for /?zen=1',
             locator: desktopPage.locator('#thread-view [data-wb-root]:not([data-wb-loading])'),
           })
-          assert.strictEqual(
-            yield* Effect.promise(() => desktopPage.locator('[data-zen]').count()),
-            0,
-            'Zen does not mount on desktop viewport',
-          )
-          assert.strictEqual(
-            yield* Effect.promise(() => desktopPage.locator('#zen-mode').count()),
-            0,
-            'Zen launcher does not render on desktop viewport',
-          )
+          assert.strictEqual(yield* Effect.promise(() => desktopPage.locator('[data-zen]').count()), 0, 'Zen does not mount on desktop viewport')
+          assert.strictEqual(yield* Effect.promise(() => desktopPage.locator('#zen-mode').count()), 0, 'Zen launcher does not render on desktop viewport')
 
           assert.deepStrictEqual(pageErrors, [], 'no page errors')
           yield* Effect.promise(() => desktopPage.close())

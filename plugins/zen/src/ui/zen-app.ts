@@ -116,6 +116,17 @@ export const ZenAppNoDeps = Def.make({
     },
     RunUpdated: ($, { runId, state, approval }) => $.evolve({ activeRunId: runId, runState: state, pendingApproval: approval, approvalBusy: false }),
     RunCleared: $ => $.evolve({ activeRunId: null, runState: null, pendingApproval: null, approvalBusy: false, streaming: null }),
+    RunFailed: ($, { message }) => {
+      const next = $.evolve({
+        activeRunId: null,
+        runState: null,
+        pendingApproval: null,
+        approvalBusy: false,
+        streaming: null,
+        error: message,
+      })
+      return isQuotaError(message) ? next.run(LoadFallbackAccounts.make()) : next
+    },
     PromptStarted: ($, { threadId, threadTitle, threadProject, runId }) => {
       const switching = $.model.activeThreadId !== threadId
       return $.evolve({
@@ -162,19 +173,20 @@ export const ZenAppNoDeps = Def.make({
     RegistryChanged: ($, { version }) => $.evolve({ registryVersion: version }),
     SelectedTab: ($, { tab }) => $.evolve({ activeTab: tab, screen: 'tabs', diffOpen: false, previewOpen: false }),
     ReturnedToTabs: $ => $.evolve({ screen: 'tabs', diffOpen: false }),
-    SelectedThread: ($, { threadId, title, project }) =>
-      $.evolve({
+    SelectedThread: ($, { threadId, title, project }) => {
+      const sameThread = $.model.activeThreadId === threadId
+      return $.evolve({
         screen: 'thread',
         activeThreadId: threadId,
         activeThreadTitle: title,
         activeThreadProject: project,
-        messages: [],
-        messagesLoading: true,
-        streaming: null,
-        activeRunId: null,
-        runState: null,
-        pendingApproval: null,
-        approvalBusy: false,
+        messages: sameThread ? $.model.messages : [],
+        messagesLoading: sameThread ? $.model.messagesLoading : true,
+        streaming: sameThread ? $.model.streaming : null,
+        activeRunId: sameThread ? $.model.activeRunId : null,
+        runState: sameThread ? $.model.runState : null,
+        pendingApproval: sameThread ? $.model.pendingApproval : null,
+        approvalBusy: sameThread ? $.model.approvalBusy : false,
         diffOpen: false,
         diffLoading: false,
         diffPatch: null,
@@ -205,7 +217,8 @@ export const ZenAppNoDeps = Def.make({
         scrollHidden: false,
         lastScrollTop: 0,
         error: null,
-      }).run(LoadThread.make({ threadId }), LoadActiveRuns.make({ threadId }), LoadWaitingReview.make({ threadId }), SyncThreadUrl.make({ threadId })),
+      }).run(LoadThread.make({ threadId }), LoadActiveRuns.make({ threadId }), LoadWaitingReview.make({ threadId }), SyncThreadUrl.make({ threadId }))
+    },
     StartedNewChat: ($, { project, draft }) =>
       $.evolve({
         screen: 'thread',

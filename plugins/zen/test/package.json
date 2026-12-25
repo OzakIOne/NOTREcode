@@ -8,6 +8,7 @@
     "@effect/ui": "catalog:",
     "@effect/vitest": "catalog:",
     "@notrecode/threads": "workspace:*",
+    "@notrecode/web-testing": "workspace:*",
     "@notrecode/zen": "workspace:*",
     "effect": "catalog:"
   }

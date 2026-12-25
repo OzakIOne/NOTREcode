@@ -11,13 +11,24 @@
         "web": {
           "scenes": ["zen-empty", "zen-loading", "zen-error", "zen-populated", "zen-phone"],
           "screenshots": [
-            "plugins/zen/artifacts/zen-phone-01-threads.png",
-            "plugins/zen/artifacts/zen-phone-02-new-thread.png",
-            "plugins/zen/artifacts/zen-phone-03-chat-dark.png",
-            "plugins/zen/artifacts/zen-phone-04-search.png",
-            "plugins/zen/artifacts/zen-phone-05-usage.png",
-            "plugins/zen/artifacts/zen-phone-06-settings.png",
-            "plugins/zen/artifacts/zen-phone-07-projects.png"
+            "plugins/zen/artifacts/zen-01-threads.webp",
+            "plugins/zen/artifacts/zen-02-projects.webp",
+            "plugins/zen/artifacts/zen-03-project-detail.webp",
+            "plugins/zen/artifacts/zen-04-new-thread.webp",
+            "plugins/zen/artifacts/zen-05-chat-dark.webp",
+            "plugins/zen/artifacts/zen-06-chat-light.webp",
+            "plugins/zen/artifacts/zen-07-search.webp",
+            "plugins/zen/artifacts/zen-08-review.webp",
+            "plugins/zen/artifacts/zen-09-prs.webp",
+            "plugins/zen/artifacts/zen-10-usage.webp",
+            "plugins/zen/artifacts/zen-11-settings.webp",
+            "plugins/zen/artifacts/zen-12-code-reader.webp",
+            "plugins/zen/artifacts/zen-13-empty-no-preview.webp",
+            "plugins/zen/artifacts/zen-14-empty-nothing-to-review.webp",
+            "plugins/zen/artifacts/zen-15-empty-quota-full.webp",
+            "plugins/zen/artifacts/full-01-thread.webp",
+            "plugins/zen/artifacts/full-02-more-drawer.webp",
+            "plugins/zen/artifacts/full-03-phone-nav.webp"
           ],
           "recordings": []
         }
