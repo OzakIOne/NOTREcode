@@ -44,6 +44,8 @@ const projectStyles = {
     alignItems: 'center',
     justifyContent: 'center',
     flex: 'none',
+    minWidth: '44px',
+    minHeight: '44px',
     padding: 0,
     borderWidth: 0,
     borderRadius: 'md',
@@ -198,6 +200,7 @@ const ProjectsTabModel = Schema.Struct({
   loading: Schema.Boolean,
   detailLoading: Schema.Boolean,
   selectedProjectPath: Schema.NullOr(Schema.String),
+  selectedPrId: Schema.NullOr(Schema.String),
   activeSubtab: ProjectSubtab,
   expandedRevisionId: Schema.NullOr(Schema.String),
   imageSheetOpen: Schema.Boolean,
@@ -231,12 +234,20 @@ const ProjectsTabMessage = UiSchema.TaggedEnum({
   },
   ThreadPressed: { threadId: Schema.String, title: Schema.String, project: Schema.String },
   ReviewOpened: { threadId: Schema.String, title: Schema.String, project: Schema.String },
+  PrSelected: { id: Schema.NullOr(Schema.String) },
   PrPressed: {
     threadId: Schema.String,
     repo: Schema.String,
     number: Schema.Int,
     title: Schema.String,
     project: Schema.String,
+  },
+  PrFixPressed: {
+    repo: Schema.String,
+    number: Schema.Int,
+    title: Schema.String,
+    project: Schema.String,
+    failingChecks: Schema.Array(Schema.String),
   },
   NewThreadPressed: { project: Schema.String },
   RevisionToggled: { changeId: Schema.String },
@@ -531,6 +542,7 @@ const ProjectsTabNoDeps = ProjectsTabDef.make({
       loading: true,
       detailLoading: false,
       selectedProjectPath: null,
+      selectedPrId: null,
       activeSubtab: 'overview',
       expandedRevisionId: null,
       imageSheetOpen: false,
@@ -543,6 +555,7 @@ const ProjectsTabNoDeps = ProjectsTabDef.make({
     ProjectOpened: ($, { path }) =>
       $.evolve({
         selectedProjectPath: path,
+        selectedPrId: null,
         activeSubtab: 'overview',
         expandedRevisionId: null,
         detailLoading: true,
@@ -557,6 +570,7 @@ const ProjectsTabNoDeps = ProjectsTabDef.make({
     ProjectClosed: $ =>
       $.evolve({
         selectedProjectPath: null,
+        selectedPrId: null,
         activeSubtab: 'overview',
         expandedRevisionId: null,
         detailLoading: false,
@@ -583,7 +597,18 @@ const ProjectsTabNoDeps = ProjectsTabDef.make({
     },
     ProjectImageSaved: ($, { projects }) => $.evolve({ projects, imageSheetOpen: false, imageDraft: null, imageError: '' }),
     ProjectImageRefused: ($, { message }) => $.evolve({ imageError: message }),
-    SubtabPicked: ($, { subtab }) => $.evolve({ activeSubtab: subtab }),
+    SubtabPicked: ($, { subtab }) => $.evolve({ activeSubtab: subtab, selectedPrId: null }),
+    PrSelected: ($, { id }) => $.evolve({ selectedPrId: id }),
+    PrFixPressed: ($, { repo, number, title, project, failingChecks }) =>
+      $.emit(
+        IslandEvents.RunCommand({
+          command: 'page.thread.new',
+          input: {
+            project,
+            draft: `Fix failing checks on PR ${repo}#${String(number)} (${title})${failingChecks.length > 0 ? `: ${failingChecks.join(', ')}` : ''}`,
+          },
+        }),
+      ),
     DetailLoaded: ($, { threads, prs, reviews, revisions }) => {
       if ($.model.selectedProjectPath === null) return $
       return $.evolve({ detailThreads: threads, prs, reviews, revisions, detailLoading: false })
@@ -704,33 +729,44 @@ const ProjectsTabNoDeps = ProjectsTabDef.make({
         )
 
     const prRow = (pr: PrItem): ProjectChild =>
-      h.button
+      h.div
         .key(pr.id)
-        .attr('type', 'button')
-        .attr('data-zen-project-pr', pr.id)
-        .class(zenStyles.row)
-        .on('click', () =>
-          ProjectsTabMessage.PrPressed({
-            threadId: pr.threadId,
-            repo: pr.repo,
-            number: pr.number,
-            title: pr.title,
-            project: selectedPath,
-          }),
-        )
+        .class(projectStyles.revisionBlock)
         .children(
-          h.span
-            .class(zenStyles.rowBody)
+          h.button
+            .attr('type', 'button')
+            .attr('data-zen-project-pr', pr.id)
+            .class(zenStyles.row)
+            .on('click', () => ProjectsTabMessage.PrSelected({ id: pr.id }))
             .children(
-              h.span.class(zenStyles.rowTop).children(h.span.class(zenStyles.rowTitle).children(pr.title)),
-              h.span.class(zenStyles.rowMeta).children(prMeta(pr)),
+              h.span
+                .class(zenStyles.rowBody)
+                .children(
+                  h.span.class(zenStyles.rowTop).children(h.span.class(zenStyles.rowTitle).children(pr.title)),
+                  h.span.class(zenStyles.rowMeta).children(prMeta(pr)),
+                ),
+              h.span
+                .class(zenStyles.rowTrail)
+                .children(
+                  h.span.class(zenStyles.badge).attr('data-checks', pr.checks).children(checkLabels[pr.checks]),
+                  pr.updatedAt !== null && h.span.class(zenStyles.rowTime).children(formatRelativeTime(pr.updatedAt)),
+                ),
             ),
-          h.span
-            .class(zenStyles.rowTrail)
-            .children(
-              h.span.class(zenStyles.badge).attr('data-checks', pr.checks).children(checkLabels[pr.checks]),
-              pr.updatedAt !== null && h.span.class(zenStyles.rowTime).children(formatRelativeTime(pr.updatedAt)),
-            ),
+          pr.checks === 'failing' &&
+            h.button
+              .attr('type', 'button')
+              .attr('data-zen-pr-fix', pr.id)
+              .class(zenStyles.actionSecondary)
+              .on('click', () =>
+                ProjectsTabMessage.PrFixPressed({
+                  repo: pr.repo,
+                  number: pr.number,
+                  title: pr.title,
+                  project: selectedPath,
+                  failingChecks: [...pr.failingChecks],
+                }),
+              )
+              .children('Ask an agent to fix it'),
         )
 
     const reviewRow = (review: PendingReviewValue, threadTitle: string): ProjectChild =>
@@ -764,11 +800,25 @@ const ProjectsTabNoDeps = ProjectsTabDef.make({
           h.span.class(zenStyles.rowMeta).children(revisionMeta(revision)),
         )
 
-    const section = (key: string, title: string, items: ReadonlyArray<ProjectChild>): ProjectChild =>
-      h.section
-        .key(key)
-        .class(zenStyles.section)
-        .children(h.h2.class(zenStyles.sectionTitle).children(title), h.div.class(zenStyles.sectionList).children(...items))
+    const section = (
+      key: string,
+      title: string,
+      items: ReadonlyArray<ProjectChild>,
+      jump?: { readonly label: string; readonly subtab: ProjectSubtabValue },
+    ): ProjectChild =>
+      h.section.key(key).class(zenStyles.section).children(
+        h.div.class(zenStyles.sectionHeadRow).children(
+          h.h2.class(zenStyles.sectionTitle).children(title),
+          jump !== undefined &&
+            h.button
+              .attr('type', 'button')
+              .attr('data-zen-project-jump', jump.subtab)
+              .class(zenStyles.ghostControl)
+              .on('click', () => ProjectsTabMessage.SubtabPicked({ subtab: jump.subtab }))
+              .children(jump.label),
+        ),
+        h.div.class(zenStyles.sectionList).children(...items),
+      )
 
     const overviewView = (): ReadonlyArray<ProjectChild> => {
       const waitingThreads = projectThreads.filter(thread => thread.state === 'waiting' || thread.waitingOn !== '')
@@ -818,9 +868,11 @@ const ProjectsTabNoDeps = ProjectsTabDef.make({
 
       return [
         ...(needsReviewRows.length > 0 ? [section('needs-review', 'Needs review', needsReviewRows)] : []),
-        ...(workingThreads.length > 0 ? [section('working-now', 'Working now', workingThreads.map(threadRow))] : []),
-        ...(openPrs.length > 0 ? [section('open-prs', 'Open pull requests', openPrs.map(prRow))] : []),
-        ...(recentRows.length > 0 ? [section('recent-history', 'Recent history', recentRows)] : []),
+        ...(workingThreads.length > 0 ? [section('working-now', 'Working now', workingThreads.map(threadRow), { label: 'All threads', subtab: 'threads' })] : []),
+        ...(openPrs.length > 0
+          ? [section('open-prs', 'Open pull requests', openPrs.map(prRow), { label: `${String(openPrs.length)} open`, subtab: 'prs' })]
+          : []),
+        ...(recentRows.length > 0 ? [section('recent-history', 'Recent history', recentRows, { label: 'All', subtab: 'history' })] : []),
       ]
     }
 
@@ -836,8 +888,64 @@ const ProjectsTabNoDeps = ProjectsTabDef.make({
 
     const prsView = (): ReadonlyArray<ProjectChild> => {
       const matchingPrs = model.prs.filter(pr => prMatchesProject(pr, selectedPath, selectedName, threadIds))
+      const selectedPr = model.selectedPrId === null ? undefined : matchingPrs.find(pr => pr.id === model.selectedPrId)
+      if (selectedPr !== undefined) {
+        return [
+          h.div.key('pr-detail').class(zenStyles.section).children(
+            h.button
+              .attr('type', 'button')
+              .attr('data-zen-project-pr-back', '')
+              .class(zenStyles.ghostControl)
+              .on('click', () => ProjectsTabMessage.PrSelected({ id: null }))
+              .children(glyph(iconMasks.arrowLeft), 'Back to pull requests'),
+            h.div.class(zenStyles.detailSection).children(
+              h.h2.class(zenStyles.detailTitle).children(selectedPr.title),
+              h.span.class(zenStyles.detailMeta).children(prMeta(selectedPr)),
+              h.p.class(zenStyles.detailText).children(selectedPr.summary === '' ? 'No summary yet.' : selectedPr.summary),
+              selectedPr.failingChecks.length > 0 &&
+                h.ul.class(zenStyles.checkList).children(
+                  ...selectedPr.failingChecks.map((check, index) =>
+                    h.li
+                      .key(`${selectedPr.id}-fail-${String(index)}`)
+                      .class(zenStyles.checkItem)
+                      .children(check),
+                  ),
+                ),
+              h.div.class(zenStyles.approvalActions).children(
+                h.button
+                  .attr('type', 'button')
+                  .attr('data-zen-project-pr-open', selectedPr.id)
+                  .class(zenStyles.actionPrimary)
+                  .on('click', () =>
+                    ProjectsTabMessage.PrPressed({
+                      threadId: selectedPr.threadId,
+                      repo: selectedPr.repo,
+                      number: selectedPr.number,
+                      title: selectedPr.title,
+                      project: selectedPath,
+                    }),
+                  )
+                  .children(selectedPr.threadId !== '' ? 'Open thread' : 'Work on PR'),
+                selectedPr.url !== null &&
+                  selectedPr.url !== '' &&
+                  h.a
+                    .attr('href', selectedPr.url)
+                    .attr('target', '_blank')
+                    .attr('rel', 'noopener noreferrer')
+                    .class(zenStyles.detailLink)
+                    .children('Open on GitHub'),
+              ),
+            ),
+          ),
+        ]
+      }
       if (matchingPrs.length === 0) return [h.p.class(zenStyles.emptyNote).children('No pull requests for this project.')]
-      return [h.div.class(zenStyles.sectionList).children(...matchingPrs.map(prRow))]
+      const openPrs = filterPrs(matchingPrs, 'open')
+      const closedPrs = matchingPrs.filter(pr => !openPrs.includes(pr))
+      return [
+        ...(openPrs.length > 0 ? [section('project-prs-open', `Open (${String(openPrs.length)})`, openPrs.map(prRow))] : []),
+        ...(closedPrs.length > 0 ? [section('project-prs-closed', 'Merged & closed', closedPrs.map(prRow))] : []),
+      ]
     }
 
     const historyView = (): ReadonlyArray<ProjectChild> => {
@@ -862,18 +970,32 @@ const ProjectsTabNoDeps = ProjectsTabDef.make({
                 .children(
                   h.h2.class(zenStyles.detailLabel).children('Revision'),
                   h.p.class(zenStyles.detailText).children(revision.description === '' ? 'No description.' : revision.description),
-                  h.button
-                    .attr('type', 'button')
-                    .attr('data-zen-revision-work', revision.changeId)
-                    .class(zenStyles.detailLink)
-                    .on('click', () =>
-                      ProjectsTabMessage.WorkRevisionPressed({
-                        project: selectedPath,
-                        changeId: revision.changeId,
-                        description: revision.description,
-                      }),
-                    )
-                    .children('Work on revision'),
+                  h.div.class(zenStyles.approvalActions).children(
+                    h.button
+                      .attr('type', 'button')
+                      .attr('data-zen-revision-preview', revision.changeId)
+                      .class(zenStyles.actionPrimary)
+                      .on('click', () =>
+                        ProjectsTabMessage.WorkRevisionPressed({
+                          project: selectedPath,
+                          changeId: revision.changeId,
+                          description: `Open a preview for revision ${revision.shortId}: ${revision.description}`,
+                        }),
+                      )
+                      .children('Open in preview'),
+                    h.button
+                      .attr('type', 'button')
+                      .attr('data-zen-revision-work', revision.changeId)
+                      .class(zenStyles.actionSecondary)
+                      .on('click', () =>
+                        ProjectsTabMessage.WorkRevisionPressed({
+                          project: selectedPath,
+                          changeId: revision.changeId,
+                          description: revision.description,
+                        }),
+                      )
+                      .children('Work on revision'),
+                  ),
                 ),
           )
       })
@@ -947,14 +1069,29 @@ const ProjectsTabNoDeps = ProjectsTabDef.make({
                 ? h.span.children(initialsOf(selectedName))
                 : h.img.attr('src', previewImage).attr('alt', '').class(projectStyles.imagePreviewPic),
             ),
+          h.p.class(zenStyles.detailHint).children('Shown in Threads, History and Review.'),
           model.imageError !== '' && h.p.attr('role', 'alert').class(projectStyles.imageError).children(model.imageError),
           h.div.class(projectStyles.imageActions).children(
             h.label.class(zenStyles.actionSecondary).children(
-              'Choose photo',
+              'Choose from photos',
               h.input
                 .attr('id', 'zen-project-image-input')
                 .attr('type', 'file')
                 .attr('accept', projectImageAccept)
+                .class(projectStyles.fileInput)
+                .value('')
+                .on('change', ({ files }) => {
+                  const [file] = files
+                  return file === undefined ? undefined : ProjectsTabMessage.ProjectImageFilePicked({ file })
+                }),
+            ),
+            h.label.class(zenStyles.actionSecondary).children(
+              'Take a photo',
+              h.input
+                .attr('id', 'zen-project-camera-input')
+                .attr('type', 'file')
+                .attr('accept', 'image/*')
+                .attr('capture', 'environment')
                 .class(projectStyles.fileInput)
                 .value('')
                 .on('change', ({ files }) => {

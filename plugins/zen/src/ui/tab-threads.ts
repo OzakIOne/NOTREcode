@@ -42,6 +42,7 @@ const ThreadsTabModel = Schema.Struct({
   sortOpen: Schema.Boolean,
   groupBy: ThreadGroupBy,
   sortBy: ThreadSortBy,
+  collapsedProjects: Schema.Array(Schema.String),
   query: Schema.String,
   selectedProject: Schema.String,
   statusFilter: ThreadStatusFilter,
@@ -61,6 +62,7 @@ const ThreadsTabMessage = UiSchema.TaggedEnum({
   SortToggled: { open: Schema.Boolean },
   GroupByPicked: { groupBy: ThreadGroupBy },
   SortByPicked: { sortBy: ThreadSortBy },
+  ProjectGroupToggled: { key: Schema.String },
   QuotaPressed: {},
   QueryTyped: { query: Schema.String },
   ProjectPicked: { project: Schema.String },
@@ -202,8 +204,9 @@ const ThreadsTabNoDeps = ThreadsTabDef.make({
       loading: true,
       searchOpen: false,
       sortOpen: false,
-      groupBy: 'state',
-      sortBy: 'needs-you',
+      groupBy: 'project',
+      sortBy: 'recent',
+      collapsedProjects: [],
       query: '',
       selectedProject: '',
       statusFilter: 'all',
@@ -215,6 +218,12 @@ const ThreadsTabNoDeps = ThreadsTabDef.make({
     SortToggled: ($, { open }) => $.evolve({ sortOpen: open }),
     GroupByPicked: ($, { groupBy }) => $.evolve({ groupBy }),
     SortByPicked: ($, { sortBy }) => $.evolve({ sortBy }),
+    ProjectGroupToggled: ($, { key }) =>
+      $.evolve({
+        collapsedProjects: $.model.collapsedProjects.includes(key)
+          ? $.model.collapsedProjects.filter(entry => entry !== key)
+          : [...$.model.collapsedProjects, key],
+      }),
     QuotaPressed: $ => $.emit(IslandEvents.Answered({ value: { _zen: 'selectTab', tab: 'zen.tab.usage' } })),
     QueryTyped: ($, { query }) => $.evolve({ query }),
     ProjectPicked: ($, { project }) => $.evolve({ selectedProject: project, loading: true }).run(LoadThreads.make({ project })),
@@ -277,12 +286,29 @@ const ThreadsTabNoDeps = ThreadsTabDef.make({
       { key: 'active', title: 'Active', items: groups.active },
       { key: 'settled', title: 'Settled', items: groups.settled },
     ]
+    const pinnedReview = model.groupBy === 'project' ? sortedThreads.filter(threadNeedsYou) : []
+    const nonPinned = model.groupBy === 'project' ? sortedThreads.filter(thread => !threadNeedsYou(thread)) : sortedThreads
     const sections: ReadonlyArray<ThreadSection> =
       model.groupBy === 'project'
-        ? projectSections(sortedThreads)
+        ? [...(pinnedReview.length > 0 ? [{ key: 'ready-review', title: 'Ready for your review', items: pinnedReview }] : []), ...projectSections(nonPinned)]
         : model.groupBy === 'none'
           ? [{ key: 'all', title: '', items: sortedThreads }]
           : stateSections
+
+    const groupLabel = model.groupBy === 'project' ? 'By project' : model.groupBy === 'state' ? 'By state' : 'Flat'
+    const sortLabel = model.sortBy === 'needs-you' ? 'needs you first' : model.sortBy === 'name' ? 'name' : 'recent'
+    const activeCount = visibleThreads.filter(thread => !thread.settled).length
+    const summaryStrip = h.div
+      .attr('data-zen-threads-summary', '')
+      .class(zenStyles.filterStrip)
+      .children(
+        h.button
+          .attr('type', 'button')
+          .class(zenStyles.ghostControl)
+          .on('click', () => ThreadsTabMessage.SortToggled({ open: !model.sortOpen }))
+          .children(`${groupLabel}, ${sortLabel}`),
+        h.span.class(zenStyles.detailMeta).children(`${String(activeCount)} active`),
+      )
 
     const quotaAvailable = pageSlots.ordered('zen.tabs', {}).some(entry => entry.id === 'zen.tab.usage')
 
@@ -391,22 +417,38 @@ const ThreadsTabNoDeps = ThreadsTabDef.make({
 
     const body = h.div.class(zenStyles.tabBody).children(
       emptyOrLoading,
-      ...sections.flatMap(section =>
-        section.items.length === 0
-          ? []
-          : [
-              h.section
-                .key(section.key)
-                .class(zenStyles.section)
-                .children(
-                  ...(section.title === '' ? [] : [h.h2.class(zenStyles.sectionTitle).children(section.title)]),
-                  h.div.class(zenStyles.sectionList).children(...section.items.map(threadRow)),
-                ),
-            ],
-      ),
+      ...sections.flatMap(section => {
+        if (section.items.length === 0) return []
+        const isCollapsible = section.key.startsWith('project-')
+        const collapsed = isCollapsible && model.collapsedProjects.includes(section.key)
+        return [
+          h.section
+            .key(section.key)
+            .class(zenStyles.section)
+            .children(
+              ...(section.title === ''
+                ? []
+                : isCollapsible
+                  ? [
+                      h.button
+                        .attr('type', 'button')
+                        .attr('data-zen-project-group', section.key)
+                        .attr('aria-expanded', collapsed ? 'false' : 'true')
+                        .class(zenStyles.ghostControl)
+                        .on('click', () => ThreadsTabMessage.ProjectGroupToggled({ key: section.key }))
+                        .children(
+                          h.span.class(zenStyles.sectionTitle).children(section.title),
+                          h.span.class(zenStyles.chipCount).children(String(section.items.length)),
+                        ),
+                    ]
+                  : [h.h2.class(zenStyles.sectionTitle).children(section.title)]),
+              ...(collapsed ? [] : [h.div.class(zenStyles.sectionList).children(...section.items.map(threadRow))]),
+            ),
+        ]
+      }),
     )
 
-    return h.div.class(zenStyles.tabsScreen).children(header, sortBar, searchBar, filterStrip, body)
+    return h.div.class(zenStyles.tabsScreen).children(header, summaryStrip, sortBar, searchBar, filterStrip, body)
   },
 })
 

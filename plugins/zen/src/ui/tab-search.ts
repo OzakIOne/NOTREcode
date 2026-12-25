@@ -188,6 +188,8 @@ const scopeFilters: ReadonlyArray<{ readonly value: SearchScope; readonly label:
 const SearchTabModel = Schema.Struct({
   query: Schema.String,
   scope: SearchScope,
+  activeCategory: Schema.NullOr(Schema.String),
+  projectFilter: Schema.NullOr(Schema.String),
   pins: Schema.Array(Schema.String),
   projects: Schema.Array(ZenProject),
   projectsLoaded: Schema.Boolean,
@@ -202,6 +204,8 @@ const SearchTabMessage = UiSchema.TaggedEnum({
   SearchLoaded: { query: Schema.String, hits: Schema.Array(SearchResult) },
   QueryTyped: { query: Schema.String },
   ScopePicked: { scope: SearchScope },
+  CategoryPicked: { category: Schema.NullOr(Schema.String) },
+  ProjectFilterPicked: { project: Schema.NullOr(Schema.String) },
   PinToggled: { id: Schema.String },
   RegistryChanged: { version: Schema.Int },
   ThemeCycled: {},
@@ -288,6 +292,8 @@ const SearchTabNoDeps = SearchTabDef.make({
     $.set({
       query: '',
       scope: 'all',
+      activeCategory: null,
+      projectFilter: null,
       pins: readPins(),
       projects: [],
       projectsLoaded: false,
@@ -309,6 +315,8 @@ const SearchTabNoDeps = SearchTabDef.make({
       return $.evolve({ query, hits: [], searching: true }).run(LoadSearch.make({ query: normalized }))
     },
     ScopePicked: ($, { scope }) => $.evolve({ scope }),
+    CategoryPicked: ($, { category }) => $.evolve({ activeCategory: category }),
+    ProjectFilterPicked: ($, { project }) => $.evolve({ projectFilter: project }),
     PinToggled: ($, { id }) => {
       const pins = togglePin($.model.pins, id)
       writePins(pins)
@@ -410,17 +418,26 @@ const SearchTabNoDeps = SearchTabDef.make({
       const name = project.name === '' ? projectLabel(project.path) : project.name
       const threadsText = `${String(project.threads)} ${project.threads === 1 ? 'thread' : 'threads'}`
       const meta = `${threadsText} · ${formatRelativeTime(project.lastUsedAt)}`
-      return h.button
+      return h.div
         .key(project.path)
-        .attr('type', 'button')
         .attr('data-zen-search-project', project.path)
         .class(zenStyles.row)
-        .on('click', () => SearchTabMessage.ProjectStarted({ project: project.path }))
         .children(
-          glyph(iconMasks.folder),
-          h.span
+          h.button
+            .attr('type', 'button')
             .class(zenStyles.rowBody)
-            .children(h.span.class(zenStyles.rowTop).children(h.span.class(zenStyles.rowTitle).children(name)), h.span.class(zenStyles.rowMeta).children(meta)),
+            .style({ borderWidth: '0', backgroundColor: 'transparent', color: 'inherit', font: 'inherit', padding: '0', cursor: 'pointer' })
+            .on('click', () => SearchTabMessage.ProjectStarted({ project: project.path }))
+            .children(
+              h.span.class(zenStyles.rowTop).children(glyph(iconMasks.folder), h.span.class(zenStyles.rowTitle).children(name)),
+              h.span.class(zenStyles.rowMeta).children(meta),
+            ),
+          h.button
+            .attr('type', 'button')
+            .attr('data-zen-search-in-project', project.path)
+            .class(zenStyles.ghostControl)
+            .on('click', () => SearchTabMessage.ProjectFilterPicked({ project: project.path }))
+            .children('Search in'),
         )
     }
 
@@ -439,22 +456,49 @@ const SearchTabNoDeps = SearchTabDef.make({
     const searchBar = h.div.class(zenStyles.searchBar).children(
       h.div.class(zenStyles.searchWrap).children(
         h.span.attr('aria-hidden', 'true').class(`${iconMasks.search} ${zenStyles.searchIcon}`),
+        model.projectFilter !== null &&
+          h.button
+            .attr('type', 'button')
+            .attr('data-zen-search-project-chip', model.projectFilter)
+            .class(zenStyles.chip)
+            .on('click', () => SearchTabMessage.ProjectFilterPicked({ project: null }))
+            .children(`${projectLabel(model.projectFilter)} ×`),
         h.input
           .attr('id', 'zen-search-tab-input')
           .attr('type', 'search')
           .attr('aria-label', 'Search everything')
-          .attr('placeholder', 'Search everything...')
+          .attr('placeholder', model.projectFilter === null ? 'Search everything...' : `Search in ${projectLabel(model.projectFilter)}...`)
           .class(zenStyles.searchInput)
           .value(model.query)
           .on('input', ({ value }) => SearchTabMessage.QueryTyped({ query: value })),
       ),
     )
 
-    const scopeStrip = h.div
-      .class(zenStyles.filterStrip)
-      .attr('role', 'group')
-      .attr('aria-label', 'Search scope')
-      .children(...scopeFilters.map(entry => scopeChip(entry.value, entry.label)))
+    const categoryChip = (value: string | null, label: string) =>
+      h.button
+        .key(value ?? 'all')
+        .attr('type', 'button')
+        .attr('data-zen-category-jump', value ?? 'all')
+        .attr('aria-pressed', model.activeCategory === value ? 'true' : 'false')
+        .class(zenStyles.chip)
+        .on('click', () => SearchTabMessage.CategoryPicked({ category: value }))
+        .children(label)
+
+    const scopeStrip = liveSearch
+      ? h.div
+          .class(zenStyles.filterStrip)
+          .attr('role', 'group')
+          .attr('aria-label', 'Search scope')
+          .children(...scopeFilters.map(entry => scopeChip(entry.value, entry.label)))
+      : h.div
+          .class(zenStyles.filterStrip)
+          .attr('role', 'group')
+          .attr('aria-label', 'Categories')
+          .children(
+            categoryChip(null, 'All'),
+            ...(pinnedFeatures.length > 0 ? [categoryChip('Pinned', 'Pinned')] : []),
+            ...zenCategories.map(category => categoryChip(category, category)),
+          )
 
     const pinnedSection =
       pinnedFeatures.length === 0
@@ -470,7 +514,14 @@ const SearchTabNoDeps = SearchTabDef.make({
               ),
           ]
 
-    const featureSections = zenCategories.flatMap(category => {
+    const visibleCategories =
+      model.activeCategory === null
+        ? zenCategories
+        : model.activeCategory === 'Pinned'
+          ? []
+          : zenCategories.filter(category => category === model.activeCategory)
+
+    const featureSections = visibleCategories.flatMap(category => {
       const items = features.filter(feature => feature.category === category)
       if (items.length === 0) return []
       return [
@@ -528,6 +579,13 @@ const SearchTabNoDeps = SearchTabDef.make({
                 ),
             ),
           h.button
+            .key('open-settings')
+            .attr('type', 'button')
+            .attr('data-zen-quick', 'open-settings')
+            .class(zenStyles.row)
+            .on('click', () => SearchTabMessage.TabSelected({ tab: 'zen.tab.settings' }))
+            .children(glyph(iconMasks.settings), h.span.class(zenStyles.rowBody).children(h.span.class(zenStyles.rowTitle).children('Open settings'))),
+          h.button
             .key('open-full')
             .attr('type', 'button')
             .attr('data-zen-quick', 'open-full')
@@ -538,16 +596,22 @@ const SearchTabNoDeps = SearchTabDef.make({
       )
 
     const directorySections = [
-      ...(showsFeatures ? pinnedSection : []),
-      ...(showsFeatures && featureSections.length === 0 ? [h.p.key('features-empty').class(zenStyles.emptyNote).children('No features available yet.')] : []),
+      ...(showsFeatures && (model.activeCategory === null || model.activeCategory === 'Pinned') ? pinnedSection : []),
+      ...(showsFeatures && model.activeCategory === null && featureSections.length === 0
+        ? [h.p.key('features-empty').class(zenStyles.emptyNote).children('No features available yet.')]
+        : []),
       ...(showsFeatures ? featureSections : []),
       ...directoryProjectSections(),
       quickActions,
     ]
 
-    const featureMatches = showsFeatures ? features.filter(feature => matchesFeature(feature, queryLower)) : []
-    const projectMatches = showsProjects ? model.projects.filter(project => matchesProject(project, queryLower)) : []
-    const threadMatches = showsThreads ? model.hits : []
+    const featureMatches = showsFeatures && model.projectFilter === null ? features.filter(feature => matchesFeature(feature, queryLower)) : []
+    const projectMatches = showsProjects && model.projectFilter === null ? model.projects.filter(project => matchesProject(project, queryLower)) : []
+    const threadMatches = showsThreads
+      ? model.projectFilter === null
+        ? model.hits
+        : model.hits.filter(hit => (hit.project ?? '') === model.projectFilter)
+      : []
     const hasMatches = threadMatches.length > 0 || featureMatches.length > 0 || projectMatches.length > 0
 
     const searchThreadsSection =
@@ -600,7 +664,7 @@ const SearchTabNoDeps = SearchTabDef.make({
               .attr('data-zen-search-fallback', '')
               .class(zenStyles.section)
               .children(
-                h.h2.class(zenStyles.sectionTitle).children('Nothing matches — Take it from here'),
+                h.h2.class(zenStyles.sectionTitle).children(`Nothing matches "${trimmedQuery}" — Take it from here`),
                 h.div.class(zenStyles.inlineChipRow).children(
                   h.button
                     .key('draft')
@@ -610,16 +674,34 @@ const SearchTabNoDeps = SearchTabDef.make({
                     .on('click', () => SearchTabMessage.DraftStarted({ draft: trimmedQuery }))
                     .children('Draft new thread'),
                   h.button
+                    .key('ask-agent')
+                    .attr('type', 'button')
+                    .attr('data-zen-search-action', 'ask')
+                    .class(zenStyles.actionSecondary)
+                    .on('click', () => SearchTabMessage.DraftStarted({ draft: `Help me find or work on: ${trimmedQuery}` }))
+                    .children('Ask the agent'),
+                  h.button
                     .key('full')
                     .attr('type', 'button')
                     .attr('data-zen-search-action', 'full')
-                    .class(zenStyles.actionSecondary)
+                    .class(zenStyles.ghostControl)
                     .on('click', () => SearchTabMessage.FullOpened())
                     .children('Open Full workspace'),
                 ),
               ),
           ]
-        : []
+        : [
+            h.button
+              .key('ask-agent-live')
+              .attr('type', 'button')
+              .attr('data-zen-search-ask-agent', '')
+              .class(zenStyles.row)
+              .on('click', () => SearchTabMessage.DraftStarted({ draft: `Ask about "${trimmedQuery}"` }))
+              .children(
+                glyph(iconMasks.chat),
+                h.span.class(zenStyles.rowBody).children(h.span.class(zenStyles.rowTitle).children(`Ask the agent about "${trimmedQuery}"`)),
+              ),
+          ]
 
     const liveSections = [
       ...(model.searching && hasMatches === false && showsThreads

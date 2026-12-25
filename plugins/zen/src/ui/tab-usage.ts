@@ -254,24 +254,59 @@ const UsageTabNoDeps = UsageTabDef.make({
         )
     }
 
-    const accountCard = (account: UsageAccount) =>
-      h.article
+    const primaryAccount = model.accounts.find(account => account.enabled && !account.exhausted) ?? model.accounts[0]
+
+    const accountCard = (account: UsageAccount) => {
+      const isPrimary = primaryAccount !== undefined && primaryAccount.id === account.id
+      const minLeft = account.windows.reduce((min, win) => Math.min(min, win.leftPercent), 100)
+      const almostFull = !account.exhausted && account.windows.length > 0 && minLeft < 20
+      const statusBadge = isPrimary ? 'In use' : account.exhausted ? 'Exhausted' : almostFull ? 'Almost full' : ''
+      return h.article
         .key(account.id)
         .attr('data-zen-account', account.id)
         .class(zenStyles.usageCard)
         .children(
-          h.div
-            .class(zenStyles.usageCardHead)
-            .children(
-              h.span.class(zenStyles.usageName).children(account.displayName === '' ? account.id : account.displayName),
+          h.div.class(zenStyles.usageCardHead).children(
+            h.span.class(zenStyles.usageName).children(account.displayName === '' ? account.id : account.displayName),
+            h.div.class(zenStyles.inlineChipRow).children(
+              statusBadge !== '' && h.span.class(zenStyles.badge).children(statusBadge),
               h.span.class(zenStyles.usagePlan).children(account.plan ?? account.kind),
             ),
+          ),
           ...account.windows.map(quotaRow),
           account.windows.length === 0 &&
             h.p
               .class(zenStyles.detailHint)
               .children(account.exhausted ? 'Exhausted' : account.state === 'unreported' ? 'Quota not reported.' : 'No quota windows.'),
         )
+    }
+
+    const heroCard = (): ReadonlyArray<UsageChild> => {
+      if (primaryAccount === undefined) return []
+      const firstWindow = primaryAccount.windows[0]
+      const usedPct = firstWindow === undefined ? null : Math.max(0, Math.min(100, Math.round(100 - firstWindow.leftPercent)))
+      const countdown = firstWindow === undefined || firstWindow.resetsAt === null ? '' : formatResetCountdown(firstWindow.resetsAt, now)
+      const name = primaryAccount.displayName === '' ? primaryAccount.id : primaryAccount.displayName
+      return [
+        h.section
+          .key('quota-hero')
+          .attr('data-zen-quota-hero', primaryAccount.id)
+          .class(zenStyles.usageCard)
+          .children(
+            h.div.class(zenStyles.usageCardHead).children(
+              h.span.class(zenStyles.usageName).children(`Next turn uses ${name}`),
+              usedPct !== null && h.span.class(zenStyles.summaryValue).children(`${String(usedPct)}%`),
+            ),
+            h.p
+              .class(zenStyles.detailHint)
+              .children(
+                usedPct === null
+                  ? 'Active account for the next turn.'
+                  : `${String(usedPct)}% of this session is used.${countdown === '' ? '' : ` Resets in ${countdown}.`}`,
+              ),
+          ),
+      ]
+    }
 
     const limitsView = (): ReadonlyArray<UsageChild> => {
       if (model.loading && model.accounts.length === 0) {
@@ -283,7 +318,7 @@ const UsageTabNoDeps = UsageTabDef.make({
           h.p.class(zenStyles.detailHint).children('Connect a provider in Full workspace Settings or run notre accounts adopt.'),
         ]
       }
-      return model.accounts.map(accountCard)
+      return [...heroCard(), ...model.accounts.map(accountCard)]
     }
 
     const totalsCard = (totals: UsageTotals): UsageChild => {

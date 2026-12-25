@@ -264,20 +264,26 @@ const ReviewTabNoDeps = ReviewTabDef.make({
           h.div.class(reviewStyles.actions).children(
             h.button
               .attr('type', 'button')
-              .attr('data-zen-review-action', 'open-thread')
-              .class(zenStyles.ghostControl)
+              .attr('data-zen-review-action', 'open-preview')
+              .class(zenStyles.actionPrimary)
               .on('click', () => ReviewTabMessage.ThreadOpened({ threadId: review.threadId, title: review.title }))
-              .children('Open thread'),
+              .children('Open in preview'),
+            h.button
+              .attr('type', 'button')
+              .attr('data-zen-review-action', 'see-diff')
+              .class(zenStyles.actionSecondary)
+              .on('click', () => ReviewTabMessage.ThreadOpened({ threadId: review.threadId, title: review.title }))
+              .children('See diff'),
             h.button
               .attr('type', 'button')
               .attr('data-zen-review-action', 'accept')
-              .class(zenStyles.actionPrimary)
+              .class(zenStyles.ghostControl)
               .on('click', () => ReviewTabMessage.AcceptPressed({ reviewId: review.id }))
               .children('Accept'),
             h.button
               .attr('type', 'button')
               .attr('data-zen-review-action', 'request-changes')
-              .class(zenStyles.actionSecondary)
+              .class(zenStyles.ghostControl)
               .on('click', () => ReviewTabMessage.RequestChangesPressed({ reviewId: review.id }))
               .children('Request changes'),
             h.button
@@ -317,9 +323,10 @@ const ReviewTabNoDeps = ReviewTabDef.make({
         h.p.class(zenStyles.emptyHint).children('A finished change shows up here with its preview.'),
       )
 
+    const waitingCountLabel = `${String(waiting.length)} ${waiting.length === 1 ? 'change waits' : 'changes wait'} for you`
     const waitingSection = h.section
       .class(zenStyles.section)
-      .children(h.h2.class(zenStyles.sectionTitle).children('Waiting for you'), h.div.class(zenStyles.sectionList).children(...waiting.map(waitingCard)))
+      .children(h.h2.class(zenStyles.sectionTitle).children(waitingCountLabel), h.div.class(zenStyles.sectionList).children(...waiting.map(waitingCard)))
 
     const decidedSection = h.section
       .class(zenStyles.section)

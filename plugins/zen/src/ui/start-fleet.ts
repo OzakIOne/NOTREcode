@@ -86,6 +86,9 @@ const StartFleetNoDeps = StartFleetDef.make({
         .on('click', StartFleetMessage.Picked({ host: value }))
         .children(label, offline && h.span.class(zenStyles.chipCount).children('offline'))
     const selectedHost = model.selectedHost === 'local' ? undefined : model.hosts.find(entry => entry.id === model.selectedHost)
+    const fallbackOnlineHost = model.hosts.find(entry => entry.id !== model.selectedHost && !hostIsOffline(entry))
+    const fallbackId = fallbackOnlineHost === undefined ? 'local' : fallbackOnlineHost.id
+    const fallbackName = fallbackOnlineHost === undefined ? 'Local' : hostLabel(fallbackOnlineHost)
     const offlineBanner =
       selectedHost !== undefined && hostIsOffline(selectedHost)
         ? h.div
@@ -93,14 +96,14 @@ const StartFleetNoDeps = StartFleetDef.make({
             .class(zenStyles.detailSection)
             .children(
               h.p.class(zenStyles.detailLabel).children(hostLabel(selectedHost) + ' is offline'),
-              h.p.class(zenStyles.detailHint).children('Your text is kept. Pick another machine to run.'),
+              h.p.class(zenStyles.detailHint).children(`Your text is kept. ${fallbackName} is available right now.`),
               h.div.class(zenStyles.inlineChipRow).children(
                 h.button
                   .attr('type', 'button')
                   .attr('data-zen-host-use-local', '')
                   .class(zenStyles.actionPrimary)
-                  .on('click', () => StartFleetMessage.UseLocalPressed())
-                  .children('Use Local'),
+                  .on('click', () => (fallbackId === 'local' ? StartFleetMessage.UseLocalPressed() : StartFleetMessage.Picked({ host: fallbackId })))
+                  .children(`Use ${fallbackName}`),
                 h.button
                   .attr('type', 'button')
                   .attr('data-zen-host-pick', '')
@@ -121,11 +124,15 @@ const StartFleetNoDeps = StartFleetDef.make({
         .children(h.span.attr('aria-hidden', 'true').class(iconMasks.globe), `on ${name}`),
       offlineBanner,
       model.pickerOpen &&
-        h.div
-          .class(zenStyles.inlineChipRow)
-          .attr('role', 'group')
-          .attr('aria-label', 'Fleet host')
-          .children(chip('Local', 'local'), ...model.hosts.map(host => chip(hostLabel(host), host.id, hostIsOffline(host)))),
+        h.div.class(zenStyles.detailSection).children(
+          h.span.class(zenStyles.detailLabel).children('Runs on'),
+          h.p.class(zenStyles.detailHint).children('The thread stays here. Only its agent works on the machine you pick.'),
+          h.div
+            .class(zenStyles.inlineChipRow)
+            .attr('role', 'group')
+            .attr('aria-label', 'Fleet host')
+            .children(chip('Local', 'local'), ...model.hosts.map(host => chip(hostLabel(host), host.id, hostIsOffline(host)))),
+        ),
     )
   },
 })

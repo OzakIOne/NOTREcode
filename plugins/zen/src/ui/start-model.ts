@@ -285,10 +285,17 @@ const StartModelNoDeps = StartModelDef.make({
     ToggledPicker: ($, { open }) => $.evolve({ pickerOpen: open }),
     QueryTyped: ($, { query }) => $.evolve({ query }),
     ModelPicked: ($, { model }) =>
-      $.evolve({ selectedModel: model }).emit(IslandEvents.Answered({ value: { _zen: 'model', model, effort: $.model.selectedEffort } })),
+      $.evolve({ selectedModel: model }).emit(
+        IslandEvents.Answered({ value: { _zen: 'model', model, account: $.model.selectedAccount, effort: $.model.selectedEffort } }),
+      ),
     EffortPicked: ($, { effort }) =>
-      $.evolve({ selectedEffort: effort }).emit(IslandEvents.Answered({ value: { _zen: 'model', model: $.model.selectedModel, effort } })),
-    AccountPicked: ($, { account }) => $.evolve({ selectedAccount: account }),
+      $.evolve({ selectedEffort: effort }).emit(
+        IslandEvents.Answered({ value: { _zen: 'model', model: $.model.selectedModel, account: $.model.selectedAccount, effort } }),
+      ),
+    AccountPicked: ($, { account }) =>
+      $.evolve({ selectedAccount: account }).emit(
+        IslandEvents.Answered({ value: { _zen: 'model', model: $.model.selectedModel, account, effort: $.model.selectedEffort } }),
+      ),
   },
   view: (h, model: StartModelModel) => {
     const activeAccount = activeAccountOf(model)
@@ -338,6 +345,53 @@ const StartModelNoDeps = StartModelDef.make({
         .on('click', StartModelMessage.EffortPicked({ effort: entry.value }))
         .children(entry.label)
 
+    const exhaustedBanner = exhausted
+      ? h.div
+          .attr('role', 'status')
+          .attr('data-zen-model-exhausted', activeAccount.id)
+          .class(zenStyles.detailSection)
+          .children(
+            h.span.class(zenStyles.detailLabel).children(`${activeAccount.displayName} has no quota left`),
+            h.p
+              .class(zenStyles.detailHint)
+              .children(
+                alternateAccount === undefined
+                  ? 'Your text is kept. Pick another model or account.'
+                  : `Your text is kept. ${alternateAccount.displayName} has quota left.`,
+              ),
+            h.div.class(zenStyles.inlineChipRow).children(
+              alternateAccount !== undefined &&
+                h.button
+                  .attr('type', 'button')
+                  .attr('data-zen-switch-account', alternateAccount.id)
+                  .class(zenStyles.actionPrimary)
+                  .on('click', StartModelMessage.AccountPicked({ account: alternateAccount.id }))
+                  .children(`Switch to ${alternateAccount.displayName}`),
+              h.button
+                .attr('type', 'button')
+                .attr('data-zen-pick-model', '')
+                .class(zenStyles.actionSecondary)
+                .on('click', StartModelMessage.ToggledPicker({ open: true }))
+                .children('Pick a model'),
+            ),
+          )
+      : null
+
+    const providers = [...new Set(visibleModels.map(entry => (entry.provider === '' ? 'Other' : entry.provider)))]
+    const groupedModels = providers.map(provider =>
+      h.div
+        .key(`provider-${provider}`)
+        .class(zenStyles.section)
+        .children(
+          h.span.class(zenStyles.sectionTitle).children(provider),
+          h.div
+            .class(zenStyles.inlineChipRow)
+            .attr('role', 'group')
+            .attr('aria-label', `${provider} models`)
+            .children(...visibleModels.filter(entry => (entry.provider === '' ? 'Other' : entry.provider) === provider).map(modelChip)),
+        ),
+    )
+
     const pickerPanel = model.pickerOpen
       ? h.div
           .attr('data-zen-model-panel', '')
@@ -348,21 +402,15 @@ const StartModelNoDeps = StartModelDef.make({
               h.input
                 .attr('id', 'zen-model-search')
                 .attr('type', 'search')
-                .attr('aria-label', 'Search models')
-                .attr('placeholder', 'Search models…')
+                .attr('aria-label', 'Search models or accounts')
+                .attr('placeholder', 'Search models or accounts…')
                 .class(zenStyles.searchInput)
                 .value(model.query)
                 .on('input', ({ value }) => StartModelMessage.QueryTyped({ query: value })),
             ),
-            h.div
-              .class(zenStyles.inlineChipRow)
-              .attr('role', 'group')
-              .attr('aria-label', 'Models')
-              .children(
-                ...visibleModels.map(modelChip),
-                visibleModels.length === 0 &&
-                  h.p.class(zenStyles.inlineHint).children(model.models.length === 0 ? 'No models available.' : 'No models match this search.'),
-              ),
+            ...(visibleModels.length === 0
+              ? [h.p.class(zenStyles.inlineHint).children(model.models.length === 0 ? 'No models available.' : 'No models match this search.')]
+              : groupedModels),
             model.accounts.length > 0 &&
               h.div.class(zenStyles.section).children(
                 h.span.class(zenStyles.sectionTitle).children('Account'),
@@ -370,23 +418,18 @@ const StartModelNoDeps = StartModelDef.make({
                   .class(zenStyles.inlineChipRow)
                   .attr('role', 'group')
                   .attr('aria-label', 'Account')
-                  .children(...model.accounts.map(accountChip)),
-              ),
-            exhausted &&
-              h.div
-                .attr('role', 'status')
-                .class(zenStyles.banner)
-                .children(
-                  h.span.class(zenStyles.bannerDot).attr('aria-hidden', 'true'),
-                  h.span.children('This account has no quota left'),
-                  alternateAccount !== undefined &&
+                  .children(
                     h.button
+                      .key('any-account')
                       .attr('type', 'button')
-                      .attr('data-zen-switch-account', alternateAccount.id)
+                      .attr('data-zen-account-chip', 'any')
+                      .attr('aria-pressed', model.selectedAccount === '' ? 'true' : 'false')
                       .class(zenStyles.chip)
-                      .on('click', StartModelMessage.AccountPicked({ account: alternateAccount.id }))
-                      .children(`Switch to ${alternateAccount.displayName}`),
-                ),
+                      .on('click', StartModelMessage.AccountPicked({ account: '' }))
+                      .children('Any account'),
+                    ...model.accounts.map(accountChip),
+                  ),
+              ),
             h.div.class(zenStyles.section).children(
               h.span.class(zenStyles.sectionTitle).children('Reasoning effort'),
               h.div
@@ -399,6 +442,7 @@ const StartModelNoDeps = StartModelDef.make({
       : null
 
     return h.div.class(zenStyles.hostRow).children(
+      exhaustedBanner,
       h.button
         .attr('type', 'button')
         .attr('id', 'zen-model-btn')
