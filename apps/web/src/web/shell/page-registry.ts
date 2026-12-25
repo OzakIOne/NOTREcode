@@ -60,7 +60,14 @@ export const pageSlotSource = (registry: ShellRegistry): SlotSource => {
   const settled = (slot: string, params: Readonly<Record<string, string>>) =>
     ordered(slot)
       .filter(item => slotWhenHolds({ when: item.when, params }))
-      .map(item => ({ id: item.id, requires: item.requires, fallback: item.fallback }))
+      .map(item => ({
+        id: item.id,
+        title: item.title,
+        icon: item.icon,
+        plugin: item.plugin,
+        requires: item.requires,
+        fallback: item.fallback,
+      }))
   return {
     ordered: (slot, params) => settled(slot, params).filter(item => pageOperations.serves(item.requires)),
     declared: settled,

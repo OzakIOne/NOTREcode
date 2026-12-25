@@ -1,0 +1,84 @@
+{
+  "plugin": "zen",
+  "features": [
+    {
+      "id": "zen-mobile-ui",
+      "title": "Phone-only composable Zen mobile UI built from replaceable plugin slots",
+      "summary": "A phone-only (<= 767 px) PageRoutes.connected page at /?zen=1 built from open, replaceable slots (zen.tabs, zen.thread.start, zen.thread.header, zen.settings) with zero static dependencies on optional feature plugins. Ships default replaceable islands for Threads (sort/group, filters, quota shortcut), Projects (supervision hub, git history, project picture), Review, Pull requests, Search (live plugin directory + pins + fallback), Usage, Settings (dynamic feature toggles from live slot items), Fleet/Model/Workspace start controls, Preview/Portals, Changes mobile code reader with LSP symbol inspection, inline text/code annotations, and full timeline slot rendering.",
+      "surfaces": ["web"],
+      "operations": [],
+      "evidence": {
+        "web": {
+          "scenes": ["zen-empty", "zen-loading", "zen-error", "zen-populated", "zen-phone"],
+          "screenshots": [
+            "plugins/zen/artifacts/zen-phone-01-threads.png",
+            "plugins/zen/artifacts/zen-phone-02-new-thread.png",
+            "plugins/zen/artifacts/zen-phone-03-chat-dark.png",
+            "plugins/zen/artifacts/zen-phone-04-search.png",
+            "plugins/zen/artifacts/zen-phone-05-usage.png",
+            "plugins/zen/artifacts/zen-phone-06-settings.png",
+            "plugins/zen/artifacts/zen-phone-07-projects.png"
+          ],
+          "recordings": []
+        }
+      },
+      "proof": [
+        {
+          "kind": "unit",
+          "file": "plugins/zen/test/zen-state.test.ts",
+          "test": "opens the Zen route only on phone viewports, respecting stored mode and overrides"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/zen/test/zen-state.test.ts",
+          "test": "declares the Zen launcher as a phone-only slot item"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/zen/test/zen-state.test.ts",
+          "test": "parses a multi-file unified diff into files, counts and line numbers"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/zen/test/zen-state.test.ts",
+          "test": "formats unsent file and quote annotations into the outgoing prompt"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/zen/test/zen-app.effect.test.ts",
+          "test": "renders bottom dock tabs dynamically from zen.tabs slot contributions"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/zen/test/zen-app.effect.test.ts",
+          "test": "third-party plugin tabs and SlotItem.replace work without modifying plugins/zen"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/zen/test/zen-app.effect.test.ts",
+          "test": "thread timeline renders plugin timeline.card and markdown.comment slots without losing features"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/zen/test/zen-app.effect.test.ts",
+          "test": "new thread screen mounts zen.thread.start islands and sends with workspace/host/model options"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/zen/test/zen-app.effect.test.ts",
+          "test": "changes reader switches modes, annotates a diff line, and folds annotations into prompt send"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/zen/test/zen-app.effect.test.ts",
+          "test": "handles inline approval allow, reject, streaming text, and switch to full workspace"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/zen/test/zen-app.effect.test.ts",
+          "test": "dynamic hiddenItems hides optional tabs and resets active tab to threads"
+        }
+      ]
+    }
+  ]
+}

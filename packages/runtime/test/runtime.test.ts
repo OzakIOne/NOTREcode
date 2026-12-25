@@ -150,6 +150,7 @@ describe('local profile', () => {
               'tui-mcp',
               'web',
               'web-app',
+              'zen',
               'paired-servers',
               'web-auth',
               'compositions',

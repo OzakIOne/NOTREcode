@@ -5,5 +5,6 @@ import route2 from '@notrecode/replay-plugin/page/replay'
 import route3 from '@notrecode/tools-core/page/file'
 import route4 from '@notrecode/web-auth/page/login'
 import route5 from '@notrecode/web-plugin/page/gallery'
+import route6 from '@notrecode/zen/page/zen'
 
-export const pageRoutes = [route0, route1, route2, route3, route4, route5]
+export const pageRoutes = [route0, route1, route2, route3, route4, route5, route6]

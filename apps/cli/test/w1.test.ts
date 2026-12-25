@@ -75,6 +75,7 @@ describe.concurrent('W1 wiring', () => {
           'tui-mcp',
           'web',
           'web-app',
+          'zen',
           'paired-servers',
           'web-auth',
           'compositions',

@@ -10494,7 +10494,8 @@
                     "title": "Land the integrations batch",
                     "rootId": "workspace:t1",
                     "path": "/Users/me/dev/project-threads/thread-t1",
-                    "state": "stale",
+                    "state": "quiet",
+                    "checked": "no file written for 12 days",
                     "blocked": null,
                     "sizeBytes": 3328599654,
                     "allocatedBytes": 3328599654,
@@ -10515,6 +10516,7 @@
                     "rootId": "workspace:t2",
                     "path": "/Users/me/dev/project-threads/thread-t2",
                     "state": "running",
+                    "checked": "vite is running in this workspace",
                     "blocked": "vite is running in this workspace",
                     "sizeBytes": 3113851290,
                     "allocatedBytes": 3113851290,
@@ -10534,7 +10536,8 @@
                     "title": "Disk usage plugin research",
                     "rootId": "workspace:t3",
                     "path": "/Users/me/dev/project-threads/thread-t3",
-                    "state": "stale",
+                    "state": "quiet",
+                    "checked": "no file written for 12 days",
                     "blocked": null,
                     "sizeBytes": 2362232013,
                     "allocatedBytes": 2362232013,
@@ -10555,6 +10558,7 @@
                     "rootId": "workspace:t4",
                     "path": "/Users/me/dev/project-threads/thread-t4",
                     "state": "idle",
+                    "checked": "written 3 minutes ago",
                     "blocked": "written 3 minutes ago",
                     "sizeBytes": 2040109466,
                     "allocatedBytes": 2040109466,
@@ -10575,6 +10579,7 @@
                     "rootId": "workspace:t5",
                     "path": "/Users/me/dev/project-threads/thread-t5",
                     "state": "unknown",
+                    "checked": "last write unknown",
                     "blocked": null,
                     "sizeBytes": 1181116006,
                     "allocatedBytes": 1181116006,
@@ -10594,7 +10599,8 @@
                     "title": "Rename the rail items",
                     "rootId": "workspace:t6",
                     "path": "/Users/me/dev/project-threads/thread-t6",
-                    "state": "stale",
+                    "state": "quiet",
+                    "checked": "no file written for 12 days",
                     "blocked": null,
                     "sizeBytes": 0,
                     "allocatedBytes": 0,
@@ -10614,7 +10620,8 @@
                     "title": "Answer the pairing question",
                     "rootId": "workspace:t7",
                     "path": "/Users/me/dev/project-threads/thread-t7",
-                    "state": "stale",
+                    "state": "quiet",
+                    "checked": "no file written for 12 days",
                     "blocked": null,
                     "sizeBytes": 0,
                     "allocatedBytes": 0,
@@ -10689,6 +10696,60 @@
                 "roots": []
               }
             }
+          },
+          {
+            "operation": "leftovers.list",
+            "reply": {
+              "ok": true,
+              "output": {
+                "items": [
+                  {
+                    "id": "workspace:t1",
+                    "kind": "workspace",
+                    "title": "Land the integrations batch",
+                    "detail": "its thread t1 was archived",
+                    "since": 1795453200000,
+                    "removable": true,
+                    "blocker": null,
+                    "owner": {
+                      "thread": "t1",
+                      "by": null,
+                      "test": false,
+                      "pid": null,
+                      "since": 1796490000000
+                    },
+                    "ownerGone": true,
+                    "path": "/Users/me/dev/project-threads/thread-t1",
+                    "commits": 0,
+                    "ignoredFiles": 0
+                  },
+                  {
+                    "id": "workspace:t3",
+                    "kind": "workspace",
+                    "title": "Disk usage plugin research",
+                    "detail": "its thread t3 was archived",
+                    "since": 1795453200000,
+                    "removable": false,
+                    "blocker": "Land its changes and save its files first.",
+                    "owner": {
+                      "thread": "t3",
+                      "by": null,
+                      "test": false,
+                      "pid": null,
+                      "since": 1796490000000
+                    },
+                    "ownerGone": true,
+                    "path": "/Users/me/dev/project-threads/thread-t3",
+                    "commits": 2,
+                    "ignoredFiles": 14
+                  }
+                ],
+                "kinds": [],
+                "overBudget": [],
+                "asOf": 1796490000000,
+                "cached": false
+              }
+            }
           }
         ]
       },
@@ -10729,7 +10790,8 @@
                     "title": "Land the integrations batch",
                     "rootId": "workspace:t1",
                     "path": "/Users/me/dev/project-threads/thread-t1",
-                    "state": "stale",
+                    "state": "quiet",
+                    "checked": "no file written for 12 days",
                     "blocked": null,
                     "sizeBytes": 3328599654,
                     "allocatedBytes": 3328599654,
@@ -10750,6 +10812,7 @@
                     "rootId": "workspace:t2",
                     "path": "/Users/me/dev/project-threads/thread-t2",
                     "state": "running",
+                    "checked": "vite is running in this workspace",
                     "blocked": "vite is running in this workspace",
                     "sizeBytes": 3113851290,
                     "allocatedBytes": 3113851290,
@@ -10769,7 +10832,8 @@
                     "title": "Disk usage plugin research",
                     "rootId": "workspace:t3",
                     "path": "/Users/me/dev/project-threads/thread-t3",
-                    "state": "stale",
+                    "state": "quiet",
+                    "checked": "no file written for 12 days",
                     "blocked": null,
                     "sizeBytes": 2362232013,
                     "allocatedBytes": 2362232013,
@@ -10790,6 +10854,7 @@
                     "rootId": "workspace:t4",
                     "path": "/Users/me/dev/project-threads/thread-t4",
                     "state": "idle",
+                    "checked": "written 3 minutes ago",
                     "blocked": "written 3 minutes ago",
                     "sizeBytes": 2040109466,
                     "allocatedBytes": 2040109466,
@@ -10810,6 +10875,7 @@
                     "rootId": "workspace:t5",
                     "path": "/Users/me/dev/project-threads/thread-t5",
                     "state": "unknown",
+                    "checked": "last write unknown",
                     "blocked": null,
                     "sizeBytes": 1181116006,
                     "allocatedBytes": 1181116006,
@@ -10829,7 +10895,8 @@
                     "title": "Rename the rail items",
                     "rootId": "workspace:t6",
                     "path": "/Users/me/dev/project-threads/thread-t6",
-                    "state": "stale",
+                    "state": "quiet",
+                    "checked": "no file written for 12 days",
                     "blocked": null,
                     "sizeBytes": 0,
                     "allocatedBytes": 0,
@@ -10849,7 +10916,8 @@
                     "title": "Answer the pairing question",
                     "rootId": "workspace:t7",
                     "path": "/Users/me/dev/project-threads/thread-t7",
-                    "state": "stale",
+                    "state": "quiet",
+                    "checked": "no file written for 12 days",
                     "blocked": null,
                     "sizeBytes": 0,
                     "allocatedBytes": 0,
@@ -10922,6 +10990,60 @@
                   }
                 ],
                 "roots": []
+              }
+            }
+          },
+          {
+            "operation": "leftovers.list",
+            "reply": {
+              "ok": true,
+              "output": {
+                "items": [
+                  {
+                    "id": "workspace:t1",
+                    "kind": "workspace",
+                    "title": "Land the integrations batch",
+                    "detail": "its thread t1 was archived",
+                    "since": 1795453200000,
+                    "removable": true,
+                    "blocker": null,
+                    "owner": {
+                      "thread": "t1",
+                      "by": null,
+                      "test": false,
+                      "pid": null,
+                      "since": 1796490000000
+                    },
+                    "ownerGone": true,
+                    "path": "/Users/me/dev/project-threads/thread-t1",
+                    "commits": 0,
+                    "ignoredFiles": 0
+                  },
+                  {
+                    "id": "workspace:t3",
+                    "kind": "workspace",
+                    "title": "Disk usage plugin research",
+                    "detail": "its thread t3 was archived",
+                    "since": 1795453200000,
+                    "removable": false,
+                    "blocker": "Land its changes and save its files first.",
+                    "owner": {
+                      "thread": "t3",
+                      "by": null,
+                      "test": false,
+                      "pid": null,
+                      "since": 1796490000000
+                    },
+                    "ownerGone": true,
+                    "path": "/Users/me/dev/project-threads/thread-t3",
+                    "commits": 2,
+                    "ignoredFiles": 14
+                  }
+                ],
+                "kinds": [],
+                "overBudget": [],
+                "asOf": 1796490000000,
+                "cached": false
               }
             }
           }
@@ -16976,6 +17098,7 @@
                   "icon": "trash",
                   "needs": null,
                   "summary": "Not looked up yet",
+                  "unknown": true,
                   "delta": null,
                   "deltaTip": null,
                   "deltaShort": null,
@@ -33482,7 +33605,7 @@
                     "id": "sandboxed-page",
                     "title": "Sandboxed page",
                     "group": "Display",
-                    "source": "import { FitFrame, sandboxedPage } from '@notrecode/web-plugin/sandboxed-page'",
+                    "source": "import { SandboxedPage } from '@notrecode/web-plugin/sandboxed-page'",
                     "declaredBy": "@notrecode/web-plugin/kit-entries",
                     "covers": ["@notrecode/web-plugin/sandboxed-page"],
                     "description": "",
@@ -34116,6 +34239,26 @@
                         "id": "states",
                         "label": "Empty, failed, loading",
                         "states": ["empty", "error", "loading"],
+                        "code": ""
+                      }
+                    ]
+                  },
+                  {
+                    "id": "virtual-list",
+                    "title": "Virtual list",
+                    "group": "Layout",
+                    "source": "import { VirtualList } from '@effect/ui-kit'",
+                    "declaredBy": "@notrecode/web-plugin/kit-entries",
+                    "covers": ["@effect/ui-kit#VirtualList"],
+                    "description": "",
+                    "keywords": [],
+                    "props": [],
+                    "usage": "",
+                    "examples": [
+                      {
+                        "id": "thousand",
+                        "label": "Scroll through a thousand rows",
+                        "states": ["default"],
                         "code": ""
                       }
                     ]
@@ -34841,6 +34984,12 @@
                         "variable": "--notre-elevation-control",
                         "value": "",
                         "paints": []
+                      },
+                      {
+                        "name": "landed",
+                        "variable": "--notre-elevation-landed",
+                        "value": "",
+                        "paints": []
                       }
                     ]
                   },
@@ -35237,6 +35386,12 @@
                         "variable": "--notre-shadow-control-light",
                         "value": "",
                         "paints": []
+                      },
+                      {
+                        "name": "landed",
+                        "variable": "--notre-shadow-landed",
+                        "value": "",
+                        "paints": []
                       }
                     ]
                   },
@@ -35505,6 +35660,12 @@
                       {
                         "name": "$indigo-50",
                         "variable": "--notre-color-indigo-50",
+                        "value": "",
+                        "paints": []
+                      },
+                      {
+                        "name": "$indigo-200",
+                        "variable": "--notre-color-indigo-200",
                         "value": "",
                         "paints": []
                       },
@@ -36117,6 +36278,12 @@
                       {
                         "name": "$clay-50",
                         "variable": "--notre-color-clay-50",
+                        "value": "",
+                        "paints": []
+                      },
+                      {
+                        "name": "$clay-200",
+                        "variable": "--notre-color-clay-200",
                         "value": "",
                         "paints": []
                       },
@@ -36675,7 +36842,7 @@
                     "id": "sandboxed-page",
                     "title": "Sandboxed page",
                     "group": "Display",
-                    "source": "import { FitFrame, sandboxedPage } from '@notrecode/web-plugin/sandboxed-page'",
+                    "source": "import { SandboxedPage } from '@notrecode/web-plugin/sandboxed-page'",
                     "declaredBy": "@notrecode/web-plugin/kit-entries",
                     "covers": ["@notrecode/web-plugin/sandboxed-page"],
                     "description": "",
@@ -37309,6 +37476,26 @@
                         "id": "states",
                         "label": "Empty, failed, loading",
                         "states": ["empty", "error", "loading"],
+                        "code": ""
+                      }
+                    ]
+                  },
+                  {
+                    "id": "virtual-list",
+                    "title": "Virtual list",
+                    "group": "Layout",
+                    "source": "import { VirtualList } from '@effect/ui-kit'",
+                    "declaredBy": "@notrecode/web-plugin/kit-entries",
+                    "covers": ["@effect/ui-kit#VirtualList"],
+                    "description": "",
+                    "keywords": [],
+                    "props": [],
+                    "usage": "",
+                    "examples": [
+                      {
+                        "id": "thousand",
+                        "label": "Scroll through a thousand rows",
+                        "states": ["default"],
                         "code": ""
                       }
                     ]
@@ -38034,6 +38221,12 @@
                         "variable": "--notre-elevation-control",
                         "value": "",
                         "paints": []
+                      },
+                      {
+                        "name": "landed",
+                        "variable": "--notre-elevation-landed",
+                        "value": "",
+                        "paints": []
                       }
                     ]
                   },
@@ -38430,6 +38623,12 @@
                         "variable": "--notre-shadow-control-light",
                         "value": "",
                         "paints": []
+                      },
+                      {
+                        "name": "landed",
+                        "variable": "--notre-shadow-landed",
+                        "value": "",
+                        "paints": []
                       }
                     ]
                   },
@@ -38698,6 +38897,12 @@
                       {
                         "name": "$indigo-50",
                         "variable": "--notre-color-indigo-50",
+                        "value": "",
+                        "paints": []
+                      },
+                      {
+                        "name": "$indigo-200",
+                        "variable": "--notre-color-indigo-200",
                         "value": "",
                         "paints": []
                       },
@@ -39314,6 +39519,12 @@
                         "paints": []
                       },
                       {
+                        "name": "$clay-200",
+                        "variable": "--notre-color-clay-200",
+                        "value": "",
+                        "paints": []
+                      },
+                      {
                         "name": "$clay-300",
                         "variable": "--notre-color-clay-300",
                         "value": "",
@@ -39845,7 +40056,7 @@
                     "id": "sandboxed-page",
                     "title": "Sandboxed page",
                     "group": "Display",
-                    "source": "import { FitFrame, sandboxedPage } from '@notrecode/web-plugin/sandboxed-page'",
+                    "source": "import { SandboxedPage } from '@notrecode/web-plugin/sandboxed-page'",
                     "declaredBy": "@notrecode/web-plugin/kit-entries",
                     "covers": ["@notrecode/web-plugin/sandboxed-page"],
                     "description": "",
@@ -40479,6 +40690,26 @@
                         "id": "states",
                         "label": "Empty, failed, loading",
                         "states": ["empty", "error", "loading"],
+                        "code": ""
+                      }
+                    ]
+                  },
+                  {
+                    "id": "virtual-list",
+                    "title": "Virtual list",
+                    "group": "Layout",
+                    "source": "import { VirtualList } from '@effect/ui-kit'",
+                    "declaredBy": "@notrecode/web-plugin/kit-entries",
+                    "covers": ["@effect/ui-kit#VirtualList"],
+                    "description": "",
+                    "keywords": [],
+                    "props": [],
+                    "usage": "",
+                    "examples": [
+                      {
+                        "id": "thousand",
+                        "label": "Scroll through a thousand rows",
+                        "states": ["default"],
                         "code": ""
                       }
                     ]
@@ -41550,16 +41781,16 @@
                       {
                         "name": "selection",
                         "variable": "--notre-color-selection",
-                        "value": "#3b5bd4",
+                        "value": "#b0bceb",
                         "paints": [
                           {
                             "theme": "default",
-                            "light": "#3b5bd4",
+                            "light": "#b0bceb",
                             "dark": "#839ffc"
                           },
                           {
                             "theme": "warm",
-                            "light": "#b4532a",
+                            "light": "#dfb5a1",
                             "dark": "#f0a47c"
                           },
                           {
@@ -41572,16 +41803,16 @@
                       {
                         "name": "selection-fg",
                         "variable": "--notre-color-selection-fg",
-                        "value": "#fefcfa",
+                        "value": "#1b1a19",
                         "paints": [
                           {
                             "theme": "default",
-                            "light": "#fefcfa",
+                            "light": "#1b1a19",
                             "dark": "#15120f"
                           },
                           {
                             "theme": "warm",
-                            "light": "#fffdf9",
+                            "light": "#1f1a15",
                             "dark": "#13110e"
                           },
                           {
@@ -42388,6 +42619,28 @@
                             "dark": "none"
                           }
                         ]
+                      },
+                      {
+                        "name": "landed",
+                        "variable": "--notre-elevation-landed",
+                        "value": "-4px 0 0 0 var(--notre-color-accent), 0 0 0 4px var(--notre-color-accent-subtle), inset 0 0 0 100vmax var(--notre-color-accent-subtle)",
+                        "paints": [
+                          {
+                            "theme": "default",
+                            "light": "-4px 0 0 0 var(--notre-color-accent), 0 0 0 4px var(--notre-color-accent-subtle), inset 0 0 0 100vmax var(--notre-color-accent-subtle)",
+                            "dark": "-4px 0 0 0 var(--notre-color-accent), 0 0 0 4px var(--notre-color-accent-subtle), inset 0 0 0 100vmax var(--notre-color-accent-subtle)"
+                          },
+                          {
+                            "theme": "warm",
+                            "light": "-4px 0 0 0 var(--notre-color-accent), 0 0 0 4px var(--notre-color-accent-subtle), inset 0 0 0 100vmax var(--notre-color-accent-subtle)",
+                            "dark": "-4px 0 0 0 var(--notre-color-accent), 0 0 0 4px var(--notre-color-accent-subtle), inset 0 0 0 100vmax var(--notre-color-accent-subtle)"
+                          },
+                          {
+                            "theme": "contrast",
+                            "light": "-4px 0 0 0 var(--notre-color-accent), 0 0 0 4px var(--notre-color-accent-subtle), inset 0 0 0 100vmax var(--notre-color-accent-subtle)",
+                            "dark": "-4px 0 0 0 var(--notre-color-accent), 0 0 0 4px var(--notre-color-accent-subtle), inset 0 0 0 100vmax var(--notre-color-accent-subtle)"
+                          }
+                        ]
                       }
                     ]
                   },
@@ -42784,6 +43037,12 @@
                         "variable": "--notre-shadow-control-light",
                         "value": "",
                         "paints": []
+                      },
+                      {
+                        "name": "landed",
+                        "variable": "--notre-shadow-landed",
+                        "value": "",
+                        "paints": []
                       }
                     ]
                   },
@@ -43052,6 +43311,12 @@
                       {
                         "name": "$indigo-50",
                         "variable": "--notre-color-indigo-50",
+                        "value": "",
+                        "paints": []
+                      },
+                      {
+                        "name": "$indigo-200",
+                        "variable": "--notre-color-indigo-200",
                         "value": "",
                         "paints": []
                       },
@@ -43668,6 +43933,12 @@
                         "paints": []
                       },
                       {
+                        "name": "$clay-200",
+                        "variable": "--notre-color-clay-200",
+                        "value": "",
+                        "paints": []
+                      },
+                      {
                         "name": "$clay-300",
                         "variable": "--notre-color-clay-300",
                         "value": "",
@@ -44199,7 +44470,7 @@
                     "id": "sandboxed-page",
                     "title": "Sandboxed page",
                     "group": "Display",
-                    "source": "import { FitFrame, sandboxedPage } from '@notrecode/web-plugin/sandboxed-page'",
+                    "source": "import { SandboxedPage } from '@notrecode/web-plugin/sandboxed-page'",
                     "declaredBy": "@notrecode/web-plugin/kit-entries",
                     "covers": ["@notrecode/web-plugin/sandboxed-page"],
                     "description": "",
@@ -44864,6 +45135,26 @@
                         "id": "states",
                         "label": "Empty, failed, loading",
                         "states": ["empty", "error", "loading"],
+                        "code": ""
+                      }
+                    ]
+                  },
+                  {
+                    "id": "virtual-list",
+                    "title": "Virtual list",
+                    "group": "Layout",
+                    "source": "import { VirtualList } from '@effect/ui-kit'",
+                    "declaredBy": "@notrecode/web-plugin/kit-entries",
+                    "covers": ["@effect/ui-kit#VirtualList"],
+                    "description": "",
+                    "keywords": [],
+                    "props": [],
+                    "usage": "",
+                    "examples": [
+                      {
+                        "id": "thousand",
+                        "label": "Scroll through a thousand rows",
+                        "states": ["default"],
                         "code": ""
                       }
                     ]
@@ -45589,6 +45880,12 @@
                         "variable": "--notre-elevation-control",
                         "value": "",
                         "paints": []
+                      },
+                      {
+                        "name": "landed",
+                        "variable": "--notre-elevation-landed",
+                        "value": "",
+                        "paints": []
                       }
                     ]
                   },
@@ -45985,6 +46282,12 @@
                         "variable": "--notre-shadow-control-light",
                         "value": "",
                         "paints": []
+                      },
+                      {
+                        "name": "landed",
+                        "variable": "--notre-shadow-landed",
+                        "value": "",
+                        "paints": []
                       }
                     ]
                   },
@@ -46253,6 +46556,12 @@
                       {
                         "name": "$indigo-50",
                         "variable": "--notre-color-indigo-50",
+                        "value": "",
+                        "paints": []
+                      },
+                      {
+                        "name": "$indigo-200",
+                        "variable": "--notre-color-indigo-200",
                         "value": "",
                         "paints": []
                       },
@@ -46865,6 +47174,12 @@
                       {
                         "name": "$clay-50",
                         "variable": "--notre-color-clay-50",
+                        "value": "",
+                        "paints": []
+                      },
+                      {
+                        "name": "$clay-200",
+                        "variable": "--notre-color-clay-200",
                         "value": "",
                         "paints": []
                       },
@@ -58846,7 +59161,7 @@
                     "counts": {
                       "needsYou": 0,
                       "ready": 1,
-                      "blocked": 1,
+                      "blocked": 2,
                       "stale": 0,
                       "clean": 0
                     },
@@ -58875,6 +59190,18 @@
                         "state": "blocked",
                         "reason": "The agent is still working",
                         "changedAt": 1765996400000
+                      },
+                      {
+                        "thread": "unk1",
+                        "title": "Import the old themes",
+                        "workspace": "thread-unk1",
+                        "path": "/home/dev/notrecode-threads/thread-unk1",
+                        "base": "main",
+                        "pending": null,
+                        "behind": null,
+                        "state": "blocked",
+                        "reason": "Its revisions could not be read, so what it holds is unknown. Run `notre workspaces status` in the thread to see why",
+                        "changedAt": null
                       }
                     ]
                   }
@@ -58989,7 +59316,7 @@
                     "counts": {
                       "needsYou": 0,
                       "ready": 1,
-                      "blocked": 1,
+                      "blocked": 2,
                       "stale": 0,
                       "clean": 0
                     },
@@ -59018,6 +59345,18 @@
                         "state": "blocked",
                         "reason": "The agent is still working",
                         "changedAt": 1765996400000
+                      },
+                      {
+                        "thread": "unk1",
+                        "title": "Import the old themes",
+                        "workspace": "thread-unk1",
+                        "path": "/home/dev/notrecode-threads/thread-unk1",
+                        "base": "main",
+                        "pending": null,
+                        "behind": null,
+                        "state": "blocked",
+                        "reason": "Its revisions could not be read, so what it holds is unknown. Run `notre workspaces status` in the thread to see why",
+                        "changedAt": null
                       }
                     ]
                   }
@@ -59048,10 +59387,12 @@
                 "projects": [
                   {
                     "root": "/dev/notrecode",
-                    "name": "notrecode",
+                    "name": "NOTREcode",
+                    "repository": "acme/NOTREcode",
                     "error": null
                   }
                 ],
+                "threads": [],
                 "rows": [],
                 "groups": [],
                 "changelog": [],
@@ -59105,15 +59446,18 @@
                 "projects": [
                   {
                     "root": "/dev/notrecode",
-                    "name": "notrecode",
+                    "name": "NOTREcode",
+                    "repository": "acme/NOTREcode",
                     "error": null
                   },
                   {
                     "root": "/dev/site",
                     "name": "site",
+                    "repository": null,
                     "error": null
                   }
                 ],
+                "threads": [],
                 "rows": [
                   {
                     "key": "/dev/notrecode:tm000003",
@@ -59728,15 +60072,18 @@
                 "projects": [
                   {
                     "root": "/dev/notrecode",
-                    "name": "notrecode",
+                    "name": "NOTREcode",
+                    "repository": "acme/NOTREcode",
                     "error": null
                   },
                   {
                     "root": "/dev/site",
                     "name": "site",
+                    "repository": null,
                     "error": null
                   }
                 ],
+                "threads": [],
                 "rows": [
                   {
                     "key": "/dev/notrecode:tm000003",
@@ -60332,6 +60679,229 @@
                   "needsYou": 2
                 },
                 "since": 1795885200000
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "plugin": "zen",
+    "file": "plugins/zen/ui/scenes.ts",
+    "scenes": [
+      {
+        "id": "zen-empty",
+        "label": "Zen new chat empty state with project chips and starter prompts",
+        "state": "empty",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "projects.list",
+            "reply": {
+              "ok": true,
+              "output": {
+                "projects": [
+                  {
+                    "path": "/repo/notrecode",
+                    "name": "notrecode",
+                    "addedAt": 1796403600000,
+                    "lastUsedAt": 1796489940000,
+                    "threads": 3,
+                    "position": 0,
+                    "image": null,
+                    "imageSource": null
+                  },
+                  {
+                    "path": "/repo/mobile-app",
+                    "name": "mobile-app",
+                    "addedAt": 1796317200000,
+                    "lastUsedAt": 1796486400000,
+                    "threads": 1,
+                    "position": 1,
+                    "image": null,
+                    "imageSource": null
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "operation": "threads.list",
+            "reply": {
+              "ok": true,
+              "output": {
+                "threads": [
+                  {
+                    "id": "t1",
+                    "title": "Zen mobile UI status",
+                    "project": "/repo/notrecode",
+                    "createdBy": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "createdAt": 1796489880000,
+                    "updatedAt": 1796489940000,
+                    "archivedAt": null,
+                    "forkedFrom": null,
+                    "importedFrom": null
+                  }
+                ],
+                "next": null,
+                "empty": []
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "zen-loading",
+        "label": "Zen loading projects and threads on first open",
+        "state": "loading",
+        "viewport": "desktop",
+        "fixtures": []
+      },
+      {
+        "id": "zen-error",
+        "label": "Zen error banner when threads cannot be loaded",
+        "state": "error",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "threads.list",
+            "reply": {
+              "ok": false,
+              "error": "ThreadsStorageFailure: database is unavailable"
+            }
+          }
+        ]
+      },
+      {
+        "id": "zen-populated",
+        "label": "Zen thread view on desktop",
+        "state": "populated",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "projects.list",
+            "reply": {
+              "ok": true,
+              "output": {
+                "projects": [
+                  {
+                    "path": "/repo/notrecode",
+                    "name": "notrecode",
+                    "addedAt": 1796403600000,
+                    "lastUsedAt": 1796489940000,
+                    "threads": 3,
+                    "position": 0,
+                    "image": null,
+                    "imageSource": null
+                  },
+                  {
+                    "path": "/repo/mobile-app",
+                    "name": "mobile-app",
+                    "addedAt": 1796317200000,
+                    "lastUsedAt": 1796486400000,
+                    "threads": 1,
+                    "position": 1,
+                    "image": null,
+                    "imageSource": null
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "operation": "threads.list",
+            "reply": {
+              "ok": true,
+              "output": {
+                "threads": [
+                  {
+                    "id": "t1",
+                    "title": "Zen mobile UI status",
+                    "project": "/repo/notrecode",
+                    "createdBy": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "createdAt": 1796489880000,
+                    "updatedAt": 1796489940000,
+                    "archivedAt": null,
+                    "forkedFrom": null,
+                    "importedFrom": null
+                  }
+                ],
+                "next": null,
+                "empty": []
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "zen-phone",
+        "label": "Zen thread and drawer on a 390 px phone",
+        "state": "phone",
+        "viewport": "phone",
+        "fixtures": [
+          {
+            "operation": "projects.list",
+            "reply": {
+              "ok": true,
+              "output": {
+                "projects": [
+                  {
+                    "path": "/repo/notrecode",
+                    "name": "notrecode",
+                    "addedAt": 1796403600000,
+                    "lastUsedAt": 1796489940000,
+                    "threads": 3,
+                    "position": 0,
+                    "image": null,
+                    "imageSource": null
+                  },
+                  {
+                    "path": "/repo/mobile-app",
+                    "name": "mobile-app",
+                    "addedAt": 1796317200000,
+                    "lastUsedAt": 1796486400000,
+                    "threads": 1,
+                    "position": 1,
+                    "image": null,
+                    "imageSource": null
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "operation": "threads.list",
+            "reply": {
+              "ok": true,
+              "output": {
+                "threads": [
+                  {
+                    "id": "t1",
+                    "title": "Zen mobile UI status",
+                    "project": "/repo/notrecode",
+                    "createdBy": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "createdAt": 1796489880000,
+                    "updatedAt": 1796489940000,
+                    "archivedAt": null,
+                    "forkedFrom": null,
+                    "importedFrom": null
+                  }
+                ],
+                "next": null,
+                "empty": []
               }
             }
           }

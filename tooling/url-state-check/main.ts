@@ -99,6 +99,19 @@ const outsideTheUrl: ReadonlyMap<string, string> = new Map([
   ],
   ['plugins/secret-stores/src/ui/secret-picker.ts', "the secret field's query is a combobox popover over a pending alias pick; it goes when the list closes"],
   [
+    'plugins/zen/src/ui/start-model.ts',
+    "the Zen new-thread model picker's query filters its inline popover over a pending choice and clears when the picker closes",
+  ],
+  ['plugins/zen/src/ui/tab-prs.ts', 'the Zen phone Pull requests tab runs on the standalone ?zen=1 page without the desktop PanelUrl store'],
+  [
+    'plugins/zen/src/ui/tab-search.ts',
+    'the Zen phone Search tab keeps a transient search query on the standalone ?zen=1 page without the desktop PanelUrl store',
+  ],
+  [
+    'plugins/zen/src/ui/tab-threads.ts',
+    'the Zen phone Threads tab keeps transient filter and sort state on the standalone ?zen=1 page without the desktop PanelUrl store',
+  ],
+  [
     'plugins/secret-stores/src/ui/secrets.ts',
     'Settings › Secrets is a section of the Settings page, not a panel: it has no panel instance to name URL keys under, and `settingsQ` already opens the section',
   ],
