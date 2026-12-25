@@ -847,6 +847,7 @@ const zenThreadView = (h: Html.H<ZenMessageValue>, model: ZenModelValue) => {
                 .attr('id', 'zen-steer-btn')
                 .disabled(model.sending || model.activeRunId === null)
                 .class(zenStyles.actionSecondary)
+                .on('mousedown', () => ZenMessage.ComposerFocusChanged({ focused: true }), { preventDefault: true })
                 .on('click', () => ZenMessage.SubmittedPrompt())
                 .children(glyph(iconMasks.steer), 'Steer'),
             ]),
@@ -857,6 +858,7 @@ const zenThreadView = (h: Html.H<ZenMessageValue>, model: ZenModelValue) => {
           .attr('data-tip', 'Stop')
           .disabled(model.activeRunId === null)
           .class(classes(zenStyles.roundButton, zenStyles.stopButton))
+          .on('mousedown', () => ZenMessage.ComposerFocusChanged({ focused: true }), { preventDefault: true })
           .on('click', () => ZenMessage.PressedStop())
           .children(glyph(iconMasks.stop)),
       ]
@@ -868,6 +870,7 @@ const zenThreadView = (h: Html.H<ZenMessageValue>, model: ZenModelValue) => {
           .attr('data-tip', 'Send')
           .disabled(!canSend)
           .class(classes(zenStyles.roundButton, zenStyles.sendButton))
+          .on('mousedown', () => ZenMessage.ComposerFocusChanged({ focused: true }), { preventDefault: true })
           .on('click', () => ZenMessage.SubmittedPrompt())
           .children(glyph(iconMasks.send)),
       ]
