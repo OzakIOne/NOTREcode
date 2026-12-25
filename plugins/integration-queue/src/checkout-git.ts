@@ -1,4 +1,4 @@
-import { captureProcess } from '@notrecode/kernel/bounded-output'
+import { captureProcess, captureProcessTail } from '@notrecode/kernel/bounded-output'
 import { Context, Duration, Effect, Option } from 'effect'
 import { ChildProcessSpawner } from 'effect/process'
 
@@ -7,6 +7,7 @@ import { ChildProcessSpawner } from 'effect/process'
  * contracts, so a check that only needs a git folder does not load the threads contract with it.
  */
 
+/** `whenCut: 'tail'` for a check that reads only the exit code or a log: a cut answer keeps its end instead of failing. */
 export const run = (input: {
   readonly spawner: Context.Service.Shape<typeof ChildProcessSpawner.ChildProcessSpawner>
   readonly command: string
@@ -14,8 +15,9 @@ export const run = (input: {
   readonly cwd?: string | undefined
   readonly timeout?: Duration.Input | undefined
   readonly maxBytes?: number | undefined
+  readonly whenCut?: 'tail' | undefined
 }) =>
-  captureProcess({
+  (input.whenCut === 'tail' ? captureProcessTail : captureProcess)({
     command: input.command,
     args: input.args,
     cwd: input.cwd,

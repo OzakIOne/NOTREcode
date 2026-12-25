@@ -1,4 +1,4 @@
-import { captureProcess } from '@notrecode/kernel/bounded-output'
+import { captureProcessTail } from '@notrecode/kernel/bounded-output'
 import { Config, Effect, Option } from 'effect'
 
 /**
@@ -82,7 +82,7 @@ const handMainPid = Effect.fn('serve unit main pid')(
   function* (pid: number) {
     const socket = yield* notifySocket
     if (socket === undefined) return
-    const run = yield* captureProcess({
+    const run = yield* captureProcessTail({
       command: 'systemd-notify',
       args: [`MAINPID=${String(pid)}`],
       env: { NOTIFY_SOCKET: socket },
@@ -110,7 +110,7 @@ const adoptServer = Effect.fn('serve unit adopt')(function* (options: { readonly
  * once systemd queued the restart (`--no-block`): the old server drains first, and the caller watches for the next one.
  */
 const restart = (label: string) =>
-  captureProcess({ command: 'systemctl', args: ['--user', '--no-block', 'restart', label], timeout: '60 seconds', maxBytes: 16 * 1024 }).pipe(
+  captureProcessTail({ command: 'systemctl', args: ['--user', '--no-block', 'restart', label], timeout: '60 seconds', maxBytes: 16 * 1024 }).pipe(
     Effect.withSpan('serve unit restart'),
   )
 
