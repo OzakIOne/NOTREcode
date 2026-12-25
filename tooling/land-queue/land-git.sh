@@ -287,8 +287,12 @@ FILE_OVERHEAD=${LAND_FILE_OVERHEAD:-1}
 # LAND_RELATED=off runs them.
 RELATED=${LAND_RELATED:-on}
 # The budget goes first to the files an earlier gate on this host refused a line for (`tests.new` under LANDER_GATE_LOGS),
-# then in the usual order (test-select --red-before). LAND_RED_BEFORE=off keeps the usual order alone.
+# then in the usual order (test-select --red-before). LAND_RED_BEFORE=off keeps the usual order alone. A file leaves that
+# list after LAND_RED_BEFORE_GREEN gates here ran it green (0: only with the gate that saw it red, after 7 days), and its
+# next red brings it back: replayed over 775 gates, 10 take its cost from 97 to 10 s a gate on one host and from 51 to 15 s on the other.
 RED_BEFORE=${LAND_RED_BEFORE:-on}
+RED_BEFORE_GREEN=${LAND_RED_BEFORE_GREEN:-10}
+GREEN_BEFORE=$STATE/green-before
 # What is left of the budget stays unspent instead of going to files nothing connects to the change (test-select
 # --no-refill); `deferred.refill` in select.json names those that would have fitted; nobody runs them later.
 # LAND_REFILL=on fills it again; the queue passes it for `test_refill=on` in landq.conf.
@@ -770,7 +774,7 @@ unit_tests() { # → tests.log; SELECTNOTE says what ran and why
   [ "$RELATED" = on ] && [ ${#budget[@]} -gt 0 ] && grep -q -- "'--related'" tooling/test-select/main.ts 2>/dev/null \
     && { budget+=(--related); selector=(node --expose-gc); }  # the filter frees the parser's memory only with a collection
   if [ "$RED_BEFORE" = on ] && [ ${#budget[@]} -gt 0 ] && grep -q -- "'--red-before'" tooling/test-select/main.ts 2>/dev/null; then
-    lander red-before "$LANDER_GATE_LOGS" >"$G/red-before.files" 2>"$G/red-before.err" && budget+=(--red-before "$G/red-before.files")
+    lander red-before "$LANDER_GATE_LOGS" "$GREEN_BEFORE" "$RED_BEFORE_GREEN" >"$G/red-before.files" 2>"$G/red-before.err" && budget+=(--red-before "$G/red-before.files")
   fi
   [ "$REFILL" != on ] && [ ${#budget[@]} -gt 0 ] && grep -q -- "'--no-refill'" tooling/test-select/main.ts 2>/dev/null && budget+=(--no-refill)
   # 2026-12-13 (owner: a gate takes 5-10 min; nothing ever selects the whole project): the whole run is bounded to
@@ -2138,6 +2142,11 @@ keep_gate_logs() {
   printf '%s\n' "${MEMBERS[@]}" >"$a/members"
   [ -f "$KR" ] && cp "$KR" "$a/known-reds.txt"
   keep_host_times "$1" "${a##*/}"
+  # Apart from the folder, which goes after 24 h when the gate was green. A gate its host broke says nothing about a file.
+  if [ "$1" != host ] && [ -s "$G/red-before.files" ]; then
+    mkdir -p "$GREEN_BEFORE" && lander green-before "$G" >"$GREEN_BEFORE/${a##*/}" 2>/dev/null
+    find "$GREEN_BEFORE" -type f -mtime +7 -exec rm -f {} + 2>/dev/null
+  fi
   find "$LANDER_GATE_LOGS" -mindepth 1 -maxdepth 1 -mtime +7 -exec rm -rf {} + 2>/dev/null
   find "$LANDER_GATE_LOGS" -mindepth 1 -maxdepth 1 \( -name '*-ready' -o -name '*-held' -o -name '*-host' -o -name '*-handback' -o -name '*-batch' -o -name '*-stacked' \) -mmin +1440 -exec rm -rf {} + 2>/dev/null
   echo "$a"

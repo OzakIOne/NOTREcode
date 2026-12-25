@@ -755,7 +755,9 @@ owe and one `VOID-DONE` when it stops. A file red once and green alone voids not
 `red_first` picks at most `LAND_RED_FIRST_FILES` (24, `0` is off) files and gives Vitest their order in `LAND_RED_FIRST`.
 Those the early floor does not hold lead the rest (`late_to_rest`): the first files of an unsharded run, in the first
 batches of the shards (`SHARD_LIKELY_RED` of `shard-unit.ts`). The files an earlier gate on this host refused a line for
-(`red-before.files`) come next and lead the shards' first batches too, then the line's direct tests, then the others. Until 2026-12-24 they had a Vitest run of
+(`red-before.files`) come next and lead the shards' first batches too, then the line's direct tests, then the others. A file
+leaves that list after ten gates there ran it green (`LAND_RED_BEFORE_GREEN`; each gate notes its own under `green-before`
+beside the known reds), and its next red brings it back. Until 2026-12-24 they had a Vitest run of
 their own between the floor and the rest. The deadline can cut them now, and never a tree guard or a test file of the
 line. The verdict names one that was cut (`likely-red files not run: …`), and it goes on the
 after-push list as `near`. Without an early floor they lead the

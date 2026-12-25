@@ -37,7 +37,20 @@ describe('LanderRedFirst', () => {
 
   it('names each new red of the earlier gates once, and nothing a broken gate saw', () => {
     const broken = Array.from({ length: 15 }, (_, index) => `plugins/d/test/${String(index)}.test.ts`)
-    assert.deepStrictEqual(LanderRedFirst.before([['b.test.ts', 'a.test.ts', 'a.test.ts'], [], ['a.test.ts'], broken]), ['a.test.ts', 'b.test.ts'])
+    const reds = [['b.test.ts', 'a.test.ts', 'a.test.ts'], [], ['a.test.ts'], broken].map((files, index) => ({ at: `20261222-10150${String(index)}`, files }))
+    assert.deepStrictEqual(LanderRedFirst.before({ reds, greens: [], leaveAfter: 10 }), ['a.test.ts', 'b.test.ts'])
+  })
+
+  it('lets a file go after enough later green gates, and takes it back at its next red', () => {
+    const red = (at: string) => ({ at, files: ['a.test.ts'] })
+    const greens = ['20261222-090000', '20261222-110000', '20261222-120000'].map(red)
+    const listed = (reds: ReadonlyArray<string>, leaveAfter: number) => LanderRedFirst.before({ reds: reds.map(red), greens, leaveAfter })
+    // The green gate at 09:00 was before the red one, so it does not count.
+    assert.deepStrictEqual(listed(['20261222-100000'], 3), ['a.test.ts'])
+    assert.deepStrictEqual(listed(['20261222-100000'], 2), [])
+    assert.deepStrictEqual(listed(['20261222-100000', '20261222-130000'], 2), ['a.test.ts'])
+    assert.deepStrictEqual(listed(['20261222-130000', '20261222-100000'], 2), ['a.test.ts'], 'the folders come in no order')
+    assert.deepStrictEqual(listed(['20261222-100000'], 0), ['a.test.ts'], '0 never lets a file go')
   })
 
   it.effect('the command moves the scored files to the front of the floor and loses none', () =>

@@ -646,14 +646,25 @@ const gateHistory = Effect.fn('lander gate history')(function* (gateLogs: string
 /**
  * The test files an earlier gate on this host refused a line for: its `tests.new`, which already leaves out main's reds
  * and what passed on a second try. This gate's own folder is not kept yet, so nothing here is later than its start.
+ * A file leaves after `leaveAfter` gates that ran it green (`green-before`, one file a gate under `greens`).
  */
-const redBefore = Effect.fn('lander red before')(function* (gateLogs: string) {
+const redBefore = Effect.fn('lander red before')(function* (input: { readonly gateLogs: string; readonly greens: string; readonly leaveAfter: number }) {
   const fs = yield* FileSystem.FileSystem
   const path = yield* Path.Path
-  const folders = yield* fs.readDirectory(gateLogs).pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []))
-  const reds = yield* Effect.forEach(folders, folder => readLines(path.join(gateLogs, folder, 'tests.new')), { concurrency: 16 })
+  const names = (folder: string) => fs.readDirectory(folder).pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []))
+  const at = (name: string) => name.slice(0, '20261222-101500'.length)
+  const reds = yield* Effect.forEach(
+    yield* names(input.gateLogs),
+    name => Effect.map(readLines(path.join(input.gateLogs, name, 'tests.new')), ids => ({ at: at(name), files: ids.map(LanderKnownReds.fileOf) })),
+    { concurrency: 16 },
+  )
+  const greens = yield* Effect.forEach(
+    yield* names(input.greens),
+    name => Effect.map(readLines(path.join(input.greens, name)), files => ({ at: at(name), files })),
+    { concurrency: 16 },
+  )
 
-  return LanderRedFirst.before(reds.map(ids => ids.map(LanderKnownReds.fileOf)))
+  return LanderRedFirst.before({ reds, greens, leaveAfter: input.leaveAfter })
 })
 
 /**
@@ -747,19 +758,25 @@ const existing = Effect.fn('lander existing files')(function* (files: ReadonlyAr
   return yield* Effect.filter(files, file => fs.exists(file).pipe(Effect.orElseSucceed(() => false)))
 })
 
-/** `reuse <gates>`: the verdict line's count of the checks this gate reused and ran, from its own logs, and the Node it ran on. */
-const reuse = Effect.fn('lander reuse count')(function* (gates: string) {
+/** What every test run of this gate printed, here and on its other hosts. */
+const runLogs = Effect.fn('lander run logs')(function* (gates: string) {
   const fs = yield* FileSystem.FileSystem
-  const log = (name: string) => gateFile({ gates, name }).pipe(Effect.flatMap(readLog))
-  const steps = yield* Effect.forEach([...LanderReuse.staticSteps, 'tests', 'system'], name => Effect.map(log(`${name}.log`), text => [name, text] as const))
   const shards = yield* fs.readDirectory(`${gates}/shards`).pipe(Effect.orElseSucceed((): ReadonlyArray<string> => []))
   const runs = ['tests.log', 'floor.log', 'floor.late.log', 'system.log', ...shards.filter(name => name.endsWith('.log')).map(name => `shards/${name}`)]
+
+  return (yield* Effect.forEach(runs, name => Effect.flatMap(gateFile({ gates, name }), readLog))).join('\n')
+})
+
+/** `reuse <gates>`: the verdict line's count of the checks this gate reused and ran, from its own logs, and the Node it ran on. */
+const reuse = Effect.fn('lander reuse count')(function* (gates: string) {
+  const log = (name: string) => gateFile({ gates, name }).pipe(Effect.flatMap(readLog))
+  const steps = yield* Effect.forEach([...LanderReuse.staticSteps, 'tests', 'system'], name => Effect.map(log(`${name}.log`), text => [name, text] as const))
   const plan = yield* log('cache-plan.json')
   const host = yield* Host
 
   return LanderReuse.line({
     logs: new Map(steps),
-    ranFiles: LanderTestLog.ranFiles((yield* Effect.forEach(runs, log)).join('\n')),
+    ranFiles: LanderTestLog.ranFiles(yield* runLogs(gates)),
     servedFiles: LanderSelection.cacheHits(plan === '' ? yield* log('floor.cache.json') : plan),
     node: host.nodeVersion === undefined ? 'unknown' : `v${host.nodeVersion}`,
   })
@@ -768,6 +785,19 @@ const reuse = Effect.fn('lander reuse count')(function* (gates: string) {
 /** The test files an earlier gate refused a line for, as `red-before` listed them for this gate. */
 const failedBefore = (gates: string) =>
   Effect.map(Effect.flatMap(gateFile({ gates, name: 'red-before.files' }), readLines), (files): ReadonlySet<string> => new Set(files))
+
+/**
+ * `green-before <gates>`: which of those files this gate ran with no red test. One served from the cache did not run, and
+ * one that passed only on a second try was red: neither counts towards leaving the list.
+ */
+const greenBefore = Effect.fn('lander green before')(function* (gates: string) {
+  const listed = yield* failedBefore(gates)
+  if (listed.size === 0) return []
+  const log = yield* runLogs(gates)
+  const red = new Set(LanderTestLog.finishedRedIds(log).map(LanderKnownReds.fileOf))
+
+  return LanderTestLog.ranFiles(log).filter(file => listed.has(file) && !red.has(file))
+})
 
 /** A selection's files with the guards and re-gate files that exist, and the note the verdict carries; a refused one fails. */
 const selectFiles = Effect.fn('lander select files')(function* (input: {
@@ -1048,7 +1078,8 @@ export const program = Effect.gen(function* () {
   }
   if (command === 'floor-split') return yield* floorSplit({ gates: first, guards: second, changed: third, files: rest })
   if (command === 'red-first') return yield* printLines(yield* redFirst({ gates: first, gateLogs: second, results: third, count: Number(rest[0]) }))
-  if (command === 'red-before') return yield* printLines(yield* redBefore(first))
+  if (command === 'red-before') return yield* printLines(yield* redBefore({ gateLogs: first, greens: second, leaveAfter: Number(third) || 0 }))
+  if (command === 'green-before') return yield* printLines(yield* greenBefore(first))
   if (command === 'kr-drop-passed') return yield* dropPassed({ file: first, logs: logs.slice(1) })
   if (command === 'kr-reds') return yield* printLines(yield* carriedReds(first))
   if (command === 'finished-red-ids') return yield* printLines(yield* inTree(LanderTestLog.finishedRedIds(yield* readLog(first))))
