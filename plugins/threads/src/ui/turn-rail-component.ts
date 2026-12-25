@@ -72,6 +72,7 @@ export const WatchTurns = Mount.makeStream('WatchTurns', { args: {} }, (rail: HT
       targetOf: m => document.getElementById(m.dataset['turnMark'] ?? ''),
       idOf: m => m.dataset['turnMark'] ?? '',
       line: s => s.getBoundingClientRect().top + s.clientHeight / 2,
+      atEnd: s => !s.hasAttribute('data-has-later'),
     }),
     Stream.callback<string>(() =>
       Effect.acquireRelease(
@@ -186,6 +187,7 @@ const styles = {
     minHeight: 0,
     maxHeight: '100%',
     overflowY: 'auto',
+    overscrollBehavior: 'contain',
     scrollbarWidth: 'none',
     paddingBlock: 1,
     paddingInline: 0.5,
@@ -214,6 +216,8 @@ const styles = {
     border: 0,
     backgroundColor: 'transparent',
     cursor: 'pointer',
+    touchAction: 'manipulation',
+    userSelect: 'none',
     '&::after': { content: '""', width: '12px', height: '3px', borderRadius: 'full', backgroundColor: 'border-strong' },
     '&[data-changed]::after': { backgroundColor: 'fg-subtle' },
     '&[data-current]::after': { width: '18px', backgroundColor: 'fg' },

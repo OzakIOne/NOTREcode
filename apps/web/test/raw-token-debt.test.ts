@@ -388,7 +388,7 @@ const rawTokenDebt: ReadonlyArray<RawEscape> = [
     file: '../../plugins/threads/src/ui/thread-panel-part.ts',
     recipe: 'styles.rail.phoneLayout',
     property: 'bottom',
-    value: 'calc(anchor(--notre-composer top) + 60px)',
+    value: 'calc(anchor(--notre-composer top) + 12px)',
     count: 1,
   },
   // The More sheet's head clears the status bar viewport-fit=cover draws it under.

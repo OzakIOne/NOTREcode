@@ -1100,16 +1100,16 @@ const styles = {
     // marks than fit. The composer's column anchors its foot, since its top moves with the draft.
     phoneLayout: {
       position: 'absolute',
-      // A band with both ends named, so its marks scroll inside it instead of running under the top bar.
+      // A band with both ends named; the inner track is the single scroller (never nested overflow) so touch scrolling
+      // stays contained inside it. The composer column holds the edge buttons now, so only a small 12 px gap is needed.
       top: '20px',
       height: 'auto',
       right: '0',
       width: '44px',
-      overflowY: 'auto',
-      scrollbarWidth: 'none',
+      overflowY: 'hidden',
       zIndex: 6,
       '&[data-find-open]': { top: '100px' },
-      $raw: { bottom: 'calc(anchor(--notre-composer top) + 60px)' },
+      $raw: { bottom: 'calc(anchor(--notre-composer top) + 12px)' },
     },
   }),
   // DSH's header: no model, no context, no palette button (those live in the composer card); the title, the plugins'
@@ -2194,6 +2194,8 @@ const view = <M, RS = never>(h: Html.H<M>, model: ThreadPanelModel, inputs: Thre
                     .attr('data-seen', model.threadView.seen.thread === model.threadView.threadId ? 'read' : 'reading')
                     // The reader's place while its line is outside the loaded window (0: none): the catch-up row jumps there.
                     .attr('data-place-away', String(ThreadViewPart.placeAway(model.threadView)))
+                    // Newer messages exist past the loaded window: the turn rail does not treat the window's foot as the thread's end.
+                    .attr('data-has-later', model.threadView.later !== null ? '' : undefined)
                     .class(styles.scroll)
                     .children(
                       h.span
