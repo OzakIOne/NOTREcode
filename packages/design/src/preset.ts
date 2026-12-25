@@ -156,6 +156,7 @@ const config: CsstypePreset['_config'] = {}
 
 const color = { $tokens: 'semantic' } as const
 const space = { $tokens: 'spacing' } as const
+const radius = { $tokens: 'radii' } as const
 
 export const notrecodePreset = define.preset(
   define.theme({ config, tokens: themed }),
@@ -242,7 +243,11 @@ export const notrecodePreset = define.preset(
       gap: space,
       rowGap: space,
       columnGap: space,
-      borderRadius: { $tokens: 'radii' },
+      borderRadius: radius,
+      borderTopLeftRadius: radius,
+      borderTopRightRadius: radius,
+      borderBottomLeftRadius: radius,
+      borderBottomRightRadius: radius,
       fontFamily: { $tokens: 'fonts' },
       fontSize: { $tokens: 'fontSizes' },
       fontWeight: { $tokens: 'fontWeights' },

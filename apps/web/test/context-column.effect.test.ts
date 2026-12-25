@@ -1015,6 +1015,7 @@ describe("a phone's context strip", () => {
         .click(Locator.inside(Locator.attr('data-part', 'context-strip'), Locator.tag('button')))
         .expectExact(HtmlCommand.Focus.make({ ref: SheetCloseButton }))
       scene.resolve(HtmlCommand.Focus, { found: true })
+      scene.expect(Locator.attr('data-part', 'context-sheet-layer')).toHaveAttribute('popover', 'manual')
       scene.expect(Locator.attr('data-part', 'context-sheet')).toExist()
       scene.expect(Locator.attr('data-part', 'context-sheet-title')).toHaveText('Context')
       assert.deepStrictEqual(cardIds(scene), ['workspace.changes', 'host-open.where', 'delegation.subagents'])
@@ -1024,6 +1025,30 @@ describe("a phone's context strip", () => {
       scene.keydown(Locator.attr('data-part', 'context-sheet'), 'Escape').expectExact(HtmlCommand.Focus.make({ ref: StripButton }))
       scene.resolve(HtmlCommand.Focus, { found: true })
       scene.expect(Locator.attr('data-part', 'context-sheet')).toBeAbsent()
+    }),
+  )
+
+  it.effect('only paints the settled check when the leading strip line itself is settled', () =>
+    Effect.gen(function* () {
+      const answered = card('agent-loop.questions', { title: 'Questions', summary: 'answered', settled: 'answered' })
+      const running = card('delegation.subagents', { title: 'Subagents', summary: '1 running' })
+      const trailing = yield* HtmlScene.make(ContextColumnNoDeps, {
+        ...props,
+        part: 'strip',
+        arrangement: { order: ['delegation.subagents', 'agent-loop.questions'], hidden: [] },
+      })
+      trailing.subscription(Subscription.keyOf('cards'), ContextColumnMessage.Received({ cards: [running, answered] }))
+      trailing.expect(Locator.attr('data-part', 'context-strip-text')).toHaveText('Subagents · 1 running · Questions · answered')
+      trailing.expect(Locator.attr('data-part', 'context-strip-mark')).toHaveAttribute('data-mark', 'idle')
+
+      const leading = yield* HtmlScene.make(ContextColumnNoDeps, {
+        ...props,
+        part: 'strip',
+        arrangement: { order: ['agent-loop.questions', 'delegation.subagents'], hidden: [] },
+      })
+      leading.subscription(Subscription.keyOf('cards'), ContextColumnMessage.Received({ cards: [answered, running] }))
+      leading.expect(Locator.attr('data-part', 'context-strip-text')).toHaveText('Questions · answered · Subagents · 1 running')
+      leading.expect(Locator.attr('data-part', 'context-strip-mark')).toHaveAttribute('data-mark', 'done')
     }),
   )
 

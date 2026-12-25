@@ -295,6 +295,16 @@ describe('@notrecode/design preset', () => {
     expect(sheet).toMatch(/text-decoration-color:var\(--notre-color-accent\)/u)
   })
 
+  it('individual corner border-radius longhands resolve radii tokens', () => {
+    const sheet = createStylesheet(notrecodePreset, { tokenVariableNames: 'authored' }).generate([
+      css.raw({ borderTopLeftRadius: 'lg', borderTopRightRadius: 'sm', borderBottomLeftRadius: 'md', borderBottomRightRadius: 'xs' }),
+    ])
+    expect(sheet).toMatch(/border-top-left-radius:var\(--notre-radius-lg\)/u)
+    expect(sheet).toMatch(/border-top-right-radius:var\(--notre-radius-sm\)/u)
+    expect(sheet).toMatch(/border-bottom-left-radius:var\(--notre-radius-md\)/u)
+    expect(sheet).toMatch(/border-bottom-right-radius:var\(--notre-radius-xs\)/u)
+  })
+
   // Lead decision 2026-12-06 (councils: "scale 0.98 is invisible"): a press shifts the control's fill, as Linear's,
   // Raycast's and macOS's buttons do, over whatever fill the variant already paints.
   it('a pressed control shifts its fill, never its scale', () => {

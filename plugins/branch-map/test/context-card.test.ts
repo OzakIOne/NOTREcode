@@ -70,5 +70,6 @@ describe('the Branch map card', () => {
     })
     assert.strictEqual(card?.summary, '0 live · 0 parked')
     assert.deepStrictEqual(card?.rows, [])
+    assert.strictEqual(card?.strip, 'never')
   })
 })

@@ -70,7 +70,7 @@ const styles = {
     width: '100%',
     backgroundColor: 'currentColor',
     flex: 'none',
-    '&:last-child': { borderTopLeftRadius: '2px', borderTopRightRadius: '2px' },
+    '&:last-child': { borderTopLeftRadius: 'xs', borderTopRightRadius: 'xs' },
   }),
   labels: css.class({ gridColumn: '2', display: 'flex', gap: 0.25, paddingTop: 0.5, color: 'fg-subtle', fontSize: 'xs', minWidth: 0 }),
   label: css.class({ flex: '1 1 0', minWidth: 0, overflow: 'hidden', textAlign: 'center', whiteSpace: 'nowrap', textOverflow: 'clip' }),

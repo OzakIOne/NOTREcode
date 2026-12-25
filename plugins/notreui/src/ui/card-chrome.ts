@@ -101,7 +101,7 @@ const chromeClasses = {
     backgroundColor: 'bg-raised',
     boxShadow: 'palette',
     color: 'fg',
-    phone: { maxHeight: '92dvh', padding: 2, borderBottomLeftRadius: 'none', borderBottomRightRadius: 'none' },
+    phone: { maxHeight: '92dvh', padding: 2, borderBottomLeftRadius: 0, borderBottomRightRadius: 0 },
   }),
   head: css.class({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, minHeight: '28px' }),
   title: css.class({ margin: 0, fontSize: 'base', fontWeight: 'semibold', lineHeight: 'snug', color: 'fg' }),

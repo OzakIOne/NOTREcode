@@ -375,6 +375,49 @@ const ContextColumnRoom = Html.component({
       .onMount(MeasureRoom({}).pipe(Mount.map(widest => RoomMessage.Measured({ widest })))),
 })
 
+/**
+ * Promotes the mobile context sheet wrapper (`popover="manual"`) into the browser top layer while mounted, so iOS Safari's
+ * `overflow-y: auto` (`styles.dock`) and `position: sticky` (`styles.contextStrip`) never clip the fixed sheet into a 44 px slit.
+ */
+const ShowSheetTopLayer = Mount.makeStream('ContextSheetTopLayer', { args: {} }, (marker: HTMLElement) =>
+  Stream.callback<never>(() =>
+    Effect.acquireRelease(
+      Effect.sync(() => {
+        let frame = 0
+        const open = () => {
+          frame = 0
+          const layer = marker.parentElement
+          if (layer !== null && layer.isConnected && typeof layer.showPopover === 'function' && !layer.matches(':popover-open')) layer.showPopover()
+        }
+        if (marker.isConnected) open()
+        else if (typeof requestAnimationFrame === 'function') frame = requestAnimationFrame(open)
+        return () => {
+          if (frame !== 0 && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(frame)
+          const layer = marker.parentElement
+          if (layer !== null && layer.isConnected && typeof layer.hidePopover === 'function' && layer.matches(':popover-open')) layer.hidePopover()
+        }
+      }),
+      cleanup => Effect.sync(cleanup),
+    ).pipe(Effect.andThen(Effect.never)),
+  ),
+)
+
+const ContextSheetTopLayer = Html.component({
+  name: 'ContextSheetTopLayer',
+  props: Schema.Struct({}),
+  model: Schema.Null,
+  message: UiSchema.TaggedEnum({}),
+  events: UiSchema.TaggedEnum({}),
+}).make({
+  init: $ => $.set(null),
+  update: {},
+  view: h =>
+    h.span
+      .attr('aria-hidden', 'true')
+      .style({ display: 'none' })
+      .onMount(ShowSheetTopLayer({}).pipe(Mount.map(() => Component.noop))),
+})
+
 const ticks = wallSeconds.pipe(Stream.map(now => ContextColumnMessage.Ticked({ now })))
 
 /** The new order: the ids already shown keep their place, new ones join in the answer's order (needs first). */
@@ -1147,6 +1190,19 @@ const styles = {
       backgroundImage: 'linear-gradient(to bottom, transparent, var(--notre-color-bg))',
     },
   }),
+  sheetLayer: css.class({
+    position: 'fixed',
+    inset: 0,
+    width: 'auto',
+    height: 'auto',
+    margin: 0,
+    padding: 0,
+    borderWidth: 0,
+    backgroundColor: 'transparent',
+    overflow: 'visible',
+    // The layer paints its own interactive scrim beneath the sheet, so suppress the phone's blurred popover backdrop.
+    '&:is(:root:has(#phone-nav) *)[popover]:popover-open::backdrop': { backgroundColor: 'transparent', backdropFilter: 'none' },
+  }),
   scrim: css.class({ position: 'fixed', inset: 0, zIndex: 40, backgroundColor: 'backdrop' }),
   sheet: css.class({
     position: 'fixed',
@@ -1900,7 +1956,8 @@ const stripText = (cards: Cards, phone: boolean) => {
       settled: card.settled !== undefined,
     }))
   const said = [...needing.map(text => ({ text, settled: false })), ...lines].slice(0, 2)
-  const settled = said.some(line => line.settled)
+  // Only the leading line owns the strip's icon: a second settled card never paints a green check onto an unrelated first card.
+  const settled = said[0]?.settled === true
   // Nothing left to say beyond what the header and the rows over the strip show: it says what it opens, not their names
   // again. Its tip and its accessible name keep them.
   if (said.length === 0) {
@@ -2329,67 +2386,72 @@ const stripView = (h: H, model: ContextColumnModel, props: Props) => {
           h.span.class(classes(styles.icon, iconMasks.chevronDown)).style({ transform: 'rotate(-90deg)' }).attr('aria-hidden', 'true'),
         ),
       model.sheet &&
-        h.div.children(
-          h.div
-            .class(styles.scrim)
-            .attr('aria-hidden', 'true')
-            .on('click', ContextColumnMessage.OpenedSheet({ open: false })),
-          h.div
-            .class(classes(styles.sheet, model.sheetTall && styles.sheetTall))
-            .attr('role', 'dialog')
-            .attr('aria-modal', 'true')
-            .attr('aria-label', 'Thread context')
-            .attr('data-part', 'context-sheet')
-            .attr('data-context-sheet', props.panel)
-            .attr('data-tall', model.sheetTall ? 'true' : undefined)
-            .on('keydown', ({ key }: { readonly key: string }) => (key === 'Escape' ? ContextColumnMessage.PressedKey({ key }) : undefined))
-            .children(
-              h.button
-                .attr('type', 'button')
-                .class(styles.grabber)
-                .attr('data-part', 'context-sheet-grabber')
-                .attr('aria-label', model.sheetTall ? 'Collapse the context sheet' : 'Expand the context sheet')
-                .on('click', ContextColumnMessage.ToggledSheet())
-                .children(h.span.class(styles.grabberBar).attr('aria-hidden', 'true')),
-              h.div.class(classes(styles.sheetHead, cards.length === 1 && styles.sheetHeadFloat)).children(
-                // One card: the sheet is that card and its own header names it, so the sheet adds no second title.
-                cards.length !== 1 && h.span.class(styles.headTitle).attr('data-part', 'context-sheet-title').children('Context'),
+        h.div
+          .class(styles.sheetLayer)
+          .attr('popover', 'manual')
+          .attr('data-part', 'context-sheet-layer')
+          .children(
+            ContextSheetTopLayer(h, { key: 'sheet-top-layer', props: {} }),
+            h.div
+              .class(styles.scrim)
+              .attr('aria-hidden', 'true')
+              .on('click', ContextColumnMessage.OpenedSheet({ open: false })),
+            h.div
+              .class(classes(styles.sheet, model.sheetTall && styles.sheetTall))
+              .attr('role', 'dialog')
+              .attr('aria-modal', 'true')
+              .attr('aria-label', 'Thread context')
+              .attr('data-part', 'context-sheet')
+              .attr('data-context-sheet', props.panel)
+              .attr('data-tall', model.sheetTall ? 'true' : undefined)
+              .on('keydown', ({ key }: { readonly key: string }) => (key === 'Escape' ? ContextColumnMessage.PressedKey({ key }) : undefined))
+              .children(
                 h.button
                   .attr('type', 'button')
-                  .class(classes(styles.iconButton, phoneTargets))
-                  .attr('data-part', 'context-sheet-close')
-                  .attr('aria-label', 'Close')
-                  .ref(SheetCloseButton)
-                  .on('click', ContextColumnMessage.OpenedSheet({ open: false }))
-                  .children(h.span.class(classes(styles.icon, iconMasks.close)).attr('aria-hidden', 'true')),
-              ),
-              h.div
-                .class(styles.sheetColumn)
-                .attr('data-part', 'context-sheet-cards')
-                .children(
-                  ...cardsView(h, model, {
-                    threadId: props.threadId,
-                    id: `context-sheet-${props.panel}`,
-                    folded: foldedOf(model, props),
-                    phone: props.phone,
-                    answering: props.answering,
-                    arrangement: props.arrangement,
-                    pinned: pinned?.id ?? '',
-                    single: cards.length === 1,
-                  }),
+                  .class(styles.grabber)
+                  .attr('data-part', 'context-sheet-grabber')
+                  .attr('aria-label', model.sheetTall ? 'Collapse the context sheet' : 'Expand the context sheet')
+                  .on('click', ContextColumnMessage.ToggledSheet())
+                  .children(h.span.class(styles.grabberBar).attr('aria-hidden', 'true')),
+                h.div.class(classes(styles.sheetHead, cards.length === 1 && styles.sheetHeadFloat)).children(
+                  // One card: the sheet is that card and its own header names it, so the sheet adds no second title.
+                  cards.length !== 1 && h.span.class(styles.headTitle).attr('data-part', 'context-sheet-title').children('Context'),
+                  h.button
+                    .attr('type', 'button')
+                    .class(classes(styles.iconButton, phoneTargets))
+                    .attr('data-part', 'context-sheet-close')
+                    .attr('aria-label', 'Close')
+                    .ref(SheetCloseButton)
+                    .on('click', ContextColumnMessage.OpenedSheet({ open: false }))
+                    .children(h.span.class(classes(styles.icon, iconMasks.close)).attr('aria-hidden', 'true')),
                 ),
-              // The first actions sit in the sheet's footer: never cut by the first stop, however long the cards above.
-              pinned !== undefined &&
                 h.div
-                  .class(styles.sheetFooter)
-                  .attr('data-part', 'context-sheet-footer')
+                  .class(styles.sheetColumn)
+                  .attr('data-part', 'context-sheet-cards')
                   .children(
-                    ...footerActions(pinned).map(action =>
-                      actionView(h, pinned, action, { scope: `context-sheet-${props.panel}-footer`, placing: model.placing, phone: true }),
-                    ),
+                    ...cardsView(h, model, {
+                      threadId: props.threadId,
+                      id: `context-sheet-${props.panel}`,
+                      folded: foldedOf(model, props),
+                      phone: props.phone,
+                      answering: props.answering,
+                      arrangement: props.arrangement,
+                      pinned: pinned?.id ?? '',
+                      single: cards.length === 1,
+                    }),
                   ),
-            ),
-        ),
+                // The first actions sit in the sheet's footer: never cut by the first stop, however long the cards above.
+                pinned !== undefined &&
+                  h.div
+                    .class(styles.sheetFooter)
+                    .attr('data-part', 'context-sheet-footer')
+                    .children(
+                      ...footerActions(pinned).map(action =>
+                        actionView(h, pinned, action, { scope: `context-sheet-${props.panel}-footer`, placing: model.placing, phone: true }),
+                      ),
+                    ),
+              ),
+          ),
     )
 }
 
