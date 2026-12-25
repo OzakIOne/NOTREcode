@@ -176,6 +176,7 @@ export interface SymbolInspectionState {
   readonly name: string
   readonly file: string
   readonly line: number
+  readonly side?: 'head' | 'base'
   readonly loading: boolean
   readonly hover: string | null
   readonly note: string | null
@@ -185,21 +186,48 @@ export interface SymbolInspectionState {
   readonly untrustedFork: boolean
 }
 
+export interface ExternalFileView {
+  readonly path: string
+  readonly text: string
+  readonly line: number
+  readonly loading: boolean
+  readonly note: string | null
+}
+
+export interface ReaderBackTarget {
+  readonly file: string
+  readonly line: number
+}
+
 export interface CodeReaderOptions<Msg> {
   readonly patch: string
   readonly mode?: CodeReaderMode
   readonly activeFile?: string
+  readonly highlightLine?: number | null
   readonly viewed?: ReadonlyArray<string>
+  readonly query?: string
+  readonly externalFile?: ExternalFileView | null
+  readonly backStack?: ReadonlyArray<ReaderBackTarget>
   readonly annotations?: ReadonlyArray<CodeReaderAnnotation>
   readonly symbolInspection?: SymbolInspectionState | null
   readonly onModeChange: (mode: CodeReaderMode) => Msg
   readonly onSelectFile: (path: string) => Msg
   readonly onToggleViewed: (path: string) => Msg
+  readonly onQueryChange?: (query: string) => Msg
   readonly onClose: () => Msg
   readonly onAnnotateLine: (input: CodeReaderLineRef) => Msg
+  readonly onInspectAnnotation?: (id: string) => Msg
   readonly onReviewDecision: (decision: ReviewDecision) => Msg
   readonly onJumpToLine?: (input: CodeReaderLineRef) => Msg
-  readonly onInspectSymbol?: (input: { readonly file: string; readonly line: number; readonly col: number; readonly name: string }) => Msg
+  readonly onJumpToLocation?: (input: { readonly path: string; readonly line: number; readonly inPatch: boolean }) => Msg
+  readonly onReturnFromJump?: () => Msg
+  readonly onInspectSymbol?: (input: {
+    readonly file: string
+    readonly line: number
+    readonly col: number
+    readonly name: string
+    readonly side: 'head' | 'base'
+  }) => Msg
   readonly onDismissSymbol?: () => Msg
   readonly onTrustFork?: () => Msg
 }
@@ -208,7 +236,8 @@ const readerStyles = {
   lineNumber: css.class({
     margin: 0,
     padding: 0,
-    minWidth: '28px',
+    minWidth: '44px',
+    minHeight: '44px',
     borderWidth: 0,
     backgroundColor: 'transparent',
     color: 'accent-ink',
@@ -217,14 +246,21 @@ const readerStyles = {
     textAlign: 'start',
   }),
   annotatedDot: css.class({
-    display: 'inline-block',
-    width: '6px',
-    height: '6px',
-    marginInline: 0.5,
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    minWidth: '24px',
+    minHeight: '24px',
+    padding: 0,
+    marginInline: 0.25,
     borderWidth: '1px',
-    borderStyle: 'dotted',
+    borderStyle: 'solid',
     borderColor: 'accent',
     borderRadius: 'full',
+    backgroundColor: 'bg-raised',
+    color: 'accent-ink',
+    cursor: 'pointer',
+    '&[data-sent="true"]': { borderStyle: 'dotted', borderColor: 'border-strong', color: 'fg-muted' },
   }),
   symbolButton: css.class({
     display: 'inline',
@@ -239,6 +275,23 @@ const readerStyles = {
     textDecorationStyle: 'dotted',
     _hover: { color: 'accent-ink' },
   }),
+  highlightedRow: css.class({
+    outlineWidth: '1px',
+    outlineStyle: 'solid',
+    outlineColor: 'accent',
+    backgroundColor: 'bg-muted',
+  }),
+  navFooter: css.class({
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 0.5,
+    flex: 'none',
+    paddingTop: 0.5,
+    borderTopWidth: '1px',
+    borderTopStyle: 'solid',
+    borderTopColor: 'border',
+  }),
 }
 
 const readerModes: ReadonlyArray<{ readonly value: CodeReaderMode; readonly label: string }> = [
@@ -248,23 +301,68 @@ const readerModes: ReadonlyArray<{ readonly value: CodeReaderMode; readonly labe
   { value: 'review', label: 'Review' },
 ]
 
-const reviewDecisions: ReadonlyArray<{ readonly decision: ReviewDecision; readonly label: string; readonly className: string }> = [
-  { decision: 'request-changes', label: 'Request changes', className: zenStyles.actionSecondary },
-  { decision: 'accept', label: 'Accept', className: zenStyles.actionPrimary },
-  { decision: 'reject', label: 'Reject', className: zenStyles.actionDangerGhost },
+const reviewDecisions: ReadonlyArray<{ readonly decision: ReviewDecision; readonly label: string; readonly hint: string; readonly className: string }> = [
+  { decision: 'request-changes', label: 'Request changes', hint: 'Sends your comments to the thread', className: zenStyles.actionSecondary },
+  { decision: 'accept', label: 'Accept', hint: 'The change can be merged', className: zenStyles.actionPrimary },
+  { decision: 'reject', label: 'Reject', hint: 'The change is set aside', className: zenStyles.actionDangerGhost },
 ]
 
-const identifierPattern = /[A-Za-z_$][\w$]{2,}/u
+const identifierPatternGlobal = /[A-Za-z_$][\w$]{2,}/gu
+const skippedKeywords = new Set([
+  'const',
+  'let',
+  'var',
+  'function',
+  'return',
+  'import',
+  'export',
+  'from',
+  'type',
+  'interface',
+  'class',
+  'async',
+  'await',
+  'true',
+  'false',
+  'null',
+  'undefined',
+  'new',
+  'for',
+  'while',
+  'switch',
+  'case',
+  'break',
+  'continue',
+  'default',
+  'else',
+  'try',
+  'catch',
+  'finally',
+  'throw',
+  'typeof',
+  'void',
+  'readonly',
+])
 
 export const renderCodeReader = <Msg>(h: Html.H<Msg>, options: CodeReaderOptions<Msg>) => {
   const files = parseUnifiedDiff(options.patch)
-  const active = files.find(file => file.path === options.activeFile) ?? files[0]
+  const activeIndex = Math.max(
+    0,
+    files.findIndex(file => file.path === options.activeFile),
+  )
+  const active = files[activeIndex]
   const mode = options.mode ?? 'code'
   const viewed = options.viewed ?? []
+  const query = options.query ?? ''
+  const queryLower = query.trim().toLowerCase()
+  const highlightLine = options.highlightLine ?? null
+  const externalFile = options.externalFile ?? null
+  const backStack = options.backStack ?? []
   const annotations = options.annotations ?? []
   const symbolInspection = options.symbolInspection ?? null
   const outline = active === undefined ? [] : extractOutline(active)
   const glyph = (mask: string) => h.span.attr('aria-hidden', 'true').class(mask)
+  const viewedCount = files.filter(file => viewed.includes(file.path)).length
 
   const modeLabel = (entry: { readonly value: CodeReaderMode; readonly label: string }): string => {
     if (entry.value === 'files') return `Files (${String(files.length)})`
@@ -288,16 +386,33 @@ export const renderCodeReader = <Msg>(h: Html.H<Msg>, options: CodeReaderOptions
     .attr('aria-label', 'Reader mode')
     .children(...readerModes.map(modeButton))
 
-  const filePath = active?.path ?? 'Changes'
+  const filePath = externalFile !== null ? externalFile.path : (active?.path ?? 'Changes')
   const additions = active?.additions ?? 0
   const deletions = active?.deletions ?? 0
   const isViewed = active !== undefined && viewed.includes(active.path)
-  const summary = `+${String(additions)} -${String(deletions)}`
+  const summary =
+    externalFile !== null
+      ? 'Not changed, read as it is'
+      : files.length > 0
+        ? `File ${String(activeIndex + 1)} of ${String(files.length)} · +${String(additions)} -${String(deletions)} · ${String(viewedCount)} of ${String(files.length)} viewed`
+        : `+${String(additions)} -${String(deletions)}`
+
+  const lastBack = backStack.at(-1)
+  const backBreadcrumb =
+    lastBack !== undefined && options.onReturnFromJump !== undefined
+      ? h.button
+          .attr('type', 'button')
+          .attr('id', 'zen-reader-back')
+          .class(zenStyles.ghostControl)
+          .on('click', options.onReturnFromJump)
+          .children(glyph(iconMasks.arrowLeft), `Back to ${lastBack.file}:${String(lastBack.line)}`)
+      : null
 
   const header = h.div.class(zenStyles.diffHead).children(
     h.div.class(zenStyles.detailTitleWrap).children(h.h2.class(zenStyles.diffTitle).children(filePath), h.span.class(zenStyles.detailMeta).children(summary)),
-    active !== undefined &&
-      h.label.class(zenStyles.inlineHint).children(
+    externalFile === null &&
+      active !== undefined &&
+      h.label.class(zenStyles.ghostControl).children(
         h.input
           .attr('type', 'checkbox')
           .attr('data-zen-viewed', active.path)
@@ -314,8 +429,8 @@ export const renderCodeReader = <Msg>(h: Html.H<Msg>, options: CodeReaderOptions
       .children(glyph(iconMasks.close)),
   )
 
-  const hasLineAnnotation = (path: string, line: number): boolean =>
-    annotations.some(annotation => annotation.sent !== true && annotation.file === path && annotation.line === line)
+  const lineAnnotation = (path: string, line: number): CodeReaderAnnotation | undefined =>
+    annotations.find(annotation => annotation.file === path && annotation.line === line)
 
   const lineNumberButton = (path: string, lineNumber: number, quote: string) =>
     h.button
@@ -324,60 +439,127 @@ export const renderCodeReader = <Msg>(h: Html.H<Msg>, options: CodeReaderOptions
       .attr('aria-label', `Annotate line ${String(lineNumber)}`)
       .class(classes(zenStyles.inlineHint, readerStyles.lineNumber))
       .on('click', () => options.onAnnotateLine({ file: path, line: lineNumber, quote }))
+      .children(String(lineNumber))
 
   const lineText = (path: string, line: ParsedDiffLine, lineNumber: number | null) => {
     const rawText = line.text === '' ? ' ' : line.text
     const onInspectSymbol = options.onInspectSymbol
     if (line.kind === 'hunk' || lineNumber === null || onInspectSymbol === undefined) return rawText
-    const match = identifierPattern.exec(line.text)
-    if (match === null) return rawText
-    const name = match[0]
-    const col = match.index + 1
-    return h.span.children(
-      line.text.slice(0, match.index),
-      h.button
-        .attr('type', 'button')
-        .attr('data-zen-symbol', name)
-        .attr('data-zen-symbol-file', path)
-        .attr('data-zen-symbol-line', String(lineNumber))
-        .attr('data-zen-symbol-col', String(col))
-        .attr('aria-label', `Inspect symbol ${name}`)
-        .class(readerStyles.symbolButton)
-        .on('click', () => onInspectSymbol({ file: path, line: lineNumber, col, name }))
-        .children(name),
-      line.text.slice(match.index + name.length),
-    )
+    const side: 'head' | 'base' = line.kind === 'del' ? 'base' : 'head'
+    const parts: Array<string | ReturnType<typeof h.button.children>> = []
+    let cursor = 0
+    for (const match of line.text.matchAll(identifierPatternGlobal)) {
+      const name = match[0]
+      const index = match.index
+      if (index === undefined || skippedKeywords.has(name)) continue
+      if (index > cursor) parts.push(line.text.slice(cursor, index))
+      const col = index + 1
+      parts.push(
+        h.button
+          .key(`sym-${String(index)}`)
+          .attr('type', 'button')
+          .attr('data-zen-symbol', name)
+          .attr('data-zen-symbol-file', path)
+          .attr('data-zen-symbol-line', String(lineNumber))
+          .attr('data-zen-symbol-col', String(col))
+          .attr('data-zen-symbol-side', side)
+          .attr('aria-label', `Inspect symbol ${name}`)
+          .class(readerStyles.symbolButton)
+          .on('click', () => onInspectSymbol({ file: path, line: lineNumber, col, name, side }))
+          .children(name),
+      )
+      cursor = index + name.length
+    }
+    if (parts.length === 0) return rawText
+    if (cursor < line.text.length) parts.push(line.text.slice(cursor))
+    return h.span.children(...parts)
   }
 
   const codeRow = (path: string, line: ParsedDiffLine, index: number) => {
     const lineNumber = line.newLine ?? line.oldLine
-    const annotated = lineNumber !== null && hasLineAnnotation(path, lineNumber)
+    const existingAnnotation = lineNumber === null ? undefined : lineAnnotation(path, lineNumber)
+    const isHighlighted = lineNumber !== null && highlightLine === lineNumber
+    const onInspectAnnotation = options.onInspectAnnotation
     return h.div
       .key(`${path}:${String(index)}`)
       .attr('data-kind', line.kind)
       .attr('data-zen-diff-row', lineNumber === null ? 'hunk' : String(lineNumber))
-      .class(zenStyles.diffLine)
+      .attr('data-zen-highlight', isHighlighted ? 'true' : 'false')
+      .class(isHighlighted ? classes(zenStyles.diffLine, readerStyles.highlightedRow) : zenStyles.diffLine)
       .children(
         lineNumber === null ? h.span.attr('aria-hidden', 'true').class(zenStyles.inlineHint).children(' ') : lineNumberButton(path, lineNumber, line.text),
-        annotated && h.span.attr('data-zen-annotated', '').attr('aria-hidden', 'true').class(readerStyles.annotatedDot),
+        existingAnnotation !== undefined &&
+          (onInspectAnnotation !== undefined && existingAnnotation.id !== undefined
+            ? h.button
+                .attr('type', 'button')
+                .attr('data-zen-annotated', existingAnnotation.id)
+                .attr('data-sent', existingAnnotation.sent === true ? 'true' : 'false')
+                .attr('aria-label', 'View annotation')
+                .class(readerStyles.annotatedDot)
+                .on('click', () => onInspectAnnotation(existingAnnotation.id ?? ''))
+                .children('•')
+            : h.span
+                .attr('data-zen-annotated', '')
+                .attr('data-sent', existingAnnotation.sent === true ? 'true' : 'false')
+                .attr('aria-hidden', 'true')
+                .class(readerStyles.annotatedDot)),
         h.span.children(lineText(path, line, lineNumber)),
       )
   }
 
+  const externalCodeView = (ext: ExternalFileView) => {
+    if (ext.loading) return h.div.class(zenStyles.section).children(h.p.class(zenStyles.diffNote).children(`Loading ${ext.path}…`))
+    if (ext.note !== null && ext.text === '') return h.div.class(zenStyles.section).children(h.p.class(zenStyles.diffNote).children(ext.note))
+    const lines = ext.text.split(/\r?\n/u).map(
+      (text, idx): ParsedDiffLine => ({
+        oldLine: idx + 1,
+        newLine: idx + 1,
+        kind: 'context',
+        text,
+      }),
+    )
+    return h.div
+      .attr('data-zen-external-file', ext.path)
+      .class(zenStyles.diffBody)
+      .children(...lines.map((line, index) => codeRow(ext.path, line, index)))
+  }
+
   const codeView = () => {
+    if (externalFile !== null) return externalCodeView(externalFile)
     if (active === undefined) {
       return h.div.class(zenStyles.section).children(h.p.class(zenStyles.diffNote).children('No changes to show.'))
     }
     if (active.lines.length === 0) {
       return h.div.class(zenStyles.section).children(h.p.class(zenStyles.diffNote).children('No lines in this file.'))
     }
-    return h.div.class(zenStyles.diffBody).children(...active.lines.map((line, index) => codeRow(active.path, line, index)))
+    return h.div
+      .class(zenStyles.section)
+      .children(
+        h.div.class(zenStyles.diffBody).children(...active.lines.map((line, index) => codeRow(active.path, line, index))),
+        h.p.class(zenStyles.inlineHint).children('Touch a name for its definition and references'),
+      )
   }
+
+  const filterBox = (id: string, placeholder: string) =>
+    options.onQueryChange === undefined
+      ? null
+      : h.div.class(zenStyles.searchWrap).children(
+          h.span.attr('aria-hidden', 'true').class(`${iconMasks.search} ${zenStyles.searchIcon}`),
+          h.input
+            .attr('id', id)
+            .attr('type', 'search')
+            .attr('aria-label', placeholder)
+            .attr('placeholder', placeholder)
+            .class(zenStyles.searchInput)
+            .value(query)
+            .on('input', ({ value }) => options.onQueryChange?.(value)),
+        )
 
   const filesView = () => {
     if (files.length === 0) {
       return h.div.class(zenStyles.section).children(h.p.class(zenStyles.diffNote).children('No files in these changes.'))
     }
+    const filteredFiles = queryLower === '' ? files : files.filter(file => file.path.toLowerCase().includes(queryLower))
     const fileRow = (file: ParsedDiffFile) => {
       const fileViewed = viewed.includes(file.path)
       return h.button
@@ -397,7 +579,15 @@ export const renderCodeReader = <Msg>(h: Html.H<Msg>, options: CodeReaderOptions
           h.span.class(zenStyles.badge).children(fileViewed ? 'Viewed' : 'Not viewed'),
         )
     }
-    return h.div.class(zenStyles.sectionList).children(...files.map(fileRow))
+    return h.div
+      .class(zenStyles.section)
+      .children(
+        h.span.class(zenStyles.detailMeta).children(`${String(files.length)} files · ${String(viewedCount)} of ${String(files.length)} viewed`),
+        filterBox('zen-reader-files-filter', 'Filter files'),
+        filteredFiles.length === 0
+          ? h.p.class(zenStyles.diffNote).children('No files match this filter.')
+          : h.div.class(zenStyles.sectionList).children(...filteredFiles.map(fileRow)),
+      )
   }
 
   const outlineView = () => {
@@ -407,6 +597,8 @@ export const renderCodeReader = <Msg>(h: Html.H<Msg>, options: CodeReaderOptions
     if (outline.length === 0) {
       return h.div.class(zenStyles.section).children(h.p.class(zenStyles.diffNote).children('No symbols found in this file.'))
     }
+    const filteredOutline =
+      queryLower === '' ? outline : outline.filter(sym => sym.name.toLowerCase().includes(queryLower) || sym.kind.toLowerCase().includes(queryLower))
     const symbolRow = (symbol: OutlineSymbol) =>
       h.button
         .key(`${symbol.kind}:${symbol.name}:${String(symbol.line)}`)
@@ -425,7 +617,14 @@ export const renderCodeReader = <Msg>(h: Html.H<Msg>, options: CodeReaderOptions
             .children(h.span.class(zenStyles.rowTitle).children(symbol.name), h.span.class(zenStyles.rowMeta).children(symbol.kind)),
           h.span.class(zenStyles.rowTime).children(`line ${String(symbol.line)}`),
         )
-    return h.div.class(zenStyles.sectionList).children(...outline.map(symbolRow))
+    return h.div
+      .class(zenStyles.section)
+      .children(
+        filterBox('zen-reader-outline-filter', 'Find symbols'),
+        filteredOutline.length === 0
+          ? h.p.class(zenStyles.diffNote).children('No symbols match this filter.')
+          : h.div.class(zenStyles.sectionList).children(...filteredOutline.map(symbolRow)),
+      )
   }
 
   const reviewView = () => {
@@ -451,17 +650,19 @@ export const renderCodeReader = <Msg>(h: Html.H<Msg>, options: CodeReaderOptions
           annotation.quote.trim() !== '' && hasFile && h.p.class(zenStyles.detailHint).children(annotation.quote),
         )
     }
-    const decisionButton = (entry: { readonly decision: ReviewDecision; readonly label: string; readonly className: string }) =>
+    const decisionButton = (entry: { readonly decision: ReviewDecision; readonly label: string; readonly hint: string; readonly className: string }) =>
       h.button
         .key(entry.decision)
         .attr('type', 'button')
         .attr('data-zen-review-decision', entry.decision)
+        .attr('title', entry.hint)
         .class(entry.className)
         .on('click', () => options.onReviewDecision(entry.decision))
         .children(entry.label)
     return h.div
       .class(zenStyles.section)
       .children(
+        h.span.class(zenStyles.detailMeta).children(`${String(viewedCount)} of ${String(files.length)} files viewed`),
         pending.length === 0
           ? h.p.class(zenStyles.diffNote).children('No annotations on these changes.')
           : h.div.class(zenStyles.sectionList).children(...pending.map(annotationCard)),
@@ -471,14 +672,21 @@ export const renderCodeReader = <Msg>(h: Html.H<Msg>, options: CodeReaderOptions
 
   const closeSymbol = () => (options.onDismissSymbol !== undefined ? options.onDismissSymbol() : options.onModeChange(mode))
   const trustFork = () => (options.onTrustFork !== undefined ? options.onTrustFork() : options.onModeChange(mode))
+  const jumpTo = (path: string, line: number) => {
+    const inPatch = files.some(file => file.path === path)
+    if (options.onJumpToLocation !== undefined) return options.onJumpToLocation({ path, line, inPatch })
+    return inPatch ? options.onSelectFile(path) : options.onModeChange(mode)
+  }
 
   const symbolCard = (inspection: SymbolInspectionState) => {
-    const header = h.div.class(zenStyles.detailHead).children(
+    const cardHeader = h.div.class(zenStyles.detailHead).children(
       h.div
         .class(zenStyles.detailTitleWrap)
         .children(
           h.h2.class(zenStyles.diffTitle).children(inspection.name),
-          h.span.class(zenStyles.detailMeta).children(`${inspection.file}:${String(inspection.line)}`),
+          h.span
+            .class(zenStyles.detailMeta)
+            .children(`${inspection.file}:${String(inspection.line)}${inspection.side === 'base' ? ' · read before change' : ''}`),
         ),
       h.button
         .attr('type', 'button')
@@ -495,7 +703,7 @@ export const renderCodeReader = <Msg>(h: Html.H<Msg>, options: CodeReaderOptions
         .attr('aria-label', 'Symbol')
         .class(zenStyles.detailSection)
         .children(
-          header,
+          cardHeader,
           h.p
             .class(zenStyles.detailText)
             .children(
@@ -517,7 +725,7 @@ export const renderCodeReader = <Msg>(h: Html.H<Msg>, options: CodeReaderOptions
         .attr('id', 'zen-symbol-card')
         .attr('aria-label', 'Symbol')
         .class(zenStyles.detailSection)
-        .children(header, h.p.class(zenStyles.detailHint).children('Loading symbol…'))
+        .children(cardHeader, h.p.class(zenStyles.detailHint).children('Loading symbol…'))
     }
 
     const hoverText = inspection.hover?.trim() ?? ''
@@ -533,27 +741,38 @@ export const renderCodeReader = <Msg>(h: Html.H<Msg>, options: CodeReaderOptions
     const definitionRows = []
     if (definition !== null) {
       const target = `${definition.path}:${String(definition.line)}`
-      const inPatch = files.some(file => file.path === definition.path)
       definitionRows.push(
         h.div.class(zenStyles.approvalActions).children(
           h.button
             .attr('type', 'button')
             .attr('data-zen-symbol-definition', target)
             .class(zenStyles.actionSecondary)
-            .on('click', () => (inPatch ? options.onSelectFile(definition.path) : options.onModeChange(mode)))
+            .on('click', () => jumpTo(definition.path, definition.line))
             .children('Go to definition'),
           h.span.class(zenStyles.detailMeta).children(target),
         ),
       )
     }
 
-    const referenceRows = inspection.references.map((reference, index) =>
-      h.div
+    const filteredRefs =
+      queryLower === ''
+        ? inspection.references
+        : inspection.references.filter(ref => ref.path.toLowerCase().includes(queryLower) || ref.preview.toLowerCase().includes(queryLower))
+
+    const referenceRows = filteredRefs.map((reference, index) =>
+      h.button
         .key(`${reference.path}:${String(reference.line)}:${String(index)}`)
+        .attr('type', 'button')
         .attr('data-zen-symbol-reference', `${reference.path}:${String(reference.line)}`)
+        .class(zenStyles.row)
+        .on('click', () => jumpTo(reference.path, reference.line))
         .children(
-          h.span.class(zenStyles.detailLabel).children(`${reference.path}:${String(reference.line)}`),
-          h.p.class(zenStyles.detailHint).children(reference.preview),
+          h.span
+            .class(zenStyles.rowBody)
+            .children(
+              h.span.class(zenStyles.rowTitle).children(`${reference.path}:${String(reference.line)}`),
+              reference.preview !== '' && h.span.class(zenStyles.rowMeta).children(reference.preview),
+            ),
         ),
     )
 
@@ -562,13 +781,17 @@ export const renderCodeReader = <Msg>(h: Html.H<Msg>, options: CodeReaderOptions
       .attr('aria-label', 'Symbol')
       .class(zenStyles.detailSection)
       .children(
-        header,
+        cardHeader,
         statusLine(),
         ...(hintText === '' ? [] : [h.p.class(zenStyles.detailHint).children(hintText)]),
         ...definitionRows,
         h.div
           .class(zenStyles.sectionList)
-          .children(h.span.class(zenStyles.detailLabel).children(`References (${String(inspection.references.length)})`), ...referenceRows),
+          .children(
+            h.span.class(zenStyles.detailLabel).children(`References (${String(inspection.references.length)})`),
+            inspection.references.length > 0 && filterBox('zen-reader-refs-filter', 'Filter references'),
+            ...referenceRows,
+          ),
       )
   }
 
@@ -585,9 +808,31 @@ export const renderCodeReader = <Msg>(h: Html.H<Msg>, options: CodeReaderOptions
     }
   }
 
+  const prevFile = activeIndex > 0 ? files[activeIndex - 1] : undefined
+  const nextFile = activeIndex >= 0 && activeIndex + 1 < files.length ? files[activeIndex + 1] : undefined
+  const navFooter =
+    files.length > 1 && externalFile === null
+      ? h.div.class(readerStyles.navFooter).children(
+          h.button
+            .attr('type', 'button')
+            .attr('id', 'zen-reader-prev-file')
+            .disabled(prevFile === undefined)
+            .class(zenStyles.ghostControl)
+            .on('click', () => (prevFile === undefined ? options.onModeChange(mode) : options.onSelectFile(prevFile.path)))
+            .children(glyph(iconMasks.arrowLeft), 'Previous'),
+          h.button
+            .attr('type', 'button')
+            .attr('id', 'zen-reader-next-file')
+            .disabled(nextFile === undefined)
+            .class(zenStyles.ghostControl)
+            .on('click', () => (nextFile === undefined ? options.onModeChange(mode) : options.onSelectFile(nextFile.path)))
+            .children('Next'),
+        )
+      : null
+
   return h.section
     .attr('id', 'zen-diff-pane')
     .attr('aria-label', 'Changes')
     .class(classes(zenStyles.diffPane))
-    .children(header, modeStrip, readerBody(), ...(symbolInspection === null ? [] : [symbolCard(symbolInspection)]))
+    .children(header, backBreadcrumb, modeStrip, readerBody(), navFooter, ...(symbolInspection === null ? [] : [symbolCard(symbolInspection)]))
 }

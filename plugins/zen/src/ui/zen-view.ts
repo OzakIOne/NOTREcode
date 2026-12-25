@@ -8,9 +8,20 @@ import { pageSlots, type SlotEntry } from '@notrecode/web-plugin/page-sources'
 import { slotItems } from '@notrecode/web-plugin/slot-items'
 import { Option, Predicate, Schema } from 'effect'
 import { renderCodeReader } from './code-reader.ts'
-import { renderAnnotateComposer, renderAnnotationsBar } from './zen-annotations.ts'
+import { renderAnnotateComposer, renderAnnotationsBar, renderAnnotationSheet } from './zen-annotations.ts'
 import { zenStyles } from './zen-styles.ts'
-import { isBusyRunState, isQuotaError, projectLabel, ZenMessage, ZenModel, ZenToolNote, ZenWorkspaceMode } from './zen-state.ts'
+import {
+  formatRelativeTime,
+  isBusyRunState,
+  isQuotaError,
+  projectAccentHue,
+  projectLabel,
+  shouldHideDock,
+  ZenMessage,
+  ZenModel,
+  ZenToolNote,
+  ZenWorkspaceMode,
+} from './zen-state.ts'
 
 type ZenModelValue = typeof ZenModel.Type
 type ZenMessageValue = typeof ZenMessage.Type
@@ -46,7 +57,7 @@ const ZenAnswer = Schema.Union([
     error: Schema.optionalKey(Schema.NullOr(Schema.String)),
   }),
   Schema.Struct({ _zen: Schema.Literal('selectTab'), tab: Schema.String }),
-  Schema.Struct({ _zen: Schema.Literal('model'), model: Schema.String, effort: Schema.String }),
+  Schema.Struct({ _zen: Schema.Literal('model'), model: Schema.String, account: Schema.optionalKey(Schema.String), effort: Schema.String }),
 ])
 
 const decodeZenAnswer = Schema.decodeUnknownOption(ZenAnswer)
@@ -104,19 +115,18 @@ const handleIslandEvent = (event: IslandEvents): ZenMessageValue | undefined => 
       case 'selectTab':
         return ZenMessage.SelectedTab({ tab: answer.tab })
       case 'model':
-        return ZenMessage.SelectedModel({ model: answer.model, effort: answer.effort })
+        return ZenMessage.SelectedModel({
+          model: answer.model,
+          ...(answer.account === undefined ? {} : { account: answer.account }),
+          effort: answer.effort,
+        })
     }
   }
 
   return undefined
 }
 
-const zenTabsView = (h: Html.H<ZenMessageValue>, model: ZenModelValue) => {
-  const visibleTabs = pageSlots
-    .ordered('zen.tabs', { active: model.activeTab })
-    .filter(entry => entry.id === 'zen.tab.threads' || entry.id === 'zen.tab.settings' || !model.prefs.hiddenItems.includes(entry.id))
-  const activeTab = visibleTabs.some(tab => tab.id === model.activeTab) ? model.activeTab : (visibleTabs[0]?.id ?? model.activeTab)
-
+const renderDock = (h: Html.H<ZenMessageValue>, model: ZenModelValue, visibleTabs: ReadonlyArray<SlotEntry>, activeTab: string) => {
   const tabButton = (entry: SlotEntry) => {
     const shortId = entry.id.startsWith('zen.tab.') ? entry.id.slice('zen.tab.'.length) : entry.id.replace(/[^a-z0-9]+/giu, '-')
     return h.button
@@ -125,7 +135,7 @@ const zenTabsView = (h: Html.H<ZenMessageValue>, model: ZenModelValue) => {
       .attr('id', `zen-tab-${shortId}`)
       .attr('data-zen-tab', entry.id)
       .attr('aria-label', entry.title ?? entry.id)
-      .attr('aria-current', activeTab === entry.id ? 'true' : 'false')
+      .attr('aria-current', model.screen === 'tabs' && activeTab === entry.id ? 'true' : 'false')
       .class(zenStyles.tabBtn)
       .on('click', () => ZenMessage.SelectedTab({ tab: entry.id }))
       .children(
@@ -151,6 +161,15 @@ const zenTabsView = (h: Html.H<ZenMessageValue>, model: ZenModelValue) => {
     .on('click', () => ZenMessage.StartedNewChat({}))
     .children(h.span.class(iconMasks.compose).attr('aria-hidden', 'true'))
 
+  return h.div.attr('data-zen-dock', '').class(zenStyles.dockWrap).children(tabbar, fab)
+}
+
+const zenTabsView = (h: Html.H<ZenMessageValue>, model: ZenModelValue) => {
+  const visibleTabs = pageSlots
+    .ordered('zen.tabs', { active: model.activeTab })
+    .filter(entry => entry.id === 'zen.tab.threads' || entry.id === 'zen.tab.settings' || !model.prefs.hiddenItems.includes(entry.id))
+  const activeTab = visibleTabs.some(tab => tab.id === model.activeTab) ? model.activeTab : (visibleTabs[0]?.id ?? model.activeTab)
+
   return h.div
     .attr('data-zen', '')
     .attr('data-zen-screen', 'tabs')
@@ -161,7 +180,7 @@ const zenTabsView = (h: Html.H<ZenMessageValue>, model: ZenModelValue) => {
         .children(
           ...slotItems(h, { slot: 'zen.tabs', params: { active: activeTab }, key: `zen-tab:${activeTab}`, only: activeTab, onEmit: handleIslandEvent }),
         ),
-      h.div.class(zenStyles.dockWrap).children(tabbar, fab),
+      renderDock(h, model, visibleTabs, activeTab),
     )
 }
 
@@ -283,16 +302,25 @@ const zenThreadView = (h: Html.H<ZenMessageValue>, model: ZenModelValue) => {
           patch: model.diffPatch,
           mode: model.readerMode,
           activeFile: model.readerFile,
+          highlightLine: model.readerHighlightLine,
           viewed: model.readerViewed,
+          query: model.readerQuery,
+          externalFile: model.readerExternalFile,
+          backStack: model.readerBackStack,
           annotations: model.annotations,
           symbolInspection: model.symbolInspection,
           onModeChange: mode => ZenMessage.ChangedReaderMode({ mode }),
           onSelectFile: path => ZenMessage.SelectedReaderFile({ path }),
           onToggleViewed: path => ZenMessage.ToggledReaderViewed({ path }),
+          onQueryChange: query => ZenMessage.TypedReaderQuery({ query }),
           onClose: () => ZenMessage.ClosedDiff(),
           onAnnotateLine: ({ file, line, quote }) => ZenMessage.StartedAnnotation({ quote, file, line }),
+          onInspectAnnotation: id => ZenMessage.InspectedAnnotation({ id }),
           onReviewDecision: decision => ZenMessage.SubmittedReviewDecision({ decision }),
-          onInspectSymbol: ({ file, line, col, name }) => ZenMessage.InspectSymbolRequested({ file, line, col, name }),
+          onJumpToLine: ({ file, line }) => ZenMessage.JumpedToLocation({ path: file, line, inPatch: true }),
+          onJumpToLocation: ({ path, line, inPatch }) => ZenMessage.JumpedToLocation({ path, line, inPatch }),
+          onReturnFromJump: () => ZenMessage.ReturnedFromJump(),
+          onInspectSymbol: ({ file, line, col, name, side }) => ZenMessage.InspectSymbolRequested({ file, line, col, name, side }),
           onDismissSymbol: () => ZenMessage.DismissedSymbol(),
           onTrustFork: () => ZenMessage.TrustForkRequested(),
         })
@@ -327,6 +355,7 @@ const zenThreadView = (h: Html.H<ZenMessageValue>, model: ZenModelValue) => {
     if (model.previewUrl !== null) {
       return [
         h.iframe
+          .key(`preview-${String(model.previewReloadNonce)}`)
           .attr('src', model.previewUrl)
           .attr('sandbox', 'allow-scripts allow-same-origin allow-forms')
           .attr('aria-label', model.previewTitle === '' ? 'Preview' : model.previewTitle)
@@ -385,6 +414,17 @@ const zenThreadView = (h: Html.H<ZenMessageValue>, model: ZenModelValue) => {
             .children(glyph(iconMasks.close)),
         ),
       ),
+      h.div.attr('data-zen-preview-address', '').class(zenStyles.previewAddressBar).children(
+        h.span.class(zenStyles.rowMeta).children(model.previewUrl ?? 'No address yet'),
+        h.button
+          .attr('type', 'button')
+          .attr('id', 'zen-preview-reload')
+          .attr('aria-label', 'Reload preview')
+          .disabled(model.previewUrl === null)
+          .class(zenStyles.iconButton)
+          .on('click', () => ZenMessage.ReloadedPreview())
+          .children(glyph(iconMasks.refresh)),
+      ),
       ...previewBody(),
     )
 
@@ -401,10 +441,26 @@ const zenThreadView = (h: Html.H<ZenMessageValue>, model: ZenModelValue) => {
   const newThreadProjectName =
     model.newThreadProject === '__none__' ? 'No project' : model.newThreadProject === '' ? 'Default workspace' : projectLabel(model.newThreadProject)
 
+  const projectHue = projectAccentHue(model.newThreadProject)
+  const heroInitials = newThreadProjectName.slice(0, 2).toUpperCase()
+  const projectQueryLower = model.projectQuery.trim().toLowerCase()
+  const filteredProjects =
+    projectQueryLower === ''
+      ? model.projects
+      : model.projects.filter(
+          project =>
+            project.name.toLowerCase().includes(projectQueryLower) ||
+            project.path.toLowerCase().includes(projectQueryLower) ||
+            projectLabel(project.path).toLowerCase().includes(projectQueryLower),
+        )
+
   const emptyState = h.section
     .attr('id', 'zen-empty')
+    .attr('data-zen-project-hue', String(projectHue))
+    .style({ backgroundImage: `radial-gradient(circle at 50% 22%, hsla(${String(projectHue)}, 60%, 50%, 0.14), transparent 62%)` })
     .class(zenStyles.empty)
     .children(
+      h.span.attr('aria-hidden', 'true').class(zenStyles.heroAvatar).children(heroInitials),
       h.h1.class(zenStyles.emptyTitle).children(
         'What should we build in ',
         h.button
@@ -419,6 +475,17 @@ const zenThreadView = (h: Html.H<ZenMessageValue>, model: ZenModelValue) => {
       ),
       ...(model.projectPickerOpen
         ? [
+            h.div.class(zenStyles.searchWrap).children(
+              h.span.attr('aria-hidden', 'true').class(`${iconMasks.search} ${zenStyles.searchIcon}`),
+              h.input
+                .attr('id', 'zen-project-search')
+                .attr('type', 'search')
+                .attr('aria-label', 'Search projects')
+                .attr('placeholder', 'Search projects…')
+                .class(zenStyles.searchInput)
+                .value(model.projectQuery)
+                .on('input', ({ value }) => ZenMessage.TypedProjectQuery({ query: value })),
+            ),
             h.div
               .class(zenStyles.chipRow)
               .attr('role', 'group')
@@ -426,7 +493,7 @@ const zenThreadView = (h: Html.H<ZenMessageValue>, model: ZenModelValue) => {
               .children(
                 projectChip('Default', ''),
                 projectChip('No project', '__none__'),
-                ...model.projects.map(project => projectChip(project.name === '' ? projectLabel(project.path) : project.name, project.path)),
+                ...filteredProjects.map(project => projectChip(project.name === '' ? projectLabel(project.path) : project.name, project.path)),
               ),
           ]
         : []),
@@ -485,6 +552,18 @@ const zenThreadView = (h: Html.H<ZenMessageValue>, model: ZenModelValue) => {
             ...(message.text.trim() === ''
               ? []
               : [
+                  ...model.annotations
+                    .filter(annotation => annotation.messageId === message.id)
+                    .map(annotation =>
+                      h.button
+                        .key(`ann-pill-${annotation.id}`)
+                        .attr('type', 'button')
+                        .attr('data-zen-msg-annotation', annotation.id)
+                        .attr('data-sent', annotation.sent ? 'true' : 'false')
+                        .class(zenStyles.annotationPill)
+                        .on('click', () => ZenMessage.InspectedAnnotation({ id: annotation.id }))
+                        .children(annotation.note.trim() !== '' ? annotation.note : annotation.quote.slice(0, 80)),
+                    ),
                   h.button
                     .attr('type', 'button')
                     .attr('data-zen-annotate-msg', message.id)
@@ -496,6 +575,7 @@ const zenThreadView = (h: Html.H<ZenMessageValue>, model: ZenModelValue) => {
                         quote: selected === '' ? message.text.slice(0, 140) : selected.slice(0, 200),
                         file: null,
                         line: null,
+                        messageId: message.id,
                       })
                     })
                     .children(glyph(iconMasks.pen), 'Annotate'),
@@ -559,21 +639,33 @@ const zenThreadView = (h: Html.H<ZenMessageValue>, model: ZenModelValue) => {
             ),
         ]
 
-  const timeline = h.div.class(zenStyles.timelineWrap).children(
-    h.div
-      .attr('id', 'zen-timeline')
-      .attr('role', 'log')
-      .attr('aria-label', 'Messages')
-      .class(zenStyles.timeline)
-      .children(
-        ...model.messages.map(messageRow),
-        ...(model.messagesLoading && model.messages.length === 0 ? [h.p.class(zenStyles.loadingLine).children('Loading messages…')] : []),
-        ...(model.activeThreadId !== '' && !model.messagesLoading && model.messages.length === 0 && streaming === null
-          ? [h.p.class(zenStyles.loadingLine).children('No messages yet.')]
-          : []),
-        ...streamingPreview,
-      ),
-  )
+  const hostStatusParts = [
+    model.selectedHost !== 'local' && model.selectedHost !== '' ? `Working on ${model.selectedHost}` : '',
+    model.workspaceMode === 'workspace' ? (model.selectedBranch !== '' ? `New workspace from ${model.selectedBranch}` : 'New workspace') : '',
+    model.selectedModel !== '' ? model.selectedModel : '',
+  ].filter(part => part !== '')
+
+  const timeline = h.div
+    .class(zenStyles.timelineWrap)
+    .on('scroll', ({ top }) => ZenMessage.TimelineScrolled({ scrollTop: top }))
+    .children(
+      h.div
+        .attr('id', 'zen-timeline')
+        .attr('role', 'log')
+        .attr('aria-label', 'Messages')
+        .class(zenStyles.timeline)
+        .children(
+          ...model.messages.map(messageRow),
+          ...(model.messagesLoading && model.messages.length === 0 ? [h.p.class(zenStyles.loadingLine).children('Loading messages…')] : []),
+          ...(model.activeThreadId !== '' && !model.messagesLoading && model.messages.length === 0 && streaming === null
+            ? [h.p.class(zenStyles.loadingLine).children('No messages yet.')]
+            : []),
+          ...(isBusyRunState(model.runState) && hostStatusParts.length > 0
+            ? [h.p.attr('data-zen-run-meta', '').class(zenStyles.toolSummary).children(hostStatusParts.join(' · '))]
+            : []),
+          ...streamingPreview,
+        ),
+    )
 
   const showEmpty = newThread && model.messages.length === 0
 
@@ -646,6 +738,16 @@ const zenThreadView = (h: Html.H<ZenMessageValue>, model: ZenModelValue) => {
         ]
 
   const alternateAccount = model.fallbackAccounts.find(account => account.id !== '')
+  const alternateLabel =
+    alternateAccount === undefined
+      ? ''
+      : alternateAccount.displayName === ''
+        ? alternateAccount.id
+        : alternateAccount.displayName
+  const alternateHint =
+    alternateAccount !== undefined && alternateAccount.leftPercent !== undefined && alternateAccount.leftPercent !== null
+      ? ` ${alternateLabel} has ${String(Math.round(alternateAccount.leftPercent))}% left.`
+      : ''
   const quotaBanner = !isQuotaError(model.error)
     ? []
     : [
@@ -656,14 +758,8 @@ const zenThreadView = (h: Html.H<ZenMessageValue>, model: ZenModelValue) => {
             .style({ width: '100%', maxWidth: '720px', boxSizing: 'border-box' })
             .children(
               h.span.class(zenStyles.detailLabel).children('This account has no quota left'),
-              h.p.class(zenStyles.detailText).children('Your message is kept.'),
+              h.p.class(zenStyles.detailText).children(`Your message is kept.${alternateHint}`),
               h.div.class(zenStyles.approvalActions).children(
-                h.button
-                  .attr('type', 'button')
-                  .attr('id', 'zen-quota-usage')
-                  .class(zenStyles.actionSecondary)
-                  .on('click', () => ZenMessage.SelectedTab({ tab: 'zen.tab.usage' }))
-                  .children('Open Usage'),
                 ...(alternateAccount === undefined
                   ? []
                   : [
@@ -672,8 +768,20 @@ const zenThreadView = (h: Html.H<ZenMessageValue>, model: ZenModelValue) => {
                         .attr('id', 'zen-quota-fallback')
                         .class(zenStyles.actionPrimary)
                         .on('click', () => ZenMessage.ContinuedWithAccount({ accountId: alternateAccount.id }))
-                        .children(`Continue with ${alternateAccount.displayName === '' ? alternateAccount.id : alternateAccount.displayName}`),
+                        .children(`Continue with ${alternateLabel}`),
                     ]),
+                h.button
+                  .attr('type', 'button')
+                  .attr('id', 'zen-quota-usage')
+                  .class(zenStyles.actionSecondary)
+                  .on('click', () => ZenMessage.SelectedTab({ tab: 'zen.tab.usage' }))
+                  .children('Open Usage'),
+                h.button
+                  .attr('type', 'button')
+                  .attr('id', 'zen-quota-wait')
+                  .class(zenStyles.ghostControl)
+                  .on('click', () => ZenMessage.DismissedError())
+                  .children('Wait'),
               ),
             ),
         ),
@@ -789,6 +897,8 @@ const zenThreadView = (h: Html.H<ZenMessageValue>, model: ZenModelValue) => {
           .attr('placeholder', busy ? 'Steer running turn…' : 'Message…')
           .class(zenStyles.input)
           .value(model.draft)
+          .on('focus', () => ZenMessage.ComposerFocusChanged({ focused: true }))
+          .on('blur', () => ZenMessage.ComposerFocusChanged({ focused: false }))
           .on('input', ({ value }) => ZenMessage.TypedDraft({ text: value }))
           .on('keydown', ({ key, shift, alt, composing }) => (composing || key !== 'Enter' || shift || alt ? undefined : ZenMessage.SubmittedPrompt()), {
             preventDefault: true,
@@ -803,11 +913,48 @@ const zenThreadView = (h: Html.H<ZenMessageValue>, model: ZenModelValue) => {
           annotations: model.annotations,
           expanded: model.annotationsOpen,
           onToggle: () => ZenMessage.ToggledAnnotationsBar(),
+          onEdit: id => ZenMessage.StartedEditAnnotation({ id }),
+          onSend: () => ZenMessage.SubmittedPrompt(),
           onDelete: id => ZenMessage.DeletedAnnotation({ id }),
           onDeleteAll: () => ZenMessage.DeletedAllAnnotations(),
         }),
       ]
     : []
+
+  const inspectedAnnotation =
+    model.inspectedAnnotationId === null ? undefined : model.annotations.find(annotation => annotation.id === model.inspectedAnnotationId)
+  const unsentAnnotations = model.annotations.filter(annotation => !annotation.sent)
+  const inspectedIndex = inspectedAnnotation === undefined ? -1 : unsentAnnotations.findIndex(annotation => annotation.id === inspectedAnnotation.id)
+  const answerForInspected = (): string | null => {
+    if (inspectedAnnotation === undefined || !inspectedAnnotation.sent) return null
+    const afterIndex =
+      inspectedAnnotation.messageId !== undefined && inspectedAnnotation.messageId !== null
+        ? model.messages.findIndex(msg => msg.id === inspectedAnnotation.messageId)
+        : -1
+    const reply = model.messages.slice(afterIndex + 1).find(msg => msg.role === 'assistant' && msg.text.trim() !== '')
+    return reply?.text ?? null
+  }
+  const annotationDetailSheet =
+    inspectedAnnotation === undefined
+      ? []
+      : [
+          renderAnnotationSheet(h, {
+            annotation: inspectedAnnotation,
+            indexLabel: `${String(Math.max(1, inspectedIndex + 1))} of ${String(Math.max(1, unsentAnnotations.length))}`,
+            sentLabel: `Sent ${formatRelativeTime(inspectedAnnotation.createdAt)}`,
+            answerText: answerForInspected(),
+            onClose: () => ZenMessage.InspectedAnnotation({ id: null }),
+            onEdit: () => ZenMessage.StartedEditAnnotation({ id: inspectedAnnotation.id }),
+            onDelete: () => ZenMessage.DeletedAnnotation({ id: inspectedAnnotation.id }),
+            onAnnotateAgain: () =>
+              ZenMessage.StartedAnnotation({
+                quote: inspectedAnnotation.quote,
+                file: inspectedAnnotation.file,
+                line: inspectedAnnotation.line,
+                messageId: inspectedAnnotation.messageId ?? null,
+              }),
+          }),
+        ]
 
   const annotateComposer =
     model.annotateTarget === null
@@ -824,11 +971,31 @@ const zenThreadView = (h: Html.H<ZenMessageValue>, model: ZenModelValue) => {
           }),
         ]
 
+  const dockHidden = shouldHideDock(model)
+  const visibleTabs = pageSlots
+    .ordered('zen.tabs', { active: model.activeTab })
+    .filter(entry => entry.id === 'zen.tab.threads' || entry.id === 'zen.tab.settings' || !model.prefs.hiddenItems.includes(entry.id))
+  const activeTab = visibleTabs.some(tab => tab.id === model.activeTab) ? model.activeTab : (visibleTabs[0]?.id ?? model.activeTab)
+  const threadDock = dockHidden ? [] : [renderDock(h, model, visibleTabs, activeTab)]
+
   return h.div
     .attr('data-zen', '')
     .attr('data-zen-screen', 'thread')
+    .attr('data-zen-dock-hidden', dockHidden ? 'true' : 'false')
     .class(zenStyles.root)
-    .children(header, main, ...optionsDock, ...quotaBanner, ...reviewReadyCard, ...approvalCard, ...annotationsBar, ...annotateComposer, composer)
+    .children(
+      header,
+      main,
+      ...optionsDock,
+      ...quotaBanner,
+      ...reviewReadyCard,
+      ...approvalCard,
+      ...annotationsBar,
+      ...annotationDetailSheet,
+      ...annotateComposer,
+      composer,
+      ...threadDock,
+    )
 }
 
 export const zenView = (h: Html.H<ZenMessageValue>, model: ZenModelValue) => (model.screen === 'tabs' ? zenTabsView(h, model) : zenThreadView(h, model))

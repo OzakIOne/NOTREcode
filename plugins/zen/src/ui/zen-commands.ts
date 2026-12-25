@@ -191,18 +191,36 @@ const quotaExhausted = (quota: typeof AccountQuotaRead.Type | null | undefined):
   })
 }
 
+const quotaLeftPercent = (quota: typeof AccountQuotaRead.Type | null | undefined): number | null => {
+  if (quota === null || quota === undefined) return null
+  const values: Array<number> = []
+  for (const window of quota.windows ?? []) {
+    if (window.leftPercent !== undefined) values.push(Math.max(0, Math.min(100, window.leftPercent)))
+    else if (window.usedPercent !== undefined) values.push(Math.max(0, Math.min(100, 100 - window.usedPercent)))
+  }
+  return values.length === 0 ? null : Math.min(...values)
+}
+
 const alternateAccountsOf = (raw: Schema.Json): Array<typeof ZenAccountOption.Type> => {
   const views = decodeAccountViews(raw)
   if (Option.isSome(views)) {
     return views.value
       .filter(view => view.account.enabled !== false && !quotaExhausted(view.quota))
-      .map(view => ({ id: view.account.id, displayName: view.account.displayName ?? view.account.id }))
+      .map(view => ({
+        id: view.account.id,
+        displayName: view.account.displayName ?? view.account.id,
+        leftPercent: quotaLeftPercent(view.quota),
+      }))
   }
   const flats = decodeAccountFlats(raw)
   if (Option.isSome(flats)) {
     return flats.value
       .filter(flat => flat.enabled !== false && flat.exhausted !== true && flat.leftPercent !== 0 && flat.leftPercent !== null && flat.remainingPercent !== 0)
-      .map(flat => ({ id: flat.id, displayName: flat.displayName ?? flat.id }))
+      .map(flat => ({
+        id: flat.id,
+        displayName: flat.displayName ?? flat.id,
+        leftPercent: flat.leftPercent ?? flat.remainingPercent ?? null,
+      }))
   }
   return []
 }
@@ -267,6 +285,7 @@ interface InspectSymbolInput {
   readonly line: number
   readonly col: number
   readonly name: string
+  readonly side: 'head' | 'base'
 }
 
 const nonEmpty = (value: string | null | undefined): string | null => {
@@ -277,7 +296,7 @@ const nonEmpty = (value: string | null | undefined): string | null => {
 const inspectSymbol = Effect.fn('inspect symbol')(function* (client: typeof KernelClient.Service, input: InspectSymbolInput) {
   const position = {
     source: { _tag: 'Thread', thread: input.threadId },
-    side: 'head',
+    side: input.side,
     path: input.file,
     line: input.line,
     col: input.col,
@@ -320,6 +339,7 @@ const inspectSymbol = Effect.fn('inspect symbol')(function* (client: typeof Kern
     name: input.name,
     file: input.file,
     line: input.line,
+    side: input.side,
     loading: false,
     hover,
     note,
@@ -332,7 +352,7 @@ const inspectSymbol = Effect.fn('inspect symbol')(function* (client: typeof Kern
 })
 
 export class InspectSymbol extends Command.Service<InspectSymbol>()('zen/InspectSymbol', {
-  args: { threadId: Schema.String, file: Schema.String, line: Schema.Int, col: Schema.Int, name: Schema.String },
+  args: { threadId: Schema.String, file: Schema.String, line: Schema.Int, col: Schema.Int, name: Schema.String, side: Schema.Literals(['head', 'base']) },
   success: ZenMessage,
   mode: 'switch',
 }) {
@@ -345,7 +365,7 @@ export class InspectSymbol extends Command.Service<InspectSymbol>()('zen/Inspect
 }
 
 export class TrustForkHead extends Command.Service<TrustForkHead>()('zen/TrustForkHead', {
-  args: { threadId: Schema.String, file: Schema.String, line: Schema.Int, col: Schema.Int, name: Schema.String },
+  args: { threadId: Schema.String, file: Schema.String, line: Schema.Int, col: Schema.Int, name: Schema.String, side: Schema.Literals(['head', 'base']) },
   success: ZenMessage,
   mode: 'switch',
 }) {
@@ -362,6 +382,43 @@ export class TrustForkHead extends Command.Service<TrustForkHead>()('zen/TrustFo
   )
 }
 
+const VcsFileAnswer = Schema.Struct({
+  path: Schema.String,
+  text: Schema.String,
+  binary: Schema.optionalKey(Schema.Boolean),
+  truncated: Schema.optionalKey(Schema.Boolean),
+})
+const decodeVcsFile = Schema.decodeUnknownOption(VcsFileAnswer)
+
+export class ReadExternalFile extends Command.Service<ReadExternalFile>()('zen/ReadExternalFile', {
+  args: { project: Schema.String, threadId: Schema.String, path: Schema.String, line: Schema.Int },
+  success: ZenMessage,
+  mode: 'switch',
+}) {
+  static readonly layer = this.toLayer(
+    Effect.map(
+      KernelClient,
+      client =>
+        ({ project, threadId, path, line }: { readonly project: string; readonly threadId: string; readonly path: string; readonly line: number }) =>
+          client.invokeById('vcs.file', { root: project, thread: threadId, revision: '@', path }, { readOnly: true }).pipe(
+            Effect.map(raw =>
+              Option.match(decodeVcsFile(raw), {
+                onNone: () => ZenMessage.ExternalFileLoaded({ path, text: '', line, note: 'Could not read this file.' }),
+                onSome: file =>
+                  ZenMessage.ExternalFileLoaded({
+                    path: file.path,
+                    text: file.text,
+                    line,
+                    note: file.binary === true ? 'Binary file cannot be previewed.' : file.truncated === true ? 'File truncated to 1 MB.' : null,
+                  }),
+              }),
+            ),
+            Effect.catch(error => Effect.succeed(ZenMessage.ExternalFileLoaded({ path, text: '', line, note: describeError(error) }))),
+          ),
+    ),
+  )
+}
+
 export class SendPrompt extends Command.Service<SendPrompt>()('zen/SendPrompt', {
   args: {
     threadId: Schema.String,
@@ -369,6 +426,9 @@ export class SendPrompt extends Command.Service<SendPrompt>()('zen/SendPrompt', 
     newThreadProject: Schema.String,
     workspaceMode: ZenWorkspaceMode,
     branch: Schema.String,
+    model: Schema.optionalKey(Schema.String),
+    account: Schema.optionalKey(Schema.String),
+    effort: Schema.optionalKey(Schema.String),
   },
   success: ZenMessage,
 }) {
@@ -382,20 +442,40 @@ export class SendPrompt extends Command.Service<SendPrompt>()('zen/SendPrompt', 
           newThreadProject,
           workspaceMode,
           branch,
+          model,
+          account,
+          effort,
         }: {
           readonly threadId: string
           readonly text: string
           readonly newThreadProject: string
           readonly workspaceMode: typeof ZenWorkspaceMode.Type
           readonly branch: string
+          readonly model?: string
+          readonly account?: string
+          readonly effort?: string
         }) => {
+          const parsedEffort = effort === 'low' || effort === 'medium' || effort === 'high' ? effort : null
+          const trimmedModel = (model ?? '').trim()
+          const trimmedAccount = (account ?? '').trim()
+          const routeOptions =
+            trimmedModel !== ''
+              ? {
+                  route: {
+                    model: trimmedModel,
+                    account: trimmedAccount === '' ? null : trimmedAccount,
+                    effort: parsedEffort,
+                    ...(trimmedAccount === '' ? {} : { pickedBy: 'person' as const }),
+                  },
+                }
+              : {}
           const start = (targetId: string, threadTitle: string, threadProject: string | null) =>
             client
-              .invoke(agentRun, { threadId: targetId, message: { parts: [{ _tag: 'Text', text }] } })
+              .invoke(agentRun, { threadId: targetId, message: { parts: [{ _tag: 'Text', text }] }, ...routeOptions })
               .pipe(Effect.map(run => ZenMessage.PromptStarted({ threadId: targetId, threadTitle, threadProject, runId: run.runId })))
 
           if (threadId !== '') {
-            return client.invoke(agentRun, { threadId, message: { parts: [{ _tag: 'Text', text }] } }).pipe(
+            return client.invoke(agentRun, { threadId, message: { parts: [{ _tag: 'Text', text }] }, ...routeOptions }).pipe(
               Effect.flatMap(run =>
                 client.invoke(threadsGet, { thread: threadId }).pipe(
                   Effect.map(thread => ZenMessage.PromptStarted({ threadId, threadTitle: thread.title, threadProject: thread.project, runId: run.runId })),
@@ -575,6 +655,7 @@ export const zenCommandLayers = [
   LoadFallbackAccounts.layer,
   InspectSymbol.layer,
   TrustForkHead.layer,
+  ReadExternalFile.layer,
   SendPrompt.layer,
   SteerRun.layer,
   InterruptRun.layer,

@@ -337,6 +337,8 @@ describe('Zen app', () => {
               newThreadProject: '',
               workspaceMode: 'workspace',
               branch: 'feature/zen',
+              model: 'claude-sonnet',
+              effort: 'high',
             }),
           )
           .resolve(

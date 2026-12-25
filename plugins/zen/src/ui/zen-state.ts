@@ -143,6 +143,7 @@ export const ZenSymbolInspection = Schema.Struct({
   name: Schema.String,
   file: Schema.String,
   line: Schema.Int,
+  side: Schema.Literals(['head', 'base']),
   loading: Schema.Boolean,
   hover: Schema.NullOr(Schema.String),
   note: Schema.NullOr(Schema.String),
@@ -157,6 +158,20 @@ const ZenSymbolTarget = Schema.Struct({
   line: Schema.Int,
   col: Schema.Int,
   name: Schema.String,
+  side: Schema.Literals(['head', 'base']),
+})
+
+export const ZenReaderLocation = Schema.Struct({
+  file: Schema.String,
+  line: Schema.Int,
+})
+
+export const ZenExternalFile = Schema.Struct({
+  path: Schema.String,
+  text: Schema.String,
+  line: Schema.Int,
+  loading: Schema.Boolean,
+  note: Schema.NullOr(Schema.String),
 })
 
 export const ZenWaitingReview = Schema.Struct({
@@ -171,6 +186,7 @@ export const ZenWaitingReview = Schema.Struct({
 export const ZenAccountOption = Schema.Struct({
   id: Schema.String,
   displayName: Schema.String,
+  leftPercent: Schema.optionalKey(Schema.NullOr(Schema.Number)),
 })
 
 export const ZenModel = Schema.Struct({
@@ -181,6 +197,7 @@ export const ZenModel = Schema.Struct({
   projectsLoaded: Schema.Boolean,
   newThreadProject: Schema.String,
   projectPickerOpen: Schema.Boolean,
+  projectQuery: Schema.String,
   selectedHost: Schema.String,
   workspaceMode: ZenWorkspaceMode,
   selectedBranch: Schema.String,
@@ -199,10 +216,15 @@ export const ZenModel = Schema.Struct({
   diffPatch: Schema.NullOr(Schema.String),
   diffError: Schema.NullOr(Schema.String),
   selectedModel: Schema.String,
+  selectedAccount: Schema.String,
   selectedEffort: Schema.String,
   readerMode: ZenReaderMode,
   readerFile: Schema.String,
+  readerHighlightLine: Schema.NullOr(Schema.Int),
   readerViewed: Schema.Array(Schema.String),
+  readerQuery: Schema.String,
+  readerExternalFile: Schema.NullOr(ZenExternalFile),
+  readerBackStack: Schema.Array(ZenReaderLocation),
   symbolInspection: Schema.NullOr(ZenSymbolInspection),
   symbolTarget: Schema.NullOr(ZenSymbolTarget),
   previewOpen: Schema.Boolean,
@@ -210,18 +232,25 @@ export const ZenModel = Schema.Struct({
   previewUrl: Schema.NullOr(Schema.String),
   previewTitle: Schema.String,
   previewError: Schema.NullOr(Schema.String),
+  previewReloadNonce: Schema.Int,
   waitingReview: Schema.NullOr(ZenWaitingReview),
   fallbackAccounts: Schema.Array(ZenAccountOption),
   annotations: Schema.Array(ZenAnnotation),
   annotationsOpen: Schema.Boolean,
+  inspectedAnnotationId: Schema.NullOr(Schema.String),
+  editingAnnotationId: Schema.NullOr(Schema.String),
   annotateTarget: Schema.NullOr(
     Schema.Struct({
       quote: Schema.String,
       file: Schema.NullOr(Schema.String),
       line: Schema.NullOr(Schema.Int),
+      messageId: Schema.NullOr(Schema.String),
     }),
   ),
   annotateDraft: Schema.String,
+  composerFocused: Schema.Boolean,
+  scrollHidden: Schema.Boolean,
+  lastScrollTop: Schema.Number,
   prefs: ZenUiPrefs,
   defaultZenOnPhone: Schema.Boolean,
   draft: Schema.String,
@@ -256,6 +285,7 @@ export const ZenMessage = UiSchema.TaggedEnum({
   SelectedThread: { threadId: Schema.String, title: Schema.String, project: Schema.NullOr(Schema.String) },
   StartedNewChat: { project: Schema.optionalKey(Schema.String), draft: Schema.optionalKey(Schema.String) },
   ToggledProjectPicker: { open: Schema.Boolean },
+  TypedProjectQuery: { query: Schema.String },
   SelectedNewThreadProject: { project: Schema.String },
   SelectedHost: { host: Schema.String },
   SelectedWorkspaceOption: { mode: ZenWorkspaceMode, branch: Schema.String },
@@ -268,26 +298,40 @@ export const ZenMessage = UiSchema.TaggedEnum({
     title: Schema.String,
     error: Schema.NullOr(Schema.String),
   },
+  ReloadedPreview: {},
   ClosedPreview: {},
   RequestedStartDev: {},
   WaitingReviewLoaded: { threadId: Schema.String, review: Schema.NullOr(ZenWaitingReview) },
   FallbackAccountsLoaded: { accounts: Schema.Array(ZenAccountOption) },
-  InspectSymbolRequested: { file: Schema.String, line: Schema.Int, col: Schema.Int, name: Schema.String },
+  InspectSymbolRequested: { file: Schema.String, line: Schema.Int, col: Schema.Int, name: Schema.String, side: Schema.Literals(['head', 'base']) },
   SymbolInspectionUpdated: { inspection: Schema.NullOr(ZenSymbolInspection) },
   DismissedSymbol: {},
   TrustForkRequested: {},
+  JumpedToLocation: { path: Schema.String, line: Schema.Int, inPatch: Schema.Boolean },
+  ExternalFileLoaded: { path: Schema.String, text: Schema.String, line: Schema.Int, note: Schema.NullOr(Schema.String) },
+  ReturnedFromJump: {},
+  TypedReaderQuery: { query: Schema.String },
   ContinuedWithAccount: { accountId: Schema.String },
-  SelectedModel: { model: Schema.String, effort: Schema.String },
+  SelectedModel: { model: Schema.String, account: Schema.optionalKey(Schema.String), effort: Schema.String },
   ChangedReaderMode: { mode: ZenReaderMode },
   SelectedReaderFile: { path: Schema.String },
   ToggledReaderViewed: { path: Schema.String },
-  StartedAnnotation: { quote: Schema.String, file: Schema.NullOr(Schema.String), line: Schema.NullOr(Schema.Int) },
+  StartedAnnotation: {
+    quote: Schema.String,
+    file: Schema.NullOr(Schema.String),
+    line: Schema.NullOr(Schema.Int),
+    messageId: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  },
+  InspectedAnnotation: { id: Schema.NullOr(Schema.String) },
+  StartedEditAnnotation: { id: Schema.String },
   TypedAnnotationDraft: { text: Schema.String },
   CancelledAnnotation: {},
   AddedAnnotation: {},
   ToggledAnnotationsBar: {},
   DeletedAnnotation: { id: Schema.String },
   DeletedAllAnnotations: {},
+  ComposerFocusChanged: { focused: Schema.Boolean },
+  TimelineScrolled: { scrollTop: Schema.Number },
   SubmittedReviewDecision: { decision: ZenReviewDecision },
   PickedSuggestion: { text: Schema.String },
   TypedDraft: { text: Schema.String },
@@ -315,6 +359,7 @@ export const initialZenModel = (options: {
   projectsLoaded: false,
   newThreadProject: '',
   projectPickerOpen: false,
+  projectQuery: '',
   selectedHost: 'local',
   workspaceMode: 'checkout',
   selectedBranch: '',
@@ -333,10 +378,15 @@ export const initialZenModel = (options: {
   diffPatch: null,
   diffError: null,
   selectedModel: '',
+  selectedAccount: '',
   selectedEffort: 'auto',
   readerMode: 'code',
   readerFile: '',
+  readerHighlightLine: null,
   readerViewed: [],
+  readerQuery: '',
+  readerExternalFile: null,
+  readerBackStack: [],
   symbolInspection: null,
   symbolTarget: null,
   previewOpen: false,
@@ -344,12 +394,18 @@ export const initialZenModel = (options: {
   previewUrl: null,
   previewTitle: '',
   previewError: null,
+  previewReloadNonce: 0,
   waitingReview: null,
   fallbackAccounts: [],
   annotations: [],
   annotationsOpen: false,
+  inspectedAnnotationId: null,
+  editingAnnotationId: null,
   annotateTarget: null,
   annotateDraft: '',
+  composerFocused: false,
+  scrollHidden: false,
+  lastScrollTop: 0,
   prefs: options.prefs ?? defaultZenUiPrefs,
   defaultZenOnPhone: options.defaultZenOnPhone ?? false,
   draft: '',
@@ -505,6 +561,30 @@ export const filterPrs = (prs: ReadonlyArray<typeof ZenPrItem.Type>, filter: typ
 export const isBusyRunState = (state: string | null): boolean => state === 'running' || state === 'queued' || state === 'waitingApproval' || state === 'waiting'
 
 export const isQuotaError = (message: string | null): boolean => message !== null && /quota|rate.?limit|exhausted|credit/iu.test(message)
+
+export const shouldHideDock = (model: {
+  readonly composerFocused: boolean
+  readonly scrollHidden: boolean
+  readonly diffOpen: boolean
+  readonly previewOpen: boolean
+  readonly annotateTarget: unknown | null
+}): boolean => model.composerFocused || model.scrollHidden || model.diffOpen || model.previewOpen || model.annotateTarget !== null
+
+export const nextScrollHidden = (prevTop: number, nextTop: number, currentlyHidden: boolean): boolean => {
+  if (nextTop <= 8) return false
+  const delta = nextTop - prevTop
+  if (delta >= 12) return true
+  if (delta <= -8) return false
+  return currentlyHidden
+}
+
+export const projectAccentHue = (project: string): number => {
+  const key = project.trim()
+  if (key === '' || key === '__none__') return 220
+  let hash = 0
+  for (let i = 0; i < key.length; i += 1) hash = (hash * 31 + key.charCodeAt(i)) % 360
+  return Math.abs(hash)
+}
 
 export const projectLabel = (path: string | null): string => {
   const trimmed = path?.trim() ?? ''
