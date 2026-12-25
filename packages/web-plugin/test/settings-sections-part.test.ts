@@ -66,7 +66,7 @@ describe('the Settings part seam', () => {
     const seen: Array<string> = []
     releaseNamed.push(
       pageSettingsPart.provide({
-        init: () => ({ query: 'git', modified: true, origin: 'plugins', focused: '', pushed: false, shown: { section: '', plugin: '' } }),
+        init: () => ({ query: 'git', modified: true, origin: 'plugins', focused: '', pushed: false, shown: { section: '', plugin: '' }, picked: '' }),
         update: (model, message) => {
           seen.push(message._tag)
           return { model: { ...model, query: 'usage' }, commands: [], selected: 'plugin:usage' }

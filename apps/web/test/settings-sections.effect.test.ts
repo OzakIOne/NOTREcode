@@ -41,4 +41,23 @@ describe('web: Settings search and a picked section', () => {
       )
     }),
   )
+
+  it.effect('a section the results draw nothing of shows itself over them, and the next filter brings the results back', () =>
+    Effect.sync(() => {
+      const typed = SettingsSectionsPart.update(SettingsSectionsPart.init(), SettingsSectionsPartMessage.Filtered({ value: 'pin' }))
+      const picked = SettingsSectionsPart.update(typed.model, SettingsSectionsPartMessage.Opened({ value: 'plugin:phone-lock', push: false, own: true }))
+      assert.strictEqual(picked.model.query, 'pin', 'the query stays in the box')
+      assert.strictEqual(picked.model.picked, 'plugin:phone-lock', 'the section shows in place of the results')
+      assert.strictEqual(picked.selected, 'plugin:phone-lock')
+      assert.deepStrictEqual(
+        picked.commands.filter(command => command._tag === 'Effect').map(command => command.name),
+        [],
+        'no scroll into results that hold none of its settings',
+      )
+      const refined = SettingsSectionsPart.update(picked.model, SettingsSectionsPartMessage.Filtered({ value: 'pin' }))
+      assert.strictEqual(refined.model.picked, '', 'typing again, or Back to the results, shows the results')
+      const cleared = SettingsSectionsPart.update(SettingsSectionsPart.init(), SettingsSectionsPartMessage.Opened({ value: 'plugin:phone-lock', push: false, own: true }))
+      assert.strictEqual(cleared.model.picked, '', 'without a search there are no results to stand in for')
+    }),
+  )
 })

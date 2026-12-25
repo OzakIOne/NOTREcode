@@ -193,7 +193,7 @@ const usage = (): Surface => {
 
 /** Settings' search: it narrows the list and lists the matching settings, and the section it opens is the same URL's. */
 const settingsSections = (): Surface => {
-  let live: SettingsSectionsModel = { query: '', modified: false, origin: 'all', focused: '', pushed: false, shown: { section: '', plugin: '' } }
+  let live: SettingsSectionsModel = { query: '', modified: false, origin: 'all', focused: '', pushed: false, shown: { section: '', plugin: '' }, picked: '' }
   return {
     surface: 'the Settings search',
     key: 'configQ',

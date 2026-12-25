@@ -42,19 +42,29 @@ const shownPlugin = (section: SettingsSection | undefined): string => {
   return section.value.startsWith('config:') ? section.value.slice('config:'.length) : ''
 }
 
+type SettingsIndexSetting = SettingsIndex['plugins'][number]['settings'][number]
+
+const settingMatches = (setting: SettingsIndexSetting, filter: SettingsFilter, index: SettingsIndex, words: ReadonlyArray<string>) =>
+  (!filter.modified || index.modified.includes(setting.key)) && hasEvery(`${settingLabel(setting.key)} ${setting.key} ${setting.description}`, words)
+
 /** Whether a section stays listed under the search and the Modified filter. */
 const matches = (section: SettingsSection, filter: SettingsFilter, index: SettingsIndex): boolean => {
   const settings = index.plugins.find(plugin => plugin.id === section.plugin)?.settings ?? []
   if (filter.modified && !settings.some(setting => index.modified.includes(setting.key))) return false
   const words = wordsOf(filter.query)
   if (words.length === 0) return true
-  return (
-    hasEvery(`${section.label} ${section.keywords} ${section.description}`, words) ||
-    settings.some(
-      setting =>
-        (!filter.modified || index.modified.includes(setting.key)) && hasEvery(`${settingLabel(setting.key)} ${setting.key} ${setting.description}`, words),
-    )
-  )
+  return hasEvery(`${section.label} ${section.keywords} ${section.description}`, words) || settings.some(setting => settingMatches(setting, filter, index, words))
+}
+
+/**
+ * Whether the search results draw any of this section's settings, so a pick from the narrowed list can scroll to them.
+ * A section found by its own words alone (Phone lock by `pin`) draws nothing there: a pick shows the section itself.
+ */
+const inResults = (section: SettingsSection, filter: SettingsFilter, index: SettingsIndex): boolean => {
+  const plugin = shownPlugin(section)
+  const settings = index.plugins.find(entry => entry.id === plugin)?.settings ?? []
+  const words = wordsOf(filter.query)
+  return settings.some(setting => settingMatches(setting, filter, index, words))
 }
 
 const inOrigin = (section: SettingsSection, origin: SettingsFilter['origin']) => origin === 'all' || section.group === origin
@@ -79,6 +89,7 @@ const searching = (filter: Pick<SettingsFilter, 'query' | 'modified'>) => filter
 /** The list's headings and filters, as one entry point: the Settings part reads it, the unit test pins it. */
 export class SettingsFilters {
   static readonly matches = matches
+  static readonly inResults = inResults
   static readonly inOrigin = inOrigin
   static readonly counts = counts
   static readonly group = group

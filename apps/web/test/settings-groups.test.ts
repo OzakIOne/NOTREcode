@@ -92,6 +92,16 @@ describe('Settings sections grouping', () => {
     assert.isFalse(SettingsFilters.searching({ query: '  ', modified: false }))
   })
 
+  it('tells a section the search results draw settings of from one the search found by its own words alone', () => {
+    const phoneLock = section('plugin:phone-lock', 'Phone lock', { category: 'people', plugin: 'web', keywords: 'pin code lock phone web' })
+    const pin = { ...none, query: 'pin' }
+    assert.isTrue(SettingsFilters.matches(phoneLock, pin, index), 'the list keeps Phone lock under pin')
+    assert.isFalse(SettingsFilters.inResults(phoneLock, pin, index), 'but the results draw none of its settings, so a pick shows the section')
+    const webmcp = listed[3]
+    assert.isTrue(webmcp !== undefined && SettingsFilters.inResults(webmcp, { ...none, query: 'page actions' }, index))
+    assert.isTrue(SettingsFilters.inResults(section('config:budgets', 'Budgets'), { ...none, query: 'load' }, index), 'a generic page names its plugin')
+  })
+
   it('the origin switch keeps notrecode’s own or the plugins’ sections, and counts each', () => {
     assert.deepStrictEqual(values(listed.filter(entry => SettingsFilters.inOrigin(entry, 'plugins'))), ['plugin:webmcp.settings'])
     assert.deepStrictEqual(SettingsFilters.counts(listed), { all: 4, harness: 3, plugins: 1 })

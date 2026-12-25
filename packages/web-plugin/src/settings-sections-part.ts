@@ -32,6 +32,12 @@ export const SettingsSectionsModel = Schema.Struct({
    * section's row. `''` before any section showed.
    */
   shown: Schema.Struct({ section: Schema.String, plugin: Schema.String }),
+  /**
+   * A section picked from the narrowed list whose settings the search results do not draw (an island such as Phone
+   * lock): shown in place of the results, with the query kept in the box. `''` while the results show; a new filter
+   * clears it.
+   */
+  picked: Schema.String,
 })
 export type SettingsSectionsModel = typeof SettingsSectionsModel.Type
 
@@ -46,7 +52,13 @@ export const SettingsSectionsMessage = UiSchema.TaggedEnum({
    * `url`: a request the link carries for the section's own URL state (`p.<plugin>.<field>`), written before the section
    * reads it, as `page.plugins.disable` asks Settings › Plugins to turn one plugin off through its impact dialog.
    */
-  Opened: { value: Schema.String, push: Schema.Boolean, url: Schema.optionalKey(Schema.Record(Schema.String, Schema.NullOr(Schema.String))) },
+  /** `own`: the search results draw none of the section's settings, so the section itself shows over them. */
+  Opened: {
+    value: Schema.String,
+    push: Schema.Boolean,
+    url: Schema.optionalKey(Schema.Record(Schema.String, Schema.NullOr(Schema.String))),
+    own: Schema.optionalKey(Schema.Boolean),
+  },
   Back: {},
   FocusSet: {},
   /** The section's `Open …` row: the view it names opens in the layout (`r85 forms`, item 5). */
@@ -181,6 +193,7 @@ const unavailable: SettingsSectionsPartShape = {
       focused: '',
       pushed: pageSettingsUrl.namesSetting(url),
       shown: { section: '', plugin: '' },
+      picked: '',
     }
   },
   update: model => ({ model, commands: [] }),

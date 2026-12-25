@@ -142,6 +142,7 @@ const init = (): SettingsSectionsModel => {
     focused: '',
     pushed: pageSettingsUrl.namesSetting(url),
     shown: { section: '', plugin: '' },
+    picked: '',
   }
 }
 
@@ -152,11 +153,11 @@ const writing = (model: SettingsSectionsModel): SettingsSectionsStep => ({
 
 const update = (model: SettingsSectionsModel, message: SettingsSectionsMessage): SettingsSectionsStep => {
   return Match.valueTags(message, {
-    Filtered: (message): SettingsSectionsStep => writing({ ...model, query: message.value }),
-    ToggledModified: (): SettingsSectionsStep => writing({ ...model, modified: !model.modified }),
-    ChoseOrigin: (message): SettingsSectionsStep => writing({ ...model, origin: message.origin }),
+    Filtered: (message): SettingsSectionsStep => writing({ ...model, query: message.value, picked: '' }),
+    ToggledModified: (): SettingsSectionsStep => writing({ ...model, modified: !model.modified, picked: '' }),
+    ChoseOrigin: (message): SettingsSectionsStep => writing({ ...model, origin: message.origin, picked: '' }),
     UrlState: (message): SettingsSectionsStep => ({
-      model: { ...model, query: message.query, modified: message.modified, origin: message.origin },
+      model: { ...model, query: message.query, modified: message.modified, origin: message.origin, picked: '' },
       commands: [],
     }),
     Focused: (message): SettingsSectionsStep => ({ model: { ...model, focused: message.value }, commands: [] }),
@@ -169,8 +170,11 @@ const update = (model: SettingsSectionsModel, message: SettingsSectionsMessage):
     Opened: (message): SettingsSectionsStep => {
       // A section picked from the narrowed list stays within those results: the query keeps narrowing the list and the
       // page scrolls to that section there, so the search never disappears from the box (it was cleared here before).
-      const opened = { ...model, focused: message.value, pushed: model.pushed || message.push }
-      const revealed = SettingsFilters.searching(model) ? [RevealSection.make({ section: message.value })] : []
+      // A section the results draw nothing of (`own`: an island found by its own words) shows itself instead.
+      const searching = SettingsFilters.searching(model)
+      const own = searching && message.own === true
+      const opened = { ...model, focused: message.value, pushed: model.pushed || message.push, picked: own ? message.value : '' }
+      const revealed = searching && !own ? [RevealSection.make({ section: message.value })] : []
       const requested = message.url === undefined ? [] : [WriteSectionUrl.make({ changes: message.url })]
       return { model: opened, commands: [...requested, ...revealed, ...(message.push ? [FocusPanel.make({})] : [])], selected: message.value }
     },
@@ -320,6 +324,32 @@ const styles = {
     '&[disabled]': { color: 'fg-subtle', cursor: 'not-allowed', textDecoration: 'none' },
     phone: { minHeight: '44px' },
   }),
+  // Sections the search found by their own words: one quiet row each, above the matched settings.
+  hits: css.class({ display: 'flex', flexDirection: 'column', gap: 0.5 }),
+  hitsTitle: css.class({ margin: 0, color: 'fg-muted', fontSize: 'sm', fontWeight: 'semibold' }),
+  hit: css.class({
+    display: 'flex',
+    alignItems: 'center',
+    gap: 1.25,
+    minHeight: '44px',
+    paddingInline: 1,
+    paddingBlock: 0.75,
+    borderWidth: '1px',
+    borderStyle: 'solid',
+    borderColor: 'border',
+    borderRadius: 'md',
+    backgroundColor: 'bg-raised',
+    color: 'fg',
+    font: 'inherit',
+    textAlign: 'left',
+    cursor: 'pointer',
+    _hover: { backgroundColor: 'bg-hover' },
+    _focusVisible: { outlineWidth: '2px', outlineStyle: 'solid', outlineColor: 'focus' },
+  }),
+  hitIcon: css.class({ flex: 'none', width: '16px', height: '16px', color: 'accent' }),
+  hitText: css.class({ display: 'flex', flexDirection: 'column', minWidth: 0 }),
+  hitLabel: css.class({ fontSize: 'md', fontWeight: 'medium' }),
+  hitDescription: css.class({ color: 'fg-muted', fontSize: 'sm' }),
   searchBox: css.class({ position: 'relative', display: 'flex', flex: '1 1 auto', minWidth: 0 }),
   searchIcon: css.class({ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: 'fg-subtle', pointerEvents: 'none' }),
   search: css.class({
@@ -394,16 +424,20 @@ const tools = <M>(h: Html.H<M>, model: SettingsSectionsModel, wrap: (message: Se
 const view = <M, R>(h: Html.H<M>, model: SettingsSectionsModel, inputs: SettingsSectionsInputs<M, R>) => {
   const all = settingsSectionsList(inputs.registry, inputs.index, inputs.enabled)
   const searching = SettingsFilters.searching(model)
+  const picked = searching && model.picked !== '' ? all.find(section => section.value === model.picked) : undefined
+  // The search results draw while a search is on, unless a section they draw nothing of was picked from the list.
+  const showingResults = searching && picked === undefined
   const filter = { origin: model.origin, query: model.query, modified: model.modified }
   const matching = all.filter(section => SettingsFilters.matches(section, filter, inputs.index))
   const listed = matching.filter(section => SettingsFilters.inOrigin(section, model.origin))
   const grouped = SettingsFilters.group(listed)
   const flat = grouped.flatMap(group => group.sections)
-  const active = all.find(section => section.value === inputs.selected) ?? all[0]
+  const active = picked ?? all.find(section => section.value === inputs.selected) ?? all[0]
+  const ownSection = (section: SettingsSection) => searching && !SettingsFilters.inResults(section, filter, inputs.index)
   // The section the `Open …` row belongs to: the shown one, or while the search results draw, the last one the list
   // showed (`shown`, kept by the list's own draws), so a search ends with a way out to the view its settings shape.
   const kept = model.shown
-  const shownSection = searching ? (all.find(section => section.value === kept.section) ?? active) : active
+  const shownSection = showingResults ? (all.find(section => section.value === kept.section) ?? active) : active
   // The plugin the list's own draws kept for this section (`shown.plugin`); on the draw that first learns one, the rule runs
   // here (`SettingsFilters.shownPlugin`) and travels back with that draw (`SettingsSectionsFacts.asked`).
   const shownPlugin = kept.section === shownSection?.value ? kept.plugin : SettingsFilters.shownPlugin(shownSection)
@@ -432,8 +466,8 @@ const view = <M, R>(h: Html.H<M>, model: SettingsSectionsModel, inputs: Settings
     query: model.query,
     modified: model.modified,
     focused,
-    selected: searching ? '' : (active?.value ?? ''),
-    activeLabel: searching ? 'Search results' : (active?.label ?? ''),
+    selected: showingResults ? '' : (active?.value ?? ''),
+    activeLabel: showingResults ? 'Search results' : (active?.label ?? ''),
     phone: inputs.phone,
     pushed: model.pushed,
     asked: shared,
@@ -455,7 +489,11 @@ const view = <M, R>(h: Html.H<M>, model: SettingsSectionsModel, inputs: Settings
             Match.typeTags<typeof event, M>()({
               ChoseOrigin: event => inputs.wrap(SettingsSectionsMessage.ChoseOrigin({ origin: event.origin })),
               Focused: event => inputs.wrap(SettingsSectionsMessage.Focused({ value: event.value })),
-              Opened: event => inputs.wrap(SettingsSectionsMessage.Opened({ value: event.value, push: event.push })),
+              Opened: event => {
+                const section = all.find(entry => entry.value === event.value)
+                const own = section !== undefined && ownSection(section)
+                return inputs.wrap(SettingsSectionsMessage.Opened({ value: event.value, push: event.push, ...(own ? { own } : {}) }))
+              },
               Back: () => inputs.wrap(SettingsSectionsMessage.Back()),
               Ran: event => inputs.run(event.command),
               OpenedPanel: event => {
@@ -554,7 +592,33 @@ const view = <M, R>(h: Html.H<M>, model: SettingsSectionsModel, inputs: Settings
       ).children(link.label, h.span.class(styles.openArrow).attr('aria-hidden', 'true').children('→')),
     )
   }
-  const panel = searching
+  // The sections the search found by their own words but whose settings the results do not draw (Phone lock by `pin`):
+  // listed above the results, each opening the section itself, so the search never hides what it found.
+  const ownMatches = showingResults ? flat.filter(ownSection) : []
+  const sectionHits =
+    ownMatches.length > 0 &&
+    h.div
+      .attr('id', 'settings-search-sections')
+      .class(styles.hits)
+      .children(
+        h.h3.class(styles.hitsTitle).children('Sections'),
+        ...ownMatches.map(section =>
+          h.button
+            .key(`settings-hit:${section.value}`)
+            .attr('type', 'button')
+            .attr('data-settings-hit', section.value)
+            .class(styles.hit)
+            .on('click', inputs.wrap(SettingsSectionsMessage.Opened({ value: section.value, push: inputs.phone, own: true })))
+            .children(
+              h.span.class(classes(section.icon, styles.hitIcon)).attr('aria-hidden', 'true'),
+              h.span.class(styles.hitText).children(
+                h.span.class(styles.hitLabel).children(section.label),
+                section.description !== '' && h.span.class(styles.hitDescription).children(section.description),
+              ),
+            ),
+        ),
+      )
+  const panel = showingResults
     ? panelBox
         .attr('aria-label', results)
         .attr('data-settings-section-panel', 'search')
@@ -563,6 +627,7 @@ const view = <M, R>(h: Html.H<M>, model: SettingsSectionsModel, inputs: Settings
             .class(classes(documentColumnClass, styles.page))
             .children(
               head(results, iconMasks.search, null, ''),
+              sectionHits,
               inputs.form({ plugin: '', query: model.query, modified: model.modified }),
               openRow(shownSection),
             ),
@@ -577,6 +642,13 @@ const view = <M, R>(h: Html.H<M>, model: SettingsSectionsModel, inputs: Settings
               .class(classes(documentColumnClass, styles.page))
               .children(
                 head(active.label, active.icon, active.group, active.description),
+                picked !== undefined &&
+                  h.button
+                    .attr('type', 'button')
+                    .attr('id', 'settings-back-to-results')
+                    .class(styles.openLink)
+                    .on('click', inputs.wrap(SettingsSectionsMessage.Filtered({ value: model.query })))
+                    .children(h.span.attr('aria-hidden', 'true').children('←'), results),
                 active.value.startsWith('config:') ? inputs.form({ plugin: active.plugin, query: '', modified: false }) : inputs.draw(active.value),
                 ownsForm && inputs.form({ plugin: active.plugin, query: '', modified: false, omit: active.draws ?? [] }),
                 openRow(active),
