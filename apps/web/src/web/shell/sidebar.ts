@@ -29,6 +29,7 @@ export const sidebarView = (
   parts: {
     readonly projects: Part | null
     readonly panels: Part | null
+    readonly thread: Part | null
     readonly views: Part | null
     readonly foot: Part
     readonly status: Part
@@ -38,6 +39,7 @@ export const sidebarView = (
     .attr('id', 'sidebar')
     .class(classes(shellStyles.sidebar, phoneTargets))
     .attr('role', 'dialog')
+    .attr('aria-modal', 'true')
     .attr('aria-label', 'More')
     .on('keydown', ({ key }) => (key === 'Escape' && model.sidebarOpen ? ShellMessage.ClosedSidebar() : undefined), { preventDefault: true })
     .children(
@@ -56,6 +58,11 @@ export const sidebarView = (
         .children(
           parts.projects !== null && h.div.class(styles.part).attr('data-drawer-part', 'projects').children(parts.projects),
           parts.panels,
+          parts.thread !== null &&
+            h.div
+              .class(styles.part)
+              .attr('data-sheet-group', 'thread')
+              .children(h.p.class(shellStyles.sheetHeading).attr('aria-hidden', 'true').children('Thread'), parts.thread),
           h.div.attr('data-sheet-group', 'app').children(h.p.class(shellStyles.sheetHeading).attr('aria-hidden', 'true').children('App'), parts.foot),
           parts.views,
           parts.status,

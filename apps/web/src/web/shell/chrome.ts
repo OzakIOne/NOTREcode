@@ -111,9 +111,19 @@ export const shellStyles = {
       // strip of the page above it, and one search field at a time.
       inset: 0,
       zIndex: 20,
+      width: '100%',
+      height: '100dvh',
+      maxWidth: '100vw',
+      maxHeight: '100dvh',
+      boxSizing: 'border-box',
       overflowY: 'auto',
+      overflowX: 'hidden',
       overscrollBehavior: 'contain',
-      $raw: { paddingBottom: 'env(safe-area-inset-bottom, 0px)' },
+      $raw: {
+        paddingBottom: 'env(safe-area-inset-bottom, 0px)',
+        paddingLeft: 'env(safe-area-inset-left, 0px)',
+        paddingRight: 'env(safe-area-inset-right, 0px)',
+      },
       visibility: 'hidden',
       transform: 'translateY(100%)',
       // Enter on the drawer curve; visibility flips after the slide so the closed sheet leaves the tab order. 200 ms, not
@@ -129,11 +139,16 @@ export const shellStyles = {
         justifyContent: 'flex-start',
         gap: 1.5,
         minHeight: '52px',
+        minWidth: '44px',
+        maxWidth: '100%',
+        boxSizing: 'border-box',
         paddingInline: 1,
         fontSize: 'field',
         // No double-tap zoom wait on a row: a tap is a press at once.
         touchAction: 'manipulation',
       },
+      // Links, disclosures and button-role controls in the sheet are touch targets too (the 44 px phone rule).
+      '& :is(a[href], [role="button"], [role="switch"], summary)': { minWidth: '44px', minHeight: '44px', boxSizing: 'border-box' },
       // The connection dot is the rail foot's glance; the sheet is no place to glance at, and the page's notices say it.
       '& #connection': { display: 'none' },
       // A menu that opens over the sheet (`[popover]`, a status chip's) is no card of it: it keeps its own look.
@@ -265,12 +280,33 @@ export const shellStyles = {
     paddingLeft: 2,
     flex: 'none',
     // viewport-fit=cover draws the drawer under the phone's status bar: its head starts below it.
-    phone: { $raw: { paddingTop: 'env(safe-area-inset-top)' } },
+    phone: {
+      position: 'sticky',
+      top: 0,
+      zIndex: 2,
+      backgroundColor: 'bg-sidebar',
+      $raw: {
+        paddingTop: 'max(0px, env(safe-area-inset-top, 0px))',
+        paddingLeft: 'max(16px, env(safe-area-inset-left, 0px))',
+        paddingRight: 'max(8px, env(safe-area-inset-right, 0px))',
+      },
+    },
   }),
   // The More page's title, large as a page's own (visual council round 4).
   brand: css.class({ fontSize: 'md', fontWeight: 'semibold', letterSpacing: 'normal', phone: { fontSize: 'xl', letterSpacing: 'display' } }),
   settingsButton: css.class({ flex: 1, minWidth: 0, justifyContent: 'flex-start' }),
-  menuList: css.class({ display: 'flex', flex: 'none', flexDirection: 'column', alignItems: 'stretch', gap: 0.5, padding: 1, paddingBottom: 0 }),
+  menuList: css.class({
+    display: 'flex',
+    flex: 'none',
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    gap: 0.5,
+    minWidth: 0,
+    maxWidth: '100%',
+    boxSizing: 'border-box',
+    padding: 1,
+    paddingBottom: 0,
+  }),
   railButton: css.class({ position: 'relative', justifyContent: 'center' }),
   // A launcher's count (DSH's Inbox pill): over the rail button's top right corner, or at the end of the menu's row.
   railButtonBadge: css.class({ position: 'absolute', top: '-2px', right: '-4px' }),

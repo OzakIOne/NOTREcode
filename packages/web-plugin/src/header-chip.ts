@@ -108,7 +108,7 @@ export const headerChip = {
       overflow: 'hidden',
       clipPath: 'inset(50%)',
       whiteSpace: 'nowrap',
-      '[data-tab-menu-chips] &': { position: 'static', width: 'auto', height: 'auto', overflow: 'visible', clipPath: 'none' },
+      '[data-tab-menu-chips] &, [data-sheet-group] &': { position: 'static', width: 'auto', height: 'auto', overflow: 'visible', clipPath: 'none' },
     },
   }),
   /** The words that carry the chip's state, a step brighter than the rest. */

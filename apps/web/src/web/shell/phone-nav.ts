@@ -23,7 +23,11 @@ const styles = {
       gridAutoFlow: 'column',
       gridAutoColumns: 'minmax(0, 1fr)',
       alignItems: 'stretch',
-      $raw: { paddingBottom: 'env(safe-area-inset-bottom, 0px)' },
+      $raw: {
+        paddingBottom: 'env(safe-area-inset-bottom, 0px)',
+        paddingLeft: 'env(safe-area-inset-left, 0px)',
+        paddingRight: 'env(safe-area-inset-right, 0px)',
+      },
       // A home-screen window shorter than the screen already ends above the home indicator (`theme-boot.js`).
       ':root[data-ios-short] &': { paddingBottom: 0 },
       backgroundColor: 'bg-sidebar',
@@ -47,7 +51,7 @@ const styles = {
     alignItems: 'center',
     justifyContent: 'center',
     gap: 0.25,
-    minWidth: 0,
+    minWidth: '44px',
     minHeight: '56px',
     padding: 0,
     border: 'none',

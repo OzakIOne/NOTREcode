@@ -24,6 +24,77 @@ const box = (page: Page, selector: string) =>
     return found ?? { x: 0, y: 0, width: 0, height: 0 }
   })
 
+interface ControlBox {
+  readonly name: string
+  readonly width: number
+  readonly height: number
+}
+
+/** Every drawn control in a phone shell region, with its own box; filters what CSS hides (closed drawers, hidden slots). */
+const measureControls = (page: Page, scope: string) =>
+  Effect.promise(() =>
+    page.evaluate(selector => {
+      const root = document.querySelector(selector)
+      const controls: Array<ControlBox> = []
+      if (root === null) return { found: false, controls, overflow: 0 }
+      const drawn = (element: Element) => {
+        const bounds = element.getBoundingClientRect()
+        const style = getComputedStyle(element)
+        return bounds.width > 0 && bounds.height > 0 && style.visibility !== 'hidden' && style.display !== 'none'
+      }
+      for (const element of root.querySelectorAll('button, a[href], summary, input, select, [role="button"], [role="menuitem"], [role="menuitemcheckbox"]')) {
+        if (!drawn(element)) continue
+        const bounds = element.getBoundingClientRect()
+        controls.push({
+          name: (element.getAttribute('aria-label') ?? (element.textContent ?? '').trim().slice(0, 40)) || element.tagName,
+          width: bounds.width,
+          height: bounds.height,
+        })
+      }
+      return { found: true, controls, overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth }
+    }, scope),
+  )
+
+const assertTargets = (boxes: ReadonlyArray<ControlBox>, where: string) => {
+  for (const control of boxes) {
+    assert.isAtLeast(control.width, 44, `${where}: ${control.name} is ${control.width} px wide`)
+    assert.isAtLeast(control.height, 44, `${where}: ${control.name} is ${control.height} px tall`)
+  }
+}
+
+const headerMetrics = (page: Page) =>
+  Effect.promise(() =>
+    page.evaluate(() => {
+      const header = document.querySelector('header')
+      const heading = header?.querySelector('#thread-title') ?? document.querySelector('#thread-title')
+      const headingBox = heading?.getBoundingClientRect()
+      const headerBox = header?.getBoundingClientRect()
+      return {
+        titleWidth: headingBox?.width ?? 0,
+        headerHeight: headerBox?.height ?? 0,
+        controls: [...(header?.querySelectorAll('button, a[href], [role="button"]') ?? [])].filter(element => {
+          const bounds = element.getBoundingClientRect()
+          return bounds.width > 0 && bounds.height > 0 && getComputedStyle(element).visibility !== 'hidden'
+        }).length,
+      }
+    }),
+  )
+
+const sheetBox = (page: Page) =>
+  Effect.promise(() =>
+    page.locator('#sidebar').evaluate(node => {
+      const bounds = node.getBoundingClientRect()
+      return {
+        top: bounds.top,
+        height: bounds.height,
+        width: bounds.width,
+        scrollWidth: node.scrollWidth,
+        clientWidth: node.clientWidth,
+        overflowY: getComputedStyle(node).overflowY,
+      }
+    }),
+  )
+
 const type = (page: Page, text: string) =>
   Effect.promise(async () => {
     await page.locator('#message-draft').fill(text)
@@ -90,6 +161,74 @@ describe('the thread header on a phone', () => {
           const card = yield* box(page, '[data-part="composer-card"]')
           assert.isAtLeast(Math.round(card.y - (reason.y + reason.height)), 12, 'the failure line has its own row above the composer card')
           yield* paths.shoot(page, 'thread-header-03-phone-failed.png')
+
+          // The Full phone shell: header title room and at most three controls, every header and bar control a 44 px
+          // target, a full-height scrollable More sheet with the Zen row, and the thread kept across Zen and Full.
+          const threadId = new URL(page.url()).searchParams.get('thread')
+          assert.isNotNull(threadId, 'the open thread is in the address')
+          const header = yield* headerMetrics(page)
+          assert.isAtLeast(Math.round(header.titleWidth), 160, 'the phone title has room to read')
+          assert.isAtMost(Math.round(header.headerHeight), 53, 'the phone header is one line')
+          assert.isAtMost(header.controls, 3, 'the phone header keeps at most three controls')
+          const headerControls = yield* measureControls(page, 'header')
+          assert.isTrue(headerControls.found, 'the thread header is drawn')
+          assertTargets(headerControls.controls, 'header')
+          assert.isAtMost(headerControls.overflow, 0, 'the page has no horizontal overflow')
+          const nav = yield* measureControls(page, '#phone-nav')
+          assert.isTrue(nav.found, 'the phone nav is drawn')
+          assert.isAtLeast(yield* Effect.promise(() => page.locator('#phone-nav [data-phone-nav-item]').count()), 3, 'the bar has its slots')
+          assertTargets(nav.controls, 'phone nav')
+          assert.isAtMost(nav.overflow, 0, 'the page has no horizontal overflow')
+          yield* Effect.promise(() => page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined)))
+          yield* Effect.promise(async () => {
+            await page.locator('#open-sidebar').click()
+            await page.locator('[data-sidebar="open"]').waitFor({ timeout: 5_000 })
+            await page.locator('#sidebar #zen-mode').waitFor({ state: 'visible', timeout: 10_000 })
+          })
+          const moreBox = yield* sheetBox(page)
+          assert.isAtMost(Math.round(moreBox.top), 1, 'the More sheet starts at the top of the screen')
+          assert.isAtLeast(Math.round(moreBox.height), phone.height - 1, 'the More sheet fills the screen height')
+          assert.strictEqual(Math.round(moreBox.width), phone.width, 'the More sheet fills the screen width')
+          assert.strictEqual(moreBox.overflowY, 'auto', 'the More sheet scrolls inside itself')
+          assert.isAtMost(moreBox.scrollWidth, moreBox.clientWidth + 1, 'the More sheet does not scroll sideways')
+          const more = yield* measureControls(page, '#sidebar')
+          assert.isTrue(more.found, 'the More sheet is drawn')
+          assertTargets(more.controls, 'More sheet')
+          assert.isAtMost(more.overflow, 0, 'the page has no horizontal overflow')
+          const zen = page.locator('#sidebar #zen-mode')
+          assert.include((yield* Effect.promise(() => zen.textContent())) ?? '', 'Zen mode')
+          const zenBox = yield* Effect.promise(() => zen.boundingBox())
+          assert.isNotNull(zenBox, 'the Zen launcher row has a box')
+          assert.isAtLeast(zenBox?.height ?? 0, 44, 'the Zen launcher row is a 44 px target')
+          const scrolled = yield* Effect.promise(() =>
+            page.locator('#sidebar').evaluate(node => {
+              node.scrollTop = node.scrollHeight
+              return node.scrollTop
+            }),
+          )
+          assert.isAbove(scrolled, 0, 'the More sheet scrolls')
+          yield* Effect.promise(() => page.keyboard.press('Escape'))
+          yield* Effect.promise(() => page.locator('[data-sidebar="closed"]').waitFor({ timeout: 5_000 }))
+          yield* Effect.promise(async () => {
+            await page.locator('#open-sidebar').click()
+            await page.locator('[data-sidebar="open"]').waitFor({ timeout: 5_000 })
+            await page.locator('#sidebar #zen-mode').click()
+            await page.locator('[data-zen]').waitFor({ state: 'visible', timeout: 15_000 })
+          })
+          const zenUrl = new URL(page.url())
+          assert.strictEqual(zenUrl.searchParams.get('thread'), threadId, 'Full -> Zen keeps ?thread=')
+          assert.strictEqual(zenUrl.searchParams.get('zen'), '1')
+          yield* Effect.promise(async () => {
+            await page.locator('#zen-full-btn').click()
+            await page.locator('[data-wb-root][data-phone]').waitFor({ timeout: 15_000 })
+            await page.locator('#thread-title', { hasText: 'A second thread' }).waitFor({ state: 'visible', timeout: 15_000 })
+          })
+          assert.strictEqual(new URL(page.url()).searchParams.get('thread'), threadId, 'Zen -> Full lands on the same thread')
+          assert.isAtMost(
+            yield* Effect.promise(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)),
+            0,
+            'the returned Full shell has no horizontal overflow',
+          )
           assert.deepStrictEqual(pageErrors, [], 'no page errors')
           yield* Effect.promise(() => page.close())
         }).pipe(Effect.scoped),

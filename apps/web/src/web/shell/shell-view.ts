@@ -52,6 +52,9 @@ import { composerPopoverSlot, threadRegionExtra, type ThreadRegionName, ThreadRe
 import { ThreadAccess } from '@notrecode/threads/web/thread-rights'
 import { ThreadViewPart } from '@notrecode/threads/web/thread-view-part'
 
+/** Two action chips beside the title and the ⋯: three controls fill a 390 px phone header without losing the title. */
+const PHONE_HEADER_CHIP_LIMIT = 2
+
 /** The thread header's panel icons: a quiet group before the ⋯; a phone's header folds them (the palette opens each). */
 const launcherStyles = { strip: css.class({ display: 'inline-flex', alignItems: 'center', gap: 0.25, phone: { display: 'none' } }) }
 
@@ -155,11 +158,13 @@ export const makeShellView = (options: ShellViewOptions) => {
       readonly part?: 'shown' | 'folded'
       /** How many pinned items a phone's bar has room for (`ThreadPanelModel.headerFit`); `null` keeps them all. */
       readonly pinnedShown?: number | null
+      /** Draw only items of this placement (the More sheet's row for the bar actions folded out of the phone header). */
+      readonly onlyPlacement?: 'bar' | undefined
     },
   ) => {
     const budget = slotBudget(input.name)
     const pinnedShown = input.pinnedShown ?? undefined
-    const fold = budget === undefined || input.part === undefined ? undefined : { ...budget, part: input.part, pinnedShown }
+    const fold = budget === undefined || input.part === undefined ? undefined : { ...budget, part: input.part, pinnedShown, onlyPlacement: input.onlyPlacement }
     return layoutView(h, model.panels, { wrap: toPanels, slot: { ...input, fold } })
   }
 
@@ -283,6 +288,15 @@ export const makeShellView = (options: ShellViewOptions) => {
       .children(slot(h, model, { name: shellSlots.firstRun, input, key }))
   }
 
+  /**
+   * A phone's thread header keeps at most three controls on its one line: two action chips and the thread's ⋯. The rest
+   * fold into the ⋯ and the More sheet, so the title keeps its 160 px floor at 390 px.
+   */
+  const phoneHeaderFit = (item: ThreadPanelModel | undefined): number | null => {
+    const fit = item?.headerFit
+    return fit === undefined || fit === null ? null : Math.min(fit, PHONE_HEADER_CHIP_LIMIT)
+  }
+
   /** The header chips past their budget, drawn at the top of the thread's ⋯ menu: the start group's, then the end group's. */
   const headerChips = (h: H, model: ShellModel, options: { readonly panel: string; readonly threadId: string }): Content => {
     const key = `${options.panel}:${options.threadId}`
@@ -293,8 +307,27 @@ export const makeShellView = (options: ShellViewOptions) => {
       .style({ display: 'contents' })
       .children(
         slot(h, model, { name: shellSlots.threadHeaderLead, input, when, key, part: 'folded' }),
-        slot(h, model, { name: shellSlots.threadHeader, input, when, key, part: 'folded', pinnedShown: item?.headerFit ?? null }),
+        slot(h, model, { name: shellSlots.threadHeader, input, when, key, part: 'folded', pinnedShown: phoneHeaderFit(item) }),
       )
+  }
+
+  /** The bar-placed thread actions the phone header folded, listed on its More sheet while the sheet is open. */
+  const phoneThreadActions = (h: H, model: ShellModel): Content | null => {
+    if (!model.sidebarOpen) return null
+    const panel = ShellRead.focusedPanel(model.panels.layout)
+    const item = panel === undefined ? undefined : model.threads[panel.id]
+    const threadId = item?.threadView.threadId ?? ''
+    if (panel === undefined || item === undefined || threadId === '') return null
+    const when = { context: contextPlace({ shown: item.contextShown, open: model.contextColumn.open }) }
+    return slot(h, model, {
+      name: shellSlots.threadHeader,
+      input: { threadId },
+      when,
+      key: `more:${panel.id}:${threadId}`,
+      part: 'folded',
+      pinnedShown: phoneHeaderFit(item),
+      onlyPlacement: 'bar',
+    })
   }
 
   /** What the shell draws into one thread panel: its chrome and the plugin slots; the rest is the panel's own. */
@@ -404,7 +437,7 @@ export const makeShellView = (options: ShellViewOptions) => {
               when: { context },
               key: `${panel}:${threadId}`,
               part: 'shown',
-              pinnedShown: item.headerFit,
+              pinnedShown: phoneHeaderFit(item),
             }),
       headerLead: (): Content | null =>
         threadId === ''
@@ -809,6 +842,7 @@ export const makeShellView = (options: ShellViewOptions) => {
                 model.panels.phone
                   ? sidebarView(h, model, {
                       panels: drawSheetRows ? phoneMore(h, model, 'phone-more') : null,
+                      thread: phoneThreadActions(h, model),
                       foot: railFoot(h, model, { compact: false }),
                       projects: railProjects(h, model, { compact: false }),
                       views: drawSheetRows ? phoneMore(h, model, 'phone-more-views') : null,
