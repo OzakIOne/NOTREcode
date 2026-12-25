@@ -1,0 +1,534 @@
+[
+  {
+    "page": 1,
+    "section": "1 · Parcours",
+    "slug": "01-parcours",
+    "overview": "overview/01-parcours.png",
+    "count": 12,
+    "items": [
+      {
+        "index": 1,
+        "caption": "1 · Threads, groupés par projet",
+        "file": "01-parcours/01-threads-groupes-par-projet.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 2,
+        "caption": "2 · Trier et grouper",
+        "file": "01-parcours/02-trier-et-grouper.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 3,
+        "caption": "3 · Un seul projet",
+        "file": "01-parcours/03-un-seul-projet.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 4,
+        "caption": "4 · Changer l’image du projet",
+        "file": "01-parcours/04-changer-limage-du-projet.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 5,
+        "caption": "5 · Thread en zen",
+        "file": "01-parcours/05-thread-en-zen.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 6,
+        "caption": "6 · En écrivant, la barre s’efface",
+        "file": "01-parcours/06-en-ecrivant-la-barre-sefface.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 7,
+        "caption": "7 · Historique git",
+        "file": "01-parcours/07-historique-git.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 8,
+        "caption": "8 · Une révision → Open in preview",
+        "file": "01-parcours/08-une-revision-open-in-preview.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 9,
+        "caption": "9 · Review, ce qui attend un avis",
+        "file": "01-parcours/09-review-ce-qui-attend-un-avis.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 10,
+        "caption": "10 · Preview, l’app avec le changement",
+        "file": "01-parcours/10-preview-lapp-avec-le-changement.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 11,
+        "caption": "12 · Diff, son propre écran",
+        "file": "01-parcours/11-diff-son-propre-ecran.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 12,
+        "caption": "13 · Quota",
+        "file": "01-parcours/12-quota.png",
+        "width": 780,
+        "height": 1688
+      }
+    ]
+  },
+  {
+    "page": 2,
+    "section": "2 · Navbar et états",
+    "slug": "02-navbar-et-etats",
+    "overview": "overview/02-navbar-et-etats.png",
+    "count": 6,
+    "items": [
+      {
+        "index": 1,
+        "caption": "Navbar · anciennes options, abandonnées",
+        "file": "02-navbar-et-etats/01-navbar-anciennes-options-abandonnees.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 2,
+        "caption": "Lecture · barre effacée au défilement",
+        "file": "02-navbar-et-etats/02-lecture-barre-effacee-au-defilement.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 3,
+        "caption": "Quota plein pendant un thread",
+        "file": "02-navbar-et-etats/03-quota-plein-pendant-un-thread.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 4,
+        "caption": "Preview · aucun serveur lancé",
+        "file": "02-navbar-et-etats/04-preview-aucun-serveur-lance.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 5,
+        "caption": "Review · rien à relire",
+        "file": "02-navbar-et-etats/05-review-rien-a-relire.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 6,
+        "caption": "Threads · thème clair",
+        "file": "02-navbar-et-etats/06-threads-theme-clair.png",
+        "width": 780,
+        "height": 1688
+      }
+    ]
+  },
+  {
+    "page": 3,
+    "section": "3 · Piste Projets",
+    "slug": "03-piste-projets",
+    "overview": "overview/03-piste-projets.png",
+    "count": 12,
+    "items": [
+      {
+        "index": 1,
+        "caption": "1 · Threads, même liste triée « Needs you first »",
+        "file": "03-piste-projets/01-threads-meme-liste-triee-needs-you-first.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 2,
+        "caption": "2 · Onglet Projects",
+        "file": "03-piste-projets/02-onglet-projects.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 3,
+        "caption": "3 · Superviser un projet",
+        "file": "03-piste-projets/03-superviser-un-projet.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 4,
+        "caption": "4 · Ses threads",
+        "file": "03-piste-projets/04-ses-threads.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 5,
+        "caption": "5 · Ses pull requests",
+        "file": "03-piste-projets/05-ses-pull-requests.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 6,
+        "caption": "6 · Une pull request",
+        "file": "03-piste-projets/06-une-pull-request.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 7,
+        "caption": "7 · Code review : le code",
+        "file": "03-piste-projets/07-code-review-le-code.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 8,
+        "caption": "8 · Code review : un nom touché",
+        "file": "03-piste-projets/08-code-review-un-nom-touche.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 9,
+        "caption": "9 · Son historique git",
+        "file": "03-piste-projets/09-son-historique-git.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 10,
+        "caption": "10 · New depuis un projet",
+        "file": "03-piste-projets/10-new-depuis-un-projet.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 11,
+        "caption": "11 · Projet où rien n’attend",
+        "file": "03-piste-projets/11-projet-ou-rien-nattend.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 12,
+        "caption": "12 · Quota, ouvert depuis l’anneau de Threads",
+        "file": "03-piste-projets/12-quota-ouvert-depuis-lanneau-de-threads.png",
+        "width": 780,
+        "height": 1688
+      }
+    ]
+  },
+  {
+    "page": 4,
+    "section": "4 · Nouveau thread",
+    "slug": "04-nouveau-thread",
+    "overview": "overview/04-nouveau-thread.png",
+    "count": 9,
+    "items": [
+      {
+        "index": 1,
+        "caption": "1 · New : on écrit, tout est déjà choisi",
+        "file": "04-nouveau-thread/01-new-on-ecrit-tout-est-deja-choisi.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 2,
+        "caption": "2 · Choisir le projet",
+        "file": "04-nouveau-thread/02-choisir-le-projet.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 3,
+        "caption": "3 · Choisir la machine",
+        "file": "04-nouveau-thread/03-choisir-la-machine.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 4,
+        "caption": "4 · Choisir le modèle, son compte, son effort",
+        "file": "04-nouveau-thread/04-choisir-le-modele-son-compte-son-effort.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 5,
+        "caption": "5 · Prêt : autre machine, une phrase",
+        "file": "04-nouveau-thread/05-pret-autre-machine-une-phrase.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 6,
+        "caption": "6 · Parti : le thread s’ouvre",
+        "file": "04-nouveau-thread/06-parti-le-thread-souvre.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 7,
+        "caption": "7 · La machine choisie est hors ligne",
+        "file": "04-nouveau-thread/07-la-machine-choisie-est-hors-ligne.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 8,
+        "caption": "8 · Le compte n’a plus de quota",
+        "file": "04-nouveau-thread/08-le-compte-na-plus-de-quota.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 9,
+        "caption": "9 · Autre projet, autre ambiance",
+        "file": "04-nouveau-thread/09-autre-projet-autre-ambiance.png",
+        "width": 780,
+        "height": 1688
+      }
+    ]
+  },
+  {
+    "page": 5,
+    "section": "5 · Recherche",
+    "slug": "05-recherche",
+    "overview": "overview/05-recherche.png",
+    "count": 10,
+    "items": [
+      {
+        "index": 1,
+        "caption": "1 · Search rejoint la navbar",
+        "file": "05-recherche/01-search-rejoint-la-navbar.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 2,
+        "caption": "2 · Ouvert : épinglés, puis catégories",
+        "file": "05-recherche/02-ouvert-epingles-puis-categories.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 3,
+        "caption": "3 · En défilant : Work",
+        "file": "05-recherche/03-en-defilant-work.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 4,
+        "caption": "4 · En défilant : Code, System",
+        "file": "05-recherche/04-en-defilant-code-system.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 5,
+        "caption": "5 · En défilant : People, App",
+        "file": "05-recherche/05-en-defilant-people-app.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 6,
+        "caption": "6 · On touche le champ : propositions",
+        "file": "05-recherche/06-on-touche-le-champ-propositions.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 7,
+        "caption": "7 · Chercher une feature",
+        "file": "05-recherche/07-chercher-une-feature.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 8,
+        "caption": "8 · Chercher dans un projet",
+        "file": "05-recherche/08-chercher-dans-un-projet.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 9,
+        "caption": "9 · Rien trouvé : quand même une suite",
+        "file": "05-recherche/09-rien-trouve-quand-meme-une-suite.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 10,
+        "caption": "10 · Appui long : épingler",
+        "file": "05-recherche/10-appui-long-epingler.png",
+        "width": 780,
+        "height": 1688
+      }
+    ]
+  },
+  {
+    "page": 6,
+    "section": "6 · Lire le code",
+    "slug": "06-lire-le-code",
+    "overview": "overview/06-lire-le-code.png",
+    "count": 10,
+    "items": [
+      {
+        "index": 1,
+        "caption": "1 · Open in viewer : le diff, lisible comme du code",
+        "file": "06-lire-le-code/01-open-in-viewer-le-diff-lisible-comme-du-code.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 2,
+        "caption": "2 · On touche un nom : sa fiche",
+        "file": "06-lire-le-code/02-on-touche-un-nom-sa-fiche.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 3,
+        "caption": "3 · Go to definition : on y est, et on peut revenir",
+        "file": "06-lire-le-code/03-go-to-definition-on-y-est-et-on-peut-revenir.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 4,
+        "caption": "4 · References : partout où ce nom sert",
+        "file": "06-lire-le-code/04-references-partout-ou-ce-nom-sert.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 5,
+        "caption": "5 · Outline : le plan du fichier",
+        "file": "06-lire-le-code/05-outline-le-plan-du-fichier.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 6,
+        "caption": "6 · Files : aller à un autre fichier",
+        "file": "06-lire-le-code/06-files-aller-a-un-autre-fichier.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 7,
+        "caption": "7 · Une ligne supprimée se lit aussi",
+        "file": "06-lire-le-code/07-une-ligne-supprimee-se-lit-aussi.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 8,
+        "caption": "8 · Toucher un numéro de ligne : commenter",
+        "file": "06-lire-le-code/08-toucher-un-numero-de-ligne-commenter.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 9,
+        "caption": "9 · Review : décider sans quitter le code",
+        "file": "06-lire-le-code/09-review-decider-sans-quitter-le-code.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 10,
+        "caption": "10 · Code d’un fork : lire oui, naviguer après accord",
+        "file": "06-lire-le-code/10-code-dun-fork-lire-oui-naviguer-apres-accord.png",
+        "width": 780,
+        "height": 1688
+      }
+    ]
+  },
+  {
+    "page": 7,
+    "section": "7 · Annoter",
+    "slug": "07-annoter",
+    "overview": "overview/07-annoter.png",
+    "count": 8,
+    "items": [
+      {
+        "index": 1,
+        "caption": "1 · Sélectionner du texte : Annotate",
+        "file": "07-annoter/01-selectionner-du-texte-annotate.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 2,
+        "caption": "2 · Dire ce qu’on en pense",
+        "file": "07-annoter/02-dire-ce-quon-en-pense.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 3,
+        "caption": "3 · Le passage reste souligné, le tchat continue",
+        "file": "07-annoter/03-le-passage-reste-souligne-le-tchat-continue.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 4,
+        "caption": "4 · Toucher le trait : revoir son annotation",
+        "file": "07-annoter/04-toucher-le-trait-revoir-son-annotation.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 5,
+        "caption": "5 · Toutes, depuis la textbox",
+        "file": "07-annoter/05-toutes-depuis-la-textbox.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 6,
+        "caption": "6 · Envoyé : le trait reste, en pointillé",
+        "file": "07-annoter/06-envoye-le-trait-reste-en-pointille.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 7,
+        "caption": "7 · Le toucher plus tard : l’annotation et sa réponse",
+        "file": "07-annoter/07-le-toucher-plus-tard-lannotation-et-sa-reponse.png",
+        "width": 780,
+        "height": 1688
+      },
+      {
+        "index": 8,
+        "caption": "8 · Pareil dans le code : même trait, même fiche",
+        "file": "07-annoter/08-pareil-dans-le-code-meme-trait-meme-fiche.png",
+        "width": 780,
+        "height": 1688
+      }
+    ]
+  }
+]
