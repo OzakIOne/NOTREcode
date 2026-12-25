@@ -158,13 +158,11 @@ export const makeShellView = (options: ShellViewOptions) => {
       readonly part?: 'shown' | 'folded'
       /** How many pinned items a phone's bar has room for (`ThreadPanelModel.headerFit`); `null` keeps them all. */
       readonly pinnedShown?: number | null
-      /** Draw only items of this placement (the More sheet's row for the bar actions folded out of the phone header). */
-      readonly onlyPlacement?: 'bar' | undefined
     },
   ) => {
     const budget = slotBudget(input.name)
     const pinnedShown = input.pinnedShown ?? undefined
-    const fold = budget === undefined || input.part === undefined ? undefined : { ...budget, part: input.part, pinnedShown, onlyPlacement: input.onlyPlacement }
+    const fold = budget === undefined || input.part === undefined ? undefined : { ...budget, part: input.part, pinnedShown }
     return layoutView(h, model.panels, { wrap: toPanels, slot: { ...input, fold } })
   }
 
@@ -311,7 +309,7 @@ export const makeShellView = (options: ShellViewOptions) => {
       )
   }
 
-  /** The bar-placed thread actions the phone header folded, listed on its More sheet while the sheet is open. */
+  /** The thread actions the phone header folded, listed on its More sheet while the sheet is open. */
   const phoneThreadActions = (h: H, model: ShellModel): Content | null => {
     if (!model.sidebarOpen) return null
     const panel = ShellRead.focusedPanel(model.panels.layout)
@@ -326,7 +324,6 @@ export const makeShellView = (options: ShellViewOptions) => {
       key: `more:${panel.id}:${threadId}`,
       part: 'folded',
       pinnedShown: phoneHeaderFit(item),
-      onlyPlacement: 'bar',
     })
   }
 

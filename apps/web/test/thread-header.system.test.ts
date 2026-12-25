@@ -188,7 +188,7 @@ describe('the thread header on a phone', () => {
           const moreBox = yield* sheetBox(page)
           assert.isAtMost(Math.round(moreBox.top), 1, 'the More sheet starts at the top of the screen')
           assert.isAtLeast(Math.round(moreBox.height), phone.height - 1, 'the More sheet fills the screen height')
-          assert.strictEqual(Math.round(moreBox.width), phone.width, 'the More sheet fills the screen width')
+          assert.strictEqual(Math.round(moreBox.width), Math.min(360, phone.width - 44), 'the drawer leaves a backdrop strip')
           assert.strictEqual(moreBox.overflowY, 'auto', 'the More sheet scrolls inside itself')
           assert.isAtMost(moreBox.scrollWidth, moreBox.clientWidth + 1, 'the More sheet does not scroll sideways')
           const more = yield* measureControls(page, '#sidebar')
@@ -207,6 +207,12 @@ describe('the thread header on a phone', () => {
             }),
           )
           assert.isAbove(scrolled, 0, 'the More sheet scrolls')
+          yield* Effect.promise(() => page.mouse.click(phone.width - 20, phone.height / 2))
+          yield* Effect.promise(() => page.locator('[data-sidebar="closed"]').waitFor({ timeout: 5_000 }))
+          yield* Effect.promise(async () => {
+            await page.locator('#open-sidebar').click()
+            await page.locator('[data-sidebar="open"]').waitFor({ timeout: 5_000 })
+          })
           yield* Effect.promise(() => page.keyboard.press('Escape'))
           yield* Effect.promise(() => page.locator('[data-sidebar="closed"]').waitFor({ timeout: 5_000 }))
           yield* Effect.promise(async () => {

@@ -1104,8 +1104,6 @@ export interface LayoutViewInputs<M, RV = never> {
           readonly part: 'shown' | 'folded'
           readonly pinnedShown?: number | undefined
           readonly placement?: 'bar' | 'menu' | undefined
-          /** Draw only items resolved to this placement (a host listing its phone bar actions outside the bar). */
-          readonly onlyPlacement?: 'bar' | 'menu' | undefined
         }
       | undefined
   }
@@ -2807,7 +2805,6 @@ export const makeLayoutView = <R>(registry: Registry<R>) => {
       const pinnedShown = model.phone ? (fold.pinnedShown ?? pinned.length) : pinned.length
       const spilled = (item: (typeof items)[number]) => pinned.includes(item) && pinned.indexOf(item) >= pinnedShown
       const inBar = (item: (typeof items)[number]) => placed(item) === 'bar' && (item.pinned === true ? !spilled(item) : budgeted.indexOf(item) < budget)
-      const scoped = (item: (typeof items)[number]) => fold.onlyPlacement === undefined || placed(item) === fold.onlyPlacement
       // Moved to the menu, a pinned item stays mounted out of sight and out of the tab order: its work goes on (presence
       // keeps renewing this page's watch) and its state survives the move back, while the menu draws it for the reader.
       const marker = (item: (typeof items)[number]) =>
@@ -2816,12 +2813,12 @@ export const makeLayoutView = <R>(registry: Registry<R>) => {
         return h.div
           .class(styles.slot)
           .attr('data-wb-slot', slot.name)
-          .children(items.filter(item => scoped(item) && !inBar(item)).map(draw))
+          .children(items.filter(item => !inBar(item)).map(draw))
       // The code of an item only the menu draws loads with the bar: a chip that arrived after the menu opened would push
       // its entries down under the pointer.
       const unread = items.filter(item => {
         const key = slotItemKey(item)
-        return scoped(item) && !inBar(item) && !spilled(item) && !model.loaded.includes(key) && model.failed[key] === undefined
+        return !inBar(item) && !spilled(item) && !model.loaded.includes(key) && model.failed[key] === undefined
       })
       const fetching = (item: (typeof items)[number]) =>
         h.span
@@ -2829,13 +2826,13 @@ export const makeLayoutView = <R>(registry: Registry<R>) => {
           .attr('data-wb-slot-fetching', item.id)
           .attr('hidden', '')
           .onMount(ShowBody({ key: slotItemKey(item) }).pipe(Mount.map(wrap)))
-      const drawn = (item: (typeof items)[number]): ReadonlyArray<Out> => {
-        if (!scoped(item)) return []
-        if (inBar(item)) return [draw(item)]
-        if (spilled(item)) return [marker(item)]
-        return []
-      }
-      return h.div.class(styles.slot).attr('data-wb-slot', slot.name).children(items.flatMap(drawn), unread.map(fetching))
+      return h.div
+        .class(styles.slot)
+        .attr('data-wb-slot', slot.name)
+        .children(
+          items.flatMap(item => (inBar(item) ? [draw(item)] : spilled(item) ? [marker(item)] : [])),
+          unread.map(fetching),
+        )
     }
 
     if (inputs.slot !== undefined) return slotView(inputs.slot)
