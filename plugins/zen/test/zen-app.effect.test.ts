@@ -311,6 +311,8 @@ describe('Zen app', () => {
           .resolve(SyncThreadUrl, ZenMessage.DismissedError())
           .expect(Locator.attr('id', 'zen-empty'))
           .toExist()
+          .expect(Locator.attr('data-zen-suggestion'))
+          .toBeAbsent()
           .expect(Locator.attr('data-slot-item', 'zen.start.fleet'))
           .toExist()
           .expect(Locator.attr('data-slot-item', 'zen.start.workspace'))
@@ -770,8 +772,28 @@ describe('Zen app', () => {
           ZenMessage.MessagesSnapshot({
             threadId: 't1',
             messages: [
-              { id: 'm1', seq: 1, role: 'assistant', authorLabel: 'claude', text: 'Tax is added once on its own line.', attachmentNames: [], tools: [], extensions: [], at: 1_000 },
-              { id: 'm2', seq: 2, role: 'assistant', authorLabel: 'claude', text: 'Both done. Tax rate is now shown.', attachmentNames: [], tools: [], extensions: [], at: 2_000 },
+              {
+                id: 'm1',
+                seq: 1,
+                role: 'assistant',
+                authorLabel: 'claude',
+                text: 'Tax is added once on its own line.',
+                attachmentNames: [],
+                tools: [],
+                extensions: [],
+                at: 1_000,
+              },
+              {
+                id: 'm2',
+                seq: 2,
+                role: 'assistant',
+                authorLabel: 'claude',
+                text: 'Both done. Tax rate is now shown.',
+                attachmentNames: [],
+                tools: [],
+                extensions: [],
+                at: 2_000,
+              },
             ],
           }),
         )

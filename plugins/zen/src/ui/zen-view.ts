@@ -28,8 +28,6 @@ type ZenModelValue = typeof ZenModel.Type
 type ZenMessageValue = typeof ZenMessage.Type
 type ZenMessageValueItem = ZenModelValue['messages'][number]
 
-const starterSuggestions: ReadonlyArray<string> = ['Explain this codebase', 'Find and fix a bug', 'Review my recent changes']
-
 const toolSummaryText = (tools: ReadonlyArray<typeof ZenToolNote.Type>): string => {
   const names = [...new Set(tools.map(tool => tool.tool))]
   return `Used ${String(tools.length)} ${tools.length === 1 ? 'tool' : 'tools'} · ${names.join(', ')}`
@@ -501,21 +499,6 @@ const zenThreadView = (h: Html.H<ZenMessageValue>, model: ZenModelValue) => {
               ),
           ]
         : []),
-      h.div
-        .class(zenStyles.suggestionRow)
-        .attr('role', 'group')
-        .attr('aria-label', 'Suggestions')
-        .children(
-          ...starterSuggestions.map(text =>
-            h.button
-              .key(text)
-              .attr('type', 'button')
-              .attr('data-zen-suggestion', text)
-              .class(zenStyles.suggestion)
-              .on('click', () => ZenMessage.PickedSuggestion({ text }))
-              .children(text),
-          ),
-        ),
     )
 
   const markdownRefs = (key: string): MarkdownRefs<ZenMessageValue> => ({
@@ -545,17 +528,15 @@ const zenThreadView = (h: Html.H<ZenMessageValue>, model: ZenModelValue) => {
           .children(
             message.text !== '' && h.div.class(zenStyles.userBubble).children(message.text),
             message.attachmentNames.length > 0 &&
-              h.div
-                .class(zenStyles.userAttachments)
-                .children(
-                  ...message.attachmentNames.map((name, index) =>
-                    h.span
-                      .key(`${name}:${String(index)}`)
-                      .attr('data-zen-msg-attachment', name)
-                      .class(zenStyles.attachmentChip)
-                      .children(glyph(iconMasks.image), name),
-                  ),
+              h.div.class(zenStyles.userAttachments).children(
+                ...message.attachmentNames.map((name, index) =>
+                  h.span
+                    .key(`${name}:${String(index)}`)
+                    .attr('data-zen-msg-attachment', name)
+                    .class(zenStyles.attachmentChip)
+                    .children(glyph(iconMasks.image), name),
                 ),
+              ),
           )
       : h.article
           .key(message.id)
@@ -663,26 +644,24 @@ const zenThreadView = (h: Html.H<ZenMessageValue>, model: ZenModelValue) => {
     model.selectedModel !== '' ? model.selectedModel : '',
   ].filter(part => part !== '')
 
-  const timeline = h.div
-    .class(zenStyles.timelineWrap)
-    .children(
-      h.div
-        .attr('id', 'zen-timeline')
-        .attr('role', 'log')
-        .attr('aria-label', 'Messages')
-        .class(zenStyles.timeline)
-        .children(
-          ...model.messages.map(messageRow),
-          ...(model.messagesLoading && model.messages.length === 0 ? [h.p.class(zenStyles.loadingLine).children('Loading messages…')] : []),
-          ...(model.activeThreadId !== '' && !model.messagesLoading && model.messages.length === 0 && streaming === null
-            ? [h.p.class(zenStyles.loadingLine).children('No messages yet.')]
-            : []),
-          ...(isBusyRunState(model.runState) && hostStatusParts.length > 0
-            ? [h.p.attr('data-zen-run-meta', '').class(zenStyles.toolSummary).children(hostStatusParts.join(' · '))]
-            : []),
-          ...streamingPreview,
-        ),
-    )
+  const timeline = h.div.class(zenStyles.timelineWrap).children(
+    h.div
+      .attr('id', 'zen-timeline')
+      .attr('role', 'log')
+      .attr('aria-label', 'Messages')
+      .class(zenStyles.timeline)
+      .children(
+        ...model.messages.map(messageRow),
+        ...(model.messagesLoading && model.messages.length === 0 ? [h.p.class(zenStyles.loadingLine).children('Loading messages…')] : []),
+        ...(model.activeThreadId !== '' && !model.messagesLoading && model.messages.length === 0 && streaming === null
+          ? [h.p.class(zenStyles.loadingLine).children('No messages yet.')]
+          : []),
+        ...(isBusyRunState(model.runState) && hostStatusParts.length > 0
+          ? [h.p.attr('data-zen-run-meta', '').class(zenStyles.toolSummary).children(hostStatusParts.join(' · '))]
+          : []),
+        ...streamingPreview,
+      ),
+  )
 
   const showEmpty = newThread && model.messages.length === 0
 
@@ -1057,7 +1036,8 @@ const zenThreadView = (h: Html.H<ZenMessageValue>, model: ZenModelValue) => {
     .filter(entry => entry.id === 'zen.tab.threads' || entry.id === 'zen.tab.settings' || !model.prefs.hiddenItems.includes(entry.id))
   const activeTab = visibleTabs.some(tab => tab.id === model.activeTab) ? model.activeTab : (visibleTabs[0]?.id ?? model.activeTab)
   const placement = dockPlacement(model)
-  const threadDock = placement === 'hidden' ? [] : [renderDock(h, model, visibleTabs, activeTab).attr('data-zen-typing', placement === 'typing' ? 'true' : 'false')]
+  const threadDock =
+    placement === 'hidden' ? [] : [renderDock(h, model, visibleTabs, activeTab).attr('data-zen-typing', placement === 'typing' ? 'true' : 'false')]
 
   return h.div
     .attr('data-zen', '')

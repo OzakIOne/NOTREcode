@@ -339,7 +339,6 @@ export const ZenMessage = UiSchema.TaggedEnum({
   DeletedAllAnnotations: {},
   ComposerFocusChanged: { focused: Schema.Boolean },
   SubmittedReviewDecision: { decision: ZenReviewDecision },
-  PickedSuggestion: { text: Schema.String },
   TypedDraft: { text: Schema.String },
   PickedImages: { files: Schema.Array(PickedFile) },
   ImagesRead: { items: Schema.Array(Pending), skipped: Schema.Array(Schema.String) },

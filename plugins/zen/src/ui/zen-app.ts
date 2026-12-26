@@ -505,7 +505,6 @@ export const ZenAppNoDeps = Def.make({
         }),
       )
     },
-    PickedSuggestion: ($, { text }) => $.evolve({ draft: text }),
     TypedDraft: ($, { text }) => $.evolve({ draft: text }),
     PickedImages: ($, { files }) => (files.length === 0 ? $ : $.evolve({ error: null }).run(ReadImages.make({ files }))),
     ImagesRead: ($, { items, skipped }) =>

@@ -4,6 +4,7 @@ import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 import { IslandEvents, type IslandModule } from '@notrecode/web-plugin'
 import { KernelClient } from '@notrecode/web-plugin/client'
 import { iconMasks } from '@notrecode/web-plugin/icons'
+import { type Brand, BrandMarks, providerIcon } from '@notrecode/web-plugin/provider-icon'
 import { Effect, Option, Schema } from 'effect'
 import { zenStyles } from './zen-styles.ts'
 import { formatCost, formatResetCountdown, formatTokens, paceLabel, ZenAccountUsage } from './zen-state.ts'
@@ -223,7 +224,7 @@ const UsageTabNoDeps = UsageTabDef.make({
     const now = WallClock.currentTimeMillis()
     const glyph = (mask: string) => h.span.attr('aria-hidden', 'true').class(mask)
 
-    const quotaRow = (window: UsageWindow) => {
+    const quotaRow = (window: UsageWindow, brand: Brand | null) => {
       const clamped = Math.max(0, Math.min(100, window.leftPercent))
       const leftText = `${String(Math.round(clamped))}% left`
       const countdown = window.resetsAt === null ? '' : formatResetCountdown(window.resetsAt, now)
@@ -242,6 +243,7 @@ const UsageTabNoDeps = UsageTabDef.make({
             .children(
               h.div
                 .class(zenStyles.quotaFill)
+                .attr('data-brand', brand ?? '')
                 .attr('data-tone', fillToneOf(clamped))
                 .style({ width: `${String(clamped)}%` }),
             ),
@@ -256,11 +258,11 @@ const UsageTabNoDeps = UsageTabDef.make({
 
     const primaryAccount = model.accounts.find(account => account.enabled && !account.exhausted) ?? model.accounts[0]
 
-    const statusBadgeOf = (isPrimary: boolean, exhausted: boolean, almostFull: boolean): string => {
-      if (isPrimary) return 'In use'
-      if (exhausted) return 'Exhausted'
-      if (almostFull) return 'Almost full'
-      return ''
+    const statusBadgeOf = (isPrimary: boolean, exhausted: boolean, almostFull: boolean) => {
+      if (isPrimary) return { label: 'In use', tone: 'passing' }
+      if (exhausted) return { label: 'Exhausted', tone: 'failing' }
+      if (almostFull) return { label: 'Almost full', tone: 'pending' }
+      return { label: '', tone: '' }
     }
 
     const accountCard = (account: UsageAccount) => {
@@ -268,6 +270,7 @@ const UsageTabNoDeps = UsageTabDef.make({
       const minLeft = account.windows.reduce((min, win) => Math.min(min, win.leftPercent), 100)
       const almostFull = !account.exhausted && account.windows.length > 0 && minLeft < 20
       const statusBadge = statusBadgeOf(isPrimary, account.exhausted, almostFull)
+      const brand = BrandMarks.of({ kind: account.kind, provider: account.kind, model: account.displayName })
       return h.article
         .key(account.id)
         .attr('data-zen-account', account.id)
@@ -276,15 +279,20 @@ const UsageTabNoDeps = UsageTabDef.make({
           h.div
             .class(zenStyles.usageCardHead)
             .children(
-              h.span.class(zenStyles.usageName).children(account.displayName === '' ? account.id : account.displayName),
+              h.span
+                .class(zenStyles.usageTitleRow)
+                .children(
+                  brand !== null && BrandMarks.mark(h, { brand, size: 'md' }),
+                  h.span.class(zenStyles.usageName).children(account.displayName === '' ? account.id : account.displayName),
+                ),
               h.div
                 .class(zenStyles.inlineChipRow)
                 .children(
-                  statusBadge !== '' && h.span.class(zenStyles.badge).children(statusBadge),
+                  statusBadge.label !== '' && h.span.class(zenStyles.badge).attr('data-checks', statusBadge.tone).children(statusBadge.label),
                   h.span.class(zenStyles.usagePlan).children(account.plan ?? account.kind),
                 ),
             ),
-          ...account.windows.map(quotaRow),
+          ...account.windows.map(window => quotaRow(window, brand)),
           account.windows.length === 0 &&
             h.p
               .class(zenStyles.detailHint)
@@ -298,6 +306,7 @@ const UsageTabNoDeps = UsageTabDef.make({
       const usedPct = firstWindow === undefined ? null : Math.max(0, Math.min(100, Math.round(100 - firstWindow.leftPercent)))
       const countdown = firstWindow === undefined || firstWindow.resetsAt === null ? '' : formatResetCountdown(firstWindow.resetsAt, now)
       const name = primaryAccount.displayName === '' ? primaryAccount.id : primaryAccount.displayName
+      const brand = BrandMarks.of({ kind: primaryAccount.kind, provider: primaryAccount.kind, model: name })
       return [
         h.section
           .key('quota-hero')
@@ -307,7 +316,9 @@ const UsageTabNoDeps = UsageTabDef.make({
             h.div
               .class(zenStyles.usageCardHead)
               .children(
-                h.span.class(zenStyles.usageName).children(`Next turn uses ${name}`),
+                h.span
+                  .class(zenStyles.usageTitleRow)
+                  .children(brand !== null && BrandMarks.mark(h, { brand, size: 'md' }), h.span.class(zenStyles.usageName).children(`Next turn uses ${name}`)),
                 usedPct !== null && h.span.class(zenStyles.summaryValue).children(`${String(usedPct)}%`),
               ),
             h.p
@@ -388,17 +399,29 @@ const UsageTabNoDeps = UsageTabDef.make({
                 ...rows.map((row, index) => {
                   const metric = metricOf(row)
                   const percent = longest <= 0 ? 0 : Math.max(2, Math.round((metric / longest) * 100))
+                  const provider = row.key.split('/')[0] ?? ''
+                  const brand = BrandMarks.of({ model: row.key, provider })
                   return h.div
                     .key(`${row.key}-${String(index)}`)
                     .class(zenStyles.breakdownRow)
                     .children(
                       h.div
                         .class(zenStyles.breakdownHead)
-                        .children(h.span.class(zenStyles.breakdownName).children(row.key), h.span.class(zenStyles.breakdownValue).children(format(row))),
+                        .children(
+                          h.span
+                            .class(zenStyles.breakdownLabel)
+                            .children(providerIcon(h, { agent: '', provider, model: row.key }), h.span.class(zenStyles.breakdownName).children(row.key)),
+                          h.span.class(zenStyles.breakdownValue).children(format(row)),
+                        ),
                       h.div
                         .class(zenStyles.breakdownTrack)
                         .attr('aria-hidden', 'true')
-                        .children(h.div.class(zenStyles.breakdownFill).style({ width: `${String(percent)}%` })),
+                        .children(
+                          h.div
+                            .class(zenStyles.breakdownFill)
+                            .attr('data-brand', brand ?? '')
+                            .style({ width: `${String(percent)}%` }),
+                        ),
                     )
                 }),
               ),
