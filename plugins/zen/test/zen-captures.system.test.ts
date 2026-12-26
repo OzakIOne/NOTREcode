@@ -139,6 +139,17 @@ describe('Zen and Full phone screenshot captures', () => {
                 .catch(() => undefined)
             })
             yield* shoot(page, 'zen-12-code-reader.png')
+            const filterOverflow = yield* Effect.promise(async () => {
+              await page.locator('[data-zen-reader-mode="files"]').click()
+              await page.locator('#zen-reader-files-filter').waitFor({ state: 'visible', timeout: 10_000 })
+              const overflow = await page.evaluate(() => {
+                const box = document.querySelector('#zen-reader-files-filter')?.parentElement?.getBoundingClientRect()
+                return box === undefined ? Number.POSITIVE_INFINITY : box.right - document.documentElement.clientWidth
+              })
+              await page.locator('[data-zen-reader-mode="code"]').click()
+              return overflow
+            })
+            assert.isAtMost(filterOverflow, 0, 'the file filter of the diff stays inside the screen')
             yield* Effect.promise(async () => {
               await page.locator('#zen-diff-close').click()
               await page.locator('#zen-diff-pane').waitFor({ state: 'hidden', timeout: 10_000 })

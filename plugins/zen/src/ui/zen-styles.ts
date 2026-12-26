@@ -222,6 +222,7 @@ export const zenStyles = {
     alignItems: 'center',
     gap: 1,
     flex: '1 1 auto',
+    boxSizing: 'border-box',
     width: '100%',
     minWidth: 0,
     minHeight: '44px',
