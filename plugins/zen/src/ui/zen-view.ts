@@ -837,20 +837,31 @@ const zenThreadView = (h: Html.H<ZenMessageValue>, model: ZenModelValue) => {
   const hasUnsentAnnotations = model.annotations.some(annotation => !annotation.sent)
   const busy = isBusyRunState(model.runState)
   const canSend = (model.draft.trim() !== '' || hasUnsentAnnotations) && !model.sending
+  const hasDraft = model.draft.trim() !== '' || hasUnsentAnnotations
   const composerActions = busy
     ? [
-        ...(model.draft.trim() === '' && !hasUnsentAnnotations
-          ? []
-          : [
+        ...(hasDraft
+          ? [
               h.button
                 .attr('type', 'button')
                 .attr('id', 'zen-steer-btn')
                 .disabled(model.sending || model.activeRunId === null)
                 .class(zenStyles.actionSecondary)
                 .on('mousedown', () => ZenMessage.ComposerFocusChanged({ focused: true }), { preventDefault: true })
-                .on('click', () => ZenMessage.SubmittedPrompt())
+                .on('click', () => ZenMessage.SubmittedPrompt({ steer: true }))
                 .children(glyph(iconMasks.steer), 'Steer'),
-            ]),
+              h.button
+                .attr('type', 'button')
+                .attr('id', 'zen-queue-btn')
+                .attr('aria-label', 'Queue for after this turn')
+                .attr('data-tip', 'Queue for after this turn')
+                .disabled(!canSend)
+                .class(classes(zenStyles.roundButton, zenStyles.sendButton))
+                .on('mousedown', () => ZenMessage.ComposerFocusChanged({ focused: true }), { preventDefault: true })
+                .on('click', () => ZenMessage.SubmittedPrompt({}))
+                .children(glyph(iconMasks.send)),
+            ]
+          : []),
         h.button
           .attr('type', 'button')
           .attr('id', 'zen-stop-btn')
@@ -871,7 +882,7 @@ const zenThreadView = (h: Html.H<ZenMessageValue>, model: ZenModelValue) => {
           .disabled(!canSend)
           .class(classes(zenStyles.roundButton, zenStyles.sendButton))
           .on('mousedown', () => ZenMessage.ComposerFocusChanged({ focused: true }), { preventDefault: true })
-          .on('click', () => ZenMessage.SubmittedPrompt())
+          .on('click', () => ZenMessage.SubmittedPrompt({}))
           .children(glyph(iconMasks.send)),
       ]
 
@@ -883,7 +894,15 @@ const zenThreadView = (h: Html.H<ZenMessageValue>, model: ZenModelValue) => {
             .class(zenStyles.composerStatus)
             .children(model.workspaceMode === 'workspace' ? 'Creating workspace and starting thread…' : 'Starting thread…'),
         ]
-      : []
+      : model.queued > 0 && model.activeThreadId !== ''
+        ? [
+            h.p
+              .attr('role', 'status')
+              .attr('data-zen-queued', String(model.queued))
+              .class(zenStyles.composerStatus)
+              .children(model.queued === 1 ? '1 message queued · sent after this turn' : `${String(model.queued)} messages queued · sent after this turn`),
+          ]
+        : []
 
   const composer = h.footer
     .attr('id', 'zen-composer')
@@ -895,13 +914,13 @@ const zenThreadView = (h: Html.H<ZenMessageValue>, model: ZenModelValue) => {
           .attr('id', 'zen-input')
           .attr('rows', '1')
           .attr('aria-label', 'Message')
-          .attr('placeholder', busy ? 'Steer running turn…' : 'Message…')
+          .attr('placeholder', busy ? 'Queue a message…' : 'Message…')
           .class(zenStyles.input)
           .value(model.draft)
           .on('focus', () => ZenMessage.ComposerFocusChanged({ focused: true }))
           .on('blur', () => ZenMessage.ComposerFocusChanged({ focused: false }))
           .on('input', ({ value }) => ZenMessage.TypedDraft({ text: value }))
-          .on('keydown', ({ key, shift, alt, composing }) => (composing || key !== 'Enter' || shift || alt ? undefined : ZenMessage.SubmittedPrompt()), {
+          .on('keydown', ({ key, shift, alt, composing }) => (composing || key !== 'Enter' || shift || alt ? undefined : ZenMessage.SubmittedPrompt({})), {
             preventDefault: true,
           }),
         h.div.class(zenStyles.composerActions).children(...composerActions),
@@ -915,7 +934,7 @@ const zenThreadView = (h: Html.H<ZenMessageValue>, model: ZenModelValue) => {
           expanded: model.annotationsOpen,
           onToggle: () => ZenMessage.ToggledAnnotationsBar(),
           onEdit: id => ZenMessage.StartedEditAnnotation({ id }),
-          onSend: () => ZenMessage.SubmittedPrompt(),
+          onSend: () => ZenMessage.SubmittedPrompt({}),
           onDelete: id => ZenMessage.DeletedAnnotation({ id }),
           onDeleteAll: () => ZenMessage.DeletedAllAnnotations(),
         }),

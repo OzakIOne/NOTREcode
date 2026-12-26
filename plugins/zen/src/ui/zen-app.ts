@@ -18,6 +18,7 @@ import {
   SaveDefaultZenMode,
   SaveZenPrefs,
   SendPrompt,
+  QueueMessage,
   SteerRun,
   SyncThreadUrl,
   TrustForkHead,
@@ -114,7 +115,15 @@ export const ZenAppNoDeps = Def.make({
       const ended = $.evolve({ streaming: null })
       return $.model.activeThreadId === '' ? ended : ended.run(LoadWaitingReview.make({ threadId: $.model.activeThreadId }))
     },
-    RunUpdated: ($, { runId, state, approval }) => $.evolve({ activeRunId: runId, runState: state, pendingApproval: approval, approvalBusy: false }),
+    RunUpdated: ($, { runId, state, approval }) =>
+      $.evolve({
+        activeRunId: runId,
+        runState: state,
+        pendingApproval: approval,
+        approvalBusy: false,
+        // A new turn on the thread is the oldest queued message being sent.
+        queued: $.model.activeRunId !== null && runId !== $.model.activeRunId ? Math.max(0, $.model.queued - 1) : $.model.queued,
+      }),
     RunCleared: $ => $.evolve({ activeRunId: null, runState: null, pendingApproval: null, approvalBusy: false, streaming: null }),
     RunFailed: ($, { message }) => {
       const next = $.evolve({
@@ -501,7 +510,7 @@ export const ZenAppNoDeps = Def.make({
     },
     PickedSuggestion: ($, { text }) => $.evolve({ draft: text }),
     TypedDraft: ($, { text }) => $.evolve({ draft: text }),
-    SubmittedPrompt: $ => {
+    SubmittedPrompt: ($, { steer }) => {
       if ($.model.sending) return $
       const text = formatAnnotationsForPrompt($.model.annotations, $.model.draft).trim()
       if (text === '') return $
@@ -510,11 +519,13 @@ export const ZenAppNoDeps = Def.make({
         ? $.model.annotations.map(annotation => (annotation.sent ? annotation : { ...annotation, sent: true }))
         : $.model.annotations
       const evolve = { annotations: nextAnnotations, annotateTarget: null, annotateDraft: '', sending: true, error: null }
-      if (isBusyRunState($.model.runState)) {
+      if (isBusyRunState($.model.runState) && $.model.activeThreadId !== '') {
         const runId = $.model.activeRunId
-        if (runId === null) return $
+        if (steer === true && runId === null) return $
         if (hasUnsent) writeThreadAnnotations($.model.activeThreadId, nextAnnotations)
-        return $.evolve(evolve).run(SteerRun.make({ runId, text }))
+        // Like the Full composer: a message typed during a turn waits for it to end, Steer joins it now.
+        if (steer === true && runId !== null) return $.evolve(evolve).run(SteerRun.make({ runId, text }))
+        return $.evolve(evolve).run(QueueMessage.make({ threadId: $.model.activeThreadId, text }))
       }
       if (hasUnsent) writeThreadAnnotations($.model.activeThreadId, nextAnnotations)
       return $.evolve(evolve).run(
@@ -530,6 +541,7 @@ export const ZenAppNoDeps = Def.make({
         }),
       )
     },
+    MessageQueued: $ => $.evolve({ sending: false, draft: '', error: null, queued: $.model.queued + 1 }),
     PressedStop: $ => {
       const runId = $.model.activeRunId
       if (runId === null) return $

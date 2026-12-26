@@ -2,10 +2,11 @@
 
 import { Command, Subscription } from '@effect/ui'
 import { agentEvents, agentInterrupt, agentRun, agentSteer, isAgentProgress } from '@notrecode/agent-loop/contracts'
+import { agentQueueAdd } from '@notrecode/agent-loop/queue'
 import { type PendingApproval, RunStates, runsApprove, runsList, runsReject, runsWatch } from '@notrecode/runs/contracts'
 import { messagesWatch, threadsCreate, threadsGet } from '@notrecode/threads/contracts'
 import { projectsList } from '@notrecode/threads/projects'
-import { KernelClient } from '@notrecode/web-plugin/client'
+import { Intent, KernelClient } from '@notrecode/web-plugin/client'
 import { describeError } from '@notrecode/web-plugin/errors'
 import { PageThemeHost } from '@notrecode/web-plugin/page-theme'
 import { registryVersions } from '@notrecode/web-plugin/slot-items'
@@ -524,6 +525,24 @@ export class SteerRun extends Command.Service<SteerRun>()('zen/SteerRun', { args
   )
 }
 
+export class QueueMessage extends Command.Service<QueueMessage>()('zen/QueueMessage', {
+  args: { threadId: Schema.String, text: Schema.String },
+  success: ZenMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.map(
+      KernelClient,
+      client =>
+        ({ threadId, text }: { readonly threadId: string; readonly text: string }) =>
+          Effect.sync(Intent.fresh).pipe(
+            Effect.flatMap(clientId => client.invoke(agentQueueAdd, { threadId, text, clientId })),
+            Effect.as(ZenMessage.MessageQueued()),
+            Effect.catch(error => Effect.succeed(failed(error))),
+          ),
+    ),
+  )
+}
+
 export class InterruptRun extends Command.Service<InterruptRun>()('zen/InterruptRun', { args: { runId: Schema.String }, success: ZenMessage }) {
   static readonly layer = this.toLayer(
     Effect.map(
@@ -658,6 +677,7 @@ export const zenCommandLayers = [
   ReadExternalFile.layer,
   SendPrompt.layer,
   SteerRun.layer,
+  QueueMessage.layer,
   InterruptRun.layer,
   ApproveRun.layer,
   RejectRun.layer,

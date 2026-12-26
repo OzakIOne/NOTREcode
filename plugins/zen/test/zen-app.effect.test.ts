@@ -17,8 +17,10 @@ import {
   LoadThread,
   LoadWaitingReview,
   NavigateFull,
+  QueueMessage,
   ReadExternalFile,
   RejectRun,
+  SteerRun,
   SaveZenPrefs,
   SendPrompt,
   SyncThreadUrl,
@@ -512,6 +514,30 @@ describe('Zen app', () => {
         s.click(Locator.attr('id', 'zen-full-btn'))
           .expectExact(NavigateFull.make({ threadId: 't1' }))
           .resolve(NavigateFull, ZenMessage.DismissedError())
+      }),
+    ),
+  )
+
+  it.effect('queues a message typed during a turn and steers only on Steer', () =>
+    withSlots(
+      baseTabs,
+      Effect.gen(function* () {
+        const s = yield* loadedThread
+        s.subscription('zen/runs/t1', ZenMessage.RunUpdated({ runId: 'r1', state: 'running', approval: null }))
+          .type(Locator.attr('id', 'zen-input'), 'After this turn please')
+          .click(Locator.attr('id', 'zen-queue-btn'))
+          .expectExact(QueueMessage.make({ threadId: 't1', text: 'After this turn please' }))
+          .resolve(QueueMessage, ZenMessage.MessageQueued())
+          .expect(Locator.attr('data-zen-queued', '1'))
+          .toHaveText('1 message queued · sent after this turn')
+
+        s.type(Locator.attr('id', 'zen-input'), 'Change course now')
+          .click(Locator.attr('id', 'zen-steer-btn'))
+          .expectExact(SteerRun.make({ runId: 'r1', text: 'Change course now' }))
+          .resolve(SteerRun, ZenMessage.SteerSent({ runId: 'r1' }))
+          .subscription('zen/runs/t1', ZenMessage.RunUpdated({ runId: 'r2', state: 'running', approval: null }))
+          .expect(Locator.attr('data-zen-queued'))
+          .toBeAbsent()
       }),
     ),
   )
