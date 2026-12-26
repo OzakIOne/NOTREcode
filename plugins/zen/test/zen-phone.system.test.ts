@@ -109,6 +109,24 @@ describe('Zen phone mode', () => {
           })
           assertTouchAndOverflow(yield* measureZenViewport(page), 'Zen new thread')
 
+          // With the iPhone keyboard up, `theme-boot.js` sets the visible height: the composer sits inside it, above the keys.
+          const keyboardVisibleHeight = 420
+          const composerBottom = yield* Effect.promise(() =>
+            page.evaluate(visibleHeight => {
+              const root = document.documentElement
+              root.dataset['keyboard'] = ''
+              root.style.setProperty('--app-height', `${String(visibleHeight)}px`)
+              return document.querySelector('#zen-composer')?.getBoundingClientRect().bottom ?? Number.POSITIVE_INFINITY
+            }, keyboardVisibleHeight),
+          )
+          assert.isAtMost(composerBottom, keyboardVisibleHeight, 'the composer stays above the iPhone keyboard')
+          yield* Effect.promise(() =>
+            page.evaluate(() => {
+              delete document.documentElement.dataset['keyboard']
+              document.documentElement.style.removeProperty('--app-height')
+            }),
+          )
+
           yield* Effect.promise(async () => {
             await page.locator('#zen-input').fill('Hello from Zen phone system test')
             await page.locator('#zen-send-btn').click()

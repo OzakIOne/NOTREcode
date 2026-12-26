@@ -12,7 +12,6 @@ export const zenStyles = {
     position: 'relative',
     display: 'flex',
     flexDirection: 'column',
-    height: '100dvh',
     boxSizing: 'border-box',
     overflow: 'hidden',
     backgroundColor: 'bg',
@@ -26,7 +25,11 @@ export const zenStyles = {
       paddingTop: 'env(safe-area-inset-top, 0px)',
       paddingBottom: 'env(safe-area-inset-bottom, 0px)',
       WebkitTapHighlightColor: 'transparent',
+      height: 'var(--app-height, 100dvh)',
+      top: 'var(--app-top, 0px)',
     },
+    // `theme-boot.js` sizes the page to what the iPhone keyboard leaves visible; the keyboard covers the home indicator.
+    ':root[data-keyboard] &': { paddingBottom: 0 },
   }),
   tabsScreen: css.class({
     display: 'flex',
