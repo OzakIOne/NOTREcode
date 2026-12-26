@@ -123,6 +123,7 @@
     "@notrecode/whiteboard": "workspace:*",
     "@notrecode/workflows": "workspace:*",
     "@notrecode/workspace": "workspace:*",
+    "@notrecode/zen": "workspace:*",
     "effect": "catalog:",
     "yumcss": "catalog:"
   },

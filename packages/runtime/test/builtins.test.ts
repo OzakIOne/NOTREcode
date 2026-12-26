@@ -232,6 +232,7 @@ describe('built-in plugins', () => {
               'tui-mcp',
               'web',
               'web-app',
+              'zen',
               'paired-servers',
               'web-auth',
               'compositions',

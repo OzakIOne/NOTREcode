@@ -61165,5 +61165,228 @@
         ]
       }
     ]
+  },
+  {
+    "plugin": "zen",
+    "file": "plugins/zen/ui/scenes.ts",
+    "scenes": [
+      {
+        "id": "zen-empty",
+        "label": "Zen new chat empty state with project chips and starter prompts",
+        "state": "empty",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "projects.list",
+            "reply": {
+              "ok": true,
+              "output": {
+                "projects": [
+                  {
+                    "path": "/repo/notrecode",
+                    "name": "notrecode",
+                    "addedAt": 1796403600000,
+                    "lastUsedAt": 1796489940000,
+                    "threads": 3,
+                    "position": 0,
+                    "image": null,
+                    "imageSource": null
+                  },
+                  {
+                    "path": "/repo/mobile-app",
+                    "name": "mobile-app",
+                    "addedAt": 1796317200000,
+                    "lastUsedAt": 1796486400000,
+                    "threads": 1,
+                    "position": 1,
+                    "image": null,
+                    "imageSource": null
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "operation": "threads.list",
+            "reply": {
+              "ok": true,
+              "output": {
+                "threads": [
+                  {
+                    "id": "t1",
+                    "title": "Zen mobile UI status",
+                    "project": "/repo/notrecode",
+                    "createdBy": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "createdAt": 1796489880000,
+                    "updatedAt": 1796489940000,
+                    "archivedAt": null,
+                    "forkedFrom": null,
+                    "importedFrom": null
+                  }
+                ],
+                "next": null,
+                "empty": []
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "zen-loading",
+        "label": "Zen loading projects and threads on first open",
+        "state": "loading",
+        "viewport": "desktop",
+        "fixtures": []
+      },
+      {
+        "id": "zen-error",
+        "label": "Zen error banner when threads cannot be loaded",
+        "state": "error",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "threads.list",
+            "reply": {
+              "ok": false,
+              "error": "ThreadsStorageFailure: database is unavailable"
+            }
+          }
+        ]
+      },
+      {
+        "id": "zen-populated",
+        "label": "Zen thread view on desktop",
+        "state": "populated",
+        "viewport": "desktop",
+        "fixtures": [
+          {
+            "operation": "projects.list",
+            "reply": {
+              "ok": true,
+              "output": {
+                "projects": [
+                  {
+                    "path": "/repo/notrecode",
+                    "name": "notrecode",
+                    "addedAt": 1796403600000,
+                    "lastUsedAt": 1796489940000,
+                    "threads": 3,
+                    "position": 0,
+                    "image": null,
+                    "imageSource": null
+                  },
+                  {
+                    "path": "/repo/mobile-app",
+                    "name": "mobile-app",
+                    "addedAt": 1796317200000,
+                    "lastUsedAt": 1796486400000,
+                    "threads": 1,
+                    "position": 1,
+                    "image": null,
+                    "imageSource": null
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "operation": "threads.list",
+            "reply": {
+              "ok": true,
+              "output": {
+                "threads": [
+                  {
+                    "id": "t1",
+                    "title": "Zen mobile UI status",
+                    "project": "/repo/notrecode",
+                    "createdBy": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "createdAt": 1796489880000,
+                    "updatedAt": 1796489940000,
+                    "archivedAt": null,
+                    "forkedFrom": null,
+                    "importedFrom": null
+                  }
+                ],
+                "next": null,
+                "empty": []
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "zen-phone",
+        "label": "Zen thread and drawer on a 390 px phone",
+        "state": "phone",
+        "viewport": "phone",
+        "fixtures": [
+          {
+            "operation": "projects.list",
+            "reply": {
+              "ok": true,
+              "output": {
+                "projects": [
+                  {
+                    "path": "/repo/notrecode",
+                    "name": "notrecode",
+                    "addedAt": 1796403600000,
+                    "lastUsedAt": 1796489940000,
+                    "threads": 3,
+                    "position": 0,
+                    "image": null,
+                    "imageSource": null
+                  },
+                  {
+                    "path": "/repo/mobile-app",
+                    "name": "mobile-app",
+                    "addedAt": 1796317200000,
+                    "lastUsedAt": 1796486400000,
+                    "threads": 1,
+                    "position": 1,
+                    "image": null,
+                    "imageSource": null
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "operation": "threads.list",
+            "reply": {
+              "ok": true,
+              "output": {
+                "threads": [
+                  {
+                    "id": "t1",
+                    "title": "Zen mobile UI status",
+                    "project": "/repo/notrecode",
+                    "createdBy": {
+                      "id": "local",
+                      "kind": "human",
+                      "installation": null
+                    },
+                    "createdAt": 1796489880000,
+                    "updatedAt": 1796489940000,
+                    "archivedAt": null,
+                    "forkedFrom": null,
+                    "importedFrom": null
+                  }
+                ],
+                "next": null,
+                "empty": []
+              }
+            }
+          }
+        ]
+      }
+    ]
   }
 ]

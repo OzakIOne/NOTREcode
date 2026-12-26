@@ -107,15 +107,25 @@ export const shellStyles = {
     backgroundColor: 'bg-sidebar',
     phone: {
       position: 'fixed',
-      // A page of its own over the whole screen, as GitHub's Home and iOS Settings are (visual council round 4): no dimmed
-      // strip of the page above it, and one search field at a time.
-      inset: 0,
+      // A full-height drawer from the left leaves a 44 px backdrop strip to tap shut, as the phone design does.
+      top: 0,
+      bottom: 0,
+      left: 0,
       zIndex: 20,
+      width: 'min(360px, calc(100vw - 44px))',
+      height: '100dvh',
+      maxWidth: 'calc(100vw - 44px)',
+      maxHeight: '100dvh',
+      boxSizing: 'border-box',
       overflowY: 'auto',
+      overflowX: 'hidden',
       overscrollBehavior: 'contain',
-      $raw: { paddingBottom: 'env(safe-area-inset-bottom, 0px)' },
+      $raw: {
+        paddingBottom: 'env(safe-area-inset-bottom, 0px)',
+        paddingLeft: 'env(safe-area-inset-left, 0px)',
+      },
       visibility: 'hidden',
-      transform: 'translateY(100%)',
+      transform: 'translateX(-100%)',
       // Enter on the drawer curve; visibility flips after the slide so the closed sheet leaves the tab order. 200 ms, not
       // 280: the rows are already drawn behind it, so the slide is all the wait there is (iOS sheets take about 250).
       transitionProperty: 'transform, visibility',
@@ -129,10 +139,19 @@ export const shellStyles = {
         justifyContent: 'flex-start',
         gap: 1.5,
         minHeight: '52px',
+        minWidth: '44px',
+        maxWidth: '100%',
+        boxSizing: 'border-box',
         paddingInline: 1,
         fontSize: 'field',
         // No double-tap zoom wait on a row: a tap is a press at once.
         touchAction: 'manipulation',
+      },
+      // Links, disclosures and button-role controls in the sheet are touch targets too (the 44 px phone rule).
+      '& :is(a[href], [role="button"], [role="switch"], summary)': { minWidth: '44px', minHeight: '44px', boxSizing: 'border-box' },
+      // A header action hidden from the narrow phone bar (Open in editor, Run a script) lists as rows on the More sheet.
+      '& [data-sheet-group="thread"] :is([data-wb-slot-item="host-open.picker"] [data-split="open"], [data-wb-slot-item="project-scripts.menu"] [data-project-scripts="menu"])': {
+        display: 'contents',
       },
       // The connection dot is the rail foot's glance; the sheet is no place to glance at, and the page's notices say it.
       '& #connection': { display: 'none' },
@@ -231,8 +250,10 @@ export const shellStyles = {
         transform: 'translateY(-50%)',
       },
       '& [data-sheet-group] button > span[aria-hidden="true"]:first-child:empty': { position: 'relative', marginLeft: 0.75, marginRight: 1, color: 'fg-muted' },
-      // The views list repeats neither the bar's places nor the App card's Settings; an emptied list draws no card.
-      '& :is([data-wb-rail-add-kind="settings"], [role="menu"]:not(:where([popover] *)):not(:has(button)))': { display: 'none' },
+      // The views list repeats neither the bar's places nor the App card's Settings or Pair a phone; an emptied list draws no card.
+      '& :is([data-wb-rail-add-kind="settings"], [data-wb-rail-add-kind="pair-phone"], [role="menu"]:not(:where([popover] *)):not(:has(button)))': {
+        display: 'none',
+      },
       // A view's tile takes its job's tint, in its job's card and in Pinned, so the tile says which job a view serves
       // (visual council round 8: one grey for every tile blended them; round 7: tints by position meant nothing).
       '& [role]:is([data-wb-view-category="agents"], [data-wb-view-category="work"]) > span[aria-hidden="true"]:not(:empty):has(> span)': {
@@ -265,12 +286,33 @@ export const shellStyles = {
     paddingLeft: 2,
     flex: 'none',
     // viewport-fit=cover draws the drawer under the phone's status bar: its head starts below it.
-    phone: { $raw: { paddingTop: 'env(safe-area-inset-top)' } },
+    phone: {
+      position: 'sticky',
+      top: 0,
+      zIndex: 2,
+      backgroundColor: 'bg-sidebar',
+      $raw: {
+        paddingTop: 'max(0px, env(safe-area-inset-top, 0px))',
+        paddingLeft: 'max(16px, env(safe-area-inset-left, 0px))',
+        paddingRight: 'max(8px, env(safe-area-inset-right, 0px))',
+      },
+    },
   }),
   // The More page's title, large as a page's own (visual council round 4).
   brand: css.class({ fontSize: 'md', fontWeight: 'semibold', letterSpacing: 'normal', phone: { fontSize: 'xl', letterSpacing: 'display' } }),
   settingsButton: css.class({ flex: 1, minWidth: 0, justifyContent: 'flex-start' }),
-  menuList: css.class({ display: 'flex', flex: 'none', flexDirection: 'column', alignItems: 'stretch', gap: 0.5, padding: 1, paddingBottom: 0 }),
+  menuList: css.class({
+    display: 'flex',
+    flex: 'none',
+    flexDirection: 'column',
+    alignItems: 'stretch',
+    gap: 0.5,
+    minWidth: 0,
+    maxWidth: '100%',
+    boxSizing: 'border-box',
+    padding: 1,
+    paddingBottom: 0,
+  }),
   railButton: css.class({ position: 'relative', justifyContent: 'center' }),
   // A launcher's count (DSH's Inbox pill): over the rail button's top right corner, or at the end of the menu's row.
   railButtonBadge: css.class({ position: 'absolute', top: '-2px', right: '-4px' }),

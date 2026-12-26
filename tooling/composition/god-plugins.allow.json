@@ -551,6 +551,12 @@
       "verdict": "keep",
       "concerns": ["match and its statistics", "skill lint and task drafts"],
       "reason": "It has no runner, judge route or account of its own: a match is one plan for `evals.run` and its judge calls are `evals.ask`. What stays is the match (pairing, intervals, ranking, one table) and the two steps before it. About half of the source is the arena panel, which draws that one stored record."
+    },
+    {
+      "plugin": "plugins/zen",
+      "verdict": "keep",
+      "concerns": ["Zen mobile web UI page"],
+      "reason": "Zero server operations and no stored backend state: the whole plugin is one lazy-loaded PageRoutes.connected Effect UI page (state, commands over existing kernel operations, styles, view, and its rail-foot switcher) that replaces the desktop dock shell on mobile."
     }
   ]
 }

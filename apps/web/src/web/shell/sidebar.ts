@@ -10,7 +10,7 @@ type Part = View.Content<ShellMessage, KernelClient>
 
 const styles = {
   // A plugin's part at the sheet's top (the projects): a part whose item draws nothing (project scope off) takes no room.
-  part: css.class({ flex: 'none', minWidth: 0, '&:not(:has(:is(button, a, input, [role])))': { display: 'none' } }),
+  part: css.class({ flex: 'none', minWidth: 0, '&:not(:has(:is(button:not([disabled]), a, input, [role])))': { display: 'none' } }),
 }
 
 /**
@@ -29,6 +29,7 @@ export const sidebarView = (
   parts: {
     readonly projects: Part | null
     readonly panels: Part | null
+    readonly thread: Part | null
     readonly views: Part | null
     readonly foot: Part
     readonly status: Part
@@ -39,6 +40,7 @@ export const sidebarView = (
     .class(classes(shellStyles.sidebar, phoneTargets))
     // Closed, the sheet stays in the page behind a style rule: it is no dialog then, or a key that waits for one never runs.
     .attr('role', model.sidebarOpen ? 'dialog' : undefined)
+    .attr('aria-modal', model.sidebarOpen ? 'true' : undefined)
     .attr('aria-label', 'More')
     .on('keydown', ({ key }) => (key === 'Escape' && model.sidebarOpen ? ShellMessage.ClosedSidebar() : undefined), { preventDefault: true })
     .children(
@@ -57,6 +59,11 @@ export const sidebarView = (
         .children(
           parts.projects !== null && h.div.class(styles.part).attr('data-drawer-part', 'projects').children(parts.projects),
           parts.panels,
+          parts.thread !== null &&
+            h.div
+              .class(styles.part)
+              .attr('data-sheet-group', 'thread')
+              .children(h.p.class(shellStyles.sheetHeading).attr('aria-hidden', 'true').children('Thread'), parts.thread),
           h.div.attr('data-sheet-group', 'app').children(h.p.class(shellStyles.sheetHeading).attr('aria-hidden', 'true').children('App'), parts.foot),
           parts.views,
           parts.status,

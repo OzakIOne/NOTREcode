@@ -145,7 +145,8 @@
     "@notrecode/workflows",
     "@notrecode/workspace",
     "@notrecode/workstream",
-    "@notrecode/workstream-github"
+    "@notrecode/workstream-github",
+    "@notrecode/zen"
   ],
   "profiles": {
     "default": "profiles/standard.json",

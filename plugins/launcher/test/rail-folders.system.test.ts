@@ -134,8 +134,9 @@ describe('rail folders', () => {
           yield* seeVisible(page, `${sheet} [data-wb-rail-add-kind] >> nth=0`, 30_000)
           const box = yield* Effect.promise(() => page.locator(sheet).boundingBox())
           assert.isNotNull(box)
-          assert.strictEqual(Math.round(box?.width ?? 0), phone.width, 'full width')
-          assert.approximately((box?.y ?? 0) + (box?.height ?? 0), phone.height, 1, 'at the bottom')
+          assert.strictEqual(Math.round(box?.width ?? 0), Math.min(360, phone.width - 44), 'the left drawer leaves a backdrop strip')
+          assert.strictEqual(Math.round(box?.y ?? 0), 0, 'full height from the top')
+          assert.approximately((box?.y ?? 0) + (box?.height ?? 0), phone.height, 1, 'to the bottom')
           const rows = yield* Effect.promise(() =>
             // The rows the bottom bar already holds (Threads, the inbox) are not drawn on the sheet.
             page.locator(`${sheet} [role="menuitem"]:visible`).evaluateAll(items => items.map(item => item.getBoundingClientRect().height)),

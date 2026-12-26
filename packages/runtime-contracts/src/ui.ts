@@ -200,6 +200,26 @@ export const slotCatalog: ReadonlyArray<SlotCatalogEntry> = [
     params: ['setting', 'label', 'value', 'kind', 'id', 'invalid', 'requires', 'optional'],
     what: "A settings field of that kind: its `x-kind` word, else its JSON Schema `format` (`secret-ref`), else its shape (`string`, `list`). The first item in its declared order draws; a kind nobody draws falls back to the control for the field's shape.",
   },
+  {
+    name: 'zen.tabs',
+    params: ['active'],
+    what: 'Top-level tabs in the Zen mobile bottom dock: each item draws one tab screen and may replace a default tab via SlotItem.replace.',
+  },
+  {
+    name: 'zen.thread.start',
+    params: ['project'],
+    what: 'Inline setup controls on a new Zen thread (fleet host, workspace/branch, or another plugin option); answers IslandEvents.Answered.',
+  },
+  {
+    name: 'zen.thread.header',
+    params: ['threadId', 'project'],
+    what: 'Optional action controls in a Zen thread header (changes/diff toggle or another plugin action).',
+  },
+  {
+    name: 'zen.settings',
+    params: [],
+    what: 'Extra sections inside Zen Settings, below the built-in theme and dynamic feature toggles.',
+  },
 ]
 
 const JsonObject = Schema.Record(Schema.String, Schema.Json)

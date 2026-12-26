@@ -100,6 +100,7 @@ export const builtinPlacements: ReadonlyArray<BuiltinPlacement> = [
   {"id":"tui-mcp","enabled":true,"conditional":false,"people":false,"operations":["tui.*"]},
   {"id":"web","enabled":true,"conditional":false,"people":false,"operations":[]},
   {"id":"web-app","enabled":true,"conditional":false,"people":false,"operations":[]},
+  {"id":"zen","enabled":true,"conditional":false,"people":false,"operations":[]},
   {"id":"paired-servers","enabled":true,"conditional":false,"people":false,"operations":["web.servers","web.open","web.serverInvoke","web.serverTurns","web.serverStart","servers.*"]},
   {"id":"web-auth","enabled":true,"conditional":false,"people":false,"operations":["web.login","web.redeem","web.resume","web.tailnet","web.passkeyChallenge","web.passkeySave","web.passkeyRecoverChallenge","web.passkeyRecover","web.passkeyRemove","web.pinStatus","web.pinSave","web.pinClear","web.pinUnlock","web.pinActivity","web.pinRemove","web.sessions","web.revoke","web.extend","web.guestLogin","web.guestSessions","web.guestRevoke","web.guestRemove","web.participantRevoke","web.requestAccess","web.requestStatus","web.accessRequests","web.approveAccess","web.denyAccess"]},
   {"id":"notification-os","enabled":false,"conditional":false,"people":false,"operations":[]},

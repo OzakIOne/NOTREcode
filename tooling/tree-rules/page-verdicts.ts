@@ -56,6 +56,8 @@ const branchPlaces = new Map(
     'plugins/threads/src/portable.ts': 1,
     // The icon names `git` and `branch` a NOTREui card may write.
     'plugins/notreui/src/ui/components/content-rich.ts': 2,
+    // The Zen new-thread branch picker island.
+    'plugins/zen/src/ui/start-workspace.ts': 1,
   }),
 )
 

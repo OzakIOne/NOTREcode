@@ -280,6 +280,9 @@
         "web-app": {
           "source": "notrecode:standard"
         },
+        "zen": {
+          "source": "notrecode:standard"
+        },
         "paired-servers": {
           "source": "notrecode:standard"
         },
