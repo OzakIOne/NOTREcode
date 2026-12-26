@@ -169,6 +169,15 @@ describe('Zen and Full phone screenshot captures', () => {
             await page.locator('[data-zen-thread-row]').first().waitFor({ state: 'visible', timeout: 15_000 })
           })
           yield* shoot(page, 'zen-01-threads.png')
+          yield* Effect.promise(async () => {
+            await page.locator('[data-zen-menu="sort"]').click()
+            await page.locator('#zen-threads-sheet').waitFor({ state: 'visible', timeout: 10_000 })
+          })
+          yield* shoot(page, 'zen-16-sort-sheet.png')
+          yield* Effect.promise(async () => {
+            await page.locator('#zen-sheet-close').click()
+            await page.locator('#zen-threads-sheet').waitFor({ state: 'detached', timeout: 10_000 })
+          })
 
           // Enable Review tab temporarily to capture Review & PRs tabs.
           yield* Effect.promise(async () => {

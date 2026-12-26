@@ -2,6 +2,7 @@ import { Command, Component, UiSchema } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import { IslandEvents, type IslandModule } from '@notrecode/web-plugin'
 import { KernelClient } from '@notrecode/web-plugin/client'
+import { classes } from '@notrecode/web-plugin/design'
 import { iconMasks } from '@notrecode/web-plugin/icons'
 import { pageSlots } from '@notrecode/web-plugin/page-sources'
 import { threadsList } from '@notrecode/threads/contracts'
@@ -34,12 +35,27 @@ const statusFilters: ReadonlyArray<{ readonly value: ThreadStatusFilter; readonl
   { value: 'settled', label: 'Settled' },
 ]
 
+const ThreadsMenu = Schema.Literals(['none', 'project', 'status', 'sort'])
+type ThreadsMenu = typeof ThreadsMenu.Type
+
+const groupByOptions: ReadonlyArray<{ readonly value: ThreadGroupBy; readonly label: string }> = [
+  { value: 'project', label: 'Project' },
+  { value: 'state', label: 'State' },
+  { value: 'none', label: 'None' },
+]
+
+const sortByOptions: ReadonlyArray<{ readonly value: ThreadSortBy; readonly label: string }> = [
+  { value: 'recent', label: 'Recent' },
+  { value: 'needs-you', label: 'Needs you first' },
+  { value: 'name', label: 'Name' },
+]
+
 const ThreadsTabModel = Schema.Struct({
   projects: Schema.Array(ZenProject),
   threads: Schema.Array(ZenThreadItem),
   loading: Schema.Boolean,
   searchOpen: Schema.Boolean,
-  sortOpen: Schema.Boolean,
+  menu: ThreadsMenu,
   groupBy: ThreadGroupBy,
   sortBy: ThreadSortBy,
   collapsedProjects: Schema.Array(Schema.String),
@@ -59,7 +75,7 @@ const ThreadsTabMessage = UiSchema.TaggedEnum({
   ProjectsLoaded: { projects: Schema.Array(ZenProject) },
   ThreadsLoaded: { threads: Schema.Array(ZenThreadItem) },
   SearchToggled: { open: Schema.Boolean },
-  SortToggled: { open: Schema.Boolean },
+  MenuOpened: { menu: ThreadsMenu },
   GroupByPicked: { groupBy: ThreadGroupBy },
   SortByPicked: { sortBy: ThreadSortBy },
   ProjectGroupToggled: { key: Schema.String },
@@ -69,6 +85,8 @@ const ThreadsTabMessage = UiSchema.TaggedEnum({
   StatusPicked: { status: ThreadStatusFilter },
   ThreadPressed: { threadId: Schema.String, title: Schema.String, project: Schema.String },
 })
+
+type ThreadsTabMessageValue = typeof ThreadsTabMessage.Type
 
 const toThreadItem = (thread: { readonly id: string; readonly title: string; readonly project: string | null; readonly updatedAt: number }): ThreadItem => ({
   id: thread.id,
@@ -203,7 +221,7 @@ const ThreadsTabNoDeps = ThreadsTabDef.make({
       threads: [],
       loading: true,
       searchOpen: false,
-      sortOpen: false,
+      menu: 'none',
       groupBy: 'project',
       sortBy: 'recent',
       collapsedProjects: [],
@@ -215,7 +233,7 @@ const ThreadsTabNoDeps = ThreadsTabDef.make({
     ProjectsLoaded: ($, { projects }) => $.evolve({ projects }),
     ThreadsLoaded: ($, { threads }) => $.evolve({ threads, loading: false }),
     SearchToggled: ($, { open }) => $.evolve({ searchOpen: open }),
-    SortToggled: ($, { open }) => $.evolve({ sortOpen: open }),
+    MenuOpened: ($, { menu }) => $.evolve({ menu }),
     GroupByPicked: ($, { groupBy }) => $.evolve({ groupBy }),
     SortByPicked: ($, { sortBy }) => $.evolve({ sortBy }),
     ProjectGroupToggled: ($, { key }) =>
@@ -226,32 +244,12 @@ const ThreadsTabNoDeps = ThreadsTabDef.make({
       }),
     QuotaPressed: $ => $.emit(IslandEvents.Answered({ value: { _zen: 'selectTab', tab: 'zen.tab.usage' } })),
     QueryTyped: ($, { query }) => $.evolve({ query }),
-    ProjectPicked: ($, { project }) => $.evolve({ selectedProject: project, loading: true }).run(LoadThreads.make({ project })),
-    StatusPicked: ($, { status }) => $.evolve({ statusFilter: status }),
+    ProjectPicked: ($, { project }) => $.evolve({ selectedProject: project, menu: 'none', loading: true }).run(LoadThreads.make({ project })),
+    StatusPicked: ($, { status }) => $.evolve({ statusFilter: status, menu: 'none' }),
     ThreadPressed: ($, { threadId, title, project }) => $.emit(IslandEvents.OpenPanel({ kind: 'thread', params: { threadId, title, project } })),
   },
   view: (h, model: ThreadsTabModelValue) => {
     const glyph = (mask: string) => h.span.attr('aria-hidden', 'true').class(mask)
-
-    const projectChip = (label: string, value: string) =>
-      h.button
-        .key(`project-${value}`)
-        .attr('type', 'button')
-        .attr('data-zen-project-filter', value === '' ? 'all' : value)
-        .attr('aria-pressed', model.selectedProject === value ? 'true' : 'false')
-        .class(zenStyles.chip)
-        .on('click', () => ThreadsTabMessage.ProjectPicked({ project: value }))
-        .children(label)
-
-    const statusChip = (value: ThreadStatusFilter, label: string) =>
-      h.button
-        .key(`status-${value}`)
-        .attr('type', 'button')
-        .attr('data-zen-status-filter', value)
-        .attr('aria-pressed', model.statusFilter === value ? 'true' : 'false')
-        .class(zenStyles.chip)
-        .on('click', () => ThreadsTabMessage.StatusPicked({ status: value }))
-        .children(label)
 
     const threadRow = (thread: ThreadItem) =>
       h.button
@@ -295,20 +293,7 @@ const ThreadsTabNoDeps = ThreadsTabDef.make({
           ? [{ key: 'all', title: '', items: sortedThreads }]
           : stateSections
 
-    const groupLabel = model.groupBy === 'project' ? 'By project' : model.groupBy === 'state' ? 'By state' : 'Flat'
-    const sortLabel = model.sortBy === 'needs-you' ? 'needs you first' : model.sortBy === 'name' ? 'name' : 'recent'
     const activeCount = visibleThreads.filter(thread => !thread.settled).length
-    const summaryStrip = h.div
-      .attr('data-zen-threads-summary', '')
-      .class(zenStyles.filterStrip)
-      .children(
-        h.button
-          .attr('type', 'button')
-          .class(zenStyles.ghostControl)
-          .on('click', () => ThreadsTabMessage.SortToggled({ open: !model.sortOpen }))
-          .children(`${groupLabel}, ${sortLabel}`),
-        h.span.class(zenStyles.detailMeta).children(`${String(activeCount)} active`),
-      )
 
     const quotaAvailable = pageSlots.ordered('zen.tabs', {}).some(entry => entry.id === 'zen.tab.usage')
 
@@ -326,9 +311,10 @@ const ThreadsTabNoDeps = ThreadsTabDef.make({
         .attr('type', 'button')
         .attr('id', 'zen-sort-toggle')
         .attr('aria-label', 'Sort and group')
-        .attr('aria-pressed', model.sortOpen ? 'true' : 'false')
+        .attr('aria-haspopup', 'dialog')
+        .attr('aria-expanded', model.menu === 'sort' ? 'true' : 'false')
         .class(zenStyles.iconButton)
-        .on('click', () => ThreadsTabMessage.SortToggled({ open: !model.sortOpen }))
+        .on('click', () => ThreadsTabMessage.MenuOpened({ menu: 'sort' }))
         .children(glyph(iconMasks.sliders)),
       ...(quotaAvailable
         ? [
@@ -342,44 +328,6 @@ const ThreadsTabNoDeps = ThreadsTabDef.make({
           ]
         : []),
     )
-
-    const groupByChip = (value: ThreadGroupBy, label: string) =>
-      h.button
-        .key(`group-by-${value}`)
-        .attr('type', 'button')
-        .attr('data-zen-group-by', value)
-        .attr('aria-pressed', model.groupBy === value ? 'true' : 'false')
-        .class(zenStyles.chip)
-        .on('click', () => ThreadsTabMessage.GroupByPicked({ groupBy: value }))
-        .children(label)
-
-    const sortByChip = (value: ThreadSortBy, label: string) =>
-      h.button
-        .key(`sort-by-${value}`)
-        .attr('type', 'button')
-        .attr('data-zen-sort-by', value)
-        .attr('aria-pressed', model.sortBy === value ? 'true' : 'false')
-        .class(zenStyles.chip)
-        .on('click', () => ThreadsTabMessage.SortByPicked({ sortBy: value }))
-        .children(label)
-
-    const sortBar = model.sortOpen
-      ? h.div
-          .class(zenStyles.filterStrip)
-          .attr('role', 'group')
-          .attr('aria-label', 'Sort and group')
-          .children(
-            h.span.class(zenStyles.detailLabel).children('Group by'),
-            groupByChip('state', 'State'),
-            groupByChip('project', 'Project'),
-            groupByChip('none', 'None'),
-            h.span.class(zenStyles.filterDivider).attr('aria-hidden', 'true'),
-            h.span.class(zenStyles.detailLabel).children('Sort'),
-            sortByChip('needs-you', 'Needs you first'),
-            sortByChip('recent', 'Recent'),
-            sortByChip('name', 'Name'),
-          )
-      : null
 
     const searchBar = model.searchOpen
       ? h.div.class(zenStyles.searchBar).children(
@@ -397,16 +345,166 @@ const ThreadsTabNoDeps = ThreadsTabDef.make({
         )
       : null
 
-    const filterStrip = h.div
-      .class(zenStyles.filterStrip)
+    const projectName = (path: string) => {
+      const project = model.projects.find(entry => entry.path === path)
+      if (project === undefined) return projectLabel(path)
+      return project.name === '' ? projectLabel(project.path) : project.name
+    }
+    const statusName = statusFilters.find(entry => entry.value === model.statusFilter)?.label ?? 'All'
+    const sortName = sortByOptions.find(entry => entry.value === model.sortBy)?.label ?? 'Recent'
+
+    const menuChip = (options: { readonly menu: ThreadsMenu; readonly label: string; readonly active: boolean }) =>
+      h.button
+        .key(`menu-${options.menu}`)
+        .attr('type', 'button')
+        .attr('data-zen-menu', options.menu)
+        .attr('aria-haspopup', 'dialog')
+        .attr('aria-expanded', model.menu === options.menu ? 'true' : 'false')
+        .attr('aria-pressed', options.active ? 'true' : 'false')
+        .class(classes(zenStyles.chip, zenStyles.menuChip))
+        .on('click', () => ThreadsTabMessage.MenuOpened({ menu: options.menu }))
+        .children(
+          h.span.attr('data-menu-label', '').children(options.label),
+          h.span.attr('aria-hidden', 'true').class(classes(iconMasks.chevronDown, zenStyles.menuChevron)),
+        )
+
+    const filterBar = h.div
+      .class(zenStyles.filterBar)
       .attr('role', 'group')
       .attr('aria-label', 'Filters')
       .children(
-        projectChip('All projects', ''),
-        ...model.projects.map(project => projectChip(project.name === '' ? projectLabel(project.path) : project.name, project.path)),
-        h.span.class(zenStyles.filterDivider).attr('aria-hidden', 'true'),
-        ...statusFilters.map(entry => statusChip(entry.value, entry.label)),
+        menuChip({
+          menu: 'project',
+          label: model.selectedProject === '' ? 'All projects' : projectName(model.selectedProject),
+          active: model.selectedProject !== '',
+        }),
+        menuChip({ menu: 'status', label: model.statusFilter === 'all' ? 'Any status' : statusName, active: model.statusFilter !== 'all' }),
+        menuChip({ menu: 'sort', label: sortName, active: false }),
+        h.span.class(zenStyles.filterCount).children(`${String(activeCount)} active`),
       )
+
+    const sheetOption = (options: { readonly id: string; readonly label: string; readonly checked: boolean; readonly onPick: ThreadsTabMessageValue }) =>
+      h.button
+        .key(options.id)
+        .attr('type', 'button')
+        .attr('role', 'menuitemradio')
+        .attr('data-zen-option', options.id)
+        .attr('aria-checked', options.checked ? 'true' : 'false')
+        .class(zenStyles.sheetOption)
+        .on('click', () => options.onPick)
+        .children(
+          h.span.attr('data-option-label', '').children(options.label),
+          h.span.attr('data-option-check', '').attr('aria-hidden', 'true').class(iconMasks.check),
+        )
+
+    const sheetGroup = (label: string, children: ReadonlyArray<ReturnType<typeof sheetOption>>) =>
+      h.div
+        .attr('role', 'group')
+        .attr('aria-label', label)
+        .children(h.p.class(zenStyles.sheetGroupLabel).attr('aria-hidden', 'true').children(label), ...children)
+
+    const sheetContent = () => {
+      if (model.menu === 'project')
+        return {
+          title: 'Project',
+          children: [
+            sheetOption({
+              id: 'project:all',
+              label: 'All projects',
+              checked: model.selectedProject === '',
+              onPick: ThreadsTabMessage.ProjectPicked({ project: '' }),
+            }),
+            ...model.projects.map(project =>
+              sheetOption({
+                id: `project:${project.path}`,
+                label: projectName(project.path),
+                checked: model.selectedProject === project.path,
+                onPick: ThreadsTabMessage.ProjectPicked({ project: project.path }),
+              }),
+            ),
+          ],
+        }
+      if (model.menu === 'status')
+        return {
+          title: 'Status',
+          children: statusFilters.map(entry =>
+            sheetOption({
+              id: `status:${entry.value}`,
+              label: entry.value === 'all' ? 'Any status' : entry.label,
+              checked: model.statusFilter === entry.value,
+              onPick: ThreadsTabMessage.StatusPicked({ status: entry.value }),
+            }),
+          ),
+        }
+      return {
+        title: 'Sort and group',
+        children: [
+          sheetGroup(
+            'Group by',
+            groupByOptions.map(entry =>
+              sheetOption({
+                id: `group:${entry.value}`,
+                label: entry.label,
+                checked: model.groupBy === entry.value,
+                onPick: ThreadsTabMessage.GroupByPicked({ groupBy: entry.value }),
+              }),
+            ),
+          ),
+          sheetGroup(
+            'Sort',
+            sortByOptions.map(entry =>
+              sheetOption({
+                id: `sort:${entry.value}`,
+                label: entry.label,
+                checked: model.sortBy === entry.value,
+                onPick: ThreadsTabMessage.SortByPicked({ sortBy: entry.value }),
+              }),
+            ),
+          ),
+        ],
+      }
+    }
+
+    const closeMenu = ThreadsTabMessage.MenuOpened({ menu: 'none' })
+    const menuSheet =
+      model.menu === 'none'
+        ? []
+        : (() => {
+            const content = sheetContent()
+            return [
+              h.button
+                .key('zen-sheet-backdrop')
+                .attr('type', 'button')
+                .attr('aria-label', 'Close')
+                .attr('tabindex', '-1')
+                .class(zenStyles.sheetBackdrop)
+                .on('click', () => closeMenu),
+              h.div
+                .key('zen-sheet')
+                .attr('id', 'zen-threads-sheet')
+                .attr('role', 'dialog')
+                .attr('aria-modal', 'true')
+                .attr('aria-label', content.title)
+                .class(zenStyles.sheet)
+                .on('keydown', ({ key }) => (key === 'Escape' ? closeMenu : undefined))
+                .children(
+                  h.div.class(zenStyles.sheetHead).children(
+                    h.h2.class(zenStyles.sheetTitle).children(content.title),
+                    h.button
+                      .attr('type', 'button')
+                      .attr('id', 'zen-sheet-close')
+                      .attr('aria-label', 'Close')
+                      .class(zenStyles.iconButton)
+                      .on('click', () => closeMenu)
+                      .children(glyph(iconMasks.close)),
+                  ),
+                  h.div
+                    .attr('role', 'menu')
+                    .attr('aria-label', content.title)
+                    .children(...content.children),
+                ),
+            ]
+          })()
 
     const emptyOrLoading =
       model.loading && model.threads.length === 0
@@ -448,7 +546,7 @@ const ThreadsTabNoDeps = ThreadsTabDef.make({
       }),
     )
 
-    return h.div.class(zenStyles.tabsScreen).children(header, summaryStrip, sortBar, searchBar, filterStrip, body)
+    return h.div.class(zenStyles.tabsScreen).children(header, searchBar, filterBar, body, ...menuSheet)
   },
 })
 

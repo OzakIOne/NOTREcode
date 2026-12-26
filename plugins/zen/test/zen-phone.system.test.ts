@@ -80,6 +80,26 @@ describe('Zen phone mode', () => {
             assertTouchAndOverflow(yield* measureZenViewport(page), `Zen tab ${tabId}`)
           }
 
+          // Filters open a bottom sheet instead of a sideways-scrolling chip strip.
+          yield* Effect.promise(async () => {
+            await page.locator('#zen-tab-threads').click()
+            await page.locator('#zen-tab-threads[aria-current="true"]').waitFor({ timeout: 10_000 })
+            await page.locator('[data-zen-menu="status"]').click()
+            await page.locator('#zen-threads-sheet').waitFor({ state: 'visible', timeout: 10_000 })
+          })
+          assertTouchAndOverflow(yield* measureZenViewport(page), 'Zen status sheet')
+          yield* Effect.promise(async () => {
+            await page.locator('[data-zen-option="status:working"]').click()
+            await page.locator('#zen-threads-sheet').waitFor({ state: 'detached', timeout: 10_000 })
+          })
+          assert.strictEqual(
+            yield* Effect.promise(() => page.locator('[data-zen-menu="status"]').innerText()),
+            'Working',
+            'the status chip names the picked filter',
+          )
+          const filterBarOverflow = yield* Effect.promise(() => page.locator('[aria-label="Filters"]').evaluate(node => node.scrollWidth - node.clientWidth))
+          assert.isAtMost(filterBarOverflow, 0, 'the filter bar fits without sideways scrolling')
+
           // New thread + send flow against the test kernel.
           yield* Effect.promise(async () => {
             await page.locator('#zen-tab-threads').click()
