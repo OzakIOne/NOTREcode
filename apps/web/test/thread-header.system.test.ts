@@ -95,6 +95,53 @@ const sheetBox = (page: Page) =>
     }),
   )
 
+/** Every visible row of the More sheet by its label, and its visible group headings that have no rows under them. */
+const sheetScan = (page: Page) =>
+  Effect.promise(() =>
+    page.locator('#sidebar').evaluate(node => {
+      const drawn = (element: Element) => {
+        const bounds = element.getBoundingClientRect()
+        const style = getComputedStyle(element)
+        return bounds.width > 0 && bounds.height > 0 && style.visibility !== 'hidden' && style.display !== 'none'
+      }
+      const rows = [...node.querySelectorAll('button, a[href], input, [role="menuitem"], [role="menuitemcheckbox"]')].filter(
+        element => element.closest('[popover], [data-menu-popup]') === null && drawn(element),
+      )
+      const labels = rows.map(element => (element.getAttribute('aria-label') ?? element.textContent ?? '').trim()).filter(label => label !== '')
+      const emptyHeadings: Array<string> = []
+      for (const group of node.querySelectorAll('[data-sheet-group], [role="menu"]')) {
+        if (!drawn(group)) continue
+        const heading = group.querySelector(':scope > p')
+        if (heading === null || !drawn(heading)) continue
+        const groupRows = [...group.querySelectorAll('button, a[href], input, [role="menuitem"], [role="menuitemcheckbox"]')].filter(
+          element => element.closest('[popover], [data-menu-popup]') === null && drawn(element),
+        )
+        if (groupRows.length === 0) emptyHeadings.push((heading.textContent ?? '').trim())
+      }
+      const head = node.firstElementChild
+      const headStyle = head === null ? null : getComputedStyle(head)
+      const headBounds = head?.getBoundingClientRect()
+      const headColor = headStyle?.backgroundColor ?? ''
+      const alphaOf = (color: string) => {
+        if (color === 'transparent' || color === 'rgba(0, 0, 0, 0)') return 0
+        const slash = /\/\s*([\d.]+%?)\s*\)$/.exec(color)?.[1]
+        const comma = /^rgba\([^)]*,\s*([\d.]+%?)\s*\)$/.exec(color)?.[1]
+        const raw = slash ?? comma
+        if (raw === undefined) return 1
+        return raw.endsWith('%') ? Number.parseFloat(raw) / 100 : Number.parseFloat(raw)
+      }
+      const alpha = alphaOf(headColor)
+      return {
+        labels,
+        duplicates: labels.filter((label, index) => labels.indexOf(label) !== index),
+        emptyHeadings,
+        headSticky: headStyle?.position === 'sticky',
+        headTop: headBounds?.top ?? 0,
+        headOpaque: alpha === 1,
+      }
+    }),
+  )
+
 const type = (page: Page, text: string) =>
   Effect.promise(async () => {
     await page.locator('#message-draft').fill(text)
@@ -195,6 +242,9 @@ describe('the thread header on a phone', () => {
           assert.isTrue(more.found, 'the More sheet is drawn')
           assertTargets(more.controls, 'More sheet')
           assert.isAtMost(more.overflow, 0, 'the page has no horizontal overflow')
+          const scan = yield* sheetScan(page)
+          assert.deepStrictEqual(scan.duplicates, [], 'each More sheet row is listed once')
+          assert.deepStrictEqual(scan.emptyHeadings, [], 'no More sheet group heading has no rows under it')
           const zen = page.locator('#sidebar #zen-mode')
           assert.include((yield* Effect.promise(() => zen.textContent())) ?? '', 'Zen mode')
           const zenBox = yield* Effect.promise(() => zen.boundingBox())
@@ -207,6 +257,10 @@ describe('the thread header on a phone', () => {
             }),
           )
           assert.isAbove(scrolled, 0, 'the More sheet scrolls')
+          const head = yield* sheetScan(page)
+          assert.isTrue(head.headSticky, 'the drawer head is sticky over the scrolled rows')
+          assert.isTrue(head.headOpaque, 'the sticky drawer head has an opaque background')
+          assert.isAtMost(Math.round(head.headTop), 1, 'the sticky drawer head stays at the top while the rows scroll')
           yield* Effect.promise(() => page.mouse.click(phone.width - 20, phone.height / 2))
           yield* Effect.promise(() => page.locator('[data-sidebar="closed"]').waitFor({ timeout: 5_000 }))
           yield* Effect.promise(async () => {

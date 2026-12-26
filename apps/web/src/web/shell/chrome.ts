@@ -150,7 +150,7 @@ export const shellStyles = {
       // Links, disclosures and button-role controls in the sheet are touch targets too (the 44 px phone rule).
       '& :is(a[href], [role="button"], [role="switch"], summary)': { minWidth: '44px', minHeight: '44px', boxSizing: 'border-box' },
       // A header action hidden from the narrow phone bar (Open in editor, Run a script) lists as rows on the More sheet.
-      '& [data-sheet-group="thread"] :is([data-wb-slot-item="host-open.picker"], [data-wb-slot-item="project-scripts.menu"]) > span:not([hidden])': {
+      '& [data-sheet-group="thread"] :is([data-wb-slot-item="host-open.picker"] [data-split="open"], [data-wb-slot-item="project-scripts.menu"] [data-project-scripts="menu"])': {
         display: 'contents',
       },
       // The connection dot is the rail foot's glance; the sheet is no place to glance at, and the page's notices say it.
@@ -250,8 +250,10 @@ export const shellStyles = {
         transform: 'translateY(-50%)',
       },
       '& [data-sheet-group] button > span[aria-hidden="true"]:first-child:empty': { position: 'relative', marginLeft: 0.75, marginRight: 1, color: 'fg-muted' },
-      // The views list repeats neither the bar's places nor the App card's Settings; an emptied list draws no card.
-      '& :is([data-wb-rail-add-kind="settings"], [role="menu"]:not(:where([popover] *)):not(:has(button)))': { display: 'none' },
+      // The views list repeats neither the bar's places nor the App card's Settings or Pair a phone; an emptied list draws no card.
+      '& :is([data-wb-rail-add-kind="settings"], [data-wb-rail-add-kind="pair-phone"], [role="menu"]:not(:where([popover] *)):not(:has(button)))': {
+        display: 'none',
+      },
       // A view's tile takes its job's tint, in its job's card and in Pinned, so the tile says which job a view serves
       // (visual council round 8: one grey for every tile blended them; round 7: tints by position meant nothing).
       '& [role]:is([data-wb-view-category="agents"], [data-wb-view-category="work"]) > span[aria-hidden="true"]:not(:empty):has(> span)': {

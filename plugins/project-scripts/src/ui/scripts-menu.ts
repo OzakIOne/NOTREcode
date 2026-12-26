@@ -129,7 +129,7 @@ export const ProjectScriptsMenuNoDeps = Def.make({
       running.has(script.process) ? [{ value: `stop:${script.id}`, label: `Stop ${script.name}` }] : [{ value: `run:${script.id}`, label: script.name }],
     )
     const busy = model.scripts.filter(script => running.has(script.process)).length
-    return h.span.class(styles.root).children(
+    return h.span.class(styles.root).attr('data-project-scripts', 'menu').children(
       Menu(h, {
         key: 'project-scripts-menu',
         props: { open: model.open, id: 'project-scripts-menu', items, side: 'bottom', align: 'end' },

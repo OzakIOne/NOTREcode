@@ -10,7 +10,7 @@ type Part = View.Content<ShellMessage, KernelClient>
 
 const styles = {
   // A plugin's part at the sheet's top (the projects): a part whose item draws nothing (project scope off) takes no room.
-  part: css.class({ flex: 'none', minWidth: 0, '&:not(:has(:is(button, a, input, [role])))': { display: 'none' } }),
+  part: css.class({ flex: 'none', minWidth: 0, '&:not(:has(:is(button:not([disabled]), a, input, [role])))': { display: 'none' } }),
 }
 
 /**
