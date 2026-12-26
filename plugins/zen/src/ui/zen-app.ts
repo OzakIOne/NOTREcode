@@ -27,7 +27,7 @@ import {
 } from './zen-commands.ts'
 import { formatAnnotationsForPrompt, readThreadAnnotations, writeThreadAnnotations, ZenAnnotation } from './zen-annotations.ts'
 import { readStoredMode, readZenUiPrefs, toggleHiddenItem } from './zen-mode-pref.ts'
-import { initialZenModel, isBusyRunState, isQuotaError, nextScrollHidden, upsertMessages, ZenMessage, ZenModel, ZenToolNote } from './zen-state.ts'
+import { initialZenModel, isBusyRunState, isQuotaError, upsertMessages, ZenMessage, ZenModel, ZenToolNote } from './zen-state.ts'
 import { zenView } from './zen-view.ts'
 
 const ZenAppProps = Schema.Struct({
@@ -223,8 +223,6 @@ export const ZenAppNoDeps = Def.make({
         annotateTarget: null,
         annotateDraft: '',
         composerFocused: false,
-        scrollHidden: false,
-        lastScrollTop: 0,
         error: null,
       }).run(LoadThread.make({ threadId }), LoadActiveRuns.make({ threadId }), LoadWaitingReview.make({ threadId }), SyncThreadUrl.make({ threadId }))
     },
@@ -268,8 +266,6 @@ export const ZenAppNoDeps = Def.make({
         annotateTarget: null,
         annotateDraft: '',
         composerFocused: false,
-        scrollHidden: false,
-        lastScrollTop: 0,
         projectPickerOpen: false,
         projectQuery: '',
         error: null,
@@ -487,11 +483,6 @@ export const ZenAppNoDeps = Def.make({
       return $.evolve({ annotations: next, annotationsOpen: false, inspectedAnnotationId: null })
     },
     ComposerFocusChanged: ($, { focused }) => $.evolve({ composerFocused: focused }),
-    TimelineScrolled: ($, { scrollTop }) =>
-      $.evolve({
-        lastScrollTop: scrollTop,
-        scrollHidden: nextScrollHidden($.model.lastScrollTop, scrollTop, $.model.scrollHidden),
-      }),
     SubmittedReviewDecision: ($, { decision }) => {
       if ($.model.sending) return $
       const base = decision === 'accept' ? 'Approved the changes.' : decision === 'request-changes' ? 'Requested changes.' : 'Rejected the changes.'

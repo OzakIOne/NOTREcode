@@ -138,6 +138,23 @@ describe('Zen phone mode', () => {
           assert.strictEqual(zenUrl.searchParams.get('zen'), '1')
           assertTouchAndOverflow(yield* measureZenViewport(page), 'Zen thread chat')
 
+          const dockHiddenAfterScroll = yield* Effect.promise(async () => {
+            await page.locator('#zen-input').blur()
+            const scrolledTo = await page.evaluate(() => {
+              const timelineElement = document.querySelector<HTMLElement>('#zen-timeline')
+              const scroller = timelineElement?.parentElement
+              if (!timelineElement || !scroller) return 0
+              timelineElement.style.minHeight = '3000px'
+              scroller.scrollTop = 400
+              scroller.dispatchEvent(new Event('scroll'))
+              return scroller.scrollTop
+            })
+            await page.waitForTimeout(200)
+            return { scrolledTo, hidden: await page.locator('[data-zen-screen="thread"]').getAttribute('data-zen-dock-hidden') }
+          })
+          assert.isAbove(dockHiddenAfterScroll.scrolledTo, 100, 'the timeline really scrolled')
+          assert.strictEqual(dockHiddenAfterScroll.hidden, 'false', 'the dock stays while the timeline scrolls')
+
           // Switch to Full: keeps ?thread= and stores per-device mode = 'full'.
           yield* Effect.promise(async () => {
             await page.locator('#zen-full-btn').click()

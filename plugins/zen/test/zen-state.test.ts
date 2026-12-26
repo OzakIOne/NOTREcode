@@ -30,7 +30,6 @@ import {
   isBusyRunState,
   isQuotaError,
   mergeThreadFacts,
-  nextScrollHidden,
   paceLabel,
   projectAccentHue,
   projectLabel,
@@ -685,22 +684,13 @@ describe('zen annotations', () => {
     for (const scene of zenScenes.scenes) assert.strictEqual(scene.viewport, 'phone')
   })
 
-  it('hides the bottom dock while typing, scrolling down, or in overlays', () => {
-    const idle = { composerFocused: false, scrollHidden: false, diffOpen: false, previewOpen: false, annotateTarget: null }
+  it('hides the bottom dock while typing or in overlays, never on scroll', () => {
+    const idle = { composerFocused: false, diffOpen: false, previewOpen: false, annotateTarget: null }
     assert.isFalse(shouldHideDock(idle))
     assert.isTrue(shouldHideDock({ ...idle, composerFocused: true }))
-    assert.isTrue(shouldHideDock({ ...idle, scrollHidden: true }))
     assert.isTrue(shouldHideDock({ ...idle, diffOpen: true }))
     assert.isTrue(shouldHideDock({ ...idle, previewOpen: true }))
     assert.isTrue(shouldHideDock({ ...idle, annotateTarget: { quote: 'q', file: null, line: null, messageId: null } }))
-  })
-
-  it('computes scroll dock visibility with hysteresis', () => {
-    assert.isFalse(nextScrollHidden(0, 4, true))
-    assert.isTrue(nextScrollHidden(20, 40, false))
-    assert.isFalse(nextScrollHidden(40, 20, true))
-    assert.isTrue(nextScrollHidden(40, 45, true))
-    assert.isFalse(nextScrollHidden(40, 45, false))
   })
 
   it('derives deterministic per-project accent hues and detects quota errors', () => {

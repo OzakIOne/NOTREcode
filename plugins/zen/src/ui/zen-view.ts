@@ -650,7 +650,6 @@ const zenThreadView = (h: Html.H<ZenMessageValue>, model: ZenModelValue) => {
 
   const timeline = h.div
     .class(zenStyles.timelineWrap)
-    .on('scroll', ({ top }) => ZenMessage.TimelineScrolled({ scrollTop: top }))
     .children(
       h.div
         .attr('id', 'zen-timeline')

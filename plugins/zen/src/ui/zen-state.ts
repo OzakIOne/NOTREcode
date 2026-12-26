@@ -249,8 +249,6 @@ export const ZenModel = Schema.Struct({
   ),
   annotateDraft: Schema.String,
   composerFocused: Schema.Boolean,
-  scrollHidden: Schema.Boolean,
-  lastScrollTop: Schema.Number,
   prefs: ZenUiPrefs,
   defaultZenOnPhone: Schema.Boolean,
   draft: Schema.String,
@@ -335,7 +333,6 @@ export const ZenMessage = UiSchema.TaggedEnum({
   DeletedAnnotation: { id: Schema.String },
   DeletedAllAnnotations: {},
   ComposerFocusChanged: { focused: Schema.Boolean },
-  TimelineScrolled: { scrollTop: Schema.Number },
   SubmittedReviewDecision: { decision: ZenReviewDecision },
   PickedSuggestion: { text: Schema.String },
   TypedDraft: { text: Schema.String },
@@ -408,8 +405,6 @@ export const initialZenModel = (options: {
   annotateTarget: null,
   annotateDraft: '',
   composerFocused: false,
-  scrollHidden: false,
-  lastScrollTop: 0,
   prefs: options.prefs ?? defaultZenUiPrefs,
   defaultZenOnPhone: options.defaultZenOnPhone ?? false,
   draft: '',
@@ -569,19 +564,10 @@ export const isQuotaError = (message: string | null): boolean => message !== nul
 
 export const shouldHideDock = (model: {
   readonly composerFocused: boolean
-  readonly scrollHidden: boolean
   readonly diffOpen: boolean
   readonly previewOpen: boolean
   readonly annotateTarget: unknown | null
-}): boolean => model.composerFocused || model.scrollHidden || model.diffOpen || model.previewOpen || model.annotateTarget !== null
-
-export const nextScrollHidden = (prevTop: number, nextTop: number, currentlyHidden: boolean): boolean => {
-  if (nextTop <= 8) return false
-  const delta = nextTop - prevTop
-  if (delta >= 12) return true
-  if (delta <= -8) return false
-  return currentlyHidden
-}
+}): boolean => model.composerFocused || model.diffOpen || model.previewOpen || model.annotateTarget !== null
 
 export const projectAccentHue = (project: string): number => {
   const key = project.trim()
