@@ -19,6 +19,7 @@ import {
   NavigateFull,
   QueueMessage,
   ReadExternalFile,
+  ReadImages,
   RejectRun,
   SteerRun,
   SaveZenPrefs,
@@ -262,6 +263,7 @@ describe('Zen app', () => {
                 role: 'assistant',
                 authorLabel: 'assistant',
                 text,
+                attachmentNames: [],
                 tools: [
                   {
                     callId: 'call-q1',
@@ -337,6 +339,7 @@ describe('Zen app', () => {
           .click(Locator.attr('id', 'zen-send-btn'))
           .expectExact(
             SendPrompt.make({
+              attachments: [],
               threadId: '',
               text: 'Build phone Zen',
               newThreadProject: '',
@@ -441,6 +444,7 @@ describe('Zen app', () => {
           .click(Locator.attr('id', 'zen-send-btn'))
           .expectExact(
             SendPrompt.make({
+              attachments: [],
               threadId: 't1',
               text: '> src/a.ts:2\nRename this helper\n\nPlease explain this change',
               newThreadProject: '',
@@ -518,6 +522,48 @@ describe('Zen app', () => {
     ),
   )
 
+  it.effect('attaches picked images to the composer and sends them with the prompt', () =>
+    withSlots(
+      baseTabs,
+      Effect.gen(function* () {
+        const s = yield* loadedThread
+        const photo = new File(['png'], 'cart.png', { type: 'image/png' })
+        const notes = new File(['txt'], 'notes.txt', { type: 'text/plain' })
+        const picked = { name: 'cart.png', mediaType: 'image/png', size: 3, dataUrl: 'data:image/png;base64,cG5n' }
+        const second = { name: 'total.png', mediaType: 'image/png', size: 3, dataUrl: 'data:image/png;base64,cG5n' }
+        s.change(Locator.attr('id', 'zen-attach-input'), { files: [photo, notes] })
+          .expectExact(ReadImages.make({ files: [photo, notes] }))
+          .resolve(ReadImages, ZenMessage.ImagesRead({ items: [picked, second], skipped: ['notes.txt'] }))
+          .expect(Locator.attr('data-zen-attachment', 'cart.png'))
+          .toExist()
+          .expect(Locator.attr('id', 'zen-send-btn'))
+          .toBeDisabled(false)
+          .expect(Locator.text('Not attached: notes.txt'))
+          .toExist()
+
+        s.click(Locator.attr('aria-label', 'Remove total.png'))
+          .expect(Locator.attr('data-zen-attachment', 'total.png'))
+          .toBeAbsent()
+          .click(Locator.attr('id', 'zen-send-btn'))
+          .expectExact(
+            SendPrompt.make({
+              threadId: 't1',
+              attachments: [picked],
+              text: '',
+              newThreadProject: '',
+              workspaceMode: 'checkout',
+              branch: '',
+            }),
+          )
+          .resolve(SendPrompt, ZenMessage.PromptStarted({ threadId: 't1', threadTitle: 'Alpha bug', threadProject: '/repo/alpha', runId: 'r1' }))
+          .expectExact(SyncThreadUrl.make({ threadId: 't1' }))
+          .resolve(SyncThreadUrl, ZenMessage.DismissedError())
+          .expect(Locator.attr('id', 'zen-attachments'))
+          .toBeAbsent()
+      }),
+    ),
+  )
+
   it.effect('queues a message typed during a turn and steers only on Steer', () =>
     withSlots(
       baseTabs,
@@ -526,14 +572,14 @@ describe('Zen app', () => {
         s.subscription('zen/runs/t1', ZenMessage.RunUpdated({ runId: 'r1', state: 'running', approval: null }))
           .type(Locator.attr('id', 'zen-input'), 'After this turn please')
           .click(Locator.attr('id', 'zen-queue-btn'))
-          .expectExact(QueueMessage.make({ threadId: 't1', text: 'After this turn please' }))
+          .expectExact(QueueMessage.make({ threadId: 't1', text: 'After this turn please', attachments: [] }))
           .resolve(QueueMessage, ZenMessage.MessageQueued())
           .expect(Locator.attr('data-zen-queued', '1'))
           .toHaveText('1 message queued · sent after this turn')
 
         s.type(Locator.attr('id', 'zen-input'), 'Change course now')
           .click(Locator.attr('id', 'zen-steer-btn'))
-          .expectExact(SteerRun.make({ runId: 'r1', text: 'Change course now' }))
+          .expectExact(SteerRun.make({ runId: 'r1', threadId: 't1', text: 'Change course now', attachments: [] }))
           .resolve(SteerRun, ZenMessage.SteerSent({ runId: 'r1' }))
           .subscription('zen/runs/t1', ZenMessage.RunUpdated({ runId: 'r2', state: 'running', approval: null }))
           .expect(Locator.attr('data-zen-queued'))
@@ -612,6 +658,7 @@ describe('Zen app', () => {
           .click(Locator.attr('id', 'zen-send-btn'))
           .expectExact(
             SendPrompt.make({
+              attachments: [],
               threadId: 't1',
               text: 'Keep my draft',
               newThreadProject: '',
@@ -630,6 +677,7 @@ describe('Zen app', () => {
         s.click(Locator.attr('id', 'zen-quota-fallback'))
           .expectExact(
             SendPrompt.make({
+              attachments: [],
               threadId: 't1',
               text: 'Keep my draft',
               newThreadProject: '',
@@ -722,8 +770,8 @@ describe('Zen app', () => {
           ZenMessage.MessagesSnapshot({
             threadId: 't1',
             messages: [
-              { id: 'm1', seq: 1, role: 'assistant', authorLabel: 'claude', text: 'Tax is added once on its own line.', tools: [], extensions: [], at: 1_000 },
-              { id: 'm2', seq: 2, role: 'assistant', authorLabel: 'claude', text: 'Both done. Tax rate is now shown.', tools: [], extensions: [], at: 2_000 },
+              { id: 'm1', seq: 1, role: 'assistant', authorLabel: 'claude', text: 'Tax is added once on its own line.', attachmentNames: [], tools: [], extensions: [], at: 1_000 },
+              { id: 'm2', seq: 2, role: 'assistant', authorLabel: 'claude', text: 'Both done. Tax rate is now shown.', attachmentNames: [], tools: [], extensions: [], at: 2_000 },
             ],
           }),
         )
@@ -746,6 +794,7 @@ describe('Zen app', () => {
         s.click(Locator.attr('id', 'zen-send-btn'))
           .expectExact(
             SendPrompt.make({
+              attachments: [],
               threadId: 't1',
               text: '> Tax is added once on its own line.\nShow rate: 8.1%',
               newThreadProject: '',

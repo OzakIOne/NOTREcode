@@ -128,10 +128,18 @@ describe('Zen phone mode', () => {
           )
 
           yield* Effect.promise(async () => {
+            const onePixelPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+            await page.locator('#zen-attach-input').setInputFiles({ name: 'cart.png', mimeType: 'image/png', buffer: onePixelPng })
+            await page.locator('[data-zen-attachment="cart.png"]').waitFor({ timeout: 10_000 })
+          })
+          assertTouchAndOverflow(yield* measureZenViewport(page), 'Zen composer with an image')
+          yield* Effect.promise(async () => {
             await page.locator('#zen-input').fill('Hello from Zen phone system test')
             await page.locator('#zen-send-btn').click()
             await page.getByText('Zen phone reply from scripted kernel.').first().waitFor({ timeout: 30_000 })
+            await page.locator('[data-zen-msg-attachment="cart.png"]').waitFor({ timeout: 10_000 })
           })
+          assert.strictEqual(yield* Effect.promise(() => page.locator('#zen-attachments').count()), 0, 'the tray empties once the message is sent')
           const zenUrl = new URL(page.url())
           const threadId = zenUrl.searchParams.get('thread')
           assert.isNotNull(threadId, 'sending a message populates ?thread= in the URL')

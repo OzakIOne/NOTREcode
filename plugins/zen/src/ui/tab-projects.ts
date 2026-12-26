@@ -83,14 +83,6 @@ const projectStyles = {
     fontWeight: 'semibold',
   }),
   imagePreviewPic: css.class({ display: 'block', width: '100%', height: '100%', objectFit: 'cover' }),
-  fileInput: css.class({
-    position: 'absolute',
-    width: '1px',
-    height: '1px',
-    overflow: 'hidden',
-    clipPath: 'inset(50%)',
-    whiteSpace: 'nowrap',
-  }),
   imageError: css.class({ margin: 0, color: 'danger-ink', fontSize: 'xs', lineHeight: 'snug', overflowWrap: 'anywhere' }),
   imageActions: css.class({ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 0.75 }),
   revisionBlock: css.class({ display: 'flex', flexDirection: 'column', gap: 0.25, flex: 'none' }),
@@ -1086,7 +1078,7 @@ const ProjectsTabNoDeps = ProjectsTabDef.make({
                 .attr('id', 'zen-project-image-input')
                 .attr('type', 'file')
                 .attr('accept', projectImageAccept)
-                .class(projectStyles.fileInput)
+                .class(zenStyles.fileInput)
                 .value('')
                 .on('change', ({ files }) => {
                   const [file] = files
@@ -1100,7 +1092,7 @@ const ProjectsTabNoDeps = ProjectsTabDef.make({
                 .attr('type', 'file')
                 .attr('accept', 'image/*')
                 .attr('capture', 'environment')
-                .class(projectStyles.fileInput)
+                .class(zenStyles.fileInput)
                 .value('')
                 .on('change', ({ files }) => {
                   const [file] = files

@@ -541,7 +541,21 @@ const zenThreadView = (h: Html.H<ZenMessageValue>, model: ZenModelValue) => {
           .attr('data-zen-message', message.id)
           .attr('data-role', 'user')
           .class(zenStyles.userRow)
-          .children(h.div.class(zenStyles.userBubble).children(message.text))
+          .children(
+            message.text !== '' && h.div.class(zenStyles.userBubble).children(message.text),
+            message.attachmentNames.length > 0 &&
+              h.div
+                .class(zenStyles.userAttachments)
+                .children(
+                  ...message.attachmentNames.map((name, index) =>
+                    h.span
+                      .key(`${name}:${String(index)}`)
+                      .attr('data-zen-msg-attachment', name)
+                      .class(zenStyles.attachmentChip)
+                      .children(glyph(iconMasks.image), name),
+                  ),
+                ),
+          )
       : h.article
           .key(message.id)
           .attr('data-zen-message', message.id)
@@ -835,8 +849,8 @@ const zenThreadView = (h: Html.H<ZenMessageValue>, model: ZenModelValue) => {
 
   const hasUnsentAnnotations = model.annotations.some(annotation => !annotation.sent)
   const busy = isBusyRunState(model.runState)
-  const canSend = (model.draft.trim() !== '' || hasUnsentAnnotations) && !model.sending
-  const hasDraft = model.draft.trim() !== '' || hasUnsentAnnotations
+  const hasDraft = model.draft.trim() !== '' || hasUnsentAnnotations || model.attachments.length > 0
+  const canSend = hasDraft && !model.sending
   const composerActions = busy
     ? [
         ...(hasDraft
@@ -903,12 +917,58 @@ const zenThreadView = (h: Html.H<ZenMessageValue>, model: ZenModelValue) => {
           ]
         : []
 
+  const attachButton = h.label
+    .attr('id', 'zen-attach-btn')
+    .attr('data-tip', 'Attach images')
+    .class(classes(zenStyles.roundButton, zenStyles.attachButton))
+    .children(
+      glyph(iconMasks.attach),
+      h.input
+        .attr('id', 'zen-attach-input')
+        .attr('type', 'file')
+        .attr('accept', 'image/*')
+        .attr('multiple', '')
+        .attr('aria-label', 'Attach images')
+        .class(zenStyles.fileInput)
+        .value('')
+        .on('change', ({ files }) => (files.length === 0 ? undefined : ZenMessage.PickedImages({ files }))),
+    )
+
+  const attachmentTray =
+    model.attachments.length === 0
+      ? []
+      : [
+          h.ul
+            .attr('id', 'zen-attachments')
+            .attr('aria-label', 'Attached images')
+            .class(zenStyles.attachmentTray)
+            .children(
+              ...model.attachments.map((attachment, index) =>
+                h.li
+                  .key(`${attachment.name}:${String(index)}`)
+                  .attr('data-zen-attachment', attachment.name)
+                  .class(zenStyles.attachmentThumb)
+                  .children(
+                    h.img.attr('src', attachment.dataUrl).attr('alt', attachment.name).class(zenStyles.attachmentImage),
+                    h.button
+                      .attr('type', 'button')
+                      .attr('aria-label', `Remove ${attachment.name}`)
+                      .class(zenStyles.attachmentRemove)
+                      .on('click', () => ZenMessage.RemovedImage({ index }))
+                      .children(h.span.class(zenStyles.attachmentRemoveMark).children(glyph(iconMasks.close))),
+                  ),
+              ),
+            ),
+        ]
+
   const composer = h.footer
     .attr('id', 'zen-composer')
     .class(zenStyles.composer)
     .children(
       ...sendingStatus,
+      ...attachmentTray,
       h.div.class(zenStyles.composerInner).children(
+        attachButton,
         h.textarea
           .attr('id', 'zen-input')
           .attr('rows', '1')

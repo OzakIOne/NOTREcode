@@ -6,6 +6,8 @@ import { agentQueueAdd } from '@notrecode/agent-loop/queue'
 import { type PendingApproval, RunStates, runsApprove, runsList, runsReject, runsWatch } from '@notrecode/runs/contracts'
 import { messagesWatch, threadsCreate, threadsGet } from '@notrecode/threads/contracts'
 import { projectsList } from '@notrecode/threads/projects'
+import { Attachments, Pending, PickedFile } from '@notrecode/threads/web/attachments'
+import { loadChunk } from '@notrecode/web-plugin/chunk-load'
 import { Intent, KernelClient } from '@notrecode/web-plugin/client'
 import { describeError } from '@notrecode/web-plugin/errors'
 import { PageThemeHost } from '@notrecode/web-plugin/page-theme'
@@ -420,6 +422,35 @@ export class ReadExternalFile extends Command.Service<ReadExternalFile>()('zen/R
   )
 }
 
+const attachmentIo = loadChunk(() => import('@notrecode/threads/web/attachment-io'))
+
+const uploadImages = (client: KernelClient['Service'], input: { readonly threadId: string; readonly attachments: ReadonlyArray<Pending> }) =>
+  input.attachments.length === 0
+    ? Effect.succeed([])
+    : Effect.all([attachmentIo, Effect.sync(Intent.fresh)]).pipe(
+        Effect.flatMap(([io, correlationId]) => io.uploadAttachments(client, { threadId: input.threadId, files: input.attachments, correlationId })),
+      )
+
+export class ReadImages extends Command.Service<ReadImages>()('zen/ReadImages', { args: { files: Schema.Array(PickedFile) }, success: ZenMessage }) {
+  static readonly layer = this.toLayer(
+    Effect.map(
+      KernelClient,
+      client =>
+        ({ files }: { readonly files: ReadonlyArray<globalThis.File> }) =>
+          attachmentIo.pipe(
+            Effect.flatMap(io => io.readFiles(client, files, { deferUpload: true })),
+            Effect.map(read =>
+              ZenMessage.ImagesRead({
+                items: read.items.filter(item => Attachments.isImage(item.mediaType)),
+                skipped: [...read.tooLarge, ...read.unreadable, ...read.items.filter(item => !Attachments.isImage(item.mediaType)).map(item => item.name)],
+              }),
+            ),
+            Effect.catch(error => Effect.succeed(failed(error))),
+          ),
+    ),
+  )
+}
+
 export class SendPrompt extends Command.Service<SendPrompt>()('zen/SendPrompt', {
   args: {
     threadId: Schema.String,
@@ -430,6 +461,7 @@ export class SendPrompt extends Command.Service<SendPrompt>()('zen/SendPrompt', 
     model: Schema.optionalKey(Schema.String),
     account: Schema.optionalKey(Schema.String),
     effort: Schema.optionalKey(Schema.String),
+    attachments: Schema.Array(Pending),
   },
   success: ZenMessage,
 }) {
@@ -446,6 +478,7 @@ export class SendPrompt extends Command.Service<SendPrompt>()('zen/SendPrompt', 
           model,
           account,
           effort,
+          attachments,
         }: {
           readonly threadId: string
           readonly text: string
@@ -455,6 +488,7 @@ export class SendPrompt extends Command.Service<SendPrompt>()('zen/SendPrompt', 
           readonly model?: string
           readonly account?: string
           readonly effort?: string
+          readonly attachments: ReadonlyArray<Pending>
         }) => {
           const parsedEffort = effort === 'low' || effort === 'medium' || effort === 'high' ? effort : null
           const trimmedModel = (model ?? '').trim()
@@ -470,13 +504,21 @@ export class SendPrompt extends Command.Service<SendPrompt>()('zen/SendPrompt', 
                   },
                 }
               : {}
+          const runWithImages = (targetId: string) =>
+            uploadImages(client, { threadId: targetId, attachments }).pipe(
+              Effect.flatMap(refs =>
+                client.invoke(agentRun, {
+                  threadId: targetId,
+                  message: { parts: [...(text === '' ? [] : [{ _tag: 'Text' as const, text }]), ...refs] },
+                  ...routeOptions,
+                }),
+              ),
+            )
           const start = (targetId: string, threadTitle: string, threadProject: string | null) =>
-            client
-              .invoke(agentRun, { threadId: targetId, message: { parts: [{ _tag: 'Text', text }] }, ...routeOptions })
-              .pipe(Effect.map(run => ZenMessage.PromptStarted({ threadId: targetId, threadTitle, threadProject, runId: run.runId })))
+            runWithImages(targetId).pipe(Effect.map(run => ZenMessage.PromptStarted({ threadId: targetId, threadTitle, threadProject, runId: run.runId })))
 
           if (threadId !== '') {
-            return client.invoke(agentRun, { threadId, message: { parts: [{ _tag: 'Text', text }] }, ...routeOptions }).pipe(
+            return runWithImages(threadId).pipe(
               Effect.flatMap(run =>
                 client.invoke(threadsGet, { thread: threadId }).pipe(
                   Effect.map(thread => ZenMessage.PromptStarted({ threadId, threadTitle: thread.title, threadProject: thread.project, runId: run.runId })),
@@ -511,13 +553,27 @@ export class SendPrompt extends Command.Service<SendPrompt>()('zen/SendPrompt', 
   )
 }
 
-export class SteerRun extends Command.Service<SteerRun>()('zen/SteerRun', { args: { runId: Schema.String, text: Schema.String }, success: ZenMessage }) {
+export class SteerRun extends Command.Service<SteerRun>()('zen/SteerRun', {
+  args: { runId: Schema.String, threadId: Schema.String, text: Schema.String, attachments: Schema.Array(Pending) },
+  success: ZenMessage,
+}) {
   static readonly layer = this.toLayer(
     Effect.map(
       KernelClient,
       client =>
-        ({ runId, text }: { readonly runId: string; readonly text: string }) =>
-          client.invoke(agentSteer, { runId, text }).pipe(
+        ({
+          runId,
+          threadId,
+          text,
+          attachments,
+        }: {
+          readonly runId: string
+          readonly threadId: string
+          readonly text: string
+          readonly attachments: ReadonlyArray<Pending>
+        }) =>
+          uploadImages(client, { threadId, attachments }).pipe(
+            Effect.flatMap(refs => client.invoke(agentSteer, { runId, text, ...(refs.length === 0 ? {} : { attachments: refs }) })),
             Effect.as(ZenMessage.SteerSent({ runId })),
             Effect.catch(error => Effect.succeed(failed(error))),
           ),
@@ -526,16 +582,18 @@ export class SteerRun extends Command.Service<SteerRun>()('zen/SteerRun', { args
 }
 
 export class QueueMessage extends Command.Service<QueueMessage>()('zen/QueueMessage', {
-  args: { threadId: Schema.String, text: Schema.String },
+  args: { threadId: Schema.String, text: Schema.String, attachments: Schema.Array(Pending) },
   success: ZenMessage,
 }) {
   static readonly layer = this.toLayer(
     Effect.map(
       KernelClient,
       client =>
-        ({ threadId, text }: { readonly threadId: string; readonly text: string }) =>
-          Effect.sync(Intent.fresh).pipe(
-            Effect.flatMap(clientId => client.invoke(agentQueueAdd, { threadId, text, clientId })),
+        ({ threadId, text, attachments }: { readonly threadId: string; readonly text: string; readonly attachments: ReadonlyArray<Pending> }) =>
+          Effect.all([uploadImages(client, { threadId, attachments }), Effect.sync(Intent.fresh)]).pipe(
+            Effect.flatMap(([refs, clientId]) =>
+              client.invoke(agentQueueAdd, { threadId, text, clientId, ...(refs.length === 0 ? {} : { attachments: refs }) }),
+            ),
             Effect.as(ZenMessage.MessageQueued()),
             Effect.catch(error => Effect.succeed(failed(error))),
           ),
@@ -675,6 +733,7 @@ export const zenCommandLayers = [
   InspectSymbol.layer,
   TrustForkHead.layer,
   ReadExternalFile.layer,
+  ReadImages.layer,
   SendPrompt.layer,
   SteerRun.layer,
   QueueMessage.layer,

@@ -3,6 +3,7 @@
 import { UiSchema } from '@effect/ui'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
 import type { Message as ThreadMessage } from '@notrecode/threads/contracts'
+import { Pending, PickedFile } from '@notrecode/threads/web/attachments'
 import { Schema } from 'effect'
 import { defaultZenUiPrefs, ZenUiPrefs, type ZenUiPrefsValue } from './zen-mode-pref.ts'
 import { ZenAnnotation } from './zen-annotations.ts'
@@ -65,6 +66,8 @@ export const ZenMessageItem = Schema.Struct({
   role: Schema.Literals(['user', 'assistant']),
   authorLabel: Schema.String,
   text: Schema.String,
+  /** The names of the files a person attached to the message. */
+  attachmentNames: Schema.Array(Schema.String),
   tools: Schema.Array(ZenToolNote),
   extensions: Schema.Array(ZenExtensionPart),
   at: Schema.Int,
@@ -252,6 +255,8 @@ export const ZenModel = Schema.Struct({
   prefs: ZenUiPrefs,
   defaultZenOnPhone: Schema.Boolean,
   draft: Schema.String,
+  /** Pictures read into the composer, uploaded with the next message. */
+  attachments: Schema.Array(Pending),
   /** Messages queued for after the running turn (`agent.queue.add`) and not yet sent as a turn. */
   queued: Schema.Int,
   sending: Schema.Boolean,
@@ -336,6 +341,9 @@ export const ZenMessage = UiSchema.TaggedEnum({
   SubmittedReviewDecision: { decision: ZenReviewDecision },
   PickedSuggestion: { text: Schema.String },
   TypedDraft: { text: Schema.String },
+  PickedImages: { files: Schema.Array(PickedFile) },
+  ImagesRead: { items: Schema.Array(Pending), skipped: Schema.Array(Schema.String) },
+  RemovedImage: { index: Schema.Int },
   SubmittedPrompt: { steer: Schema.optionalKey(Schema.Boolean) },
   PressedStop: {},
   PressedApprove: { remember: Schema.Boolean },
@@ -408,6 +416,7 @@ export const initialZenModel = (options: {
   prefs: options.prefs ?? defaultZenUiPrefs,
   defaultZenOnPhone: options.defaultZenOnPhone ?? false,
   draft: '',
+  attachments: [],
   queued: 0,
   sending: false,
   error: null,
@@ -425,6 +434,7 @@ const jsonText = (value: Schema.Json): string => {
 
 export const toZenMessageItem = (message: ThreadMessage): typeof ZenMessageItem.Type => {
   const textParts: Array<string> = []
+  const attachmentNames: Array<string> = []
   const tools: Array<typeof ZenToolNote.Type> = []
   const extensions: Array<{ readonly kind: string; readonly data: Schema.Json }> = []
 
@@ -446,7 +456,9 @@ export const toZenMessageItem = (message: ThreadMessage): typeof ZenMessageItem.
     }
     if (part._tag === 'Extension') {
       extensions.push({ kind: part.kind, data: part.data })
+      continue
     }
+    if (part._tag === 'AttachmentRef' && part.named === undefined) attachmentNames.push(part.name ?? part.mediaType)
   }
 
   for (const part of message.parts) {
@@ -471,6 +483,7 @@ export const toZenMessageItem = (message: ThreadMessage): typeof ZenMessageItem.
     role: message.author.kind === 'human' ? 'user' : 'assistant',
     authorLabel: message.author.id,
     text,
+    attachmentNames,
     tools,
     extensions: extensions.map(extension => ({ kind: extension.kind, data: jsonText(extension.data), text })),
     at: message.at,

@@ -1,6 +1,7 @@
 import { Component, Head } from '@effect/ui'
 import { Html } from '@effect/ui/html'
 import { WallClock } from '@notrecode/runtime-contracts/wall-clock'
+import { maxPending } from '@notrecode/threads/web/attachments'
 import { Schema } from 'effect'
 import {
   ApproveRun,
@@ -14,6 +15,7 @@ import {
   NavigateFull,
   PaintTheme,
   ReadExternalFile,
+  ReadImages,
   RejectRun,
   SaveDefaultZenMode,
   SaveZenPrefs,
@@ -155,11 +157,12 @@ export const ZenAppNoDeps = Def.make({
         diffPatch: null,
         diffError: null,
         draft: '',
+        attachments: [],
         sending: false,
         error: null,
       }).run(SyncThreadUrl.make({ threadId }), ...(switching ? [LoadProjects.make()] : []))
     },
-    SteerSent: $ => $.evolve({ sending: false, draft: '', error: null }),
+    SteerSent: $ => $.evolve({ sending: false, draft: '', attachments: [], error: null }),
     InterruptDone: $ => $.evolve({ sending: false }),
     ApprovalSettled: ($, { error }) =>
       $.evolve({
@@ -308,6 +311,7 @@ export const ZenAppNoDeps = Def.make({
       return $.evolve({ previewOpen: true, previewLoading: true, previewError: null, sending: true, error: null }).run(
         SendPrompt.make({
           threadId: $.model.activeThreadId,
+          attachments: [],
           text: 'Start the dev server and open a portal preview for this thread.',
           newThreadProject: $.model.newThreadProject,
           workspaceMode: $.model.workspaceMode,
@@ -408,6 +412,7 @@ export const ZenAppNoDeps = Def.make({
       return base.run(
         SendPrompt.make({
           threadId: $.model.activeThreadId,
+          attachments: [],
           text,
           newThreadProject: $.model.newThreadProject,
           workspaceMode: $.model.workspaceMode,
@@ -492,6 +497,7 @@ export const ZenAppNoDeps = Def.make({
       return $.evolve({ annotations: nextAnnotations, diffOpen: false, sending: true, error: null }).run(
         SendPrompt.make({
           threadId: $.model.activeThreadId,
+          attachments: [],
           text,
           newThreadProject: $.model.newThreadProject,
           workspaceMode: $.model.workspaceMode,
@@ -501,10 +507,18 @@ export const ZenAppNoDeps = Def.make({
     },
     PickedSuggestion: ($, { text }) => $.evolve({ draft: text }),
     TypedDraft: ($, { text }) => $.evolve({ draft: text }),
+    PickedImages: ($, { files }) => (files.length === 0 ? $ : $.evolve({ error: null }).run(ReadImages.make({ files }))),
+    ImagesRead: ($, { items, skipped }) =>
+      $.evolve({
+        attachments: [...$.model.attachments, ...items].slice(0, maxPending),
+        error: skipped.length === 0 ? null : `Not attached: ${skipped.join(', ')}`,
+      }),
+    RemovedImage: ($, { index }) => $.evolve({ attachments: $.model.attachments.filter((_, position) => position !== index) }),
     SubmittedPrompt: ($, { steer }) => {
       if ($.model.sending) return $
       const text = formatAnnotationsForPrompt($.model.annotations, $.model.draft).trim()
-      if (text === '') return $
+      const attachments = $.model.attachments
+      if (text === '' && attachments.length === 0) return $
       const hasUnsent = $.model.annotations.some(annotation => !annotation.sent)
       const nextAnnotations = hasUnsent
         ? $.model.annotations.map(annotation => (annotation.sent ? annotation : { ...annotation, sent: true }))
@@ -515,14 +529,15 @@ export const ZenAppNoDeps = Def.make({
         if (steer === true && runId === null) return $
         if (hasUnsent) writeThreadAnnotations($.model.activeThreadId, nextAnnotations)
         // Like the Full composer: a message typed during a turn waits for it to end, Steer joins it now.
-        if (steer === true && runId !== null) return $.evolve(evolve).run(SteerRun.make({ runId, text }))
-        return $.evolve(evolve).run(QueueMessage.make({ threadId: $.model.activeThreadId, text }))
+        if (steer === true && runId !== null) return $.evolve(evolve).run(SteerRun.make({ runId, threadId: $.model.activeThreadId, text, attachments }))
+        return $.evolve(evolve).run(QueueMessage.make({ threadId: $.model.activeThreadId, text, attachments }))
       }
       if (hasUnsent) writeThreadAnnotations($.model.activeThreadId, nextAnnotations)
       return $.evolve(evolve).run(
         SendPrompt.make({
           threadId: $.model.activeThreadId,
           text,
+          attachments,
           newThreadProject: $.model.newThreadProject,
           workspaceMode: $.model.workspaceMode,
           branch: $.model.selectedBranch,
@@ -532,7 +547,7 @@ export const ZenAppNoDeps = Def.make({
         }),
       )
     },
-    MessageQueued: $ => $.evolve({ sending: false, draft: '', error: null, queued: $.model.queued + 1 }),
+    MessageQueued: $ => $.evolve({ sending: false, draft: '', attachments: [], error: null, queued: $.model.queued + 1 }),
     PressedStop: $ => {
       const runId = $.model.activeRunId
       if (runId === null) return $

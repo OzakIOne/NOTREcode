@@ -107,6 +107,7 @@ const messageItem = (overrides: Partial<typeof ZenMessageItem.Type>): typeof Zen
   role: 'user',
   authorLabel: 'alice',
   text: 'hello',
+  attachmentNames: [],
   tools: [],
   extensions: [],
   at: 1_000,
@@ -321,6 +322,19 @@ describe('zen-state', () => {
     assert.strictEqual(item.id, 'm1')
     assert.strictEqual(item.seq, 1)
     assert.strictEqual(item.at, 1_700_000_000_000)
+  })
+
+  it('names the files a person attached, but not a copy their text already names', () => {
+    const item = toZenMessageItem(
+      message([
+        { _tag: 'Text', text: 'Look at this' },
+        { _tag: 'AttachmentRef', uri: 'artifact:a1', mediaType: 'image/png', name: 'cart.png' },
+        { _tag: 'AttachmentRef', uri: 'artifact:a2', mediaType: 'image/jpeg' },
+        { _tag: 'AttachmentRef', uri: 'artifact:a3', mediaType: 'image/png', name: 'shot.png', named: '/tmp/shot.png' },
+      ]),
+    )
+    assert.strictEqual(item.text, 'Look at this')
+    assert.deepStrictEqual(item.attachmentNames, ['cart.png', 'image/jpeg'])
   })
 
   it('maps tool calls, results and extensions from an agent message', () => {
