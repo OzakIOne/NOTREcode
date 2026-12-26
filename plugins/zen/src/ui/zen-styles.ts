@@ -864,7 +864,16 @@ export const zenStyles = {
     paddingBlock: 1.5,
   }),
   diffHead: css.class({ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flex: 'none' }),
-  diffTitle: css.class({ margin: 0, color: 'fg', fontSize: 'base', fontWeight: 'semibold', lineHeight: 'snug' }),
+  diffTitle: css.class({
+    margin: 0,
+    color: 'fg',
+    fontSize: 'base',
+    fontWeight: 'semibold',
+    lineHeight: 'snug',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+  }),
   diffBody: css.class(hairline, {
     display: 'flex',
     flexDirection: 'column',

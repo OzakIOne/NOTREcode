@@ -232,35 +232,74 @@ export interface CodeReaderOptions<Msg> {
   readonly onTrustFork?: () => Msg
 }
 
+const diffSign = (kind: ParsedDiffLineKind): string => (kind === 'add' ? '+' : kind === 'del' ? '−' : ' ')
+
 const readerStyles = {
+  modeStrip: css.class({ display: 'flex', flex: 'none' }),
+  codeRow: css.class({
+    display: 'grid',
+    gridTemplateColumns: '3.5em 1.25em minmax(0, 1fr)',
+    alignItems: 'stretch',
+    color: 'fg-muted',
+    whiteSpace: 'pre-wrap',
+    overflowWrap: 'anywhere',
+    '&[data-kind="add"]': { backgroundColor: 'success-subtle', color: 'success-ink' },
+    '&[data-kind="del"]': { backgroundColor: 'danger-subtle', color: 'danger-ink' },
+    '&[data-kind="hunk"]': {
+      gridTemplateColumns: 'minmax(0, 1fr)',
+      paddingInline: 1,
+      paddingBlock: 0.5,
+      backgroundColor: 'bg-muted',
+      color: 'accent-ink',
+      fontSize: '2xs',
+    },
+  }),
+  gutter: css.class({
+    display: 'flex',
+    alignItems: 'flex-start',
+    justifyContent: 'flex-end',
+    gap: 0.25,
+    borderInlineEndWidth: '1px',
+    borderInlineEndStyle: 'solid',
+    borderInlineEndColor: 'border',
+    userSelect: 'none',
+  }),
   lineNumber: css.class({
+    flex: '1 1 auto',
+    alignSelf: 'stretch',
     margin: 0,
-    padding: 0,
-    minWidth: '44px',
-    minHeight: '44px',
+    paddingBlock: 0.25,
+    paddingInline: 0.5,
     borderWidth: 0,
     backgroundColor: 'transparent',
-    color: 'accent-ink',
+    color: 'fg-subtle',
     fontFamily: 'mono',
+    fontSize: 'inherit',
+    lineHeight: 'inherit',
+    fontVariantNumeric: 'tabular-nums',
+    textAlign: 'end',
     cursor: 'pointer',
-    textAlign: 'start',
+    _active: { color: 'accent-ink' },
   }),
+  sign: css.class({ paddingBlock: 0.25, textAlign: 'center', userSelect: 'none', opacity: 0.8 }),
+  code: css.class({ paddingBlock: 0.25, paddingInlineStart: '2ch', paddingInlineEnd: '8px', textIndent: '-2ch', minWidth: 0 }),
   annotatedDot: css.class({
     display: 'inline-flex',
     alignItems: 'center',
     justifyContent: 'center',
-    minWidth: '24px',
-    minHeight: '24px',
+    alignSelf: 'center',
+    flex: 'none',
+    width: '14px',
+    height: '14px',
     padding: 0,
-    marginInline: 0.25,
     borderWidth: '1px',
     borderStyle: 'solid',
     borderColor: 'accent',
     borderRadius: 'full',
-    backgroundColor: 'bg-raised',
-    color: 'accent-ink',
+    backgroundColor: 'accent',
+    color: 'transparent',
     cursor: 'pointer',
-    '&[data-sent="true"]': { borderStyle: 'dotted', borderColor: 'border-strong', color: 'fg-muted' },
+    '&[data-sent="true"]': { borderStyle: 'dotted', borderColor: 'border-strong', backgroundColor: 'transparent' },
   }),
   symbolButton: css.class({
     display: 'inline',
@@ -270,10 +309,11 @@ const readerStyles = {
     color: 'inherit',
     fontFamily: 'inherit',
     fontSize: 'inherit',
+    lineHeight: 'inherit',
     cursor: 'pointer',
-    textDecorationLine: 'underline',
-    textDecorationStyle: 'dotted',
+    borderRadius: 'sm',
     _hover: { color: 'accent-ink' },
+    _active: { backgroundColor: 'bg-muted' },
   }),
   highlightedRow: css.class({
     outlineWidth: '1px',
@@ -380,13 +420,17 @@ export const renderCodeReader = <Msg>(h: Html.H<Msg>, options: CodeReaderOptions
       .on('click', () => options.onModeChange(entry.value))
       .children(modeLabel(entry))
 
-  const modeStrip = h.div
-    .class(zenStyles.segmented)
-    .attr('role', 'group')
-    .attr('aria-label', 'Reader mode')
-    .children(...readerModes.map(modeButton))
+  const modeStrip = h.div.class(readerStyles.modeStrip).children(
+    h.div
+      .class(zenStyles.segmented)
+      .attr('role', 'group')
+      .attr('aria-label', 'Reader mode')
+      .children(...readerModes.map(modeButton)),
+  )
 
   const filePath = externalFile !== null ? externalFile.path : (active?.path ?? 'Changes')
+  const fileName = filePath.split('/').at(-1) ?? filePath
+  const fileDirectory = filePath.slice(0, filePath.length - fileName.length).replace(/\/$/u, '')
   const additions = active?.additions ?? 0
   const deletions = active?.deletions ?? 0
   const isViewed = active !== undefined && viewed.includes(active.path)
@@ -409,7 +453,8 @@ export const renderCodeReader = <Msg>(h: Html.H<Msg>, options: CodeReaderOptions
       : null
 
   const header = h.div.class(zenStyles.diffHead).children(
-    h.div.class(zenStyles.detailTitleWrap).children(h.h2.class(zenStyles.diffTitle).children(filePath), h.span.class(zenStyles.detailMeta).children(summary)),
+    h.div.class(zenStyles.detailTitleWrap).children(h.h2.class(zenStyles.diffTitle).attr('title', filePath).children(fileName),
+      h.span.class(zenStyles.detailMeta).children(fileDirectory === '' ? summary : `${fileDirectory} · ${summary}`),),
     externalFile === null &&
       active !== undefined &&
       h.label.class(zenStyles.ghostControl).children(
@@ -437,7 +482,7 @@ export const renderCodeReader = <Msg>(h: Html.H<Msg>, options: CodeReaderOptions
       .attr('type', 'button')
       .attr('data-zen-diff-line', String(lineNumber))
       .attr('aria-label', `Annotate line ${String(lineNumber)}`)
-      .class(classes(zenStyles.inlineHint, readerStyles.lineNumber))
+      .class(readerStyles.lineNumber)
       .on('click', () => options.onAnnotateLine({ file: path, line: lineNumber, quote }))
       .children(String(lineNumber))
 
@@ -480,31 +525,35 @@ export const renderCodeReader = <Msg>(h: Html.H<Msg>, options: CodeReaderOptions
     const existingAnnotation = lineNumber === null ? undefined : lineAnnotation(path, lineNumber)
     const isHighlighted = lineNumber !== null && highlightLine === lineNumber
     const onInspectAnnotation = options.onInspectAnnotation
-    return h.div
+    const rowClass = readerStyles.codeRow
+    const row = h.div
       .key(`${path}:${String(index)}`)
       .attr('data-kind', line.kind)
       .attr('data-zen-diff-row', lineNumber === null ? 'hunk' : String(lineNumber))
       .attr('data-zen-highlight', isHighlighted ? 'true' : 'false')
-      .class(isHighlighted ? classes(zenStyles.diffLine, readerStyles.highlightedRow) : zenStyles.diffLine)
-      .children(
-        lineNumber === null ? h.span.attr('aria-hidden', 'true').class(zenStyles.inlineHint).children(' ') : lineNumberButton(path, lineNumber, line.text),
-        existingAnnotation !== undefined &&
-          (onInspectAnnotation !== undefined && existingAnnotation.id !== undefined
-            ? h.button
-                .attr('type', 'button')
-                .attr('data-zen-annotated', existingAnnotation.id)
-                .attr('data-sent', existingAnnotation.sent === true ? 'true' : 'false')
-                .attr('aria-label', 'View annotation')
-                .class(readerStyles.annotatedDot)
-                .on('click', () => onInspectAnnotation(existingAnnotation.id ?? ''))
-                .children('•')
-            : h.span
-                .attr('data-zen-annotated', '')
-                .attr('data-sent', existingAnnotation.sent === true ? 'true' : 'false')
-                .attr('aria-hidden', 'true')
-                .class(readerStyles.annotatedDot)),
-        h.span.children(lineText(path, line, lineNumber)),
-      )
+      .class(isHighlighted ? classes(rowClass, readerStyles.highlightedRow) : rowClass)
+    if (lineNumber === null) return row.children(line.text)
+    const annotatedDot =
+      existingAnnotation !== undefined &&
+      (onInspectAnnotation !== undefined && existingAnnotation.id !== undefined
+        ? h.button
+            .attr('type', 'button')
+            .attr('data-zen-annotated', existingAnnotation.id)
+            .attr('data-sent', existingAnnotation.sent === true ? 'true' : 'false')
+            .attr('aria-label', 'View annotation')
+            .class(readerStyles.annotatedDot)
+            .on('click', () => onInspectAnnotation(existingAnnotation.id ?? ''))
+            .children('•')
+        : h.span
+            .attr('data-zen-annotated', '')
+            .attr('data-sent', existingAnnotation.sent === true ? 'true' : 'false')
+            .attr('aria-hidden', 'true')
+            .class(readerStyles.annotatedDot))
+    return row.children(
+      h.div.class(readerStyles.gutter).children(annotatedDot, lineNumberButton(path, lineNumber, line.text)),
+      h.span.attr('aria-hidden', 'true').class(readerStyles.sign).children(diffSign(line.kind)),
+      h.span.class(readerStyles.code).children(lineText(path, line, lineNumber)),
+    )
   }
 
   const externalCodeView = (ext: ExternalFileView) => {
