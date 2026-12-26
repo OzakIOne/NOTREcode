@@ -638,7 +638,7 @@ describe('Zen app', () => {
     ),
   )
 
-  it.effect('hides bottom dock while typing and retries with fallback account on quota error', () =>
+  it.effect('marks the bottom dock while typing and retries with fallback account on quota error', () =>
     withSlots(
       baseTabs,
       Effect.gen(function* () {
@@ -648,11 +648,11 @@ describe('Zen app', () => {
 
         s.focus(Locator.attr('id', 'zen-input'))
           .expect(Locator.attr('data-zen-dock'))
-          .toBeAbsent()
+          .toHaveAttribute('data-zen-typing', 'true')
           .expect(Locator.attr('data-zen-screen', 'thread'))
           .toHaveAttribute('data-zen-dock-hidden', 'true')
 
-        s.blur(Locator.attr('id', 'zen-input')).expect(Locator.attr('data-zen-dock')).toExist()
+        s.blur(Locator.attr('id', 'zen-input')).expect(Locator.attr('data-zen-dock')).toHaveAttribute('data-zen-typing', 'false')
 
         s.type(Locator.attr('id', 'zen-input'), 'Keep my draft')
           .click(Locator.attr('id', 'zen-send-btn'))

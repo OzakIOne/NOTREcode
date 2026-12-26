@@ -575,12 +575,21 @@ export const isBusyRunState = (state: string | null): boolean => state === 'runn
 
 export const isQuotaError = (message: string | null): boolean => message !== null && /quota|rate.?limit|exhausted|credit/iu.test(message)
 
-export const shouldHideDock = (model: {
+interface DockInputs {
   readonly composerFocused: boolean
   readonly diffOpen: boolean
   readonly previewOpen: boolean
   readonly annotateTarget: unknown | null
-}): boolean => model.composerFocused || model.diffOpen || model.previewOpen || model.annotateTarget !== null
+}
+
+/**
+ * `typing` keeps the dock in the page for the stylesheet to hide: on an iPhone it goes with `data-keyboard`, in the same
+ * frame as the height the keyboard leaves, instead of on focus and blur, a beat before and after the keyboard moves.
+ */
+export const dockPlacement = (model: DockInputs): 'shown' | 'typing' | 'hidden' =>
+  model.diffOpen || model.previewOpen || model.annotateTarget !== null ? 'hidden' : model.composerFocused ? 'typing' : 'shown'
+
+export const shouldHideDock = (model: DockInputs): boolean => dockPlacement(model) !== 'shown'
 
 export const projectAccentHue = (project: string): number => {
   const key = project.trim()

@@ -163,6 +163,34 @@ describe('Zen phone mode', () => {
           assert.isAbove(dockHiddenAfterScroll.scrolledTo, 100, 'the timeline really scrolled')
           assert.strictEqual(dockHiddenAfterScroll.hidden, 'false', 'the dock stays while the timeline scrolls')
 
+          // On an iPhone the dock leaves with the keyboard height, not on focus, so the layout moves once per keyboard move.
+          const dockDisplay = () => page.locator('[data-zen-dock]').evaluate(dock => getComputedStyle(dock).display)
+          const dockWhileTyping = yield* Effect.promise(async () => {
+            await page.locator('#zen-input').focus()
+            const desktopTyping = await dockDisplay()
+            await page.evaluate(() => {
+              document.documentElement.dataset['softKeyboard'] = ''
+            })
+            const iPhoneFocusedBeforeKeyboard = await dockDisplay()
+            await page.evaluate(() => {
+              document.documentElement.dataset['keyboard'] = ''
+            })
+            const iPhoneKeyboardUp = await dockDisplay()
+            await page.locator('#zen-input').blur()
+            const iPhoneBlurredKeyboardStillUp = await dockDisplay()
+            await page.evaluate(() => {
+              const root = document.documentElement
+              delete root.dataset['keyboard']
+              delete root.dataset['softKeyboard']
+            })
+            return { desktopTyping, iPhoneFocusedBeforeKeyboard, iPhoneKeyboardUp, iPhoneBlurredKeyboardStillUp, after: await dockDisplay() }
+          })
+          assert.strictEqual(dockWhileTyping.desktopTyping, 'none', 'without a soft keyboard the dock hides on focus')
+          assert.notStrictEqual(dockWhileTyping.iPhoneFocusedBeforeKeyboard, 'none', 'on an iPhone focus alone keeps the dock')
+          assert.strictEqual(dockWhileTyping.iPhoneKeyboardUp, 'none', 'the dock leaves with the iPhone keyboard')
+          assert.strictEqual(dockWhileTyping.iPhoneBlurredKeyboardStillUp, 'none', 'blur alone does not bring the dock back under the keyboard')
+          assert.notStrictEqual(dockWhileTyping.after, 'none', 'the dock returns once the keyboard is gone')
+
           // Switch to Full: keeps ?thread= and stores per-device mode = 'full'.
           yield* Effect.promise(async () => {
             await page.locator('#zen-full-btn').click()

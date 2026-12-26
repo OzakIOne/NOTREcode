@@ -16,6 +16,7 @@ import {
   isQuotaError,
   projectAccentHue,
   projectLabel,
+  dockPlacement,
   shouldHideDock,
   ZenMessage,
   ZenModel,
@@ -1055,7 +1056,8 @@ const zenThreadView = (h: Html.H<ZenMessageValue>, model: ZenModelValue) => {
     .ordered('zen.tabs', { active: model.activeTab })
     .filter(entry => entry.id === 'zen.tab.threads' || entry.id === 'zen.tab.settings' || !model.prefs.hiddenItems.includes(entry.id))
   const activeTab = visibleTabs.some(tab => tab.id === model.activeTab) ? model.activeTab : (visibleTabs[0]?.id ?? model.activeTab)
-  const threadDock = dockHidden ? [] : [renderDock(h, model, visibleTabs, activeTab)]
+  const placement = dockPlacement(model)
+  const threadDock = placement === 'hidden' ? [] : [renderDock(h, model, visibleTabs, activeTab).attr('data-zen-typing', placement === 'typing' ? 'true' : 'false')]
 
   return h.div
     .attr('data-zen', '')

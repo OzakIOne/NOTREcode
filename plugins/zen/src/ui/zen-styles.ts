@@ -680,6 +680,8 @@ export const zenStyles = {
     paddingInline: 1.5,
     paddingBlock: 0.75,
     backgroundColor: 'bg',
+    '&[data-zen-typing="true"]': { ':root:not([data-soft-keyboard]) &': { display: 'none' } },
+    ':root[data-keyboard] &': { display: 'none' },
   }),
   tabbar: css.class(strongHairline, {
     display: 'flex',

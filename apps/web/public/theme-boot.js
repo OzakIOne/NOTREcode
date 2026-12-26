@@ -61,6 +61,7 @@
     const view = visualViewport
     if (!/iPhone|iPod/.test(navigator.userAgent) || !view) return
     const root = document.documentElement
+    root.dataset.softKeyboard = ''
     // Safari tab and home-screen app differ: the tab's innerHeight shrinks with the keyboard, the app's may not. The
     // tallest visible height seen at this width is the keyboard-free one.
     let full = view.height
