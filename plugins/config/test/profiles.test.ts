@@ -71,9 +71,13 @@ const setup = (fixture: Fixture = {}) =>
     })
     /** The runtime's own boot merge for this home and project (what `local` loads). */
     const boot = (env: Readonly<Record<string, string>> = {}, options: { readonly safe?: boolean } = {}) =>
-      ConfigLayers.load({ project, includeProject: fixture.trusted ?? true, store, ...(options.safe === true ? { safe: true } : {}) }).pipe(
-        Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: home, ...fixture.env, ...env } })),
-      )
+      ConfigLayers.load({
+        project,
+        includeProject: fixture.trusted ?? true,
+        store,
+        homeSettings: registry.homeSettings,
+        ...(options.safe === true ? { safe: true } : {}),
+      }).pipe(Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: home, ...fixture.env, ...env } })))
     return { config, profiles, boot, home, project, store }
   })
 

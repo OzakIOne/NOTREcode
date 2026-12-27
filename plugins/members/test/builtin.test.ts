@@ -21,7 +21,9 @@ const as = (id: string): Invocation => ({ participant: { id, kind: 'human' }, sc
 const runtimeConfig = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem
   const home = yield* fs.makeTempDirectoryScoped()
-  const config = yield* loadConfig({ project: null }).pipe(Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: home } }))))
+  const config = yield* loadConfig({ project: null, homeSettings: new Map() }).pipe(
+    Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: home } }))),
+  )
 
   return {
     ...config,

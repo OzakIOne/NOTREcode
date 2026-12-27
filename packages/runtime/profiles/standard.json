@@ -366,6 +366,10 @@
         "agent-presets": {
           "source": "notrecode:standard"
         },
+        "shortcuts": {
+          "source": "notrecode:standard",
+          "enabled": false
+        },
         "agents": {
           "source": "notrecode:standard"
         },

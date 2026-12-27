@@ -528,13 +528,13 @@ export const mergeConfig = (options: {
   readonly join: (...segments: ReadonlyArray<string>) => string
   readonly resolve: (base: string, target: string) => string
   /** Top-level config fields only the installation and a person's profile may hold, by built-in id. */
-  readonly homeSettings?: HomeSettings
+  readonly homeSettings: HomeSettings
 }): NotrecodeConfig => {
   const installation = options.installation
   const project = options.projectFile
   const dataDir = options.resolve(options.home, installation.dataDir ?? 'data')
   const root = options.project
-  const homeSettings = options.homeSettings ?? new Map<string, ReadonlyArray<string>>()
+  const homeSettings = options.homeSettings
   const mergedEntry = (key: 'builtin' | 'installed', id: string) => {
     const base = installation.plugins?.[key]?.[id]
     const over = project.plugins?.[key]?.[id]
@@ -905,7 +905,7 @@ const readProfile = Effect.fn('profile read')(function* (options: {
   readonly project: string | null
   readonly name: string
   /** Top-level config fields only the installation and a person's own profile may hold, by built-in id. */
-  readonly homeSettings?: HomeSettings
+  readonly homeSettings: HomeSettings
 }) {
   if (options.where === 'project' && options.project === null) return Option.none<{ readonly document: UserProfileFile; readonly file: string }>()
   const target: ConfigTarget = { scope: 'profile', name: options.name, project: options.where === 'home' ? null : options.project }
@@ -956,7 +956,7 @@ const readProfile = Effect.fn('profile read')(function* (options: {
     const problem = sharedProfileProblem({
       document: decoded,
       project: options.project,
-      homeSettings: options.homeSettings ?? new Map<string, ReadonlyArray<string>>(),
+      homeSettings: options.homeSettings,
     })
     if (problem !== undefined)
       return yield* invalidConfig({ file, problem: sharedProfileProblemText(problem), hint: sharedProfileProblemHint(problem, options.name) })
@@ -981,7 +981,7 @@ const loadProfile = Effect.fn('runtime profile load')(function* (options: {
   /** The project exists but is not trusted: its profiles are not read, and the hint says how to load them. */
   readonly untrustedProject?: string | null
   /** Top-level config fields only the installation and a person's own profile may hold, by built-in id. */
-  readonly homeSettings?: HomeSettings
+  readonly homeSettings: HomeSettings
 }) {
   const requested = options.requested ?? Option.getOrUndefined(yield* Config.option(Config.String('NOTRECODE_PROFILE')))
   const selection = UserProfiles.select({ requested, installation: options.installation, project: options.project, projectFile: options.projectFile })
@@ -1001,7 +1001,7 @@ const loadProfile = Effect.fn('runtime profile load')(function* (options: {
         where,
         project: options.project,
         name,
-        ...(options.homeSettings === undefined ? {} : { homeSettings: options.homeSettings }),
+        homeSettings: options.homeSettings,
       }),
     available: profileNames({ store: options.store, project: options.project }).pipe(
       Effect.mapError(error => invalidConfig({ file: error.location, problem: error.message, hint: error.hint, unreadable: error.reason !== 'malformed' })),
@@ -1041,14 +1041,16 @@ export const profileSettings = Effect.fn('profile settings')(function* (options:
   readonly store: ConfigStoreShape
   readonly project: string | null
   readonly name: string | undefined
+  /** Top-level config fields only the installation and a person's own profile may hold, by built-in id. */
+  readonly homeSettings: HomeSettings
 }) {
-  const { store, project, name } = options
+  const { store, project, name, homeSettings } = options
   if (name === undefined) return {}
   const resolved = yield* Effect.option(
     UserProfiles.resolve({
       name,
       selectedBy: 'installation',
-      read: (where, each) => readProfile({ store, where, project, name: each }),
+      read: (where, each) => readProfile({ store, where, project, name: each, homeSettings }),
       available: Effect.succeed([]),
       distributionFile: distributionProfile.file,
       strict: false,
@@ -1075,22 +1077,20 @@ export interface LoadedConfig {
  * settings only. `safe: true` is the recovery boot: no user profile and no project document, so neither a broken profile
  * nor a broken project config can stop the process.
  */
-const loadConfigLayers = Effect.fn('runtime config load')(function* (
-  options: {
-    readonly project?: string | null | undefined
-    /** A preloaded installation document: the runtime decodes it once to resolve project trust before `.notrecode/` may load. */
-    readonly installation?: InstallationDocument
-    /** Default true. False skips the project document entirely. */
-    readonly includeProject?: boolean
-    readonly store?: ConfigStoreShape
-    /** A profile name this load must use (`--profile`); default `NOTRECODE_PROFILE`, then the configured choice. */
-    readonly profile?: string | undefined
-    /** The recovery boot (`notre --safe`, `NOTRECODE_SAFE=1`): skip the user profile and the project document entirely. */
-    readonly safe?: boolean
-    /** Top-level config fields only the installation and a person's own profile may hold, by built-in id. */
-    readonly homeSettings?: HomeSettings
-  } = {},
-) {
+const loadConfigLayers = Effect.fn('runtime config load')(function* (options: {
+  readonly project?: string | null | undefined
+  /** A preloaded installation document: the runtime decodes it once to resolve project trust before `.notrecode/` may load. */
+  readonly installation?: InstallationDocument
+  /** Default true. False skips the project document entirely. */
+  readonly includeProject?: boolean
+  readonly store?: ConfigStoreShape
+  /** A profile name this load must use (`--profile`); default `NOTRECODE_PROFILE`, then the configured choice. */
+  readonly profile?: string | undefined
+  /** The recovery boot (`notre --safe`, `NOTRECODE_SAFE=1`): skip the user profile and the project document entirely. */
+  readonly safe?: boolean
+  /** Top-level config fields only the installation and a person's own profile may hold, by built-in id. */
+  readonly homeSettings: HomeSettings
+}) {
   const path = yield* Path.Path
   const paths = yield* runtimePaths({ project: options.project })
   const store = options.store ?? (yield* defaultStore(paths.home))
@@ -1119,7 +1119,7 @@ const loadConfigLayers = Effect.fn('runtime config load')(function* (
           requested: options.profile,
           strict: paths.project !== null,
           untrustedProject: includeProject ? null : paths.project,
-          ...(options.homeSettings === undefined ? {} : { homeSettings: options.homeSettings }),
+          homeSettings: options.homeSettings,
         })
   const merged = {
     ...mergeConfig({
@@ -1129,7 +1129,7 @@ const loadConfigLayers = Effect.fn('runtime config load')(function* (
       projectFile,
       join: (...segments) => path.join(...segments),
       resolve: (base, target) => path.resolve(base, target),
-      ...(options.homeSettings === undefined ? {} : { homeSettings: options.homeSettings }),
+      homeSettings: options.homeSettings,
     }),
     project: paths.project,
     ...(profile === null ? {} : { profile: profile.active }),
@@ -1148,7 +1148,7 @@ const loadConfigLayers = Effect.fn('runtime config load')(function* (
 })
 
 /** `ConfigLayers.load` without the raw documents: the effective configuration only. */
-export const loadConfig = Effect.fn('runtime config effective')(function* (options: Parameters<typeof loadConfigLayers>[0] = {}) {
+export const loadConfig = Effect.fn('runtime config effective')(function* (options: Parameters<typeof loadConfigLayers>[0]) {
   return (yield* loadConfigLayers(options)).config
 })
 

@@ -33,6 +33,7 @@ const read = (options: {
     yield* fs.makeDirectory(other)
     const configOf = (project: string, projectFile: ProjectFile, assigned?: ApprovalMode) =>
       mergeConfig({
+        homeSettings: new Map(),
         home: dirs.home,
         project,
         join,

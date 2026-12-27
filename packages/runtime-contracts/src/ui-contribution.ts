@@ -1,6 +1,7 @@
 import { defineOperation } from '@notrecode/kernel/operation'
 import { compilePatternSync } from '@notrecode/kernel/pattern-sync'
 import { Effect, Result, Schema } from 'effect'
+import { PageCommandId } from './shortcuts.ts'
 import { approvalButtons } from './approval-buttons.ts'
 import { ApprovalView } from './approval-view.ts'
 import { ContextCard as ContextCardEntry } from './context-cards.ts'
@@ -147,8 +148,6 @@ const MentionChip = Schema.Struct({
     ),
   ),
 })
-
-const PageCommandId = Schema.String.check(Schema.isPattern(/^page(\.[a-z][a-z0-9]*){2,}$/))
 
 const RunControlWhen = Schema.Literals(['approval', 'running'])
 

@@ -127,6 +127,7 @@ export const builtinPlacements: ReadonlyArray<BuiltinPlacement> = [
   {"id":"project-checks","enabled":false,"conditional":false,"people":false,"operations":["checks.*"],"requires":[]},
   {"id":"self-improve","enabled":true,"conditional":false,"people":false,"operations":["improve.*"],"requires":[]},
   {"id":"agent-presets","enabled":true,"conditional":false,"people":false,"operations":["agentPresets.*"],"requires":[]},
+  {"id":"shortcuts","enabled":false,"conditional":false,"people":false,"operations":["shortcuts.*"],"requires":[],"homeSettings":["bindings"]},
   {"id":"agents","enabled":true,"conditional":false,"people":false,"operations":["agents.save","agents.remove","agents.enable","agents.threads","agents.events","agents.templates"],"requires":["agent-loop","runs","config"]},
   {"id":"agent-toolkit","enabled":true,"conditional":false,"people":false,"operations":["toolkit.*"],"requires":[]},
   {"id":"timestamps","enabled":true,"conditional":false,"people":false,"operations":[],"requires":[]},

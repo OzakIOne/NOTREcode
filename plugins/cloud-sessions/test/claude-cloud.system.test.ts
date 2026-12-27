@@ -76,7 +76,7 @@ const setup = Effect.gen(function* () {
   /** What the account plugin would answer now. */
   const now: AccountState = { accounts: [account('claude-1')], lease: 'claude-1' }
   const kernel = yield* Effect.gen(function* () {
-    const config = yield* loadConfig({ project: null })
+    const config = yield* loadConfig({ project: null, homeSettings: new Map() })
     const trust = yield* makeProjectTrust({ home: dir, policy: { default: 'ask', reaskOnChange: true } }).pipe(Effect.provide(Digest.layerWebCrypto))
     return yield* makeKernel([
       configPlugin({ builtins: [builtin(cloudSessionsBuiltin)] }),

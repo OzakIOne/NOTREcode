@@ -5,6 +5,7 @@ import { InvalidConfig, loadConfig, local, mergeConfig, runtimeInfo } from '../s
 import { environment, platform, scratch } from './harness.ts'
 import { expand } from './distributed-operations.ts'
 
+const homeSettings = new Map<string, ReadonlyArray<string>>()
 const join = (...segments: ReadonlyArray<string>) => segments.join('/')
 const resolve = (base: string, target: string) => (target.startsWith('/') ? target : `${base}/${target}`)
 
@@ -22,6 +23,7 @@ const expectInvalid = (error: unknown) => {
 describe('config merge', () => {
   it('the project overrides normal settings, cannot lower approvals and keeps the default plugin directories', () => {
     const merged = mergeConfig({
+      homeSettings,
       home: '/h',
       project: '/p',
       join,
@@ -58,8 +60,15 @@ describe('config merge', () => {
     assert.strictEqual(merged.approvals.mode, 'auto-edit', 'a project cannot loosen approvals')
     assert.deepStrictEqual(merged.participant, { id: 'me', kind: 'human' }, 'the installation decides who local calls run as')
     assert.strictEqual(
-      mergeConfig({ home: '/h', project: null, join, resolve, installation: { approvals: { mode: 'full-auto' } }, projectFile: { approvals: { mode: 'ask' } } })
-        .approvals.mode,
+      mergeConfig({
+        homeSettings,
+        home: '/h',
+        project: null,
+        join,
+        resolve,
+        installation: { approvals: { mode: 'full-auto' } },
+        projectFile: { approvals: { mode: 'ask' } },
+      }).approvals.mode,
       'ask',
     )
     assert.deepStrictEqual(
@@ -71,7 +80,10 @@ describe('config merge', () => {
   it.effect('defaults with no files: home from NOTRECODE_HOME, else $HOME/.notrecode', () =>
     Effect.gen(function* () {
       const dirs = yield* scratch
-      const explicit = yield* loadConfig({ project: dirs.project }).pipe(Effect.provide(environment({ NOTRECODE_HOME: dirs.home })))
+      const explicit = yield* loadConfig({
+        homeSettings,
+        project: dirs.project,
+      }).pipe(Effect.provide(environment({ NOTRECODE_HOME: dirs.home })))
       assert.deepInclude(explicit, { home: dirs.home, project: dirs.project, dataDir: `${dirs.home}/data`, sqlite: `${dirs.home}/data/notrecode.sqlite` })
       // `server.restartReadyMs` says how long `notre serve --restart` waits for the next server, `server.busyWaitMs` how
       // long a command waits for a busy one: 2 minutes each by default.
@@ -87,16 +99,36 @@ describe('config merge', () => {
       })
       assert.deepStrictEqual(explicit.participant, { id: 'local', kind: 'human' }, 'the default identity of local calls')
       assert.deepStrictEqual([explicit.plugins.load, explicit.approvals.mode], ['watch', 'ask'])
-      const fallback = yield* loadConfig({ project: null }).pipe(Effect.provide(environment({ HOME: dirs.project })))
+      const fallback = yield* loadConfig({
+        homeSettings,
+        project: null,
+      }).pipe(Effect.provide(environment({ HOME: dirs.project })))
       assert.strictEqual(fallback.home, `${dirs.project}/.notrecode`)
-      const error = expectInvalid(failure(yield* Effect.exit(loadConfig({ project: null }).pipe(Effect.provide(environment({}))))))
+      const error = expectInvalid(
+        failure(
+          yield* Effect.exit(
+            loadConfig({
+              homeSettings,
+              project: null,
+            }).pipe(Effect.provide(environment({}))),
+          ),
+        ),
+      )
       assert.include(error.message, 'Set NOTRECODE_HOME')
     }).pipe(Effect.provide(platform)),
   )
 
   it('LAN listening is off by default; on, it binds its own host unless server.host names one', () => {
     const merged = (server: NonNullable<Parameters<typeof mergeConfig>[0]['installation']['server']>) =>
-      mergeConfig({ home: '/h', project: null, join, resolve, installation: { server }, projectFile: {} }).server
+      mergeConfig({
+        homeSettings,
+        home: '/h',
+        project: null,
+        join,
+        resolve,
+        installation: { server },
+        projectFile: {},
+      }).server
     assert.deepStrictEqual([merged({}).host, merged({}).lan], ['127.0.0.1', { enabled: false, host: '0.0.0.0' }])
     assert.strictEqual(merged({ lan: { enabled: true } }).host, '0.0.0.0')
     assert.strictEqual(merged({ lan: { enabled: true, host: '192.168.1.44' } }).host, '192.168.1.44')
@@ -108,7 +140,12 @@ describe('config merge', () => {
     Effect.gen(function* () {
       const dirs = yield* scratch
       const env = environment({ NOTRECODE_HOME: dirs.home })
-      const load = Effect.exit(loadConfig({ project: dirs.project }).pipe(Effect.provide(env)))
+      const load = Effect.exit(
+        loadConfig({
+          homeSettings,
+          project: dirs.project,
+        }).pipe(Effect.provide(env)),
+      )
 
       yield* dirs.writeText(dirs.installationFile, '{ "server": ')
       const syntax = expectInvalid(failure(yield* load))
@@ -135,7 +172,10 @@ describe('config merge', () => {
   it.effect('trust is an installation setting: defaults, values and a project file that tries to set it', () =>
     Effect.gen(function* () {
       const dirs = yield* scratch
-      const load = loadConfig({ project: dirs.project }).pipe(Effect.provide(environment({ NOTRECODE_HOME: dirs.home })))
+      const load = loadConfig({
+        homeSettings,
+        project: dirs.project,
+      }).pipe(Effect.provide(environment({ NOTRECODE_HOME: dirs.home })))
       assert.deepStrictEqual((yield* load).trust, { default: 'ask', reaskOnChange: true })
 
       yield* dirs.writeJson(dirs.installationFile, { trust: { default: 'trusted', reaskOnChange: false } })

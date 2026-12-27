@@ -1,4 +1,5 @@
 import { pageCommandId } from '@notrecode/web-plugin/palette-command'
+import { pageDefaultBindings, pageRefusedStrokes } from '@notrecode/runtime-contracts/shortcuts'
 
 /**
  * The keys the page answers outside a field whatever the frame shows, as data bound to command ids, and the one
@@ -17,41 +18,14 @@ interface PlainBinding {
  * `?` opens the shortcut sheet. `G N`, `G S` and `G M` are sequences -- `shell/key-sequence.ts` reads the two keys one after
  * the other and sends the joined name the shell looks up here, so a sequence is a binding like any other.
  */
-const bindings: ReadonlyArray<PlainBinding> = [
-  { keys: 'Mod+K', command: pageCommandId('palette.open') },
-  // Find in thread (dshfiles' ⌘F): the page answers it with the focused thread's own find bar.
-  { keys: 'Mod+F', command: pageCommandId('thread.find') },
-  // The thread's Status, from anywhere in it: Mod+I alone is a text field's italic.
-  { keys: 'Mod+Alt+I', command: pageCommandId('thread.status') },
-  // The side chat: one key goes there and back, the same key with Shift closes it.
-  { keys: 'Mod+Alt+S', command: pageCommandId('thread.side.focus') },
-  { keys: 'Mod+Alt+Shift+S', command: pageCommandId('thread.side.close') },
-  // `?` is the sheet's own row (`views/shortcuts-list.ts`), answered by the shell (`shell/chrome-parts.ts`).
-  { keys: '?', command: pageCommandId('shortcuts.open') },
-  // Go to: two keys in turn, not a chord (`shell/key-sequence.ts` folds them and sends `G N`).
-  { keys: 'G N', command: pageCommandId('thread.new') },
-  { keys: 'G S', command: pageCommandId('settings.open') },
-  { keys: 'G M', command: pageCommandId('thread.messages') },
-  // Linear's `/` searches; Slack's and VS Code's Alt+↑/↓ step through conversations (a queued message keeps them).
-  { keys: '/', command: pageCommandId('threads.search.focus') },
-  { keys: 'Alt+ArrowUp', command: pageCommandId('thread.previous') },
-  { keys: 'Alt+ArrowDown', command: pageCommandId('thread.next') },
-]
+const bindings: ReadonlyArray<PlainBinding> = pageDefaultBindings.map(({ keys, command }) => ({ keys, command: pageCommandId(command) }))
 
 /**
  * The keys a plugin's page command may not take (`PageCommand.keys`): the page's own, the composer's, and the browser's
  * everyday chords, which a page that took them would break (copy, find, reload, close the tab). ⌘P is not one: the page
  * has nothing to print, so it is Go to file's (`tools-core`), as in VS Code.
  */
-const reserved: ReadonlySet<string> = new Set([
-  ...bindings.map(binding => binding.keys),
-  'Escape',
-  'Mod+.',
-  'Mod+Enter',
-  'Alt+Enter',
-  'Shift+Enter',
-  ...['A', 'C', 'F', 'L', 'N', 'Q', 'R', 'T', 'V', 'W', 'X', 'Z'].map(key => `Mod+${key}`),
-])
+const reserved: ReadonlySet<string> = new Set(pageRefusedStrokes)
 
 /** A plugin's key, as the shell answers it: the binding, the page command it runs, and whose it is. */
 interface ContributedKey {

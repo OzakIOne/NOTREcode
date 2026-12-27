@@ -4,7 +4,15 @@ import { following } from '@notrecode/kernel/following'
 import { Verdict } from '@notrecode/kernel/contribution'
 import { callerIsPerson, callerRootedAtOwner, CurrentInvocation, Participants } from '@notrecode/kernel/invocation'
 import { PersonGate } from '@notrecode/runtime-contracts/person-only'
-import { type BuiltinPlugin, ConfigLayers, HomeSettingsRules, type HomeSettings, InstallationConfigFile, ProjectConfigFile, requestedBuiltinIds } from '@notrecode/runtime'
+import {
+  type BuiltinPlugin,
+  ConfigLayers,
+  HomeSettingsRules,
+  type HomeSettings,
+  InstallationConfigFile,
+  ProjectConfigFile,
+  requestedBuiltinIds,
+} from '@notrecode/runtime'
 import { SettingsRehearsal } from '@notrecode/runtime-contracts/settings-rehearsal'
 import { PersonSettings } from '@notrecode/runtime/person-settings'
 import { Clock, Effect, Option, PubSub, Ref, Schema, Semaphore, Stream } from 'effect'
@@ -12,6 +20,7 @@ import {
   type Applied,
   type ConfigChange,
   configChanges,
+  ConfigChanged,
   ConfigConfirmationRequired,
   type ConfigExport,
   ConfigImportInvalid,
@@ -259,7 +268,7 @@ const readProfileLayer = Effect.fn('profile layer read')(function* (options: {
   /** `notre --safe` / `NOTRECODE_SAFE=1`: the boot applied no profile, so reads show none either. */
   readonly safe?: boolean
   /** Top-level config fields only the installation and a person's own profile may hold, by built-in id. */
-  readonly homeSettings?: HomeSettings
+  readonly homeSettings: HomeSettings
 }) {
   // The recovery boot layers no profile: a read must not claim a value from one the process ignored.
   if (options.safe === true) return { resolved: null, layer: null }
@@ -272,7 +281,7 @@ const readProfileLayer = Effect.fn('profile layer read')(function* (options: {
     installation,
     projectFile,
     requested: options.requested ?? '',
-    ...(options.homeSettings === undefined ? {} : { homeSettings: options.homeSettings }),
+    homeSettings: options.homeSettings,
   }).pipe(
     Effect.mapError(
       error =>
@@ -885,6 +894,8 @@ export const makeConfigService = Effect.fn('config service make')(function* (opt
       readonly key: string
       readonly scope?: WriteScope | undefined
       readonly value: Schema.Json | undefined
+      /** For a conditional set: the value this layer must still hold (`null` for none); absent is unconditional. */
+      readonly expected?: Schema.Json | null | undefined
       /** How the history names this change; a set or an unset unless a revert or an undo says otherwise. */
       readonly via?: 'revert' | 'undo' | undefined
       /** The change a revert or undo puts back. */
@@ -913,6 +924,12 @@ export const makeConfigService = Effect.fn('config service make')(function* (opt
         Effect.gen(function* () {
           const before = yield* readTarget(target)
           const previous = ConfigDocument.getAt(before, path)
+          if (input.expected !== undefined && !ConfigDocument.sameJson(input.expected, previous ?? null))
+            return yield* new ConfigChanged({
+              key: definition.info.key,
+              message: `${definition.info.key} changed since it was read`,
+              hint: `Read it again (\`notre config get ${definition.info.key}\`), then retry.`,
+            })
           // A field is written into the value in effect (this layer's, else the one that wins, else the default).
           const holding = located.field.length === 0 ? undefined : (previous ?? resolveSetting(definition, yield* readLayers(input)).value)
           if (scope !== 'installation' && previous === undefined)
@@ -1772,7 +1789,14 @@ export const makeConfigService = Effect.fn('config service make')(function* (opt
     schema,
     get,
     values,
-    set: (input: Where & { readonly key: string; readonly value: Schema.Json; readonly scope?: WriteScope | undefined }) => change(input),
+    set: (
+      input: Where & {
+        readonly key: string
+        readonly value: Schema.Json
+        readonly scope?: WriteScope | undefined
+        readonly expected?: Schema.Json | null | undefined
+      },
+    ) => change(input),
     unset: (input: Where & { readonly key: string; readonly scope?: WriteScope | undefined }) => change({ ...input, value: undefined }),
     undo,
     revert,

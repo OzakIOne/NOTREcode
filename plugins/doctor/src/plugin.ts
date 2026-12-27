@@ -250,7 +250,11 @@ export const doctorPlugin = definePlugin({
       // A hand-edited file is not applied to the running process: the settings it booted with stay, so the next boot is
       // the first to see the edit. Load the saved documents the way a boot does and report what would fail there.
       const saved = yield* Effect.result(
-        ConfigLayers.load({ project: config.project, includeProject: runtime.trust?.status === 'trusted', homeSettings: HomeSettingsRules.of(control.catalog) }),
+        ConfigLayers.load({
+          project: config.project,
+          includeProject: runtime.trust?.status === 'trusted',
+          homeSettings: HomeSettingsRules.of(control.catalog),
+        }),
       )
 
       if (saved._tag === 'Failure') {

@@ -56,7 +56,7 @@ const setup = (fixture: Fixture = {}) =>
     const profiles = makeProfileService({ ...options, config, packs: Effect.succeed(null) })
     /** The runtime's own boot merge for this home and project (what `local` loads). */
     const boot = (env: Readonly<Record<string, string>> = {}) =>
-      ConfigLayers.load({ project, includeProject: fixture.trusted ?? true, store }).pipe(
+      ConfigLayers.load({ project, includeProject: fixture.trusted ?? true, store, homeSettings: registry.homeSettings }).pipe(
         Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromEnv({ env: { NOTRECODE_HOME: home, ...fixture.env, ...env } })),
       )
     return { config, profiles, boot, home, project, store }

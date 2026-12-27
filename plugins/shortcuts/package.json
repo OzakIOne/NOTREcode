@@ -1,0 +1,29 @@
+{
+  "name": "@notrecode/shortcuts",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    "./builtin": "./src/builtin.ts",
+    "./contracts": "./src/contracts.ts",
+    "./settings": "./src/plugin-options.ts"
+  },
+  "dependencies": {
+    "@notrecode/config": "workspace:*",
+    "@notrecode/kernel": "workspace:*",
+    "@notrecode/runtime-contracts": "workspace:*",
+    "effect": "catalog:"
+  },
+  "notrecode": {
+    "id": "shortcuts",
+    "cliGroups": [
+      {
+        "path": [
+          "shortcuts"
+        ],
+        "summary": "Keyboard shortcuts: a person's own keys for page commands."
+      }
+    ]
+  }
+}

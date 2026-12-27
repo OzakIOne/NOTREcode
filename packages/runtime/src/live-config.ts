@@ -1,5 +1,5 @@
 import { ConfigStoreFailure, type ConfigStoreShape, type CopySettings, type JsonObject } from '@notrecode/runtime-contracts/services'
-import { Effect, Option, Schema } from 'effect'
+import { Effect, Option, Record, Schema } from 'effect'
 import { isBuiltinEnabled } from './builtin-enabled.ts'
 import type { BuiltinPlugin } from './builtins.ts'
 import type { NotrecodeConfig } from './config.ts'
@@ -243,7 +243,13 @@ const withoutLiveSettings = <A>(document: A, catalog: ReadonlyArray<BuiltinPlugi
     return Object.keys(next).length === 0 ? [] : [[id, next] as const]
   })
   const nextPlugins = rest.length === 0 ? otherPlugins : { ...otherPlugins, builtin: Object.fromEntries(rest) }
-  return Object.keys(nextPlugins).length === 0 ? outside : { ...outside, plugins: nextPlugins }
+  const result = Object.keys(nextPlugins).length === 0 ? outside : { ...outside, plugins: nextPlugins }
+  // The active profile's `builtinIds` mirrors which built-ins its config names; a live-only field does not rebuild.
+  const candidate = result['profile']
+  const profile = isRecord(candidate) ? candidate : undefined
+  if (profile === undefined || !('builtinIds' in profile)) return result
+  const restProfile = Record.filter(profile, (_value, field) => field !== 'builtinIds')
+  return { ...result, profile: restProfile }
 }
 
 /** Whether two config documents differ in nothing a running generation could hold a copy of. */

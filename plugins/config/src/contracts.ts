@@ -145,6 +145,13 @@ export class ConfigValueInvalid extends Schema.TaggedError<ConfigValueInvalid>()
   hint: Schema.String,
 }) {}
 
+/** The layer no longer holds the value a conditional write (`config.set { expected }`) read before. */
+export class ConfigChanged extends Schema.TaggedError<ConfigChanged>()('ConfigChanged', {
+  key: Schema.String,
+  message: Schema.String,
+  hint: Schema.String,
+}) {}
+
 export class ConfigImportInvalid extends Schema.TaggedError<ConfigImportInvalid>()('ConfigImportInvalid', {
   message: Schema.String,
   hint: Schema.String,
@@ -157,7 +164,7 @@ export class ConfigConfirmationRequired extends Schema.TaggedError<ConfigConfirm
 }) {}
 
 const ReadErrors = Schema.Union([ConfigKeyUnknown, ConfigStoreFailure, ConfigValueInvalid])
-const WriteErrors = Schema.Union([ConfigKeyUnknown, ConfigScopeRefused, ConfigValueInvalid, ConfigStoreFailure])
+const WriteErrors = Schema.Union([ConfigKeyUnknown, ConfigScopeRefused, ConfigValueInvalid, ConfigStoreFailure, ConfigChanged])
 
 export const configSchema = defineOperation({
   id: 'config.schema',
@@ -243,7 +250,16 @@ export const configSet = defineOperation({
   idempotent: true,
   description:
     'Write one setting at a layer (default: where it wins, the layer that already sets it, else the active profile for what travels with a person and the installation for machine settings), validated against its Schema before anything is written; a value a stronger layer masks comes back with a note naming that layer, and one written for a project with a note naming the person’s settings of that plugin it hides there. Runs only when the person asked to change settings. The running NOTREcode server applies it at once (a new generation) unless the setting is restart-only; the result says which.',
-  input: Schema.Struct({ key: Schema.String, value: Schema.Json, ...WriteInput }),
+  input: Schema.Struct({
+    key: Schema.String,
+    value: Schema.Json,
+    /**
+     * The value this layer must still hold: `null` means it holds nothing. A stale read is refused with `ConfigChanged`
+     * before anything is written. Absent keeps the unconditional write.
+     */
+    expected: Schema.optionalKey(Schema.NullOr(Schema.Json)),
+    ...WriteInput,
+  }),
   output: SetResult,
   error: WriteErrors,
 })

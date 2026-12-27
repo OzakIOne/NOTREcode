@@ -1,0 +1,53 @@
+{
+  "plugin": "shortcuts",
+  "features": [
+    {
+      "id": "kept-bindings",
+      "title": "A person's shortcuts are kept in the installation or their own profile",
+      "summary": "The shortcuts plugin, off by default until S1b, stores a person's bindings in the installation or their own profile and never reads a project's. shortcuts.list returns each binding with its layer and whether the caller has a profile; shortcuts.set and shortcuts.remove write through config.set with an expected value as the caller, answer generation null, and survive profiles.export and profiles.import. A concurrent change to the list is kept, and removing the last binding writes an empty list instead of revealing an installation one.",
+      "surfaces": ["agent", "mcp"],
+      "operations": ["shortcuts.list", "shortcuts.set", "shortcuts.remove"],
+      "settings": ["shortcuts.bindings"],
+      "vision": ["10.116"],
+      "proof": [
+        {
+          "kind": "unit",
+          "file": "plugins/shortcuts/test/shortcuts.test.ts",
+          "test": "the list holds at most 200 bindings"
+        },
+        {
+          "kind": "unit",
+          "file": "plugins/shortcuts/test/shortcuts.test.ts",
+          "test": "a binding holds exactly one recorded stroke, one Command step with no input, and the Anywhere scope"
+        }
+      ]
+    },
+    {
+      "id": "person-only",
+      "title": "Only a person writes a shortcut, and a project never changes one",
+      "summary": "shortcuts.bindings is marked in personSettings, so config.set, config.unset, config.write, config.import, config.revert, config.undo, profiles.import and plugins.configure refuse an agent acting for the owner; shortcuts.set and shortcuts.remove are personOnly. writeProblems refuses duplicate ids, duplicate strokes and a stroke the page keeps through config.set and shortcuts.set alike. A stale expected value is refused inside config.set's lock, and the CLI's disk-config reads the home fields from the generated placements, so a project file holding a shortcut is ignored.",
+      "surfaces": ["agent", "mcp"],
+      "operations": ["shortcuts.list", "shortcuts.check", "shortcuts.set", "shortcuts.remove"],
+      "settings": ["shortcuts.bindings", "shortcuts.enabled"],
+      "vision": ["10.116"],
+      "proof": [
+        {
+          "kind": "unit",
+          "file": "plugins/shortcuts/test/shortcuts.test.ts",
+          "test": "writeProblems refuses duplicate ids, duplicate strokes, and strokes the page keeps"
+        },
+        {
+          "kind": "unit",
+          "file": "apps/cli/test/thin-import-graph.test.ts",
+          "test": "the generated placements carry the same home settings as the real built-in list"
+        },
+        {
+          "kind": "unit",
+          "file": "apps/cli/test/thin-import-graph.test.ts",
+          "test": "a trusted project's shortcuts bindings are ignored: the person's own binding stays, or none when they have none"
+        }
+      ],
+      "tags": ["shell"]
+    }
+  ]
+}

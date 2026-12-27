@@ -184,9 +184,9 @@ The list and the sheet draw every binding as text, keys printed for a touch keyb
 
 ### 4.12 Slices, one day each, each safe when it lands alone
 
-1. **S1a — the list, kept safely.** The plugin, off by default until S1b, with the contract (one `Command` step, one stroke, no input), the setting (`personSettings`, `liveSettings`, `writeProblems`, the `homeSettings` seam), `shortcuts.list/check/set/remove`, and a refusal test per write path. Nothing is dispatched.
+1. ✓ **S1a — the list, kept safely.** The plugin, off by default until S1b, with the contract (one `Command` step, one stroke, no input), the setting (`personSettings`, `liveSettings`, `writeProblems`, the `homeSettings` seam), `shortcuts.list/check/set/remove`, and a refusal test per write path. Nothing is dispatched.
 2. **S1b — the key works.** The page follows the list and keeps its last copy; `WebKeys.resolved` read by the dispatch sites; keys nobody holds only, so `Mod+K` and the defaults do not move; the press rules of §4.2, the layout rule of §4.4, `decides`, and the press-time refusal of §4.8. The plugin turns on. A key is set with `notre shortcuts set`.
-3. **S1c — from Settings, by pressing it.** The list, the recorder with its capture listener, a taken key refused with its holder's name (docklayout's too), the no-profile line, and the visual review. S1a to S1c are the first release a person sees.
+3. **S1c — from Settings, by pressing it.** The list, the recorder with its capture listener, a taken key refused with its holder's name (docklayout's too), the no-profile line, and the visual review. Where shortcuts are shown, the screen says when this project switches them off (`enabled: false` in a trusted project; accepted by the orchestrator, 2026-12-27: it may switch the plugin off, never change a key or make one run something). S1a to S1c are the first release a person sees.
 4. **S2a — a clash you can settle, and the list everywhere.** Replace and Keep, the two `Mod+K` branches folded into the table, the defaults replaceable, per-row and total reset, the shadowed row in `shortcutClashes`, the `?` sheet and the palette's key column reading the resolved table, and deciding steps allowed.
 5. **S2b — an agent proposes.** `propose`, the card that shows everything, `accept` by digest, `refuse`.
 6. **S3 — from the palette.** `page.shortcuts.bind` on a palette row whose input is empty.
@@ -197,8 +197,6 @@ The list and the sheet draw every binding as text, keys printed for a touch keyb
 11. **S8 — the same list in the TUI.** `shortcuts.list` read by its key table and generated help, recorded in the TUI's own grammar on its own screen; a web-only key says so.
 12. **S9 — one key table.** Fold docklayout's 18, the tab keys, the panel-local keys and the code viewer's j/k into declared defaults (`origin: 'plugin'`); field-local keys stay as they are.
 13. **S10 — an agent with a standing permission.** A setting only a person turns on, off by default, that lets an agent set a key without the Accept; never for a deciding or destructive step. It needs its own seam in the person guard (§5.6), so it comes last.
-
-- [ ] S1a, second part: the `shortcuts` package (ask00042). It waits for the review of the runtime rule; that review starts it. `apps/cli/src/disk-config.ts` still loads without `homeSettings`; the package revision closes that by carrying them in the generated `builtin-placements.gen.ts`. ^keysr2pk
 
 ## 5. The open decisions (my recommendation, then why)
 

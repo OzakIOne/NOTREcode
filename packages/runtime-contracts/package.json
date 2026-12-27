@@ -91,6 +91,7 @@
     "./secret-backends": "./src/secret-backends.ts",
     "./secret-reference": "./src/secret-reference.ts",
     "./secrets": "./src/secrets.ts",
+    "./shortcuts": "./src/shortcuts.ts",
     "./installation-reads": "./src/installation-reads.ts",
     "./serve-restart": "./src/serve-restart.ts",
     "./server-connections": "./src/server-connections.ts",

@@ -99,6 +99,7 @@ export const exceptions = {
   ],
   'its address is a web address, never one of a thread or an agent': ['fabric.copy', 'fabric.files', 'fabric.look', 'sharedWork.connect', 'sharedWork.share'],
   'its field says yes or no and names no thread': ['fleet.hostSet'],
+  '`scope` is where on the page a key works, never a thread': ['shortcuts.set'],
 } satisfies Readonly<Record<string, ReadonlyArray<string>>>
 
 /** Operations that reach a thread through a project, a queue, an answer or a list, so no field of theirs names it. */

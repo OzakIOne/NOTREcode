@@ -1,0 +1,3 @@
+{
+  "test/shortcuts.test.ts": ["shortcuts.check","shortcuts.list","shortcuts.remove","shortcuts.set","tools.exposed","tools.list"]
+}

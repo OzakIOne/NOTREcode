@@ -10,6 +10,7 @@ import { SettingsRehearsal } from '@notrecode/runtime-contracts/settings-rehears
 import { ApprovedSetting } from './approved-setting.ts'
 import type { BuiltinPlugin } from './builtins.ts'
 import { profileSettings } from './config.ts'
+import { HomeSettingsRules, type HomeSettings } from './shared-profile.ts'
 import { UserProfiles } from './user-profiles.ts'
 
 /**
@@ -19,7 +20,7 @@ import { UserProfiles } from './user-profiles.ts'
  * The owner's own agent in full access changes them too, and the owner is told (`PersonGate`), unless the setting
  * `stays` a person's (`RuntimeSetting.stays`, `BuiltinPlugin.personStays`).
  */
-type Marked = Pick<BuiltinPlugin, 'id' | 'personSettings' | 'personAsks' | 'personStays' | 'personLoosens' | 'asksWhile'>
+type Marked = Pick<BuiltinPlugin, 'id' | 'personSettings' | 'personAsks' | 'personStays' | 'personLoosens' | 'asksWhile' | 'homeSettings'>
 
 const isObject = (value: Schema.Json | undefined): value is JsonObject => typeof value === 'object' && value !== null && !Array.isArray(value)
 
@@ -305,12 +306,15 @@ const profileChanges = Effect.fn('profile settings changes')(function* (options:
   readonly before: JsonObject | undefined
   readonly after: JsonObject | undefined
   readonly referred: Effect.Effect<ReadonlySet<string>, ConfigStoreFailure>
+  /** Top-level config fields only the installation and a person's own profile may hold, by built-in id. */
+  readonly homeSettings: HomeSettings
 }) {
   const { store, target, before, after } = options
   const next = readingAs(store, target, after)
   // A profile is looked up in the project whose folder holds it: the one a `projects.<project>` choice or a project's own file names.
   const own = 'project' in target && target.project !== null ? target.project : options.project
-  const settings = (over: ConfigStoreShape, name: string | undefined, project = own) => profileSettings({ store: over, project, name })
+  const settings = (over: ConfigStoreShape, name: string | undefined, project = own) =>
+    profileSettings({ store: over, project, name, homeSettings: options.homeSettings })
   /**
    * The other projects that keep profiles of their own: there a home profile resolves with their copy of it, or of
    * one it builds on, beneath it. `undefined` when the projects or one of their folders cannot be listed; a folder that
@@ -429,6 +433,7 @@ const guarded = (options: {
             before,
             after,
             referred: referredTo(options),
+            homeSettings: HomeSettingsRules.of(catalog),
           })
     if (chosen === undefined) return { refused: yield* unreadable, passed: [] }
     const passed: Array<string> = []

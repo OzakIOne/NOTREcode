@@ -626,6 +626,7 @@ const leftoverBuiltin = (registry: SettingsRegistry, key: string): SettingDefini
     },
     merge: 'override',
     person: false,
+    home: false,
   }
 }
 
