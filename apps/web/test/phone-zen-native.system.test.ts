@@ -30,6 +30,8 @@ const assertNoOverflowAndTouchTargets = (
           const style = getComputedStyle(el)
           if (style.display === 'none' || style.visibility === 'hidden') continue
           if (style.overflowX !== 'auto' && style.overflowX !== 'scroll') continue
+          // The list's filter chips scroll sideways by design (`threads.listDisplay.filterRow`).
+          if (el.id.endsWith('thread-filter-row')) continue
           const diff = el.scrollWidth - el.clientWidth
           if (diff > 2) {
             horizontalScrollers.push({

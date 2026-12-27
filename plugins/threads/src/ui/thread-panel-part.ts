@@ -1997,13 +1997,7 @@ const styles = {
     // A phone keeps it whole: shrunk, it slid under the end group and the ⓘ covered the +. The model chip gives way instead.
     // It still gives way, but only down to what it draws: the model chip keeps a readable name beside it (a 390 px row is
     // 356 px wide, and the seat needs 88 of them).
-    // A phone keeps the composer row uncluttered: attach/context (+), model picker, and Send/Stop; secondary controls
-    // (agent presets, status waveform, ⋯) stay on desktop.
-    phoneLayout: {
-      flexShrink: 0,
-      overflowX: 'visible',
-      '& [data-ui-item="core:status"], & [data-ui-item="core:more"], & [data-ui-item*="agent-presets"], & [data-ui-item*="preset"]': foldedSeat,
-    },
+    phoneLayout: { flexShrink: 0, overflowX: 'visible' },
     // A full row has already given up its names and words: if it is still too wide, this group scrolls and Send stays.
     composerFull: { flexShrink: 1, overflowX: 'auto', gap: 0.25 },
     composerSends: { gap: 0 },
@@ -2023,7 +2017,7 @@ const styles = {
     minHeight: '32px',
     // A phone's busy row holds Stop, Steer and the seat at 44 px each: the model chip gives way, never the seat.
     // The gaps fold a step tighter there so the running-tool chip fits beside them.
-    phone: { gap: 0.25, minHeight: '44px', '& [id$="composer-more"]': { display: 'none' } },
+    phone: { gap: 0.25, minHeight: '44px' },
     composerFull: { flexShrink: 0 },
     composerSends: { gap: 'px' },
     paneTight: { gap: 0.5 },
@@ -3102,13 +3096,12 @@ const turnRefsOf = (turns: ReadonlyArray<TurnSummary>): ReadonlyArray<TurnRef> =
   turns.map(turn => ({ seq: turn.seq, title: turn.label, preview: turn.preview, kind: turnKind(turn) }))
 
 /**
- * What shows the thread's messages at a glance (`web.threadMarks`): the marks beside it, the Your messages button, or both.
- * Desktop defaults to the hover-card rail; a phone defaults to the searchable Messages list button so touch screens don't
- * lose 44 px to unlabeled tick marks. Explicit `web.threadMarks` overrides either. A side chat (`label`) is a few turns in
+ * What shows the thread's messages at a glance (`web.threadMarks`): the marks beside it, the Your messages button, or both. Left
+ * alone it is the marks on every screen: the button is a choice (owner, 2026-12-24). A side chat (`label`) is a few turns in
  * a narrow column, so it draws the marks, and leaves them their gutter, only from `sideMarksFrom` turns on.
  */
-const marksOf = (model: ThreadPanelModel, inputs: { readonly label: string | null; readonly phone: boolean }) => {
-  const shown = model.threadView.threadMarks ?? (inputs.phone ? 'list' : 'rail')
+const marksOf = (model: ThreadPanelModel, inputs: { readonly label: string | null }) => {
+  const shown = model.threadView.threadMarks ?? 'rail'
   return { rail: shown !== 'list' && (inputs.label === null || turnsOf(model).length >= sideMarksFrom), button: shown !== 'rail' }
 }
 const sideMarksFrom = 4

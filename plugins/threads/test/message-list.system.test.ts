@@ -231,19 +231,13 @@ describe('web: the Messages list', () => {
             { name: 'phone', width: 390, height: 844, touch: true } satisfies Viewport,
           ]) {
             const phone = viewport.name === 'phone'
-            // Left alone, desktop defaults to the hover-card rail and phone defaults to the searchable Messages list.
+            // Left alone, a phone has the marks too: the button is a choice.
             yield* invoke('config.unset', { key: 'web.threadMarks' })
             const page = yield* openAt(viewport, `/?panel=p1&view=thread&thread=${encodeURIComponent(imported.id)}`)
             yield* seeVisible(page, rowOf('Shorten the subject line'), 20_000)
             const opener = page.locator('[data-part="messages-open"]')
             const tap = (selector: string) => Effect.promise(() => (phone ? page.locator(selector).first().tap() : page.locator(selector).first().click()))
 
-            if (phone) {
-              // Phone defaults to the Messages button with no right-side rail.
-              yield* seeVisible(page, '[data-part="messages-open"]', 20_000)
-              assert.strictEqual(yield* Effect.promise(() => page.locator('[data-part="turn-rail"]').count()), 0, 'no rail by default on phone')
-              yield* invoke('config.set', { key: 'web.threadMarks', value: 'rail' })
-            }
             // The marks stand beside the thread and nothing is added above the message box.
             yield* seeVisible(page, '[data-part="turn-rail"] [data-turn-seq="1"]', 20_000)
             yield* landedOn(page, 'Your order is on its way')

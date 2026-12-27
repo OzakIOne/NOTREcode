@@ -38,7 +38,7 @@ export class LoadStarters extends Command.Service<LoadStarters>()('starters/Load
 }
 
 const styles = {
-  list: css.class({ display: 'flex', flexDirection: 'column', gap: 0.5, marginBottom: 1, phone: { display: 'none' } }),
+  list: css.class({ display: 'flex', flexDirection: 'column', gap: 0.5, marginBottom: 1 }),
   row: css.class({
     display: 'block',
     width: '100%',

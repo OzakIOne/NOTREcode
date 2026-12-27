@@ -2694,10 +2694,25 @@ const styles = {
   }),
   groupLabel: css.class({ flex: 1, minWidth: 0 }),
   /**
-   * Hidden on phone: avoids sideways scrolling filter chips; `#thread-filters` in the toolbar opens the filter menu.
+   * A phone's one-tap filters (Telegram's folders over the chats): one row that scrolls sideways past both edges, so it
+   * costs the list 44 px however many projects there are. None on a wide page, whose View menu is one press away.
    */
   filterRow: css.class({
     display: 'none',
+    phone: {
+      display: 'flex',
+      flex: 'none',
+      // The thumb targets reach up to the search field: the chips then stand closer to it than to the list they filter.
+      // The last chips fade out at the edge, which says that more follow; the end padding keeps the very last clear of it.
+      paddingLeft: 2,
+      paddingRight: 3,
+      marginBottom: 0.75,
+      $raw: { marginInline: '-16px', marginTop: '-6px' },
+      maskImage: 'linear-gradient(to right, black calc(100% - 24px), transparent)',
+      overflowX: 'auto',
+      overscrollBehaviorX: 'contain',
+      scrollbarWidth: 'none',
+    },
   }),
   /** The 44 px thumb target around a 32 px chip; the padding is the gap, so no press falls between two chips. */
   filterChip: css.class({
@@ -2726,7 +2741,7 @@ const styles = {
       gap: 0.5,
       width: '100%',
       height: '32px',
-      paddingInline: 1.25,
+      paddingInline: 1,
       borderWidth: '1px',
       borderStyle: 'solid',
       borderColor: 'border',
